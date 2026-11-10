@@ -688,7 +688,7 @@ jobs:
   desktop_mac_arm64:
     name: Desktop macOS arm64
     needs: [preflight, relay_public_config]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' && github.repository == 'pingdotgg/t3code' }}
     uses: ./.github/workflows/release-desktop.yml
     secrets: inherit
     with:
@@ -714,7 +714,7 @@ jobs:
   desktop_mac_x64:
     name: Desktop macOS x64
     needs: [preflight, relay_public_config]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && needs.relay_public_config.result == 'success' && github.repository == 'pingdotgg/t3code' }}
     uses: ./.github/workflows/release-desktop.yml
     secrets: inherit
     with:
@@ -1125,7 +1125,7 @@ jobs:
       # merging it, so a successful release can never strand one architecture.
       - name: Merge desktop updater manifests
         if: needs.preflight.outputs.release_channel != 'preview'
-        run: node "$RUNNER_TEMP/merge-manifests/merge-manifests.mjs" release-assets
+        run: node "$RUNNER_TEMP/merge-manifests/merge-manifests.mjs" release-assets ${{ github.repository == 'busFred/myt3code' && '--skip-mac' || '' }}
 
       # Updater manifests and blockmaps are what electron-updater consumes.
       # They are only listed for channels an updater is meant to follow.
@@ -1138,9 +1138,13 @@ jobs:
           {
             echo 'files<<EOF'
             printf 'release-assets/T3-Code-*%s\n' \
-              {arm64,x64}.{dmg,zip,exe} {arm64,x86_64}.AppImage {arm64,amd64}.deb
+              {arm64,x64}.exe {arm64,x86_64}.AppImage
             printf 'release-assets/t3-*%s\n' \
-              -{darwin-arm64,linux-arm64,linux-x64}.tar.gz -win32-{arm64,x64}.zip
+              -{linux-arm64,linux-x64}.tar.gz -win32-{arm64,x64}.zip
+            if compgen -G 'release-assets/*.dmg' > /dev/null; then
+              printf 'release-assets/T3-Code-*%s\n' {arm64,x64}.{dmg,zip}
+              echo 'release-assets/t3-*-darwin-arm64.tar.gz'
+            fi
             if [[ "${{ needs.preflight.outputs.release_channel }}" != "preview" ]]; then
               printf 'release-assets/T3-Code-*%s.blockmap\n' {arm64,x64}.{dmg,zip,exe}
               # The merge above requires the macOS and Windows manifests.
