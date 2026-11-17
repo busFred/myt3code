@@ -151,6 +151,8 @@ export class DesktopWindow extends Context.Service<
     readonly activate: Effect.Effect<void, DesktopWindowError>;
     readonly createMainIfBackendReady: Effect.Effect<void, DesktopWindowError>;
     readonly showConnectingSplash: Effect.Effect<void>;
+    readonly showConnectingServiceSplash: Effect.Effect<void>;
+    readonly showUpdatingServiceSplash: Effect.Effect<void>;
     readonly handleBackendReady: (httpBaseUrl: URL) => Effect.Effect<void, DesktopWindowError>;
     readonly handleBackendNotReady: Effect.Effect<void>;
     readonly flushMainWindowBounds: Effect.Effect<void>;
@@ -293,6 +295,11 @@ export function resolveInitialMainWindowBounds(
   return DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE;
 }
 
+type SplashMessage =
+  | "Connecting to WSL…"
+  | "Connecting to background service…"
+  | "Updating background service…";
+
 function restoredOnAnotherDisplay(
   previousBounds: DisplayBounds,
   currentBounds: DisplayBounds,
@@ -310,6 +317,8 @@ function restoredOnAnotherDisplay(
 function makeWindowStateReader(
   window: Electron.BrowserWindow,
   initialState: WindowState | null,
+  /** Undoes what Electron itself changed in the bounds it was asked for. */
+  settle: (bounds: DisplayBounds) => DisplayBounds = (bounds) => bounds,
 ): () => WindowState | null {
   let lastState = initialState;
   return () => {
@@ -322,14 +331,15 @@ function makeWindowStateReader(
       return lastState;
     }
     const isMaximized = window.isMaximized();
-    const bounds =
+    const bounds = settle(
       window.isFullScreen() || isMaximized
         ? normalBoundsOnWindowDisplay(
             window.getNormalBounds(),
             window.getBounds(),
             readDisplayBoundsOrEmpty(),
           )
-        : window.getBounds();
+        : window.getBounds(),
+    );
     const normalizedBounds = DesktopAppSettings.normalizeMainWindowBounds({
       x: Math.round(bounds.x),
       y: Math.round(bounds.y),
@@ -375,16 +385,25 @@ function returnToDisplayAfterRestore(
 
 function buildConnectingSplashDataUrl(
   shouldUseDarkColors: boolean,
+  message: SplashMessage,
   progress: DatabaseMigrationProgress | null,
 ): string {
   const background = getInitialWindowBackgroundColor(shouldUseDarkColors);
   const label = shouldUseDarkColors ? "#9ca3af" : "#6b7280";
   const accent = shouldUseDarkColors ? "#f8fafc" : "#1f2937";
   const track = shouldUseDarkColors ? "rgba(248,250,252,0.18)" : "rgba(31,41,55,0.18)";
-  const message = progress
+  const text = progress
     ? `Finishing update · step ${progress.current} of ${progress.total}<br><span${progress.long ? "" : ' style="visibility:hidden"'}>This step can take a while.</span>`
-    : "Connecting to WSL…";
-  const html = renderHtml(connectingTemplate, { background, label, accent, track, message });
+    : message;
+  const spinner = progress || message === "Connecting to WSL…" ? "block" : "none";
+  const html = renderHtml(connectingTemplate, {
+    background,
+    label,
+    accent,
+    track,
+    message: text,
+    spinner,
+  });
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 
@@ -1415,74 +1434,80 @@ export const make = Effect.gen(function* () {
     yield* ensureMain;
   }).pipe(Effect.withSpan("desktop.window.createMainIfBackendReady"));
 
-  const showConnectingSplash = Effect.gen(function* () {
-    if (yield* Ref.get(desktopState.quitting)) return;
-    const existingSplash = yield* Ref.get(splashWindowRef);
-    if (Option.isSome(existingSplash)) return;
-    const existingWindow = yield* electronWindow.currentMainOrFirst;
-    if (Option.isSome(existingWindow)) return;
+  // The splash reads this on each refresh, so a later message replaces the shown one.
+  let splashMessage: SplashMessage = "Connecting to WSL…";
+  const showSplash = Effect.fn("desktop.window.showConnectingSplash")(
+    function* (message: SplashMessage) {
+      if (yield* Ref.get(desktopState.quitting)) return;
+      const existingSplash = yield* Ref.get(splashWindowRef);
+      if (Option.isSome(existingSplash)) {
+        if (message === "Updating background service…") splashMessage = message;
+        return;
+      }
+      const existingWindow = yield* electronWindow.currentMainOrFirst;
+      if (Option.isSome(existingWindow)) return;
 
-    const shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
-    if (yield* Ref.get(desktopState.quitting)) return;
-    const splash = yield* electronWindow.create({
-      width: 360,
-      height: 220,
-      resizable: false,
-      minimizable: false,
-      maximizable: false,
-      fullscreenable: false,
-      frame: false,
-      center: true,
-      show: false,
-      skipTaskbar: false,
-      backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
-      title: environment.displayName,
-      webPreferences: {
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-      },
-    });
-    if (yield* Ref.get(desktopState.quitting)) {
-      yield* electronWindow.destroyAll;
-      return;
-    }
-    yield* rendererHistory.register(splash.webContents, { surface: "splash" });
-    yield* Ref.set(splashWindowRef, Option.some(splash));
-    let renderedUrl: string | undefined;
-    const progressFiber = runFork(
-      Effect.gen(function* () {
-        if (splash.isDestroyed() || (yield* Ref.get(desktopState.quitting))) return;
-        const progress = yield* Ref.get(desktopState.databaseMigrationProgress);
-        const url = buildConnectingSplashDataUrl(shouldUseDarkColors, progress);
-        if (url === renderedUrl) return;
-        const loaded = yield* Effect.promise(() =>
-          splash.loadURL(url).then(
-            () => true,
-            () => false,
+      const shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
+      if (yield* Ref.get(desktopState.quitting)) return;
+      const splash = yield* electronWindow.create({
+        width: 360,
+        height: 220,
+        resizable: false,
+        minimizable: false,
+        maximizable: false,
+        fullscreenable: false,
+        frame: false,
+        center: true,
+        show: false,
+        skipTaskbar: false,
+        backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
+        title: environment.displayName,
+        webPreferences: {
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+        },
+      });
+      if (yield* Ref.get(desktopState.quitting)) {
+        yield* electronWindow.destroyAll;
+        return;
+      }
+      yield* rendererHistory.register(splash.webContents, { surface: "splash" });
+      yield* Ref.set(splashWindowRef, Option.some(splash));
+      splashMessage = message;
+      let renderedUrl: string | undefined;
+      const progressFiber = runFork(
+        Effect.gen(function* () {
+          if (splash.isDestroyed() || (yield* Ref.get(desktopState.quitting))) return;
+          const progress = yield* Ref.get(desktopState.databaseMigrationProgress);
+          const url = buildConnectingSplashDataUrl(shouldUseDarkColors, splashMessage, progress);
+          if (url === renderedUrl) return;
+          const loaded = yield* Effect.promise(() =>
+            splash.loadURL(url).then(
+              () => true,
+              () => false,
+            ),
+          );
+          if (loaded) renderedUrl = url;
+        }).pipe(Effect.repeat(Schedule.spaced("1 second"))),
+      );
+      splash.once("closed", () => {
+        runFork(
+          Fiber.interrupt(progressFiber).pipe(
+            Effect.andThen(Ref.set(splashWindowRef, Option.none())),
           ),
         );
-        if (loaded) renderedUrl = url;
-      }).pipe(Effect.repeat(Schedule.spaced("1 second"))),
-    );
-    splash.once("closed", () => {
-      runFork(
-        Fiber.interrupt(progressFiber).pipe(
-          Effect.andThen(Ref.set(splashWindowRef, Option.none())),
-        ),
-      );
-    });
-    splash.once("ready-to-show", () => {
-      if (!splash.isDestroyed()) {
-        splash.show();
-      }
-    });
-    yield* logWindowInfo("connecting splash shown");
-  }).pipe(
+      });
+      splash.once("ready-to-show", () => {
+        if (!splash.isDestroyed()) {
+          splash.show();
+        }
+      });
+      yield* logWindowInfo("connecting splash shown");
+    },
     Effect.catch((error) =>
       logWindowWarning("failed to show connecting splash", { message: error.message }),
     ),
-    Effect.withSpan("desktop.window.showConnectingSplash"),
   );
 
   const dispatchRendererEvent = Effect.fn("desktop.window.dispatchRendererEvent")(function* (
@@ -1555,7 +1580,9 @@ export const make = Effect.gen(function* () {
       yield* createMainIfBackendReady;
     }).pipe(Effect.withSpan("desktop.window.activate")),
     createMainIfBackendReady,
-    showConnectingSplash,
+    showConnectingSplash: showSplash("Connecting to WSL…"),
+    showConnectingServiceSplash: showSplash("Connecting to background service…"),
+    showUpdatingServiceSplash: showSplash("Updating background service…"),
     handleBackendReady: Effect.fn("desktop.window.handleBackendReady")(function* (httpBaseUrl) {
       backendHasStarted = true;
       yield* Ref.set(backendReadyRef, true);
