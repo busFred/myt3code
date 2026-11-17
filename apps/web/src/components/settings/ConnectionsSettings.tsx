@@ -297,7 +297,7 @@ function ConnectionsSettingsContent({
   // Pinned when the dialog opens, so a change of selection never renames another server.
   const [renameEnvironmentId, setRenameEnvironmentId] = useState<EnvironmentId | null>(null);
   const renameEnvironment = useEnvironment(renameEnvironmentId);
-  // Desktop network, Tailscale, and WSL controls change the backend this app spawned.
+  // Desktop controls apply only to the primary local backend.
   const isPrimaryAccess =
     accessEnvironmentId !== null && accessEnvironmentId === primaryEnvironmentId;
   const accessSessionState = useEnvironmentSessionState(accessEnvironmentId);
@@ -481,6 +481,7 @@ function ConnectionsSettingsContent({
   const desktopWslError = desktopWslMutationError ?? desktopWsl.error;
   const isLoadingWslState = desktopWsl.isPending && desktopWsl.data === null;
   const desktopServerExposureState = desktopNetworkAccess.data?.serverExposureState ?? null;
+  const attachedToService = desktopServerExposureState?.attachedToService === true;
   const desktopAdvertisedEndpoints =
     desktopNetworkAccess.data?.advertisedEndpoints ?? EMPTY_ADVERTISED_ENDPOINTS;
   const desktopServerExposureError =
@@ -1161,24 +1162,30 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     <SettingsRow
       title={searchableSetting("tailscale-https").title}
       description={
-        tailscaleHttpsEndpoint?.status === "available"
-          ? tailscaleHttpsEndpoint.httpBaseUrl
-          : tailscaleEnabled
-            ? gt`Not connected`
-            : tailscaleHttpsEndpoint
-              ? gt`Use Tailscale Serve to expose this backend through a MagicDNS HTTPS URL.`
-              : missingTailscaleEndpointDescription(desktopServerExposureState, m)
+        attachedToService
+          ? gt`Managed by the background service. Run \`t3 up\` on this computer to change it.`
+          : tailscaleHttpsEndpoint?.status === "available"
+            ? tailscaleHttpsEndpoint.httpBaseUrl
+            : tailscaleEnabled
+              ? gt`Not connected`
+              : tailscaleHttpsEndpoint
+                ? gt`Use Tailscale Serve to expose this backend through a MagicDNS HTTPS URL.`
+                : missingTailscaleEndpointDescription(desktopServerExposureState, m)
       }
       control={
-        <Switch
-          checked={tailscaleEnabled}
-          disabled={isUpdatingTailscaleServe || (!tailscaleEnabled && !tailscaleHttpsEndpoint)}
-          onCheckedChange={(checked) => {
-            if (!checked) handleStartTailscaleServeDisable();
-            else if (tailscaleHttpsEndpoint) handleStartTailscaleServeSetup(tailscaleHttpsEndpoint);
-          }}
-          aria-label={gt`Enable Tailscale HTTPS`}
-        />
+        attachedToService ? (
+          <Switch checked={false} disabled aria-label="Enable Tailscale HTTPS" />
+        ) : (
+          <Switch
+            checked={tailscaleEnabled}
+            disabled={isUpdatingTailscaleServe || (!tailscaleEnabled && !tailscaleHttpsEndpoint)}
+            onCheckedChange={(checked) => {
+              if (!checked) handleStartTailscaleServeDisable();
+              else if (tailscaleHttpsEndpoint) handleStartTailscaleServeSetup(tailscaleHttpsEndpoint);
+            }}
+            aria-label={gt`Enable Tailscale HTTPS`}
+          />
+        )
       }
       managed={tailscaleEnabled ? undefined : remoteClientsDenial}
     />
@@ -1571,9 +1578,11 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                     : gt`Disable network access?`}
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  {pendingDesktopServerExposureMode === "network-accessible"
-                    ? gt`Let your other devices connect to T3 Code over the network. Pair devices to give them access. T3 Code will restart.`
-                    : gt`Devices connected over your local network will disconnect. Existing tunnels, such as T3 Connect or Tailscale HTTPS, keep working. T3 Code will restart.`}
+                  {attachedToService
+                    ? gt`Changing network access restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.`
+                    : pendingDesktopServerExposureMode === "network-accessible"
+                      ? gt`Let your other devices connect to T3 Code over the network. Pair devices to give them access. T3 Code will restart.`
+                      : gt`Devices connected over your local network will disconnect. Existing tunnels, such as T3 Connect or Tailscale HTTPS, keep working. T3 Code will restart.`}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
