@@ -175,6 +175,10 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   },
   getLocalEnvironmentBearerToken: (rejectedToken) =>
     ipcRenderer.invoke(IpcChannels.GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL, rejectedToken),
+  supportsTray: clientPlatform === "win32" || clientPlatform === "linux",
+  getCloseWindowBehavior: () => ipcRenderer.sendSync(IpcChannels.GET_CLOSE_WINDOW_BEHAVIOR_CHANNEL),
+  setCloseWindowBehavior: (behavior) =>
+    ipcRenderer.invoke(IpcChannels.SET_CLOSE_WINDOW_BEHAVIOR_CHANNEL, behavior),
   getLocalEnvironmentEnabled: () => {
     cachedLocalEnvironmentEnabled ??=
       ipcRenderer.sendSync(IpcChannels.GET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL) !== false;

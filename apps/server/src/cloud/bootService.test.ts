@@ -176,6 +176,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
       if (
         !failed &&
         (command.startsWith("systemctl --user restart ") ||
+          command.startsWith("systemctl --user start ") ||
           command.startsWith("launchctl bootstrap "))
       ) {
         control.active = true;
@@ -202,38 +203,42 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
         stdout:
           input.command === POWERSHELL
             ? JSON.stringify(control.processes ?? [])
-            : input.command === "busctl"
-              ? JSON.stringify({
-                  type: "as",
-                  data: [
-                    "/usr/lib/systemd/user",
-                    `${managerUnitDir}.control`,
-                    "/run/user/501/systemd/transient",
-                    managerUnitDir,
-                    "/etc/systemd/user",
-                  ],
-                })
-              : input.args[0] === "__service-preflight"
-                ? JSON.stringify(
-                    runServicePreflight({
-                      version: /versions[\\/]([^\\/]+)[\\/]/.exec(input.command)?.[1] ?? "1.2.3",
-                      databasePath: input.args[2]!,
-                      launcherProtocol: Number(input.args[4]),
-                    }),
-                  )
-                : input.command === SCHTASKS && input.args.includes("/XML")
-                  ? control.task?.enabled === false
-                    ? disabledServiceTask(control.task.xml)
-                    : (control.task?.xml ?? "")
-                  : input.command === "loginctl" && input.args[0] === "show-user"
-                    ? `${control.linger ?? ""}\n`
-                    : input.command === "launchctl" && input.args[0] === "print-disabled"
-                      ? `disabled services = {\n\t"${BootService.BOOT_SERVICE_LAUNCHD_LABEL}" => ${control.enabled ? "enabled" : "disabled"}\n}\n`
-                      : input.args[1] === "is-enabled"
-                        ? control.enabled
-                          ? "enabled\n"
-                          : "disabled\n"
-                        : "",
+            : input.command === "launchctl" && input.args[0] === "print"
+              ? control.active
+                ? "state = running\npid = 123\n"
+                : ""
+              : input.command === "busctl"
+                ? JSON.stringify({
+                    type: "as",
+                    data: [
+                      "/usr/lib/systemd/user",
+                      `${managerUnitDir}.control`,
+                      "/run/user/501/systemd/transient",
+                      managerUnitDir,
+                      "/etc/systemd/user",
+                    ],
+                  })
+                : input.args[0] === "__service-preflight"
+                  ? JSON.stringify(
+                      runServicePreflight({
+                        version: /versions[\\/]([^\\/]+)[\\/]/.exec(input.command)?.[1] ?? "1.2.3",
+                        databasePath: input.args[2]!,
+                        launcherProtocol: Number(input.args[4]),
+                      }),
+                    )
+                  : input.command === SCHTASKS && input.args.includes("/XML")
+                    ? control.task?.enabled === false
+                      ? disabledServiceTask(control.task.xml)
+                      : (control.task?.xml ?? "")
+                    : input.command === "loginctl" && input.args[0] === "show-user"
+                      ? `${control.linger ?? ""}\n`
+                      : input.command === "launchctl" && input.args[0] === "print-disabled"
+                        ? `disabled services = {\n\t"${BootService.BOOT_SERVICE_LAUNCHD_LABEL}" => ${control.enabled ? "enabled" : "disabled"}\n}\n`
+                        : input.args[1] === "is-enabled"
+                          ? control.enabled
+                            ? "enabled\n"
+                            : "disabled\n"
+                          : "",
         stderr: "",
         code: ChildProcessSpawner.ExitCode(
           taskMissing && input.args.includes("/HRESULT")
@@ -358,6 +363,50 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(markersAtStop).toEqual([]);
       expect(yield* fs.readFileString(statePath)).toBe(state);
     }),
+  it.effect.each(["linux", "darwin", "win32"] as const)(
+    "stops without uninstalling and starts without replacing the unit on %s",
+    (platform) =>
+      Effect.gen(function* () {
+        const { service, fs, commands, control, makeService, baseDir } =
+          yield* makeHarness(platform);
+        const plan = yield* service.install();
+        const unit = yield* fs.readFileString(plan.unitPath);
+        commands.length = 0;
+        expect(yield* service.stop).toBe("stopped");
+        expect(yield* service.stop).toBe("stopped");
+        expect(yield* fs.readFileString(plan.unitPath)).toBe(unit);
+        expect(commands).toContain(
+          platform === "linux"
+            ? "systemctl --user stop t3code.service"
+            : platform === "darwin"
+              ? "launchctl bootout --wait gui/501/com.t3tools.t3code.service"
+              : `${SCHTASKS} /Change /TN t3code-PC-theo /DISABLE`,
+        );
+        control.active = false;
+        commands.length = 0;
+        expect(yield* service.start).toBe("started");
+        expect(yield* fs.readFileString(plan.unitPath)).toBe(unit);
+        expect(commands).toContain(
+          platform === "linux"
+            ? "systemctl --user start t3code.service"
+            : platform === "darwin"
+              ? `launchctl bootstrap gui/501 ${plan.unitPath}`
+              : `${SCHTASKS} /Run /TN t3code-PC-theo`,
+        );
+        expect(commands.some((command) => command.includes("/Create"))).toBe(false);
+        commands.length = 0;
+        expect(yield* service.start).toBe("started");
+        expect(
+          commands.some((command) => command.includes("restart") || command.includes("bootout")),
+        ).toBe(false);
+        if (platform === "linux") expect((yield* service.status).running).toBe(true);
+
+        const other = yield* makeService(undefined, "1.2.3", `${baseDir}-other`);
+        commands.length = 0;
+        expect(yield* other.stop).toBe("skipped");
+        expect(yield* other.start).toBe("skipped");
+        expect(commands).toEqual([]);
+      }),
   );
 
   it.effect(

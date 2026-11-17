@@ -1,6 +1,8 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type { Attachment } from "../backend/DesktopServiceConnection.ts";
 import * as Ref from "effect/Ref";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { DatabaseMigrationProgress } from "@t3tools/contracts/server";
@@ -16,10 +18,12 @@ export type PrimaryBackendStartup =
 export class DesktopState extends Context.Service<
   DesktopState,
   {
+    readonly localBackendAttachment: Ref.Ref<Option.Option<Attachment>>;
     readonly backendReady: Ref.Ref<boolean>;
     readonly quitting: Ref.Ref<boolean>;
     // A plain quit destroyed every window and waits on shutdown; no restart or install owns the exit.
     readonly quitClosedWindows: Ref.Ref<boolean>;
+    readonly quitReason: Ref.Ref<"user" | "update">;
     // Set by DesktopUpdates.configure, which runs before the first backend start.
     readonly canInstallUpdates: Ref.Ref<boolean>;
     /** True only while keepRunningInTray is on and a tray icon exists. */
@@ -30,9 +34,11 @@ export class DesktopState extends Context.Service<
 >()("@t3tools/desktop/app/DesktopState") {}
 
 const make = Effect.all({
+  localBackendAttachment: Ref.make(Option.none<Attachment>()),
   backendReady: Ref.make(false),
   quitting: Ref.make(false),
   quitClosedWindows: Ref.make(false),
+  quitReason: Ref.make<"user" | "update">("user"),
   canInstallUpdates: Ref.make(false),
   closeToTray: Ref.make(false),
   primaryBackendStartup: SubscriptionRef.make<PrimaryBackendStartup>({ _tag: "Starting" }),

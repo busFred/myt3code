@@ -217,7 +217,18 @@
     "./threadFindBlockTags": "./src/threadFindBlockTags.ts",
     "./assistantInsights": "./src/assistantInsights.ts",
     "./hostRequest": "./src/hostRequest.ts",
-    "./turnFoldReplies": "./src/turnFoldReplies.ts"
+    "./turnFoldReplies": "./src/turnFoldReplies.ts",
+    "./everywhereSettingLists": "./src/everywhereSettingLists.ts",
+    "./workspaces": "./src/workspaces.ts",
+    "./everywhereAccounts": "./src/everywhereAccounts.ts",
+    "./everywhereShortcuts": "./src/everywhereShortcuts.ts",
+    "./everywhereMachines": "./src/everywhereMachines.ts",
+    "./everywhereSettings": "./src/everywhereSettings.ts",
+    "./keybindingPresets": "./src/keybindingPresets.ts",
+    "./unaskedQuestion": "./src/unaskedQuestion.ts",
+    "./bootServiceUnitPath": "./src/bootServiceUnitPath.ts",
+    "./linuxAppImage": "./src/linuxAppImage.ts",
+    "./desktopCliShim": "./src/desktopCliShim.ts"
   },
   "dependencies": {
     "@noble/curves": "catalog:",
