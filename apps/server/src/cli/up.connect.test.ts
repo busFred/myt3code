@@ -37,6 +37,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
           logPath: "/home/me/.t3/userdata/logs/boot-service.log",
         };
         const bootService = BootService.BootService.of({
+          start: Effect.succeed("started"),
+          stop: Effect.succeed("stopped"),
           status: Effect.succeed(status),
           withStopped: (operation) => operation,
           restart: Effect.sync(() => events.push("restart")).pipe(

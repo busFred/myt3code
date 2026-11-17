@@ -265,6 +265,8 @@ it.layer(
         ...input.status,
       };
       const bootService = BootService.BootService.of({
+        start: Effect.succeed("started"),
+        stop: Effect.succeed("stopped"),
         status: Effect.succeed(status),
         withStopped: (operation) => operation,
         restart: Effect.sync(() => restarts++).pipe(
