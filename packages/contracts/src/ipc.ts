@@ -1123,6 +1123,13 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+export const DesktopServiceQuitBehaviorSchema = Schema.Literals([
+  "ask",
+  "app-only",
+  "app-and-service",
+]);
+export type DesktopServiceQuitBehavior = typeof DesktopServiceQuitBehaviorSchema.Type;
+
 export interface DesktopBridge {
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
@@ -1167,6 +1174,8 @@ export interface DesktopBridge {
   getPrimaryPasteEnabled?: () => boolean;
   getLocalEnvironmentBootstraps: () => readonly DesktopEnvironmentBootstrap[];
   getLocalEnvironmentEnabled: () => boolean;
+  getServiceQuitBehavior: () => DesktopServiceQuitBehavior;
+  setServiceQuitBehavior: (behavior: DesktopServiceQuitBehavior) => Promise<void>;
   setLocalEnvironmentEnabled: (enabled: boolean) => Promise<void>;
   /** The environment ID recorded in this app's T3 home, such as its own machine's background service. */
   getHostEnvironmentId?: () => Promise<string | null>;

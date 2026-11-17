@@ -47,6 +47,8 @@ it.layer(layerTest)("t3 uninstall command", (it) => {
         Layer.succeed(
           BootService.BootService,
           BootService.BootService.of({
+            start: Effect.succeed("started"),
+            stop: Effect.succeed("stopped"),
             status: Effect.sync(() => ({
               supported: true,
               installed: true,

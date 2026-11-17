@@ -201,6 +201,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
         !refusedStart &&
         !failed &&
         (command.startsWith("systemctl --user restart ") ||
+          command.startsWith("systemctl --user start ") ||
           command.startsWith("launchctl bootstrap "))
       ) {
         control.active = true;
@@ -225,7 +226,11 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
       }
       return {
         stdout:
-          input.command === "busctl"
+          input.command === "launchctl" && input.args[0] === "print"
+            ? control.active
+              ? "state = running\npid = 123\n"
+              : ""
+            : input.command === "busctl"
             ? JSON.stringify({
                 type: "as",
                 data: [
@@ -358,6 +363,52 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
 });
 
 it.layer(NodeServices.layer)("boot service install", (it) => {
+  it.effect.each(["linux", "darwin", "win32"] as const)(
+    "stops without uninstalling and starts without replacing the unit on %s",
+    (platform) =>
+      Effect.gen(function* () {
+        const { service, fs, commands, control, makeService, baseDir } =
+          yield* makeHarness(platform);
+        const plan = yield* service.install();
+        const unit = yield* fs.readFileString(plan.unitPath);
+        commands.length = 0;
+        expect(yield* service.stop).toBe("stopped");
+        expect(yield* service.stop).toBe("stopped");
+        expect(yield* fs.readFileString(plan.unitPath)).toBe(unit);
+        expect(commands).toContain(
+          platform === "linux"
+            ? "systemctl --user stop t3code.service"
+            : platform === "darwin"
+              ? "launchctl bootout --wait gui/501/com.t3tools.t3code.service"
+              : `${SCHTASKS} /Change /TN t3code-PC-theo /DISABLE`,
+        );
+        control.active = false;
+        commands.length = 0;
+        expect(yield* service.start).toBe("started");
+        expect(yield* fs.readFileString(plan.unitPath)).toBe(unit);
+        expect(commands).toContain(
+          platform === "linux"
+            ? "systemctl --user start t3code.service"
+            : platform === "darwin"
+              ? `launchctl bootstrap gui/501 ${plan.unitPath}`
+              : `${SCHTASKS} /Run /TN t3code-PC-theo`,
+        );
+        expect(commands.some((command) => command.includes("/Create"))).toBe(false);
+        commands.length = 0;
+        expect(yield* service.start).toBe("started");
+        expect(
+          commands.some((command) => command.includes("restart") || command.includes("bootout")),
+        ).toBe(false);
+        if (platform === "linux") expect((yield* service.status).running).toBe(true);
+
+        const other = yield* makeService(undefined, "1.2.3", `${baseDir}-other`);
+        commands.length = 0;
+        expect(yield* other.stop).toBe("skipped");
+        expect(yield* other.start).toBe("skipped");
+        expect(commands).toEqual([]);
+      }),
+  );
+
   it.effect(
     "fails before installing files or validating a runtime when lingering needs an administrator",
     () =>

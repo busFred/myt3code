@@ -1,4 +1,6 @@
 import {
+  DesktopServiceQuitBehaviorSchema,
+  type DesktopServiceQuitBehavior,
   DesktopServerExposureModeSchema,
   DesktopUpdateChannelSchema,
   type DesktopServerExposureMode,
@@ -35,6 +37,8 @@ export type CustomFrontend = typeof CustomFrontend.Type;
 
 export interface DesktopSettings {
   readonly customFrontend: CustomFrontend | null;
+  readonly serviceQuitBehavior: DesktopServiceQuitBehavior;
+  readonly serviceConnectionRemembered: boolean;
   readonly localEnvironmentEnabled: boolean;
   readonly linuxPasswordStore: LinuxPasswordStorePreference;
   readonly mainWindowBounds: DesktopWindowBounds | null;
@@ -77,6 +81,8 @@ export const DEFAULT_MAIN_WINDOW_SIZE = {
 
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   customFrontend: null,
+  serviceQuitBehavior: "ask",
+  serviceConnectionRemembered: false,
   localEnvironmentEnabled: true,
   linuxPasswordStore: DEFAULT_LINUX_PASSWORD_STORE,
   mainWindowBounds: null,
@@ -105,6 +111,8 @@ const optionalReadableKey = <S extends Schema.Top>(schema: S) =>
 
 const DesktopSettingsDocument = Schema.Struct({
   customFrontend: optionalReadableKey(CustomFrontend),
+  serviceQuitBehavior: optionalReadableKey(DesktopServiceQuitBehaviorSchema),
+  serviceConnectionRemembered: optionalReadableKey(Schema.Boolean),
   localEnvironmentEnabled: optionalReadableKey(Schema.Boolean),
   linuxPasswordStore: optionalReadableKey(Schema.Unknown),
   mainWindowBounds: optionalReadableKey(Schema.NullOr(DesktopWindowBoundsDocument)),
@@ -160,6 +168,13 @@ export class DesktopSettingsWriteError extends Schema.TaggedError<DesktopSetting
 export class DesktopAppSettings extends Context.Service<
   DesktopAppSettings,
   {
+    readonly setServiceQuitBehavior: (
+      behavior: DesktopServiceQuitBehavior,
+    ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
+    readonly rememberServiceConnection: Effect.Effect<
+      DesktopSettingsChange,
+      DesktopSettingsWriteError
+    >;
     readonly load: Effect.Effect<DesktopSettings>;
     readonly get: Effect.Effect<DesktopSettings>;
     readonly setCustomFrontend: (
@@ -238,6 +253,9 @@ function normalizeDesktopSettingsDocument(
 
   return {
     customFrontend: parsed.customFrontend ?? null,
+    serviceQuitBehavior: parsed.serviceQuitBehavior ?? defaultSettings.serviceQuitBehavior,
+    serviceConnectionRemembered:
+      parsed.serviceConnectionRemembered ?? defaultSettings.serviceConnectionRemembered,
     localEnvironmentEnabled: parsed.localEnvironmentEnabled !== false,
     linuxPasswordStore: normalizeLinuxPasswordStorePreference(parsed.linuxPasswordStore),
     mainWindowBounds,
@@ -263,6 +281,10 @@ function toDesktopSettingsDocument(
   const document: Mutable<DesktopSettingsDocument> = {};
 
   if (settings.customFrontend) document.customFrontend = settings.customFrontend;
+  if (settings.serviceQuitBehavior !== defaults.serviceQuitBehavior)
+    document.serviceQuitBehavior = settings.serviceQuitBehavior;
+  if (settings.serviceConnectionRemembered !== defaults.serviceConnectionRemembered)
+    document.serviceConnectionRemembered = settings.serviceConnectionRemembered;
   if (settings.localEnvironmentEnabled !== defaults.localEnvironmentEnabled) {
     document.localEnvironmentEnabled = settings.localEnvironmentEnabled;
   }
@@ -609,6 +631,15 @@ export const make = Effect.gen(function* () {
     setCustomFrontend: Effect.fn("desktop.settings.setCustomFrontend")((customFrontend) =>
       persist((settings) => ({ ...settings, customFrontend })),
     ),
+    setServiceQuitBehavior: Effect.fn("desktop.settings.setServiceQuitBehavior")(
+      function (serviceQuitBehavior) {
+        return persist((settings) => ({ ...settings, serviceQuitBehavior }));
+      },
+    ),
+    rememberServiceConnection: persist((settings) => ({
+      ...settings,
+      serviceConnectionRemembered: true,
+    })),
     setLocalEnvironmentEnabled: Effect.fn("desktop.settings.setLocalEnvironmentEnabled")(
       function* (enabled) {
         yield* Effect.annotateCurrentSpan({ enabled });
@@ -677,6 +708,15 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
         setCustomFrontend: Effect.fn("DesktopAppSettings.setCustomFrontend")((customFrontend) =>
           update((settings) => ({ ...settings, customFrontend })),
         ),
+        setServiceQuitBehavior: Effect.fn("DesktopAppSettings.setServiceQuitBehavior")(
+          function (serviceQuitBehavior) {
+            return update((settings) => ({ ...settings, serviceQuitBehavior }));
+          },
+        ),
+        rememberServiceConnection: update((settings) => ({
+          ...settings,
+          serviceConnectionRemembered: true,
+        })),
         setLocalEnvironmentEnabled: Effect.fn("DesktopAppSettings.setLocalEnvironmentEnabled")(
           function (enabled) {
             return update((settings) => setLocalEnvironmentEnabled(settings, enabled));
