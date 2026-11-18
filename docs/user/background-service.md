@@ -32,6 +32,11 @@ With T3 Connect on, your signed-in desktop and mobile apps connect directly over
 
 To pair devices over your LAN or tailnet without T3 Connect, run `t3 up --lan` (sets `T3CODE_LAN=true` in `service.env`), or `t3 up --no-lan` to stop. `T3CODE_HOST` overrides `T3CODE_LAN`.
 
+Enable Tailscale HTTPS with `t3 up --tailscale`, or use **Tailscale HTTPS** in
+**Settings → Sharing & access** while the desktop app is connected to the service.
+Turn it off with `t3 up --no-tailscale` or the same switch. A changed setting
+restarts the service and interrupts running turns. `t3 status` shows the saved choice.
+
 ## Configure the service environment
 
 Add `KEY=VALUE` entries to `service.env` in your T3 home directory (`~/.t3/service.env` by default). Values are literal (quote spaces or `#`; no shell expansion) and survive installs and updates.
