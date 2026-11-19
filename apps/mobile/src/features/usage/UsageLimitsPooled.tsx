@@ -9,6 +9,7 @@ import {
   collectLimitAccounts,
   collectLimitPools,
   displayLimitWindows,
+  limitPoolHeader,
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
@@ -604,7 +605,11 @@ export function UsageLimitsSection({
       {pools.map((pool) => {
         const windows = displayLimitWindows(pool);
         const single = pool.accounts.length === 1 ? pool.accounts[0] : undefined;
-        const provider = providerClients.get(pool.driver)?.label ?? pool.driver;
+        const header = limitPoolHeader(
+          pool,
+          providerClients.get(pool.driver)?.label ?? pool.driver,
+        );
+        const provider = header.label;
         const account = single && accountName(single, m);
         const count = single?.limits.resetCredits?.availableCount ?? 0;
         const credits =
@@ -616,7 +621,7 @@ export function UsageLimitsSection({
           .join(", ");
         const heading = (
           <View className="min-w-0 grow shrink flex-row items-center gap-2">
-            <ProviderIcon provider={pool.driver} size={20} />
+            <ProviderIcon provider={pool.driver} iconUrl={header.acpRegistryIconUrl} size={20} />
             <View className="min-w-0 flex-1">
               <Text className="text-base font-t3-medium text-foreground">{provider}</Text>
               {account && account !== provider ? (

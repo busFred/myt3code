@@ -4,6 +4,7 @@ import {
   collectLimitAccounts,
   collectLimitPools,
   displayLimitWindows,
+  limitPoolHeader,
   type LimitAccount,
   type LimitPool,
   type LimitPoolMember,
@@ -762,7 +763,11 @@ function PoolSection({
   readonly links: readonly ExternalUsageLink[];
 }) {
   const color = barColor(pool.driver);
-  const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
+  const header = limitPoolHeader(
+    pool,
+    providerClients.get(pool.driver)?.label ?? String(pool.driver),
+  );
+  const label = header.label;
   const windows = displayLimitWindows(pool);
   const m = useMessages();
   return (
@@ -772,6 +777,7 @@ function PoolSection({
           <ProviderInstanceIcon
             driverKind={pool.driver}
             displayName={label}
+            acpRegistryIconUrl={header.acpRegistryIconUrl}
             indicatorBackground="var(--background)"
             className="size-5"
             iconClassName="size-4 text-foreground/80"
