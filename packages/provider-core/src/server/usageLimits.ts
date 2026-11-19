@@ -173,6 +173,13 @@ export function resolveUsageLimitsAfterProbe(input: {
       usageProbeTime(retainedWorkspace, "workspace") ?? retainedWorkspace.checkedAt,
     );
   }
+  if (
+    published?.credentialFingerprint !== undefined &&
+    probed?.credentialFingerprint !== undefined &&
+    published.credentialFingerprint !== probed.credentialFingerprint
+  ) {
+    return probed;
+  }
   if (!published) return probed;
   const previous = probes.get(published.windows);
   if (
