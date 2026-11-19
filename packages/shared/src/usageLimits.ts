@@ -384,6 +384,7 @@ export interface LimitAccount {
   readonly key: string;
   readonly driver: ServerProvider["driver"];
   readonly displayName: string | null;
+  readonly acpRegistryIconUrl?: string | undefined;
   /** The instance `displayName` came from; merged reports can span several. Absent for hub names. */
   readonly namedBy?:
     | { readonly environmentId: EnvironmentId; readonly instanceId: ProviderInstanceId }
@@ -490,8 +491,10 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       ) ?? (previous.displayName === null ? next : previous);
     accounts.set(key, {
       ...previous,
+      email: previous.email ?? next.email,
       displayName: hubEmail && isDriverName(displayName) ? null : displayName,
       namedBy,
+      acpRegistryIconUrl: previous.acpRegistryIconUrl ?? next.acpRegistryIconUrl,
       plan: planSources.get(key)?.plan ?? previous.plan ?? next.plan,
       accentColor: previous.accentColor ?? next.accentColor,
       environments,
@@ -516,6 +519,8 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         key: `${environmentId}:${provider.instanceId}`,
         driver: provider.driver,
         displayName: provider.displayName?.trim() || null,
+        acpRegistryIconUrl:
+          provider.driver === "acpRegistry" ? provider.iconUrl?.trim() || undefined : undefined,
         namedBy: { environmentId, instanceId: provider.instanceId },
         email: provider.auth.email,
         plan: provider.auth.label,
@@ -630,6 +635,32 @@ export interface LimitPool {
   readonly driver: ServerProvider["driver"];
   readonly accounts: readonly LimitAccount[];
   readonly windows: readonly LimitPoolWindow[];
+}
+
+export function limitPoolHeader(
+  pool: LimitPool,
+  fallbackLabel: string,
+): {
+  readonly label: string;
+  readonly acpRegistryIconUrl: string | undefined;
+} {
+  if (pool.driver !== "acpRegistry") {
+    return { label: fallbackLabel, acpRegistryIconUrl: undefined };
+  }
+  const names = pool.accounts.map((account) => account.displayName?.trim()).filter((name) => name);
+  const label =
+    names.length === pool.accounts.length && new Set(names).size === 1 ? names[0]! : fallbackLabel;
+  const iconUrls = [
+    ...new Set(
+      pool.accounts
+        .map((account) => account.acpRegistryIconUrl?.trim())
+        .filter((iconUrl): iconUrl is string => Boolean(iconUrl)),
+    ),
+  ];
+  return {
+    label,
+    acpRegistryIconUrl: iconUrls.length === 1 ? iconUrls[0] : undefined,
+  };
 }
 
 function hasDuplicateCursorTotal(pool: LimitPool): boolean {
