@@ -20,11 +20,32 @@ Install the `t3` CLI first ([Command line](./install.md#command-line)), then run
 - Pairing codes are never written to logs; run `t3 pair` or `t3 up` on the host to connect a device.
 - `t3 update` asks before restarting (pass `--yes` in scripts). Pin a version with `t3 update 0.0.42`, switch tracks with `--channel nightly`, or downgrade with `--allow-downgrade`.
 
-## Use the desktop app on the same computer
+A stopped service stays installed. On Linux and macOS it starts again at the
+next boot or sign-in; on Windows it stays stopped until `t3 service start`.
 
-Only one server can use a T3 home at a time. If the service is already running when you open the desktop app, choose **Turn off and open**. This turns off **Settings → Environments → Local environment** and leaves the service running.
+## Use the desktop app with the service
 
-If your projects don't appear, sign in to T3 Connect, or run `t3 pair` and add the link in **Settings → Environments**. To go back to the app's own server, run `t3 service uninstall`, then turn **Local environment** back on.
+When the service runs for the same T3 home as the desktop app (normally
+`~/.t3`), the app connects to it instead of starting its own server. The first
+time, it asks before connecting; after that it connects on its own. If the
+service is installed but stopped, the app offers to start it or to use its own
+server for that session.
+
+On Windows and Linux, closing the window follows **Settings → Keyboard →
+Closing the main window**: **Ask** (the default) shows a dialog, or pick
+**Keep running**, **Quit, agents keep working** or **Quit everything**. Quitting from the menu or tray always leaves the service running. If
+closing the window stopped the service, the app starts it again the next time
+it opens.
+
+Updating the app from inside it also updates the service to the same version.
+That restarts the service, which interrupts its running agent turns and
+terminals, so the app asks first. If you update the app another way, such as
+with your package manager, the app offers to update an older service when it
+next opens.
+
+To download and install the current version again, for example after a damaged
+install, run `t3 update --reinstall` or choose **Help → Reinstall This Version…**
+in the app. Both restart the service and ask first; the app also relaunches.
 
 ## Local network access
 
