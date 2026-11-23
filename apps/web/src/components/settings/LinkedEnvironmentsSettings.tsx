@@ -557,7 +557,6 @@ export function LinkEnvironmentDialog({
     const outcomes = await runBothWays({
       a: environmentId,
       b: target.environmentId,
-      aLinksToB: target.linked,
       access,
       lifetime,
       ...(bothWaysOutcomes === null ? {} : { previous: bothWaysOutcomes }),
@@ -827,7 +826,10 @@ export function LinkEnvironmentDialog({
             {canLinkBothWays ? (
               <BothWaysOption
                 checked={bothWays}
-                onCheckedChange={setBothWays}
+                onCheckedChange={(next) => {
+                  setBothWays(next);
+                  setBothWaysOutcomes(null);
+                }}
                 lifetime={lifetime}
                 onLifetimeChange={(next) => {
                   setLifetime(next);
