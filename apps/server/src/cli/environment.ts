@@ -41,7 +41,7 @@ import {
   expireFlag,
   resolveCliAuthConfig,
 } from "./config.ts";
-import { linkBothWays } from "./environmentBothWays.ts";
+import { describeExpiry, linkBothWays } from "./environmentBothWays.ts";
 import { readSettingsObject, resolveSettingsPaths, updateSettingsFile } from "./theme.ts";
 
 const layerPeerLinks = PeerLinks.layer.pipe(
@@ -327,7 +327,7 @@ const environmentLinkCommand = Command.make("link", {
             access: flags.access,
           });
           yield* Console.log(
-            `Linked ${linked.label} (${linked.environmentId}) with ${linked.access} access, until ${DateTime.formatIso(linked.expiresAt)}.\n`,
+            `Linked ${linked.label} (${linked.environmentId}) with ${linked.access} access, ${describeExpiry(linked.expiresAt)}.\n`,
           );
         }),
       );
