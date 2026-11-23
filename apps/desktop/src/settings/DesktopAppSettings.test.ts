@@ -193,6 +193,23 @@ describe("DesktopSettings", () => {
     ),
   );
 
+  it.effect("reports the close-to-tray notice as new only once and persists it", () =>
+    withSettings(
+      Effect.gen(function* () {
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const settings = yield* DesktopAppSettings.DesktopAppSettings;
+
+        assert.isTrue((yield* settings.markCloseToTrayNoticeShown).changed);
+        assert.isFalse((yield* settings.markCloseToTrayNoticeShown).changed);
+        assert.include(
+          yield* fileSystem.readFileString(environment.desktopSettingsPath),
+          '"closeToTrayNoticeShown":true',
+        );
+      }),
+    ),
+  );
+
   it.effect("keeps Local environment off when another value in the file is unreadable", () =>
     withSettings(
       Effect.gen(function* () {
@@ -260,6 +277,7 @@ describe("DesktopSettings", () => {
           serviceConnectionRemembered: false,
           localEnvironmentEnabled: true,
           closeToTray: false,
+          closeToTrayNoticeShown: false,
           mainWindowBounds: null,
           mainWindowMaximized: false,
           serverExposureMode: "local-only",
@@ -293,6 +311,7 @@ describe("DesktopSettings", () => {
           serviceConnectionRemembered: false,
           localEnvironmentEnabled: true,
           closeToTray: false,
+          closeToTrayNoticeShown: false,
           mainWindowBounds: null,
           mainWindowMaximized: false,
           serverExposureMode: "local-only",
