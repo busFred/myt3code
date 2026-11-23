@@ -14,7 +14,10 @@ import type { Nodes } from "mdast";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-import { expandAssistantCitationsForProvider } from "./assistantCitations.ts";
+import {
+  expandAssistantCitationsForProvider,
+  type AssistantCitationCommentAuthor,
+} from "./assistantCitations.ts";
 import { graphemeCutIndex, trimCutPrefix } from "./String.ts";
 import { replaceThreadLinks, threadLinkCandidates, threadLinkLabelText } from "./threadLinks.ts";
 
@@ -473,9 +476,11 @@ function formatEnvelopeEntry(
 export function projectComposerContextForProvider(input: {
   text: string;
   records: ReadonlyArray<ComposerContextRecord>;
+  citationCommentAuthor?: AssistantCitationCommentAuthor;
 }): string {
   const occurrences = collectComposerContextReferences(input.text);
-  if (occurrences.length === 0) return expandAssistantCitationsForProvider(input.text);
+  if (occurrences.length === 0)
+    return expandAssistantCitationsForProvider(input.text, input.citationCommentAuthor);
   const recordsById = new Map<ComposerContextId, ComposerContextRecord | undefined>();
   for (const record of input.records) {
     recordsById.set(record.contextId, recordsById.has(record.contextId) ? undefined : record);
@@ -494,6 +499,7 @@ export function projectComposerContextForProvider(input: {
             occurrence.contextId,
           ),
     ),
+    input.citationCommentAuthor,
   );
   const seen = new Set<ComposerContextId>();
   const entries: string[] = [];
