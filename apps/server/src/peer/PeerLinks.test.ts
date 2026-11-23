@@ -223,6 +223,61 @@ it.effect(
     ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.effect("two links that keep an existing one race: the later write keeps the first", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const b = yield* serveB(box);
+      // Each link stores its token after finding no link and before writing its row, so
+      // holding both there makes both pass the read before either writes.
+      const arrived = yield* Ref.make(0);
+      const bothRead = yield* Deferred.make<void>();
+      const barrier = Layer.effect(
+        ServerSecretStore.ServerSecretStore,
+        Effect.map(ServerSecretStore.make, (store) =>
+          ServerSecretStore.ServerSecretStore.of({
+            ...store,
+            set: (name, value) =>
+              Ref.updateAndGet(arrived, (count) => count + 1).pipe(
+                Effect.flatMap((count) =>
+                  count === 2 ? Deferred.succeed(bothRead, undefined) : Effect.void,
+                ),
+                Effect.andThen(Deferred.await(bothRead)),
+                Effect.andThen(store.set(name, value)),
+              ),
+          }),
+        ),
+      );
+      const a = yield* makeA(laptop, barrier);
+      const [first, second] = yield* Effect.all(
+        [b.auth.issuePairingCredential(), b.auth.issuePairingCredential()],
+        { concurrency: 2 },
+      );
+      const results = yield* Effect.all(
+        [
+          a.links.linkUnlessLinked({
+            url: b.url,
+            pairingCode: first.credential,
+            access: "read-only",
+          }),
+          a.links.linkUnlessLinked({
+            url: b.url,
+            pairingCode: second.credential,
+            access: "full-access",
+          }),
+        ],
+        { concurrency: 2 },
+      );
+      expect(results.map((result) => result.alreadyLinked).toSorted()).toEqual([false, true]);
+      const [stored] = yield* a.links.list;
+      expect(results.map((result) => result.link.access)).toEqual([stored!.access, stored!.access]);
+      const { modes } = yield* probe(a);
+      expect(modes).toBe(
+        stored!.access === "read-only" ? "approval-required/default" : "full-access/default",
+      );
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 /** A bare HTTP server on a socket of its own, answering with `handle`. */
 const serveRaw = <E, R>(
   handle: (
