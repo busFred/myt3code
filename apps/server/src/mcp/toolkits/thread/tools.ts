@@ -109,6 +109,9 @@ const ThreadGroupTool = Tool.make("t3_thread_group", {
 
 const queueEntry = Schema.Struct({
   queuedRunId: RunId,
+  createdBy: OrchestrationV2Actor,
+  /** The local thread whose agent sent it. */
+  senderThreadId: Schema.optional(ThreadId),
   text: Schema.String,
   truncated: Schema.Boolean,
 });
