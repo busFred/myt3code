@@ -1,8 +1,7 @@
 import { getTranslationsSnapshot } from "gt-react";
 
-import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { initializeI18n } from "./initializeI18n";
-import { DEFAULT_LOCALE, resolveWebLocaleSelection } from "./locales";
+import { DEFAULT_LOCALE, type resolveWebLocaleSelection } from "./locales";
 import { setActiveLocale } from "./messages";
 
 export interface I18nSnapshot {
@@ -12,7 +11,7 @@ export interface I18nSnapshot {
 
 const listeners = new Set<() => void>();
 let snapshot: I18nSnapshot = { locale: DEFAULT_LOCALE, formattingLocale: undefined };
-let requestedLocale: ReturnType<typeof resolveWebLocaleSelection> = {
+const requestedLocale: ReturnType<typeof resolveWebLocaleSelection> = {
   catalogLocale: DEFAULT_LOCALE,
   formattingLocale: undefined,
 };
@@ -26,21 +25,10 @@ function activateLocale(locale: string): void {
   for (const listener of listeners) listener();
 }
 
-function applyLanguageSetting(): void {
-  // Not desktopBridge.getSystemLocale(): that is the regional/time locale, not the UI language.
-  requestedLocale = resolveWebLocaleSelection(
-    getClientSettings().language,
-    navigator.languages,
-    window.desktopBridge?.getPreferredSystemLanguages(),
-  );
-  void whenLocaleReady();
-}
-
 export function startI18n(): void {
   initializeI18n();
-  subscribeClientSettings(applyLanguageSetting);
-  window.addEventListener("languagechange", applyLanguageSetting);
-  applyLanguageSetting();
+  // Fork: the UI is English only, whatever the saved `language` setting or system language says.
+  void whenLocaleReady();
 }
 
 /**
