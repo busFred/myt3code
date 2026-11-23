@@ -718,6 +718,24 @@ function latestRun(
   return projection.runs.toSorted((left, right) => right.ordinal - left.ordinal)[0];
 }
 
+/** The run that carries `run`'s work now: its restart continuation, or the run it was batched into. */
+function latestContinuation(
+  runs: ReadonlyArray<OrchestrationV2Run>,
+  run: OrchestrationV2Run,
+): OrchestrationV2Run {
+  let current = run;
+  for (let hops = 0; hops < runs.length; hops++) {
+    const batchedInto = current.batchedIntoRunId;
+    const next =
+      batchedInto === undefined
+        ? runs.find((candidate) => candidate.restartContinuationOfRunId === current.id)
+        : runs.find((candidate) => candidate.id === batchedInto);
+    if (next === undefined) break;
+    current = next;
+  }
+  return current;
+}
+
 export function latestActiveRun(
   projection: Pick<OrchestrationV2ThreadProjection, "runs">,
 ): OrchestrationV2Run | undefined {
@@ -1166,7 +1184,8 @@ const make = Effect.gen(function* () {
     if (
       message === undefined ||
       run === undefined ||
-      (turnItem === null && run.status !== "queued")
+      // A queued message batched with others starts in the run it names.
+      (turnItem === null && run.status !== "queued" && run.batchedIntoRunId === undefined)
     ) {
       return yield* new ThreadManagementDurableRunProjectionError({
         threadId: input.threadId,
@@ -1371,8 +1390,9 @@ const make = Effect.gen(function* () {
       readonly afterSequence: number;
     }>(1);
     let watchedSteerRunId: RunId | undefined;
-    // A restart cuts a run and continues it as a new run. Follow that chain,
-    // so a cut run is not the answer while its continuation is pending.
+    // A restart cuts a run and continues it as a new run, and a queued run can start batched
+    // into another. Follow that chain, so neither is the answer while its work is pending.
+    const followedRunIds = new Set([selectedRun.id]);
     // Runs per matching event and is already covered by the waitForThread span.
     let targetRunId = selectedRun.id;
     // Work counts from the run that answers, so sends queued after it are left out.
@@ -1416,6 +1436,7 @@ const make = Effect.gen(function* () {
         latest = next;
       }
       const terminal = isTerminalRunStatus(latest.status);
+      followedRunIds.add(latest.id);
       const pending =
         terminal && follows(latest) && (yield* orchestrator.restartContinuationPending(latest));
       const run =
@@ -1783,16 +1804,21 @@ const make = Effect.gen(function* () {
         { concurrency: "unbounded" },
       ).pipe(
         Stream.mapError(loadError),
-        Stream.filter(
-          (stored) =>
-            untilDelegatedWorkSettled ||
-            stored.event.type !== "run.updated" ||
-            stored.event.payload.id === targetRunId ||
-            (input.runId !== undefined &&
-              stored.event.payload.userMessageId === selectedRun.userMessageId) ||
-            (input.runId === undefined && stored.event.payload.ordinal < selectedRun.ordinal) ||
-            stored.event.payload.restartContinuationOfRunId !== undefined,
-        ),
+        Stream.filter((stored) => {
+          if (untilDelegatedWorkSettled || stored.event.type !== "run.updated") return true;
+          const run = stored.event.payload;
+          if (run.id === targetRunId || followedRunIds.has(run.id)) {
+            // A merged run's update comes before its batch's own, which must pass before the
+            // projection read below adds that run.
+            if (run.batchedIntoRunId !== undefined) followedRunIds.add(run.batchedIntoRunId);
+            return true;
+          }
+          if (input.runId !== undefined && run.userMessageId === selectedRun.userMessageId) {
+            return true;
+          }
+          if (input.runId === undefined && run.ordinal < selectedRun.ordinal) return true;
+          return run.restartContinuationOfRunId !== undefined;
+        }),
       ),
       Stream.merge(
         Stream.fromQueue(continuations).pipe(
