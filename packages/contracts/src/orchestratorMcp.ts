@@ -642,7 +642,10 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
   messageId: MessageId,
   runId: RunId,
   taskId: Schema.optional(NodeId),
+  /** With `batchedIntoRunId`, that run's status. */
   status: OrchestrationV2RunStatus,
+  /** The message started together with other queued messages in this run, whose result it shares. */
+  batchedIntoRunId: Schema.optional(RunId),
   delivery: Schema.Literals(["started", "queued", "steered", "restarted"]),
   /** With `steered`: whether the provider has read the message yet. */
   read: Schema.optional(Schema.Boolean),
