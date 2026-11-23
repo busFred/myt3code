@@ -305,7 +305,11 @@
     "./composer-editor/inline-context-references": "./src/composerEditor/inlineContextReferences.ts",
     "./composer-editor/selection": "./src/composerEditor/selection.ts",
     "./composer-editor/attachment-insertion": "./src/composerEditor/attachmentInsertion.ts",
-    "./composer-editor/markdown-math": "./src/composerEditor/markdownMath.ts"
+    "./composer-editor/markdown-math": "./src/composerEditor/markdownMath.ts",
+    "./app-invite": "./src/appInvite.ts",
+    "./link-expiry": "./src/linkExpiry.ts",
+    "./linked-environment-auto-add": "./src/linkedEnvironmentAutoAdd.ts",
+    "./state/machineAppUpdate": "./src/state/machineAppUpdate.ts"
   },
   "dependencies": {
     "@pierre/diffs": "catalog:",
