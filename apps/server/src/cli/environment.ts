@@ -38,10 +38,11 @@ import {
   authLocationFlags,
   baseDirFlag,
   type CliAuthLocationFlags,
+  describeExpiry,
   expireFlag,
   resolveCliAuthConfig,
 } from "./config.ts";
-import { describeExpiry, linkBothWays } from "./environmentBothWays.ts";
+import { linkBothWays } from "./environmentBothWays.ts";
 import { readSettingsObject, resolveSettingsPaths, updateSettingsFile } from "./theme.ts";
 
 const layerPeerLinks = PeerLinks.layer.pipe(
