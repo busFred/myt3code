@@ -1483,7 +1483,6 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
           const current = yield* SubscriptionRef.get(manifestVersion);
           return { eligibleVersion: current, channelVersion: current };
         }
-        lastUpdateCheck = now;
         const musl =
           platform === "linux" &&
           (yield* fs.exists(
@@ -1502,6 +1501,8 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
           yield* SubscriptionRef.set(manifestVersion, eligibleVersion);
           return { eligibleVersion, channelVersion: null };
         }
+        // A failed fetch must not start the cooldown, or the next check would skip the retry.
+        lastUpdateCheck = now;
         if (yield* isWithdrawn(latest.version)) {
           releaseAsset = null;
           yield* SubscriptionRef.set(manifestVersion, null);
