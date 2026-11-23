@@ -656,7 +656,8 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   const progress = yield* Effect.serviceOption(DatabaseMigrationProgress.DatabaseMigrationProgress);
   const { latest: latestRecordedId, preview } = yield* checkMigrations(toMigrationInclusive);
   // The desktop waits past its readiness budget until the finished line follows this one.
-  if (preview || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD)) {
+  const hasPending = preview || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD);
+  if (hasPending) {
     yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
   }
   const previewMigrations = preview ? yield* reconcileV2PreviewMigration() : [];
@@ -697,14 +698,20 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
     Effect.ensuring(Option.isSome(progress) ? Ref.set(progress.value.current, null) : Effect.void),
   );
   // Only a missing part takes the write lock; CLI startup runs this on the live database.
-  if (toMigrationInclusive === undefined && (yield* forkSchemaPending)) {
+  const forkSchemaRan = toMigrationInclusive === undefined && (yield* forkSchemaPending);
+  if (forkSchemaRan) {
     const sql = yield* SqlClient.SqlClient;
     yield* sql.withTransaction(applyForkSchema);
   }
   const migrations = executedMigrations.map(([id, name]) => `${id}_${name}`);
-  yield* migrations.length === 0
+  // The started line was logged, so the finished line must follow it, even for the fork's step.
+  yield* migrations.length === 0 && !forkSchemaRan && !hasPending
     ? Effect.logDebug("Database schema is current")
-    : Effect.log(DATABASE_MIGRATIONS_FINISHED_MESSAGE).pipe(Effect.annotateLogs({ migrations }));
+    : Effect.log(DATABASE_MIGRATIONS_FINISHED_MESSAGE).pipe(
+        Effect.annotateLogs({
+          migrations: forkSchemaRan ? [...migrations, "fork_auth_lifetimes"] : migrations,
+        }),
+      );
 
   return executedMigrations;
 });
