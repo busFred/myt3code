@@ -77,6 +77,7 @@ const layerFixedPeerLink = (
           url: "https://peer.example",
           token: "fixture",
           capabilities: box.capabilities,
+          secretName: "peer-link-fixture",
         }),
       recordOutcome: () => Effect.void,
       recordExpiry: () => Effect.void,
@@ -264,7 +265,7 @@ it.effect("renews a missing peer session once and reuses its replacement", () =>
     );
     const probe = yield* probeThrough(http, {
       recordOutcome: (_, outcome) => Effect.sync(() => outcomes.push(outcome.error)),
-      recordExpiry: (_, expiresAt) =>
+      recordExpiry: ({ expiresAt }) =>
         Effect.sync(() => expiries.push(DateTime.formatIso(expiresAt))),
     });
     for (let call = 0; call < 2; call++) {
