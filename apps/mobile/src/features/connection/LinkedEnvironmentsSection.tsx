@@ -2,8 +2,8 @@ import { useGT, plural, part } from "gt-react-native";
 import { RegistryContext } from "@effect/atom-react";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
-import { useFocusEffect } from "@react-navigation/native";
-import { AuthAccessReadScope } from "@t3tools/contracts/auth";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { AuthAccessReadScope, isNeverExpiring } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import { useCallback, useContext, useState } from "react";
@@ -83,7 +83,9 @@ export function LinkedEnvironmentsSection(props: {
                           other: part`Expires in ${{ count: health.expiresInDays }} days`,
                         },
                       )}`
-                    : gt`Reachable`;
+                    : isNeverExpiring(link.expiresAt)
+                      ? gt`Never expires`
+                      : gt`Reachable`;
           return (
             <View key={link.environmentId} className="gap-0.5 p-4">
               <Text className="text-base font-t3-bold text-foreground">{link.label}</Text>

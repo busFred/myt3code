@@ -620,12 +620,13 @@ export const SessionLifetimeFromString = Schema.String.pipe(
         }
         const duration = parseDurationInput(value);
         const millis = duration === null ? 0 : Duration.toMillis(duration);
-        if (millis > 0 && Number.isFinite(millis)) {
+        if (millis > 0 && Number.isFinite(millis) && millis <= MAX_SESSION_LIFETIME_MILLIS) {
           return Effect.succeed({ _tag: "duration", millis: Math.round(millis) } as const);
         }
         return Effect.fail(
           new SchemaIssue.InvalidValue({
-            message: "Invalid expiry. Use `never` or a duration like 90d, 1y, or 12h.",
+            message:
+              "Invalid expiry. Use `never` or a duration up to 100 years, like 90d, 1y, or 12h.",
           }),
         );
       },
