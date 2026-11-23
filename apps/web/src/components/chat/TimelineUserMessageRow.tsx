@@ -811,14 +811,16 @@ function UserTimelineRow({
     (reference) => reference.label,
   );
   const promptLink = promptLinkFor(plainText);
-  const foldSummary = folded
-    ? composerFileLinksToPlainText(
-        plainText
-          .split(/\r?\n/)
-          .find((line) => line.trim().length > 0)
-          ?.trim() ?? "",
-      ).trim()
-    : "";
+  const foldSummary = !folded
+    ? ""
+    : row.message.batchedMessageCount === undefined
+      ? composerFileLinksToPlainText(
+          plainText
+            .split(/\r?\n/)
+            .find((line) => line.trim().length > 0)
+            ?.trim() ?? "",
+        ).trim()
+      : gt`${{ count: row.message.batchedMessageCount }} queued messages from other threads`;
   const mediaCopyRecords = mediaOnly
     ? resolvedContext.records.flatMap((record) => {
         const known = asKnownContextRecord(record);
