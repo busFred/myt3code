@@ -142,6 +142,14 @@ export function LinkSeveralEnvironmentsDialog({
   const unlisted = (preset ?? []).filter(
     (id) => !candidates.some(({ machine }) => machine.environmentId === id),
   ).length;
+  // A both-ways run that left every link as it was linked nothing new.
+  const isKept = (id: EnvironmentId) => {
+    const done = steps.get(id);
+    return (
+      outcomes.get(id)?.kind === "linked" && done !== undefined && !summarizeBothWays(done).changed
+    );
+  };
+  const keptCount = [...outcomes.keys()].filter(isKept).length;
 
   const handleOpenChange = (next: boolean) => {
     onOpenChange(next);
@@ -329,7 +337,9 @@ export function LinkSeveralEnvironmentsDialog({
                     const status = linking.has(id)
                       ? gt`Linking…`
                       : outcome?.kind === "linked"
-                        ? gt({ context: "status of a machine that was just linked" })`Linked`
+                        ? isKept(id)
+                          ? gt({ context: "status of a machine whose links were kept" })`Already linked`
+                          : gt({ context: "status of a machine that was just linked" })`Linked`
                         : outcome?.kind === "failed"
                           ? linkBatchFailureLabel(outcome.failure, m)
                           : blocked === null
@@ -395,14 +405,25 @@ export function LinkSeveralEnvironmentsDialog({
             {outcomes.size > 0 && !busy ? (
               <p role="status" className="text-xs text-muted-foreground">
                 {summary.failed.length === 0
-                  ? gt`${plural(
-                      { linked: summary.linked },
+                  ? summary.linked > keptCount || keptCount === 0
+                    ? gt`${plural(
+                        { linked: summary.linked - keptCount },
+                        {
+                          one: part`Linked ${n} machine.`,
+                          other: part`Linked ${n} machines.`,
+                        },
+                      )}`
+                    : null
+                  : gt`Linked ${{ linked: summary.linked - keptCount }} of ${{ total: outcomes.size }}. The ones that failed stay selected, so you can try them again.`}
+                {keptCount > 0
+                  ? ` ${gt`${plural(
+                      { kept: keptCount },
                       {
-                        one: part`Linked ${n} machine.`,
-                        other: part`Linked ${n} machines.`,
+                        one: part`${n} machine was already linked and kept as it is.`,
+                        other: part`${n} machines were already linked and kept as they are.`,
                       },
-                    )}`
-                  : gt`Linked ${{ linked: summary.linked }} of ${{ total: outcomes.size }}. The ones that failed stay selected, so you can try them again.`}
+                    )}`}`
+                  : null}
               </p>
             ) : null}
             <LinkAccessPicker
