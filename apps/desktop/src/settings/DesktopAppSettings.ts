@@ -40,6 +40,7 @@ export interface DesktopSettings {
   readonly serviceQuitBehavior: DesktopServiceQuitBehavior;
   readonly serviceConnectionRemembered: boolean;
   readonly localEnvironmentEnabled: boolean;
+  readonly closeToTray: boolean;
   readonly linuxPasswordStore: LinuxPasswordStorePreference;
   readonly mainWindowBounds: DesktopWindowBounds | null;
   readonly mainWindowMaximized: boolean;
@@ -84,6 +85,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   serviceQuitBehavior: "ask",
   serviceConnectionRemembered: false,
   localEnvironmentEnabled: true,
+  closeToTray: false,
   linuxPasswordStore: DEFAULT_LINUX_PASSWORD_STORE,
   mainWindowBounds: null,
   mainWindowMaximized: false,
@@ -114,6 +116,7 @@ const DesktopSettingsDocument = Schema.Struct({
   serviceQuitBehavior: optionalReadableKey(DesktopServiceQuitBehaviorSchema),
   serviceConnectionRemembered: optionalReadableKey(Schema.Boolean),
   localEnvironmentEnabled: optionalReadableKey(Schema.Boolean),
+  closeToTray: optionalReadableKey(Schema.Boolean),
   linuxPasswordStore: optionalReadableKey(Schema.Unknown),
   mainWindowBounds: optionalReadableKey(Schema.NullOr(DesktopWindowBoundsDocument)),
   mainWindowMaximized: optionalReadableKey(Schema.Boolean),
@@ -182,6 +185,9 @@ export class DesktopAppSettings extends Context.Service<
       frontend: CustomFrontend | null,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
     readonly setLocalEnvironmentEnabled: (
+      enabled: boolean,
+    ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
+    readonly setCloseToTray: (
       enabled: boolean,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
     readonly setMainWindowBounds: (
@@ -259,6 +265,7 @@ function normalizeDesktopSettingsDocument(
     serviceConnectionRemembered:
       parsed.serviceConnectionRemembered ?? defaultSettings.serviceConnectionRemembered,
     localEnvironmentEnabled: parsed.localEnvironmentEnabled !== false,
+    closeToTray: parsed.closeToTray === true,
     linuxPasswordStore: normalizeLinuxPasswordStorePreference(parsed.linuxPasswordStore),
     mainWindowBounds,
     mainWindowMaximized: mainWindowBounds !== null && parsed.mainWindowMaximized === true,
@@ -289,6 +296,9 @@ function toDesktopSettingsDocument(
     document.serviceConnectionRemembered = settings.serviceConnectionRemembered;
   if (settings.localEnvironmentEnabled !== defaults.localEnvironmentEnabled) {
     document.localEnvironmentEnabled = settings.localEnvironmentEnabled;
+  }
+  if (settings.closeToTray !== defaults.closeToTray) {
+    document.closeToTray = settings.closeToTray;
   }
 
   if (settings.linuxPasswordStore !== defaults.linuxPasswordStore) {
@@ -420,6 +430,10 @@ function setLocalEnvironmentEnabled(settings: DesktopSettings, enabled: boolean)
   return settings.localEnvironmentEnabled === enabled
     ? settings
     : { ...settings, localEnvironmentEnabled: enabled };
+}
+
+function setCloseToTray(settings: DesktopSettings, enabled: boolean): DesktopSettings {
+  return settings.closeToTray === enabled ? settings : { ...settings, closeToTray: enabled };
 }
 
 function applyWslWindowsFallback(settings: DesktopSettings): DesktopSettings {
@@ -661,6 +675,13 @@ export const make = Effect.gen(function* () {
         return yield* persist((settings) => setLocalEnvironmentEnabled(settings, enabled));
       },
     ),
+    setLastNotifiedUpstreamVersion: Effect.fn("desktop.settings.setLastNotifiedUpstreamVersion")(
+      function* (version) {
+        yield* Effect.annotateCurrentSpan({ version });
+
+        return yield* persist((settings) => setLastNotifiedUpstreamVersion(settings, version));
+      },
+    ),
     applyWslWindowsFallback: persist(applyWslWindowsFallback, "wsl-mode").pipe(
       Effect.withSpan("desktop.settings.applyWslWindowsFallback"),
     ),
@@ -767,6 +788,11 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
             return update((settings) => setLocalEnvironmentEnabled(settings, enabled));
           },
         ),
+        setLastNotifiedUpstreamVersion: Effect.fn(
+          "DesktopAppSettings.setLastNotifiedUpstreamVersion",
+        )(function (version) {
+          return update((settings) => setLastNotifiedUpstreamVersion(settings, version));
+        }),
         applyWslWindowsFallback: update(applyWslWindowsFallback, "wsl-mode"),
         applyWslWindowsFallbackInMemory: SynchronizedRef.modify(settingsRef, (state) => {
           const next = applyWslWindowsFallback(state.settings);

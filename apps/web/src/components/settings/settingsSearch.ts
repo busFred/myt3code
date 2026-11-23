@@ -1675,6 +1675,14 @@ const SETTINGS_SEARCH_ITEMS = [
     desktopOnly: true,
   },
   {
+    id: "close-to-tray",
+    title: msg("Close to system tray"),
+    to: "/settings/connections",
+    searchTerms: [msg("close window hide background keep running tray notification area quit")],
+    desktopOnly: true,
+    hiddenOnMac: true,
+  },
+  {
     id: "network-access",
     title: msg("Network access"),
     to: "/settings/access",

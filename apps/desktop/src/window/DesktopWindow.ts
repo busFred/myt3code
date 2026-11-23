@@ -1133,39 +1133,35 @@ export const make = Effect.gen(function* () {
     window.on("move", scheduleBoundsPersist);
     window.on("maximize", scheduleBoundsPersist);
     window.on("unmaximize", scheduleBoundsPersist);
-    const shouldHideOnClose = Effect.gen(function* () {
-      if (yield* Ref.get(desktopState.quitting)) return false;
-      return yield* Ref.get(desktopState.closeToTray);
-    });
     let sessionEnding = false;
     // A session-end query can be canceled; bypass the tray only once logoff is final.
     window.on("session-end", () => {
       sessionEnding = true;
     });
-    let trayHostCheck: "none" | "pending" | "missing" = "none";
+    let closing = false;
     window.on("close", (event) => {
       runFork(flushBoundsPersist);
-      if (sessionEnding || trayHostCheck === "missing" || !runSync(shouldHideOnClose)) return;
+      // macOS keeps the app alive after its window closes, so it closes normally.
+      if (sessionEnding || environment.platform === "darwin") return;
+      if (runSync(Ref.get(desktopState.quitting))) return;
       event.preventDefault();
-      if (environment.platform !== "linux") {
+      if (environment.platform === "win32" && runSync(Ref.get(desktopState.closeToTray))) {
         window.hide();
         return;
       }
-      if (trayHostCheck === "pending") return;
-      trayHostCheck = "pending";
+      if (closing) return;
+      closing = true;
       runFork(
-        Effect.gen(function* () {
-          const canHide = yield* linuxTrayHostAvailable;
-          if (window.isDestroyed()) return;
-          if (canHide && (yield* shouldHideOnClose)) {
-            trayHostCheck = "none";
-            window.hide();
-            return;
-          }
-          // Hidden without an icon, the app would run with no way to see or stop it.
-          trayHostCheck = "missing";
-          window.close();
-        }),
+        handleWindowClose(window).pipe(
+          Effect.catchCause((cause) =>
+            logWindowWarning("failed to handle closing the window", { cause }),
+          ),
+          Effect.ensuring(
+            Effect.sync(() => {
+              closing = false;
+            }),
+          ),
+        ),
       );
     });
     // While a pop-out holds throttling off, this page reads as visible even when minimized or hidden.
