@@ -39,6 +39,11 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as AcpErrors from "effect-acp/errors";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
+import {
+  enrichProviderSnapshotWithVersionAdvisory,
+  makeCachedProviderMaintenanceResolution,
+} from "@t3tools/provider-core/server/maintenanceResolver";
 import {
   isAntigravityTextGenerationAvailable,
   makeAntigravityTextGeneration,
@@ -46,6 +51,7 @@ import {
 import { makeAntigravityAuth, type AntigravityAuth } from "../AntigravityAuth.ts";
 import * as AntigravityInstallation from "../AntigravityInstallation.ts";
 import { brokenRuntimeError } from "../providerCompatibility.ts";
+import { makeAntigravityStandaloneMaintenanceCapabilities } from "./AntigravityMaintenance.ts";
 import * as AntigravityUsage from "./AntigravityUsage.ts";
 import {
   antigravityAuthConfigIssue,
@@ -179,7 +185,8 @@ export type AntigravityDriverEnv =
   | McpProviderSessions.McpProviderSessions
   | ModelCatalog.ModelCatalog
   | Path.Path
-  | ProviderEventLoggers.ProviderEventLoggers;
+  | ProviderEventLoggers.ProviderEventLoggers
+  | ProviderLatestVersions.ProviderLatestVersions;
 
 export const AntigravityDriver: ProviderDriver<
   AntigravitySettings,
@@ -329,18 +336,56 @@ export const AntigravityDriver: ProviderDriver<
         });
       }
     });
+    const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
+    const platform = yield* HostProcess.Platform;
+    // Google's standalone CLI updates itself with `agy update`; the managed runtime uses the action above.
+    const resolveStandaloneMaintenance = yield* makeCachedProviderMaintenanceResolution(
+      installation.resolve(settings.binaryPath, processEnvironment).pipe(
+        Effect.flatMap((executable) =>
+          fileSystem.realPath(executable.executablePath).pipe(
+            Effect.orElseSucceed(() => executable.executablePath),
+            Effect.map((realPath) => ({ ...executable, realPath })),
+          ),
+        ),
+        Effect.orElseSucceed(() => null),
+        Effect.map((executable) =>
+          makeAntigravityStandaloneMaintenanceCapabilities({
+            executable,
+            platform,
+            env: processEnvironment,
+            latestVersion: installation.latestVersion,
+          }),
+        ),
+      ),
+    );
     const resolveMaintenance = managedRuntimeState.pipe(
-      Effect.map((state) => antigravityMaintenanceCapabilities(state, updateManagedRuntime)),
+      Effect.flatMap((state) =>
+        state?.installedVersion != null
+          ? Effect.succeed(antigravityMaintenanceCapabilities(state, updateManagedRuntime))
+          : resolveStandaloneMaintenance(),
+      ),
     );
     const classifyModels = (draft: ServerProviderDraft) =>
       Effect.all([currentCatalog, managedRuntimeState, updateChecksEnabled]).pipe(
-        Effect.map(([catalog, state, checksEnabled]) =>
-          withVersionAdvisory(
-            stampIdentity(ModelCatalog.applyModelCatalog(draft, catalog)),
-            checksEnabled ? state : undefined,
-            updateManagedRuntime,
-          ),
-        ),
+        Effect.flatMap(([catalog, state, checksEnabled]) => {
+          const stamped = stampIdentity(ModelCatalog.applyModelCatalog(draft, catalog));
+          if (state?.installedVersion != null) {
+            return Effect.succeed(
+              withVersionAdvisory(stamped, checksEnabled ? state : undefined, updateManagedRuntime),
+            );
+          }
+          // Only a running, versioned install has an update to offer; creation must not resolve one.
+          if (!(draft.enabled && draft.installed && draft.version)) return Effect.succeed(stamped);
+          return resolveStandaloneMaintenance().pipe(
+            Effect.flatMap((capabilities) =>
+              enrichProviderSnapshotWithVersionAdvisory(stamped, capabilities, {
+                enableProviderUpdateChecks: checksEnabled,
+              }),
+            ),
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+            Effect.provideService(ProviderLatestVersions.ProviderLatestVersions, latestVersions),
+          );
+        }),
       );
 
     const prepareSpawn = Effect.fn("AntigravityDriver.prepareSpawn")(function* (
