@@ -22,7 +22,6 @@ import {
   defaultInstanceIdForDriver,
   type EnvironmentId,
   type AcpRegistryUrlAuthAction,
-  PROVIDER_DISPLAY_NAMES,
   ProviderDriverKind,
   type ProjectId,
   type ProviderInstanceConfig,
@@ -83,6 +82,7 @@ import {
 import {
   isProviderSettingsUpdateCandidate,
   isProviderUpdateActive,
+  providerUpdateName,
   type ProviderSettingsUpdateCandidate,
 } from "../ProviderUpdateLaunchNotification.logic";
 import { ProviderUpdatesAction } from "../ProviderUpdatesAction";
@@ -700,7 +700,7 @@ export function EnvironmentProviderSettings({
 
   const runProviderUpdate = useStableCallback(
     async (
-      candidate: Pick<ProviderSettingsUpdateCandidate, "driver" | "instanceId">,
+      candidate: Pick<ProviderSettingsUpdateCandidate, "driver" | "instanceId" | "displayName">,
       targetVersion?: string,
     ) => {
       if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
@@ -724,7 +724,7 @@ export function EnvironmentProviderSettings({
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt`Could not update ${{ provider: PROVIDER_DISPLAY_NAMES[candidate.driver] ?? candidate.driver }}`,
+            title: gt`Could not update ${{ provider: providerUpdateName(candidate) }}`,
             description:
               error instanceof Error
                 ? (errorDisplayMessage(error, resolveNow) ?? error.message)
@@ -1270,7 +1270,7 @@ interface ProviderInstanceRowActions {
     action: AcpRegistryUrlAuthAction,
   ) => void;
   readonly runProviderUpdate: (
-    candidate: Pick<ProviderSettingsUpdateCandidate, "driver" | "instanceId">,
+    candidate: Pick<ProviderSettingsUpdateCandidate, "driver" | "instanceId" | "displayName">,
     targetVersion?: string,
   ) => Promise<void>;
   readonly updateInstance: (

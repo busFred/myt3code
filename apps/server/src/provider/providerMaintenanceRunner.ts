@@ -318,10 +318,9 @@ function failureReason(result: ProviderMaintenanceCommandResult): string | null 
   );
 }
 
-function failureMessage(result: ProviderMaintenanceCommandResult, inApp: boolean): string {
-  const summary = inApp
-    ? "Update failed"
-    : result.exitCode !== null && result.exitCode !== 0
+function failureMessage(result: ProviderMaintenanceCommandResult): string {
+  const summary =
+    result.exitCode !== null && result.exitCode !== 0
       ? `Update command exited with code ${result.exitCode}`
       : "Update command failed";
   const reason = failureReason(result);
@@ -642,9 +641,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
               );
             }
 
-            // In-app updates skip an installed release themselves; this shared refresh could
-            // instead read another update's result.
-            if (targetVersion === undefined && command.run === undefined) {
+            if (targetVersion === undefined) {
               const prior = (yield* providerRegistry.getProviders).find(
                 (candidate) => candidate.instanceId === instanceId,
               );
@@ -759,7 +756,7 @@ export const make = Effect.fn("ProviderMaintenanceRunner.make")(function* () {
                   status: "failed",
                   startedAt,
                   finishedAt,
-                  message: failureMessage(result, command.run !== undefined),
+                  message: failureMessage(result),
                   output: commandOutput(result),
                 }),
               );
