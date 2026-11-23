@@ -1251,6 +1251,9 @@ export const layer: Layer.Layer<
           ? projection.messages.find((source) => source.id === resumeSource.userMessageId)
           : undefined;
       const providerMessage = unsentResumeMessage ?? message;
+      // A batch carries only other threads' agents' messages, so they wrote its quote comments.
+      const citationCommentAuthor =
+        providerMessage.batchedMessageCount === undefined ? "user" : "agent";
       const settleStartFailure = Effect.fn("ProviderTurnStartService.settleStartFailure")(
         function* (failed: {
           readonly signal: string;
@@ -1283,7 +1286,7 @@ export const layer: Layer.Layer<
         },
       );
       if (
-        expandAssistantCitationsForProvider(providerMessage.text).length >
+        expandAssistantCitationsForProvider(providerMessage.text, citationCommentAuthor).length >
         PROVIDER_SEND_TURN_MAX_INPUT_CHARS
       ) {
         yield* writeBeforeStart({
@@ -1345,6 +1348,7 @@ export const layer: Layer.Layer<
                 text: projectComposerContextForProvider({
                   text: providerMessage.text,
                   records: providerMessage.context?.records ?? [],
+                  citationCommentAuthor,
                 }),
                 hasAttachments: false,
                 // A scheduled delivery keeps its task author's createdBy.
@@ -1975,6 +1979,7 @@ export const layer: Layer.Layer<
         providerMessage: promptMessage,
         manualResume,
         session,
+        citationCommentAuthor,
       }).pipe(Effect.provideService(ProjectionStore.ProjectionStoreV2, projectionStore));
       // Part of the user text, so every way a turn starts carries it, after the user's own words.
       const userText =

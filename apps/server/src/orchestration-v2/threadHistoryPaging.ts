@@ -14,6 +14,7 @@ import {
 } from "@t3tools/shared/turnFoldReplies";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
+import { latestRun as latestThreadRun } from "./QueuedRunOrder.ts";
 
 import { estimateJsonBytes, estimateSerializedBytes, jsonStringBytes } from "./LiveStreamBudget.ts";
 
@@ -1254,10 +1255,7 @@ function messagesForBoundedProjection(
     }
   }
 
-  const latestRun = projection.runs.reduce<(typeof projection.runs)[number] | null>(
-    (latest, run) => (latest === null || run.ordinal > latest.ordinal ? run : latest),
-    null,
-  );
+  const latestRun = latestThreadRun(projection) ?? null;
   const retainedRunIds = new Set<string>();
   for (const run of projection.runs) {
     const activeOrQueued =

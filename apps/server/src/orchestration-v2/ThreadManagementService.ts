@@ -95,6 +95,7 @@ import {
   restartContinuedRunIds,
 } from "./RestartBackgroundNote.ts";
 import { contextBoundaryOrdinal } from "./contextBoundary.ts";
+import { latestRun } from "./QueuedRunOrder.ts";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
@@ -231,6 +232,8 @@ export interface ThreadManagementSendResult {
   readonly dispatch: Orchestrator.OrchestratorV2DispatchResult;
   readonly message: OrchestrationV2ConversationMessage;
   readonly run: OrchestrationV2Run;
+  /** The run `run`'s message started in together with other queued messages; its state is the message's. */
+  readonly batchedInto?: OrchestrationV2Run;
   readonly turnItem: Extract<OrchestrationV2TurnItem, { readonly type: "user_message" }> | null;
   readonly delivery: "started" | "queued" | "steered" | "restarted";
   /** With `steered`: whether the provider has read the message yet. */
@@ -712,11 +715,7 @@ export function isTerminalRunStatus(
   );
 }
 
-function latestRun(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs">,
-): OrchestrationV2Run | undefined {
-  return projection.runs.toSorted((left, right) => right.ordinal - left.ordinal)[0];
-}
+{ latestRun };
 
 /** The run that carries `run`'s work now: its restart continuation, or the run it was batched into. */
 function latestContinuation(
@@ -1219,10 +1218,18 @@ const make = Effect.gen(function* () {
           turnItem.startedAt !== null &&
           turnItem.completedAt !== null &&
           DateTime.toEpochMillis(turnItem.completedAt) > DateTime.toEpochMillis(turnItem.startedAt);
+    // The narrowed read above holds only this message's own run.
+    const batchedInto =
+      run.batchedIntoRunId === undefined
+        ? undefined
+        : (yield* getProjectThreadRecords(input, ["runs"], {
+            runIds: [run.batchedIntoRunId],
+          })).runs.find((candidate) => candidate.id === run.batchedIntoRunId);
     return {
       dispatch: dispatched,
       message,
       run,
+      ...(batchedInto === undefined ? {} : { batchedInto }),
       turnItem,
       delivery,
       ...(read === undefined ? {} : { read }),
@@ -2144,7 +2151,7 @@ const make = Effect.gen(function* () {
           const target =
             latestActiveRun(records) ??
             records.runs
-              .filter((run) => run.status !== "queued")
+              .filter((run) => run.status !== "queued" && run.batchedIntoRunId === undefined)
               .reduce<OrchestrationV2Run | undefined>(
                 (current, run) =>
                   current === undefined || run.ordinal > current.ordinal ? run : current,
