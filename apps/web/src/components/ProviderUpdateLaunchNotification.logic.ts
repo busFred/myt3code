@@ -21,47 +21,14 @@ export type ProviderUpdateSidebarPillTone = "loading" | "warning" | "error" | "s
 
 export interface ProviderUpdateSidebarPillView {
   readonly key: string;
-  readonly tone: ProviderUpdateSidebarPillTone;
-  readonly title: string;
-  readonly description: string;
-  readonly dismissible?: boolean;
-  readonly dismissAfterVisibleMs?: number;
-  readonly dismissKeys?: ReadonlyArray<string>;
-}
-
-interface ProviderUpdateSidebarPillOptions {
-  readonly visibleAfterIso?: string;
-  readonly dismissedKeys?: ReadonlySet<string>;
-}
-
-const PROVIDER_UPDATE_SUCCESS_VISIBLE_MS = 3_000;
-
-function formatVersion(value: string): string {
-  return value.startsWith("v") ? value : `v${value}`;
-}
-
-function getProviderUpdatedTitle(
-  provider: Pick<ServerProvider, "driver" | "version" | "installedVersion">,
-  resolve: MessageResolver,
-): string {
-  const providerName = PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver;
-  const version = provider.installedVersion ?? provider.version;
-  return version
-    ? resolve(msg`${{ provider: providerName }} updated: ${{ version: formatVersion(version) }}`)
-    : resolve(msg`${{ provider: providerName }} updated`);
-}
-
-function getProviderFailedUpdateTitle(
-  provider: Pick<ServerProvider, "driver" | "versionAdvisory">,
-  resolve: MessageResolver,
-): string {
-  const providerName = PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver;
-  const attemptedVersion = provider.versionAdvisory?.latestVersion;
-  return attemptedVersion
-    ? resolve(
-        msg`${{ provider: providerName }} ${{ version: formatVersion(attemptedVersion) }} update failed`,
-      )
-    : resolve(msg`${{ provider: providerName }} update failed`);
+  readonly name: string;
+  readonly status: "running" | "waiting" | "done" | "failed" | "unchanged";
+  readonly fromVersion: string | null;
+  readonly toVersion: string | null;
+  /** Why it failed, or what is left to do. */
+  readonly detail: string | null;
+  /** Names a finished result, to dismiss it; null while the update is not finished. */
+  readonly dismissKey: string | null;
 }
 
 /** Picks targets from fresh check times, then keeps `previous` while only check times change. */
