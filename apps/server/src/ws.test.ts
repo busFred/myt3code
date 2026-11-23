@@ -110,6 +110,7 @@ import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as PairingGrantStore from "./auth/PairingGrantStore.ts";
 import * as RpcAuthorization from "./auth/RpcAuthorization.ts";
+import * as AppInvites from "./auth/AppInvites.ts";
 import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
@@ -2141,6 +2142,7 @@ it.effect("access changes made while the snapshot loads reach the client after i
   Effect.gen(function* () {
     const pairingChanges = yield* PubSub.unbounded<PairingGrantStore.BootstrapCredentialChange>();
     const sessionChanges = yield* PubSub.unbounded<SessionStore.SessionCredentialChange>();
+    const inviteChanges = yield* PubSub.unbounded<void>();
     const subscribed = yield* Queue.unbounded<void>();
     const subscribe = <A>(changes: PubSub.PubSub<A>) =>
       Stream.unwrap(
@@ -2191,6 +2193,10 @@ it.effect("access changes made while the snapshot loads reach the client after i
               overrideService(SessionStore.SessionStore, {
                 streamChanges: subscribe(sessionChanges),
               }),
+              Layer.mock(AppInvites.AppInvites)({
+                list: Effect.succeed([]),
+                changes: subscribe(inviteChanges),
+              }),
             ),
           ),
         ),
@@ -2207,6 +2213,7 @@ it.effect("access changes made while the snapshot loads reach the client after i
     const snapshot = yield* Queue.take(responses);
     assert.equal(snapshot.type, "snapshot");
     yield* server.write(0, { _tag: "Ack", requestId });
+    yield* Queue.take(subscribed);
     yield* Queue.take(subscribed);
     yield* Queue.take(subscribed);
 
@@ -2229,7 +2236,19 @@ it.effect("access changes made while the snapshot loads reach the client after i
       version: 1,
       revision: 4,
       type: "snapshot",
-      payload: { pairingLinks: [], clientSessions: [], connectDevices: [] },
+      payload: { pairingLinks: [], clientSessions: [], connectDevices: [], appInvites: [] },
+    });
+    yield* server.write(0, { _tag: "Ack", requestId });
+    // Reloading the snapshot read the sessions again, which revoked one more time.
+    assert.equal((yield* Queue.take(responses)).type, "clientRemoved");
+    yield* server.write(0, { _tag: "Ack", requestId });
+    // Nor do app invites, which older clients could not decode.
+    yield* PubSub.publish(inviteChanges, undefined);
+    assert.deepEqual(yield* Queue.take(responses), {
+      version: 1,
+      revision: 6,
+      type: "snapshot",
+      payload: { pairingLinks: [], clientSessions: [], connectDevices: [], appInvites: [] },
     });
     yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
   }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),

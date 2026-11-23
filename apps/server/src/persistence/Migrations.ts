@@ -18,6 +18,7 @@ import {
   reconciledV2PreviewHistory,
   reconcileV2PreviewMigration,
 } from "./reconcileV2PreviewMigration.ts";
+import { applyForkSchema, forkSchemaPending } from "./Migrations/ForkAuthLifetimes.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", () => import("./Migrations/001_OrchestrationEvents.ts")],
@@ -695,6 +696,11 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
     Effect.scoped,
     Effect.ensuring(Option.isSome(progress) ? Ref.set(progress.value.current, null) : Effect.void),
   );
+  // Only a missing part takes the write lock; CLI startup runs this on the live database.
+  if (toMigrationInclusive === undefined && (yield* forkSchemaPending)) {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql.withTransaction(applyForkSchema);
+  }
   const migrations = executedMigrations.map(([id, name]) => `${id}_${name}`);
   yield* migrations.length === 0
     ? Effect.logDebug("Database schema is current")
