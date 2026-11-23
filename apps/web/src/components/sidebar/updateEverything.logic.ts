@@ -6,7 +6,6 @@ import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
 import {
   type DesktopUpdateChannel,
   type EnvironmentId,
-  PROVIDER_DISPLAY_NAMES,
   type ProviderDriverKind,
   type ServerConfig,
   type ServerSelfUpdateCapability,
@@ -23,6 +22,7 @@ import {
 } from "~/versionSkew";
 import {
   countUpdatedProviders,
+  providerUpdateName,
   type ProviderUpdateRunOutcome,
 } from "../ProviderUpdateLaunchNotification.logic";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
@@ -782,7 +782,10 @@ export interface UpdateEverythingPlan {
   readonly providerMachines: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly label: string;
-    readonly candidates: ReadonlyArray<{ readonly driver: ProviderDriverKind }>;
+    readonly candidates: ReadonlyArray<{
+      readonly driver: ProviderDriverKind;
+      readonly displayName?: string | undefined;
+    }>;
   }>;
   readonly skipped: ReadonlyArray<SkippedMachine>;
 }
@@ -1026,11 +1029,13 @@ export function describeUpdateEverything(
       app: server.selfUpdate === "desktop-managed" ? "desktop-app" : "server",
     });
   }
-  const drivers = new Set<ProviderDriverKind>();
+  // Registry agents share one driver, so they are counted by name.
+  const drivers = new Set<string>();
   for (const machine of plan.providerMachines) {
-    const providers = machine.candidates.map(({ driver }) => {
-      drivers.add(driver);
-      return PROVIDER_DISPLAY_NAMES[driver] ?? driver;
+    const providers = machine.candidates.map((candidate) => {
+      const name = providerUpdateName(candidate);
+      drivers.add(candidate.driver === "acpRegistry" ? `acpRegistry:${name}` : candidate.driver);
+      return name;
     });
     update(machine.environmentId, machine.label, { providers });
   }

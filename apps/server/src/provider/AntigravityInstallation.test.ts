@@ -429,6 +429,24 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
       }),
   );
 
+  it.effect("retries a background update check whose manifest was unusable", () =>
+    Effect.gen(function* () {
+      let usable = false;
+      const { installation, requests } = yield* makeHarness({
+        native: true,
+        archive: Buffer.from(serverContents),
+        platform: "win32",
+        nativeManifest: (manifest) => (usable ? manifest : {}),
+      });
+      yield* installation.checkForUpdate;
+      expect(requests).toHaveLength(1);
+      usable = true;
+      yield* installation.checkForUpdate;
+      expect(requests).toHaveLength(2);
+      expect((yield* installation.state).version).toBe("1.5.7");
+    }),
+  );
+
   it.effect("keeps withdrawn native releases from activating or launching", () =>
     Effect.gen(function* () {
       let withdrawn = false;
