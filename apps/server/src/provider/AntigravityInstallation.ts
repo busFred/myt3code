@@ -61,6 +61,7 @@ import {
 const DRIVER = ProviderDriverKind.make("antigravity");
 const DOWNLOAD_TIMEOUT = "45 minutes";
 const VALIDATION_TIMEOUT = "90 seconds";
+const EXTRACT_TIMEOUT = "10 minutes";
 const MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024;
 const MAX_EXECUTABLE_BYTES = 512 * 1024 * 1024;
 const UPDATE_CHECK_INTERVAL = 60 * 60 * 1000;
@@ -1263,46 +1264,59 @@ export const makeAntigravityInstallation = Effect.fn("AntigravityInstallation.ma
       if (asset.format === "executable") {
         yield* fs.copyFile(archivePath, executablePath);
       } else {
-        const tar = cliArchiveTarCommand(platform, environment);
-        const list = yield* spawner.string(ChildProcess.make(tar, ["-tzf", archivePath]));
-        const types = yield* spawner.string(ChildProcess.make(tar, ["-tvzf", archivePath]));
-        if (
-          list.trim() !== asset.executable.name ||
-          types.trim().split(/\r?\n/u).length !== 1 ||
-          !types.startsWith("-")
-        ) {
-          return yield* installationError(
-            "extract",
-            "The Antigravity archive must contain one regular executable.",
-          );
-        }
         yield* Effect.gen(function* () {
-          const child = yield* spawner.spawn(
-            ChildProcess.make(tar, ["-xOzf", archivePath, asset.executable.name], {
-              stdout: "pipe",
-              stderr: "pipe",
-            }),
-          );
-          let extractedBytes = 0;
-          yield* child.stdout.pipe(
-            Stream.tap((chunk) =>
-              Effect.gen(function* () {
-                extractedBytes += chunk.byteLength;
-                if (extractedBytes > MAX_EXECUTABLE_BYTES)
-                  return yield* installationError(
-                    "extract",
-                    "The Antigravity executable exceeded its size limit.",
-                  );
-              }),
-            ),
-            Stream.run(fs.sink(executablePath, { flag: "wx", mode: 0o700 })),
-          );
-          if ((yield* child.exitCode) !== 0 || extractedBytes === 0)
+          const tar = cliArchiveTarCommand(platform, environment);
+          const list = yield* spawner.string(ChildProcess.make(tar, ["-tzf", archivePath]));
+          const types = yield* spawner.string(ChildProcess.make(tar, ["-tvzf", archivePath]));
+          if (
+            list.trim() !== asset.executable.name ||
+            types.trim().split(/\r?\n/u).length !== 1 ||
+            !types.startsWith("-")
+          ) {
             return yield* installationError(
               "extract",
-              "Could not extract the Antigravity executable.",
+              "The Antigravity archive must contain one regular executable.",
             );
-        }).pipe(Effect.scoped);
+          }
+          yield* Effect.gen(function* () {
+            const child = yield* spawner.spawn(
+              ChildProcess.make(tar, ["-xOzf", archivePath, asset.executable.name], {
+                stdout: "pipe",
+                stderr: "ignore",
+              }),
+            );
+            let extractedBytes = 0;
+            yield* child.stdout.pipe(
+              Stream.tap((chunk) =>
+                Effect.gen(function* () {
+                  extractedBytes += chunk.byteLength;
+                  if (extractedBytes > MAX_EXECUTABLE_BYTES)
+                    return yield* installationError(
+                      "extract",
+                      "The Antigravity executable exceeded its size limit.",
+                    );
+                }),
+              ),
+              Stream.run(fs.sink(executablePath, { flag: "wx", mode: 0o700 })),
+            );
+            if ((yield* child.exitCode) !== 0 || extractedBytes === 0)
+              return yield* installationError(
+                "extract",
+                "Could not extract the Antigravity executable.",
+              );
+          }).pipe(Effect.scoped);
+        }).pipe(
+          Effect.timeoutOrElse({
+            duration: EXTRACT_TIMEOUT,
+            orElse: () =>
+              Effect.fail(
+                installationError(
+                  "extract",
+                  "Extracting the Antigravity runtime timed out after 10 minutes. Nothing was installed.",
+                ),
+              ),
+          }),
+        );
       }
       yield* fs.remove(archivePath);
       if (platform !== "win32") yield* fs.chmod(executablePath, 0o755);
