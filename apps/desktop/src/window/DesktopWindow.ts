@@ -541,6 +541,80 @@ export const make = Effect.gen(function* () {
   const runFork = Effect.runForkWith(context);
   const runPromise = Effect.runPromiseWith(context);
   const runSync = Effect.runSyncWith(context);
+  const isAttachedToService = Effect.map(
+    Ref.get(desktopState.localBackendAttachment),
+    (attachment) => Option.isSome(attachment) && attachment.value.owner.serviceManaged === true,
+  );
+  const closeChoiceLabels = (attachedToService: boolean): Record<CloseDialogChoice, string> => ({
+    hide: m(msg("Hide to system tray")),
+    "app-only": m(msg("Quit app only")),
+    "app-and-service": m(msg("Quit app and service")),
+    quit: attachedToService ? m(msg("Quit app only")) : m(msg("Quit")),
+  });
+  const saveKeepRunning = Effect.gen(function* () {
+    const stored = yield* clientSettings.get;
+    yield* clientSettings.set({
+      ...Option.getOrElse(stored, () => DEFAULT_CLIENT_SETTINGS),
+      keepRunningInTray: true,
+    });
+    yield* Ref.set(desktopState.closeToTray, true);
+  });
+  const handleWindowClose = Effect.fn("desktop.window.handleClose")(function* (
+    window: Electron.BrowserWindow,
+  ) {
+    yield* Ref.set(desktopState.pendingQuitChoice, Option.none());
+    // Hidden without an icon, the app would run with no way to see or stop it.
+    const canHide =
+      (yield* Ref.get(desktopState.trayActive)) &&
+      (environment.platform !== "linux" || (yield* linuxTrayHostAvailable));
+    if (window.isDestroyed() || (yield* Ref.get(desktopState.quitting))) return;
+    const attachedToService = yield* isAttachedToService;
+    const decision = closeDecision({
+      keepsRunning: yield* Ref.get(desktopState.closeToTray),
+      behavior: (yield* desktopSettings.get).closeWindowBehavior,
+      attachedToService,
+      canHide,
+    });
+    if (decision === "hide") return window.hide();
+    if (decision === "stop-quit") {
+      yield* Ref.set(desktopState.pendingQuitChoice, Option.some("app-and-service"));
+    }
+    if (decision !== "ask") return yield* electronApp.quit;
+    const choices = closeDialogChoices({ attachedToService, canHide });
+    const labels = closeChoiceLabels(attachedToService);
+    const result = yield* electronDialog.showMessageBox(
+      {
+        type: "question",
+        title: m(msg("Close T3 Code")),
+        message: m(msg("What should happen when you close the T3 Code window?")),
+        buttons: [...choices.map((choice) => labels[choice]), m(msg("Cancel"))],
+        defaultId: 0,
+        cancelId: choices.length,
+        checkboxLabel: m(msg("Remember my choice")),
+        checkboxChecked: false,
+      },
+      window,
+    );
+    const choice = choices[result.response];
+    if (choice === undefined || (yield* Ref.get(desktopState.quitting))) return;
+    if (result.checkboxChecked) {
+      yield* choice === "hide"
+        ? saveKeepRunning
+        : desktopSettings.setCloseWindowBehavior(choice === "quit" ? "app-only" : choice);
+      yield* electronWindow.sendAll(CLIENT_SETTINGS_SAVED_CHANNEL);
+    }
+    if (choice === "hide") {
+      if (!window.isDestroyed()) window.hide();
+      return;
+    }
+    if (attachedToService) {
+      yield* Ref.set(
+        desktopState.pendingQuitChoice,
+        Option.some(choice === "app-and-service" ? "app-and-service" : "app-only"),
+      );
+    }
+    yield* electronApp.quit;
+  });
   const mainWindowMutex = yield* Semaphore.make(1);
   const pendingMainReveals = new WeakMap<Electron.BrowserWindow, Effect.Effect<void>>();
   const revealMain = Effect.fn("desktop.window.revealMain")((window: Electron.BrowserWindow) =>

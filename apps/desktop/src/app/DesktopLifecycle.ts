@@ -145,6 +145,7 @@ const exitIfShutdownStalled = Effect.fn("desktop.lifecycle.exitIfShutdownStalled
 
 function handleBeforeQuit(
   event: Electron.Event,
+  setQuitting: () => void,
   runEffect: <A, E>(
     effect: Effect.Effect<A, E, DesktopLifecycleRegistrationServices>,
   ) => Promise<A>,
@@ -152,13 +153,9 @@ function handleBeforeQuit(
   isInstallActive: () => boolean,
 ): void {
   if (quit.phase === "allowed") {
-    void runEffect(
-      Effect.gen(function* () {
-        const state = yield* DesktopState.DesktopState;
-        yield* Ref.set(state.quitting, true);
-        yield* logLifecycleInfo("before-quit received");
-      }).pipe(Effect.withSpan("desktop.lifecycle.beforeQuit")),
-    );
+    // Synchronous, so a window close event that follows cannot hide the window and cancel the quit.
+    setQuitting();
+    void runEffect(logLifecycleInfo("before-quit received"));
     return;
   }
 
@@ -314,14 +311,16 @@ const make = (quit: QuitState): DesktopLifecycle["Service"] => ({
       );
     });
     // The OS is ending the session, so a tray-hidden window must really close.
-    const markSessionEnding = () => {
-      quit.phase = "allowed";
-      // Synchronous, so it lands before the windows' close events that follow.
+    const setQuitting = () => {
       Effect.runSyncWith(context)(
         Effect.gen(function* () {
           yield* Ref.set((yield* DesktopState.DesktopState).quitting, true);
         }),
       );
+    };
+    const markSessionEnding = () => {
+      quit.phase = "allowed";
+      setQuitting();
     };
     yield* electronApp.onSystemShutdown(markSessionEnding);
     yield* electronApp.onBeforeQuitForUpdate(() => {
@@ -354,6 +353,7 @@ const make = (quit: QuitState): DesktopLifecycle["Service"] => ({
       // Linux runs dpkg asynchronously. On macOS and Windows, hold-to-quit has already hidden the windows.
       handleBeforeQuit(
         event,
+        setQuitting,
         runEffect,
         quit,
         () => environment.platform === "linux" && Effect.runSyncWith(context)(isInstallActive),
