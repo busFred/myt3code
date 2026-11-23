@@ -19,6 +19,7 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
@@ -444,6 +445,54 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("Antigravity inst
       yield* installation.checkForUpdate;
       expect(requests).toHaveLength(2);
       expect((yield* installation.state).version).toBe("1.5.7");
+    }),
+  );
+
+  it.effect("fails an installation whose archive extraction hangs", () =>
+    Effect.gen(function* () {
+      const extracting = yield* Deferred.make<void>();
+      const output = (stdout: string) =>
+        ChildProcessSpawner.makeHandle({
+          pid: ChildProcessSpawner.ProcessId(1),
+          exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+          isRunning: Effect.succeed(false),
+          kill: () => Effect.void,
+          unref: Effect.succeed(Effect.void),
+          stdin: Sink.drain,
+          stdout: Stream.encodeText(Stream.make(stdout)),
+          stderr: Stream.empty,
+          all: Stream.empty,
+          getInputFd: () => Sink.drain,
+          getOutputFd: () => Stream.empty,
+        });
+      const spawner = ChildProcessSpawner.make((command) => {
+        if (!ChildProcess.isStandardCommand(command)) return Effect.die("unexpected command");
+        if (command.args.includes("-tzf")) return Effect.succeed(output("antigravity\n"));
+        if (command.args.includes("-tvzf"))
+          return Effect.succeed(output("-rwxr-xr-x 0/0 20 2026-01-01 00:00 antigravity\n"));
+        return Deferred.succeed(extracting, undefined).pipe(
+          Effect.as(
+            ChildProcessSpawner.makeHandle({
+              ...output(""),
+              exitCode: Effect.never,
+              isRunning: Effect.succeed(true),
+              stdout: Stream.never,
+            }),
+          ),
+        );
+      });
+      const { installation, validations } = yield* makeHarness({
+        archive: cliTarball,
+        platform: "linux",
+        spawner,
+      });
+      yield* installation.start;
+      yield* Deferred.await(extracting);
+      yield* TestClock.adjust("10 minutes");
+      const state = yield* terminalState(installation);
+      expect(state.phase).toBe("failed");
+      expect(state.message).toMatch(/timed out/u);
+      expect(validations).toEqual([]);
     }),
   );
 
