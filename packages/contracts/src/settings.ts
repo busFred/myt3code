@@ -434,7 +434,7 @@ export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination
 export const TelemetryTier = Schema.Literals(["off", "minimal", "full"]);
 export type TelemetryTier = typeof TelemetryTier.Type;
 export const isTelemetryTier = Schema.is(TelemetryTier);
-export const DEFAULT_TELEMETRY_TIER: TelemetryTier = "minimal";
+export const DEFAULT_TELEMETRY_TIER: TelemetryTier = "off";
 
 const TELEMETRY_TIER_RANK = { off: 0, minimal: 1, full: 2 } as const satisfies Record<
   TelemetryTier,
@@ -461,7 +461,10 @@ const SavedTelemetryTier = Schema.Unknown.pipe(
   Schema.withDecodingDefault(Effect.succeed(DEFAULT_TELEMETRY_TIER)),
 );
 
-export const ClientSettingsSchema = Schema.Struct({
+export const ClientSettingsFields = Schema.Struct({
+  // Tracks the decode-time upgrades below; see upgradeAppearanceDefaults.
+  appearanceDefaultsVersion: Schema.Int.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
+  /** Older versions' one setting. Now only the default for the choices below that are null. */
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
   ),
@@ -706,6 +709,38 @@ export const ClientSettingsSchema = Schema.Struct({
   /** When the user made the choice, so a newer choice on a host is not lowered by an older one. */
   telemetryTierUpdatedAt: Schema.optionalKey(IsoDateTime),
 });
+type ClientSettingsFieldsType = typeof ClientSettingsFields.Type;
+
+// Settings are saved as one object, so anyone who ever saved one holds the old
+// contrast/glass defaults. Move exactly those old defaults to the new ones, once.
+const LEGACY_APPEARANCE_CONTRAST = 100;
+const LEGACY_GLASS_OPACITY = 80;
+const APPEARANCE_DEFAULTS_VERSION = 1;
+const upgradeAppearanceDefaults = (settings: ClientSettingsFieldsType): ClientSettingsFieldsType =>
+  settings.appearanceDefaultsVersion >= APPEARANCE_DEFAULTS_VERSION
+    ? settings
+    : {
+        ...settings,
+        appearanceDefaultsVersion: APPEARANCE_DEFAULTS_VERSION,
+        appearanceContrast:
+          settings.appearanceContrast === LEGACY_APPEARANCE_CONTRAST
+            ? DEFAULT_APPEARANCE_CONTRAST
+            : settings.appearanceContrast,
+        glassOpacity:
+          settings.glassOpacity === LEGACY_GLASS_OPACITY
+            ? DEFAULT_GLASS_OPACITY
+            : settings.glassOpacity,
+      };
+
+export const ClientSettingsSchema = ClientSettingsFields.pipe(
+  Schema.decodeTo(
+    Schema.toType(ClientSettingsFields),
+    SchemaTransformation.transform<ClientSettingsFieldsType, ClientSettingsFieldsType>({
+      decode: upgradeAppearanceDefaults,
+      encode: (settings) => settings,
+    }),
+  ),
+);
 export type ClientSettings = typeof ClientSettingsSchema.Type;
 
 /** Labs toggles saved on the client. Full telemetry reports the names of those that are on. */
