@@ -41,6 +41,9 @@ export const AuthSessionRecord = Schema.Struct({
   expiresAt: Schema.DateTimeUtcFromString,
   lastConnectedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   revokedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  /** The lifetime it was issued or renewed with, which a sliding session keeps; NULL: default. */
+  renewalWindow: Schema.NullOr(AuthSessionLifetime),
+  /** The DPoP key it is bound to, if any. */
   proofKeyThumbprint: Schema.NullOr(Schema.String),
 });
 export type AuthSessionRecord = typeof AuthSessionRecord.Type;
@@ -54,6 +57,7 @@ export const CreateAuthSessionInput = Schema.Struct({
   issuedAt: Schema.DateTimeUtcFromString,
   expiresAt: Schema.DateTimeUtcFromString,
   proofKeyThumbprint: Schema.optionalKey(Schema.String),
+  renewalWindow: Schema.optionalKey(Schema.fromJsonString(AuthSessionLifetime)),
 });
 export type CreateAuthSessionInput = typeof CreateAuthSessionInput.Type;
 
@@ -90,6 +94,14 @@ export const ExtendAuthSessionInput = Schema.Struct({
   onlyIfExpiresBy: Schema.optional(Schema.DateTimeUtcFromString),
 });
 export type ExtendAuthSessionInput = typeof ExtendAuthSessionInput.Type;
+
+export const SetAuthSessionExpiryInput = Schema.Struct({
+  sessionId: AuthSessionId,
+  expiresAt: Schema.DateTimeUtcFromString,
+  renewalWindow: Schema.fromJsonString(AuthSessionLifetime),
+  now: Schema.DateTimeUtcFromString,
+});
+export type SetAuthSessionExpiryInput = typeof SetAuthSessionExpiryInput.Type;
 
 export const RevokeOtherAuthSessionsInput = Schema.Struct({
   currentSessionId: AuthSessionId,
@@ -134,6 +146,10 @@ export class AuthSessionRepository extends Context.Service<
     readonly extend: (
       input: ExtendAuthSessionInput,
     ) => Effect.Effect<boolean, AuthSessionRepositoryError>;
+    /** Sets a live session's expiry, earlier or later, and its renewal window; false when it is not live. */
+    readonly setExpiry: (
+      input: SetAuthSessionExpiryInput,
+    ) => Effect.Effect<boolean, AuthSessionRepositoryError>;
     readonly revokeAllExcept: (
       input: RevokeOtherAuthSessionsInput,
     ) => Effect.Effect<ReadonlyArray<AuthSessionId>, AuthSessionRepositoryError>;
@@ -164,6 +180,7 @@ const AuthSessionDbRow = Schema.Struct({
   expiresAt: Schema.DateTimeUtcFromString,
   lastConnectedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   revokedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
+  renewalWindow: Schema.NullOr(Schema.fromJsonString(AuthSessionLifetime)),
   proofKeyThumbprint: Schema.NullOr(Schema.String),
 });
 
@@ -182,6 +199,7 @@ const AuthSessionRawDbRow = Schema.Struct({
   expiresAt: Schema.Unknown,
   lastConnectedAt: Schema.Unknown,
   revokedAt: Schema.Unknown,
+  renewalWindow: Schema.Unknown,
   proofKeyThumbprint: Schema.Unknown,
 });
 
@@ -205,6 +223,7 @@ function toAuthSessionRecord(row: typeof AuthSessionDbRow.Type): AuthSessionReco
     expiresAt: row.expiresAt,
     lastConnectedAt: row.lastConnectedAt,
     revokedAt: row.revokedAt,
+    renewalWindow: row.renewalWindow,
     proofKeyThumbprint: row.proofKeyThumbprint,
   };
 }
@@ -247,7 +266,8 @@ export const make = Effect.gen(function* () {
           issued_at,
           expires_at,
           revoked_at,
-          proof_key_thumbprint
+          proof_key_thumbprint,
+          renewal_window_json
         )
         VALUES (
           ${input.sessionId},
@@ -263,7 +283,8 @@ export const make = Effect.gen(function* () {
           ${input.issuedAt},
           ${input.expiresAt},
           NULL,
-          ${input.proofKeyThumbprint ?? null}
+          ${input.proofKeyThumbprint ?? null},
+          ${input.renewalWindow ?? null}
         )
         ${ignoreExisting ? sql`ON CONFLICT(session_id) DO NOTHING` : sql``}
       `,
@@ -291,6 +312,7 @@ export const make = Effect.gen(function* () {
           expires_at AS "expiresAt",
           last_connected_at AS "lastConnectedAt",
           revoked_at AS "revokedAt",
+          renewal_window_json AS "renewalWindow",
           proof_key_thumbprint AS "proofKeyThumbprint"
         FROM auth_sessions
         WHERE session_id = ${sessionId}
@@ -336,6 +358,7 @@ export const make = Effect.gen(function* () {
           expires_at AS "expiresAt",
           last_connected_at AS "lastConnectedAt",
           revoked_at AS "revokedAt",
+          renewal_window_json AS "renewalWindow",
           proof_key_thumbprint AS "proofKeyThumbprint"
         FROM auth_sessions
         WHERE revoked_at IS NULL
@@ -374,11 +397,26 @@ export const make = Effect.gen(function* () {
     execute: ({ sessionId, expiresAt, now, onlyIfExpiresBy }) =>
       sql`
         UPDATE auth_sessions
-        SET expires_at = ${expiresAt}
+        -- Extending never moves an expiry earlier, such as one that never comes.
+        SET expires_at = MAX(expires_at, ${expiresAt})
         WHERE session_id = ${sessionId}
           AND revoked_at IS NULL
           AND expires_at > ${now}
           AND (${onlyIfExpiresBy ?? null} IS NULL OR expires_at <= ${onlyIfExpiresBy ?? null})
+        RETURNING session_id AS "sessionId"
+      `,
+  });
+
+  const setExpiryRows = SqlSchema.findAll({
+    Request: SetAuthSessionExpiryInput,
+    Result: Schema.Struct({ sessionId: AuthSessionId }),
+    execute: ({ sessionId, expiresAt, renewalWindow, now }) =>
+      sql`
+        UPDATE auth_sessions
+        SET expires_at = ${expiresAt}, renewal_window_json = ${renewalWindow}
+        WHERE session_id = ${sessionId}
+          AND revoked_at IS NULL
+          AND expires_at > ${now}
         RETURNING session_id AS "sessionId"
       `,
   });
@@ -543,6 +581,18 @@ export const make = Effect.gen(function* () {
       Effect.map((rows) => rows.length > 0),
     );
 
+  const setExpiry: AuthSessionRepository["Service"]["setExpiry"] = (input) =>
+    setExpiryRows(input).pipe(
+      Effect.mapError(
+        toPersistenceSqlOrDecodeError(
+          "AuthSessionRepository.setExpiry:query",
+          "AuthSessionRepository.setExpiry:decodeRows",
+          { sessionId: input.sessionId },
+        ),
+      ),
+      Effect.map((rows) => rows.length > 0),
+    );
+
   const revokeAllExcept: AuthSessionRepository["Service"]["revokeAllExcept"] = (input) =>
     revokeOtherSessionRows(input).pipe(
       Effect.mapError(
@@ -600,6 +650,7 @@ export const make = Effect.gen(function* () {
     listActive,
     revoke,
     extend,
+    setExpiry,
     revokeAllExcept,
     setLastConnectedAt,
     getProofKeyThumbprint,

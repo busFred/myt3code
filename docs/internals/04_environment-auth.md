@@ -29,9 +29,104 @@ model.
 - **DPoP binding.** Browser cookies, bearer tokens, and DPoP tokens share the scoped session model.
   DPoP binds tokens to a client proof key; an invalid proof must fail rather than fall back to
   bearer auth. Plain paired DPoP sessions renew in place so live sockets and Sharing & access rows
-  stay stable; T3 Connect and CLI sessions never self-renew so revoking/unlinking cuts them off.
-  The desktop app holds the host's local bootstrap secret and replaces an expiring or revoked local
-  session automatically.
+  stay stable; T3 Connect, CLI, and desktop sessions never self-renew so revoking/unlinking cuts
+  them off.
+- **The session row holds the deadline.** Verification takes a session's expiry from its row, not
+  the token's `exp`, so peer-link use, a renewing device, or `renew` (`t3 auth session renew`,
+  `POST /api/auth/clients/renew`, `access:write` like revoke) can move it. Lengthening a session
+  over HTTP also needs every scope it holds; shortening needs only `access:write`. The write is
+  conditional on the expiry and window it read, and the automatic extensions on the window they
+  read, so a concurrent shortening is never undone. A client renewing a peer link passes
+  `expectedSubject`, so a misreported session id cannot renew another kind of session. Only a
+  renewing device's token (`rnw`) is also bound by its own short `exp`. A live socket's or media
+  stream's watcher wakes on any change to its session, so a shortening closes them on time. Renew
+  refuses T3 Connect and desktop app sessions (`NON_RENEWABLE_SESSION_SUBJECTS`), whose short fixed
+  lifetimes are what make unlinking Connect or rotating the desktop secret cut them off.
+- **Pairing links can set a session lifetime.** A duration (at most 100 years) or never, for
+  browser, bearer, renewing-device and peer-link sessions, never T3 Connect or the desktop app. It
+  is stored on the row as the session's window and `renew` replaces it, so a renewing device or
+  peer link keeps sliding by the lifetime it was last given; a renewing device's window is at
+  least its one-hour token. Never is a fixed far-future expiry (`NEVER_EXPIRES_AT_MILLIS`,
+  9999-12-31), not a null, so every `expiresAt` field, token claim and `expires_at > now` query
+  keeps working; `isNeverExpiring` tests a threshold because a linking side derives its copy from
+  `expires_in`. Extending never moves an expiry earlier; only `renew` can. Browsers keep a cookie
+  at most 400 days, so the session endpoint sets it again, capped, when the row no longer matches
+  the token's expiry; a browser renewed from another device keeps its old cookie until it next
+  loads the app.
+- **Fork schema lives outside the numbered migrations.**
+  [ForkAuthLifetimes](../../apps/server/src/persistence/Migrations/ForkAuthLifetimes.ts) adds the
+  lifetime and window columns and the invite table idempotently after the numbered migrations, so
+  a fork id never hides upstream's next migration. An upstream migration that rebuilds
+  `auth_sessions` or `auth_pairing_links` would drop the columns: lifetimes and windows reset to
+  the defaults, expiries survive.
+- **App invites.** A client that links two environments can leave an invite for that machine's
+  desktop app to connect to the other ([AppInvites](../../apps/server/src/auth/AppInvites.ts)). The
+  app adds it without asking, so leaving one needs every standard scope, and clients leave one only
+  when the app's environment has a full-access link to the other: the code is a standard one, and
+  anything narrower would hand the app more than the link allows. Its code lives in the secret
+  store like a peer link's token, the access stream lists invites without it, and both last at
+  most a day. Invites list only https, loopback and Tailscale addresses, the rule peer links
+  follow. Only a desktop app session takes invites, each once: `desktop-bootstrap`, or
+  `desktop-service`, which only the local `t3 pair --desktop-service` can mint. A newer invite for
+  the same environment replaces the pending one; creating, revoking and taking run one at a time.
+  Invite changes reach the access stream as a fresh snapshot, because older clients cannot decode a
+  new event type.
+- **"My machines" is a view, not a membership.** Being on the list grants no access: a server's
+  `ownMachines`, which the app writes, only says with whom it exchanges settings. The
+  settings window builds it from what each connected machine reports to a client with
+  `access:read`, and every change is that client using its own sessions on today's routes
+  ([`settingsWindow/machines`](../../apps/web/src/settingsWindow/machines)). `proofKeyThumbprint`
+  on a listed session groups one device's sign-ins across machines; it proves the same key, not
+  whose device it is. Which computer an unproven client is on is the user's word, kept on that
+  device, and only changes where the row is shown.
+- **Full rights on a server never make it the user's own.** The server picks them. `isOwnMachine` is
+  the app's own machine and the ones the user confirmed on that device; nothing else gives settings
+  to the app or gets them from it.
+- **A removal is remembered for good.** `machine.removed` entries travel with `everywhere`, so a
+  device that was off for months drops the machine too, before it shares anything: at the start an
+  app shares with others only once the confirmed machines on their way have answered or had ten
+  seconds. A mark only takes a machine off, a machine's word about itself never counts, and only the
+  user's own tick or adding it by code takes one back.
+- **A connected machine is believed only about itself.** Any server can be hostile, so what one
+  reports never decides about another: the app's own key comes from its key store, a removal takes
+  the removed machine's word for its links and nobody else's, and links never tick a machine in
+  "These are my machines". Nothing ticks by itself once Confirm can be pressed: rows arrive while
+  the screen is open.
+- **A removal is finished by the client that started it.** It keeps the record on its own device
+  and counts a machine as done only after reading that machine's lists again. The note in `everywhere`
+  can be written or erased by any confirmed machine, so other clients only show it and stop linking
+  that machine by themselves; acting on it takes a click, and anyone can stop it, as its device may
+  be gone. When a waiting machine
+  is done, the others are read once more, since the removed one could come back through it.
+  Without `requireConnectDeviceApproval` a removed T3 Connect device signs straight back in, so
+  the removal offers to turn it on.
+- **Sending skills is a person's click.** `agentFiles.unsent`, `checkSend`, `send` and
+  `updatePlugins` need `terminal:operate` (the count needs `filesystem:read`), and
+  [`RpcAuthorization.ts`](../../apps/server/src/auth/RpcAuthorization.ts) takes only
+  the sessions of apps (`APP_SESSION_SUBJECTS`), so links, outside clients and `t3` commands get
+  none, whatever rights they hold, and `t3 auth session issue` gives out no such subject. This can't
+  stop an agent with a free shell: it can run Git itself or sign in with a pairing code. Never add an
+  MCP tool, a scheduled task or a CLI command for them. A send runs the user's own Git with their
+  hooks, signing and sign-in, but without T3 Code's and agents' variables and with prompts off; what
+  Git says is cleaned of passwords before it is shown. An administrator's limits on accounts hold:
+  only accounts that are switched on are updated. Traps:
+  - Nothing writes over a user's file except the version text. A commit is taken back only while
+    branch, index and files are as it left them, or saved text could be lost. Otherwise it stays and
+    the next send goes on from it.
+  - The version is raised against what was pushed last, so a send that ended halfway never raises
+    it twice.
+  - The person sees every commit that goes along: a repository inside with commits of its own has to
+    be ticked with its files, earlier commits are listed with theirs, and a commit made after the
+    list was shown stops the send.
+  - Whether a push arrived is asked at the push address. "Not certain" keeps the commit; only a clear
+    no may be called "nothing was sent".
+  - The count runs for anyone who may read files, so it starts none of the programs that the
+    repository's configuration names (`OnlyLooks`). Submodules are asked one by one, as Git asks
+    them without those settings.
+  - An old Codex copy is put back only when a note says that a swap was going on, or one the user
+    deleted would return.
+  - Codex's copies are plain folders without a mark. Only equal contents prove one, so the known
+    versions are read before Claude's update replaces them.
 - **WebSocket tickets and per-RPC authorization.** Bearer and DPoP clients mint short-lived tickets
   over authenticated HTTP so long-lived tokens never appear in socket URLs. DPoP RPC tickets stay
   proof-key bound at upgrade. A successful handshake grants no extra authority: every RPC declares

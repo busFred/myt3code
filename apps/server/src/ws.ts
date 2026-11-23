@@ -2981,11 +2981,13 @@ export const layerAuthAccessWsRpc = (currentSessionId: AuthSessionId) =>
       const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
       const bootstrapCredentials = yield* PairingGrantStore.PairingGrantStore;
       const sessions = yield* SessionStore.SessionStore;
+      const appInvites = yield* AppInvites.AppInvites;
       const loadAuthAccessSnapshot = () =>
         Effect.all({
           pairingLinks: serverAuth.listPairingLinks(),
           clientSessions: serverAuth.listClientSessions(currentSessionId),
           connectDevices: serverAuth.listConnectDevices(),
+          appInvites: appInvites.list,
         }).pipe(
           Effect.mapError(
             (error) =>
@@ -2999,7 +3001,9 @@ export const layerAuthAccessWsRpc = (currentSessionId: AuthSessionId) =>
           Stream.unwrap(
             Effect.gen(function* () {
               const liveBuffer = yield* Queue.unbounded<
-                PairingGrantStore.BootstrapCredentialChange | SessionStore.SessionCredentialChange
+                | PairingGrantStore.BootstrapCredentialChange
+                | SessionStore.SessionCredentialChange
+                | { readonly type: "appInvitesChanged" }
               >();
               // Each store subscribes only when consumed, so start both before the snapshot read.
               yield* Effect.forkScoped(
@@ -3014,6 +3018,12 @@ export const layerAuthAccessWsRpc = (currentSessionId: AuthSessionId) =>
                 ),
                 { startImmediately: true },
               );
+              yield* Effect.forkScoped(
+                Stream.runForEach(appInvites.changes, () =>
+                  Queue.offer(liveBuffer, { type: "appInvitesChanged" as const }),
+                ),
+                { startImmediately: true },
+              );
               const initialSnapshot = yield* loadAuthAccessSnapshot();
               const revisionRef = yield* Ref.make(1);
 
@@ -3022,8 +3032,9 @@ export const layerAuthAccessWsRpc = (currentSessionId: AuthSessionId) =>
                   Stream.mapEffect((change) =>
                     Ref.updateAndGet(revisionRef, (revision) => revision + 1).pipe(
                       Effect.flatMap((revision) =>
-                        // Device trust has no incremental event older clients could decode.
-                        change.type === "connectDevicesChanged"
+                        // Device trust and invites have no incremental event older clients could decode.
+                        change.type === "connectDevicesChanged" ||
+                        change.type === "appInvitesChanged"
                           ? loadAuthAccessSnapshot().pipe(
                               Effect.map((payload): AuthAccessStreamEvent => ({
                                 version: 1,
@@ -5286,6 +5297,7 @@ export const layer = Layer.unwrap(
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
+    const appInvites = yield* AppInvites.AppInvites;
     const sql = yield* SqlClient.SqlClient;
     return makeWsRoute((connection) =>
       RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
@@ -5336,6 +5348,7 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(PeerThreadRelay.PeerThreadRelay, peerThreadRelay)),
               Layer.provide(Layer.succeed(PeerClientPairing.PeerClientPairing, peerClientPairing)),
               Layer.provide(Layer.succeed(ThreadHandoff.ThreadHandoff, threadHandoff)),
+              Layer.provide(Layer.succeed(AppInvites.AppInvites, appInvites)),
               Layer.provide(
                 SourceControlDiscovery.layer.pipe(
                   Layer.provide(
