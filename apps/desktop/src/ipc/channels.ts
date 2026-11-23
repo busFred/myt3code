@@ -166,3 +166,5 @@ export const CHOOSE_CUSTOM_FRONTEND_CHANNEL = "desktop:choose-custom-frontend";
 
 export const GET_SERVICE_QUIT_BEHAVIOR_CHANNEL = "desktop:get-service-quit-behavior";
 export const SET_SERVICE_QUIT_BEHAVIOR_CHANNEL = "desktop:set-service-quit-behavior";
+export const GET_CLOSE_TO_TRAY_CHANNEL = "desktop:get-close-to-tray";
+export const SET_CLOSE_TO_TRAY_CHANNEL = "desktop:set-close-to-tray";
