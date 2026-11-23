@@ -23,6 +23,8 @@ export class DesktopState extends Context.Service<
     readonly quitting: Ref.Ref<boolean>;
     // A plain quit destroyed every window and waits on shutdown; no restart or install owns the exit.
     readonly quitClosedWindows: Ref.Ref<boolean>;
+    // True while the tray icon exists, so closing the main window can hide it instead.
+    readonly trayActive: Ref.Ref<boolean>;
     readonly quitReason: Ref.Ref<"user" | "update">;
     // Set by DesktopUpdates.configure, which runs before the first backend start.
     readonly canInstallUpdates: Ref.Ref<boolean>;
@@ -36,6 +38,7 @@ const make = Effect.all({
   backendReady: Ref.make(false),
   quitting: Ref.make(false),
   quitClosedWindows: Ref.make(false),
+  trayActive: Ref.make(false),
   quitReason: Ref.make<"user" | "update">("user"),
   canInstallUpdates: Ref.make(false),
   primaryBackendStartup: SubscriptionRef.make<PrimaryBackendStartup>({ _tag: "Starting" }),
