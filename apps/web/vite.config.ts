@@ -15,7 +15,10 @@ import { DEV_PROXIED_PATH_PREFIXES } from "@t3tools/shared/devProxy";
 
 import { cliTestFiles } from "../../scripts/lib/cli-test-files";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
-import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
+import {
+  resolveTaggedSourceVersion,
+  resolveSourceCommit,
+} from "../../scripts/lib/tagged-source-version";
 import { testWorkerLimit } from "../../packages/shared/src/testing/workerLimit";
 import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
 import { desktopFrontendPlugin } from "./vite/desktopFrontend";
@@ -416,6 +419,9 @@ export default defineConfig(({ command, mode }) => {
     (command === "build" && !builtDev
       ? resolveTaggedSourceVersion(`${import.meta.dirname}/../..`, pkg.version)
       : pkg.version);
+  // Only a production build is paired with a packed server, which reports its own commit.
+  const configuredAppBuild =
+    command === "build" && !builtDev ? resolveSourceCommit(`${import.meta.dirname}/../..`) : "";
   return {
     run: {
       tasks: {
@@ -499,6 +505,7 @@ export default defineConfig(({ command, mode }) => {
       ),
       "import.meta.env.VITE_RELEASE_CHANNEL": JSON.stringify(configuredReleaseChannel),
       "import.meta.env.APP_VERSION": JSON.stringify(configuredAppVersion),
+      "import.meta.env.APP_BUILD": JSON.stringify(configuredAppBuild),
     },
     resolve: {
       tsconfigPaths: true,
