@@ -185,7 +185,7 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
         `@echo off\r\n"${path.join(runtimeDir, "versions/0.0.1/t3.exe")}" %*`,
       );
       const windowsInstalled = yield* windows(installCli());
-      assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %*`);
+      assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %* & exit /b`);
       // A PowerShell command for this window; the saved PATH is left to the user.
       assert.equal(windowsInstalled.pathCommand, `$env:Path += ';${path.join(root, "bin")}'`);
       // A shim written through a junctioned T3 home is still ours.
@@ -198,7 +198,7 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
         `@echo off\r\n"${path.join(junction, "runtime/versions/0.0.1/t3.exe")}" %*`,
       );
       yield* windows(installCli());
-      assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %*`);
+      assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %* & exit /b`);
       const unrunnable = yield* windows(
         installCli().pipe(
           Effect.provideService(
