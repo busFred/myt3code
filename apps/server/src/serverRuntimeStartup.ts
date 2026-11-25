@@ -34,6 +34,8 @@ import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as ServerConfig from "./config.ts";
 import * as ServiceLauncherClient from "./cloud/serviceLauncherClient.ts";
 import * as DeviceService from "./device/DeviceService.ts";
+import { pruneRuntimesOnStart } from "./cloud/selfUpdate.ts";
+import * as ProcessRunner from "./processRunner.ts";
 import { flushCompileCache } from "./compileCache.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
@@ -771,6 +773,16 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
     const updateOutcome = yield* launcher.prepareTrial({ baseDir: serverConfig.baseDir });
     if (updateOutcome !== undefined && Option.isSome(healthTelemetry)) {
       yield* healthTelemetry.value.updateSettled(updateOutcome);
+    }
+    // The prune at startup kept the previous runtime for a rollback the commit has now ruled out.
+    // Only a launcher-managed server commits a trial, and it always runs with a process runner.
+    const runner = yield* Effect.serviceOption(ProcessRunner.ProcessRunner);
+    if (updateOutcome?.status === "committed" && Option.isSome(runner)) {
+      yield* pruneRuntimes({ baseDir: serverConfig.baseDir, managed: true }).pipe(
+        Effect.provideService(ProcessRunner.ProcessRunner, runner.value),
+        Effect.ignoreCause({ log: true }),
+        Effect.forkScoped,
+      );
     }
 
     yield* Effect.logDebug("startup phase: publishing welcome event", {
