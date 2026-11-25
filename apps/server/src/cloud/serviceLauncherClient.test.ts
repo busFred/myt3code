@@ -305,7 +305,7 @@ it.layer(NodeServices.layer)("self-update launchers", (it) => {
         }),
       );
 
-      assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${exe("2.0.0")}" %*`);
+      assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${exe("2.0.0")}" %* & exit /b`);
     }).pipe(Effect.provideService(HostProcess.Platform, "win32")),
   );
 
