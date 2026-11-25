@@ -40,6 +40,7 @@ import {
   linkNeedsAttention,
   linkTroubleRank,
 } from "./environmentsMap.logic";
+import { LinkExpiryMenu } from "./LinkExpiryMenu";
 import { peerLinkStatusText, useForgetPeerLink } from "./LinkedEnvironmentsSettings";
 import { savedBackendStatus } from "./SavedEnvironmentRows";
 
@@ -345,12 +346,14 @@ function LinkButton({
           <HealthGlyph health={edge.health} />
           {attention
             ? healthLabel(edge.health, gt)
-            : gt({ context: "the date a link between two machines stops working" })`Expires ${{
-                date: formatAccessTimestamp(
-                  DateTime.formatIso(edge.link.expiresAt),
-                  timestampFormat,
-                ),
-              }}`}
+            : isNeverExpiring(edge.link.expiresAt)
+              ? gt`Never expires`
+              : gt({ context: "the date a link between two machines stops working" })`Expires ${{
+                  date: formatAccessTimestamp(
+                    DateTime.formatIso(edge.link.expiresAt),
+                    timestampFormat,
+                  ),
+                }}`}
         </span>
       </button>
     </li>
@@ -637,7 +640,9 @@ function linksNote(node: FleetEnvironmentNode, gt: GT): string | null {
   }
   switch (node.outgoing) {
     case "off":
-      return gt`To link from ${{ label: node.label }}, turn on Linked environments in its Labs settings.`;
+      return node.turnsOnLinks && node.linking === "ready"
+        ? gt`Linked environments is off there. Linking from ${{ label: node.label }} turns it on.`
+        : gt`To link from ${{ label: node.label }}, turn on Linked environments in its Labs settings.`;
     case "unknown":
       return gt`This app may not read the links ${{ label: node.label }} holds.`;
     case "error":
@@ -889,14 +894,21 @@ function LinkDetails({
             </Button>
           ) : null}
           {canUnlink ? (
-            <Button
-              size="xs"
-              variant="destructive-outline"
-              disabled={busy}
-              onClick={() => void forget()}
-            >
-              {busy ? gt`Forgetting…` : gt`Forget`}
-            </Button>
+            <>
+              <LinkExpiryMenu
+                environmentId={edge.sourceEnvironmentId}
+                link={link}
+                disabled={busy}
+              />
+              <Button
+                size="xs"
+                variant="destructive-outline"
+                disabled={busy}
+                onClick={() => void forget()}
+              >
+                {busy ? gt`Forgetting…` : gt`Forget`}
+              </Button>
+            </>
           ) : null}
         </div>
       </div>
