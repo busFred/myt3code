@@ -20,6 +20,7 @@ import { boundServiceLog, SERVICE_LOG_CHECK_INTERVAL_MS } from "../serviceLaunch
 import { bootServiceUnitPath } from "./bootService.ts";
 import {
   generatedWindowsShimTarget,
+  windowsLauncherScript,
   isVersionExecutable,
   launcherOwnsVersionsDir,
   pinnedRuntimePaths,
@@ -212,7 +213,7 @@ const repointWindowsShims = Effect.fn("cloud.service_launcher_client.repoint_win
           )
         )
           return;
-        yield* fs.writeFileString(shim, `@echo off\r\n"${target.entryPath}" %*`);
+        yield* fs.writeFileString(shim, windowsLauncherScript(target.entryPath));
       }).pipe(
         Effect.catchCause((cause) =>
           Cause.hasInterrupts(cause)
