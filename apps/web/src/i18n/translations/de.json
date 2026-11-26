@@ -13076,16 +13076,19 @@
   "079237b461191c9a": "{count, plural, one {# Rechner konnte nicht zurückverknüpfen.} other {# Rechner konnten nicht zurückverknüpfen.}}",
   "1307536f9411ae78": "{count, plural, one {# Desktop-App eingeladen.} other {# Desktop-Apps eingeladen.}}",
   "4e366f7cb22a3ab5": "{count, plural, one {# Desktop-App konnte nicht eingeladen werden.} other {# Desktop-Apps konnten nicht eingeladen werden.}}",
-  "e2a5114a632e201b": "Aktiviert außerdem Verknüpfte Umgebungen auf {label}.",
   "86d17c42dae16356": "Auch jeden Rechner zurück mit {source} verknüpfen",
   "23fd4db8faa1a001": "Agenten dort können dann auch auf {source} arbeiten.",
   "35d59319f62bd505": "{count, plural, one {# Rechner bleibt einseitig verknüpft.} other {# Rechner bleiben einseitig verknüpft.}}",
-  "9df5eed0ab3a57fd": "Außerdem die Desktop-App jedes Rechners einladen, sich mit {source} zu verbinden",
   "65684ce8e408af92": "Desktop-App auf {target} eingeladen, sich mit {source} zu verbinden",
   "bc25033ca01ddeee": "Desktop-App auf {target} konnte nicht eingeladen werden",
-  "78e33691d28f0e7e": "Außerdem die Desktop-App auf {target} einladen, sich mit {source} zu verbinden",
   "4a88b603bb0e0295": "{count, plural, one {# Rechner verwendet eine ältere T3 Code-Version, die den Ablauf ignoriert hat, daher gilt seine Verknüpfung die standardmäßigen 30 Tage.} other {# Rechner verwenden eine ältere T3 Code-Version, die den Ablauf ignoriert hat, daher gelten ihre Verknüpfungen die standardmäßigen 30 Tage.}}",
   "5ae6cfb479d36ce1": "Diese App verbindet sich über unverschlüsseltes HTTP mit {label}, daher kann sie die Desktop-App dort nicht einladen.",
   "17d5a9a5c05935b1": "Sie hat den Ablauf ignoriert, daher gilt die Verknüpfung die standardmäßigen 30 Tage.",
-  "88bf59d8b35e0852": "{source} konnte noch nicht benachrichtigt werden und zeigt noch den alten Ablauf. Wähle den Ablauf erneut, um es noch einmal zu versuchen."
+  "88bf59d8b35e0852": "{source} konnte noch nicht benachrichtigt werden und zeigt noch den alten Ablauf. Wähle den Ablauf erneut, um es noch einmal zu versuchen.",
+  "59341e797e8f59eb": "In beide Richtungen",
+  "d8d58f4f1b902a78": "Aktiviert Verknüpfte Umgebungen auf {label}.",
+  "1b204c178806b034": "Die Desktop-App jedes Rechners einladen",
+  "160fa8e384622525": "Jede fügt {source} innerhalb eines Tages ihren Umgebungen hinzu.",
+  "f0007da306e3380b": "Desktop-App von {target} einladen",
+  "20e9f7cc047fb7a8": "Sie fügt {source} innerhalb eines Tages ihren Umgebungen hinzu."
 }

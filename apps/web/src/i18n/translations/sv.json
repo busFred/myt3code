@@ -13083,16 +13083,19 @@
   "079237b461191c9a": "{count, plural, one {# maskin kunde inte länka tillbaka.} other {# maskiner kunde inte länka tillbaka.}}",
   "1307536f9411ae78": "{count, plural, one {Bjöd in # skrivbordsapp.} other {Bjöd in # skrivbordsappar.}}",
   "4e366f7cb22a3ab5": "{count, plural, one {# skrivbordsapp kunde inte bjudas in.} other {# skrivbordsappar kunde inte bjudas in.}}",
-  "e2a5114a632e201b": "Slår även på Länkade miljöer på {label}.",
   "86d17c42dae16356": "Länka även varje dator tillbaka till {source}",
   "23fd4db8faa1a001": "Agenter där kan då också arbeta på {source}.",
   "35d59319f62bd505": "{count, plural, one {# maskin förblir länkad åt ett håll.} other {# maskiner förblir länkade åt ett håll.}}",
-  "9df5eed0ab3a57fd": "Bjud även in varje dators skrivbordsapp att ansluta till {source}",
   "65684ce8e408af92": "Bjöd in skrivbordsappen på {target} att ansluta till {source}",
   "bc25033ca01ddeee": "Kunde inte bjuda in skrivbordsappen på {target}",
-  "78e33691d28f0e7e": "Bjud även in skrivbordsappen på {target} att ansluta till {source}",
   "4a88b603bb0e0295": "{count, plural, one {# dator kör en äldre T3 Code som ignorerade giltigheten, så länken gäller standardtiden 30 dagar.} other {# datorer kör en äldre T3 Code som ignorerade giltigheten, så länkarna gäller standardtiden 30 dagar.}}",
   "5ae6cfb479d36ce1": "Den här appen ansluter till {label} via okrypterad http, så den kan inte bjuda in skrivbordsappen där.",
   "17d5a9a5c05935b1": "Den ignorerade giltigheten, så länken gäller standardtiden 30 dagar.",
-  "88bf59d8b35e0852": "{source} kunde inte meddelas än och visar fortfarande den gamla giltigheten. Välj giltigheten igen för att försöka på nytt."
+  "88bf59d8b35e0852": "{source} kunde inte meddelas än och visar fortfarande den gamla giltigheten. Välj giltigheten igen för att försöka på nytt.",
+  "59341e797e8f59eb": "Åt båda hållen",
+  "d8d58f4f1b902a78": "Slår på Länkade miljöer på {label}.",
+  "1b204c178806b034": "Bjud in varje dators skrivbordsapp",
+  "160fa8e384622525": "Varje app lägger till {source} i sina miljöer inom ett dygn.",
+  "f0007da306e3380b": "Bjud in skrivbordsappen på {target}",
+  "20e9f7cc047fb7a8": "Den lägger till {source} i sina miljöer inom ett dygn."
 }

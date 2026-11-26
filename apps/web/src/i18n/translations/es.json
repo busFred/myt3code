@@ -13071,16 +13071,19 @@
   "079237b461191c9a": "{count, plural, one {# máquina no pudo vincularse de vuelta.} other {# máquinas no pudieron vincularse de vuelta.}}",
   "1307536f9411ae78": "{count, plural, one {Se invitó a # app de escritorio.} other {Se invitó a # apps de escritorio.}}",
   "4e366f7cb22a3ab5": "{count, plural, one {No se pudo invitar a # app de escritorio.} other {No se pudo invitar a # apps de escritorio.}}",
-  "e2a5114a632e201b": "También activa Entornos vinculados en {label}.",
   "86d17c42dae16356": "Vincular también cada máquina de vuelta a {source}",
   "23fd4db8faa1a001": "Los agentes de allí podrán trabajar también en {source}.",
   "35d59319f62bd505": "{count, plural, one {# máquina queda vinculada en un sentido.} other {# máquinas quedan vinculadas en un sentido.}}",
-  "9df5eed0ab3a57fd": "Invitar también a la app de escritorio de cada máquina a conectarse a {source}",
   "65684ce8e408af92": "Se invitó a la app de escritorio de {target} a conectarse a {source}",
   "bc25033ca01ddeee": "No se pudo invitar a la app de escritorio de {target}",
-  "78e33691d28f0e7e": "Invitar también a la app de escritorio de {target} a conectarse a {source}",
   "4a88b603bb0e0295": "{count, plural, one {# máquina usa un T3 Code antiguo que ignoró la caducidad, así que su vínculo dura los 30 días predeterminados.} other {# máquinas usan un T3 Code antiguo que ignoró la caducidad, así que sus vínculos duran los 30 días predeterminados.}}",
   "5ae6cfb479d36ce1": "Esta app se conecta a {label} por http sin cifrar, así que no puede invitar a la app de escritorio de allí.",
   "17d5a9a5c05935b1": "Ignoró la caducidad, así que el vínculo dura los 30 días predeterminados.",
-  "88bf59d8b35e0852": "No se pudo avisar todavía a {source}, que sigue mostrando la caducidad anterior. Elige la caducidad de nuevo para reintentarlo."
+  "88bf59d8b35e0852": "No se pudo avisar todavía a {source}, que sigue mostrando la caducidad anterior. Elige la caducidad de nuevo para reintentarlo.",
+  "59341e797e8f59eb": "En ambos sentidos",
+  "d8d58f4f1b902a78": "Activa Entornos vinculados en {label}.",
+  "1b204c178806b034": "Invitar a la app de escritorio de cada máquina",
+  "160fa8e384622525": "Cada una añade {source} a sus entornos en un día.",
+  "f0007da306e3380b": "Invitar a la app de escritorio de {target}",
+  "20e9f7cc047fb7a8": "Añade {source} a sus entornos en un día."
 }

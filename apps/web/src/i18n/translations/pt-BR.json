@@ -13076,16 +13076,19 @@
   "079237b461191c9a": "{count, plural, one {# máquina não pôde vincular de volta.} other {# máquinas não puderam vincular de volta.}}",
   "1307536f9411ae78": "{count, plural, one {# app de desktop convidado.} other {# apps de desktop convidados.}}",
   "4e366f7cb22a3ab5": "{count, plural, one {# app de desktop não pôde ser convidado.} other {# apps de desktop não puderam ser convidados.}}",
-  "e2a5114a632e201b": "Também ativa Ambientes vinculados em {label}.",
   "86d17c42dae16356": "Vincular também cada máquina de volta a {source}",
   "23fd4db8faa1a001": "Os agentes de lá poderão trabalhar também em {source}.",
   "35d59319f62bd505": "{count, plural, one {# máquina continua vinculada em um sentido.} other {# máquinas continuam vinculadas em um sentido.}}",
-  "9df5eed0ab3a57fd": "Convidar também o app de desktop de cada máquina a se conectar a {source}",
   "65684ce8e408af92": "App de desktop em {target} convidado a se conectar a {source}",
   "bc25033ca01ddeee": "Não foi possível convidar o app de desktop em {target}",
-  "78e33691d28f0e7e": "Convidar também o app de desktop em {target} a se conectar a {source}",
   "4a88b603bb0e0295": "{count, plural, one {# máquina usa um T3 Code antigo que ignorou a validade, então o vínculo dura os 30 dias padrão.} other {# máquinas usam um T3 Code antigo que ignorou a validade, então os vínculos duram os 30 dias padrão.}}",
   "5ae6cfb479d36ce1": "Este app se conecta a {label} por http sem criptografia, então não pode convidar o app de desktop de lá.",
   "17d5a9a5c05935b1": "Ele ignorou a validade, então o vínculo dura os 30 dias padrão.",
-  "88bf59d8b35e0852": "Ainda não foi possível avisar {source}, que continua mostrando a validade antiga. Escolha a validade de novo para tentar outra vez."
+  "88bf59d8b35e0852": "Ainda não foi possível avisar {source}, que continua mostrando a validade antiga. Escolha a validade de novo para tentar outra vez.",
+  "59341e797e8f59eb": "Nos dois sentidos",
+  "d8d58f4f1b902a78": "Ativa Ambientes vinculados em {label}.",
+  "1b204c178806b034": "Convidar o app de desktop de cada máquina",
+  "160fa8e384622525": "Cada um adiciona {source} aos seus ambientes em até um dia.",
+  "f0007da306e3380b": "Convidar o app de desktop de {target}",
+  "20e9f7cc047fb7a8": "Ele adiciona {source} aos seus ambientes em até um dia."
 }

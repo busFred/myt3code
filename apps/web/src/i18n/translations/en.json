@@ -13085,16 +13085,19 @@
   "079237b461191c9a": "{count, plural, one {# machine could not link back.} other {# machines could not link back.}}",
   "1307536f9411ae78": "{count, plural, one {Invited # desktop app.} other {Invited # desktop apps.}}",
   "4e366f7cb22a3ab5": "{count, plural, one {# desktop app could not be invited.} other {# desktop apps could not be invited.}}",
-  "e2a5114a632e201b": "Also turns on Linked environments on {label}.",
   "86d17c42dae16356": "Also link each machine back to {source}",
   "23fd4db8faa1a001": "Agents there can then work on {source} too.",
   "35d59319f62bd505": "{count, plural, one {# machine stays one-way.} other {# machines stay one-way.}}",
-  "9df5eed0ab3a57fd": "Also invite each machine's desktop app to connect to {source}",
   "65684ce8e408af92": "Invited the desktop app on {target} to connect to {source}",
   "bc25033ca01ddeee": "Could not invite the desktop app on {target}",
-  "78e33691d28f0e7e": "Also invite the desktop app on {target} to connect to {source}",
   "4a88b603bb0e0295": "{count, plural, one {# machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days.} other {# machines run an older T3 Code that ignored the expiry, so their links last the default 30 days.}}",
   "5ae6cfb479d36ce1": "This app connects to {label} over plain http, so it cannot invite the desktop app there.",
   "17d5a9a5c05935b1": "It ignored the expiry, so the link lasts the default 30 days.",
-  "88bf59d8b35e0852": "{source} could not be told yet and still shows the old expiry. Pick the expiry again to retry."
+  "88bf59d8b35e0852": "{source} could not be told yet and still shows the old expiry. Pick the expiry again to retry.",
+  "59341e797e8f59eb": "Both ways",
+  "d8d58f4f1b902a78": "Turns on Linked environments on {label}.",
+  "1b204c178806b034": "Invite each machine's desktop app",
+  "160fa8e384622525": "Each adds {source} to its environments within a day.",
+  "f0007da306e3380b": "Invite {target}'s desktop app",
+  "20e9f7cc047fb7a8": "It adds {source} to its environments within a day."
 }
