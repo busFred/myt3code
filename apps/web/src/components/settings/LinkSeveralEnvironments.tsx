@@ -16,7 +16,7 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import * as Result from "effect/Result";
-import { T, useGT, useMessages, plural, part, n } from "gt-react";
+import { T, useGT, useLocale, useMessages, plural, part, n } from "gt-react";
 import { useId, useRef, useState } from "react";
 
 import { useEnvironments } from "~/state/environments";
@@ -94,6 +94,7 @@ export function LinkSeveralEnvironmentsDialog({
   readonly presetOnly?: boolean;
 }) {
   const gt = useGT();
+  const locale = useLocale();
   const m = useMessages();
   const formId = useId();
   const { environments } = useEnvironments();
@@ -453,56 +454,67 @@ export function LinkSeveralEnvironmentsDialog({
                   ? ` ${gt`${plural({ count: inviteFailed }, { one: part`${{ count: inviteFailed }} desktop app could not be invited.`, other: part`${{ count: inviteFailed }} desktop apps could not be invited.` })}`}`
                   : null}
                 {dropped.size > 0
-                  ? ` ${gt(
-                      "{count, plural, one {# machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days.} other {# machines run an older T3 Code that ignored the expiry, so their links last the default 30 days.}}",
-                      { count: dropped.size },
-                    )}`
+                  ? ` ${gt`${plural({ count: dropped.size }, { one: part`${{ count: dropped.size }} machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days.`, other: part`${{ count: dropped.size }} machines run an older T3 Code that ignored the expiry, so their links last the default 30 days.` })}`}`
                   : null}
               </p>
             ) : null}
             <LinkAccessPicker value={access} onChange={setAccess} disabled={busy} />
             <LinkExpiryPicker value={lifetimeId} onChange={setLifetimeId} disabled={busy} />
-            {turnsOn.length > 0 ? (
-              <p className="text-xs text-muted-foreground">
-                {gt`Also turns on Linked environments on ${{ label: turnsOn.join(", ") }}.`}
-              </p>
-            ) : null}
-            {backOffered && sourceLabel !== undefined ? (
-              <label className="flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
-                <Checkbox
-                  checked={alsoLinkBack}
-                  disabled={busy}
-                  onCheckedChange={setAlsoLinkBack}
-                />
-                <span className="min-w-0 space-y-0.5">
-                  <span className="block font-medium text-foreground">
-                    {gt`Also link each machine back to ${{ source: sourceLabel }}`}
-                  </span>
-                  <span className="block text-xs text-muted-foreground">
-                    {gt`Agents there can then work on ${{ source: sourceLabel }} too.`}
-                    {alsoLinkBack && oneWayOnly > 0
-                      ? ` ${gt`${plural(
+            {turnsOn.length > 0 || (backOffered && sourceLabel !== undefined) ? (
+              <div className="space-y-3 rounded-lg border p-3">
+                <p className="text-xs font-medium text-foreground">{gt`Both ways`}</p>
+                {backOffered && sourceLabel !== undefined ? (
+                  <label className="flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
+                    <Checkbox
+                      checked={alsoLinkBack}
+                      disabled={busy}
+                      onCheckedChange={setAlsoLinkBack}
+                    />
+                    <span className="min-w-0 space-y-0.5">
+                      <span className="block font-medium text-foreground">
+                        {gt`Also link each machine back to ${{ source: sourceLabel }}`}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {gt`Agents there can then work on ${{ source: sourceLabel }} too.`}
+                        {alsoLinkBack && oneWayOnly > 0
+                          ? ` ${gt`${plural(
                           { count: oneWayOnly },
                           {
                             one: part`${n} machine stays one-way.`,
                             other: part`${n} machines stay one-way.`,
                           },
                         )}`}`
-                      : null}
-                  </span>
-                </span>
-              </label>
-            ) : null}
-            {backOffered &&
-            alsoLinkBack &&
-            access === "full-access" &&
-            sourceLabel !== undefined ? (
-              <label className="ml-6.5 flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
-                <Checkbox checked={alsoInvite} disabled={busy} onCheckedChange={setAlsoInvite} />
-                <span className="block min-w-0 font-medium text-foreground">
-                  {gt`Also invite each machine's desktop app to connect to ${{ source: sourceLabel }}`}
-                </span>
-              </label>
+                          : null}
+                      </span>
+                    </span>
+                  </label>
+                ) : null}
+                {backOffered &&
+                alsoLinkBack &&
+                access === "full-access" &&
+                sourceLabel !== undefined ? (
+                  <label className="flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
+                    <Checkbox
+                      checked={alsoInvite}
+                      disabled={busy}
+                      onCheckedChange={setAlsoInvite}
+                    />
+                    <span className="min-w-0 space-y-0.5">
+                      <span className="block font-medium text-foreground">
+                        {gt`Invite each machine's desktop app`}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {gt`Each adds ${{ source: sourceLabel }} to its environments within a day.`}
+                      </span>
+                    </span>
+                  </label>
+                ) : null}
+                {turnsOn.length > 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {gt`Turns on Linked environments on ${{ label: new Intl.ListFormat(locale, { type: "conjunction" }).format(turnsOn) }}.`}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
           </form>
         </DialogPanel>
