@@ -13092,5 +13092,9 @@
   "9df5eed0ab3a57fd": "Also invite each machine's desktop app to connect to {source}",
   "65684ce8e408af92": "Invited the desktop app on {target} to connect to {source}",
   "bc25033ca01ddeee": "Could not invite the desktop app on {target}",
-  "78e33691d28f0e7e": "Also invite the desktop app on {target} to connect to {source}"
+  "78e33691d28f0e7e": "Also invite the desktop app on {target} to connect to {source}",
+  "4a88b603bb0e0295": "{count, plural, one {# machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days.} other {# machines run an older T3 Code that ignored the expiry, so their links last the default 30 days.}}",
+  "5ae6cfb479d36ce1": "This app connects to {label} over plain http, so it cannot invite the desktop app there.",
+  "17d5a9a5c05935b1": "It ignored the expiry, so the link lasts the default 30 days.",
+  "88bf59d8b35e0852": "{source} could not be told yet and still shows the old expiry. Pick the expiry again to retry."
 }

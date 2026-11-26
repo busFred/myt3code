@@ -13078,5 +13078,9 @@
   "9df5eed0ab3a57fd": "Invitar también a la app de escritorio de cada máquina a conectarse a {source}",
   "65684ce8e408af92": "Se invitó a la app de escritorio de {target} a conectarse a {source}",
   "bc25033ca01ddeee": "No se pudo invitar a la app de escritorio de {target}",
-  "78e33691d28f0e7e": "Invitar también a la app de escritorio de {target} a conectarse a {source}"
+  "78e33691d28f0e7e": "Invitar también a la app de escritorio de {target} a conectarse a {source}",
+  "4a88b603bb0e0295": "{count, plural, one {# máquina usa un T3 Code antiguo que ignoró la caducidad, así que su vínculo dura los 30 días predeterminados.} other {# máquinas usan un T3 Code antiguo que ignoró la caducidad, así que sus vínculos duran los 30 días predeterminados.}}",
+  "5ae6cfb479d36ce1": "Esta app se conecta a {label} por http sin cifrar, así que no puede invitar a la app de escritorio de allí.",
+  "17d5a9a5c05935b1": "Ignoró la caducidad, así que el vínculo dura los 30 días predeterminados.",
+  "88bf59d8b35e0852": "No se pudo avisar todavía a {source}, que sigue mostrando la caducidad anterior. Elige la caducidad de nuevo para reintentarlo."
 }

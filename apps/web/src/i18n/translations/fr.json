@@ -13083,5 +13083,9 @@
   "9df5eed0ab3a57fd": "Inviter aussi l’app de bureau de chaque machine à se connecter à {source}",
   "65684ce8e408af92": "L’app de bureau sur {target} est invitée à se connecter à {source}",
   "bc25033ca01ddeee": "Impossible d’inviter l’app de bureau sur {target}",
-  "78e33691d28f0e7e": "Inviter aussi l’app de bureau sur {target} à se connecter à {source}"
+  "78e33691d28f0e7e": "Inviter aussi l’app de bureau sur {target} à se connecter à {source}",
+  "4a88b603bb0e0295": "{count, plural, one {# machine utilise une ancienne version de T3 Code qui a ignoré l’expiration : son association dure les 30 jours par défaut.} other {# machines utilisent une ancienne version de T3 Code qui a ignoré l’expiration : leurs associations durent les 30 jours par défaut.}}",
+  "5ae6cfb479d36ce1": "Cette app se connecte à {label} en http non chiffré, elle ne peut donc pas y inviter l’app de bureau.",
+  "17d5a9a5c05935b1": "Elle a ignoré l’expiration : l’association dure les 30 jours par défaut.",
+  "88bf59d8b35e0852": "{source} n’a pas encore pu être prévenu et affiche toujours l’ancienne expiration. Choisissez à nouveau l’expiration pour réessayer."
 }

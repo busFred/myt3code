@@ -13083,5 +13083,9 @@
   "9df5eed0ab3a57fd": "Außerdem die Desktop-App jedes Rechners einladen, sich mit {source} zu verbinden",
   "65684ce8e408af92": "Desktop-App auf {target} eingeladen, sich mit {source} zu verbinden",
   "bc25033ca01ddeee": "Desktop-App auf {target} konnte nicht eingeladen werden",
-  "78e33691d28f0e7e": "Außerdem die Desktop-App auf {target} einladen, sich mit {source} zu verbinden"
+  "78e33691d28f0e7e": "Außerdem die Desktop-App auf {target} einladen, sich mit {source} zu verbinden",
+  "4a88b603bb0e0295": "{count, plural, one {# Rechner verwendet eine ältere T3 Code-Version, die den Ablauf ignoriert hat, daher gilt seine Verknüpfung die standardmäßigen 30 Tage.} other {# Rechner verwenden eine ältere T3 Code-Version, die den Ablauf ignoriert hat, daher gelten ihre Verknüpfungen die standardmäßigen 30 Tage.}}",
+  "5ae6cfb479d36ce1": "Diese App verbindet sich über unverschlüsseltes HTTP mit {label}, daher kann sie die Desktop-App dort nicht einladen.",
+  "17d5a9a5c05935b1": "Sie hat den Ablauf ignoriert, daher gilt die Verknüpfung die standardmäßigen 30 Tage.",
+  "88bf59d8b35e0852": "{source} konnte noch nicht benachrichtigt werden und zeigt noch den alten Ablauf. Wähle den Ablauf erneut, um es noch einmal zu versuchen."
 }

@@ -13083,5 +13083,9 @@
   "9df5eed0ab3a57fd": "Convidar também o app de desktop de cada máquina a se conectar a {source}",
   "65684ce8e408af92": "App de desktop em {target} convidado a se conectar a {source}",
   "bc25033ca01ddeee": "Não foi possível convidar o app de desktop em {target}",
-  "78e33691d28f0e7e": "Convidar também o app de desktop em {target} a se conectar a {source}"
+  "78e33691d28f0e7e": "Convidar também o app de desktop em {target} a se conectar a {source}",
+  "4a88b603bb0e0295": "{count, plural, one {# máquina usa um T3 Code antigo que ignorou a validade, então o vínculo dura os 30 dias padrão.} other {# máquinas usam um T3 Code antigo que ignorou a validade, então os vínculos duram os 30 dias padrão.}}",
+  "5ae6cfb479d36ce1": "Este app se conecta a {label} por http sem criptografia, então não pode convidar o app de desktop de lá.",
+  "17d5a9a5c05935b1": "Ele ignorou a validade, então o vínculo dura os 30 dias padrão.",
+  "88bf59d8b35e0852": "Ainda não foi possível avisar {source}, que continua mostrando a validade antiga. Escolha a validade de novo para tentar outra vez."
 }
