@@ -29,11 +29,10 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { PlusIcon } from "lucide-react";
-import { T, useGT, useMessages, Var, plural, part } from "gt-react";
+import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 
 import { requestConfirmDialog } from "~/confirmDialog";
-import { cn } from "~/lib/utils";
 import { useEnvironment } from "~/state/environments";
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
 import { inviteDesktopAppTo } from "~/state/peerLinkSessions";
@@ -454,6 +453,7 @@ export function LinkEnvironmentDialog({
     ...(turnsOnSource ? [source.label] : []),
     ...(turnsOnTarget ? [target.label] : []),
   ];
+  const locale = useLocale();
   const sourceWritable = useEnvironmentScope(environmentId, AuthAccessWriteScope);
   const sourceConnection = usePreparedConnection(environmentId);
   const reverse = linkBack.reverseFor(targetId);
@@ -628,7 +628,7 @@ export function LinkEnvironmentDialog({
             appLinkAccess:
               linkingBack || back?.kind === "linked" ? access : (reverse?.access ?? access),
             lifetime,
-            codeLabel: gt("App for {label}", { label: invite.app.label }),
+            codeLabel: gt`App for ${{ label: invite.app.label }}`,
           })
         : null;
     inFlight.current = false;
@@ -656,29 +656,27 @@ export function LinkEnvironmentDialog({
       if (invited?.kind === "invited") {
         toastManager.add({
           type: "success",
-          title: gt("Invited the desktop app on {target} to connect to {source}", inviteNames),
+          title: gt`Invited the desktop app on ${{ target: inviteNames.target }} to connect to ${{ source: inviteNames.source }}`,
         });
       } else if (invited !== null) {
         failureToast(
-          gt("Could not invite the desktop app on {target}", inviteNames),
+          gt`Could not invite the desktop app on ${{ target: inviteNames.target }}`,
           invited.kind === "skipped"
             ? invited.reason === "not_full_access"
-              ? gt("Only with full access")
-              : gt("Needs an https or Tailscale address")
+              ? gt`Only with full access`
+              : gt`Needs an https or Tailscale address`
             : invited.failure === "unsupported"
-              ? gt("That machine runs an older T3 Code")
+              ? gt`That machine runs an older T3 Code`
               : invited.failure === "no_code"
                 ? linkBatchFailureLabel("no_code", m)
-                : gt("Check that this app is signed in there with access management."),
+                : gt`Check that this app is signed in there with access management.`,
         );
       }
       for (const id of dropped.current) {
         toastManager.add({
           type: "warning",
-          title: gt("{host} runs an older T3 Code", {
-            host: (id === environmentId ? source?.label : machine?.label) ?? "",
-          }),
-          description: gt("It ignored the expiry, so the link lasts the default 30 days."),
+          title: gt`${{ host: (id === environmentId ? source?.label : machine?.label) ?? "" }} runs an older T3 Code`,
+          description: gt`It ignored the expiry, so the link lasts the default 30 days.`,
         });
       }
       handleOpenChange(false);
@@ -833,62 +831,67 @@ export function LinkEnvironmentDialog({
                 disabled={busy || (sourceLinks.data === null && sourceLinks.error === null)}
               />
             ) : null}
-            {turnsOn.length > 0 ? (
-              <p className="text-xs text-muted-foreground">
-                {gt("Also turns on Linked environments on {label}.", {
-                  label: turnsOn.join(", "),
-                })}
-              </p>
-            ) : null}
-            {machine === null || source === null ? null : backOffer.kind === "offered" ? (
-              <label className="flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
-                <Checkbox
-                  checked={alsoLinkBack}
-                  disabled={busy}
-                  onCheckedChange={setAlsoLinkBack}
-                />
-                <span className="min-w-0 space-y-0.5">
-                  <span className="block font-medium text-foreground">
-                    {gt`Also link ${{ target: machine.label }} back to ${{ source: source.label }}`}
-                  </span>
-                  <span className="block text-xs text-muted-foreground">
-                    {gt`Agents on ${{ target: machine.label }} can then work on ${{ source: source.label }} too.`}
-                  </span>
-                </span>
-              </label>
-            ) : backOffer.kind === "blocked" ? (
-              <p className="text-xs text-muted-foreground">
-                {linkBackBlockLabel(
-                  backOffer.reason,
-                  { source: source.label, target: machine.label },
-                  m,
-                )}
-              </p>
-            ) : null}
-            {invite !== null ? (
-              inviteSendable ? (
-                <label
-                  className={cn(
-                    "flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default",
-                    !linkingBack && backOffer.kind === "offered" && "ml-6.5",
-                  )}
-                >
-                  <Checkbox checked={alsoInvite} disabled={busy} onCheckedChange={setAlsoInvite} />
-                  <span className="block min-w-0 font-medium text-foreground">
-                    {gt("Also invite the desktop app on {target} to connect to {source}", {
-                      source: invite.host.label,
-                      target: invite.app.label,
-                    })}
-                  </span>
-                </label>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  {gt(
-                    "This app connects to {label} over plain http, so it cannot invite the desktop app there.",
-                    { label: invite.app.label },
-                  )}
-                </p>
-              )
+            {turnsOn.length > 0 ||
+            invite !== null ||
+            (machine !== null &&
+              source !== null &&
+              (backOffer.kind === "offered" || backOffer.kind === "blocked")) ? (
+              <div className="space-y-3 rounded-lg border p-3">
+                <p className="text-xs font-medium text-foreground">{gt`Both ways`}</p>
+                {machine === null || source === null ? null : backOffer.kind === "offered" ? (
+                  <label className="flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
+                    <Checkbox
+                      checked={alsoLinkBack}
+                      disabled={busy}
+                      onCheckedChange={setAlsoLinkBack}
+                    />
+                    <span className="min-w-0 space-y-0.5">
+                      <span className="block font-medium text-foreground">
+                        {gt`Also link ${{ target: machine.label }} back to ${{ source: source.label }}`}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {gt`Agents on ${{ target: machine.label }} can then work on ${{ source: source.label }} too.`}
+                      </span>
+                    </span>
+                  </label>
+                ) : backOffer.kind === "blocked" ? (
+                  <p className="text-xs text-muted-foreground">
+                    {linkBackBlockLabel(
+                      backOffer.reason,
+                      { source: source.label, target: machine.label },
+                      m,
+                    )}
+                  </p>
+                ) : null}
+                {invite !== null ? (
+                  inviteSendable ? (
+                    <label className="flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
+                      <Checkbox
+                        checked={alsoInvite}
+                        disabled={busy}
+                        onCheckedChange={setAlsoInvite}
+                      />
+                      <span className="min-w-0 space-y-0.5">
+                        <span className="block font-medium text-foreground">
+                          {gt`Invite ${{ target: invite.app.label }}'s desktop app`}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {gt`It adds ${{ source: invite.host.label }} to its environments within a day.`}
+                        </span>
+                      </span>
+                    </label>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      {gt`This app connects to ${{ label: invite.app.label }} over plain http, so it cannot invite the desktop app there.`}
+                    </p>
+                  )
+                ) : null}
+                {turnsOn.length > 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    {gt`Turns on Linked environments on ${{ label: new Intl.ListFormat(locale, { type: "conjunction" }).format(turnsOn) }}.`}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
           </form>
         </DialogPanel>
