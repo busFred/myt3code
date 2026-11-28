@@ -85,7 +85,7 @@ Link two T3 Code machines (beta) so agents on one can launch, message, delegate 
 
 1. Enable **Settings → Labs → Linked environments** on **both** machines (or `"linkedEnvironmentsEnabled": true` in `userdata/settings.json`).
 2. On the source machine, open **Settings → Environments → Linked environments → Link** (or drag from one machine's `+` to another on the Environments map, or run `t3 environment link <address> --pairing-code <code> --access <mode>`). Use **Link several…** or `--from <file>` for batch linking.
-3. Links are one-way and do not chain. For two-way, use the dialog's **Both ways** box: **Also link … back**, and at full access **Invite …'s desktop app** (that machine's desktop app then uses its background service to connect within a day; offered only over HTTPS or another secure connection). Linking back also turns on Linked environments on the other machine when your session there may change its settings.
+3. Links are one-way and do not chain. For two-way, use the dialog's **Both ways** box: **Also link … back**, and at full access **Invite …'s desktop app** (that machine's desktop app then connects within a day; offered only over HTTPS or another secure connection). Linking back also turns on Linked environments on the other machine when your session there may change its settings.
 4. Pick how long a link lasts: 30 days (renewed while used), 1 year or Never. Change it later without a new pairing code from the link's **Expiry** menu (map details or list row); renewing a link that never expires keeps it that way. Revoke links in **Settings → Sharing & access** or **Forget**.
 
 To link two machines both ways from a terminal, make a code with `t3 pair` on the other machine and run:

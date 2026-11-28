@@ -33,10 +33,12 @@ time, it asks before connecting; after that it connects on its own. If the
 service is installed but stopped, the app offers to start it or to use its own
 server for that session.
 
-When you quit the app while it is connected, it asks whether to quit the app
-only or also stop the service. Check **Remember my decision** to stop asking;
-change the choice later in **Settings → Environments**. If you chose to stop
-the service on quit, the app starts it again the next time it opens.
+On Windows and Linux, closing the window follows **Settings → General →
+Desktop app → Close window behavior**: **Always ask** (the default) shows a
+dialog, or pick **Hide to system tray**, **Quit app only** or **Quit app and
+service**. Quitting from the menu or tray always leaves the service running. If
+closing the window stopped the service, the app starts it again the next time
+it opens.
 
 Updating the app from inside it also updates the service to the same version.
 That restarts the service, which interrupts its running agent turns and
