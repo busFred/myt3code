@@ -728,6 +728,7 @@ export const AcpRegistryDriver: ProviderDriver<AcpRegistrySettings, AcpRegistryD
           resolveProviderMaintenanceCapabilitiesEffect(COPILOT_PACKAGE_MAINTENANCE, {
             binaryPath: effectiveConfig.commandPath,
             env: processEnvironment,
+            npmCacheDir: path.join(host.paths.providerStatusCacheDir, "npm"),
           }).pipe(
             Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
             Effect.provideService(FileSystem.FileSystem, fileSystem),
