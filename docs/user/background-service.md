@@ -14,6 +14,8 @@ Install the `t3` CLI first ([Command line](./install.md#command-line)), then run
 | Check status and log path               | `t3 service status`                                       |
 | Update to a newer release               | `t3 update`                                               |
 | Restart                                 | `t3 service restart`                                      |
+| Stop without removing it                | `t3 service stop`                                         |
+| Start it again                          | `t3 service start`                                        |
 | Stop and remove from startup            | `t3 service uninstall`                                    |
 | Remove service, launcher, and downloads | `t3 uninstall` (keeps `~/.t3/userdata` and `service.env`) |
 
