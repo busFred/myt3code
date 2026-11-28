@@ -6,7 +6,7 @@ Drive T3 Code from your phone, browser (`app.t3.codes`), or another desktop app 
 
 T3 Connect links your host to your other devices without router port-forwarding.
 
-- **Desktop host**: Open **Settings → Sharing & access**, sign in, and turn on **T3 Connect** (note: closing the desktop app's last window stops its local server—use the [background service](./background-service.md) for unattended access).
+- **Desktop host**: Open **Settings → Sharing & access**, sign in, and turn on **T3 Connect** (note: closing the desktop app's last window stops its local server—use the [background service](./background-service.md) for unattended access). With the background service installed, the desktop app uses the service instead, and quitting the app leaves it running unless you choose to stop it; see [Use the desktop app with the service](./background-service.md#use-the-desktop-app-with-the-service).
 - **CLI / headless host**: Run `t3 up` (or `t3 connect` / `t3 up --connect --lan --yes` for non-interactive scripts) and complete the printed sign-in link on any device. Check status with `t3 status [--json]`.
 - **Other devices**: Sign in to the same T3 Connect account. Every environment on the account is added and connects by itself. To leave one out on a device, switch it off or remove it in **Settings → Environments**. A removed environment stays removed on that device until you add it again or sign out.
 
@@ -39,7 +39,16 @@ Free T3 Connect accounts can link up to **3 host machines** (phones and browsers
 - **Desktop host**: Enable **Settings → Sharing & access → Network access** (restarts desktop) and create a one-time pairing link.
 - **CLI host**: Run `t3 up --lan` (background service) or `t3 serve --lan` (foreground), then run `t3 pair` to generate a QR code / pairing URL (`t3code://pair` opens directly in the desktop app).
 - **Hosted web app (`app.t3.codes`)**: Requires an HTTPS endpoint (T3 Connect or Tailscale HTTPS). For plain HTTP on a LAN, open the direct pairing URL in a local browser or pair from the desktop/mobile app. For custom CAs on Android, install the CA certificate in Android security settings.
-- **Session lifetime**: Paired devices stay signed in while active; sessions unused for 30 days must re-pair.
+- **Session lifetime**: Paired devices stay signed in while active; sessions unused for 30 days must re-pair, unless you choose another lifetime (below).
+
+### Choose how long a device stays signed in
+
+Pass `--expire` to `t3 pair` or `t3 auth pairing create` with a duration such as `90d` or `1y`, or `never` (e.g. `t3 pair --expire never`). `--ttl` still sets how long the code itself can be used.
+
+- A browser gets a fixed end: it signs in again after that long. Phones and apps that renew their own sign-in stay signed in while used within that long instead (at least 1 hour).
+- A device paired with `never` stays signed in until you revoke it. A browser keeps its sign-in cookie for at most about 400 days, so T3 Code sets it again each time the app loads there.
+- To change an already-paired device, find its session id with `t3 auth session list` and run `t3 auth session renew <session-id> --expire never`, or use **Renew** in **Settings → Sharing & access**. A duration counts from now and can also end a session sooner (for a phone or app, at least 10 minutes unused). Making a session last longer from a device needs every permission that session has; a device with fewer can only shorten it.
+- T3 Connect and desktop app sessions keep their own lifetimes. A browser renewed from another device picks up its new lifetime the next time it opens T3 Code, so open it there before its old sign-in ends.
 
 ### Reach one machine several ways
 
@@ -52,6 +61,7 @@ Routes T3 Code finds for a machine you added through T3 Connect still sign in th
 Join both devices to a tailnet with [MagicDNS and HTTPS certificates](https://tailscale.com/docs/how-to/set-up-https-certificates) enabled (on Linux, grant [operator permission](https://tailscale.com/docs/reference/troubleshooting/linux/linux-operator-permission)).
 
 - **Desktop**: Enable **Settings → Sharing & access → Tailscale HTTPS**. In WSL-only mode, sign in to Tailscale on Windows and keep WSL localhost forwarding enabled.
+- **Background service**: Run `t3 up --tailscale` (turn it off with `t3 up --no-tailscale`), or use the desktop switch while the app is connected to the service. Changing it restarts the service and interrupts running turns; `t3 status` shows the saved choice.
 - **CLI**: Run `t3 serve --tailscale-serve` or `t3 pair --tailscale` (use `--tailscale-serve-port` if 443 is taken; remove with `tailscale serve --https=443 --set-path=/ off`).
 
 ### Balance new threads across machines
@@ -97,7 +107,16 @@ This installs an AppArmor profile for Chrome's sandbox plus missing libraries an
 Link two T3 Code machines so agents on one can launch, message, delegate to, and manage threads on the other.
 
 1. On the source machine, open **Settings → Environments → Linked environments → Link** (or drag from one machine's `+` to another on the Environments map, or run `t3 environment link <address> --pairing-code <code> --access <mode>`). Use **Link several…** or `--from <file>` for batch linking. Update both machines first: older versions refuse links unless **Settings → Labs → Linked environments** is on (or `"linkedEnvironmentsEnabled": true` in `userdata/settings.json`).
-2. Links are one-way (tick **Also link … back** for two-way) and do not chain. Links expire after 30 days of inactivity and can be revoked in **Settings → Sharing & access** or **Forget**.
+2. Links are one-way and do not chain. For two-way, use the dialog's **Both ways** box: **Also link … back**, and at full access **Invite …'s desktop app** (that machine's desktop app then uses its background service to connect within a day; offered only over HTTPS or another secure connection).
+3. Pick how long a link lasts: 30 days (renewed while used), 1 year or Never. Change it later without a new pairing code from the link's **Expiry** menu (map details or list row); renewing a link that never expires keeps it that way. Revoke links in **Settings → Sharing & access** or **Forget**.
+
+To link two machines both ways from a terminal, make a code with `t3 pair` on the other machine and run:
+
+```bash
+t3 environment link <address> --pairing-code <code> --bidirectional --expire never
+```
+
+It links each machine to the other. With `--access full-access` it also invites the other machine's desktop app to connect to this one (`--no-invite-app` skips it); the invite is left only when this machine has an https or Tailscale address. The other machine reaches this one at its Tailscale address; `--self-url <url>` gives another. Each step prints its result; run the command again with a fresh code to retry the ones that failed. On the machine a link points to, `t3 auth session renew` changes its expiry.
 
 - **Access boundary**: Agents never get more permissions on the target than the link's access level or their own thread mode. Below Full access, linked agents can only modify threads they started and skip project setup scripts.
 - **Delegation**: Agents can target a linked machine with `delegate_task`, or ask you to link an unlinked machine via an in-thread approval card.
