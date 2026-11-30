@@ -46,7 +46,7 @@ The server owns delivery and tier enforcement for usage events. The web and desk
 - **Feedback rides analytics.** `agent.feedback` ([`FeedbackService.ts`](../../apps/server/src/feedback/FeedbackService.ts)) scrubs paths, private values, URL queries, and secret-shaped strings with the [shared scrubber](../../packages/shared/src/telemetryScrub.ts), and attaches bounded conversation text only when the user previews and sends it. The default mode sends a report only after the user approves it; Automatic sends short reports without a card. Reports go out without `installId` or host context. At `off` an approved report stays local and its card settles as not sent. Rate limits and daily dedupe live in [`FeedbackStore.ts`](../../apps/server/src/feedback/FeedbackStore.ts).
 - A declared tool failure reaches the MCP result as its message alone. Its code is only known where the handler fails, so [`ToolFailures.ts`](../../apps/server/src/mcp/ToolFailures.ts) carries it to `mcp.tool.invoked` and to feedback; reading it from the result reports `unknown`.
 - Delivery backs off on failure and drops batches after bounded retries.
-- Dev-runner servers and servers on CI runners turn telemetry and relay tracing off by default so they do not inflate install counts. An explicit `T3CODE_TELEMETRY_ENABLED=true` or `T3CODE_TELEMETRY_TIER` overrides both defaults; a managed policy that denies telemetry overrides everything.
+- This fork's default tier is `off` (`DEFAULT_TELEMETRY_TIER`), so nothing is sent until someone chooses a level; dev-runner servers and servers on CI runners stay off even then. An explicit `T3CODE_TELEMETRY_ENABLED=true` or `T3CODE_TELEMETRY_TIER` overrides both defaults; a managed policy that denies telemetry overrides everything.
 
 ## Relay traces
 

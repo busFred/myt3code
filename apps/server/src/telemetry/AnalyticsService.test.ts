@@ -266,6 +266,19 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
       }),
   );
 
+  it.effect("sends nothing until someone chooses a level", () =>
+    Effect.gen(function* () {
+      const send = (harness: Harness) =>
+        sentBy((analytics) => analytics.record("provider.turn.completed", TURN), harness);
+      assert.deepEqual(yield* send({ settings: {} }), []);
+      assert.equal((yield* send({ settings: { telemetryTier: "minimal" } })).length, 1);
+      assert.equal(
+        (yield* send({ settings: {}, env: { T3CODE_TELEMETRY_ENABLED: "true" } })).length,
+        1,
+      );
+    }),
+  );
+
   it.effect.each([
     { during: ["off", "full"], name: "turned off and on again" },
     { during: ["minimal", "full"], name: "lowered and raised again" },
