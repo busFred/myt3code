@@ -22,7 +22,7 @@ function stubEnvironment(input: {
   };
   vi.stubGlobal("window", {
     matchMedia: (query: string) => ({
-      matches: query.includes("max-width") ? input.mobile : (input.reducedMotion ?? false),
+      matches: query.includes("width <") ? input.mobile : (input.reducedMotion ?? false),
     }),
   });
   vi.stubGlobal("document", {
