@@ -110,8 +110,9 @@ function useMobileSidebarSheetMounted() {
   return context !== null && context.isMobile && context.mobileSheetMounted;
 }
 
-// The `max-md` breakpoint, also read when a shortcut fires.
-const SIDEBAR_MOBILE_QUERY = "(max-width: 767px)";
+// The `max-md` breakpoint, also read when a shortcut fires. It must be the exact complement of the
+// desktop sidebar's `md:` classes: 767.2px at 125% scale matches neither `max-width: 767px` nor `md:`.
+const SIDEBAR_MOBILE_QUERY = "(width < 768px)";
 
 function isMobileViewport(): boolean {
   return typeof window !== "undefined" && window.matchMedia(SIDEBAR_MOBILE_QUERY).matches;
