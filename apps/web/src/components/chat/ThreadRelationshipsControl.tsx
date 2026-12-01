@@ -1231,6 +1231,10 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
             remoteActive.length > 0 ||
             delegatedFrom !== undefined
           }
+          itemCount={
+            (delegatedFrom === undefined ? 0 : 1) +
+            groups.reduce((total, group) => total + group.rows.length, 0)
+          }
           data-thread-relationships-panel
           actions={
             hasSubagents || canDetach ? (
@@ -1329,6 +1333,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
           title={
             runningSideChats > 0 ? gt`Side chats · ${{ runningSideChats }} running` : gt`Side chats`
           }
+          itemCount={sideChats.length}
           data-thread-side-chats-panel
         >
           <ThreadLineageGroup
