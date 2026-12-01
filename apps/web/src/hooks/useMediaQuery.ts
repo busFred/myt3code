@@ -21,7 +21,8 @@ function resolveMin(value: Breakpoint | number): string {
 
 function resolveMax(value: Breakpoint | number): string {
   const px = typeof value === "number" ? value : BREAKPOINTS[value];
-  return `(max-width: ${px - 1}px)`;
+  // Like Tailwind's `max-*`: `max-width: px - 1` misses fractional widths such as 767.2px at 125%.
+  return `(width < ${px}px)`;
 }
 
 function parseQuery(query: BreakpointQuery | MediaQueryInput | (string & {})): string {
