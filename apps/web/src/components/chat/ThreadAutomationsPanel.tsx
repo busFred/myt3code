@@ -151,6 +151,7 @@ export function ThreadAutomationsPanel(props: {
     <ThreadDetailsSection
       headingId="thread-details-automations-heading"
       title={gt`Automations`}
+      itemCount={boundTasks.length}
       data-thread-automations-panel
       actions={
         <SharedTooltipTrigger
