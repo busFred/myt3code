@@ -68,7 +68,7 @@ export const make = Effect.gen(function* () {
             { type: "separator" },
             {
               // A service stop only happens from the close window dialog or setting.
-              label: m(msg("Quit app", { $context: "tray menu item, quits the app only" })),
+              label: m(msg({ context: "tray menu item, quits the app only" })`Quit app`),
               click: () => runFork(electronApp.quit),
             },
           ],

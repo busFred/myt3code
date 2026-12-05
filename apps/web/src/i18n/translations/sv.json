@@ -1701,6 +1701,66 @@
       }
     ]
   ],
+  "aef5df95b3f3c660": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Kontrollerade MCP-servrar ", ["count"], " gång"],
+        "other": ["Kontrollerade MCP-servrar ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "888e374f90f72c5c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte kontrollera MCP-servrar ", ["count"], " gång"],
+        "other": ["Försökte kontrollera MCP-servrar ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "e9b9f9db57cc859f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Konfigurerade ", ["count"], " MCP-server"],
+        "other": ["Konfigurerade ", ["count"], " MCP-servrar"]
+      }
+    ]
+  ],
+  "f80b4b6d124f8863": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte konfigurera ", ["count"], " MCP-server"],
+        "other": ["Försökte konfigurera ", ["count"], " MCP-servrar"]
+      }
+    ]
+  ],
+  "b4bd920198f2446f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tog bort ", ["count"], " MCP-server"],
+        "other": ["Tog bort ", ["count"], " MCP-servrar"]
+      }
+    ]
+  ],
+  "b9a1b086b2f18ed6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte ta bort ", ["count"], " MCP-server"],
+        "other": ["Försökte ta bort ", ["count"], " MCP-servrar"]
+      }
+    ]
+  ],
   "615176df27d7c853": [
     [
       "count",
@@ -5281,6 +5341,48 @@
       }
     ]
   ],
+  "51963f5d0bd9ccdf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Listade MCP-servrar",
+        "declined": "Avböjde att lista MCP-servrar",
+        "failed": "Kunde inte lista MCP-servrar",
+        "inProgress": "Listar MCP-servrar",
+        "other": "Listar MCP-servrar",
+        "stopped": "Slutade lista MCP-servrar"
+      }
+    ]
+  ],
+  "e6cda34a73899236": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Konfigurerade en MCP-server",
+        "declined": "Avböjde att konfigurera en MCP-server",
+        "failed": "Kunde inte konfigurera en MCP-server",
+        "inProgress": "Konfigurerar en MCP-server",
+        "other": "Konfigurerar en MCP-server",
+        "stopped": "Slutade konfigurera en MCP-server"
+      }
+    ]
+  ],
+  "5ab61492f25b40ff": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Tog bort en MCP-server",
+        "declined": "Avböjde att ta bort en MCP-server",
+        "failed": "Kunde inte ta bort en MCP-server",
+        "inProgress": "Tar bort en MCP-server",
+        "other": "Tar bort en MCP-server",
+        "stopped": "Slutade ta bort en MCP-server"
+      }
+    ]
+  ],
   "18b653ce619754d2": [
     [
       "status",
@@ -5710,6 +5812,9 @@
   "4dd1e2dd1d52ded5": "Uppdatera miljöinställningar",
   "ed540e076c53684e": "Läs teman",
   "d2adc348f98c2ee6": "Välj tema",
+  "97c5edf5963a188d": "Lista MCP-servrar",
+  "eb9a5eca00ab1289": "Konfigurera en MCP-server",
+  "8c543c73a3b7c3f5": "Ta bort en MCP-server",
   "5d0073f8f89c6872": "Starta en projekttråd",
   "4409a4deca3eda41": "Lista projekt",
   "f9e808763f69d497": "Läs ett projekt",
@@ -6435,6 +6540,7 @@
   "04c97ae61f290b83": "Sidochattar startar efter det första meddelandet.",
   "48b6684ebd5e0190": "Tillgängligt när trådens worktree har konfigurerats.",
   "f8abce94738017ae": "Det gick inte att komprimera kontexten.",
+  "b5c3bd0f05b3cde3": "Chatten kan inte ta emot inmatning just nu.",
   "a4207f6bc2774754": [
     [
       "count",
@@ -9627,6 +9733,8 @@
   "ddb7e6f8ce99e657": "Bara den som kan köra agenter på den här datorn kan skicka eller avböja rapporten.",
   "03c1eb603c112f47": "Skicka inte",
   "653405e4ed498d9f": "Skicka",
+  "a2d36524ccd2b5fb": ["Rader ", ["lineStart"], "–", ["lineEnd"]],
+  "f63fb71a692af97e": "Filinnehåll",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -9859,8 +9967,10 @@
       "v": "v"
     }
   ],
-  "03266c0790a8be16": ["Inloggad på ", ["server"]],
   "247271111f0b1553": ["Logga in på ", ["server"]],
+  "03266c0790a8be16": ["Inloggad på ", ["server"]],
+  "f52e87345a345e4a": [["server"], " behöver en inloggning i T3 Code"],
+  "40444c5493b45927": "Agenten behöver den här inloggningen för att använda servern. Du slutför den i webbläsaren.",
   "8aecbd38f1facf71": "Godkänn åtkomsten i webbläsaren. Den öppnar sedan en sida som kanske inte laddas: kopiera sidans adress och klistra in den här.",
   "2281dc87b05d4a4c": "Startar inloggningen…",
   "f91296e641fed934": "Öppna inloggningssidan",
@@ -10190,7 +10300,6 @@
   "80c1884a08d542b2": "avbruten",
   "a004925201ea5f96": ["Terminalutdrag, ", ["label"]],
   "f983c86e40757526": ["Rad ", ["lineStart"]],
-  "a2d36524ccd2b5fb": ["Rader ", ["lineStart"], "–", ["lineEnd"]],
   "5ab46cb99970414f": "Inspelad terminalutdata",
   "557a3ede45db441c": ["Terminalutdrag, ", ["label"], ", utgånget"],
   "ebd68575d384a0ee": [
@@ -10723,6 +10832,7 @@
   "f58539dda26ef3a3": "Tråd flyttad",
   "bec2ae5558e973aa": "från en annan dator",
   "071df873d735b899": "Agent",
+  "9d023b118f9c04b1": [["count"], " queued messages from other threads"],
   "a15d535be88d2ed9": "Ögonblicksbilden är för stor för att kopieras.",
   "dfcaa7a8efd41b6e": "Du",
   "62ded9fcbceb5b7b": [["name"], " (gäst)"],
@@ -12138,7 +12248,6 @@
   "9b06e8601b5b3727": "Kopiera omnämnande",
   "b0e67819483ba238": "Det gick inte att kopiera omnämnandet",
   "95acc5776c80a51d": "Öppna en chatt för det här projektet och försök igen.",
-  "b5c3bd0f05b3cde3": "Chatten kan inte ta emot inmatning just nu.",
   "da538f16f19de0d3": "Läser in…",
   "4a60f865b23293c1": ["Sök filer i ", ["projectName"]],
   "2a318dcf1e4415f9": [["error"], " Klicka för att försöka igen."],
@@ -12173,7 +12282,6 @@
       }
     ]
   ],
-  "f63fb71a692af97e": "Filinnehåll",
   "ae286e68c57057fb": "Kunde inte läsa filen",
   "ef170ae189520528": "Det gick inte att läsa in förhandsvisningen av filen.",
   "bc03e11dd5872fd5": "Det gick inte att läsa in bilden från arbetsytan.",
@@ -15552,6 +15660,9 @@
       "v": "rt"
     }
   ],
+  "034099202926ab1d": "30 dagar",
+  "f9f3f5a213e56730": "Aldrig",
+  "b509760c798093c8": ["days, up to ", ["max"]],
   "71b051cc106b540c": [
     [
       "count",
@@ -15563,6 +15674,18 @@
     ]
   ],
   "e7daed778fd4247a": [["label"], ": visa ", ["scopes"]],
+  "c085e3196aa7b098": "Device stays signed in: never expires",
+  "401a41d9d395d5d5": [
+    [
+      "days",
+      "plural",
+      {
+        "one": ["Device stays signed in for ", ["days"], " day"],
+        "other": ["Device stays signed in for ", ["days"], " days"]
+      }
+    ]
+  ],
+  "b44ed74e42a7a200": "Renew",
   "04f729dd1a840032": "Kunde inte kopiera länken till webbappen",
   "6c7942597907c88b": "Kunde inte kopiera parkopplings-URL:en",
   "d73be50d0ec65421": "Kunde inte kopiera parkopplingskoden",
@@ -15570,6 +15693,7 @@
   "66a7329b9fd2f45f": "Visar hela värdet i stället.",
   "327d060c2cf9c51c": "Parkopplingslänk",
   "21a479a4e2ae9e93": ["Länken skapades ", ["time"]],
+  "ab95754868c76804": "Never expires",
   "9e63ae73ea8df3f1": "Omfång för parkopplingslänken",
   "dbe183a9dbab32db": "Visa länk",
   "ed2bb78baf496744": "Parkopplingslänk för webbappen",
@@ -15585,17 +15709,24 @@
   "4c036a30f07c7caf": ["Senast ansluten ", ["time"]],
   "3590f38baae16865": "Inte ansluten än.",
   "3d9febf0b185622d": "Klientomfång",
+  "f1c4278e9bcba9e1": "This machine runs an older T3 Code",
+  "a5db9397a1d3a314": "It ignored the device lifetime, so the device signs in for the default 30 days.",
   "c01765f188188dcf": "Det gick inte att skapa parkopplings-URL.",
   "78664316c3e044ca": "Kunde inte skapa parkopplings-URL",
   "dd875ef79956ae6a": "Återkalla andra",
   "7a561a33e7334fdb": "t.ex. iPad i vardagsrummet",
+  "90d7374a57f33e2d": "How long the device stays signed in",
   "d8b7199edb364a4e": "Standard",
   "b9a29a7513949379": "Terminalkommandon kan läsa eller ändra filer inom serverkontots behörigheter.",
   "cd904b1454c70227": "Den här klienten kan ändra vem som får utfärda parkopplingsuppgifter.",
   "83415d81aad5dbb9": "Skapar…",
+  "1ba8bc3069c60212": ["App invite: ", ["label"]],
   "d15bc134303f23f2": "Standard",
   "814f90c6276141ed": "Konfigurera",
   "deac3ea8d60804a3": "Inaktivera",
+  "7f7f7a89d81d35ea": "While used within 30 days",
+  "638ab706650d74c0": "While used within 1 year",
+  "6ec4b1012d829a5a": "1 year",
   "568aae4a722512f5": "Beviljade omfång",
   "95e792b0c8b0121a": "Skapa en ny länk att dela från den här klienten.",
   "c70997735272aa6c": "Kopiera token och parkoppla från en annan klient med den här backendens nåbara värd.",
@@ -16181,6 +16312,12 @@
   "dff23614ef9faa84": "Kunde inte återkalla parkopplingslänken",
   "c0141018210d6de2": "Det gick inte att återkalla klientåtkomsten.",
   "b7015c38581f686e": "Kunde inte återkalla klientåtkomsten",
+  "96dd43a1c4f828e3": "Could not renew client access",
+  "48d238512b58104a": "That session no longer exists.",
+  "0886e1d193b5c522": "That machine runs an older T3 Code",
+  "03471e9e7843aeb9": "Failed to renew client access.",
+  "bfc740f781e77a49": "Failed to revoke app invite.",
+  "2dbd7edfbcb1c67f": "Could not revoke app invite",
   "3e4b562f883d33b8": "Återkallade 1 annan klient",
   "9c0c2b3c20e3c78b": [
     [
@@ -16220,6 +16357,7 @@
   "d239ed7c6e542da6": "Endast WSL",
   "b9afdfa7a2a0bdc8": "Kör bara WSL-backenden. T3 Code startar om när detta ändras.",
   "ba3bf51fa2a6ae22": "Kör endast WSL",
+  "4f8764c509b49c1e": "Changing Tailscale HTTPS restarts the background service. The app reconnects automatically.",
   "6a8d63ab52d247dd": "Använd Tailscale Serve för att exponera den här backenden via en HTTPS-URL i MagicDNS.",
   "98d6a6eacdf5ff2b": "Aktivera Tailscale HTTPS",
   "8eb707d9834e4ba3": ["Nås på ", ["url"]],
@@ -16241,6 +16379,7 @@
   "a353886ba6693ab7": "Auktoriserade klienter",
   "320abbac2c297ca3": "Aktivera nätverksåtkomst?",
   "e3f8e8aa11137a18": "Inaktivera nätverksåtkomst?",
+  "1c6365167c0351e8": "Changing network access restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
   "3b8f7de77090e308": "Låt dina andra enheter ansluta till T3 Code via nätverket. Parkoppla enheter för att ge dem åtkomst. T3 Code startas om.",
   "c54e82dfb776c756": "Enheter som är anslutna via ditt lokala nätverk kopplas från. Befintliga tunnlar, som T3 Connect eller Tailscale HTTPS, fortsätter att fungera. T3 Code startas om.",
   "cbe80eca0e698d0a": "Starta om och aktivera",
@@ -16285,6 +16424,7 @@
   "5efa21c55ba2ac54": "Den här anslutningen kan skapa åtkomstlänkar men kan inte visa auktoriserade klienter.",
   "40335d08877bc746": "Tillämpar…",
   "84fc63fcbcce915e": "Inaktivera Tailscale HTTPS?",
+  "2a56c9df0b9c9467": "Changing Tailscale HTTPS restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
   "ffc4349140138783": "T3 Code startar om den lokala backenden utan Tailscale Serve.",
   "336b538d6e55ed78": "Startar om…",
   "cd7ad8d91a063d09": "Konfigurera Tailscale HTTPS?",
@@ -16353,6 +16493,14 @@
     " min. Agenter som körs stoppas vid omstarten."
   ],
   "c56b618d212bf018": "Starta om och återta",
+  "bd552766bcbbe3b3": "Skrivbordsapp",
+  "eae9326573d40595": "Always ask",
+  "cc27e96b48bb6452": "Hide to system tray",
+  "9ab0c97d15c5c1ff": "Quit app only",
+  "bb5e41cee33fb60a": "Quit app and service",
+  "eee9cceb562f819c": "Det gick inte att ändra inställningen.",
+  "e8332ed8e4fb5457": "What happens when you close the T3 Code window.",
+  "5d8169c61a3d2bf4": "Close window behavior",
   "2f712bd044f73b7d": "Kontrollerar miljöer…",
   "3da1c6c4ef6f1238": [["failed"], " av ", ["total"], " misslyckades"],
   "9687446be04c134d": "Anslutningskontrollerna lyckades",
@@ -16873,6 +17021,11 @@
   "e39e295ef3422539": "Adresser",
   "cad025754d337625": "Länkad",
   "1348ec7fbac528d1": "Senast nådd",
+  "ebd9f82b4b02ecc1": [
+    "Linked environments is off there. Linking from ",
+    ["label"],
+    " turns it on."
+  ],
   "d9a46f4bf2c1570d": [
     "Slå på Länkade miljöer i Labs-inställningarna på ",
     ["label"],
@@ -17190,6 +17343,8 @@
   "bb45f1f3e73b1a88": "Blandat",
   "1fdf38562bbcf86e": "Visa ett förutsagt nästa meddelande i det tomma inmatningsfältet efter en omgång med Claude eller Codex. Tab använder det. Varje förslag är en extra cachad begäran i ditt abonnemang. Kräver Codex 0.165+. Claude-trådar uppdateras vid omstart.",
   "ab8c13ed56c1c28b": "Föreslå nästa prompt",
+  "4674823505f89562": "Agenter når HTTP MCP-servrar via T3 Code, som loggar in på dem och håller inloggningen borta från agentens konfiguration. Servrar som är inloggade någon annanstans loggar in här igen. Öppna trådar byter när deras agent startar om.",
+  "889c35cc22f62748": "MCP-gateway",
   "a9a30551ce8c448f": "Simlock-enhetsvärdar",
   "852caba091be79ab": "På en Mac klonas nya worktrees från en utcheckning som cachas i T3-hemmappen i stället för att varje fil skrivs. Använder Gits vanliga utcheckning när det inte går. Om du stänger av det tas cachen bort.",
   "eaa192350a5a77de": "Snabb utcheckning av worktree",
@@ -17235,11 +17390,32 @@
   ],
   "3836976622328d61": "Vad agenter här får göra där",
   "b20c269e7ad96f42": "En agent får aldrig mer åtkomst där än sitt eget läge här. Utan full åtkomst kan den bara ändra trådar som den här länken startade, inte den datorns egna trådar, projekt eller inställningar.",
+  "512236b07234ab7d": "Link expires",
+  "414b1ff094f5f97f": [["label"], " never expires"],
+  "c7b29a89283207ed": [
+    [
+      "days",
+      "plural",
+      {
+        "one": [["label"], " now expires in ", ["days"], " day"],
+        "other": [["label"], " now expires in ", ["days"], " days"]
+      }
+    ]
+  ],
+  "aeefb3210c48ad31": [
+    ["source"],
+    " could not be told yet and still shows the old expiry. Pick the expiry again to retry."
+  ],
+  "df6ab709c62ce358": "Could not change the expiry",
+  "e51b335aaf7fb97f": "A machine does not report its link's session. Link it again to renew.",
+  "968e16ce39ac92f9": "Check that this app is signed in there with access management.",
+  "2a453f0b6ad9d1a2": "Expiry",
   "3aea27773d2ebc38": "En annan adress…",
   "9cab5bd6475291cf": "Kontrollera den här adressen",
   "03ce9bea5f88ddbd": "Appen kan inte bekräfta att det är en av dina datorer. Parkopplingskoden du klistrar in skickas dit.",
   "30b696434167411f": "Länkad",
   "80bbda74ee500b82": "Dator",
+  "8b7e049d70aa1eda": ["App for ", ["label"]],
   "613383a88d730855": "Länka flera miljöer",
   "5b94e4df777b5267": ["Länka flera maskiner från ", ["source"]],
   "7a06c344a44a1337": "Avmarkera allt",
@@ -17289,6 +17465,43 @@
       }
     ]
   ],
+  "c2144fbd83831a36": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Invited ", ["count"], " desktop app."],
+        "other": ["Invited ", ["count"], " desktop apps."]
+      }
+    ]
+  ],
+  "957c1220391fd010": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " desktop app could not be invited."],
+        "other": [["count"], " desktop apps could not be invited."]
+      }
+    ]
+  ],
+  "fbf92a71bd6dffbb": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days."
+        ],
+        "other": [
+          ["count"],
+          " machines run an older T3 Code that ignored the expiry, so their links last the default 30 days."
+        ]
+      }
+    ]
+  ],
+  "f73d2722e9143ae1": "Both ways",
   "c604e6989b8bf55c": ["Länka även varje dator tillbaka till ", ["source"]],
   "5a8ca4ebed2d794c": ["Agenter där kan då också arbeta på ", ["source"], "."],
   "54aec45464f14415": [
@@ -17301,6 +17514,9 @@
       }
     ]
   ],
+  "2ccfd477858b5f9e": "Invite each machine's desktop app",
+  "e78f13d571ac7810": ["Each adds ", ["source"], " to its environments within a day."],
+  "3254999d4b98e628": ["Turns on Linked environments on ", ["label"], "."],
   "d0b7b6ce548dcd16": [
     [
       "count",
@@ -17326,6 +17542,11 @@
   "97f7b4eb0cb13847": ["Länkade ", ["source"], " och ", ["target"], " åt båda håll"],
   "eb9b861bbe2728a8": ["Länkade ", ["label"]],
   "f9d267be945341da": ["Kunde inte länka ", ["target"], " tillbaka till ", ["source"]],
+  "6faa48a153312dd3": ["Invited the desktop app on ", ["target"], " to connect to ", ["source"]],
+  "91f3a5c932beb675": ["Could not invite the desktop app on ", ["target"]],
+  "21c097346fa8f9b0": "Only with full access",
+  "61f5c8f0cc58aca3": "Needs an https or Tailscale address",
+  "a24787bef9d6fca1": "It ignored the expiry, so the link lasts the default 30 days.",
   "e01e1cfb9b6fd380": ["Länka ", ["source"], " till ", ["target"]],
   "bda91b2c8428f104": [
     ["via"],
@@ -17336,6 +17557,13 @@
   "d7417ba9f3a49bf5": "Från Delning och åtkomst där, eller t3 pair",
   "6cb06b0b48367329": ["Länka även ", ["target"], " tillbaka till ", ["source"]],
   "0af6c0790a164197": ["Agenter på ", ["target"], " kan då också arbeta på ", ["source"], "."],
+  "1d75bb7944568b02": ["Invite ", ["target"], "'s desktop app"],
+  "38cbcf59c997db3f": ["It adds ", ["source"], " to its environments within a day."],
+  "453c2a0b28194628": [
+    "This app connects to ",
+    ["label"],
+    " over plain http, so it cannot invite the desktop app there."
+  ],
   "390b19792f7b1601": [
     "Glöm ",
     ["label"],
@@ -17364,7 +17592,6 @@
   "7cbf6648fc51999c": "Balansera belastningen automatiskt",
   "0437f14dc850d81d": ["Belastningsinställning för ", ["environment"]],
   "a49a651079f9664d": "Nya trådar i delade projekt startar på den dator som har mest ledig CPU och minne, viktat efter varje dators inställning.",
-  "eee9cceb562f819c": "Det gick inte att ändra inställningen.",
   "d05c902c7595fac6": "Kör agenter på den här datorn. Stäng av för att bara använda T3 Code med fjärrmiljöer.",
   "6dae9abc78e31699": "Avstängd. Agenter körs bara i fjärrmiljöer.",
   "c876a52d35e9bda6": "Lokal miljö",
@@ -17374,6 +17601,60 @@
   "e23483a27292247a": "T3 Code startar om och börjar köra en server på den här datorn igen.",
   "ad4c0dc7cb149010": "Starta om och stäng av",
   "6cf55bab5d92fa90": "Starta om och aktivera",
+  "46d479d1b152442f": [["server"], " sparades"],
+  "d4a54e392cc7b9aa": [["server"], " lades till"],
+  "f59c4eab59b5c8dd": "Lägg till en MCP-server",
+  "d3262164682ff1f5": ["Redigera ", ["server"]],
+  "66436082d2f0231b": ["Lägg till ", ["server"], " i T3 Code"],
+  "8c7e8e15a62e2dea": "Hur T3 Code når den",
+  "b9c4c7d3dfe7987e": "Klientregistrering",
+  "e97d4e7821636f8b": "Sparat. Skriv för att ersätta det.",
+  "29dd981bf838aad1": "Bara om klienten har en",
+  "a09e9567c6f08d66": ["T3 Code behåller inte de här inställningarna: ", ["settings"], "."],
+  "be21b2f58d2e4c60": "Rubriknamn",
+  "1894118c5ac15892": "Variabelnamn",
+  "3bcdb4aa83c99ebf": "Värde",
+  "427ae6ae4b00ea39": ["Värde för rubriken ", ["name"]],
+  "9d81377ebcc1ad8c": ["Värde för ", ["name"]],
+  "305dbd9eab931373": "Ta bort rubrik",
+  "a8f1086a51ee475d": "Ta bort variabel",
+  "6c0859dc1af3b156": "Alla agenter får den från T3 Code. Agentens egen konfiguration förblir som den är.",
+  "c6441dec648218e1": "Alla agenter i den här miljön får den.",
+  "dc634d8a4725cea7": "URL",
+  "4b38d6d240fa28ea": "Argument, ett per rad",
+  "6447d18e36447191": "Rubriker",
+  "9cdd790f59a62a8e": "Miljövariabler",
+  "c9ecf66bcd100d79": "Lägg till rubrik",
+  "68a76cecbc1e0b6d": "Lägg till variabel",
+  "51084dc8b78ed141": [
+    "Skriv ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "${NAME}"
+    },
+    " för att läsa ett värde från miljöns variabler i stället för att spara det här."
+  ],
+  "8bc4b2121710b2ea": "Klientregistrering",
+  "5f35cdb6701a255d": "Automatisk",
+  "503855211a14e0ae": "Manuell",
+  "f119b08bc6441449": "Använd en klient du registrerat hos servern, för servrar som Googles som inte låter T3 Code registrera en.",
+  "86e96d05466345ab": "T3 Code registrerar själv en klient när servern loggar in med OAuth och tillåter det.",
+  "43c1f0f9ff920a00": "Klient-ID",
+  "c684ff9c409fc8c0": "Klienthemlighet",
+  "2645be659a9140fb": "Utfärdare, om det inte är serverns egen",
+  "7cdd2d273988c65d": "Tokenslutpunkt, om den inte finns på utfärdarens adress",
+  "27b44316eab62b46": "Lägg till server",
+  "47ad995f980033f7": "T3 Code har redan en server med det här namnet.",
+  "d5ae1220fef464ca": "Använd gemener, siffror, - och _, och börja med en bokstav.",
+  "b8f689eb90bde889": "Ange kommandot som startar servern.",
+  "5997d8db800cf069": "Ange serverns URL.",
+  "eed34bc76fe74838": "Ange en http://- eller https://-URL.",
+  "7c9b0b2119661b39": "Ange klient-ID:t du registrerade.",
+  "c2ac0eee8da337ef": "Ge den ett namn utan mellanslag.",
+  "25a4a012dd886310": "Det här namnet används redan ovan.",
+  "00d8e3b4b0df9b81": "Ange ett värde eller ta bort det.",
+  "5528dc2da8d80128": "Hemlig",
   "cf6dd5eb5d624b4b": "Mikrofoner, föredragen först",
   "77ed3a8ee4c895f3": ["Flytta upp ", ["name"]],
   "efea9381e4240de0": ["Flytta ned ", ["name"]],
@@ -17763,7 +18044,6 @@
   "35ec87449559ba42": "Konfiguration",
   "7785b9c923092c58": "Körmiljö",
   "245c4473a9c5c88f": "Modeller",
-  "68a76cecbc1e0b6d": "Lägg till variabel",
   "e141c49816ed7a1f": "Åsidosatt för det här projektet",
   "efdd729d1ffcfa07": [
     "Autentiserad som",
@@ -18534,7 +18814,6 @@
   "26fa470bd81ee396": "De här behörigheterna gäller den här klientens aktuella anslutning.",
   "1782dacf498be3dc": "Repokonventioner",
   "06365705636b0fb8": "Conventional Commits",
-  "f9f3f5a213e56730": "Aldrig",
   "747a2a601e144c99": "Modell för textgenerering",
   "a0eb7688cfcce321": "Modell för versionshanteringstexter",
   "efc2eb36edee473b": "Ärv",
@@ -18625,11 +18904,21 @@
   "922783a6b2755f58": "Installationen misslyckades.",
   "3ef224a6d1edb064": "Kunde inte söka efter uppdateringar",
   "3bd99f4244a51051": "Sökningen efter uppdateringar misslyckades.",
+  "8f4a1a507f262d46": "Could not reinstall",
+  "8f784beb2995711c": "Reinstall failed.",
   "a2574f8f3909bcee": "Ladda ned",
   "4785cb44c3a35f8c": "Uppdaterad",
   "93a0de7f3ff8287b": "Sök efter uppdateringar",
   "68898ceffcc969e0": "Uppdatering tillgänglig.",
   "074d225fd9ccdd66": "Programmets aktuella version.",
+  "4d094c134f053f49": [
+    "Background service is build ",
+    ["serviceBuild"],
+    "; this app is build ",
+    ["appBuild"],
+    ". Reinstall brings both to the published build."
+  ],
+  "ef7a56d4fdf5cc75": "Download and reinstall this version of T3 Code",
   "57c78e9c8d07f649": [
     ["policy"],
     " Nightly-versioner är inte tillgängliga; byt till Stable för att fortsätta få uppdateringar."
@@ -18654,7 +18943,6 @@
   "a0e2f0f6d62630a3": "Temablandning",
   "7be755d463d8e89c": "Diff-färger",
   "8093a166374c3111": "Panelanimeringar",
-  "4289aa2fe13992f5": "Språk",
   "3ac964c639e5b2de": "Tidsformat",
   "6a994710fa6038b8": "Aviseringar i appen",
   "34e6a30e96e3a25c": "Projektgruppering",
@@ -18665,6 +18953,7 @@
   "b30df6c651944a20": "Markera mergade trådar som klara automatiskt",
   "0b9bf3c26e587da8": "Återuppta efter användningsgränser",
   "f969738f6417c716": "Snooza tills gränserna återställs",
+  "0c297fd660112275": "Batch queued messages from other threads",
   "d5110e041bd41b25": "Snooze-alternativ",
   "ce4c1599719b5fd0": "Radbrytning",
   "50ae4184e50fc9f0": "Kontext i inmatningsfältet",
@@ -18716,7 +19005,6 @@
   "d270fb0473096c24": "Återställ beteende för kortkommandot Avsluta till standard",
   "3d5b9f9cfd475dd8": "Beteende för kortkommandot för att avsluta",
   "5800d26cbadde60a": "Visning",
-  "62510e88066336b3": "Återställ språk till standard",
   "3f671ca6449aa067": "Återställ tidsformat till standard",
   "f2450e56e5c042ec": "Format för tidsstämplar",
   "76fe26bbd888a7eb": [["modifierLabel"], " + Enter för promptar på flera rader"],
@@ -18795,6 +19083,9 @@
   "487cb8e319034ca3": "Snooza",
   "537b13fd9a0e132a": "Återuppta trådar automatiskt när deras användningsgränser återställs. Du kan avbryta automatisk återupptagning i varje tråd.",
   "a2311e0445c5d648": "Snooza trådar tills deras användningsgränser återställs. Aktivera automatisk återupptagning för att fortsätta agenten efter återställningen.",
+  "d3bcfa2153d13bf0": "Queue",
+  "9df2bd992aa2ea0a": "When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.",
+  "c973184377f6193b": "Reset batch queued messages from other threads to default",
   "c3f360650bc87130": "Markera som klar automatiskt",
   "228fbe1ed8abbc08": "Markera en tråd som klar när dess pull request mergas. Stängda pull requests markeras fortfarande som klara automatiskt.",
   "044afcb0ca6a65e0": "Återställ markera som klar automatiskt vid merge till standard",
@@ -18831,6 +19122,7 @@
   "3f03f3e80b3c8c28": "Hur vi hanterar dina data, inklusive de pseudonyma produktanvändningsdata som T3 Code samlar in.",
   "839480a750be0623": ["Hur vi hanterar dina data. ", ["telemetryOff"]],
   "54519fa37a8ba2b2": "Meddelanden för beroenden, resurser och valfria verktyg som T3 Code använder.",
+  "ff280b5689b03eb6": "Reinstall",
   "e39a57514be028e9": "Granska",
   "7c0512387c3a42ea": "Stable",
   "3476687eaa175b32": "Nightly",
@@ -18844,7 +19136,6 @@
   "84f3d2cefc8d2a74": "Fråga innan en tråd och dess chatthistorik tas bort.",
   "ca169211b232a6c4": "Fråga innan terminaler stängs och deras processer stoppas.",
   "3fc130f1e8170073": "Läget Håll ned avslutar också vid två snabba tryck.",
-  "72c7fda6ae301e6d": "Systemstandard följer webbläsarens eller operativsystemets språk.",
   "b9ebecdb8db71466": "Systemstandard följer webbläsarens eller operativsystemets klockinställning.",
   "62f8a7774dc1ffb7": "Köa",
   "c711b55bc1500f08": "Styr om",
@@ -19037,7 +19328,20 @@
   "df39fd80b3b9e7e7": "Sökresultat i inställningar",
   "be82bbfef472ab44": "Inga inställningar hittades",
   "6dc60d2bf74253b3": "Visa alla navigeringsposter",
+  "4ffc7bec32e0b867": ["Navigeringsposter: ", ["enabled"], " av ", ["total"], " på"],
   "e164e8883d084536": "Välj länkarna i sidofältet. Inställningar visas alltid. Sparas på den här enheten.",
+  "7d79f3ae32610465": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " av ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " på"
+  ],
   "f9f538bd9cc68303": "Välj vad sidofältets trådkort visar och var.",
   "333f3ccf5decfe2b": "Återställ sidofältets trådrader till standard",
   "5493cf82a84deb83": [["item"], " borttagen."],
@@ -20224,21 +20528,48 @@
   "fa7d4ad3c25e571f": "Välj vad kortet med tråddetaljer visar. På kortet högerklickar du för den här listan eller drar ett objekt för att flytta det.",
   "924e03e2b25540c1": "Återställ tråddetaljer till standard",
   "6376ba05eace0f70": ["Tråddetaljer: ", ["enabled"], " av ", ["total"], " på"],
-  "7d79f3ae32610465": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " av ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " på"
-  ],
   "101fae6e491fcc9e": "Läggs till i prompten för nya och omgenererade trådtitlar.",
   "c8d5543577ecec87": "Återställ instruktioner för trådtitlar till standard",
   "4a1a459e284d0d3e": "Håll titlarna till några ord. Börja med huvudämnet.",
+  "66029954dc3532cb": "MCP-servrar",
+  "f0636125267e255b": ["Kunde inte logga ut från ", ["server"]],
+  "7f29049c25857579": ["Utloggad från ", ["server"]],
+  "50c4ca8304c74866": ["Det gick inte att ta bort ", ["server"]],
+  "e63d54d19bfab6c5": [["server"], " togs bort"],
+  "3945df5ce3096fc9": ["Logga ut från ", ["server"]],
+  "ca1bdac0c5379462": ["Kontrollera ", ["server"], " igen"],
+  "4f9386d0bebc066a": ["Mer för ", ["server"]],
+  "68175de4e6df4d1d": ["Ta bort ", ["server"], "?"],
+  "ed16b7112186fcee": "Hittade i dina agenter",
+  "ac0e43322ffe0fa7": "Visa servrar från",
+  "7146ffd6532f52e0": ["Redan i T3 Code. Från ", ["agents"], "."],
+  "2df577e0378886e8": ["Använder SSE, som T3 Code inte stöder. Från ", ["agents"], "."],
+  "79f1be4f3baf28e9": ["Från ", ["agents"], "."],
+  "d7bf7c4fdd617190": "Kontrollerar dina MCP-servrar …",
+  "0b5843cf39b250c2": "Kunde inte kontrollera dina MCP-servrar",
+  "91024f68f8908901": "Inga MCP-servrar",
+  "cdbde8a55afbeccc": "Lägg till en här, eller från servrarna dina agenter använder nedan.",
+  "ce3e67b64d87bb9c": "Loggar ut …",
+  "b8754f7527d78d38": "Agenterna slutar få den från T3 Code, och T3 Code loggar ut från den.",
+  "e1c877654d08f0ac": "Agenterna slutar få den från T3 Code.",
+  "e9527838e38b52d1": "Avstängd i inställningarna. T3 Code har kvar inloggningen.",
+  "3c68f10b11e4853c": "Avstängd i inställningarna.",
+  "17362e8085667426": "Körs på den här datorn; agenter startar den själva.",
+  "03e5beb5c9f04c32": "Okrypterad HTTP till en annan dator; T3 Code skickar ingen inloggning dit.",
+  "473f599abfbde3ca": "Inloggad. Slå på Labs → MCP-gateway så att agenter kan använda den.",
+  "541922f7002fad01": "Slå på Labs → MCP-gateway för att logga in här.",
+  "3813b5c58b2276b0": "Inloggad. Alla agenter når den via T3 Code.",
+  "b693502ec1a40dde": "Loggar in med OAuth. Logga in en gång så kan alla agenter använda den.",
+  "42c76af5160f47ba": "Kunde inte nå den för att kontrollera inloggning.",
+  "eda816c2b93ad4bc": "Använder rubrikerna som anges här. Alla agenter får den.",
+  "881e38e7ede78c94": "Behöver ingen inloggning. Alla agenter får den.",
+  "a50daba49bf3deeb": "Servrar som dina agenter läser in från sina egna konfigurationer. Lägg till en i T3 Code så får alla agenter den, med en enda inloggning som T3 Code håller. Agentens egen konfiguration förblir som den är.",
+  "7d15dc75ec276b91": "Läser dina agenters konfigurationer …",
+  "14f96c8b70800339": "Det gick inte att läsa dina agenters konfigurationer",
+  "afa0931235ed3081": "Inga MCP-servrar hittades",
+  "4002187b09b9de57": "Varken Claude, Codex, Grok Build, Kiro, Antigravity eller fx anger någon i sin konfiguration.",
+  "3a47c1420ef44a91": "Alla agenter",
+  "11d647aba8edc375": "Lägg till i T3 Code",
   "885c3f0f158e54e3": "Systemets teckensnitt med fast bredd",
   "fcb3d30a4941a9ff": "Återställ gränssnittets typsnitt till standard",
   "cd06083d34011f56": "Allt utanför kodblock och terminalen.",
@@ -20290,6 +20621,9 @@
       "v": "v"
     }
   ],
+  "69901da3440a7a01": "Upstream release",
+  "9565718ebf4b3d4b": ["Upstream T3 Code v", ["version"], " is out. Update your fork to get it."],
+  "1e72fbdeebcbe104": "View release",
   "72c93eccca3a0af2": "Inga användningskällor har konfigurerats.",
   "2a942f0bc16dcc63": "HTTP-källa för kvoter",
   "d0c48c036ea14b08": [["name"], " · Inaktiverad"],
@@ -20410,6 +20744,7 @@
   "74f386d545336418": "Var ditt tal omvandlas till text.",
   "2852779774344558": "Vald miljö (inte tillgänglig)",
   "53e6bb4bce806746": "miljö som inte är tillgänglig",
+  "4289aa2fe13992f5": "Språk",
   "5e9c9a38a3605adb": "Kontrollerar vilka språk modellen stöder…",
   "93fbea9e08d34925": "Automatiskt använder din Macs språk. Ett språk hämtas första gången det används.",
   "366c2e196d62d437": "Leverantören identifierar ditt språk automatiskt.",
@@ -20613,6 +20948,7 @@
   "057b5e3a90013be0": "Diffar och pull requests",
   "6cc80e231e32f6d3": "Kortkommandon",
   "c1d65ff684515b18": "Schemalagda uppgifter",
+  "6d094f19f872ffda": "Verktyg",
   "d539069ef50b4453": "Versionshantering och ärenden",
   "e3c934558953f8ae": "Delning och åtkomst",
   "cb42df13dee0dc91": "Hemligheter",
@@ -20668,6 +21004,7 @@
   "f1057208d1899124": "snooza förval tider senare i kväll i morgon nästa vecka påminn snooze",
   "79cc709a153be9b7": "användning kvot hastighetsbegränsning återställning vakna återhämta fortsätt",
   "97159b8f9c3349a4": "användning kvot hastighetsbegränsning återställning återhämta fortsätt",
+  "e5750267653db913": "queue agent messages combine merge one turn coordinator send",
   "cac7d70a0cd22347": "dölj fäll ihop pågående bevakning trådar inkorg sidofält hylla",
   "743dda5e37bdd614": "beta mappar projektträd klassiskt sidofält",
   "43eeee8c6cc810b8": "beta enkelt sidofält mapprader flera rader gren pull request detaljer",
@@ -20679,6 +21016,7 @@
   "250a9fc4b7e8bbda": "beta arbetsflöde workflow beständiga körningar automatisering steg schema webhook mapp",
   "ad9c3407cab83d7a": "arbetsflöde historik lagring ta bort gamla överhoppade körningar webhook workflow history retention skipped runs",
   "7e4e0b984dd8e00d": "beta tabb autokomplettering förutsäg nästa meddelande claude codex spöktext",
+  "68cb5aca87d53d1d": "beta mcp server gateway logga in oauth token claude codex anslutning proxy",
   "6c09c8eca7fa5da8": "Simlock-enhetsvärdar (alfa)",
   "f64cfb78d6194173": "beta alpha simlock callstack simulator emulator ios android pool lån gateway",
   "53893f6abff70b43": "beta snabb worktree utcheckning klon apfs copy-on-write cache macos hastighet",
@@ -20707,7 +21045,6 @@
   "f1c5283ef348ebb4": "tråd tidsgräns aktivitet sidofält",
   "06fc34ffaa476b64": "avisering ljud varning slutförd indata godkännande skrivbord",
   "e53926e46882fb86": "avisering toast popup slutförd indata godkännande fel",
-  "5ac8ffe5a0115823": "språk lokal översättning svenska swedish english engelska deutsch tyska español spanska français franska português portugisiska brasil brasiliansk kinesiska 中文 japanska 日本語 koreanska 한국어 ryska русский sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "tidsstämpel klocka språk system webbläsare os 12 timmar 24 timmar",
   "91e5a5c66217e7d0": "utdata token stycke buffrad vänta omgång äldre",
   "70b8c36ffa9244b8": "diff ignorera blanksteg ändringar standard",
@@ -20738,6 +21075,7 @@
   "2446344cc0192553": "genererade trådtitlar versionshantering innehåll standardleverantör",
   "d503b7b5c884e329": "genererade trådtitlar prompt anpassad stil namngivning byt namn generera om",
   "4a586e2689f2d497": "om sök efter uppdateringar ladda ner installera uppgradera version",
+  "0dda3bef2c859eed": "repair download reinstall this version fix broken install",
   "44d8a71d6a8af6ff": "versionskanal stabil latest nightly förhandsversion",
   "57e546f4a6e5972e": "Kommandot t3",
   "53950e7deed2d40e": "cli terminal skal sökväg installera kommandorad",
@@ -20765,6 +21103,8 @@
   "4789486105d5b4aa": "modell api api-nyckel openai openrouter anthropic ollama lm studio anpassad slutpunkt bas-url trådtitlar commit-meddelanden",
   "ba742ef27be1950e": "Intervall för hälsokontroll",
   "17705d2a5c2f4986": "uppdatera tillgänglighet versioner autentiseringsstatus modeller bakgrundskontroller sekunder av",
+  "d0a704131bf21945": "verktyg tools mcp server lägg till redigera ta bort logga in logga ut oauth gateway koppling token återkalla",
+  "152ac21fae301582": "importera mcp servrar claude codex grok cursor kiro antigravity konfiguration",
   "9218dce2812c9f0d": "tillåt inaktivera aktivera öppna styr förhandsvisning verktyg sessioner projekt åsidosätt",
   "81aca3de1b2118ca": "enhetsvärdar ssh fjärr mac mini identitet nyckel anslutning eas expo moln simlock pool gateway lokala simulatorer",
   "13af20be1cca2a7e": "Agenter kan använda enheter",
@@ -20802,6 +21142,7 @@
   "56530cce23d87a06": "Miljöns ikon",
   "1101a5eddb2993e3": "dator symbol sidofält mac mini studio laptop skrivbord server moln vm",
   "5c848638dd4603b3": "stäng av slå på inaktivera aktivera lokal server agenter bara fjärr starta om",
+  "f62681db07ec0ab0": "close window hide system tray quit app background service ask remember notification area",
   "58a065da212cdd50": "Nätverksåtkomst",
   "9664d6196205ab00": "exponera backend fjärr parkoppling lokal dator gränssnitt värd starta om",
   "e40a92cba662a890": "serve magicdns slutpunkt fjärr säkert nätverk",
@@ -21136,7 +21477,6 @@
       "v": "v"
     }
   ],
-  "bd552766bcbbe3b3": "Skrivbordsapp",
   "d34613bf880c6c24": "Inget att uppdatera",
   "9f1635a2f4fa4dad": [
     [
@@ -21758,7 +22098,6 @@
   "99a4c3e88fad5453": "Gränser",
   "d62deebbf56a21aa": "Senaste 24 h",
   "31d67745f32ff01e": "7 dagar",
-  "034099202926ab1d": "30 dagar",
   "c641e18bae73f231": "90 dagar",
   "ce090394867122c2": "Lämna utan att spara? Dina ändringar i filen går förlorade.",
   "b2b0196ed100a298": "Osparade ändringar",
@@ -22381,211 +22720,5 @@
   "8a7fde7c3ead39fc": "Granskningsguiden är klar",
   "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
   "3c0251c48f1b09b1": "Öppna guiden",
-  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
-  "4674823505f89562": "Agenter når HTTP MCP-servrar via T3 Code, som loggar in på dem och håller inloggningen borta från agentens konfiguration. Servrar som är inloggade någon annanstans loggar in här igen. Öppna trådar byter när deras agent startar om.",
-  "889c35cc22f62748": "MCP-gateway",
-  "68cb5aca87d53d1d": "beta mcp server gateway logga in oauth token claude codex anslutning proxy",
-  "f0636125267e255b": ["Kunde inte logga ut från ", ["server"]],
-  "7f29049c25857579": ["Utloggad från ", ["server"]],
-  "3945df5ce3096fc9": ["Logga ut från ", ["server"]],
-  "d7bf7c4fdd617190": "Kontrollerar dina MCP-servrar …",
-  "0b5843cf39b250c2": "Kunde inte kontrollera dina MCP-servrar",
-  "91024f68f8908901": "Inga MCP-servrar",
-  "ce3e67b64d87bb9c": "Loggar ut …",
-  "17362e8085667426": "Körs på den här datorn; agenter startar den själva.",
-  "03e5beb5c9f04c32": "Okrypterad HTTP till en annan dator; T3 Code skickar ingen inloggning dit.",
-  "473f599abfbde3ca": "Inloggad. Slå på Labs → MCP-gateway så att agenter kan använda den.",
-  "541922f7002fad01": "Slå på Labs → MCP-gateway för att logga in här.",
-  "6d094f19f872ffda": "Verktyg",
-  "e9527838e38b52d1": "Avstängd i inställningarna. T3 Code har kvar inloggningen.",
-  "3c68f10b11e4853c": "Avstängd i inställningarna.",
-  "46d479d1b152442f": [["server"], " sparades"],
-  "d4a54e392cc7b9aa": [["server"], " lades till"],
-  "f59c4eab59b5c8dd": "Lägg till en MCP-server",
-  "d3262164682ff1f5": ["Redigera ", ["server"]],
-  "66436082d2f0231b": ["Lägg till ", ["server"], " i T3 Code"],
-  "8c7e8e15a62e2dea": "Hur T3 Code når den",
-  "a09e9567c6f08d66": ["T3 Code behåller inte de här inställningarna: ", ["settings"], "."],
-  "be21b2f58d2e4c60": "Rubriknamn",
-  "1894118c5ac15892": "Variabelnamn",
-  "e97d4e7821636f8b": "Sparat. Skriv för att ersätta det.",
-  "3bcdb4aa83c99ebf": "Värde",
-  "427ae6ae4b00ea39": ["Värde för rubriken ", ["name"]],
-  "9d81377ebcc1ad8c": ["Värde för ", ["name"]],
-  "305dbd9eab931373": "Ta bort rubrik",
-  "a8f1086a51ee475d": "Ta bort variabel",
-  "6c0859dc1af3b156": "Alla agenter får den från T3 Code. Agentens egen konfiguration förblir som den är.",
-  "c6441dec648218e1": "Alla agenter i den här miljön får den.",
-  "dc634d8a4725cea7": "URL",
-  "4b38d6d240fa28ea": "Argument, ett per rad",
-  "6447d18e36447191": "Rubriker",
-  "9cdd790f59a62a8e": "Miljövariabler",
-  "c9ecf66bcd100d79": "Lägg till rubrik",
-  "51084dc8b78ed141": [
-    "Skriv ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "${NAME}"
-    },
-    " för att läsa ett värde från miljöns variabler i stället för att spara det här."
-  ],
-  "27b44316eab62b46": "Lägg till server",
-  "47ad995f980033f7": "T3 Code har redan en server med det här namnet.",
-  "d5ae1220fef464ca": "Använd gemener, siffror, - och _, och börja med en bokstav.",
-  "b8f689eb90bde889": "Ange kommandot som startar servern.",
-  "5997d8db800cf069": "Ange serverns URL.",
-  "eed34bc76fe74838": "Ange en http://- eller https://-URL.",
-  "c2ac0eee8da337ef": "Ge den ett namn utan mellanslag.",
-  "25a4a012dd886310": "Det här namnet används redan ovan.",
-  "00d8e3b4b0df9b81": "Ange ett värde eller ta bort det.",
-  "5528dc2da8d80128": "Hemlig",
-  "66029954dc3532cb": "MCP-servrar",
-  "ed16b7112186fcee": "Hittade i dina agenter",
-  "50c4ca8304c74866": ["Det gick inte att ta bort ", ["server"]],
-  "e63d54d19bfab6c5": [["server"], " togs bort"],
-  "4f9386d0bebc066a": ["Mer för ", ["server"]],
-  "68175de4e6df4d1d": ["Ta bort ", ["server"], "?"],
-  "7146ffd6532f52e0": ["Redan i T3 Code. Från ", ["agents"], "."],
-  "2df577e0378886e8": ["Använder SSE, som T3 Code inte stöder. Från ", ["agents"], "."],
-  "79f1be4f3baf28e9": ["Från ", ["agents"], "."],
-  "cdbde8a55afbeccc": "Lägg till en här, eller från servrarna dina agenter använder nedan.",
-  "b8754f7527d78d38": "Agenterna slutar få den från T3 Code, och T3 Code loggar ut från den.",
-  "e1c877654d08f0ac": "Agenterna slutar få den från T3 Code.",
-  "7d15dc75ec276b91": "Läser dina agenters konfigurationer …",
-  "14f96c8b70800339": "Det gick inte att läsa dina agenters konfigurationer",
-  "afa0931235ed3081": "Inga MCP-servrar hittades",
-  "4002187b09b9de57": "Varken Claude, Codex, Grok Build, Kiro, Antigravity eller fx anger någon i sin konfiguration.",
-  "11d647aba8edc375": "Lägg till i T3 Code",
-  "d0a704131bf21945": "verktyg tools mcp server lägg till redigera ta bort logga in logga ut oauth gateway koppling token återkalla",
-  "152ac21fae301582": "importera mcp servrar claude codex grok cursor kiro antigravity konfiguration",
-  "ca1bdac0c5379462": ["Kontrollera ", ["server"], " igen"],
-  "3813b5c58b2276b0": "Inloggad. Alla agenter når den via T3 Code.",
-  "b693502ec1a40dde": "Loggar in med OAuth. Logga in en gång så kan alla agenter använda den.",
-  "42c76af5160f47ba": "Kunde inte nå den för att kontrollera inloggning.",
-  "eda816c2b93ad4bc": "Använder rubrikerna som anges här. Alla agenter får den.",
-  "881e38e7ede78c94": "Behöver ingen inloggning. Alla agenter får den.",
-  "29dd981bf838aad1": "Bara om klienten har en",
-  "43c1f0f9ff920a00": "Klient-ID",
-  "c684ff9c409fc8c0": "Klienthemlighet",
-  "2645be659a9140fb": "Utfärdare, om det inte är serverns egen",
-  "7cdd2d273988c65d": "Tokenslutpunkt, om den inte finns på utfärdarens adress",
-  "7c9b0b2119661b39": "Ange klient-ID:t du registrerade.",
-  "b9c4c7d3dfe7987e": "Klientregistrering",
-  "8bc4b2121710b2ea": "Klientregistrering",
-  "5f35cdb6701a255d": "Automatisk",
-  "503855211a14e0ae": "Manuell",
-  "f119b08bc6441449": "Använd en klient du registrerat hos servern, för servrar som Googles som inte låter T3 Code registrera en.",
-  "86e96d05466345ab": "T3 Code registrerar själv en klient när servern loggar in med OAuth och tillåter det.",
-  "ac0e43322ffe0fa7": "Visa servrar från",
-  "a50daba49bf3deeb": "Servrar som dina agenter läser in från sina egna konfigurationer. Lägg till en i T3 Code så får alla agenter den, med en enda inloggning som T3 Code håller. Agentens egen konfiguration förblir som den är.",
-  "3a47c1420ef44a91": "Alla agenter",
-  "40444c5493b45927": "Agenten behöver den här inloggningen för att använda servern. Du slutför den i webbläsaren.",
-  "f52e87345a345e4a": [["server"], " behöver en inloggning i T3 Code"],
-  "8c543c73a3b7c3f5": "Ta bort en MCP-server",
-  "97c5edf5963a188d": "Lista MCP-servrar",
-  "aef5df95b3f3c660": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Kontrollerade MCP-servrar ", ["count"], " gång"],
-        "other": ["Kontrollerade MCP-servrar ", ["count"], " gånger"]
-      }
-    ]
-  ],
-  "51963f5d0bd9ccdf": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Listade MCP-servrar",
-        "declined": "Avböjde att lista MCP-servrar",
-        "failed": "Kunde inte lista MCP-servrar",
-        "inProgress": "Listar MCP-servrar",
-        "other": "Listar MCP-servrar",
-        "stopped": "Slutade lista MCP-servrar"
-      }
-    ]
-  ],
-  "b4bd920198f2446f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tog bort ", ["count"], " MCP-server"],
-        "other": ["Tog bort ", ["count"], " MCP-servrar"]
-      }
-    ]
-  ],
-  "eb9a5eca00ab1289": "Konfigurera en MCP-server",
-  "e6cda34a73899236": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Konfigurerade en MCP-server",
-        "declined": "Avböjde att konfigurera en MCP-server",
-        "failed": "Kunde inte konfigurera en MCP-server",
-        "inProgress": "Konfigurerar en MCP-server",
-        "other": "Konfigurerar en MCP-server",
-        "stopped": "Slutade konfigurera en MCP-server"
-      }
-    ]
-  ],
-  "e9b9f9db57cc859f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Konfigurerade ", ["count"], " MCP-server"],
-        "other": ["Konfigurerade ", ["count"], " MCP-servrar"]
-      }
-    ]
-  ],
-  "5ab61492f25b40ff": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Tog bort en MCP-server",
-        "declined": "Avböjde att ta bort en MCP-server",
-        "failed": "Kunde inte ta bort en MCP-server",
-        "inProgress": "Tar bort en MCP-server",
-        "other": "Tar bort en MCP-server",
-        "stopped": "Slutade ta bort en MCP-server"
-      }
-    ]
-  ],
-  "f80b4b6d124f8863": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Försökte konfigurera ", ["count"], " MCP-server"],
-        "other": ["Försökte konfigurera ", ["count"], " MCP-servrar"]
-      }
-    ]
-  ],
-  "b9a1b086b2f18ed6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Försökte ta bort ", ["count"], " MCP-server"],
-        "other": ["Försökte ta bort ", ["count"], " MCP-servrar"]
-      }
-    ]
-  ],
-  "888e374f90f72c5c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Försökte kontrollera MCP-servrar ", ["count"], " gång"],
-        "other": ["Försökte kontrollera MCP-servrar ", ["count"], " gånger"]
-      }
-    ]
-  ],
-  "4ffc7bec32e0b867": ["Navigeringsposter: ", ["enabled"], " av ", ["total"], " på"]
+  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide"
 }

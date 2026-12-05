@@ -1496,6 +1496,60 @@
       }
     ]
   ],
+  "aef5df95b3f3c660": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已检查 MCP 服务器 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "888e374f90f72c5c": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试检查 MCP 服务器 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "e9b9f9db57cc859f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已设置 ", ["count"], " 个 MCP 服务器"]
+      }
+    ]
+  ],
+  "f80b4b6d124f8863": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试设置 ", ["count"], " 个 MCP 服务器"]
+      }
+    ]
+  ],
+  "b4bd920198f2446f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已移除 ", ["count"], " 个 MCP 服务器"]
+      }
+    ]
+  ],
+  "b9a1b086b2f18ed6": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试移除 ", ["count"], " 个 MCP 服务器"]
+      }
+    ]
+  ],
   "615176df27d7c853": [
     [
       "count",
@@ -4773,6 +4827,48 @@
       }
     ]
   ],
+  "51963f5d0bd9ccdf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已列出 MCP 服务器",
+        "declined": "已拒绝列出 MCP 服务器",
+        "failed": "无法列出 MCP 服务器",
+        "inProgress": "正在列出 MCP 服务器",
+        "other": "正在列出 MCP 服务器",
+        "stopped": "已停止列出 MCP 服务器"
+      }
+    ]
+  ],
+  "e6cda34a73899236": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已设置 MCP 服务器",
+        "declined": "已拒绝设置 MCP 服务器",
+        "failed": "无法设置 MCP 服务器",
+        "inProgress": "正在设置 MCP 服务器",
+        "other": "正在设置 MCP 服务器",
+        "stopped": "已停止设置 MCP 服务器"
+      }
+    ]
+  ],
+  "5ab61492f25b40ff": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已移除 MCP 服务器",
+        "declined": "已拒绝移除 MCP 服务器",
+        "failed": "无法移除 MCP 服务器",
+        "inProgress": "正在移除 MCP 服务器",
+        "other": "正在移除 MCP 服务器",
+        "stopped": "已停止移除 MCP 服务器"
+      }
+    ]
+  ],
   "18b653ce619754d2": [
     [
       "status",
@@ -5197,6 +5293,9 @@
   "4dd1e2dd1d52ded5": "更新环境偏好设置",
   "ed540e076c53684e": "读取主题",
   "d2adc348f98c2ee6": "设置主题",
+  "97c5edf5963a188d": "列出 MCP 服务器",
+  "eb9a5eca00ab1289": "设置 MCP 服务器",
+  "8c543c73a3b7c3f5": "移除 MCP 服务器",
   "5d0073f8f89c6872": "启动项目会话",
   "4409a4deca3eda41": "列出项目",
   "f9e808763f69d497": "读取项目",
@@ -5871,6 +5970,7 @@
   "04c97ae61f290b83": "发送第一条消息后才能开始侧聊。",
   "48b6684ebd5e0190": "会话的工作树设置完成后可用。",
   "f8abce94738017ae": "无法压缩上下文。",
+  "b5c3bd0f05b3cde3": "对话当前无法接收输入。",
   "a4207f6bc2774754": [
     [
       "count",
@@ -8858,6 +8958,8 @@
   "ddb7e6f8ce99e657": "只有能在这台机器上运行智能体的人，才能发送或拒绝这份报告。",
   "03c1eb603c112f47": "不发送",
   "653405e4ed498d9f": "发送",
+  "a2d36524ccd2b5fb": ["第 ", ["lineStart"], "–", ["lineEnd"], " 行"],
+  "f63fb71a692af97e": "文件内容",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -9082,8 +9184,10 @@
     },
     " 应用"
   ],
-  "03266c0790a8be16": ["已登录 ", ["server"]],
   "247271111f0b1553": ["登录 ", ["server"]],
+  "03266c0790a8be16": ["已登录 ", ["server"]],
+  "f52e87345a345e4a": [["server"], " 需要在 T3 Code 中登录"],
+  "40444c5493b45927": "代理需要此登录才能使用该服务器。你将在浏览器中完成登录。",
   "8aecbd38f1facf71": "请在浏览器中批准访问。之后浏览器会打开一个可能无法加载的页面：复制该页面的地址并粘贴到这里。",
   "2281dc87b05d4a4c": "正在开始登录…",
   "f91296e641fed934": "打开登录页面",
@@ -9398,7 +9502,6 @@
   "80c1884a08d542b2": "已中断",
   "a004925201ea5f96": ["终端片段，", ["label"]],
   "f983c86e40757526": ["第 ", ["lineStart"], " 行"],
-  "a2d36524ccd2b5fb": ["第 ", ["lineStart"], "–", ["lineEnd"], " 行"],
   "5ab46cb99970414f": "截取的终端输出",
   "557a3ede45db441c": ["终端片段，", ["label"], "，已过期"],
   "ebd68575d384a0ee": ["终端上下文已过期。请移除并重新添加 ", ["label"], "，才能把它放进消息。"],
@@ -9912,6 +10015,7 @@
   "f58539dda26ef3a3": "会话已移动",
   "bec2ae5558e973aa": "来自另一台机器",
   "071df873d735b899": "智能体",
+  "9d023b118f9c04b1": [["count"], " queued messages from other threads"],
   "a15d535be88d2ed9": "快照过大，无法复制。",
   "dfcaa7a8efd41b6e": "你",
   "62ded9fcbceb5b7b": [["name"], "（访客）"],
@@ -11254,7 +11358,6 @@
   "9b06e8601b5b3727": "复制提及",
   "b0e67819483ba238": "复制提及失败",
   "95acc5776c80a51d": "请为此项目打开一个对话后重试。",
-  "b5c3bd0f05b3cde3": "对话当前无法接收输入。",
   "da538f16f19de0d3": "加载中…",
   "4a60f865b23293c1": ["搜索 ", ["projectName"], " 文件"],
   "2a318dcf1e4415f9": [["error"], " 点击重试。"],
@@ -11280,7 +11383,6 @@
       }
     ]
   ],
-  "f63fb71a692af97e": "文件内容",
   "ae286e68c57057fb": "无法读取文件",
   "ef170ae189520528": "无法加载文件预览。",
   "bc03e11dd5872fd5": "无法加载工作区图片。",
@@ -14478,6 +14580,9 @@
       "v": "rt"
     }
   ],
+  "034099202926ab1d": "30 天",
+  "f9f3f5a213e56730": "从不",
+  "b509760c798093c8": ["days, up to ", ["max"]],
   "71b051cc106b540c": [
     [
       "count",
@@ -14488,6 +14593,18 @@
     ]
   ],
   "e7daed778fd4247a": [["label"], "：显示 ", ["scopes"]],
+  "c085e3196aa7b098": "Device stays signed in: never expires",
+  "401a41d9d395d5d5": [
+    [
+      "days",
+      "plural",
+      {
+        "one": ["Device stays signed in for ", ["days"], " day"],
+        "other": ["Device stays signed in for ", ["days"], " days"]
+      }
+    ]
+  ],
+  "b44ed74e42a7a200": "Renew",
   "04f729dd1a840032": "无法复制托管版应用链接",
   "6c7942597907c88b": "无法复制配对 URL",
   "d73be50d0ec65421": "无法复制配对码",
@@ -14495,6 +14612,7 @@
   "66a7329b9fd2f45f": "已显示完整内容，请手动复制。",
   "327d060c2cf9c51c": "配对链接",
   "21a479a4e2ae9e93": ["链接创建于 ", ["time"]],
+  "ab95754868c76804": "Never expires",
   "9e63ae73ea8df3f1": "配对链接权限范围",
   "dbe183a9dbab32db": "显示链接",
   "ed2bb78baf496744": "托管版应用配对链接",
@@ -14510,17 +14628,24 @@
   "4c036a30f07c7caf": ["上次连接于 ", ["time"]],
   "3590f38baae16865": "尚未连接。",
   "3d9febf0b185622d": "客户端权限范围",
+  "f1c4278e9bcba9e1": "This machine runs an older T3 Code",
+  "a5db9397a1d3a314": "It ignored the device lifetime, so the device signs in for the default 30 days.",
   "c01765f188188dcf": "无法创建配对 URL。",
   "78664316c3e044ca": "无法创建配对 URL",
   "dd875ef79956ae6a": "撤销其他客户端的访问权限",
   "7a561a33e7334fdb": "例如：客厅的 iPad",
+  "90d7374a57f33e2d": "How long the device stays signed in",
   "d8b7199edb364a4e": "标准",
   "b9a29a7513949379": "终端命令可以在服务器账户的权限范围内读取或修改文件。",
   "cd904b1454c70227": "此客户端可以更改谁有权签发配对凭据。",
   "83415d81aad5dbb9": "正在创建…",
+  "1ba8bc3069c60212": ["App invite: ", ["label"]],
   "d15bc134303f23f2": "默认",
   "814f90c6276141ed": "设置",
   "deac3ea8d60804a3": "停用",
+  "7f7f7a89d81d35ea": "While used within 30 days",
+  "638ab706650d74c0": "While used within 1 year",
+  "6ec4b1012d829a5a": "1 year",
   "568aae4a722512f5": "已授予的权限范围",
   "95e792b0c8b0121a": "创建新链接，即可从此客户端分享。",
   "c70997735272aa6c": "复制 token，在另一个客户端中使用此后端可访问的主机地址配对。",
@@ -15088,6 +15213,12 @@
   "dff23614ef9faa84": "无法撤销配对链接",
   "c0141018210d6de2": "无法撤销客户端访问权限。",
   "b7015c38581f686e": "无法撤销客户端访问权限",
+  "96dd43a1c4f828e3": "Could not renew client access",
+  "48d238512b58104a": "That session no longer exists.",
+  "0886e1d193b5c522": "That machine runs an older T3 Code",
+  "03471e9e7843aeb9": "Failed to renew client access.",
+  "bfc740f781e77a49": "Failed to revoke app invite.",
+  "2dbd7edfbcb1c67f": "Could not revoke app invite",
   "3e4b562f883d33b8": "已撤销另外 1 个客户端的访问权限",
   "9c0c2b3c20e3c78b": [
     [
@@ -15126,6 +15257,7 @@
   "d239ed7c6e542da6": "仅 WSL",
   "b9afdfa7a2a0bdc8": "仅运行 WSL 后端。更改后 T3 Code 会重启。",
   "ba3bf51fa2a6ae22": "仅运行 WSL",
+  "4f8764c509b49c1e": "Changing Tailscale HTTPS restarts the background service. The app reconnects automatically.",
   "6a8d63ab52d247dd": "通过 Tailscale Serve，让其他设备使用 MagicDNS HTTPS URL 访问此后端。",
   "98d6a6eacdf5ff2b": "启用 Tailscale HTTPS",
   "8eb707d9834e4ba3": ["访问地址：", ["url"]],
@@ -15147,6 +15279,7 @@
   "a353886ba6693ab7": "已授权的客户端",
   "320abbac2c297ca3": "启用网络访问？",
   "e3f8e8aa11137a18": "停用网络访问？",
+  "1c6365167c0351e8": "Changing network access restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
   "3b8f7de77090e308": "允许你的其他设备通过网络连接 T3 Code。设备配对后即可获得访问权限。T3 Code 将重启。",
   "c54e82dfb776c756": "通过本地网络连接的设备将断开连接。T3 Connect、Tailscale HTTPS 等现有隧道仍可使用。T3 Code 将重启。",
   "cbe80eca0e698d0a": "重启并启用",
@@ -15191,6 +15324,7 @@
   "5efa21c55ba2ac54": "此连接可以创建访问链接，但无法查看已授权的客户端。",
   "40335d08877bc746": "正在应用…",
   "84fc63fcbcce915e": "停用 Tailscale HTTPS？",
+  "2a56c9df0b9c9467": "Changing Tailscale HTTPS restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
   "ffc4349140138783": "T3 Code 将重启本地后端，并停用 Tailscale Serve。",
   "336b538d6e55ed78": "正在重启…",
   "cd7ad8d91a063d09": "设置 Tailscale HTTPS？",
@@ -15258,6 +15392,14 @@
     " 分钟内处于离线状态。重启时正在运行的智能体会停止。"
   ],
   "c56b618d212bf018": "重启并回收",
+  "bd552766bcbbe3b3": "桌面应用",
+  "eae9326573d40595": "Always ask",
+  "cc27e96b48bb6452": "Hide to system tray",
+  "9ab0c97d15c5c1ff": "Quit app only",
+  "bb5e41cee33fb60a": "Quit app and service",
+  "eee9cceb562f819c": "无法更改此设置。",
+  "e8332ed8e4fb5457": "What happens when you close the T3 Code window.",
+  "5d8169c61a3d2bf4": "Close window behavior",
   "2f712bd044f73b7d": "正在检查环境…",
   "3da1c6c4ef6f1238": [["total"], " 个中有 ", ["failed"], " 个失败"],
   "9687446be04c134d": "连接检查通过",
@@ -15742,6 +15884,11 @@
   "e39e295ef3422539": "地址",
   "cad025754d337625": "关联时间",
   "1348ec7fbac528d1": "上次连通",
+  "ebd9f82b4b02ecc1": [
+    "Linked environments is off there. Linking from ",
+    ["label"],
+    " turns it on."
+  ],
   "d9a46f4bf2c1570d": ["要从 ", ["label"], " 发起关联，请在它的“实验功能”设置中开启关联环境。"],
   "c1bca9ffd214ed5b": ["此应用无权读取 ", ["label"], " 的关联。"],
   "33eebd6e0005965c": ["无法加载 ", ["label"], " 的关联：", ["error"]],
@@ -16054,6 +16201,8 @@
   "bb45f1f3e73b1a88": "各不相同",
   "1fdf38562bbcf86e": "Claude 或 Codex 完成一轮回复后，在空输入框中预测下一条消息。按 Tab 使用它。每次预测都会在你的套餐上产生一次额外的缓存请求。需要 Codex 0.165+。Claude 会话在重启后更新。",
   "ab8c13ed56c1c28b": "建议下一条提示词",
+  "4674823505f89562": "代理通过 T3 Code 访问 HTTP MCP 服务器，由 T3 Code 登录，并且不把登录信息放进代理的配置。在别处登录过的服务器需要在这里重新登录。已打开的会话会在其代理重启后切换。",
+  "889c35cc22f62748": "MCP 网关",
   "a9a30551ce8c448f": "Simlock 设备主机",
   "852caba091be79ab": "在 Mac 上，从缓存在 T3 主目录中的工作副本克隆新的工作树，无需逐个写入每个文件。无法使用时改为 Git 的常规检出。关闭后会删除缓存。",
   "eaa192350a5a77de": "快速创建工作树",
@@ -16099,11 +16248,32 @@
   ],
   "3836976622328d61": "这里的智能体在另一环境中的权限",
   "b20c269e7ad96f42": "智能体在另一环境中的权限不会高于它在这里的运行模式。未授予完全访问权限时，它只能更改通过此连接启动的会话，不能更改该机器自身的会话、项目或设置。",
+  "512236b07234ab7d": "Link expires",
+  "414b1ff094f5f97f": [["label"], " never expires"],
+  "c7b29a89283207ed": [
+    [
+      "days",
+      "plural",
+      {
+        "one": [["label"], " now expires in ", ["days"], " day"],
+        "other": [["label"], " now expires in ", ["days"], " days"]
+      }
+    ]
+  ],
+  "aeefb3210c48ad31": [
+    ["source"],
+    " could not be told yet and still shows the old expiry. Pick the expiry again to retry."
+  ],
+  "df6ab709c62ce358": "Could not change the expiry",
+  "e51b335aaf7fb97f": "A machine does not report its link's session. Link it again to renew.",
+  "968e16ce39ac92f9": "Check that this app is signed in there with access management.",
+  "2a453f0b6ad9d1a2": "Expiry",
   "3aea27773d2ebc38": "其他地址…",
   "9cab5bd6475291cf": "请核对此地址",
   "03ce9bea5f88ddbd": "此应用无法确认它是你的机器之一。你粘贴的配对码会发送到那里。",
   "30b696434167411f": "已关联",
   "80bbda74ee500b82": "机器",
+  "8b7e049d70aa1eda": ["App for ", ["label"]],
   "613383a88d730855": "关联多个环境",
   "5b94e4df777b5267": ["从 ", ["source"], " 链接多台机器"],
   "7a06c344a44a1337": "取消全选",
@@ -16147,6 +16317,43 @@
       }
     ]
   ],
+  "c2144fbd83831a36": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Invited ", ["count"], " desktop app."],
+        "other": ["Invited ", ["count"], " desktop apps."]
+      }
+    ]
+  ],
+  "957c1220391fd010": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " desktop app could not be invited."],
+        "other": [["count"], " desktop apps could not be invited."]
+      }
+    ]
+  ],
+  "fbf92a71bd6dffbb": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days."
+        ],
+        "other": [
+          ["count"],
+          " machines run an older T3 Code that ignored the expiry, so their links last the default 30 days."
+        ]
+      }
+    ]
+  ],
+  "f73d2722e9143ae1": "Both ways",
   "c604e6989b8bf55c": ["同时让每台机器反向关联到 ", ["source"]],
   "5a8ca4ebed2d794c": ["之后那里的智能体也能在 ", ["source"], " 上工作。"],
   "54aec45464f14415": [
@@ -16158,6 +16365,9 @@
       }
     ]
   ],
+  "2ccfd477858b5f9e": "Invite each machine's desktop app",
+  "e78f13d571ac7810": ["Each adds ", ["source"], " to its environments within a day."],
+  "3254999d4b98e628": ["Turns on Linked environments on ", ["label"], "."],
   "d0b7b6ce548dcd16": [
     [
       "count",
@@ -16182,6 +16392,11 @@
   "97f7b4eb0cb13847": ["已双向关联 ", ["source"], " 和 ", ["target"]],
   "eb9b861bbe2728a8": ["已关联 ", ["label"]],
   "f9d267be945341da": ["无法将 ", ["target"], " 反向关联到 ", ["source"]],
+  "6faa48a153312dd3": ["Invited the desktop app on ", ["target"], " to connect to ", ["source"]],
+  "91f3a5c932beb675": ["Could not invite the desktop app on ", ["target"]],
+  "21c097346fa8f9b0": "Only with full access",
+  "61f5c8f0cc58aca3": "Needs an https or Tailscale address",
+  "a24787bef9d6fca1": "It ignored the expiry, so the link lasts the default 30 days.",
   "e01e1cfb9b6fd380": ["将 ", ["source"], " 关联到 ", ["target"]],
   "bda91b2c8428f104": [
     ["via"],
@@ -16192,6 +16407,13 @@
   "d7417ba9f3a49bf5": "从远端“共享与访问”页面或 t3 pair 获取",
   "6cb06b0b48367329": ["同时将 ", ["target"], " 反向关联到 ", ["source"]],
   "0af6c0790a164197": ["之后 ", ["target"], " 上的智能体也能在 ", ["source"], " 上工作。"],
+  "1d75bb7944568b02": ["Invite ", ["target"], "'s desktop app"],
+  "38cbcf59c997db3f": ["It adds ", ["source"], " to its environments within a day."],
+  "453c2a0b28194628": [
+    "This app connects to ",
+    ["label"],
+    " over plain http, so it cannot invite the desktop app there."
+  ],
   "390b19792f7b1601": [
     "忘记 ",
     ["label"],
@@ -16220,7 +16442,6 @@
   "7cbf6648fc51999c": "自动均衡负载",
   "0437f14dc850d81d": [["environment"], " 的负载偏好"],
   "a49a651079f9664d": "共享项目的新会话会根据各机器的偏好权重，在空闲 CPU 和内存最多的机器上启动。",
-  "eee9cceb562f819c": "无法更改此设置。",
   "d05c902c7595fac6": "在本机上运行智能体。关闭后，T3 Code 将仅使用远程环境。",
   "6dae9abc78e31699": "已关闭。智能体仅在远程环境中运行。",
   "c876a52d35e9bda6": "本地环境",
@@ -16230,6 +16451,60 @@
   "e23483a27292247a": "T3 Code 将重启，并重新在本机上运行服务器。",
   "ad4c0dc7cb149010": "重启并关闭",
   "6cf55bab5d92fa90": "重启并开启",
+  "46d479d1b152442f": ["已保存 ", ["server"]],
+  "d4a54e392cc7b9aa": ["已添加 ", ["server"]],
+  "f59c4eab59b5c8dd": "添加 MCP 服务器",
+  "d3262164682ff1f5": ["编辑 ", ["server"]],
+  "66436082d2f0231b": ["将 ", ["server"], " 添加到 T3 Code"],
+  "8c7e8e15a62e2dea": "T3 Code 的连接方式",
+  "b9c4c7d3dfe7987e": "客户端注册",
+  "e97d4e7821636f8b": "已保存。输入新值即可替换。",
+  "29dd981bf838aad1": "仅当客户端有密钥时",
+  "a09e9567c6f08d66": ["T3 Code 不会保留这些设置：", ["settings"], "。"],
+  "be21b2f58d2e4c60": "标头名称",
+  "1894118c5ac15892": "变量名称",
+  "3bcdb4aa83c99ebf": "值",
+  "427ae6ae4b00ea39": ["标头 ", ["name"], " 的值"],
+  "9d81377ebcc1ad8c": [["name"], " 的值"],
+  "305dbd9eab931373": "移除标头",
+  "a8f1086a51ee475d": "移除变量",
+  "6c0859dc1af3b156": "每个智能体都从 T3 Code 获取它。智能体自己的配置保持不变。",
+  "c6441dec648218e1": "此环境中的每个智能体都会获取它。",
+  "dc634d8a4725cea7": "URL",
+  "4b38d6d240fa28ea": "参数，每行一个",
+  "6447d18e36447191": "标头",
+  "9cdd790f59a62a8e": "环境变量",
+  "c9ecf66bcd100d79": "添加标头",
+  "68a76cecbc1e0b6d": "添加变量",
+  "51084dc8b78ed141": [
+    "写入 ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "${NAME}"
+    },
+    " 即可从环境变量读取值，而不是保存在这里。"
+  ],
+  "8bc4b2121710b2ea": "客户端注册",
+  "5f35cdb6701a255d": "自动",
+  "503855211a14e0ae": "手动",
+  "f119b08bc6441449": "对于 Google 等不允许 T3 Code 注册客户端的服务器，请使用你在服务器上注册的客户端。",
+  "86e96d05466345ab": "当服务器使用 OAuth 登录并允许时，T3 Code 会自行注册客户端。",
+  "43c1f0f9ff920a00": "客户端 ID",
+  "c684ff9c409fc8c0": "客户端密钥",
+  "2645be659a9140fb": "签发方（如非服务器本身）",
+  "7cdd2d273988c65d": "令牌端点（如不在签发方地址上）",
+  "27b44316eab62b46": "添加服务器",
+  "47ad995f980033f7": "T3 Code 已有同名服务器。",
+  "d5ae1220fef464ca": "请使用小写字母、数字、- 和 _，并以字母开头。",
+  "b8f689eb90bde889": "请输入启动服务器的命令。",
+  "5997d8db800cf069": "请输入服务器的 URL。",
+  "eed34bc76fe74838": "请输入 http:// 或 https:// URL。",
+  "7c9b0b2119661b39": "请输入你注册的客户端 ID。",
+  "c2ac0eee8da337ef": "请起一个不含空格的名称。",
+  "25a4a012dd886310": "此名称已在上方使用。",
+  "00d8e3b4b0df9b81": "请输入值，或将其移除。",
+  "5528dc2da8d80128": "机密",
   "cf6dd5eb5d624b4b": "麦克风，优先使用排在前面的设备",
   "77ed3a8ee4c895f3": ["上移 ", ["name"]],
   "efea9381e4240de0": ["下移 ", ["name"]],
@@ -16614,7 +16889,6 @@
   "35ec87449559ba42": "设置",
   "7785b9c923092c58": "运行环境",
   "245c4473a9c5c88f": "模型",
-  "68a76cecbc1e0b6d": "添加变量",
   "e141c49816ed7a1f": "已为此项目覆盖",
   "efdd729d1ffcfa07": [
     "已认证身份：",
@@ -17347,7 +17621,6 @@
   "26fa470bd81ee396": "这些权限适用于此客户端的当前连接。",
   "1782dacf498be3dc": "仓库规范",
   "06365705636b0fb8": "约定式提交",
-  "f9f3f5a213e56730": "从不",
   "747a2a601e144c99": "文本生成模型",
   "a0eb7688cfcce321": "版本控制文案模型",
   "efc2eb36edee473b": "继承",
@@ -17435,11 +17708,21 @@
   "922783a6b2755f58": "安装失败。",
   "3ef224a6d1edb064": "无法检查更新",
   "3bd99f4244a51051": "检查更新失败。",
+  "8f4a1a507f262d46": "Could not reinstall",
+  "8f784beb2995711c": "Reinstall failed.",
   "a2574f8f3909bcee": "下载",
   "4785cb44c3a35f8c": "已是最新版本",
   "93a0de7f3ff8287b": "检查更新",
   "68898ceffcc969e0": "有可用更新。",
   "074d225fd9ccdd66": "应用的当前版本。",
+  "4d094c134f053f49": [
+    "Background service is build ",
+    ["serviceBuild"],
+    "; this app is build ",
+    ["appBuild"],
+    ". Reinstall brings both to the published build."
+  ],
+  "ef7a56d4fdf5cc75": "Download and reinstall this version of T3 Code",
   "57c78e9c8d07f649": [["policy"], " 无法使用 Nightly 版本；切换到 Stable 以继续获取更新。"],
   "ca076b96fd7c5815": [["policy"], " 无法使用 Nightly 版本。"],
   "26ce9e63ab01b36f": [
@@ -17460,7 +17743,6 @@
   "a0e2f0f6d62630a3": "主题混搭",
   "7be755d463d8e89c": "差异颜色",
   "8093a166374c3111": "面板动画",
-  "4289aa2fe13992f5": "语言",
   "3ac964c639e5b2de": "时间格式",
   "6a994710fa6038b8": "应用内通知",
   "34e6a30e96e3a25c": "项目分组",
@@ -17471,6 +17753,7 @@
   "b30df6c651944a20": "合并后自动将会话标为已搞定",
   "0b9bf3c26e587da8": "用量限制解除后继续",
   "f969738f6417c716": "推迟到用量限制重置后处理",
+  "0c297fd660112275": "Batch queued messages from other threads",
   "d5110e041bd41b25": "稍后处理选项",
   "ce4c1599719b5fd0": "自动换行",
   "50ae4184e50fc9f0": "输入框上下文",
@@ -17522,7 +17805,6 @@
   "d270fb0473096c24": "重置退出快捷键行为为默认值",
   "3d5b9f9cfd475dd8": "退出快捷键行为",
   "5800d26cbadde60a": "显示",
-  "62510e88066336b3": "重置语言为默认值",
   "3f671ca6449aa067": "重置时间格式为默认值",
   "f2450e56e5c042ec": "时间格式",
   "76fe26bbd888a7eb": [["modifierLabel"], " + Enter 发送多行提示词"],
@@ -17601,6 +17883,9 @@
   "487cb8e319034ca3": "稍后处理",
   "537b13fd9a0e132a": "用量限制重置后自动继续会话。你可以在每个会话中取消自动继续。",
   "a2311e0445c5d648": "将会话推迟到用量限制重置后处理。开启自动继续后，智能体会在重置后接着工作。",
+  "d3bcfa2153d13bf0": "Queue",
+  "9df2bd992aa2ea0a": "When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.",
+  "c973184377f6193b": "Reset batch queued messages from other threads to default",
   "c3f360650bc87130": "自动标为已搞定",
   "228fbe1ed8abbc08": "Pull request 合并后将会话标为已搞定。已关闭的 pull request 仍会自动触发此操作。",
   "044afcb0ca6a65e0": "重置合并时自动搞定为默认值",
@@ -17633,6 +17918,7 @@
   "3f03f3e80b3c8c28": "我们如何处理你的数据，包括 T3 Code 收集的假名化产品使用数据。",
   "839480a750be0623": ["我们如何处理你的数据。", ["telemetryOff"]],
   "54519fa37a8ba2b2": "T3 Code 使用的依赖项、素材和可选工具的声明。",
+  "ff280b5689b03eb6": "Reinstall",
   "e39a57514be028e9": "查看",
   "7c0512387c3a42ea": "稳定版",
   "3476687eaa175b32": "Nightly 版",
@@ -17646,7 +17932,6 @@
   "84f3d2cefc8d2a74": "删除会话及其聊天记录前询问。",
   "ca169211b232a6c4": "在关闭终端并停止其中运行的进程之前进行询问。",
   "3fc130f1e8170073": "长按模式也支持快速按两次退出。",
-  "72c7fda6ae301e6d": "系统默认跟随浏览器或操作系统的语言。",
   "b9ebecdb8db71466": "系统默认使用浏览器或操作系统的时钟偏好。",
   "62f8a7774dc1ffb7": "加入队列",
   "c711b55bc1500f08": "引导当前执行",
@@ -17839,7 +18124,21 @@
   "df39fd80b3b9e7e7": "设置搜索结果",
   "be82bbfef472ab44": "未找到设置",
   "6dc60d2bf74253b3": "显示所有导航项",
+  "4ffc7bec32e0b867": ["导航项：已启用 ", ["enabled"], "/", ["total"], " 项"],
   "e164e8883d084536": "选择侧边栏中显示的链接。设置始终可见。保存在此设备上。",
+  "7d79f3ae32610465": [
+    "已开启 ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "/",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " 项"
+  ],
   "f9f538bd9cc68303": "选择侧边栏线程卡片显示的内容及位置。",
   "333f3ccf5decfe2b": "将侧边栏线程行重置为默认值",
   "5493cf82a84deb83": ["已移除", ["item"], "。"],
@@ -18973,22 +19272,48 @@
   "fa7d4ad3c25e571f": "选择线程详情卡片显示的内容。在卡片上右键可打开此列表，拖动某项即可移动它。",
   "924e03e2b25540c1": "重置会话详情为默认值",
   "6376ba05eace0f70": ["会话详情：已启用 ", ["enabled"], "/", ["total"], " 项"],
-  "7d79f3ae32610465": [
-    "已开启 ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "/",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " 项"
-  ],
   "101fae6e491fcc9e": "追加到新建或重新生成会话标题的提示词中。",
   "c8d5543577ecec87": "重置会话标题说明为默认值",
   "4a1a459e284d0d3e": "标题保持简短，开头点明主题。",
+  "66029954dc3532cb": "MCP 服务器",
+  "f0636125267e255b": ["无法退出登录：", ["server"]],
+  "7f29049c25857579": ["已退出登录：", ["server"]],
+  "50c4ca8304c74866": ["无法移除 ", ["server"]],
+  "e63d54d19bfab6c5": ["已移除 ", ["server"]],
+  "3945df5ce3096fc9": ["退出登录：", ["server"]],
+  "ca1bdac0c5379462": ["重新检查 ", ["server"]],
+  "4f9386d0bebc066a": [["server"], " 的更多操作"],
+  "68175de4e6df4d1d": ["移除 ", ["server"], "？"],
+  "ed16b7112186fcee": "在你的智能体中找到",
+  "ac0e43322ffe0fa7": "显示来自以下来源的服务器",
+  "7146ffd6532f52e0": ["已在 T3 Code 中。来自 ", ["agents"], "。"],
+  "2df577e0378886e8": ["使用 T3 Code 不支持的 SSE。来自 ", ["agents"], "。"],
+  "79f1be4f3baf28e9": ["来自 ", ["agents"], "。"],
+  "d7bf7c4fdd617190": "正在检查你的 MCP 服务器…",
+  "0b5843cf39b250c2": "无法检查你的 MCP 服务器",
+  "91024f68f8908901": "没有 MCP 服务器",
+  "cdbde8a55afbeccc": "在这里添加，或从下方智能体使用的服务器中添加。",
+  "ce3e67b64d87bb9c": "正在退出登录…",
+  "b8754f7527d78d38": "智能体不再从 T3 Code 获取它，T3 Code 也会退出登录。",
+  "e1c877654d08f0ac": "智能体不再从 T3 Code 获取它。",
+  "e9527838e38b52d1": "已在设置中关闭。T3 Code 仍保留其登录信息。",
+  "3c68f10b11e4853c": "已在设置中关闭。",
+  "17362e8085667426": "在本机运行，由代理自行启动。",
+  "03e5beb5c9f04c32": "通往其他机器的未加密 HTTP，T3 Code 不会向其发送登录信息。",
+  "473f599abfbde3ca": "已登录。开启 Labs → MCP 网关后代理才能使用。",
+  "541922f7002fad01": "开启 Labs → MCP 网关后才能在此登录。",
+  "3813b5c58b2276b0": "已登录。每个代理都通过 T3 Code 访问它。",
+  "b693502ec1a40dde": "使用 OAuth 登录。登录一次后，每个代理都能使用它。",
+  "42c76af5160f47ba": "无法连接到它以检查是否需要登录。",
+  "eda816c2b93ad4bc": "使用此处设置的标头。每个代理都会获取它。",
+  "881e38e7ede78c94": "无需登录。每个代理都会获取它。",
+  "a50daba49bf3deeb": "你的智能体从自身配置中加载的服务器。添加到 T3 Code 后，每个智能体都能使用它，并由 T3 Code 保存一次登录。智能体自己的配置保持不变。",
+  "7d15dc75ec276b91": "正在读取智能体的配置…",
+  "14f96c8b70800339": "无法读取智能体的配置",
+  "afa0931235ed3081": "未找到 MCP 服务器",
+  "4002187b09b9de57": "Claude、Codex、Grok Build、Kiro、Antigravity 和 fx 的配置中都没有服务器。",
+  "3a47c1420ef44a91": "所有智能体",
+  "11d647aba8edc375": "添加到 T3 Code",
   "885c3f0f158e54e3": "系统等宽字体",
   "fcb3d30a4941a9ff": "重置界面字体为默认值",
   "cd06083d34011f56": "代码块和终端以外的界面。",
@@ -19036,6 +19361,9 @@
       "v": "v"
     }
   ],
+  "69901da3440a7a01": "Upstream release",
+  "9565718ebf4b3d4b": ["Upstream T3 Code v", ["version"], " is out. Update your fork to get it."],
+  "1e72fbdeebcbe104": "View release",
   "72c93eccca3a0af2": "未配置用量来源。",
   "2a942f0bc16dcc63": "HTTP 配额来源",
   "d0c48c036ea14b08": [["name"], " · 已停用"],
@@ -19155,6 +19483,7 @@
   "74f386d545336418": "将语音转为文本的位置。",
   "2852779774344558": "已选择的环境（不可用）",
   "53e6bb4bce806746": "环境不可用",
+  "4289aa2fe13992f5": "语言",
   "5e9c9a38a3605adb": "正在检查模型支持哪些语言…",
   "93fbea9e08d34925": "“自动”使用 Mac 的语言。首次使用某种语言时会下载该语言。",
   "366c2e196d62d437": "提供方会自动检测语言。",
@@ -19352,6 +19681,7 @@
   "057b5e3a90013be0": "差异与 PR",
   "6cc80e231e32f6d3": "快捷键",
   "c1d65ff684515b18": "定时任务",
+  "6d094f19f872ffda": "工具",
   "d539069ef50b4453": "版本控制与 issue",
   "e3c934558953f8ae": "共享与访问",
   "cb42df13dee0dc91": "凭据",
@@ -19407,6 +19737,7 @@
   "f1057208d1899124": "稍后处理 预设 时间 稍后 今晚 明天 下周 提醒",
   "79cc709a153be9b7": "用量 配额 速率限制 重置 唤醒 恢复 继续",
   "97159b8f9c3349a4": "用量 配额 速率限制 重置 恢复 继续",
+  "e5750267653db913": "queue agent messages combine merge one turn coordinator send",
   "cac7d70a0cd22347": "隐藏 收起 运行中 监控中 会话 收件箱 侧边栏 分组",
   "743dda5e37bdd614": "测试版 文件夹 项目 树 经典 侧边栏",
   "43eeee8c6cc810b8": "测试版 简洁侧边栏 文件夹 行 多行 分支 PR 详情",
@@ -19418,6 +19749,7 @@
   "250a9fc4b7e8bbda": "测试版 工作流 workflow 持久 运行 自动化 步骤 计划 webhook 文件夹",
   "ad9c3407cab83d7a": "工作流 历史 保留 删除 旧的 已跳过 运行 webhook workflow history retention skipped runs",
   "7e4e0b984dd8e00d": "测试版 tab 自动补全 预测 下一条消息 claude codex 幽灵文本",
+  "68cb5aca87d53d1d": "测试版 mcp 服务器 网关 gateway 登录 oauth 令牌 claude codex 连接器 代理",
   "6c09c8eca7fa5da8": "Simlock 设备主机（早期测试）",
   "f64cfb78d6194173": "测试版 alpha simlock callstack 模拟器 ios android 池 租用 网关",
   "53893f6abff70b43": "测试版 快速工作树检出 克隆 apfs 写时复制 缓存 macos 速度",
@@ -19446,7 +19778,6 @@
   "f1c5283ef348ebb4": "会话 超时 活动 侧边栏",
   "06fc34ffaa476b64": "通知 声音 提醒 完成 输入 批准 桌面",
   "e53926e46882fb86": "通知 提示 弹窗 完成 输入 批准 失败",
-  "5ac8ffe5a0115823": "语言 区域 翻译 english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 简体中文 japanese 日本語 korean 한국어 russian русский 瑞典语 swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "时间格式 时钟 区域 系统 浏览器 操作系统 12 小时 24 小时",
   "91e5a5c66217e7d0": "输出 token 段落 缓冲 等待 轮次 旧版",
   "70b8c36ffa9244b8": "差异 忽略 空格 编辑 默认",
@@ -19477,6 +19808,7 @@
   "2446344cc0192553": "生成 会话标题 版本控制 内容 默认 提供方",
   "d503b7b5c884e329": "生成 会话标题 提示词 自定义 风格 命名 重命名 重新生成",
   "4a586e2689f2d497": "关于 检查更新 下载 安装 升级 发布",
+  "0dda3bef2c859eed": "repair download reinstall this version fix broken install",
   "44d8a71d6a8af6ff": "发布渠道 稳定版 latest nightly 预发布",
   "57e546f4a6e5972e": "t3 命令",
   "53950e7deed2d40e": "cli 终端 shell 路径 安装 命令行",
@@ -19504,6 +19836,8 @@
   "4789486105d5b4aa": "模型 api api 密钥 openai openrouter anthropic ollama lm studio 自定义 端点 base url 会话标题 提交信息",
   "ba742ef27be1950e": "健康检查间隔",
   "17705d2a5c2f4986": "刷新 可用性 版本 认证状态 模型 后台 探测 秒 关闭",
+  "d0a704131bf21945": "工具 tools mcp 服务器 添加 编辑 移除 登录 退出 oauth 网关 连接器 令牌 撤销",
+  "152ac21fae301582": "导入 mcp 服务器 claude codex grok cursor kiro antigravity 配置",
   "9218dce2812c9f0d": "允许 禁用 启用 打开 操控 预览 工具 智能体会话 项目 覆盖",
   "81aca3de1b2118ca": "设备 主机 ssh 远程 mac mini 身份 密钥 连接 eas expo 云 simlock 池 网关 本地 模拟器",
   "13af20be1cca2a7e": "允许智能体使用设备",
@@ -19541,6 +19875,7 @@
   "56530cce23d87a06": "环境图标",
   "1101a5eddb2993e3": "机器 图标 侧边栏 mac mini studio 笔记本 台式机 服务器 云 vm",
   "5c848638dd4603b3": "关闭 开启 禁用 启用 本地服务器 智能体 仅远程 重启",
+  "f62681db07ec0ab0": "close window hide system tray quit app background service ask remember notification area",
   "58a065da212cdd50": "网络访问",
   "9664d6196205ab00": "公开 后端 远程 配对 本地机器 网络接口 主机 重启",
   "e40a92cba662a890": "serve magicdns 端点 远程 安全 网络",
@@ -19835,7 +20170,6 @@
     },
     " 中的更改"
   ],
-  "bd552766bcbbe3b3": "桌面应用",
   "d34613bf880c6c24": "没有可更新的内容",
   "9f1635a2f4fa4dad": [
     [
@@ -20412,7 +20746,6 @@
   "99a4c3e88fad5453": "限制",
   "d62deebbf56a21aa": "过去 24 小时",
   "31d67745f32ff01e": "7 天",
-  "034099202926ab1d": "30 天",
   "c641e18bae73f231": "90 天",
   "ce090394867122c2": "不保存就离开？对此文件的更改将丢失。",
   "b2b0196ed100a298": "未保存的更改",
@@ -21000,205 +21333,5 @@
   "8a7fde7c3ead39fc": "审查导览已就绪",
   "6d7f7e9d1c304fbf": "审查导览生成失败",
   "3c0251c48f1b09b1": "打开导览",
-  "f105ebba00bd4f07": "无法开始生成审查导览",
-  "4674823505f89562": "代理通过 T3 Code 访问 HTTP MCP 服务器，由 T3 Code 登录，并且不把登录信息放进代理的配置。在别处登录过的服务器需要在这里重新登录。已打开的会话会在其代理重启后切换。",
-  "889c35cc22f62748": "MCP 网关",
-  "68cb5aca87d53d1d": "测试版 mcp 服务器 网关 gateway 登录 oauth 令牌 claude codex 连接器 代理",
-  "f0636125267e255b": ["无法退出登录：", ["server"]],
-  "7f29049c25857579": ["已退出登录：", ["server"]],
-  "3945df5ce3096fc9": ["退出登录：", ["server"]],
-  "d7bf7c4fdd617190": "正在检查你的 MCP 服务器…",
-  "0b5843cf39b250c2": "无法检查你的 MCP 服务器",
-  "91024f68f8908901": "没有 MCP 服务器",
-  "ce3e67b64d87bb9c": "正在退出登录…",
-  "17362e8085667426": "在本机运行，由代理自行启动。",
-  "03e5beb5c9f04c32": "通往其他机器的未加密 HTTP，T3 Code 不会向其发送登录信息。",
-  "473f599abfbde3ca": "已登录。开启 Labs → MCP 网关后代理才能使用。",
-  "541922f7002fad01": "开启 Labs → MCP 网关后才能在此登录。",
-  "6d094f19f872ffda": "工具",
-  "e9527838e38b52d1": "已在设置中关闭。T3 Code 仍保留其登录信息。",
-  "3c68f10b11e4853c": "已在设置中关闭。",
-  "46d479d1b152442f": ["已保存 ", ["server"]],
-  "d4a54e392cc7b9aa": ["已添加 ", ["server"]],
-  "f59c4eab59b5c8dd": "添加 MCP 服务器",
-  "d3262164682ff1f5": ["编辑 ", ["server"]],
-  "66436082d2f0231b": ["将 ", ["server"], " 添加到 T3 Code"],
-  "8c7e8e15a62e2dea": "T3 Code 的连接方式",
-  "a09e9567c6f08d66": ["T3 Code 不会保留这些设置：", ["settings"], "。"],
-  "be21b2f58d2e4c60": "标头名称",
-  "1894118c5ac15892": "变量名称",
-  "e97d4e7821636f8b": "已保存。输入新值即可替换。",
-  "3bcdb4aa83c99ebf": "值",
-  "427ae6ae4b00ea39": ["标头 ", ["name"], " 的值"],
-  "9d81377ebcc1ad8c": [["name"], " 的值"],
-  "305dbd9eab931373": "移除标头",
-  "a8f1086a51ee475d": "移除变量",
-  "6c0859dc1af3b156": "每个智能体都从 T3 Code 获取它。智能体自己的配置保持不变。",
-  "c6441dec648218e1": "此环境中的每个智能体都会获取它。",
-  "dc634d8a4725cea7": "URL",
-  "4b38d6d240fa28ea": "参数，每行一个",
-  "6447d18e36447191": "标头",
-  "9cdd790f59a62a8e": "环境变量",
-  "c9ecf66bcd100d79": "添加标头",
-  "51084dc8b78ed141": [
-    "写入 ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "${NAME}"
-    },
-    " 即可从环境变量读取值，而不是保存在这里。"
-  ],
-  "27b44316eab62b46": "添加服务器",
-  "47ad995f980033f7": "T3 Code 已有同名服务器。",
-  "d5ae1220fef464ca": "请使用小写字母、数字、- 和 _，并以字母开头。",
-  "b8f689eb90bde889": "请输入启动服务器的命令。",
-  "5997d8db800cf069": "请输入服务器的 URL。",
-  "eed34bc76fe74838": "请输入 http:// 或 https:// URL。",
-  "c2ac0eee8da337ef": "请起一个不含空格的名称。",
-  "25a4a012dd886310": "此名称已在上方使用。",
-  "00d8e3b4b0df9b81": "请输入值，或将其移除。",
-  "5528dc2da8d80128": "机密",
-  "66029954dc3532cb": "MCP 服务器",
-  "ed16b7112186fcee": "在你的智能体中找到",
-  "50c4ca8304c74866": ["无法移除 ", ["server"]],
-  "e63d54d19bfab6c5": ["已移除 ", ["server"]],
-  "4f9386d0bebc066a": [["server"], " 的更多操作"],
-  "68175de4e6df4d1d": ["移除 ", ["server"], "？"],
-  "7146ffd6532f52e0": ["已在 T3 Code 中。来自 ", ["agents"], "。"],
-  "2df577e0378886e8": ["使用 T3 Code 不支持的 SSE。来自 ", ["agents"], "。"],
-  "79f1be4f3baf28e9": ["来自 ", ["agents"], "。"],
-  "cdbde8a55afbeccc": "在这里添加，或从下方智能体使用的服务器中添加。",
-  "b8754f7527d78d38": "智能体不再从 T3 Code 获取它，T3 Code 也会退出登录。",
-  "e1c877654d08f0ac": "智能体不再从 T3 Code 获取它。",
-  "7d15dc75ec276b91": "正在读取智能体的配置…",
-  "14f96c8b70800339": "无法读取智能体的配置",
-  "afa0931235ed3081": "未找到 MCP 服务器",
-  "4002187b09b9de57": "Claude、Codex、Grok Build、Kiro、Antigravity 和 fx 的配置中都没有服务器。",
-  "11d647aba8edc375": "添加到 T3 Code",
-  "d0a704131bf21945": "工具 tools mcp 服务器 添加 编辑 移除 登录 退出 oauth 网关 连接器 令牌 撤销",
-  "152ac21fae301582": "导入 mcp 服务器 claude codex grok cursor kiro antigravity 配置",
-  "ca1bdac0c5379462": ["重新检查 ", ["server"]],
-  "3813b5c58b2276b0": "已登录。每个代理都通过 T3 Code 访问它。",
-  "b693502ec1a40dde": "使用 OAuth 登录。登录一次后，每个代理都能使用它。",
-  "42c76af5160f47ba": "无法连接到它以检查是否需要登录。",
-  "eda816c2b93ad4bc": "使用此处设置的标头。每个代理都会获取它。",
-  "881e38e7ede78c94": "无需登录。每个代理都会获取它。",
-  "29dd981bf838aad1": "仅当客户端有密钥时",
-  "43c1f0f9ff920a00": "客户端 ID",
-  "c684ff9c409fc8c0": "客户端密钥",
-  "2645be659a9140fb": "签发方（如非服务器本身）",
-  "7cdd2d273988c65d": "令牌端点（如不在签发方地址上）",
-  "7c9b0b2119661b39": "请输入你注册的客户端 ID。",
-  "b9c4c7d3dfe7987e": "客户端注册",
-  "8bc4b2121710b2ea": "客户端注册",
-  "5f35cdb6701a255d": "自动",
-  "503855211a14e0ae": "手动",
-  "f119b08bc6441449": "对于 Google 等不允许 T3 Code 注册客户端的服务器，请使用你在服务器上注册的客户端。",
-  "86e96d05466345ab": "当服务器使用 OAuth 登录并允许时，T3 Code 会自行注册客户端。",
-  "ac0e43322ffe0fa7": "显示来自以下来源的服务器",
-  "a50daba49bf3deeb": "你的智能体从自身配置中加载的服务器。添加到 T3 Code 后，每个智能体都能使用它，并由 T3 Code 保存一次登录。智能体自己的配置保持不变。",
-  "3a47c1420ef44a91": "所有智能体",
-  "40444c5493b45927": "代理需要此登录才能使用该服务器。你将在浏览器中完成登录。",
-  "f52e87345a345e4a": [["server"], " 需要在 T3 Code 中登录"],
-  "8c543c73a3b7c3f5": "移除 MCP 服务器",
-  "97c5edf5963a188d": "列出 MCP 服务器",
-  "aef5df95b3f3c660": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["已检查 MCP 服务器 ", ["count"], " 次"]
-      }
-    ]
-  ],
-  "51963f5d0bd9ccdf": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "已列出 MCP 服务器",
-        "declined": "已拒绝列出 MCP 服务器",
-        "failed": "无法列出 MCP 服务器",
-        "inProgress": "正在列出 MCP 服务器",
-        "other": "正在列出 MCP 服务器",
-        "stopped": "已停止列出 MCP 服务器"
-      }
-    ]
-  ],
-  "b4bd920198f2446f": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["已移除 ", ["count"], " 个 MCP 服务器"]
-      }
-    ]
-  ],
-  "eb9a5eca00ab1289": "设置 MCP 服务器",
-  "e6cda34a73899236": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "已设置 MCP 服务器",
-        "declined": "已拒绝设置 MCP 服务器",
-        "failed": "无法设置 MCP 服务器",
-        "inProgress": "正在设置 MCP 服务器",
-        "other": "正在设置 MCP 服务器",
-        "stopped": "已停止设置 MCP 服务器"
-      }
-    ]
-  ],
-  "e9b9f9db57cc859f": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["已设置 ", ["count"], " 个 MCP 服务器"]
-      }
-    ]
-  ],
-  "5ab61492f25b40ff": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "已移除 MCP 服务器",
-        "declined": "已拒绝移除 MCP 服务器",
-        "failed": "无法移除 MCP 服务器",
-        "inProgress": "正在移除 MCP 服务器",
-        "other": "正在移除 MCP 服务器",
-        "stopped": "已停止移除 MCP 服务器"
-      }
-    ]
-  ],
-  "f80b4b6d124f8863": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["尝试设置 ", ["count"], " 个 MCP 服务器"]
-      }
-    ]
-  ],
-  "b9a1b086b2f18ed6": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["尝试移除 ", ["count"], " 个 MCP 服务器"]
-      }
-    ]
-  ],
-  "888e374f90f72c5c": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["尝试检查 MCP 服务器 ", ["count"], " 次"]
-      }
-    ]
-  ],
-  "4ffc7bec32e0b867": ["导航项：已启用 ", ["enabled"], "/", ["total"], " 项"]
+  "f105ebba00bd4f07": "无法开始生成审查导览"
 }

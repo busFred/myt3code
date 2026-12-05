@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProvider,
+} from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import {
   canOneClickUpdateProviderCandidate,
+  getProviderUpdateRunToastView,
   getProviderUpdateSidebarPillView,
   collectProviderUpdateCandidates,
   isProviderUpdateCandidate,
@@ -81,8 +89,8 @@ describe("provider update launch notification logic", () => {
     });
 
     expect(collectProviderUpdateCandidates([copilot, other])).toHaveLength(2);
-    expect(hasOneClickUpdateProviderCandidate(copilot, [copilot, other])).toBe(true);
-    expect(hasOneClickUpdateProviderCandidate(other, [copilot, other])).toBe(true);
+    expect(canOneClickUpdateProviderCandidate(copilot, [copilot, other])).toBe(true);
+    expect(canOneClickUpdateProviderCandidate(other, [copilot, other])).toBe(true);
 
     const failed = (finishedAt: string) => ({
       status: "failed" as const,

@@ -6,7 +6,7 @@ import {
   type PeerLinkSummary,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { useGT } from "gt-react";
+import { part, plural, useGT } from "gt-react";
 import { useId, useState } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
@@ -21,7 +21,7 @@ import { describeLifetime, RENEW_LIFETIMES, type RenewLifetimeId } from "./sessi
 
 const useLifetimeLabels = (): Record<RenewLifetimeId, string> => {
   const gt = useGT();
-  return { "30-days": gt("30 days"), "1-year": gt("1 year"), never: gt("Never") };
+  return { "30-days": gt`30 days`, "1-year": gt`1 year`, never: gt`Never` };
 };
 
 /** How long a link being made lasts. */
@@ -41,7 +41,7 @@ export function LinkExpiryPicker({
   return (
     <div className="space-y-1.5">
       <span id={labelId} className="block text-xs font-medium">
-        {gt("Link expires")}
+        {gt`Link expires`}
       </span>
       <Select
         value={value}
@@ -104,18 +104,18 @@ export function LinkExpiryMenu({
         type: outcome.sourceUpdated ? "success" : "warning",
         title:
           described.kind === "never"
-            ? gt("{label} never expires", { label: link.label })
-            : gt(
-                "{days, plural, one {{label} now expires in {days} day} other {{label} now expires in {days} days}}",
-                { label: link.label, days: described.days },
-              ),
+            ? gt`${{ label: link.label }} never expires`
+            : gt`${plural(
+                { days: described.days },
+                {
+                  one: part`${{ label: link.label }} now expires in ${{ days: described.days }} day`,
+                  other: part`${{ label: link.label }} now expires in ${{ days: described.days }} days`,
+                },
+              )}`,
         ...(outcome.sourceUpdated
           ? {}
           : {
-              description: gt(
-                "{source} could not be told yet and still shows the old expiry. Pick the expiry again to retry.",
-                { source: source?.label ?? "" },
-              ),
+              description: gt`${{ source: source?.label ?? "" }} could not be told yet and still shows the old expiry. Pick the expiry again to retry.`,
             }),
       });
       return;
@@ -123,22 +123,22 @@ export function LinkExpiryMenu({
     toastManager.add(
       stackedThreadToast({
         type: "error",
-        title: gt("Could not change the expiry"),
+        title: gt`Could not change the expiry`,
         description:
           outcome.failure === "unsupported"
-            ? gt("That machine runs an older T3 Code")
+            ? gt`That machine runs an older T3 Code`
             : outcome.failure === "unknown_session"
-              ? gt("A machine does not report its link's session. Link it again to renew.")
+              ? gt`A machine does not report its link's session. Link it again to renew.`
               : outcome.failure === "not_found"
-                ? gt("That session no longer exists.")
-                : gt("Check that this app is signed in there with access management."),
+                ? gt`That session no longer exists.`
+                : gt`Check that this app is signed in there with access management.`,
       }),
     );
   };
   return (
     <Menu>
       <MenuTrigger render={<Button size="xs" variant="outline" disabled={disabled || busy} />}>
-        {busy ? gt("Updating…") : gt("Expiry")}
+        {busy ? gt`Updating…` : gt`Expiry`}
       </MenuTrigger>
       <MenuPopup align="end">
         {RENEW_LIFETIMES.map(({ id, lifetime }) => (

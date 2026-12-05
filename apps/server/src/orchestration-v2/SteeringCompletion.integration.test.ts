@@ -2232,6 +2232,7 @@ it.effect("delivers agent messages queued behind /compact before a later one ste
       undefined,
       () => Effect.void,
       [],
+      undefined,
       false,
     );
     yield* Effect.gen(function* () {
