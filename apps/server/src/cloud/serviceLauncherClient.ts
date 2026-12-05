@@ -155,36 +155,39 @@ export const resolveServiceLauncherMode = Effect.fn("cloud.service_launcher_clie
 );
 
 /** `t3.cmd` shims the install script wrote before it recorded them; only ones exactly as written. */
-const unrecordedWindowsShims = Effect.fn(
-  "cloud.service_launcher_client.unrecorded_windows_shims",
-)(function* (baseDir: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const environment = yield* HostProcess.Environment;
-  const versionsDir = pinnedRuntimeVersionsDir(path, baseDir);
-  const installBinDir =
-    environment["T3CODE_INSTALL_BIN_DIR"] ||
-    (environment["USERPROFILE"] ? path.join(environment["USERPROFILE"], ".local", "bin") : undefined);
-  const candidates = new Set(
-    [
-      ...(installBinDir === undefined ? [] : [path.join(installBinDir, "t3.cmd")]),
-      ...(environment["PATH"] ?? environment["Path"] ?? "")
-        .split(";")
-        .filter((directory) => directory.trim().length > 0)
-        .map((directory) => path.join(directory, "t3.cmd")),
-    ]
-      .filter((shim) => path.isAbsolute(shim))
-      .map((shim) => path.resolve(shim)),
-  );
-  const owned: Array<string> = [];
-  for (const shim of candidates) {
-    const contents = yield* fs.readFileString(shim).pipe(Effect.option);
-    if (Option.isNone(contents)) continue;
-    const current = generatedWindowsShimTarget(contents.value);
-    if (current !== undefined && isVersionExecutable(path, versionsDir, current)) owned.push(shim);
-  }
-  return owned;
-});
+const unrecordedWindowsShims = Effect.fn("cloud.service_launcher_client.unrecorded_windows_shims")(
+  function* (baseDir: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const environment = yield* HostProcess.Environment;
+    const versionsDir = pinnedRuntimeVersionsDir(path, baseDir);
+    const installBinDir =
+      environment["T3CODE_INSTALL_BIN_DIR"] ||
+      (environment["USERPROFILE"]
+        ? path.join(environment["USERPROFILE"], ".local", "bin")
+        : undefined);
+    const candidates = new Set(
+      [
+        ...(installBinDir === undefined ? [] : [path.join(installBinDir, "t3.cmd")]),
+        ...(environment["PATH"] ?? environment["Path"] ?? "")
+          .split(";")
+          .filter((directory) => directory.trim().length > 0)
+          .map((directory) => path.join(directory, "t3.cmd")),
+      ]
+        .filter((shim) => path.isAbsolute(shim))
+        .map((shim) => path.resolve(shim)),
+    );
+    const owned: Array<string> = [];
+    for (const shim of candidates) {
+      const contents = yield* fs.readFileString(shim).pipe(Effect.option);
+      if (Option.isNone(contents)) continue;
+      const current = generatedWindowsShimTarget(contents.value);
+      if (current !== undefined && isVersionExecutable(path, versionsDir, current))
+        owned.push(shim);
+    }
+    return owned;
+  },
+);
 
 export const repointLaunchers = Effect.fn("cloud.service_launcher_client.repoint_launchers")(
   function* (input: { readonly baseDir: string; readonly targetVersion: string }) {

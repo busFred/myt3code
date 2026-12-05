@@ -601,8 +601,6 @@ export function isTerminalRunStatus(
   );
 }
 
-{ latestRun };
-
 /** The run that carries `run`'s work now: its restart continuation, or the run it was batched into. */
 function latestContinuation(
   runs: ReadonlyArray<OrchestrationV2Run>,
@@ -1147,13 +1145,29 @@ const make = Effect.gen(function* () {
     const afterSequence = yield* orchestrator
       .getThreadEventSequence(input.threadId)
       .pipe(Effect.mapError(loadError));
-    const readRuns = getProjectThreadRecords(
-      input,
-      ["runs"],
-      input.runId === undefined
-        ? undefined
-        : { runIds: [input.runId], includeRestartContinuations: true },
+    // A named run is read with the runs it was batched into, which the run filter cannot follow.
+    const readRunIds = new Set(input.runId === undefined ? [] : [input.runId]);
+    const readRunsOnce = Effect.suspend(() =>
+      getProjectThreadRecords(
+        input,
+        ["runs"],
+        input.runId === undefined
+          ? undefined
+          : { runIds: [...readRunIds], includeRestartContinuations: true },
+      ),
     ).pipe(Effect.map(({ runs }) => runs));
+    const readRuns = Effect.gen(function* () {
+      while (true) {
+        const runs = yield* readRunsOnce;
+        const unread = runs.flatMap((run) =>
+          run.batchedIntoRunId === undefined || readRunIds.has(run.batchedIntoRunId)
+            ? []
+            : [run.batchedIntoRunId],
+        );
+        if (input.runId === undefined || unread.length === 0) return runs;
+        for (const runId of unread) readRunIds.add(runId);
+      }
+    });
     const runs = yield* readRuns;
     const selectedRun =
       input.runId === undefined
@@ -1313,13 +1327,14 @@ const make = Effect.gen(function* () {
         Stream.filter((stored) => {
           if (untilDelegatedWorkSettled || stored.event.type !== "run.updated") return true;
           const run = stored.event.payload;
-          if (run.id === targetRunId) return true;
+          if (run.id === targetRunId || followedRunIds.has(run.id)) {
+            // A merged run's update comes before its batch's own, which must pass before the
+            // projection read below adds that run.
+            if (run.batchedIntoRunId !== undefined) followedRunIds.add(run.batchedIntoRunId);
+            return true;
+          }
           if (input.runId === undefined && run.ordinal < selectedRun.ordinal) return true;
-          if (!followedRunIds.has(run.id)) return run.restartContinuationOfRunId !== undefined;
-          // A merged run's update comes before its batch's own, which must pass before the
-          // projection read below adds that run.
-          if (run.batchedIntoRunId !== undefined) followedRunIds.add(run.batchedIntoRunId);
-          return true;
+          return run.restartContinuationOfRunId !== undefined;
         }),
       ),
       initial.pending

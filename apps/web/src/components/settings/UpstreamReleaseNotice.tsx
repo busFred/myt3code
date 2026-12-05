@@ -27,10 +27,8 @@ export function UpstreamReleaseNotice() {
   if (!release) return null;
   return (
     <SettingsRow
-      title={gt("Upstream release")}
-      description={gt("Upstream T3 Code v{version} is out. Update your fork to get it.", {
-        version: release.version,
-      })}
+      title={gt`Upstream release`}
+      description={gt`Upstream T3 Code v${{ version: release.version }} is out. Update your fork to get it.`}
       control={
         <Button
           size="sm"

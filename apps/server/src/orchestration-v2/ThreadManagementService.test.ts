@@ -563,11 +563,14 @@ it.effect("waitForThread on a queued run batched into another answers with that 
                   Stream.concat(Stream.fromQueue(events)),
                 )
               : Stream.never,
-          getThreadRecords: () =>
+          // Like the store, a run filter returns only the runs it names.
+          getThreadRecords: (_threadId, _fields, filter) =>
             Effect.suspend(() => {
               const projection = {
                 thread: { id: threadId, projectId, deletedAt: null },
-                runs,
+                runs: runs.filter(
+                  (run) => filter?.runIds === undefined || filter.runIds.includes(run.id),
+                ),
               } as unknown as OrchestrationV2ThreadProjection;
               // The read for the merged run's update sees the head still running and finishes
               // only after the head's terminal update passed the event filter.
