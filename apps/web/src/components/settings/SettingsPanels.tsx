@@ -308,11 +308,11 @@ function AboutVersionSection() {
         toastManager.add(
           stackedThreadToast({
             type: "error",
-            title: gt("Could not reinstall"),
+            title: gt`Could not reinstall`,
             description:
               error instanceof Error
                 ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-                : gt("Reinstall failed."),
+                : gt`Reinstall failed.`,
           }),
         );
       })
@@ -395,11 +395,8 @@ function AboutVersionSection() {
           {...setting("reinstall")}
           description={
             buildMismatch
-              ? gt(
-                  "Background service is build {serviceBuild}; this app is build {appBuild}. Reinstall brings both to the published build.",
-                  { serviceBuild, appBuild: APP_BUILD },
-                )
-              : gt("Download and reinstall this version of T3 Code")
+              ? gt`Background service is build ${{ serviceBuild }}; this app is build ${{ appBuild: APP_BUILD }}. Reinstall brings both to the published build.`
+              : gt`Download and reinstall this version of T3 Code`
           }
           control={
             <Button size="sm" variant="outline" disabled={isReinstalling} onClick={reinstall}>
@@ -609,7 +606,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Snooze until limits reset`]
       : []),
     ...(settings.batchQueuedAgentMessages !== DEFAULT_UNIFIED_SETTINGS.batchQueuedAgentMessages
-      ? [gt("Batch queued messages from other threads")]
+      ? [gt`Batch queued messages from other threads`]
       : []),
     ...(!sameSnoozePresets(settings.snoozePresets, DEFAULT_UNIFIED_SETTINGS.snoozePresets)
       ? [gt`Snooze options`]
@@ -2216,20 +2213,18 @@ export function ThreadsSettingsPanel() {
 
       <SettingsSection
         id="queue"
-        title={gt("Queue", { $context: "settings section for queued messages" })}
+        title={gt({ context: "settings section for queued messages" })`Queue`}
       >
         <SettingsRow
           serverScoped
           {...setting("batch-queued-agent-messages")}
-          description={gt(
-            "When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.",
-          )}
+          description={gt`When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.`}
           settingKeys={["batchQueuedAgentMessages"]}
           resetAction={
             settings.batchQueuedAgentMessages !==
             DEFAULT_UNIFIED_SETTINGS.batchQueuedAgentMessages ? (
               <SettingResetButton
-                ariaLabel={gt("Reset batch queued messages from other threads to default")}
+                ariaLabel={gt`Reset batch queued messages from other threads to default`}
                 onClick={() =>
                   updateSettings({
                     batchQueuedAgentMessages: DEFAULT_UNIFIED_SETTINGS.batchQueuedAgentMessages,
@@ -2245,7 +2240,7 @@ export function ThreadsSettingsPanel() {
               onCheckedChange={(checked) =>
                 updateSettings({ batchQueuedAgentMessages: Boolean(checked) })
               }
-              aria-label={gt("Batch queued messages from other threads")}
+              aria-label={gt`Batch queued messages from other threads`}
             />
           }
         />
