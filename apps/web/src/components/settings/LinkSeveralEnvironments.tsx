@@ -478,12 +478,12 @@ export function LinkSeveralEnvironmentsDialog({
                         {gt`Agents there can then work on ${{ source: sourceLabel }} too.`}
                         {alsoLinkBack && oneWayOnly > 0
                           ? ` ${gt`${plural(
-                          { count: oneWayOnly },
-                          {
-                            one: part`${n} machine stays one-way.`,
-                            other: part`${n} machines stay one-way.`,
-                          },
-                        )}`}`
+                              { count: oneWayOnly },
+                              {
+                                one: part`${n} machine stays one-way.`,
+                                other: part`${n} machines stay one-way.`,
+                              },
+                            )}`}`
                           : null}
                       </span>
                     </span>

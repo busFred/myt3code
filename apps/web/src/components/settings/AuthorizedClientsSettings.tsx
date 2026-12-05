@@ -112,9 +112,9 @@ function SessionLifetimePicker({
   const gt = useGT();
   const labelId = useId();
   const names: Record<LifetimeMode, string> = {
-    default: gt("30 days"),
-    custom: gt("Custom…"),
-    never: gt("Never"),
+    default: gt`30 days`,
+    custom: gt`Custom…`,
+    never: gt`Never`,
   };
   return (
     <div className="space-y-1.5">
@@ -147,13 +147,13 @@ function SessionLifetimePicker({
               onChange={(event) => onChange({ ...value, days: event.target.value })}
               disabled={disabled}
               inputMode="numeric"
-              aria-label={gt("Days")}
+              aria-label={gt`Days`}
               aria-invalid={!isLifetimeChoiceValid(value)}
               className="w-24"
               nativeInput
             />
             <span className="text-xs text-muted-foreground">
-              {gt("days, up to {max}", { max: MAX_CUSTOM_LIFETIME_DAYS })}
+              {gt`days, up to ${{ max: MAX_CUSTOM_LIFETIME_DAYS }}`}
             </span>
           </>
         ) : null}
@@ -222,11 +222,14 @@ function DeviceLifetimeLabel({ lifetime }: { readonly lifetime: AuthSessionLifet
   return (
     <span>
       {described.kind === "never"
-        ? gt("Device stays signed in: never expires")
-        : gt(
-            "{days, plural, one {Device stays signed in for {days} day} other {Device stays signed in for {days} days}}",
+        ? gt`Device stays signed in: never expires`
+        : gt`${plural(
             { days: described.days },
-          )}
+            {
+              one: part`Device stays signed in for ${{ days: described.days }} day`,
+              other: part`Device stays signed in for ${{ days: described.days }} days`,
+            },
+          )}`}
     </span>
   );
 }
@@ -237,14 +240,14 @@ const RENEW_LABELS = (
 ): Record<RenewLifetimeId, string> =>
   renewsItself
     ? {
-        "30-days": gt("While used within 30 days"),
-        "1-year": gt("While used within 1 year"),
-        never: gt("Never"),
+        "30-days": gt`While used within 30 days`,
+        "1-year": gt`While used within 1 year`,
+        never: gt`Never`,
       }
     : {
-        "30-days": gt("30 days"),
-        "1-year": gt("1 year"),
-        never: gt("Never"),
+        "30-days": gt`30 days`,
+        "1-year": gt`1 year`,
+        never: gt`Never`,
       };
 
 /**
@@ -265,7 +268,7 @@ function RenewMenu({
   return (
     <Menu>
       <MenuTrigger render={<Button size="xs" variant="outline" disabled={disabled} />}>
-        {gt("Renew", { $context: "verb, gives a device a new lifetime" })}
+        {gt({ context: "verb, gives a device a new lifetime" })`Renew`}
       </MenuTrigger>
       <MenuPopup align="end">
         {RENEW_LIFETIMES.map(({ id, lifetime }) => (
@@ -444,7 +447,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
           <p className="text-xs text-muted-foreground">
             <SharedTooltipTrigger render={<span />} label={expiresAbsolute}>
               {isNeverExpiring(expiresAtMs)
-                ? gt("Never expires")
+                ? gt`Never expires`
                 : formatExpiresInLabel(pairingLink.expiresAt, nowMs, m)}
             </SharedTooltipTrigger>
             <span aria-hidden> · </span>
@@ -740,7 +743,7 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
             <AccessScopeSummary scopes={clientSession.scopes} label={gt`Client scopes`} />
             <span aria-hidden> · </span>
             {isNeverExpiring(new Date(clientSession.expiresAt).getTime())
-              ? gt("Never expires")
+              ? gt`Never expires`
               : formatExpiresInLabel(clientSession.expiresAt, nowMs, m)}
           </p>
         </div>
@@ -844,10 +847,8 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
       if (lifetime !== undefined && result.value.lifetime === undefined) {
         toastManager.add({
           type: "warning",
-          title: gt("This machine runs an older T3 Code"),
-          description: gt(
-            "It ignored the device lifetime, so the device signs in for the default 30 days.",
-          ),
+          title: gt`This machine runs an older T3 Code`,
+          description: gt`It ignored the device lifetime, so the device signs in for the default 30 days.`,
         });
       }
       if (dialogSession === pairingDialogSessionRef.current) {
@@ -948,7 +949,7 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
               />
             </label>
             <SessionLifetimePicker
-              label={gt("How long the device stays signed in")}
+              label={gt`How long the device stays signed in`}
               value={lifetimeChoice}
               onChange={setLifetimeChoice}
               disabled={isCreatingPairingLink}
@@ -1183,6 +1184,7 @@ const AppInviteListRow = memo(function AppInviteListRow({
   const gt = useGT();
   const m = useMessages();
   const nowMs = useNowSecond();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const expiresAt = DateTime.formatIso(invite.expiresAt);
   // The server drops an expired invite only on its next change.
   if (invite.expiresAt.epochMilliseconds <= nowMs) return null;
@@ -1192,11 +1194,14 @@ const AppInviteListRow = memo(function AppInviteListRow({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex min-h-5 items-center gap-1.5">
             <h3 className="text-sm font-medium text-foreground">
-              {gt("App invite: {label}", { label: invite.label })}
+              {gt`App invite: ${{ label: invite.label }}`}
             </h3>
           </div>
           <p className="text-xs text-muted-foreground">
-            <SharedTooltipTrigger render={<span />} label={formatAccessTimestamp(expiresAt)}>
+            <SharedTooltipTrigger
+              render={<span />}
+              label={formatAccessTimestamp(expiresAt, timestampFormat)}
+            >
               {formatExpiresInLabel(expiresAt, nowMs, m)}
             </SharedTooltipTrigger>
           </p>
@@ -1208,7 +1213,7 @@ const AppInviteListRow = memo(function AppInviteListRow({
             disabled={!canRevoke || revoking}
             onClick={() => onRevoke(invite)}
           >
-            {revoking ? gt("Revoking…") : gt("Revoke")}
+            {revoking ? gt`Revoking…` : gt`Revoke`}
           </Button>
         </div>
       </div>

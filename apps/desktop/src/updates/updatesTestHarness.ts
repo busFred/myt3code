@@ -97,6 +97,12 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
             exitCode: (options.serviceUpdateExitCode ?? Effect.succeed(0)).pipe(
               Effect.map(ChildProcessSpawner.ExitCode),
             ),
+            exitStatus: (options.serviceUpdateExitCode ?? Effect.succeed(0)).pipe(
+              Effect.map((code) => ({
+                _tag: "Exited" as const,
+                code: ChildProcessSpawner.ExitCode(code),
+              })),
+            ),
             isRunning: Effect.succeed(false),
             kill: () => Effect.die("must not signal the service"),
             unref: Effect.succeed(Effect.void),

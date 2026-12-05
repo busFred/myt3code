@@ -25,7 +25,7 @@ export function parseUpstreamRelease(body: unknown): UpstreamRelease | null {
  * The upstream release this fork build is rebased on; bump it with every upstream sync.
  * Fork builds are `X.Y.Z-rev.N`, which sorts below upstream `X.Y.Z` even once it is merged.
  */
-const UPSTREAM_BASE_VERSION = "0.1.13";
+const UPSTREAM_BASE_VERSION = "0.1.14";
 
 export function isUpstreamNewer(
   upstreamVersion: string,

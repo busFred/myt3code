@@ -180,13 +180,11 @@ export function AutoSettleSettingsRows(props: {
         </SettingsSection>
       ) : null}
       {!projectSelected ? (
-        <SettingsSection title={gt("Queue", { $context: "settings section for queued messages" })}>
+        <SettingsSection title={gt({ context: "settings section for queued messages" })`Queue`}>
           <SettingsSwitchRow
             icon="tray.and.arrow.down"
-            label={gt("Batch queued messages from other threads")}
-            subtitle={gt(
-              "When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.",
-            )}
+            label={gt`Batch queued messages from other threads`}
+            subtitle={gt`When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.`}
             value={uniformMobileSetting(displayTargets, "batchQueuedAgentMessages")}
             disabled={disabledFor("batchQueuedAgentMessages")}
             onValueChange={(value) => writeToAll({ batchQueuedAgentMessages: value })}

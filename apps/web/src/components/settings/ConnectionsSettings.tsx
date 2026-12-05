@@ -733,22 +733,22 @@ function ConnectionsSettingsContent({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not renew client access"),
-          description: gt("That session no longer exists."),
+          title: gt`Could not renew client access`,
+          description: gt`That session no longer exists.`,
         }),
       );
     } else if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       const message = isMissingEndpointFailure(error)
-        ? gt("That machine runs an older T3 Code")
+        ? gt`That machine runs an older T3 Code`
         : error instanceof Error
           ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-          : gt("Failed to renew client access.");
+          : gt`Failed to renew client access.`;
       setDesktopAccessManagementMutationError(message);
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not renew client access"),
+          title: gt`Could not renew client access`,
           description: message,
         }),
       );
@@ -769,15 +769,15 @@ function ConnectionsSettingsContent({
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       const message = isMissingEndpointFailure(error)
-        ? gt("That machine runs an older T3 Code")
+        ? gt`That machine runs an older T3 Code`
         : error instanceof Error
           ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-          : gt("Failed to revoke app invite.");
+          : gt`Failed to revoke app invite.`;
       setDesktopAccessManagementMutationError(message);
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: gt("Could not revoke app invite"),
+          title: gt`Could not revoke app invite`,
           description: message,
         }),
       );
@@ -1265,7 +1265,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 setAttachedTailscaleSetupOpen(true);
               } else setDisableTailscaleServeDialogOpen(true);
             }}
-            aria-label={gt("Enable Tailscale HTTPS")}
+            aria-label={gt`Enable Tailscale HTTPS`}
           />
         ) : tailscaleHttpsEndpoint ? (
           <Switch

@@ -32,6 +32,7 @@ import {
 } from "../cloud/pinnedRuntime.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import packageJson from "../../package.json" with { type: "json" };
 import {
   repointLauncher,
   repointRecordedLaunchers,
