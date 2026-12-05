@@ -44,7 +44,6 @@ describe("linkBatchCandidates", () => {
       ["loopback", "no_address"],
     ]);
   });
-
 });
 
 describe("runLinkBatch", () => {

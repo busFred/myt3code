@@ -715,8 +715,6 @@ export function isTerminalRunStatus(
   );
 }
 
-{ latestRun };
-
 /** The run that carries `run`'s work now: its restart continuation, or the run it was batched into. */
 function latestContinuation(
   runs: ReadonlyArray<OrchestrationV2Run>,

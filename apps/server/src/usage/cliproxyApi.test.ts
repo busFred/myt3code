@@ -232,7 +232,9 @@ describe("CLIProxyAPI built-in management API", () => {
           },
         ],
       });
-      const [account] = yield* (yield* test.api).readAccounts(config);
+      const {
+        accounts: [account],
+      } = yield* (yield* test.api).readAccounts(config);
       expect(account).toMatchObject({
         driver: "muse",
         email: "muse@example.com",
@@ -280,7 +282,9 @@ describe("CLIProxyAPI built-in management API", () => {
           },
         ],
       });
-      const [account] = yield* (yield* test.api).readAccounts(config);
+      const {
+        accounts: [account],
+      } = yield* (yield* test.api).readAccounts(config);
       expect(account?.usageLimits).toMatchObject({
         checkedAt: "2026-11-19T02:01:27.000Z",
         windows: [
@@ -383,7 +387,9 @@ describe("CLIProxyAPI built-in management API", () => {
           },
         ],
       });
-      const [account] = yield* (yield* test.api).readAccounts(config);
+      const {
+        accounts: [account],
+      } = yield* (yield* test.api).readAccounts(config);
       if (unavailable) {
         expect(account?.usageLimits.unavailable?.reason).toBe("probeFailed");
       } else {
@@ -550,7 +556,9 @@ describe("CLIProxyAPI built-in management API", () => {
         accounts: [{ id: `${provider}.json`, auth_index: "a", provider }],
         upstream: () => ({ status, body }),
       });
-      const [account] = yield* (yield* test.api).readAccounts(config);
+      const {
+        accounts: [account],
+      } = yield* (yield* test.api).readAccounts(config);
       expect(account?.usageLimits.unavailable?.reason).toBe("probeFailed");
       if (provider === "meta") {
         expect(test.requests.map((request) => request.path)).not.toContain(
@@ -578,7 +586,7 @@ describe("CLIProxyAPI built-in management API", () => {
           body: { rate_limit: { primary_window: { used_percent: 12 } } },
         }),
       });
-      const result = yield* (yield* test.api).readAccounts(config);
+      const { accounts: result } = yield* (yield* test.api).readAccounts(config);
       expect(result[0]?.usageLimits.unavailable?.reason).toBe("probeFailed");
       expect(result[1]?.usageLimits.windows[0]?.usedPercent).toBe(12);
       expect(test.requests.map((request) => request.body?.auth_index).filter(Boolean)).toEqual([

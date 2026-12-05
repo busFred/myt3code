@@ -130,6 +130,10 @@ it.layer(NodeServices.layer)("desktop service connection", (it) => {
             exitCode: Effect.succeed(
               ChildProcessSpawner.ExitCode(input.stopFails && args.includes("stop") ? 1 : 0),
             ),
+            exitStatus: Effect.succeed({
+              _tag: "Exited",
+              code: ChildProcessSpawner.ExitCode(input.stopFails && args.includes("stop") ? 1 : 0),
+            }),
             isRunning: Effect.succeed(false),
             kill: () => Effect.die("must never signal the attached server"),
             unref: Effect.succeed(Effect.void),
@@ -284,16 +288,19 @@ it.layer(NodeServices.layer)("service version on attach", (it) => {
             ? 1
             : 0;
         if (updating) assert.deepEqual(command.args.slice(1, 4), ["update", "1.2.4", "--yes"]);
+        const exitCode = (
+          updating && code === 0
+            ? fs.writeFileString(
+                runtimePath,
+                JSON.stringify({ ...owner, serverVersion: "1.2.4", port: 4773 }),
+              )
+            : Effect.void
+        ).pipe(Effect.orDie, Effect.as(ChildProcessSpawner.ExitCode(code)));
         return Effect.succeed(
           ChildProcessSpawner.makeHandle({
             pid: ChildProcessSpawner.ProcessId(456),
-            exitCode: (updating && code === 0
-              ? fs.writeFileString(
-                  runtimePath,
-                  JSON.stringify({ ...owner, serverVersion: "1.2.4", port: 4773 }),
-                )
-              : Effect.void
-            ).pipe(Effect.orDie, Effect.as(ChildProcessSpawner.ExitCode(code))),
+            exitCode,
+            exitStatus: Effect.map(exitCode, (code) => ({ _tag: "Exited" as const, code })),
             isRunning: Effect.succeed(false),
             kill: () => Effect.die("must not signal the service"),
             unref: Effect.succeed(Effect.void),

@@ -2,7 +2,6 @@ import { canUpdateProvider } from "@t3tools/client-runtime/provider-update";
 import { describe, expect, it } from "vite-plus/test";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
-
 import {
   canOneClickUpdateProviderCandidate,
   isProviderUpdateCandidate,
@@ -110,8 +109,8 @@ describe("provider update launch notification logic", () => {
     });
 
     expect(collectProviderUpdateCandidates([copilot, other])).toHaveLength(2);
-    expect(hasOneClickUpdateProviderCandidate(copilot, [copilot, other])).toBe(true);
-    expect(hasOneClickUpdateProviderCandidate(other, [copilot, other])).toBe(true);
+    expect(canOneClickUpdateProviderCandidate(copilot, [copilot, other])).toBe(true);
+    expect(canOneClickUpdateProviderCandidate(other, [copilot, other])).toBe(true);
 
     const failed = (finishedAt: string) => ({
       status: "failed" as const,
