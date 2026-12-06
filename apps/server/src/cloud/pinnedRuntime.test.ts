@@ -16,6 +16,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { readCliShimRuntime, renderCliShim } from "@t3tools/shared/desktopCliShim";
 
 import * as ProcessRunner from "../processRunner.ts";
 import {
@@ -26,6 +27,7 @@ import {
   pointServicePathAtRuntime,
   type PinnedRuntimeProgress,
   prunePinnedRuntimes,
+  repointOwnedLaunchers,
 } from "./pinnedRuntime.ts";
 import { SERVICE_LAUNCHER_CONTEXT_ENV, SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
 
@@ -806,6 +808,44 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
         );
         assert.deepEqual(removed, ["1.1.0"]);
       }),
+  );
+
+  // A shell can be reading the app launcher while this runs, so it is replaced, never edited.
+  it.effect("repoints the app launcher in one rename and counts it as repointed", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-repoint-" });
+      const exe = (version: string) => path.join(baseDir, "runtime/versions", version, "t3");
+      for (const file of [exe("1.0.0"), exe("2.0.0")]) {
+        yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+        yield* fs.writeFileString(file, "");
+      }
+      const appLauncher = path.join(baseDir, "bin", "t3");
+      yield* fs.makeDirectory(path.dirname(appLauncher), { recursive: true });
+      yield* fs.writeFileString(
+        appLauncher,
+        renderCliShim({
+          target: { kind: "direct", executable: "/opt/T3/t3code", entry: "/opt/T3/bin.mjs" },
+          shimPath: appLauncher,
+          t3Home: baseDir,
+          runtime: exe("1.0.0"),
+        }),
+        { mode: 0o755 },
+      );
+      const before = yield* fs.stat(appLauncher);
+
+      const result = yield* repointOwnedLaunchers({ baseDir, targetEntryPath: exe("2.0.0") }).pipe(
+        Effect.provideService(HostProcess.Platform, "linux"),
+      );
+
+      const after = yield* fs.stat(appLauncher);
+      assert.equal(readCliShimRuntime(yield* fs.readFileString(appLauncher)), exe("2.0.0"));
+      assert.notDeepEqual(after.ino, before.ino);
+      assert.equal(after.mode & 0o777, 0o755);
+      assert.deepEqual(result, { repointed: true, failed: [] });
+      assert.deepEqual((yield* fs.readDirectory(path.dirname(appLauncher))).toSorted(), ["t3"]);
+    }),
   );
 });
 

@@ -1,6 +1,6 @@
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { useGT, useMessages } from "gt-react";
+import { part as gtPart, plural, useGT, useMessages } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import {
   draftRuntimeModeLimitsInstance,
@@ -3731,8 +3731,9 @@ export default function ChatView(props: ChatViewProps) {
   const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;
   // The queue control mounts only while it shows something, by its own rule: an optimistic
   // message stops counting once the server has it.
+  const queuedRunCount = serverProjection ? getUserQueuedThreadRuns(serverProjection).length : 0;
   const hasQueuedTurns =
-    (serverProjection !== null && getUserQueuedThreadRuns(serverProjection).length > 0) ||
+    queuedRunCount > 0 ||
     optimisticUserMessages.some(
       (message) =>
         message.inputIntent === "queued_turn" &&
@@ -3766,7 +3767,22 @@ export default function ChatView(props: ChatViewProps) {
       />
     ) : null;
   const queuedRunsInTimeline = composerMounted ? null : queuedRunsControl;
-  const scrollToEndSummary = childInputNow?.waitingLabel ?? null;
+  // Above the composer the queue is already in view; only a queue at the end of the timeline is off screen.
+  const scrollToEndSummary =
+    [
+      childInputNow?.waitingLabel ?? null,
+      composerMounted || queuedRunCount === 0
+        ? null
+        : gt`${plural(
+            { count: queuedRunCount },
+            {
+              one: gtPart`${{ count: queuedRunCount }} queued`,
+              other: gtPart`${{ count: queuedRunCount }} queued`,
+            },
+          )}`,
+    ]
+      .filter((summaryPart) => summaryPart !== null)
+      .join(" · ") || null;
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
   // its lifecycle status, guest messages awaiting you, then your queued messages.
   const timelineFooter =

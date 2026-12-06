@@ -1081,6 +1081,22 @@ export const ownedLauncherTarget = Effect.fn("cloud.pinned_runtime.owned_launche
   },
 );
 
+/** Replaces `file` with `contents` in one rename: a shell still reading the old file never sees new bytes at its old offset. */
+const replaceExecutable = Effect.fn("cloud.pinned_runtime.replace_executable")(function* (input: {
+  readonly file: string;
+  readonly contents: string;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const staging = yield* fs.makeTempFileScoped({
+    directory: path.dirname(input.file),
+    prefix: ".t3-",
+  });
+  yield* fs.writeFileString(staging, input.contents);
+  yield* fs.chmod(staging, 0o755);
+  yield* fs.rename(staging, input.file);
+}, Effect.scoped);
+
 /**
  * Moves every launcher this home owns to `targetEntryPath` after a switch: the recorded ones,
  * `extra` ones found another way, and the runtime branch of the desktop app's launcher. One without
@@ -1137,19 +1153,24 @@ export const repointOwnedLaunchers = Effect.fn("cloud.pinned_runtime.repoint_own
       appTarget !== undefined &&
       (readCliShimRuntime(contents.value) !== undefined || serviceRuns)
     ) {
-      yield* fs
-        .writeFileString(
-          appLauncher,
-          renderCliShim({
-            target: appTarget,
-            shimPath: appLauncher,
-            t3Home: input.baseDir,
-            runtime: input.targetEntryPath,
-          }),
-        )
-        .pipe(
-          Effect.catch((cause) => Effect.sync(() => failed.push({ launcher: appLauncher, cause }))),
-        );
+      const shim = renderCliShim({
+        target: appTarget,
+        shimPath: appLauncher,
+        t3Home: input.baseDir,
+        runtime: input.targetEntryPath,
+      });
+      // Windows keeps the in-place write: a rename over a batch file cmd.exe has open can fail.
+      const written =
+        platform === "win32"
+          ? fs.writeFileString(appLauncher, shim)
+          : replaceExecutable({ file: appLauncher, contents: shim });
+      const wrote = yield* written.pipe(
+        Effect.as(true),
+        Effect.catch((cause) =>
+          Effect.sync(() => failed.push({ launcher: appLauncher, cause })).pipe(Effect.as(false)),
+        ),
+      );
+      repointed ||= wrote;
     }
     return { repointed, failed };
   },
