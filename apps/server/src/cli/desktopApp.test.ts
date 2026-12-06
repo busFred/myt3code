@@ -59,6 +59,16 @@ it.each([
     action: "skip",
   },
   {
+    name: "a fork revision of the target release",
+    overrides: { current: { version: "1.2.3-rev.1", build: "aaaaaaaaaaaa" } },
+    action: "skip",
+  },
+  {
+    name: "the release a target fork revision follows",
+    overrides: { targetVersion: "1.2.3-rev.1" },
+    action: "install",
+  },
+  {
     name: "a newer app with --allow-downgrade",
     overrides: { current: { version: "1.3.0", build: "aaaaaaaaaaaa" }, allowDowngrade: true },
     action: "install",

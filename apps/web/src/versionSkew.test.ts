@@ -47,6 +47,22 @@ describe("versionSkew", () => {
     expect(resolveVersionMismatch("9.9.9")).toBeNull();
   });
 
+  it.each([
+    { client: "0.0.34-rev.1", server: "0.0.34", behind: true },
+    { client: "0.0.34-rev.2", server: "0.0.34-rev.1", behind: true },
+    { client: "0.0.34-rev.10", server: "0.0.34-rev.9", behind: true },
+    { client: "0.0.35", server: "0.0.34-rev.3", behind: true },
+    { client: "0.0.34", server: "0.0.34-rev.1", behind: false },
+    { client: "0.0.34-rev.1", server: "0.0.34-rev.1+build.2", behind: false },
+    { client: "0.0.34-rev.1", server: "0.0.35-nightly.20260818.1124", behind: false },
+    // Upstream's nightly/stable rule is unchanged: a nightly of a release is not skew against it.
+    { client: "0.0.34-nightly.20260818.1124", server: "0.0.34-rev.1", behind: false },
+    { client: "0.0.34", server: "0.0.34-preview.20260818.1", behind: false },
+  ])("a fork revision is a later build of its release: $client vs $server", (row) => {
+    branding.APP_VERSION = row.client;
+    expect(resolveVersionMismatch(row.server) !== null).toBe(row.behind);
+  });
+
   it.each(["0.0.34-nightly.20260823.1124"])(
     "warns when nightly server %s is behind a nightly client on the same release",
     (serverVersion) => {
