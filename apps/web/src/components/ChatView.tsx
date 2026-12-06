@@ -3,16 +3,13 @@ import {
   composerShortcutEmpty,
 } from "@t3tools/client-runtime/composer-shortcut-context";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  type EnvironmentThreadShell,
+  threadRuntimeIsActive,
+  type ThreadStructure,
+} from "@t3tools/client-runtime/state/shell";
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { resolveThreadOrigin } from "@t3tools/client-runtime/thread-origin";
-import { useThreadTitle } from "../state/threadTitles";
-import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
-import {
-  draftRuntimeModeLimitsInstance,
-  draftSupportedRuntimeModes,
-} from "./chat/runtimeModeConfig";
-import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
@@ -3874,34 +3871,6 @@ export default function ChatView(props: ChatViewProps) {
       : undefined) ??
     steerShortcuts[0] ??
     null;
-  const queuedRunsControl =
-    isServerThread && activeThread ? (
-      <>
-        <QueuedRunsControl
-          ref={queuedRunsControlRef}
-          canOperateThread={canOperateThread}
-          steerShortcut={steerShortcut}
-          editShortcutLabel={shortcutLabelForCommand(keybindings, "thread.editQueuedMessage", {
-            context: { composerFocus: true },
-          })}
-          environmentId={activeThread.environmentId}
-          threadId={activeThread.id}
-          optimisticMessages={optimisticUserMessages}
-          editingRunId={queuedRunEdit.editingRunId}
-          isSavingEdit={queuedRunEdit.isSaving}
-          workspaceMissing={missingWorkspace !== null}
-          editBlockedReason={queuedRunEditBlockedReason(
-            { openQuestionCount: pendingUserInputs.length },
-            messages,
-          )}
-          onEditQueuedRun={queuedRunEdit.beginEdit}
-          onCancelEdit={queuedRunEdit.cancelEdit}
-          timestampFormat={timestampFormat}
-          onOpenThread={onOpenRelatedThreadStable}
-          onImageExpand={onExpandDraftImage}
-        />
-      </>
-    ) : null;
   const resendAfterWorkLocally = () => {
     setWorkLocallyResendDraftId(null);
     void onComposerSendStable();
@@ -3946,23 +3915,67 @@ export default function ChatView(props: ChatViewProps) {
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
   const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;
-  const queuedRunCount = serverProjection ? getUserQueuedThreadRuns(serverProjection).length : 0;
-  // The queue control is mounted for every server thread but joins the footer only while it shows
-  // something, by its own rule: an optimistic message stops counting once the server has it.
+  // The queue control mounts only while it shows something, by its own rule: an optimistic
+  // message stops counting once the server has it.
   const hasQueuedTurns =
-    queuedRunCount > 0 ||
+    (serverProjection !== null && getUserQueuedThreadRuns(serverProjection).length > 0) ||
     optimisticUserMessages.some(
       (message) =>
         message.inputIntent === "queued_turn" &&
         !serverProjection?.messages.some((committed) => committed.id === message.id),
     );
+  // Queued messages sit above the composer; a thread without one keeps them in the timeline.
+  const holdsResults =
+    serverProjection != null && deriveHeldSubagentResults(serverProjection) !== null;
+  const queuedRunsControl =
+    (hasQueuedTurns || holdsResults) && isServerThread && activeThread ? (
+      <>
+        {holdsResults ? (
+          <HeldResultsControl
+            placement={composerMounted ? "composer" : "timeline"}
+            environmentId={activeThread.environmentId}
+            threadId={activeThread.id}
+            canSendNow={canOperateThread && missingWorkspace === null}
+            timestampFormat={timestampFormat}
+          />
+        ) : null}
+        {hasQueuedTurns ? (
+          <QueuedRunsControl
+            ref={queuedRunsControlRef}
+            placement={composerMounted ? "composer" : "timeline"}
+            canOperateThread={canOperateThread}
+            steerShortcut={steerShortcut}
+            editShortcutLabel={shortcutLabelForCommand(keybindings, "thread.editQueuedMessage", {
+              context: { composerFocus: true },
+            })}
+            environmentId={activeThread.environmentId}
+            threadId={activeThread.id}
+            optimisticMessages={optimisticUserMessages}
+            editingRunId={queuedRunEdit.editingRunId}
+            isSavingEdit={queuedRunEdit.isSaving}
+            workspaceMissing={missingWorkspace !== null}
+            editBlockedReason={queuedRunEditBlockedReason(
+              { openQuestionCount: activePendingUserInput === null ? 0 : 1 },
+              messages,
+            )}
+            onEditQueuedRun={queuedRunEdit.beginEdit}
+            onCancelEdit={queuedRunEdit.cancelEdit}
+            timestampFormat={timestampFormat}
+            onOpenThread={onOpenRelatedThreadStable}
+            onImageExpand={onExpandDraftImage}
+          />
+        ) : null}
+      </>
+    ) : null;
   const threadOwesWorkStable = useStableCallback(
     () => hasQueuedTurns || backgroundWorkHoldsCompletion(pendingBackgroundTasks),
   );
+  const queuedRunsInTimeline = composerMounted ? null : queuedRunsControl;
+  // Above the composer the queue is already in view; only a queue at the end of the timeline is off screen.
   const scrollToEndSummary =
     [
       childInputNow?.waitingLabel ?? null,
-      queuedRunCount === 0
+      composerMounted || queuedRunCount === 0
         ? null
         : gt`${plural(
             { count: queuedRunCount },
@@ -3972,7 +3985,7 @@ export default function ChatView(props: ChatViewProps) {
             },
           )}`,
     ]
-      .filter((part) => part !== null)
+      .filter((summaryPart) => summaryPart !== null)
       .join(" · ") || null;
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
   // its lifecycle status, guest messages awaiting you, then your queued messages.
@@ -3981,7 +3994,7 @@ export default function ChatView(props: ChatViewProps) {
     !hasThreadNow &&
     threadStatusLine === null &&
     pendingGuestMessageCount === 0 &&
-    !hasQueuedTurns &&
+    queuedRunsInTimeline === null &&
     missingWorkspace === null ? (
       pendingHandoff
     ) : (
@@ -4001,7 +4014,7 @@ export default function ChatView(props: ChatViewProps) {
             onFileOpen={openFileAttachmentStable}
           />
         ) : null}
-        {hasQueuedTurns ? queuedRunsControl : null}
+        {queuedRunsInTimeline}
         {missingWorkspace !== null && activeThreadRef !== null ? (
           <MissingWorkspaceWarning
             thread={activeThreadRef}
@@ -4599,6 +4612,7 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
                                 scrollToEndShown={showScrollToBottom && !isThreadFindActive}
+                                queuedRuns={queuedRunsControl}
                                 bannerItems={
                                   isDraftHeroState || composerBannerItems.length === 0
                                     ? EMPTY_COMPOSER_BANNER_ITEMS

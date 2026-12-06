@@ -81,6 +81,10 @@ test(
       });
 
       await t3.open(source);
+      // The queued list starts folded above the composer.
+      const queueToggle = screen.getByRole("button", "1 queued");
+      await expect(queueToggle).toBeVisible({ timeout: 60_000 });
+      await queueToggle.tap();
       const editQueued = screen.getByRole("button", "Edit queued message");
       await expect(editQueued).toBeEnabled({ timeout: 60_000 });
       await editQueued.tap();
