@@ -1,3 +1,4 @@
+import { compareT3Versions } from "@t3tools/shared/semver";
 import * as NodeUtil from "node:util";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -14,7 +15,7 @@ import packageJson from "../../package.json" with { type: "json" };
 import * as BootService from "../cloud/bootService.ts";
 import type { PinnedRuntimeProgress } from "../cloud/pinnedRuntime.ts";
 import * as ServiceProtection from "../cloud/serviceProtection.ts";
-import { compareExactServiceVersions, SERVICE_ENV_FILE } from "../cloud/serviceProtocol.ts";
+import { SERVICE_ENV_FILE } from "../cloud/serviceProtocol.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
@@ -151,7 +152,7 @@ export const reconcileService = Effect.fn("cli.service.reconcile")(function* (op
   if (
     status.installedVersion !== undefined &&
     options?.allowDowngrade !== true &&
-    compareExactServiceVersions(packageJson.version, status.installedVersion) < 0
+    compareT3Versions(packageJson.version, status.installedVersion) < 0
   ) {
     return yield* new BootService.BootServiceDowngradeRefusedError({
       installedVersion: status.installedVersion,
@@ -219,7 +220,7 @@ function formatServiceStatus(
   if (
     !status.current &&
     status.installedVersion !== undefined &&
-    compareExactServiceVersions(status.installedVersion, cliVersion) > 0
+    compareT3Versions(status.installedVersion, cliVersion) > 0
   ) {
     return [
       "T3 Code service",

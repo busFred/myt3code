@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- port probes are Promise helpers over raw node:net sockets and a node:http request
 // oxlint-disable effecttsgo/global-timers -- wait-ready polls in a plain async loop that sleeps between probes
 // oxlint-disable effecttsgo/global-date-in-effect -- the wait-ready deadline is tracked inside a plain async loop wrapped in Effect.promise
+import { compareT3Versions } from "@t3tools/shared/semver";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
@@ -11,7 +12,7 @@ import * as Schema from "effect/Schema";
 import { Argument, Command } from "effect/cli";
 
 import packageJson from "../../package.json" with { type: "json" };
-import { compareExactServiceVersions, isExactServiceVersion } from "../cloud/serviceProtocol.ts";
+import { isExactServiceVersion } from "../cloud/serviceProtocol.ts";
 import * as DesktopUpdateMarker from "../desktopUpdate/DesktopUpdateMarker.ts";
 import { serviceLauncherIsServing, stateDirOwned } from "../serviceLauncher.ts";
 
@@ -156,7 +157,7 @@ export const keepsRunningServer = (runtimeJson: string, pid: number, ownVersion:
     onSome: (runtime) =>
       runtime.pid === pid &&
       isExactServiceVersion(runtime.serverVersion) &&
-      compareExactServiceVersions(runtime.serverVersion, ownVersion) >= 0,
+      compareT3Versions(runtime.serverVersion, ownVersion) >= 0,
   });
 
 /** Exits 0 when the managed server `pid` runs this version or a newer one, else 1. */

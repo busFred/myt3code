@@ -1,3 +1,4 @@
+import { compareT3Versions } from "@t3tools/shared/semver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   CLI_RELEASE_BASE_URL_ENV,
@@ -50,7 +51,6 @@ import {
   writePosixLauncher,
 } from "../cloud/pinnedRuntime.ts";
 import {
-  compareExactServiceVersions,
   decodeServiceUnit,
   isExactServiceVersion,
   SERVICE_UNIT_ENV,
@@ -345,7 +345,7 @@ const hasLauncherOnOlderVersion = Effect.fn("cli.update.has_launcher_on_older_ve
       if (
         launcherVersion !== undefined &&
         isExactServiceVersion(launcherVersion) &&
-        compareExactServiceVersions(launcherVersion, input.version) < 0
+        compareT3Versions(launcherVersion, input.version) < 0
       ) {
         return true;
       }
@@ -669,7 +669,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
       (executableCurrent ? status.current : (status.problems ?? []).length === 0));
   let serviceCurrent = isServiceCurrent();
   const newestInstalled =
-    serviceVersion !== undefined && compareExactServiceVersions(serviceVersion, currentVersion) > 0
+    serviceVersion !== undefined && compareT3Versions(serviceVersion, currentVersion) > 0
       ? serviceVersion
       : currentVersion;
   const serviceProgram = serviceInstalled
@@ -719,7 +719,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     if (appNote !== undefined) yield* Console.log(`  ${appNote}`);
     return;
   }
-  if (!input.allowDowngrade && compareExactServiceVersions(targetVersion, newestInstalled) < 0) {
+  if (!input.allowDowngrade && compareT3Versions(targetVersion, newestInstalled) < 0) {
     return yield* new CliUpdateError({
       reason: `t3@${targetVersion} is older than the installed ${newestInstalled}. Pass --allow-downgrade to install it anyway.`,
     });

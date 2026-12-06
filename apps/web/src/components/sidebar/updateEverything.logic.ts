@@ -11,7 +11,7 @@ import {
   type ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
-import { compareSemverVersions } from "@t3tools/shared/semver";
+import { compareT3Versions } from "@t3tools/shared/semver";
 import { formatConjunctionList } from "@t3tools/client-runtime/list-format";
 import { getLocale, type M, mSource, msg, plural, part } from "gt-react";
 
@@ -93,7 +93,7 @@ export function resolveFleetTargetVersion(
 ): string {
   return registryVersion !== null &&
     cliReleaseChannelOf(registryVersion) === cliReleaseChannelOf(appTarget) &&
-    compareSemverVersions(registryVersion, appTarget) > 0
+    compareT3Versions(registryVersion, appTarget) > 0
     ? registryVersion
     : appTarget;
 }
@@ -406,7 +406,7 @@ export function collectChannelSwitchTargets(
     // Service launchers only accept newer versions, so leaving for an older release is manual.
     if (
       move.selfUpdate === "boot-service" &&
-      compareSemverVersions(release.version, serverVersion) <= 0
+      compareT3Versions(release.version, serverVersion) <= 0
     ) {
       skip(
         resolve(

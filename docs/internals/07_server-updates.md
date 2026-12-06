@@ -14,6 +14,14 @@ launcher protocol unless impossible, and validate protocol compatibility during 
 Installations use exact versions and stage/preflight before publishing an immutable runtime so
 restarts never depend on npm cache eviction or a moving tag.
 
+## Version order
+
+This fork publishes `X.Y.Z-rev.N` builds after upstream's `X.Y.Z`, so plain semver ranks them
+backwards. Every decision about T3 Code versions (update, newer, downgrade, which runtime is newest)
+uses [`compareT3Versions`](../../packages/shared/src/semver.ts), including the desktop app's own
+updater, whose semver check [ElectronUpdater.ts](../../apps/desktop/src/electron/ElectronUpdater.ts)
+overrides. Provider CLI versions keep `compareSemverVersions`.
+
 ## Commit boundary and database rollback
 
 1. Record the pending update durably (atomic rename + fsync) before stopping the old child.

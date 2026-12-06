@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- The ownership lock is a native SQLite handle held for the server's lifetime.
+import { compareT3Versions } from "@t3tools/shared/semver";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
@@ -24,7 +25,6 @@ import {
   SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_RESTART_PENDING_FILE,
   SERVICE_STATE_FILE,
-  compareExactServiceVersions,
   serviceStateActiveVersion,
   serviceStateHasPendingUpdate,
 } from "./cloud/serviceProtocol.ts";
@@ -208,7 +208,7 @@ const checkBootService = Effect.fn("checkBootService")(
     // A deferred update names the staged runtime, so the loaded service may still predate
     // the ownership lock. Only stable 0.1.0 and later are known to support it.
     if (
-      compareExactServiceVersions(version, "0.1.0") < 0 ||
+      compareT3Versions(version, "0.1.0") < 0 ||
       (loaded && (yield* fs.exists(NodePath.join(runtimeDir, SERVICE_RESTART_PENDING_FILE))))
     ) {
       return yield* new OlderBootServiceError({ baseDir });

@@ -11,7 +11,7 @@ import {
   cliReleaseIndexPageUrl,
   newestCliReleaseVersion,
 } from "@t3tools/shared/cliRelease";
-import { compareSemverVersions } from "@t3tools/shared/semver";
+import { compareT3Versions } from "@t3tools/shared/semver";
 import { getMessages, msg } from "gt-react-native";
 import * as Schema from "effect/Schema";
 
@@ -99,5 +99,5 @@ export async function findEnvironmentUpdate(currentVersion: string, signal: Abor
 
   if (version === undefined)
     throw new Error((await getMessages())(msg`No ${{ channel }} release was found.`));
-  return compareSemverVersions(version, currentVersion) > 0 ? version : null;
+  return compareT3Versions(version, currentVersion) > 0 ? version : null;
 }

@@ -1,5 +1,5 @@
 import type { DesktopCloseWindowBehavior } from "@t3tools/contracts";
-import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
+import { compareT3Versions, parseSemver } from "@t3tools/shared/semver";
 
 export const launchDecision = (input: {
   readonly enabled: boolean;
@@ -69,7 +69,7 @@ export const serviceUpdateDecision = (input: {
   return input.serviceVersion !== undefined &&
     parseSemver(input.serviceVersion) !== null &&
     parseSemver(input.targetVersion) !== null &&
-    compareSemverVersions(input.serviceVersion, input.targetVersion) < 0
+    compareT3Versions(input.serviceVersion, input.targetVersion) < 0
     ? "ask"
     : "skip";
 };
@@ -93,7 +93,7 @@ export const appCatchUpDecision = (input: {
 }) => {
   if (parseSemver(input.appVersion) === null || parseSemver(input.serviceVersion) === null)
     return "none";
-  const order = compareSemverVersions(input.serviceVersion, input.appVersion);
+  const order = compareT3Versions(input.serviceVersion, input.appVersion);
   if (order > 0) return "update";
   if (
     order < 0 ||
