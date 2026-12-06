@@ -222,9 +222,12 @@ describe("desktop updater version order", () => {
       const decide = (version: string) => Effect.promise(() => isUpdateAvailable(version));
 
       assert.strictEqual(yield* decide("0.1.14-rev.1"), false);
-      yield* ElectronUpdater.make.setAcceptSameVersion(true);
-      assert.strictEqual(yield* decide("0.1.14-rev.1"), true);
-      yield* ElectronUpdater.make.setAcceptSameVersion(false);
+      // The flag is module-wide, so it is cleared even when the assertion fails.
+      yield* ElectronUpdater.make.setAcceptSameVersion(true).pipe(
+        Effect.andThen(decide("0.1.14-rev.1")),
+        Effect.tap((accepted) => Effect.sync(() => assert.strictEqual(accepted, true))),
+        Effect.ensuring(ElectronUpdater.make.setAcceptSameVersion(false)),
+      );
 
       assert.strictEqual(yield* decide("0.1.14"), false);
       updater.allowDowngrade = true;

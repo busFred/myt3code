@@ -65,6 +65,23 @@ describe("cliRelease", () => {
     expect(cliReleaseChannelOf("0.1.14-rev.1")).toBe("stable");
   });
 
+  it("offers on Stable only what release.yml publishes as Stable", () => {
+    const listed = [
+      { tag_name: "v0.1.15-rc.1" },
+      { tag_name: "v0.1.15", prerelease: true },
+      { tag_name: "v0.1.14-rev.3.1" },
+      { tag_name: "v0.1.14-rev.2" },
+      { tag_name: "v0.1.14" },
+    ];
+    expect(newestCliReleaseVersion(listed, "stable")).toBe("0.1.14-rev.2");
+    expect(
+      newestCliReleaseVersion(
+        [{ tag_name: "v0.1.15-nightly.20261205.1", prerelease: true }],
+        "nightly",
+      ),
+    ).toBe("0.1.15-nightly.20261205.1");
+  });
+
   it("lets a track switch install a fork revision of the release it checked", () => {
     expect(acceptsTrackSwitchRelease("0.1.14-rev.1", "latest", "0.1.14")).toBe(true);
     expect(acceptsTrackSwitchRelease("0.1.14", "latest", "0.1.14-rev.1")).toBe(false);

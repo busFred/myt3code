@@ -1270,9 +1270,10 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
       const path = yield* Path.Path;
       const { baseDir, launcher } = yield* fixture({ launcherVersion: version });
       const revision = `${version}-rev.1`;
-      // Listed after its release, so only version order, not listing order, picks it.
+      // Listed after its release, so only version order, not listing order, picks it. An rc tag
+      // is not a Stable release, however high.
       yield* update(baseDir, {
-        releaseIndex: { tags: [`v${version}`, `v${revision}`], served: revision },
+        releaseIndex: { tags: [`v${version}`, `v${revision}`, "v99.0.0-rc.1"], served: revision },
       });
       assert.equal(
         yield* readPosixLauncherTarget(launcher),
