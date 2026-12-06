@@ -615,6 +615,75 @@ it.effect("waitForThread on a queued run batched into another answers with that 
   }),
 );
 
+it.effect("waitForThread without a run id follows a cancelled run batched into a later head", () =>
+  Effect.gen(function* () {
+    const projectId = ProjectId.make("project:thread-management:wait-batched-latest");
+    const threadId = ThreadId.make("thread:thread-management:wait-batched-latest");
+    const doneId = RunId.make("run:thread-management:wait-batched-latest:done");
+    const queuedId = RunId.make("run:thread-management:wait-batched-latest:queued");
+    const headId = RunId.make("run:thread-management:wait-batched-latest:head");
+    const subscribed = yield* Deferred.make<void>();
+    const events = yield* Queue.unbounded<OrchestrationV2StoredEvent>();
+    type Runs = Array<Pick<OrchestrationV2Run, "id" | "ordinal" | "status" | "batchedIntoRunId">>;
+    const done = { id: doneId, ordinal: 1, status: "completed" as const };
+    let runs: Runs = [done, { id: queuedId, ordinal: 2, status: "queued" }];
+    // Another run started ahead of the queued one, so the head's ordinal is above its own.
+    const merged = {
+      id: queuedId,
+      ordinal: 2,
+      status: "cancelled" as const,
+      batchedIntoRunId: headId,
+    };
+    const stored = (sequence: number, payload: Runs[number]) =>
+      ({
+        sequence,
+        event: { threadId, type: "run.updated", payload },
+      }) as unknown as OrchestrationV2StoredEvent;
+    const layerTest = ThreadManagementService.layer.pipe(
+      Layer.provide(Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({})),
+      Layer.provide(
+        Layer.mock(Orchestrator.OrchestratorV2)({
+          getThreadEventSequence: () => Effect.succeed(0),
+          restartContinuationPending: () => Effect.succeed(false),
+          streamStoredEventsFrom: (input) =>
+            input?.eventType === "run.updated"
+              ? Stream.fromEffect(Deferred.succeed(subscribed, undefined)).pipe(
+                  Stream.drain,
+                  Stream.concat(Stream.fromQueue(events)),
+                )
+              : Stream.never,
+          getThreadRecords: () =>
+            Effect.sync(
+              () =>
+                ({
+                  thread: { id: threadId, projectId, deletedAt: null },
+                  runs,
+                }) as unknown as OrchestrationV2ThreadProjection,
+            ),
+        }),
+      ),
+      Layer.provide(ServerSettings.layerTest()),
+      Layer.provide(layerReceiptsTest),
+    );
+    const service = yield* ThreadManagementService.ThreadManagementService.pipe(
+      Effect.provide(layerTest),
+    );
+    const fiber = yield* service
+      .waitForThread({ projectId, threadId, timeoutMs: 60 * 60 * 1_000 })
+      .pipe(Effect.forkChild);
+    yield* Effect.raceFirst(Deferred.await(subscribed), Fiber.await(fiber));
+    runs = [done, merged, { id: headId, ordinal: 3, status: "running" }];
+    yield* Queue.offer(events, stored(1, merged));
+    runs = [done, merged, { id: headId, ordinal: 3, status: "completed" }];
+    yield* Queue.offer(events, stored(2, runs[2]!));
+
+    expect(yield* Fiber.join(fiber)).toMatchObject({
+      timedOut: false,
+      run: { id: headId, status: "completed" },
+    });
+  }),
+);
+
 it.effect("sendToThread reports a message batched into another run as delivered", () => {
   const projectId = ProjectId.make("project:thread-management:send-batched");
   const threadId = ThreadId.make("thread:thread-management:send-batched");

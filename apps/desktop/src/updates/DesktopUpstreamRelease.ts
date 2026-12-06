@@ -85,7 +85,7 @@ export const make = Effect.gen(function* () {
     // Recorded first so a failed notification is not repeated on every check.
     yield* settings.setLastNotifiedUpstreamVersion(release.version);
     yield* shell.showNotification({
-      title: m(msg("Upstream T3 Code v{version} is out"), { version: release.version }),
+      title: m(msg`Upstream T3 Code v${{ version: release.version }} is out`),
       body: m(msg("Update your fork to get it.")),
     });
   });
