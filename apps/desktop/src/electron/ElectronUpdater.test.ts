@@ -6,8 +6,11 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { autoUpdater } from "electron-updater";
+import { AppUpdater, autoUpdater } from "electron-updater";
 import type * as NodeChildProcess from "node:child_process";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import * as NodeModule from "node:module";
 import { vi } from "vite-plus/test";
 
@@ -116,3 +119,130 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
     );
   },
 );
+
+// electron-updater's own check, provider and feed-file choice, configured as DesktopUpdates
+// configures the stable track, reading a fake GitHub release feed.
+const checkStableFeed = async (current: string, latestTag: string) => {
+  const userDataPath = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-updater-order-"));
+  const requested: Array<string> = [];
+  const feed: Record<string, string> = {
+    "/owner/repo/releases.atom": `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><id>1</id><title>${latestTag}</title><link href="https://github.com/owner/repo/releases/tag/${latestTag}"/><content>notes</content></entry></feed>`,
+    "/owner/repo/releases/latest": JSON.stringify({ tag_name: latestTag }),
+  };
+  // electron-updater picks the Linux feed file by architecture; pin it to x64.
+  vi.stubEnv("TEST_UPDATER_ARCH", "x64");
+  const feedFile = "latest-linux.yml";
+  feed[`/owner/repo/releases/download/${latestTag}/${feedFile}`] =
+    `version: ${latestTag.slice(1)}\npath: T3-Code.AppImage\nsha512: abc\nreleaseDate: '2026-12-01T00:00:00.000Z'\n`;
+  const app = {
+    version: current,
+    name: "T3 Code",
+    isPackaged: true,
+    appUpdateConfigPath: NodePath.join(userDataPath, "app-update.yml"),
+    userDataPath,
+    baseCachePath: userDataPath,
+    whenReady: () => Promise.resolve(),
+    onQuit: () => undefined,
+    quit: () => undefined,
+    relaunch: () => undefined,
+  };
+  const updater = new (AppUpdater as unknown as new (options: null, app: unknown) => AppUpdater)(
+    null,
+    app,
+  );
+  Object.assign(updater, {
+    _testOnlyOptions: { platform: "linux" },
+    httpExecutor: {
+      request: async (options: { readonly path: string }) => {
+        const path = options.path.split("?")[0] ?? "";
+        requested.push(path);
+        const body = feed[path];
+        if (body === undefined) throw new Error(`unexpected request ${path}`);
+        return body;
+      },
+    },
+  });
+  updater.logger = null;
+  updater.setFeedURL({ provider: "github", owner: "owner", repo: "repo" });
+  updater.channel = "latest";
+  updater.allowPrerelease = false;
+  updater.allowDowngrade = false;
+  updater.autoDownload = false;
+  ElectronUpdater.useT3VersionOrder(updater);
+  try {
+    const result = await updater.checkForUpdates();
+    return {
+      available: result?.isUpdateAvailable,
+      version: result?.updateInfo.version,
+      feedFile: requested
+        .find((path) => path.endsWith(".yml"))
+        ?.split("/")
+        .at(-1),
+    };
+  } finally {
+    vi.unstubAllEnvs();
+    NodeFS.rmSync(userDataPath, { recursive: true, force: true });
+  }
+};
+
+describe("desktop updater version order", () => {
+  it("offers a fork revision to the release it follows", async () => {
+    const check = await checkStableFeed("0.1.14", "v0.1.14-rev.1");
+    assert.deepStrictEqual([check.available, check.version], [true, "0.1.14-rev.1"]);
+    assert.strictEqual(check.feedFile, "latest-linux.yml");
+  });
+
+  it("never offers the plain release to a revision built on it", async () => {
+    const check = await checkStableFeed("0.1.14-rev.1", "v0.1.14");
+    assert.strictEqual(check.available, false);
+  });
+
+  it("moves a revision build to the next release through the stable feed file", async () => {
+    const check = await checkStableFeed("0.1.14-rev.2", "v0.1.15");
+    assert.deepStrictEqual([check.available, check.version], [true, "0.1.15"]);
+    assert.strictEqual(check.feedFile, "latest-linux.yml");
+  });
+
+  it("offers a later revision to an earlier one", async () => {
+    const check = await checkStableFeed("0.1.14-rev.2", "v0.1.14-rev.10");
+    assert.strictEqual(check.available, true);
+  });
+
+  it.effect("keeps electron-updater's same-version, rollout and downgrade rules", () =>
+    Effect.gen(function* () {
+      const updater = new (AppUpdater as unknown as new (
+        options: null,
+        app: unknown,
+      ) => AppUpdater)(null, { version: "0.1.14-rev.1" });
+      ElectronUpdater.useT3VersionOrder(updater);
+      const isUpdateAvailable = (version: string) =>
+        (
+          updater as unknown as { isUpdateAvailable: (info: object) => Promise<boolean> }
+        ).isUpdateAvailable({ version, files: [], path: "", sha512: "", releaseDate: "" });
+      const decide = (version: string) => Effect.promise(() => isUpdateAvailable(version));
+
+      assert.strictEqual(yield* decide("0.1.14-rev.1"), false);
+      yield* ElectronUpdater.make.setAcceptSameVersion(true);
+      assert.strictEqual(yield* decide("0.1.14-rev.1"), true);
+      yield* ElectronUpdater.make.setAcceptSameVersion(false);
+
+      assert.strictEqual(yield* decide("0.1.14"), false);
+      updater.allowDowngrade = true;
+      assert.strictEqual(yield* decide("0.1.14"), true);
+      updater.allowDowngrade = false;
+
+      updater.isUserWithinRollout = () => false;
+      assert.strictEqual(yield* decide("0.1.15"), false);
+      updater.isUserWithinRollout = () => true;
+      updater.isUpdateSupported = () => false;
+      assert.strictEqual(yield* decide("0.1.15"), false);
+      updater.isUpdateSupported = () => true;
+      assert.strictEqual(yield* decide("0.1.15"), true);
+
+      const invalid = yield* Effect.promise(() =>
+        isUpdateAvailable("not-a-version").catch((error: { code?: string }) => error.code),
+      );
+      assert.strictEqual(invalid, "ERR_UPDATER_INVALID_VERSION");
+    }),
+  );
+});

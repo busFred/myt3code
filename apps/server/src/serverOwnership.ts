@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - The ownership lock is a native SQLite handle held for the server's lifetime.
+import { compareT3Versions } from "@t3tools/shared/semver";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
@@ -24,7 +25,6 @@ import {
   SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_RESTART_PENDING_FILE,
   SERVICE_STATE_FILE,
-  compareExactServiceVersions,
   serviceStateActiveVersion,
 } from "./cloud/serviceProtocol.ts";
 import {
@@ -164,7 +164,7 @@ const olderBootServiceHome = Effect.fn("olderBootServiceHome")(
     }
     // Stable 0.1.0 shipped the ownership lock. Earlier lock-aware prereleases
     // are conservatively refused because older runtimes expose no capability marker.
-    return compareExactServiceVersions(version, "0.1.0") < 0 ? baseDir : undefined;
+    return compareT3Versions(version, "0.1.0") < 0 ? baseDir : undefined;
   },
   Effect.orElseSucceed(() => undefined),
 );

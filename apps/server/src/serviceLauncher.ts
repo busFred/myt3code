@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 // @effect-diagnostics globalTimers:off
 // The launcher must survive unloadable server versions; use Node built-ins without Effect.
+import { compareT3Versions } from "@t3tools/shared/semver";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -21,7 +22,6 @@ import type {
   ServiceUpdateRecord,
 } from "./cloud/serviceProtocol.ts";
 import {
-  compareExactServiceVersions,
   decodeServiceLauncherChildMessage,
   isExactServiceVersion,
   parseLegacyServiceState,
@@ -272,7 +272,7 @@ function repointServiceUnit(contents: string, version: string): string {
     const match = program.exec(contents);
     if (match === null) continue;
     const [, prefix = "", current = "", suffix = ""] = match;
-    if (isExactServiceVersion(current) && compareExactServiceVersions(current, version) >= 0) {
+    if (isExactServiceVersion(current) && compareT3Versions(current, version) >= 0) {
       return contents;
     }
     return contents.replace(program, () => `${prefix}${version}${suffix}`);
@@ -776,7 +776,7 @@ async function installedRuntimeVersion(
   for (const version of entries) {
     if (
       isExactServiceVersion(version) &&
-      (newest === undefined || compareExactServiceVersions(version, newest) > 0) &&
+      (newest === undefined || compareT3Versions(version, newest) > 0) &&
       (await runtimeExists(baseDir, version))
     ) {
       newest = version;
@@ -1221,7 +1221,7 @@ export class Launcher {
           selected.update?.status === this.#state.update?.status &&
           awaited !== undefined &&
           isExactServiceVersion(awaited) &&
-          compareExactServiceVersions(awaited, this.#state.activeVersion) <= 0
+          compareT3Versions(awaited, this.#state.activeVersion) <= 0
         ) {
           await NodeFSP.rm(restartPending, { force: true });
         }
@@ -1373,7 +1373,7 @@ export class Launcher {
       await reject("The requested target is not an exact version.");
       return;
     }
-    if (compareExactServiceVersions(message.targetVersion, child.version) <= 0) {
+    if (compareT3Versions(message.targetVersion, child.version) <= 0) {
       await reject("Remote updates must select a newer server version.");
       return;
     }

@@ -69,6 +69,8 @@ describe("resolveFleetTargetVersion", () => {
     expect(resolveFleetTargetVersion(offered, "0.1.14-nightly.20261201.5530")).toBe(offered);
     expect(resolveFleetTargetVersion(offered, "0.1.15")).toBe(offered);
     expect(resolveFleetTargetVersion(offered, null)).toBe(offered);
+    expect(resolveFleetTargetVersion("0.1.14", "0.1.14-rev.1")).toBe("0.1.14-rev.1");
+    expect(resolveFleetTargetVersion("0.1.14-rev.1", "0.1.14")).toBe("0.1.14-rev.1");
   });
 });
 

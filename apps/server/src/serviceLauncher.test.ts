@@ -34,7 +34,6 @@ import {
   writeServiceState,
 } from "./serviceLauncher.ts";
 import {
-  compareExactServiceVersions,
   decodeServiceUnit,
   disabledServiceTask,
   SERVICE_ENV_FILE,
@@ -86,16 +85,6 @@ const writeSparseFile = (filePath: string, size: number) =>
     yield* fileSystem.writeFileString(filePath, "");
     yield* fileSystem.truncate(filePath, size);
   });
-
-it("orders exact semantic versions without treating build metadata as precedence", () => {
-  assert.equal(compareExactServiceVersions("1.2.3", "1.2.3"), 0);
-  assert.equal(compareExactServiceVersions("1.2.4", "1.2.3"), 1);
-  assert.equal(compareExactServiceVersions("2.0.0-alpha.1", "2.0.0-alpha.2"), -1);
-  assert.equal(compareExactServiceVersions("2.0.0-alpha.2", "2.0.0-alpha.beta"), -1);
-  assert.equal(compareExactServiceVersions("2.0.0-alpha-beta", "2.0.0-alpha-alpha"), 1);
-  assert.equal(compareExactServiceVersions("2.0.0", "2.0.0-rc.1"), 1);
-  assert.equal(compareExactServiceVersions("2.0.0+one", "2.0.0+two"), 0);
-});
 
 const unitPlan = (root: string, version: string) => ({
   program: [`${root}/runtime/versions/${version}/t3`, "__service-launcher"],
@@ -871,6 +860,7 @@ process.exit(0);
     render = renderBootServiceUnit,
     missingUnit = false,
     legacyInstall = false,
+    target = "1.1.0",
   ) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -901,7 +891,7 @@ if (context.update?.status === "pending") {
     if (message.type === "committed") {
       const state = JSON.parse(readFileSync(${JSON.stringify(statePath)}, "utf8"));
       assert.equal(state.protocol, ${SERVICE_LAUNCHER_PROTOCOL});
-      assert.equal(state.activeVersion, "1.1.0");
+      assert.equal(state.activeVersion, ${JSON.stringify(target)});
       assert.equal(state.update.status, "committed");
       writeFileSync(${JSON.stringify(activatedPath)}, message.updateId);
       process.exit(0);
@@ -909,13 +899,13 @@ if (context.update?.status === "pending") {
   });
   process.send({ type: "prepared", updateId: context.update.id });
 } else if (context.update === undefined) {
-  process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: ${JSON.stringify(databasePath)} });
+  process.send({ type: "request-update", targetVersion: ${JSON.stringify(target)}, dbPath: ${JSON.stringify(databasePath)} });
   setInterval(() => {}, 1_000);
 } else {
   process.exit(0);
 }
 `;
-      for (const version of ["1.0.0", "1.1.0"]) {
+      for (const version of ["1.0.0", target]) {
         yield* writeFakeRuntime(
           fs,
           path,
@@ -948,7 +938,7 @@ if (context.update?.status === "pending") {
       );
       assert.include(failure, "Active child exited unexpectedly (0)");
       const state = yield* Effect.promise(() => readServiceState(statePath));
-      assert.equal(state.activeVersion, "1.1.0");
+      assert.equal(state.activeVersion, target);
       assert.equal(state.update?.status, "committed");
       assert.equal(yield* fs.readFileString(activatedPath), state.update?.id);
       const recover = () =>
@@ -999,6 +989,21 @@ if (context.update?.status === "pending") {
         assert.equal(unit.loadedContents, expected);
         assert.equal(unit.reloads, 1);
       }),
+  );
+
+  it.effect("commits an update to a fork revision of the running release", () =>
+    Effect.gen(function* () {
+      const { fs, root, unit } = yield* commitUpdate(
+        renderBootServiceUnit,
+        false,
+        false,
+        "1.0.0-rev.1",
+      );
+      assert.equal(
+        yield* fs.readFileString(unit.path),
+        renderBootServiceUnit(unitPlan(root, "1.0.0-rev.1")),
+      );
+    }),
   );
 
   it.effect(

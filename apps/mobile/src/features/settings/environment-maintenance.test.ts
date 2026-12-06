@@ -86,4 +86,18 @@ describe("environment release checks", () => {
     );
     expect(await findEnvironmentUpdate("1.0.0-preview.20260925.1", signal)).toBeNull();
   });
+
+  it("offers a fork revision to the release it follows, never the reverse", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "https://github.com/busFred/myt3code/releases/latest"
+          ? Response.json({ tag_name: "v1.0.0-rev.1" })
+          : new Response(null, { status: 403 }),
+      ),
+    );
+    expect(await findEnvironmentUpdate("1.0.0", signal)).toBe("1.0.0-rev.1");
+    expect(await findEnvironmentUpdate("1.0.0-rev.1", signal)).toBeNull();
+    expect(await findEnvironmentUpdate("1.0.0-rev.2", signal)).toBeNull();
+  });
 });

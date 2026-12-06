@@ -1,3 +1,4 @@
+import { compareT3Versions } from "@t3tools/shared/semver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   cliReleaseChannelOf,
@@ -18,7 +19,7 @@ import { HttpClient } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { fetchReleaseChecksums, launcherOwnsVersionsDir } from "../cloud/pinnedRuntime.ts";
-import { compareExactServiceVersions, isExactServiceVersion } from "../cloud/serviceProtocol.ts";
+import { isExactServiceVersion } from "../cloud/serviceProtocol.ts";
 import * as ProcessRunner from "../processRunner.ts";
 
 export class DesktopAppUpdateError extends Schema.TaggedError<DesktopAppUpdateError>()(
@@ -249,7 +250,7 @@ export function decideDesktopAppUpdate(input: {
       note: `The desktop app follows ${cliReleaseChannelOf(current.version)}, not ${cliReleaseChannelOf(targetVersion)}, so it was left on ${current.version}.`,
     };
   }
-  const order = compareExactServiceVersions(current.version, targetVersion);
+  const order = compareT3Versions(current.version, targetVersion);
   if (order > 0 && !input.allowDowngrade) {
     return {
       action: "skip",

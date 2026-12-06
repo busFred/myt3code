@@ -658,21 +658,25 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       }),
   );
 
-  it.effect.each(["linux"] as const)(
-    "preserves a newer version that finishes updating during stop on %s",
-    (platform) =>
+  // A fork revision follows the release it is built on.
+  it.effect.each([
+    { platform: "linux", newer: "1.2.4" },
+    { platform: "linux", newer: "1.2.3-rev.1" },
+  ] as const)(
+    "preserves a newer version $newer that finishes updating during stop on $platform",
+    ({ platform, newer }) =>
       Effect.gen(function* () {
         const { service, fs, statePath, commands, control } = yield* makeHarness(platform);
         const plan = yield* service.install();
         const unit = yield* fs.readFileString(plan.unitPath);
-        control.stateAfterStop = `{"protocol":${SERVICE_LAUNCHER_PROTOCOL + 1},"activeVersion":"1.2.4"}`;
+        control.stateAfterStop = `{"protocol":${SERVICE_LAUNCHER_PROTOCOL + 1},"activeVersion":"${newer}"}`;
         commands.length = 0;
 
         const error = yield* service.install().pipe(Effect.flip);
 
         expect(error).toMatchObject({
           _tag: "BootServiceDowngradeRefusedError",
-          installedVersion: "1.2.4",
+          installedVersion: newer,
           targetVersion: "1.2.3",
         });
         expect(yield* fs.readFileString(statePath)).toBe(control.stateAfterStop);

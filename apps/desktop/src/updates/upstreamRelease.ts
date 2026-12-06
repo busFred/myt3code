@@ -1,4 +1,4 @@
-import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
+import { compareT3Versions, parseSemver } from "@t3tools/shared/semver";
 
 /** Where upstream publishes; this fork only reads it and never installs from it. */
 const UPSTREAM_RELEASES_REPOSITORY = "pingdotgg/t3code";
@@ -21,22 +21,12 @@ export function parseUpstreamRelease(body: unknown): UpstreamRelease | null {
   };
 }
 
-/**
- * The upstream release this fork build is rebased on; bump it with every upstream sync.
- * Fork builds are `X.Y.Z-rev.N`, which sorts below upstream `X.Y.Z` even once it is merged.
- */
-const UPSTREAM_BASE_VERSION = "0.1.14";
-
-export function isUpstreamNewer(
-  upstreamVersion: string,
-  appVersion: string,
-  baseVersion: string = UPSTREAM_BASE_VERSION,
-): boolean {
+/** A fork build `X.Y.Z-rev.N` already has upstream's `X.Y.Z`; only a later upstream release is newer. */
+export function isUpstreamNewer(upstreamVersion: string, appVersion: string): boolean {
   return (
     parseSemver(upstreamVersion) !== null &&
     parseSemver(appVersion) !== null &&
-    compareSemverVersions(upstreamVersion, appVersion) > 0 &&
-    compareSemverVersions(upstreamVersion, baseVersion) > 0
+    compareT3Versions(upstreamVersion, appVersion) > 0
   );
 }
 
@@ -45,10 +35,6 @@ export function shouldNotifyUpstream(
   release: UpstreamRelease,
   appVersion: string,
   lastNotifiedVersion: string | null,
-  baseVersion: string = UPSTREAM_BASE_VERSION,
 ): boolean {
-  return (
-    isUpstreamNewer(release.version, appVersion, baseVersion) &&
-    release.version !== lastNotifiedVersion
-  );
+  return isUpstreamNewer(release.version, appVersion) && release.version !== lastNotifiedVersion;
 }
