@@ -39174,5 +39174,26 @@
   "e5750267653db913": "queue agent messages combine merge one turn coordinator send",
   "0dda3bef2c859eed": "repair download reinstall this version fix broken install",
   "f62681db07ec0ab0": "close window hide system tray quit app background service ask remember notification area",
-  "53e3445f40979e50": "Reads its conversation history."
+  "53e3445f40979e50": "Reads its conversation history.",
+  "9cf39f9ece21e855": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " image"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " images"
+        ]
+      }
+    ]
+  ],
+  "85e95b3c2484d9ba": "Next:"
 }

@@ -7337,18 +7337,6 @@
   "48b6684ebd5e0190": "Dostępne po skonfigurowaniu worktree wątku.",
   "f8abce94738017ae": "Nie udało się skompaktować kontekstu.",
   "b5c3bd0f05b3cde3": "Czat nie jest teraz gotowy do przyjmowania danych wejściowych.",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " w kolejce"],
-        "many": [["count"], " w kolejce"],
-        "one": [["count"], " w kolejce"],
-        "other": [["count"], " w kolejce"]
-      }
-    ]
-  ],
   "e45dcf348dd8213e": "To połączenie nie może zmieniać wątków.",
   "4cf9f622f256004d": "Brak folderu roboczego",
   "4a57287a5c4bd4c6": "Przygotowywanie komputera",
@@ -11289,19 +11277,6 @@
   "ae51240f58f43cb1": "Działa samodzielnie",
   "6e213186f9f6f071": "Otwórz element nadrzędny",
   "660cc8dae49b790d": "Nie udało się wysłać wiadomości z kolejki",
-  "c2d2854c41d42826": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " wiadomości w kolejce"],
-        "many": [["count"], " wiadomości w kolejce"],
-        "one": [["count"], " wiadomość w kolejce"],
-        "other": [["count"], " wiadomości w kolejce"]
-      }
-    ]
-  ],
-  "6b837ae5c11a4055": ["Wiadomość w kolejce ", ["position"], " z ", ["total"], ", niewysłana"],
   "6c0182b471cc57c5": ["Rozpocznij turę tą wiadomością (", ["shortcut"], ")"],
   "26b4f468ec940d81": ["Pomiń kompaktowanie i wyślij tę wiadomość (", ["shortcut"], ")"],
   "bba3fea528c14d4f": ["Przenieś to polecenie na początek kolejki (", ["shortcut"], ")"],
@@ -11315,25 +11290,49 @@
   "36a859115a6595f4": "Edytuj w kompozytorze",
   "d636ea8968d17cf4": "Edytuj wiadomość w kolejce",
   "2dc9aa6d357cd5bd": "Usuń wiadomość z kolejki",
-  "c40dd083ef2241c1": "Pokaż mniej",
-  "a65ef296dab81f1b": [
+  "a4207f6bc2774754": [
     [
       "count",
       "plural",
       {
-        "few": ["Pokaż wszystkie ", ["count"], " w kolejce"],
-        "many": ["Pokaż wszystkie ", ["count"], " w kolejce"],
-        "one": ["Pokaż wszystkie ", ["count"], " w kolejce"],
-        "other": ["Pokaż wszystkie ", ["count"], " w kolejce"]
+        "few": [["count"], " w kolejce"],
+        "many": [["count"], " w kolejce"],
+        "one": [["count"], " w kolejce"],
+        "other": [["count"], " w kolejce"]
+      }
+    ]
+  ],
+  "c2d2854c41d42826": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " wiadomości w kolejce"],
+        "many": [["count"], " wiadomości w kolejce"],
+        "one": [["count"], " wiadomość w kolejce"],
+        "other": [["count"], " wiadomości w kolejce"]
+      }
+    ]
+  ],
+  "9cf39f9ece21e855": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " image"],
+        "other": [["count"], " images"]
       }
     ]
   ],
   "5d10a3131a8d5949": "Automatyzacja",
   "5582011065039481": "Agent",
+  "6b837ae5c11a4055": ["Wiadomość w kolejce ", ["position"], " z ", ["total"], ", niewysłana"],
+  "7e82ef7092c343b4": "(gość)",
   "d506b798402041ab": "Wyślij teraz",
-  "0a390286be34ef82": "Zapisywanie",
   "aa48b4d278b7fae5": "Edytowanie w kompozytorze",
+  "0a390286be34ef82": "Zapisywanie",
   "49414ffb9aed57ab": "Usuń z kolejki",
+  "85e95b3c2484d9ba": "Next:",
   "de5c52c3f47ff209": "Wysłane przez T3 Code",
   "ded43a280aed9f20": "Otwórz wątek",
   "7635dd64bbbe10ec": "Otwórz automatyzację",
@@ -11834,6 +11833,7 @@
   "b4f7b1026cc9d789": "Wczytywanie repozytoriów...",
   "649cf2b56d20bc6c": "Repozytoria pojawią się tutaj, gdy ten wątek je zmieni.",
   "712008dc3d24f18f": "Ten wątek nie ma jeszcze worktree repozytoriów.",
+  "c40dd083ef2241c1": "Pokaż mniej",
   "97979066245a093e": ["Pokaż ", ["count"], " więcej"],
   "04abeda4a56d909d": "Inne repozytoria...",
   "320889a026aa8c2a": ["Dodawanie worktree repozytorium ", ["name"], "..."],
@@ -12323,7 +12323,6 @@
   "65f3b974446a77d7": "Skopiuj link",
   "46f3ce2313cc1fbf": "Powiąż z wątkiem",
   "3891abbe6d922b98": "Odwiąż od wątku",
-  "7e82ef7092c343b4": "(gość)",
   "c1a07f59c7c5db2e": "Ponów albo usuń nieudane przesyłania przed zapisaniem.",
   "bd992b8d589981a8": "Nadzorowany",
   "112aa42155af0019": "Pytaj przed poleceniami i zmianami plików.",

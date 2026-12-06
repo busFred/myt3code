@@ -6548,16 +6548,6 @@
   "48b6684ebd5e0190": "Tillgängligt när trådens worktree har konfigurerats.",
   "f8abce94738017ae": "Det gick inte att komprimera kontexten.",
   "b5c3bd0f05b3cde3": "Chatten kan inte ta emot inmatning just nu.",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " i kö"],
-        "other": [["count"], " i kö"]
-      }
-    ]
-  ],
   "e45dcf348dd8213e": "Den här anslutningen kan inte ändra trådar.",
   "4cf9f622f256004d": "Arbetsmappen saknas",
   "4a57287a5c4bd4c6": "Förbereder dator",
@@ -10261,17 +10251,6 @@
   "ae51240f58f43cb1": "Körs på egen hand",
   "6e213186f9f6f071": "Öppna överordnad",
   "660cc8dae49b790d": "Kunde inte skicka köat meddelande",
-  "c2d2854c41d42826": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " köat meddelande"],
-        "other": [["count"], " köade meddelanden"]
-      }
-    ]
-  ],
-  "6b837ae5c11a4055": ["Köat meddelande ", ["position"], " av ", ["total"], ", inte skickat"],
   "6c0182b471cc57c5": ["Starta en omgång med det här meddelandet (", ["shortcut"], ")"],
   "26b4f468ec940d81": [
     "Hoppa över komprimering och skicka det här meddelandet (",
@@ -10289,23 +10268,45 @@
   "36a859115a6595f4": "Redigera i inmatningsfältet",
   "d636ea8968d17cf4": "Redigera köat meddelande",
   "2dc9aa6d357cd5bd": "Ta bort köat meddelande",
-  "c40dd083ef2241c1": "Visa färre",
-  "a65ef296dab81f1b": [
+  "a4207f6bc2774754": [
     [
       "count",
       "plural",
       {
-        "one": ["Visa alla ", ["count"], " i kö"],
-        "other": ["Visa alla ", ["count"], " i kö"]
+        "one": [["count"], " i kö"],
+        "other": [["count"], " i kö"]
+      }
+    ]
+  ],
+  "c2d2854c41d42826": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " köat meddelande"],
+        "other": [["count"], " köade meddelanden"]
+      }
+    ]
+  ],
+  "9cf39f9ece21e855": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " image"],
+        "other": [["count"], " images"]
       }
     ]
   ],
   "5d10a3131a8d5949": "Automatisering",
   "5582011065039481": "Agent",
+  "6b837ae5c11a4055": ["Köat meddelande ", ["position"], " av ", ["total"], ", inte skickat"],
+  "7e82ef7092c343b4": "(gäst)",
   "d506b798402041ab": "Skicka nu",
-  "0a390286be34ef82": "Sparar",
   "aa48b4d278b7fae5": "Redigeras i inmatningsfältet",
+  "0a390286be34ef82": "Sparar",
   "49414ffb9aed57ab": "Ta bort från kön",
+  "85e95b3c2484d9ba": "Next:",
   "de5c52c3f47ff209": "Skickat av T3 Code",
   "ded43a280aed9f20": "Öppna tråd",
   "7635dd64bbbe10ec": "Öppna automatisering",
@@ -10798,6 +10799,7 @@
   "b4f7b1026cc9d789": "Läser in repon...",
   "649cf2b56d20bc6c": "Repon visas här när den här tråden ändrar dem.",
   "712008dc3d24f18f": "Den här tråden har inga repo-worktrees än.",
+  "c40dd083ef2241c1": "Visa färre",
   "97979066245a093e": ["Visa ", ["count"], " till"],
   "04abeda4a56d909d": "Andra repon...",
   "320889a026aa8c2a": ["Lägger till en worktree av ", ["name"], "..."],
@@ -11265,7 +11267,6 @@
   "65f3b974446a77d7": "Kopiera länk",
   "46f3ce2313cc1fbf": "Länka till tråd",
   "3891abbe6d922b98": "Ta bort länk från tråd",
-  "7e82ef7092c343b4": "(gäst)",
   "c1a07f59c7c5db2e": "Försök igen eller ta bort misslyckade uppladdningar innan du sparar.",
   "bd992b8d589981a8": "Övervakat",
   "112aa42155af0019": "Fråga före kommandon och filändringar.",
