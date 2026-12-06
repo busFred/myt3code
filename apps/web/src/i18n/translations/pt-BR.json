@@ -6601,16 +6601,6 @@
   "48b6684ebd5e0190": "Disponível quando o worktree da thread estiver configurado.",
   "f8abce94738017ae": "Falha ao compactar o contexto.",
   "b5c3bd0f05b3cde3": "O chat não está pronto para receber entrada agora.",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " na fila"],
-        "other": [["count"], " na fila"]
-      }
-    ]
-  ],
   "e45dcf348dd8213e": "Esta conexão não pode alterar threads.",
   "4cf9f622f256004d": "Pasta de trabalho ausente",
   "4a57287a5c4bd4c6": "Preparando a máquina",
@@ -10301,17 +10291,6 @@
   "ae51240f58f43cb1": "Roda por conta própria",
   "6e213186f9f6f071": "Abrir thread pai",
   "660cc8dae49b790d": "Não foi possível enviar a mensagem na fila",
-  "c2d2854c41d42826": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " mensagem na fila"],
-        "other": [["count"], " mensagens na fila"]
-      }
-    ]
-  ],
-  "6b837ae5c11a4055": ["Mensagem ", ["position"], " de ", ["total"], " na fila, não enviada"],
   "6c0182b471cc57c5": ["Iniciar um turno com esta mensagem (", ["shortcut"], ")"],
   "26b4f468ec940d81": ["Pular a compactação e enviar esta mensagem (", ["shortcut"], ")"],
   "bba3fea528c14d4f": ["Mover este comando para o início da fila (", ["shortcut"], ")"],
@@ -10325,23 +10304,45 @@
   "36a859115a6595f4": "Editar no editor de mensagens",
   "d636ea8968d17cf4": "Editar mensagem na fila",
   "2dc9aa6d357cd5bd": "Remover mensagem da fila",
-  "c40dd083ef2241c1": "Mostrar menos",
-  "a65ef296dab81f1b": [
+  "a4207f6bc2774754": [
     [
       "count",
       "plural",
       {
-        "one": "Mostrar a mensagem na fila",
-        "other": ["Mostrar todas as ", ["count"], " na fila"]
+        "one": [["count"], " na fila"],
+        "other": [["count"], " na fila"]
+      }
+    ]
+  ],
+  "c2d2854c41d42826": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " mensagem na fila"],
+        "other": [["count"], " mensagens na fila"]
+      }
+    ]
+  ],
+  "9cf39f9ece21e855": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " image"],
+        "other": [["count"], " images"]
       }
     ]
   ],
   "5d10a3131a8d5949": "Automação",
   "5582011065039481": "Agente",
+  "6b837ae5c11a4055": ["Mensagem ", ["position"], " de ", ["total"], " na fila, não enviada"],
+  "7e82ef7092c343b4": "(convidado)",
   "d506b798402041ab": "Enviar agora",
-  "0a390286be34ef82": "Salvando",
   "aa48b4d278b7fae5": "Editando no editor de mensagens",
+  "0a390286be34ef82": "Salvando",
   "49414ffb9aed57ab": "Remover da fila",
+  "85e95b3c2484d9ba": "Next:",
   "de5c52c3f47ff209": "Enviado pelo T3 Code",
   "ded43a280aed9f20": "Abrir thread",
   "7635dd64bbbe10ec": "Abrir automação",
@@ -10833,6 +10834,7 @@
   "b4f7b1026cc9d789": "Carregando repositórios...",
   "649cf2b56d20bc6c": "Os repositórios aparecem aqui quando esta thread os altera.",
   "712008dc3d24f18f": "Esta thread ainda não tem worktrees de repositório.",
+  "c40dd083ef2241c1": "Mostrar menos",
   "97979066245a093e": ["Mostrar mais ", ["count"]],
   "04abeda4a56d909d": "Outros repositórios...",
   "320889a026aa8c2a": ["Adicionando um worktree de ", ["name"], "..."],
@@ -11299,7 +11301,6 @@
   "65f3b974446a77d7": "Copiar link",
   "46f3ce2313cc1fbf": "Vincular à thread",
   "3891abbe6d922b98": "Desvincular da thread",
-  "7e82ef7092c343b4": "(convidado)",
   "c1a07f59c7c5db2e": "Tente novamente ou remova os uploads com falha antes de salvar.",
   "bd992b8d589981a8": "Supervisionado",
   "112aa42155af0019": "Pergunta antes de comandos e alterações de arquivos.",

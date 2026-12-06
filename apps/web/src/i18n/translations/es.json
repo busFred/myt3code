@@ -6594,16 +6594,6 @@
   "48b6684ebd5e0190": "Disponible cuando el worktree del hilo esté configurado.",
   "f8abce94738017ae": "No se pudo compactar el contexto.",
   "b5c3bd0f05b3cde3": "El chat no está listo para aceptar entradas ahora mismo.",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " en cola"],
-        "other": [["count"], " en cola"]
-      }
-    ]
-  ],
   "e45dcf348dd8213e": "Esta conexión no puede cambiar hilos.",
   "4cf9f622f256004d": "Falta la carpeta de trabajo",
   "4a57287a5c4bd4c6": "Preparando la máquina",
@@ -10260,17 +10250,6 @@
   "ae51240f58f43cb1": "Se ejecuta por su cuenta",
   "6e213186f9f6f071": "Abrir el principal",
   "660cc8dae49b790d": "No se pudo enviar el mensaje en cola",
-  "c2d2854c41d42826": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " mensaje en cola"],
-        "other": [["count"], " mensajes en cola"]
-      }
-    ]
-  ],
-  "6b837ae5c11a4055": ["Mensaje en cola ", ["position"], " de ", ["total"], ", sin enviar"],
   "6c0182b471cc57c5": ["Iniciar un turno con este mensaje (", ["shortcut"], ")"],
   "26b4f468ec940d81": ["Omitir la compactación y enviar este mensaje (", ["shortcut"], ")"],
   "bba3fea528c14d4f": ["Mover este comando al principio de la cola (", ["shortcut"], ")"],
@@ -10284,23 +10263,45 @@
   "36a859115a6595f4": "Editar en el cuadro de mensaje",
   "d636ea8968d17cf4": "Editar mensaje en cola",
   "2dc9aa6d357cd5bd": "Quitar mensaje en cola",
-  "c40dd083ef2241c1": "Mostrar menos",
-  "a65ef296dab81f1b": [
+  "a4207f6bc2774754": [
     [
       "count",
       "plural",
       {
-        "one": ["Mostrar ", ["count"], " en cola"],
-        "other": ["Mostrar los ", ["count"], " en cola"]
+        "one": [["count"], " en cola"],
+        "other": [["count"], " en cola"]
+      }
+    ]
+  ],
+  "c2d2854c41d42826": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " mensaje en cola"],
+        "other": [["count"], " mensajes en cola"]
+      }
+    ]
+  ],
+  "9cf39f9ece21e855": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " image"],
+        "other": [["count"], " images"]
       }
     ]
   ],
   "5d10a3131a8d5949": "Automatización",
   "5582011065039481": "Agente",
+  "6b837ae5c11a4055": ["Mensaje en cola ", ["position"], " de ", ["total"], ", sin enviar"],
+  "7e82ef7092c343b4": "(invitado)",
   "d506b798402041ab": "Enviar ahora",
-  "0a390286be34ef82": "Guardando",
   "aa48b4d278b7fae5": "Editando en el cuadro de mensaje",
+  "0a390286be34ef82": "Guardando",
   "49414ffb9aed57ab": "Quitar de la cola",
+  "85e95b3c2484d9ba": "Next:",
   "de5c52c3f47ff209": "Enviado por T3 Code",
   "ded43a280aed9f20": "Abrir hilo",
   "7635dd64bbbe10ec": "Abrir automatización",
@@ -10789,6 +10790,7 @@
   "b4f7b1026cc9d789": "Cargando repositorios...",
   "649cf2b56d20bc6c": "Los repositorios aparecen aquí cuando este hilo los modifica.",
   "712008dc3d24f18f": "Este hilo aún no tiene worktrees de repositorio.",
+  "c40dd083ef2241c1": "Mostrar menos",
   "97979066245a093e": ["Mostrar ", ["count"], " más"],
   "04abeda4a56d909d": "Otros repositorios...",
   "320889a026aa8c2a": ["Añadiendo un worktree de ", ["name"], "..."],
@@ -11259,7 +11261,6 @@
   "65f3b974446a77d7": "Copiar enlace",
   "46f3ce2313cc1fbf": "Vincular al hilo",
   "3891abbe6d922b98": "Desvincular del hilo",
-  "7e82ef7092c343b4": "(invitado)",
   "c1a07f59c7c5db2e": "Reintenta o quita las subidas fallidas antes de guardar.",
   "bd992b8d589981a8": "Supervisado",
   "112aa42155af0019": "Pregunta antes de comandos y cambios en archivos.",
