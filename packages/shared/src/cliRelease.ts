@@ -162,11 +162,15 @@ export function cliReleaseIndexPageUrl(page: number): string {
   return `https://api.github.com/repos/${CLI_RELEASE_REPOSITORY}/releases?per_page=100&page=${page}`;
 }
 
+// release.yml publishes exactly these shapes as Stable: not a GitHub prerelease, marked latest.
+const STABLE_RELEASE_VERSION = /^\d+\.\d+\.\d+(?:-rev\.\d+)?$/;
+
 /** Draft assets are not publicly downloadable; include them only when authenticated. */
 export function newestCliReleaseVersion(
   releases: ReadonlyArray<{
     readonly tag_name: string;
     readonly draft?: boolean | undefined;
+    readonly prerelease?: boolean | undefined;
   }>,
   channel: CliReleaseChannel,
   options?: { readonly includeDrafts?: boolean },
@@ -177,6 +181,12 @@ export function newestCliReleaseVersion(
     if (release.draft && options?.includeDrafts !== true) continue;
     const version = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(release.tag_name)?.[1];
     if (version === undefined || cliReleaseChannelOf(version) !== channel) continue;
+    if (
+      channel === "stable" &&
+      (release.prerelease === true || !STABLE_RELEASE_VERSION.test(version))
+    ) {
+      continue;
+    }
     if (newest === undefined || compareT3Versions(version, newest) > 0) newest = version;
   }
   return newest;

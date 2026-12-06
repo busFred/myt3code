@@ -24,4 +24,11 @@ describe("newerRelease", () => {
   ])("%s", (_name, current, releases, expected) => {
     expect(newerRelease(current, releases)).toBe(expected);
   });
+
+  it("offers a fork revision to the release it follows, never the reverse", () => {
+    const listed = [{ tag_name: "v0.0.29" }, { tag_name: "v0.0.29-rev.1" }];
+    expect(newerRelease("0.0.29", listed)).toBe("0.0.29-rev.1");
+    expect(newerRelease("0.0.29-rev.1", listed)).toBeNull();
+    expect(newerRelease("0.0.29-rev.2", listed)).toBeNull();
+  });
 });

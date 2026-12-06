@@ -167,6 +167,7 @@ export function compareT3Versions(left: string, right: string): number {
   const b = t3ReleaseRank(parsedRight.prerelease);
   if (a.rank !== b.rank) return a.rank - b.rank;
   if (a.rank === 2) return a.revision === b.revision ? 0 : a.revision < b.revision ? -1 : 1;
+  if (a.rank === 1) return 0;
   return compareSemverVersions(left, right);
 }
 
