@@ -1191,8 +1191,11 @@ const make = Effect.gen(function* () {
           runId: targetRunId,
         });
       }
+      // A batched run is followed to its head below; an older run is not its answer.
       const current =
-        input.runId === undefined && found.status === "cancelled"
+        input.runId === undefined &&
+        found.status === "cancelled" &&
+        found.batchedIntoRunId === undefined
           ? (latestUnheldRun(runs.filter((candidate) => candidate.ordinal <= found.ordinal)) ??
             found)
           : found;

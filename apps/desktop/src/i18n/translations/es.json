@@ -114,7 +114,7 @@
   "5fc83e63e028cfed": "Vista previa del navegador",
   "9a977b37cce7d9ea": "Llave de acceso sin nombre",
   "8cfcc2b2943aae3e": "Elige una llave de acceso",
-  "5caaf09619802860": "Upstream T3 Code v{version} is out",
+  "1c536928ee71c7ec": ["Upstream T3 Code v", ["version"], " is out"],
   "624e14bfbf7de113": "Update your fork to get it.",
   "21f3082feec7a4a3": "Actualizaciones no disponibles",
   "f50c240922fc42a6": "Las actualizaciones automáticas no están disponibles ahora mismo.",

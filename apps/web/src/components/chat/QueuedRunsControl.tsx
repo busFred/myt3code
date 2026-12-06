@@ -168,6 +168,7 @@ export function QueuedRunsControl({
       // A guest's message keeps the guest's words; the owner can cancel it, not rewrite it.
       editable: context?.guest === undefined,
       attachments,
+      fileCount: attachments.filter((attachment) => !isImageAttachment(attachment)).length,
       thumbnails: attachments.filter(isImageAttachment).map<ChatImageAttachment>((attachment) => {
         const previewUrl = queuedImageUrlById.get(attachment.id);
         return {
@@ -189,6 +190,8 @@ export function QueuedRunsControl({
       text: message.text,
       editable: true,
       attachments: [] as ReadonlyArray<ContractChatAttachment>,
+      fileCount: (message.attachments ?? []).filter((attachment) => !isImageAttachment(attachment))
+        .length,
       thumbnails: (message.attachments ?? []).filter(isImageAttachment),
       pending: true,
     })),
@@ -430,6 +433,8 @@ export function QueuedRunsControl({
   )}`;
   const next = items[0]!;
   const nextPreview = firstLine(previewTextOf(next));
+  // Pure: a row's sender title needs a thread subscription, which the folded line avoids.
+  const nextSender = next.message ? resolveUserMessagePresentation(next.message) : null;
 
   const card = (
     <ComposerBanner.Root
@@ -468,11 +473,17 @@ export function QueuedRunsControl({
               <span className="flex-none text-muted-foreground">
                 <T>Next:</T>
               </span>
+              <QueuedSenderLabels presentation={nextSender} agentTitle={undefined} />
               <span
                 className="min-w-0 truncate text-foreground"
                 dir={markdownProseDirection(nextPreview)}
               >
-                {nextPreview || <QueuedImageCount count={next.thumbnails.length} />}
+                {nextPreview || (
+                  <QueuedAttachmentCount
+                    imageCount={next.thumbnails.length}
+                    fileCount={next.fileCount}
+                  />
+                )}
               </span>
             </>
           )}
@@ -494,6 +505,7 @@ export function QueuedRunsControl({
                 total={items.length}
                 previewText={previewTextOf(item)}
                 thumbnails={item.thumbnails}
+                fileCount={item.fileCount}
                 isEditing={isEditingItem(item)}
                 timestampFormat={props.timestampFormat}
                 onOpenThread={props.onOpenThread}
@@ -518,15 +530,26 @@ export function QueuedRunsControl({
   );
 }
 
-function QueuedImageCount({ count }: { readonly count: number }) {
+function QueuedAttachmentCount({
+  imageCount,
+  fileCount,
+}: {
+  readonly imageCount: number;
+  readonly fileCount: number;
+}) {
   const gt = useGT();
+  const count = imageCount + fileCount;
   if (count === 0) return null;
   return (
     <span className="text-muted-foreground">
-      {gt`${plural(
-        { count },
-        { one: part`${{ count }} image`, other: part`${{ count }} images` },
-      )}`}
+      {fileCount === 0
+        ? gt`${plural({ count }, { one: part`${{ count }} image`, other: part`${{ count }} images` })}`
+        : imageCount === 0
+          ? gt`${plural({ count }, { one: part`${{ count }} file`, other: part`${{ count }} files` })}`
+          : gt`${plural(
+              { count },
+              { one: part`${{ count }} attachment`, other: part`${{ count }} attachments` },
+            )}`}
     </span>
   );
 }
@@ -552,6 +575,55 @@ function QueuedMessageText({ text }: { readonly text: string }) {
   );
 }
 
+/** Who sent a queued message, when it was not the user. */
+function QueuedSenderLabels({
+  presentation,
+  agentTitle,
+}: {
+  readonly presentation: ReturnType<typeof resolveUserMessagePresentation> | null;
+  /** The sending thread's title, when the caller has it. */
+  readonly agentTitle: string | undefined;
+}) {
+  const gt = useGT();
+  const attribution = presentation?.attribution ?? null;
+  const sender =
+    attribution === "automation"
+      ? { label: gt`Automation`, fit: true }
+      : attribution === "agent"
+        ? {
+            label:
+              agentTitle ||
+              gt({ context: "fallback name of the agent that sent a message" })`Agent`,
+            fit: !agentTitle,
+          }
+        : attribution === "t3code"
+          ? { label: <T>Sent by T3 Code</T>, fit: true }
+          : null;
+  return (
+    <>
+      {sender ? (
+        <span
+          className={cn(
+            "flex-none rounded-full border border-border px-1.5 text-2xs/4 text-muted-foreground",
+            !sender.fit && "max-w-1/3 truncate",
+          )}
+        >
+          {sender.label}
+        </span>
+      ) : null}
+      {presentation?.guestName === undefined ? null : (
+        <span className="max-w-1/3 flex-none truncate rounded-full border border-guest/50 px-1.5 text-2xs/4 text-guest-foreground">
+          {presentation.guestName}
+          <span className="sr-only">
+            {" "}
+            {gt({ context: "marks the sender of a message as a guest" })`(guest)`}
+          </span>
+        </span>
+      )}
+    </>
+  );
+}
+
 /** One queued message: a line that opens in place to its full text, images and sender. */
 function QueuedRow(props: {
   readonly environmentId: EnvironmentId;
@@ -560,6 +632,7 @@ function QueuedRow(props: {
   readonly total: number;
   readonly previewText: string;
   readonly thumbnails: ReadonlyArray<ChatImageAttachment>;
+  readonly fileCount: number;
   readonly isEditing: boolean;
   readonly timestampFormat: TimestampFormat;
   readonly onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
@@ -587,19 +660,6 @@ function QueuedRow(props: {
     attribution === "automation"
       ? (taskTitle ?? firstLine(props.previewText))
       : firstLine(props.previewText);
-  const sender =
-    attribution === "automation"
-      ? { label: gt`Automation`, fit: true }
-      : attribution === "agent"
-        ? {
-            label:
-              senderTitle ||
-              gt({ context: "fallback name of the agent that sent a message" })`Agent`,
-            fit: !senderTitle,
-          }
-        : attribution === "t3code"
-          ? { label: <T>Sent by T3 Code</T>, fit: true }
-          : null;
   const canOpenSenderThread =
     attribution === "agent" &&
     senderRef !== null &&
@@ -624,25 +684,7 @@ function QueuedRow(props: {
           {props.position}
         </ComposerBanner.Icon>
         <ComposerBanner.Content>
-          {sender ? (
-            <span
-              className={cn(
-                "flex-none rounded-full border border-border px-1.5 text-2xs/4 text-muted-foreground",
-                !sender.fit && "max-w-1/3 truncate",
-              )}
-            >
-              {sender.label}
-            </span>
-          ) : null}
-          {presentation?.guestName === undefined ? null : (
-            <span className="max-w-1/3 flex-none truncate rounded-full border border-guest/50 px-1.5 text-2xs/4 text-guest-foreground">
-              {presentation.guestName}
-              <span className="sr-only">
-                {" "}
-                {gt({ context: "marks the sender of a message as a guest" })`(guest)`}
-              </span>
-            </span>
-          )}
+          <QueuedSenderLabels presentation={presentation} agentTitle={senderTitle} />
           {props.thumbnails.length > 0 && line ? (
             <ImageIcon aria-hidden className="size-3 flex-none text-muted-foreground" />
           ) : null}
@@ -658,7 +700,12 @@ function QueuedRow(props: {
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => setExpanded((value) => !value)}
           >
-            {line || <QueuedImageCount count={props.thumbnails.length} />}
+            {line || (
+              <QueuedAttachmentCount
+                imageCount={props.thumbnails.length}
+                fileCount={props.fileCount}
+              />
+            )}
           </button>
         </ComposerBanner.Content>
         <ComposerBanner.Actions className="relative z-10 flex-nowrap">
