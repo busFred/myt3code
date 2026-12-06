@@ -1,4 +1,5 @@
 import type { ServerSelfUpdateOutcome } from "@t3tools/contracts";
+import { compareT3Versions } from "@t3tools/shared/semver";
 
 // Protocol 4 launchers coordinate selection writes and reconcile the unit. A remote update
 // replaces only the child, so an installed protocol-3 launcher stays until a local update or
@@ -206,43 +207,6 @@ function decodeServiceUpdate(value: unknown): ServiceUpdateRecord | undefined {
   return undefined;
 }
 
-export function compareExactServiceVersions(left: string, right: string): number {
-  const parse = (version: string) => {
-    const withoutBuild = version.split("+", 1)[0] ?? version;
-    const separator = withoutBuild.indexOf("-");
-    const core = separator === -1 ? withoutBuild : withoutBuild.slice(0, separator);
-    const prerelease = separator === -1 ? undefined : withoutBuild.slice(separator + 1);
-    const [major = "0", minor = "0", patch = "0"] = core.split(".");
-    return {
-      core: [BigInt(major), BigInt(minor), BigInt(patch)] as const,
-      prerelease: prerelease?.split(".") ?? [],
-    };
-  };
-  const a = parse(left);
-  const b = parse(right);
-  for (let index = 0; index < 3; index += 1) {
-    const x = a.core[index] ?? 0n;
-    const y = b.core[index] ?? 0n;
-    if (x !== y) return x < y ? -1 : 1;
-  }
-  if (a.prerelease.length === 0 || b.prerelease.length === 0) {
-    return a.prerelease.length === b.prerelease.length ? 0 : a.prerelease.length === 0 ? 1 : -1;
-  }
-  const count = Math.max(a.prerelease.length, b.prerelease.length);
-  for (let index = 0; index < count; index += 1) {
-    const x = a.prerelease[index];
-    const y = b.prerelease[index];
-    if (x === undefined || y === undefined) return x === undefined ? -1 : 1;
-    if (x === y) continue;
-    const xNumeric = /^\d+$/.test(x);
-    const yNumeric = /^\d+$/.test(y);
-    if (xNumeric && yNumeric) return BigInt(x) < BigInt(y) ? -1 : 1;
-    if (xNumeric !== yNumeric) return xNumeric ? -1 : 1;
-    return x < y ? -1 : 1;
-  }
-  return 0;
-}
-
 function decodeServiceState(value: unknown): ServiceState | undefined {
   if (!isRecord(value)) return undefined;
   const update = value.update === undefined ? undefined : decodeServiceUpdate(value.update);
@@ -252,8 +216,7 @@ function decodeServiceState(value: unknown): ServiceState | undefined {
     typeof value.activeVersion !== "string" ||
     !isExactServiceVersion(value.activeVersion) ||
     (value.update !== undefined && update === undefined) ||
-    (update !== undefined &&
-      compareExactServiceVersions(update.targetVersion, update.fromVersion) <= 0) ||
+    (update !== undefined && compareT3Versions(update.targetVersion, update.fromVersion) <= 0) ||
     (update?.status === "pending" && update.fromVersion !== value.activeVersion) ||
     (update?.status === "committed" && update.targetVersion !== value.activeVersion) ||
     ((update?.status === "rolled-back" || update?.status === "failed") &&

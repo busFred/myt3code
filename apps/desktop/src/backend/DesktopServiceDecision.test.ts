@@ -100,6 +100,9 @@ describe("background service update", () => {
     ["attach", false, "1.2.3", "1.2.4", "skip"],
     ["required", true, "1.2.3", "1.2.4", "ask"],
     ["required", true, "1.2.5", "1.2.4", "skip"],
+    // A fork revision follows the release it is built on.
+    ["required", true, "1.2.4", "1.2.4-rev.1", "ask"],
+    ["required", true, "1.2.4-rev.1", "1.2.4", "skip"],
   ] as const)(
     "%s service=%s %s -> %s",
     (trigger, serviceManaged, serviceVersion, targetVersion, expected) => {
@@ -135,6 +138,16 @@ describe("app catching up to the background service", () => {
     { label: "newer service", serviceVersion: "0.1.12-rev.1", expected: "update" },
     { label: "newer service on a stable release", serviceVersion: "0.2.0", expected: "update" },
     { label: "older service", serviceVersion: "0.1.10", expected: "none" },
+    {
+      label: "service on this release's fork revision",
+      serviceVersion: "0.1.11-rev.1",
+      expected: "update",
+    },
+    {
+      label: "service on the release this fork revision follows",
+      appVersion: "0.1.11-rev.1",
+      expected: "none",
+    },
     { label: "same build", serviceBuild: "FD75C53052DF", expected: "none" },
     { label: "same build, longer hash", serviceBuild: "fd75c53052df0123", expected: "none" },
     {

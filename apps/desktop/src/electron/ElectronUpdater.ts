@@ -7,7 +7,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 
-import { AppImageUpdater, autoUpdater, DebUpdater } from "electron-updater";
+import { compareT3Versions } from "@t3tools/shared/semver";
+import { AppImageUpdater, AppUpdater, autoUpdater, DebUpdater } from "electron-updater";
 
 type AutoUpdater = typeof autoUpdater;
 type SpawnLog = (cmd: string, args?: Array<string>, ...rest: Array<unknown>) => Promise<boolean>;
@@ -207,10 +208,33 @@ export class ElectronUpdater extends Context.Service<
   }
 >()("@t3tools/desktop/electron/ElectronUpdater") {}
 
-type SameVersionPatch = {
-  isUpdateAvailable: (this: unknown, info: { readonly version: string }) => Promise<boolean>;
+type IsUpdateAvailable = (
+  this: UpdateDecider,
+  info: { readonly version: string },
+) => Promise<boolean>;
+type UpdateDecider = {
+  readonly currentVersion: { readonly version: string };
+  readonly allowDowngrade: boolean;
+  isUpdateAvailable: IsUpdateAvailable;
 };
-let sameVersionActive = false;
+let acceptSameVersion = false;
+
+/**
+ * electron-updater decides direction with plain semver, which ranks a fork's `X.Y.Z-rev.N` below
+ * `X.Y.Z`. Its own check still rejects an equal, unsupported or out-of-rollout release; only the
+ * direction comes from T3's order.
+ */
+export const useT3VersionOrder = (updater: object) => {
+  const decider = updater as UpdateDecider;
+  const semverDecision = (AppUpdater.prototype as unknown as UpdateDecider).isUpdateAvailable;
+  decider.isUpdateAvailable = async function (info) {
+    if (acceptSameVersion && info.version === this.currentVersion.version) return true;
+    const eitherDirection = Object.create(this, { allowDowngrade: { value: true } });
+    if (!(await semverDecision.call(eitherDirection, info))) return false;
+    const order = compareT3Versions(info.version, this.currentVersion.version);
+    return order > 0 || (order < 0 && this.allowDowngrade);
+  };
+};
 
 /** @public */
 export const make = ElectronUpdater.of({
@@ -253,20 +277,7 @@ export const make = ElectronUpdater.of({
   }),
   setAcceptSameVersion: Effect.fn("ElectronUpdater.setAcceptSameVersion")(function (value) {
     return Effect.sync(() => {
-      const updater = autoUpdater as unknown as SameVersionPatch;
-      if (!value) {
-        if (sameVersionActive) Reflect.deleteProperty(updater, "isUpdateAvailable");
-        sameVersionActive = false;
-        return;
-      }
-      if (sameVersionActive) return;
-      sameVersionActive = true;
-      const original = updater.isUpdateAvailable;
-      updater.isUpdateAvailable = async function (info) {
-        return (
-          (await original.call(this, info)) || info.version === autoUpdater.currentVersion.version
-        );
-      };
+      acceptSameVersion = value;
     });
   }),
   setFullChangelog: Effect.fn("ElectronUpdater.setFullChangelog")(function (value) {
@@ -347,4 +358,7 @@ export const make = ElectronUpdater.of({
   }),
 });
 
-export const layer = Layer.succeed(ElectronUpdater, make);
+export const layer = Layer.sync(ElectronUpdater, () => {
+  useT3VersionOrder(autoUpdater);
+  return make;
+});

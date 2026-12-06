@@ -10,6 +10,7 @@ import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { compareT3Versions } from "@t3tools/shared/semver";
 
 const ReleaseChannel = Schema.Literals(["stable", "nightly", "preview"]);
 type ReleaseChannel = typeof ReleaseChannel.Type;
@@ -84,13 +85,6 @@ export class PreviousReleaseTagGitHubOutputAppendError extends Schema.TaggedErro
   }
 }
 
-interface StableVersion {
-  readonly major: number;
-  readonly minor: number;
-  readonly patch: number;
-  readonly prerelease: ReadonlyArray<string>;
-}
-
 interface NightlyVersion {
   readonly major: number;
   readonly minor: number;
@@ -99,68 +93,12 @@ interface NightlyVersion {
   readonly runNumber: number;
 }
 
-const parseNumericIdentifier = (identifier: string): number | undefined =>
-  /^\d+$/.test(identifier) ? Number(identifier) : undefined;
-
-const comparePrereleaseIdentifiers = (left: string, right: string): number => {
-  const leftNumeric = parseNumericIdentifier(left);
-  const rightNumeric = parseNumericIdentifier(right);
-
-  if (leftNumeric !== undefined && rightNumeric !== undefined) {
-    return leftNumeric - rightNumeric;
-  }
-  if (leftNumeric !== undefined) {
-    return -1;
-  }
-  if (rightNumeric !== undefined) {
-    return 1;
-  }
-  return String.Order(left, right);
-};
-
-const compareStableVersions = (left: StableVersion, right: StableVersion): number => {
-  if (left.major !== right.major) return left.major - right.major;
-  if (left.minor !== right.minor) return left.minor - right.minor;
-  if (left.patch !== right.patch) return left.patch - right.patch;
-
-  const leftHasPrerelease = left.prerelease.length > 0;
-  const rightHasPrerelease = right.prerelease.length > 0;
-  if (!leftHasPrerelease && !rightHasPrerelease) return 0;
-  if (!leftHasPrerelease) return 1;
-  if (!rightHasPrerelease) return -1;
-
-  const maxLength = Math.max(left.prerelease.length, right.prerelease.length);
-  for (let index = 0; index < maxLength; index += 1) {
-    const leftIdentifier = left.prerelease[index];
-    const rightIdentifier = right.prerelease[index];
-    if (leftIdentifier === undefined) return -1;
-    if (rightIdentifier === undefined) return 1;
-
-    const comparison = comparePrereleaseIdentifiers(leftIdentifier, rightIdentifier);
-    if (comparison !== 0) return comparison;
-  }
-
-  return 0;
-};
-
-const parseStableTag = (tag: string): StableVersion | undefined => {
-  const match = /^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(tag);
-  if (!match) return undefined;
-
-  const [, major, minor, patch, prerelease] = match;
-  if (!major || !minor || !patch) return undefined;
-
-  const prereleaseIdentifiers = prerelease ? prerelease.split(".") : [];
-  if (prereleaseIdentifiers[0] === "nightly" || prereleaseIdentifiers[0] === "preview") {
-    return undefined;
-  }
-
-  return {
-    major: Number(major),
-    minor: Number(minor),
-    patch: Number(patch),
-    prerelease: prereleaseIdentifiers,
-  };
+// Stable covers fork revisions (`X.Y.Z-rev.N`), which follow the release they are built on.
+const isStableTag = (tag: string): boolean => {
+  const prerelease = /^v\d+\.\d+\.\d+(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(tag);
+  if (!prerelease) return false;
+  const channel = prerelease[1]?.split(".")[0];
+  return channel !== "nightly" && channel !== "preview";
 };
 
 const compareNightlyVersions = (left: NightlyVersion, right: NightlyVersion): number => {
@@ -196,20 +134,15 @@ export const resolvePreviousReleaseTag = Effect.fn(
   "resolve-previous-release-tag.resolvePreviousReleaseTag",
 )(function* (channel: ReleaseChannel, currentTag: string, tags: ReadonlyArray<string>) {
   if (channel === "stable") {
-    const current = parseStableTag(currentTag);
-    if (!current) {
+    if (!isStableTag(currentTag)) {
       return yield* new InvalidReleaseTagError({ channel, currentTag });
     }
 
     const candidates = tags
-      .map((tag) => ({ tag, parsed: parseStableTag(tag) }))
-      .filter(
-        (entry): entry is { tag: string; parsed: StableVersion } => entry.parsed !== undefined,
-      )
-      .filter((entry) => compareStableVersions(entry.parsed, current) < 0)
-      .toSorted((left, right) => compareStableVersions(right.parsed, left.parsed));
+      .filter((tag) => isStableTag(tag) && compareT3Versions(tag, currentTag) < 0)
+      .toSorted((left, right) => compareT3Versions(right, left));
 
-    return candidates[0]?.tag;
+    return candidates[0];
   }
 
   const current = parseNightlyTag(currentTag, channel);

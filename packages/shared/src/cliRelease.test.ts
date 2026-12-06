@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  acceptsTrackSwitchRelease,
   cliArchiveTarCommand,
+  cliReleaseChannelOf,
   desktopAppAssetFileName,
   newestCliReleaseVersion,
   parseChecksums,
@@ -47,6 +49,25 @@ describe("cliRelease", () => {
     expect(newestCliReleaseVersion(releases, "nightly")).toBe("1.2.4-nightly.20260912.7");
     expect(newestCliReleaseVersion(releases, "stable")).toBe("1.2.3");
     expect(newestCliReleaseVersion([{ tag_name: "v1.2.3" }], "preview")).toBeUndefined();
+  });
+
+  it("picks a fork revision over the release it follows, in any listing order", () => {
+    const listed = [
+      { tag_name: "v0.1.14" },
+      { tag_name: "v0.1.14-rev.1" },
+      { tag_name: "v0.1.13" },
+    ];
+    expect(newestCliReleaseVersion(listed, "stable")).toBe("0.1.14-rev.1");
+    expect(newestCliReleaseVersion(listed.toReversed(), "stable")).toBe("0.1.14-rev.1");
+    expect(
+      newestCliReleaseVersion([{ tag_name: "v0.1.14-rev.2" }, { tag_name: "v0.1.15" }], "stable"),
+    ).toBe("0.1.15");
+    expect(cliReleaseChannelOf("0.1.14-rev.1")).toBe("stable");
+  });
+
+  it("lets a track switch install a fork revision of the release it checked", () => {
+    expect(acceptsTrackSwitchRelease("0.1.14-rev.1", "latest", "0.1.14")).toBe(true);
+    expect(acceptsTrackSwitchRelease("0.1.14", "latest", "0.1.14-rev.1")).toBe(false);
   });
 
   // Names as published on the fork's releases; SHA256SUMS lookups are by exact name.

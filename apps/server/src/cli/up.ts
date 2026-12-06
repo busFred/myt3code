@@ -1,3 +1,4 @@
+import { compareT3Versions } from "@t3tools/shared/semver";
 import * as NodeChildProcessSpawner from "@effect/platform-node/NodeChildProcessSpawner";
 import * as NetService from "@t3tools/shared/Net";
 import {
@@ -26,7 +27,6 @@ import * as BootService from "../cloud/bootService.ts";
 import * as CliState from "../cloud/CliState.ts";
 import { CLOUD_ENDPOINT_RUNTIME_CONFIG, CLOUD_LINK_REVOKED } from "../cloud/config.ts";
 import { hasCloudPublicConfig } from "../cloud/publicConfig.ts";
-import { compareExactServiceVersions } from "../cloud/serviceProtocol.ts";
 import * as ServerConfig from "../config.ts";
 import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
@@ -356,8 +356,7 @@ const setUp = Effect.fn("cli.up")(function* (flags: {
   }
   const { installedVersion } = before.service;
   const newer =
-    installedVersion !== undefined &&
-    compareExactServiceVersions(installedVersion, packageJson.version) > 0;
+    installedVersion !== undefined && compareT3Versions(installedVersion, packageJson.version) > 0;
   // Asked before anything changes, so a declined restart leaves service.env
   // matching what the running service read when it started.
   // A stopped service of this version is not current, so reconcile starts it;
