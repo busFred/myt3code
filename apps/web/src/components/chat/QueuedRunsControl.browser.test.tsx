@@ -79,12 +79,35 @@ import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/th
 
 import { act, render as renderUi } from "../../../test/render";
 import { makeStreamingTimelineFixture, makeThreadProjectionFixture } from "../../test-fixtures";
-import { QueuedRunsControl, type QueuedRunsControlHandle } from "./QueuedRunsControl";
+import {
+  QUEUED_LIST_OPEN_STORAGE_KEY,
+  QueuedRunsControl,
+  type QueuedRunsControlHandle,
+} from "./QueuedRunsControl";
 
 function setup() {
   state.workflow = null;
   state.commandResult = undefined;
   state.commandCalls = 0;
+  localStorage.removeItem(QUEUED_LIST_OPEN_STORAGE_KEY);
+}
+
+function queuedRun(id: string, text: string) {
+  return {
+    run: { id: RunId.make(`run:${id}`), userMessageId: `message:${id}` },
+    text,
+    attachments: [],
+    stopBlocksPromotion: false,
+  };
+}
+
+function setupQueue(...texts: ReadonlyArray<string>) {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: texts.map((text, index) => queuedRun(String(index + 1), text)),
+  };
 }
 
 const baseProps = {
@@ -206,6 +229,7 @@ it("keeps the send shortcut without sending while editing the first queued messa
 
 it("shows a queued code fragment with its first line's indentation", async () => {
   setup();
+  localStorage.setItem(QUEUED_LIST_OPEN_STORAGE_KEY, "true");
   const fragment = "  retries: 3\n  timeout: 30";
   state.workflow = {
     activeRun: { id: "run:active" },
@@ -221,7 +245,89 @@ it("shows a queued code fragment with its first line's indentation", async () =>
   };
   await using _screen = await renderQueue();
 
-  const bubble = page.getByText("retries: 3", { exact: false });
-  await expect.element(bubble).toBeVisible();
-  expect(bubble.element().textContent).toBe(fragment);
+  const row = page.getByRole("button", { name: "retries: 3", exact: true });
+  await row.click();
+  await expect.element(row).toHaveAttribute("aria-expanded", "true");
+  const bodyId = row.element().getAttribute("aria-controls") ?? "";
+  expect(document.getElementById(bodyId)?.textContent).toBe(fragment);
+});
+
+it("folds to a count and the next message, and remembers when it is opened", async () => {
+  setupQueue("Check the Windows build\nand the installer size", "Add the glass alias", "Rerun");
+  {
+    await using _screen = await renderQueue();
+    const toggle = page.getByRole("button", { name: "3 queued" });
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect.element(page.getByText("Next:")).toBeVisible();
+    await expect.element(page.getByText("Check the Windows build", { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Send now" })).toBeVisible();
+    await expect.element(page.getByText("Add the glass alias")).not.toBeInTheDocument();
+
+    await toggle.click();
+    await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect
+      .element(page.getByRole("listitem", { name: "Queued message 2 of 3, not sent" }))
+      .toBeVisible();
+    await expect.element(page.getByText("Next:")).not.toBeInTheDocument();
+  }
+  // Another thread mounts the queue afresh and finds it open.
+  await using _screen = await renderQueue();
+  await expect
+    .element(page.getByRole("button", { name: "3 queued" }))
+    .toHaveAttribute("aria-expanded", "true");
+  await expect.element(page.getByText("Add the glass alias")).toBeVisible();
+});
+
+it("opens a row in place to show its full text", async () => {
+  setupQueue("Check the Windows build\nand tell me if the installer size changed", "Rerun");
+  localStorage.setItem(QUEUED_LIST_OPEN_STORAGE_KEY, "true");
+  await using _screen = await renderQueue();
+  const row = page.getByRole("button", { name: "Check the Windows build", exact: true });
+  await expect
+    .element(page.getByText("tell me if the installer size changed"))
+    .not.toBeInTheDocument();
+
+  await row.click();
+  await expect.element(row).toHaveAttribute("aria-expanded", "true");
+  await expect.element(page.getByText(/and tell me if the installer size changed/)).toBeVisible();
+
+  await row.click();
+  await expect.element(page.getByText(/installer size changed/)).not.toBeInTheDocument();
+});
+
+it("sends, edits and removes from the open list", async () => {
+  setupQueue("First follow up", "Second follow up");
+  localStorage.setItem(QUEUED_LIST_OPEN_STORAGE_KEY, "true");
+  const onEditQueuedRun = vi.fn();
+  await using _screen = await renderQueue({ onEditQueuedRun });
+  const second = page.getByRole("listitem", { name: "Queued message 2 of 2, not sent" });
+
+  await second.getByRole("button", { name: "Send now" }).click();
+  await expect.poll(() => state.commandCalls).toBe(1);
+
+  await second.getByRole("button", { name: "Edit queued message" }).click();
+  expect(onEditQueuedRun).toHaveBeenCalledWith({
+    runId: "run:2",
+    messageId: "message:2",
+    text: "Second follow up",
+    attachments: [],
+  });
+
+  await second.getByRole("button", { name: "Remove queued message" }).click();
+  await expect.poll(() => state.commandCalls).toBe(2);
+});
+
+it("opens the list when the edit shortcut picks the latest message", async () => {
+  setupQueue("First follow up", "Second follow up");
+  const ref = createRef<QueuedRunsControlHandle>();
+  const onEditQueuedRun = vi.fn();
+  await using _screen = await renderQueue({ ref, onEditQueuedRun });
+  const toggle = page.getByRole("button", { name: "2 queued" });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
+
+  await act(async () => {
+    expect(ref.current?.editLatest(false)).toBe(true);
+  });
+  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(onEditQueuedRun).toHaveBeenCalledWith(expect.objectContaining({ runId: "run:2" }));
 });
