@@ -55,7 +55,6 @@ import {
   SERVICE_RESTART_PENDING_FILE,
   SERVICE_STATE_FILE,
   SERVICE_UNIT_ENV,
-  compareExactServiceVersions,
   decodeServiceUnit,
   disabledServiceTask,
   encodeServiceTask,
@@ -1680,7 +1679,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
               currentlyInstalled &&
               installedVersion !== undefined &&
               options?.allowDowngrade !== true &&
-              compareExactServiceVersions(input.cliVersion, installedVersion) < 0
+              compareT3Versions(input.cliVersion, installedVersion) < 0
             ) {
               return yield* new BootServiceDowngradeRefusedError({
                 installedVersion,
