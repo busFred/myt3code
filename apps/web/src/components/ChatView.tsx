@@ -3917,8 +3917,9 @@ export default function ChatView(props: ChatViewProps) {
   const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;
   // The queue control mounts only while it shows something, by its own rule: an optimistic
   // message stops counting once the server has it.
+  const queuedRunCount = serverProjection ? getUserQueuedThreadRuns(serverProjection).length : 0;
   const hasQueuedTurns =
-    (serverProjection !== null && getUserQueuedThreadRuns(serverProjection).length > 0) ||
+    queuedRunCount > 0 ||
     optimisticUserMessages.some(
       (message) =>
         message.inputIntent === "queued_turn" &&

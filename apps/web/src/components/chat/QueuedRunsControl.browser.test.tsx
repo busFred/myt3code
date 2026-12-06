@@ -1,5 +1,8 @@
 import { RegistryContext } from "@effect/atom-react";
-import type { EnvironmentThreadState } from "@t3tools/client-runtime/state/threads";
+import {
+  type EnvironmentThreadState,
+  EMPTY_ENVIRONMENT_THREAD_STATE,
+} from "@t3tools/client-runtime/state/threads";
 import { RunId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -360,6 +363,77 @@ it("opens the list when the edit shortcut picks the latest message", async () =>
   expect(onEditQueuedRun).toHaveBeenCalledWith(expect.objectContaining({ runId: "run:2" }));
 });
 
+it("names a guest, agent or automation sender on the folded next message", async () => {
+  setup();
+  const withMessage = (id: string, text: string, message: Record<string, unknown>) => ({
+    ...queuedRun(id, text),
+    message: { role: "user", text, ...message },
+  });
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      withMessage("1", "Looks good to me", {
+        context: { guest: { name: "Dana", text: "Looks good to me" } },
+      }),
+    ],
+  };
+  {
+    await using _screen = await renderQueue();
+    await expect.element(page.getByText("Next:")).toBeVisible();
+    await expect.element(page.getByText(/^Dana/)).toBeVisible();
+    await expect.element(page.getByText("(guest)")).toBeInTheDocument();
+    await expect.element(page.getByText("Looks good to me", { exact: true })).toBeVisible();
+  }
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [withMessage("2", "Rebase onto main", { createdBy: "agent" })],
+  };
+  {
+    await using _screen = await renderQueue();
+    await expect.element(page.getByText("Agent", { exact: true })).toBeVisible();
+  }
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [withMessage("3", "Check the nightly", { scheduledTaskId: "task:webhook" })],
+  };
+  await using _screen = await renderQueue();
+  await expect.element(page.getByText("Automation", { exact: true })).toBeVisible();
+});
+
+it("labels a queued message that only has files", async () => {
+  setup();
+  const attachment = (id: string, type: "file" | "image") => ({
+    type,
+    id,
+    name: `${id}.${type === "image" ? "png" : "pdf"}`,
+    mimeType: type === "image" ? "image/png" : "application/pdf",
+    sizeBytes: 1,
+  });
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        ...queuedRun("1", ATTACHMENT_ONLY_PROMPT),
+        attachments: [attachment("spec", "file"), attachment("notes", "file")],
+      },
+      {
+        ...queuedRun("2", ATTACHMENT_ONLY_PROMPT),
+        attachments: [attachment("shot", "image"), attachment("brief", "file")],
+      },
+    ],
+  };
+  await using _screen = await renderQueue();
+  await expect.element(page.getByText("2 files", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "2 queued" }).click();
+  await expect.element(page.getByRole("button", { name: "2 files" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "2 attachments" })).toBeVisible();
+});
+
 it("shows model mentions in a queued message as chips", async () => {
   setup();
   state.workflow = {
@@ -375,11 +449,10 @@ it("shows model mentions in a queued message as chips", async () => {
     ],
   };
   await using _screen = await renderQueue();
+  await page.getByRole("button", { name: "1 queued" }).click();
+  await page.getByRole("button", { name: /^Compare with/ }).click();
 
   await expect
     .element(page.getByRole("button", { name: "Model GPT-6.1. Show details" }))
     .toBeVisible();
-  await expect
-    .element(page.getByText("model:codex/gpt-6.1", { exact: false }))
-    .not.toBeInTheDocument();
 });

@@ -1414,15 +1414,30 @@ const make = Effect.gen(function* () {
       }
       let current = found;
       let chain = runs;
+      // The message a hop followed into another turn; a run batched into another moves no message.
+      let movedMessageId: MessageId | undefined;
       if (input.runId === undefined && found.status === "cancelled") {
-        current = latestUnheldRun(runs.filter((run) => run.ordinal <= found.ordinal)) ?? found;
+        current =
+          found.batchedIntoRunId === undefined
+            ? (latestUnheldRun(runs.filter((run) => run.ordinal <= found.ordinal)) ?? found)
+            : latestContinuation(runs, found);
       } else if (found.status === "cancelled") {
-        // Send now cancels the queued run. Its message can move again if the turn
-        // declines it or ends without reading it, so follow the message on each read.
-        const movedTo = yield* messageRunId(found.userMessageId);
-        if (movedTo != null && movedTo !== found.id) {
-          chain = yield* readRunsWith([movedTo]);
-          current = chain.find((run) => run.id === movedTo) ?? found;
+        // Send now cancels the queued run. Its message can move again if the turn declines it or
+        // ends without reading it, and a queued run can start batched into another, whose open work
+        // then counts. So follow both on each read.
+        const seen = new Set([found.id]);
+        while (current.status === "cancelled") {
+          const batchedInto = current.batchedIntoRunId;
+          const nextId = batchedInto ?? (yield* messageRunId(current.userMessageId));
+          if (nextId == null || seen.has(nextId)) break;
+          seen.add(nextId);
+          const nextRuns = yield* readRunsWith([nextId]);
+          const next = nextRuns.find((run) => run.id === nextId);
+          if (next === undefined) break;
+          movedMessageId = batchedInto === undefined ? current.userMessageId : undefined;
+          chain = nextRuns;
+          current = next;
+          followedRunIds.add(nextId);
         }
         anchorRun = current;
       }
