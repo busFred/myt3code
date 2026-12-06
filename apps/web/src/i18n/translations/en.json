@@ -8683,6 +8683,9 @@
   "9133f5853fb54758": "Link update interrupted.",
   "ee5d3169444bf0f9": "Failed to remove project",
   "d485924edc843cf7": "Could not start without a project",
+  "8df2dbefb38f01e9": "Setting not saved",
+  "7da3eded85264b4b": ["Could not save on this device: ", ["error"]],
+  "a0809e01f812ef4f": "The save failed. Try again.",
   "21db41cd2ce37666": "Model preferences not saved",
   "66e62841a76eeb10": "Could not load saved model preferences. Try again.",
   "de8fbb2569e34724": "Favorites not saved",
@@ -8693,7 +8696,6 @@
     ["environments"],
     "."
   ],
-  "8df2dbefb38f01e9": "Setting not saved",
   "98fbae839ccbf26f": ["Could not save on ", ["label"], ": ", ["error"]],
   "b17960a16cc445b4": "The save failed. Try reconnecting and saving again.",
   "917a4fde1c0f4874": "Update older servers to save this setting.",

@@ -9769,6 +9769,9 @@
   "9133f5853fb54758": "Aktualizacja powiązania przerwana.",
   "ee5d3169444bf0f9": "Nie udało się usunąć projektu",
   "d485924edc843cf7": "Nie udało się rozpocząć bez projektu",
+  "8df2dbefb38f01e9": "Ustawienie niezapisane",
+  "7da3eded85264b4b": ["Nie udało się zapisać na tym urządzeniu: ", ["error"]],
+  "a0809e01f812ef4f": "Zapis nie powiódł się. Spróbuj ponownie.",
   "21db41cd2ce37666": "Preferencje modelu niezapisane",
   "66e62841a76eeb10": "Nie udało się wczytać zapisanych preferencji modelu. Spróbuj ponownie.",
   "de8fbb2569e34724": "Ulubione niezapisane",
@@ -9779,7 +9782,6 @@
     ["environments"],
     "."
   ],
-  "8df2dbefb38f01e9": "Ustawienie niezapisane",
   "98fbae839ccbf26f": ["Nie udało się zapisać na ", ["label"], ": ", ["error"]],
   "b17960a16cc445b4": "Zapis nie powiódł się. Spróbuj ponownie połączyć się i zapisać.",
   "917a4fde1c0f4874": "Zaktualizuj starsze serwery, aby zapisać to ustawienie.",

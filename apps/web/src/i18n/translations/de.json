@@ -8917,6 +8917,9 @@
   "9133f5853fb54758": "Aktualisierung der Verknüpfung unterbrochen.",
   "ee5d3169444bf0f9": "Projekt konnte nicht entfernt werden",
   "d485924edc843cf7": "Konnte nicht ohne Projekt starten",
+  "8df2dbefb38f01e9": "Einstellung nicht gespeichert",
+  "7da3eded85264b4b": ["Konnte auf diesem Gerät nicht gespeichert werden: ", ["error"]],
+  "a0809e01f812ef4f": "Das Speichern ist fehlgeschlagen. Versuche es erneut.",
   "21db41cd2ce37666": "Modelleinstellungen nicht gespeichert",
   "66e62841a76eeb10": "Gespeicherte Modelleinstellungen konnten nicht geladen werden. Versuche es erneut.",
   "de8fbb2569e34724": "Favoriten nicht gespeichert",
@@ -8927,7 +8930,6 @@
     ["environments"],
     " zu ändern."
   ],
-  "8df2dbefb38f01e9": "Einstellung nicht gespeichert",
   "98fbae839ccbf26f": ["Konnte nicht auf ", ["label"], " gespeichert werden: ", ["error"]],
   "b17960a16cc445b4": "Das Speichern ist fehlgeschlagen. Verbinde dich neu und speichere erneut.",
   "917a4fde1c0f4874": "Aktualisiere ältere Server, um diese Einstellung zu speichern.",

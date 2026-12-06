@@ -1,6 +1,7 @@
 import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { toastManager } from "~/components/ui/toast";
 
 const persistenceMocks = vi.hoisted(() => ({
   getClientSettings: vi.fn<() => Promise<ClientSettings | null>>(),
@@ -140,6 +141,50 @@ describe("persistClientSettingsPatch", () => {
 
     expect(persistenceMocks.setClientSettings).toHaveBeenNthCalledWith(1, firstSettings);
     expect(persistenceMocks.setClientSettings).toHaveBeenNthCalledWith(2, secondSettings);
+  });
+
+  it("puts a setting back and warns when its save fails", async () => {
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const toast = vi.spyOn(toastManager, "add").mockReturnValue("toast");
+    persistenceMocks.setClientSettings.mockRejectedValueOnce(new Error("disk full"));
+
+    await persistClientSettingsPatch({ wordWrap: false, diffLayout: "split" });
+
+    expect(getClientSettings()).toEqual(DEFAULT_CLIENT_SETTINGS);
+    expect(console.error).toHaveBeenCalledOnce();
+    expect(toast).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        type: "warning",
+        title: "Setting not saved",
+        description: "Could not save on this device: disk full",
+      }),
+    );
+  });
+
+  it("does not undo a setting changed after the failed save started", async () => {
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(toastManager, "add").mockReturnValue("toast");
+    let failFirst!: (error: Error) => void;
+    let markFirstStarted!: () => void;
+    const firstStarted = new Promise<void>((resolve) => {
+      markFirstStarted = resolve;
+    });
+    persistenceMocks.setClientSettings.mockImplementationOnce(() => {
+      markFirstStarted();
+      return new Promise<void>((_resolve, reject) => {
+        failFirst = reject;
+      });
+    });
+
+    const first = persistClientSettingsPatch({ wordWrap: false, fontSizeInterface: 17 });
+    await firstStarted;
+    const second = persistClientSettingsPatch({ fontSizeInterface: 18 });
+    failFirst(new Error("disk full"));
+    await Promise.all([first, second]);
+
+    expect(getClientSettings()).toEqual({ ...DEFAULT_CLIENT_SETTINGS, fontSizeInterface: 18 });
   });
 
   // regression: #35010 a save in one tab reverted settings another tab saved after it loaded

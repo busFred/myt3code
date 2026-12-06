@@ -8866,6 +8866,9 @@
   "9133f5853fb54758": "Atualização do vínculo interrompida.",
   "ee5d3169444bf0f9": "Falha ao remover o projeto",
   "d485924edc843cf7": "Não foi possível começar sem projeto",
+  "8df2dbefb38f01e9": "Configuração não salva",
+  "7da3eded85264b4b": ["Não foi possível salvar neste dispositivo: ", ["error"]],
+  "a0809e01f812ef4f": "Falha ao salvar. Tente novamente.",
   "21db41cd2ce37666": "Preferências de modelo não salvas",
   "66e62841a76eeb10": "Não foi possível carregar as preferências de modelo salvas. Tente novamente.",
   "de8fbb2569e34724": "Favoritos não salvos",
@@ -8876,7 +8879,6 @@
     ["environments"],
     "."
   ],
-  "8df2dbefb38f01e9": "Configuração não salva",
   "98fbae839ccbf26f": ["Não foi possível salvar em ", ["label"], ": ", ["error"]],
   "b17960a16cc445b4": "Falha ao salvar. Tente reconectar e salvar novamente.",
   "917a4fde1c0f4874": "Atualize os servidores mais antigos para salvar esta configuração.",

@@ -27,7 +27,14 @@ export const setClientSettings = DesktopIpc.makeIpcMethod({
     const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
     const snapShot = yield* DesktopSnapShot.DesktopSnapShot;
     yield* clientSettings.set(settings);
-    yield* snapShot.configure(settings);
-    yield* applyLanguage(settings.language);
+    // The file is saved, so the renderer is told now. A failing or stuck follow-up must not make
+    // the save look failed or hold up the renderer's next save.
+    yield* snapShot.configure(settings).pipe(
+      Effect.andThen(applyLanguage(settings.language)),
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Client settings saved, but applying them failed.", { cause }),
+      ),
+      Effect.forkDetach({ startImmediately: true }),
+    );
   }),
 });
