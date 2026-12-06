@@ -8781,6 +8781,9 @@
   "9133f5853fb54758": "Uppdateringen av länken avbröts.",
   "ee5d3169444bf0f9": "Det gick inte att ta bort projektet",
   "d485924edc843cf7": "Kunde inte starta utan ett projekt",
+  "8df2dbefb38f01e9": "Inställningen sparades inte",
+  "7da3eded85264b4b": ["Kunde inte spara på den här enheten: ", ["error"]],
+  "a0809e01f812ef4f": "Det gick inte att spara. Försök igen.",
   "21db41cd2ce37666": "Modellinställningarna sparades inte",
   "66e62841a76eeb10": "Kunde inte läsa in sparade modellinställningar. Försök igen.",
   "de8fbb2569e34724": "Favoriterna sparades inte",
@@ -8791,7 +8794,6 @@
     ["environments"],
     "."
   ],
-  "8df2dbefb38f01e9": "Inställningen sparades inte",
   "98fbae839ccbf26f": ["Kunde inte spara på ", ["label"], ": ", ["error"]],
   "b17960a16cc445b4": "Det gick inte att spara. Försök att återansluta och spara igen.",
   "917a4fde1c0f4874": "Uppdatera äldre servrar för att spara den här inställningen.",

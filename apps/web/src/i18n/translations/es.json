@@ -8828,6 +8828,9 @@
   "9133f5853fb54758": "Se interrumpió la actualización del vínculo.",
   "ee5d3169444bf0f9": "No se pudo quitar el proyecto",
   "d485924edc843cf7": "No se pudo empezar sin proyecto",
+  "8df2dbefb38f01e9": "Ajuste no guardado",
+  "7da3eded85264b4b": ["No se pudo guardar en este dispositivo: ", ["error"]],
+  "a0809e01f812ef4f": "Falló el guardado. Inténtalo de nuevo.",
   "21db41cd2ce37666": "Preferencias de modelos no guardadas",
   "66e62841a76eeb10": "No se pudieron cargar las preferencias de modelos guardadas. Vuelve a intentarlo.",
   "de8fbb2569e34724": "Favoritos no guardados",
@@ -8838,7 +8841,6 @@
     ["environments"],
     "."
   ],
-  "8df2dbefb38f01e9": "Ajuste no guardado",
   "98fbae839ccbf26f": ["No se pudo guardar en ", ["label"], ": ", ["error"]],
   "b17960a16cc445b4": "Falló el guardado. Prueba a volver a conectar y guardar de nuevo.",
   "917a4fde1c0f4874": "Actualiza los servidores antiguos para guardar este ajuste.",
