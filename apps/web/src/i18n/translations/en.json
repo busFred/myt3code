@@ -39195,5 +39195,12 @@
       }
     ]
   ],
-  "85e95b3c2484d9ba": "Next:"
+  "85e95b3c2484d9ba": "Next:",
+  "7da3eded85264b4b": [
+    "Could not save on this device: ",
+    [
+      "error"
+    ]
+  ],
+  "a0809e01f812ef4f": "The save failed. Try again."
 }

@@ -209,6 +209,26 @@ function enqueueClientSettingsPersistence<A>(work: () => Promise<A>): Promise<A>
   return result;
 }
 
+function snapshotKeys(keys: ReadonlyArray<string>): Record<string, unknown> {
+  const current = getClientSettingsSnapshot() as Record<string, unknown>;
+  return Object.fromEntries(keys.map((key) => [key, current[key]]));
+}
+
+// Settings shows the in-memory value, so a save that failed must not keep looking saved.
+function revertFailedClientSettingsPatch(
+  patch: Record<string, unknown>,
+  previous: Record<string, unknown>,
+): void {
+  const current = getClientSettingsSnapshot() as Record<string, unknown>;
+  // A key someone changed after this patch keeps its newer value.
+  const reverted = Object.keys(previous).filter((key) => current[key] === patch[key]);
+  if (reverted.length === 0) return;
+  replaceClientSettingsSnapshot({
+    ...getClientSettingsSnapshot(),
+    ...Object.fromEntries(reverted.map((key) => [key, previous[key]])),
+  });
+}
+
 export function persistClientSettingsPatch(
   patch: ClientSettingsPatch,
   persist: (settings: ClientSettings) => Promise<void> = defaultClientSettingsPersistence,
@@ -216,6 +236,9 @@ export function persistClientSettingsPatch(
   // Patches queued before hydration must publish before newer optimistic patches.
   const deferPatch =
     clientSettingsHydrationStatus !== "ready" || deferredClientSettingsPatchCount > 0;
+  const patchKeys = Object.keys(patch);
+  // A deferred patch is not applied yet, so its previous values are read when its turn comes.
+  let previous = deferPatch ? null : snapshotKeys(patchKeys);
   if (deferPatch) {
     deferredClientSettingsPatchCount += 1;
   } else {
@@ -231,6 +254,7 @@ export function persistClientSettingsPatch(
         deferredClientSettingsPatchCount -= 1;
       }
     }
+    previous ??= snapshotKeys(patchKeys);
     // Also reapplies an optimistic patch that a refresh from another tab replaced.
     const current = getClientSettingsSnapshot();
     if (
@@ -243,6 +267,18 @@ export function persistClientSettingsPatch(
     console.error(`${CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE} persist failed`, {
       operation: "persist",
       ...safeErrorLogAttributes(error),
+    });
+    if (previous) revertFailedClientSettingsPatch(patch, previous);
+    toastManager.add({
+      type: "warning",
+      title: m(msg("Setting not saved")),
+      description: m(
+        msg`Could not save on this device: ${{
+          error:
+            (error instanceof Error ? thrownErrorMessage(error, m) : null) ??
+            m(msg("The save failed. Try again.")),
+        }}`,
+      ),
     });
   });
 }
