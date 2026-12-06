@@ -5,6 +5,7 @@ import type {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { compareSemverVersions } from "@t3tools/shared/semver";
+import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -58,6 +59,10 @@ const UsageOutput = Schema.Struct({
   }),
 });
 const decodeUsageOutput = Schema.decodeUnknownOption(Schema.fromJsonString(UsageOutput));
+
+// Quota belongs to the Google account, so machines signed in to the same one share a Limits row.
+const SignInFile = Schema.Struct({ id_token_email: Schema.optional(Schema.String) });
+const decodeSignInFile = Schema.decodeUnknownOption(Schema.fromJsonString(SignInFile));
 
 const WINDOWS: Record<
   string,
@@ -125,6 +130,16 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const digest = yield* Digest.Digest;
+  const accountFingerprint = Effect.fnUntraced(function* (signIn: string) {
+    const email = Option.getOrUndefined(decodeSignInFile(signIn))?.id_token_email?.trim();
+    if (!email) return undefined;
+    const bytes = yield* digest.digest(
+      Digest.sha256,
+      new TextEncoder().encode(`google\n${email.toLowerCase()}`),
+    );
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  });
   const caBundlePath = yield* resolveAntigravityCaBundle(
     yield* HostProcess.Platform,
     input.environment,
@@ -184,7 +199,14 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       ],
       { concurrency: "unbounded" },
     );
-    if (Number(exitCode) === 0) return antigravityUsageOutputToLimits(stdout.text, checkedAt);
+    if (Number(exitCode) === 0) {
+      const limits = antigravityUsageOutputToLimits(stdout.text, checkedAt);
+      const credentialFingerprint = yield* fs.readFileString(usageTokenPath).pipe(
+        Effect.flatMap(accountFingerprint),
+        Effect.orElseSucceed(() => undefined),
+      );
+      return credentialFingerprint === undefined ? limits : { ...limits, credentialFingerprint };
+    }
     if (/please sign in/i.test(stderr.text)) {
       return makeUnavailableUsageLimits({
         checkedAt,
