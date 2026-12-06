@@ -49,7 +49,7 @@ import {
   releaseNotesOfOfferedVersion,
 } from "./releaseNotes.ts";
 import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
-import { compareSemverVersions } from "@t3tools/shared/semver";
+import { compareT3Versions } from "@t3tools/shared/semver";
 import {
   createInitialDesktopUpdateState,
   reduceDesktopUpdateStateOnCheckFailure,
@@ -456,7 +456,7 @@ export const make = Effect.gen(function* () {
         (floor) =>
           desktopUpdateChannelOf(version) === state.channel &&
           (Option.isSome(floor)
-            ? compareSemverVersions(version, floor.value) >= 0
+            ? compareT3Versions(version, floor.value) >= 0
             : desktopUpdateChannelOf(environment.appVersion) === state.channel),
       ),
     );
@@ -768,7 +768,7 @@ export const make = Effect.gen(function* () {
         minimumVersion !== undefined &&
         (state.status !== "available" ||
           state.availableVersion === null ||
-          compareSemverVersions(state.availableVersion, minimumVersion) < 0)
+          compareT3Versions(state.availableVersion, minimumVersion) < 0)
       ) {
         yield* failDownload(`The update feed no longer offers ${minimumVersion}.`);
         return { accepted: true, completed: false };
@@ -1186,7 +1186,7 @@ export const make = Effect.gen(function* () {
       // electron-updater compares a stale feed with the running build, not the retained download.
       if (
         refreshed.availableVersion === null ||
-        compareSemverVersions(refreshed.availableVersion, retainedVersion) <= 0
+        compareT3Versions(refreshed.availableVersion, retainedVersion) <= 0
       ) {
         yield* setState(retained);
       } else {

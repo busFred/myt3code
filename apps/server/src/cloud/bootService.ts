@@ -1,3 +1,4 @@
+import { compareT3Versions } from "@t3tools/shared/semver";
 import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
@@ -48,7 +49,6 @@ import {
   SERVICE_RESTART_PENDING_FILE,
   SERVICE_STATE_FILE,
   SERVICE_UNIT_ENV,
-  compareExactServiceVersions,
   decodeServiceUnit,
   disabledServiceTask,
   encodeServiceTask,
@@ -1472,7 +1472,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
               currentlyInstalled &&
               installedVersion !== undefined &&
               options?.allowDowngrade !== true &&
-              compareExactServiceVersions(input.cliVersion, installedVersion) < 0
+              compareT3Versions(input.cliVersion, installedVersion) < 0
             ) {
               return yield* new BootServiceDowngradeRefusedError({
                 installedVersion,

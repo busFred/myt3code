@@ -16,6 +16,19 @@ it.effect("selects the latest earlier stable tag and ignores nightlies", () =>
   }),
 );
 
+it.effect("places fork revisions after the release they follow", () =>
+  Effect.gen(function* () {
+    const tags = ["v0.1.13", "v0.1.13-rev.2", "v0.1.14", "v0.1.14-rev.1", "v0.1.14-rev.2"];
+    assert.equal(yield* resolvePreviousReleaseTag("stable", "v0.1.14-rev.1", tags), "v0.1.14");
+    assert.equal(
+      yield* resolvePreviousReleaseTag("stable", "v0.1.14-rev.2", tags),
+      "v0.1.14-rev.1",
+    );
+    assert.equal(yield* resolvePreviousReleaseTag("stable", "v0.1.14", tags), "v0.1.13-rev.2");
+    assert.equal(yield* resolvePreviousReleaseTag("stable", "v0.1.15", tags), "v0.1.14-rev.2");
+  }),
+);
+
 it.effect("accepts legacy nightly tags when selecting the previous nightly", () =>
   Effect.gen(function* () {
     const previous = yield* resolvePreviousReleaseTag("nightly", "v1.2.0-nightly.20260620.2", [

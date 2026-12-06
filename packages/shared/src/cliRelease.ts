@@ -1,7 +1,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { compareSemverVersions } from "./semver.ts";
+import { compareT3Versions } from "./semver.ts";
 
 export const CLI_RELEASE_REPOSITORY = "busFred/myt3code";
 export const CLI_RELEASES_PAGE_URL = `https://github.com/${CLI_RELEASE_REPOSITORY}/releases`;
@@ -153,7 +153,7 @@ export function acceptsTrackSwitchRelease(
 ): boolean {
   return (
     cliReleaseChannelOf(found) === (channel === "nightly" ? "nightly" : "stable") &&
-    compareSemverVersions(found, checked) >= 0
+    compareT3Versions(found, checked) >= 0
   );
 }
 
@@ -171,13 +171,15 @@ export function newestCliReleaseVersion(
   channel: CliReleaseChannel,
   options?: { readonly includeDrafts?: boolean },
 ): string | undefined {
+  // Highest, not first: listing order follows creation time, not the fork's version order.
+  let newest: string | undefined;
   for (const release of releases) {
     if (release.draft && options?.includeDrafts !== true) continue;
     const version = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(release.tag_name)?.[1];
-    if (version === undefined) continue;
-    if (cliReleaseChannelOf(version) === channel) return version;
+    if (version === undefined || cliReleaseChannelOf(version) !== channel) continue;
+    if (newest === undefined || compareT3Versions(version, newest) > 0) newest = version;
   }
-  return undefined;
+  return newest;
 }
 
 const NpmReleaseMigrationManifest = Schema.Struct({

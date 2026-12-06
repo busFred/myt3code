@@ -111,6 +111,16 @@ it.layer(layerTest)("service commands", (it) => {
           targetVersion: packageJson.version,
         },
       },
+      {
+        command,
+        label: "replacing a fork revision with the release it follows",
+        status: { ...status, current: false, installedVersion: `${packageJson.version}-rev.1` },
+        error: {
+          _tag: "BootServiceDowngradeRefusedError",
+          installedVersion: `${packageJson.version}-rev.1`,
+          targetVersion: packageJson.version,
+        },
+      },
       // This home's newer state must not ask for --allow-downgrade first.
       {
         command,

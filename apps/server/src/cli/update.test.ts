@@ -912,10 +912,13 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
       readonly appAsset?: { readonly name: string; readonly bytes: Uint8Array };
       readonly assumeYes?: boolean;
       readonly environment?: NodeJS.ProcessEnv;
+      /** A GitHub release index to resolve from instead of requesting `version`; only `served` has files. */
+      readonly releaseIndex?: { readonly tags: ReadonlyArray<string>; readonly served: string };
     },
     requests: string[] = [],
   ) => {
     const path = Path.Path;
+    const target = options.releaseIndex?.served ?? version;
     return Effect.gen(function* () {
       yield* withoutTerminals;
       const fs = yield* FileSystem.FileSystem;
@@ -932,7 +935,7 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
         withStopped: (operation) => operation,
       });
       vi.spyOn(BootService, "layer").mockReturnValue(service);
-      const archiveName = `t3-${version}-linux-x64.tar.gz`;
+      const archiveName = `t3-${target}-linux-x64.tar.gz`;
       const archive = new TextEncoder().encode("archive");
       const { appAsset } = options;
       const sums = [
@@ -944,6 +947,14 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
         [archiveName, archive],
         ...(options.build === undefined ? [] : [["BUILD", `${options.build}\n`] as const]),
         ...(appAsset === undefined ? [] : [[appAsset.name, appAsset.bytes] as const]),
+        ...(options.releaseIndex === undefined
+          ? []
+          : [
+              [
+                "releases?per_page=100&page=1",
+                JSON.stringify(options.releaseIndex.tags.map((tag_name) => ({ tag_name }))),
+              ] as const,
+            ]),
       ]);
       const runner = ProcessRunner.ProcessRunner.of({
         run: (input) => {
@@ -964,7 +975,7 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
           if (input.args[0] === "--version") {
             return unrelatedLsof
               .run(input)
-              .pipe(Effect.map((result) => ({ ...result, stdout: `${version}\n` })));
+              .pipe(Effect.map((result) => ({ ...result, stdout: `${target}\n` })));
           }
           return input.args?.includes("__service-preflight") === true
             ? unrelatedLsof.run(input).pipe(
@@ -972,7 +983,7 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
                   ...result,
                   stdout: JSON.stringify({
                     status: "ready",
-                    version,
+                    version: target,
                     launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
                   }),
                 })),
@@ -986,7 +997,7 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
         databasePath: `${baseDir}/statev2.sqlite`,
         serverRuntimeStatePath: `${baseDir}/server-runtime.json`,
         channel: undefined,
-        requestedVersion: version,
+        requestedVersion: options.releaseIndex === undefined ? version : undefined,
         allowDowngrade: false,
         assumeYes: options.assumeYes ?? true,
         reinstall: options.reinstall ?? false,
@@ -1300,6 +1311,52 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
       const output = yield* update(baseDir, {});
       assert.include(output, "already on");
       assert.equal(yield* fs.readLink(launcher), before);
+    }),
+  );
+
+  it.effect("leaves a recorded launcher on a fork revision of this version alone", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { baseDir, launcher } = yield* fixture({ launcherVersion: `${version}-rev.1` });
+      const before = yield* fs.readLink(launcher);
+      const output = yield* update(baseDir, {});
+      assert.include(output, "already on");
+      assert.equal(yield* fs.readLink(launcher), before);
+    }),
+  );
+
+  it.effect("updates to the fork revision of the installed release from the release index", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const { baseDir, launcher } = yield* fixture({ launcherVersion: version });
+      const revision = `${version}-rev.1`;
+      // Listed after its release, so only version order, not listing order, picks it.
+      yield* update(baseDir, {
+        releaseIndex: { tags: [`v${version}`, `v${revision}`], served: revision },
+      });
+      assert.equal(
+        yield* readPosixLauncherTarget(launcher),
+        pinnedRuntimePaths(path, baseDir, revision, "linux").entryPath,
+      );
+    }),
+  );
+
+  it.effect("refuses to replace a background service on a fork revision with its release", () =>
+    Effect.gen(function* () {
+      const { baseDir } = yield* fixture({ launcherVersion: version });
+      const unitPath = `${baseDir}/t3code.service`;
+      const error = yield* update(baseDir, {
+        service: {
+          supported: true,
+          installed: true,
+          current: false,
+          installedVersion: `${version}-rev.1`,
+          installedBaseDir: baseDir,
+          unitPath,
+          logPath: unitPath,
+        },
+      }).pipe(Effect.flip);
+      assert.include(error.message, `t3@${version} is older than the installed ${version}-rev.1`);
     }),
   );
 
