@@ -115,6 +115,19 @@ describe("collectServerUpdateTargets", () => {
       ["wsl-backend", "update T3 Code on that machine"],
     ]);
   });
+
+  it("updates servers on the release or an earlier fork revision to a later revision", () => {
+    const { targets } = collectServerUpdateTargets(
+      [
+        machine("release", "0.1.14", "boot-service"),
+        machine("rev-1", "0.1.14-rev.1", "boot-service"),
+        machine("rev-2", "0.1.14-rev.2", "boot-service"),
+        machine("next", "0.1.15", "boot-service"),
+      ],
+      "0.1.14-rev.2",
+    );
+    expect(targets.map((target) => target.serverLabel)).toEqual(["release", "rev-1"]);
+  });
 });
 
 describe("collectChannelSwitchTargets", () => {
@@ -292,6 +305,30 @@ describe("runUpdateEverything", () => {
   });
 });
 
+describe("collectChannelSwitchTargets with fork revisions", () => {
+  it("moves a host on the release to the fork revision Stable now offers", () => {
+    const stable = { channel: "latest" as const, version: "0.1.14-rev.1", databaseMigration: 69 };
+    const withMigration = (base: UpdateEverythingMachine): UpdateEverythingMachine => ({
+      ...base,
+      serverConfig: {
+        ...base.serverConfig!,
+        environment: { ...base.serverConfig!.environment, databaseMigration: 69 },
+      },
+    });
+    const { targets, skipped } = collectChannelSwitchTargets(
+      [
+        withMigration(machine("release", "0.1.14", "boot-service")),
+        withMigration(machine("revision", "0.1.14-rev.1", "boot-service")),
+      ],
+      stable,
+    );
+    expect(targets.map((target) => [target.serverLabel, target.targetVersion])).toEqual([
+      ["release", "0.1.14-rev.1"],
+    ]);
+    expect(skipped).toEqual([]);
+  });
+});
+
 describe("resolveRestoredRetry", () => {
   // A row the relaunched app rebuilt from its saved handoff: no target, only the version.
   const restored = (id: string): UpdateRunMachine => ({
@@ -324,6 +361,15 @@ describe("resolveRestoredRetry", () => {
     expect(describeUpdateCapsule(run, [view], null, 0).action).toBe("retry");
     expect(describeUpdateCapsule(run, [{ ...view, restoredRetry: null }], null, 0).action).toBe(
       "dismiss",
+    );
+  });
+
+  it("retries a server still on the release a failed fork-revision update targeted", () => {
+    const row = { ...restored("remote"), handedOffVersion: "0.1.14-rev.1" };
+    const retry = resolveRestoredRetry(row, [machine("remote", "0.1.14", "boot-service")]);
+    expect(retry).toMatchObject({ serverLabel: "remote", targetVersion: "0.1.14-rev.1" });
+    expect(resolveRestoredRetry(row, [machine("remote", "0.1.14-rev.1", "boot-service")])).toBe(
+      "current",
     );
   });
 });

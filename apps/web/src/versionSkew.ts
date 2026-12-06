@@ -5,7 +5,7 @@ import type {
   ServerSelfUpdateCapability,
 } from "@t3tools/contracts";
 import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
-import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
+import { compareSemverVersions, compareT3Versions, parseSemver } from "@t3tools/shared/semver";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
 
@@ -42,8 +42,11 @@ function normalizeVersion(version: string | null | undefined): string | null {
   return trimmed && trimmed.length > 0 ? trimmed : null;
 }
 
+/** A nightly or preview counts as its release; a fork revision (`X.Y.Z-rev.N`) is a later build of it. */
 function versionCore(version: string): string {
-  return version.replace(/[-+].*$/, "");
+  const withoutBuild = version.replace(/\+.*$/, "");
+  const core = withoutBuild.replace(/-.*$/, "");
+  return /^-rev\.\d+$/.test(withoutBuild.slice(core.length)) ? withoutBuild : core;
 }
 
 export function resolveVersionMismatch(
@@ -64,10 +67,9 @@ export function resolveVersionMismatch(
     parseSemver(normalizedServerVersion)?.prerelease[0] === "nightly";
   const serverIsBehind =
     parseSemver(clientCore) && parseSemver(serverCore)
-      ? compareSemverVersions(
-          compareNightlyBuilds ? normalizedServerVersion : serverCore,
-          compareNightlyBuilds ? normalizedClientVersion : clientCore,
-        ) < 0
+      ? compareNightlyBuilds
+        ? compareSemverVersions(normalizedServerVersion, normalizedClientVersion) < 0
+        : compareT3Versions(serverCore, clientCore) < 0
       : normalizedServerVersion !== normalizedClientVersion;
   if (!serverIsBehind) {
     return null;

@@ -552,6 +552,35 @@ process.exit(0);
     }),
   );
 
+  it.effect("starts the newest installed runtime, a fork revision over its release", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-launcher-newest-" });
+      for (const version of ["1.0.0", "1.0.0-rev.1"]) {
+        yield* writeFakeRuntime(
+          fs,
+          path,
+          path.join(root, "runtime", "versions", version),
+          `
+import { writeFileSync } from "node:fs";
+writeFileSync(new URL("./started", import.meta.url), "");
+process.exit(0);
+`,
+        );
+      }
+
+      yield* Effect.promise(() =>
+        expect(runLauncher(root)).rejects.toThrow("Active child exited unexpectedly (0)."),
+      );
+
+      assert.isTrue(
+        yield* fs.exists(path.join(root, "runtime", "versions", "1.0.0-rev.1", "started")),
+      );
+      assert.isFalse(yield* fs.exists(path.join(root, "runtime", "versions", "1.0.0", "started")));
+    }),
+  );
+
   it.effect("refuses non-install legacy documents without rewriting or spawning", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -1318,7 +1347,11 @@ if (context.update?.status === "pending") {
       }),
   );
 
-  const requestRejectedUpdate = (backupSpaceProbe: Partial<BackupSpaceProbe>) =>
+  const requestRejectedUpdate = (
+    backupSpaceProbe: Partial<BackupSpaceProbe>,
+    active = "1.0.0",
+    target = "1.1.0",
+  ) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -1344,13 +1377,13 @@ if (context.update?.status === "pending") {
       process.exit(0);
     }
   });
-  process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.databasePath });
+  process.send({ type: "request-update", targetVersion: ${JSON.stringify(target)}, dbPath: paths.databasePath });
   setInterval(() => {}, 1_000);
 } else {
   process.exit(0);
 }
 `;
-      for (const version of ["1.0.0", "1.1.0"]) {
+      for (const version of [active, target]) {
         yield* writeFakeRuntime(
           fs,
           path,
@@ -1361,7 +1394,7 @@ if (context.update?.status === "pending") {
       yield* Effect.promise(() =>
         writeServiceState(statePath, {
           protocol: SERVICE_LAUNCHER_PROTOCOL,
-          activeVersion: "1.0.0",
+          activeVersion: active,
         }),
       );
 
@@ -1396,6 +1429,20 @@ if (context.update?.status === "pending") {
       assert.isFalse(trialStarted);
       assert.equal(state.activeVersion, "1.0.0");
       assert.isUndefined(state.update);
+    }),
+  );
+
+  it.effect("refuses a remote update from a fork revision back to its release", () =>
+    Effect.gen(function* () {
+      const { reason, trialStarted, state } = yield* requestRejectedUpdate(
+        {},
+        "1.0.0-rev.1",
+        "1.0.0",
+      );
+
+      assert.equal(reason, "Remote updates must select a newer server version.");
+      assert.isFalse(trialStarted);
+      assert.equal(state.activeVersion, "1.0.0-rev.1");
     }),
   );
 
