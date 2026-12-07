@@ -22,7 +22,7 @@ function section(props: Partial<ComponentProps<typeof ProviderModelsSection>>) {
       modelOrder={[]}
       onChange={async () => true}
       onHiddenModelsChange={() => {}}
-      onFavoriteModelsChange={() => {}}
+      onCustomModelRemoved={() => {}}
       onToggleFavorite={() => {}}
       onModelOrderChange={() => {}}
       {...props}

@@ -784,7 +784,8 @@ interface ProviderInstanceCardProps {
     next: ReadonlyArray<string>,
     affectedModels: ReadonlyArray<string>,
   ) => void;
-  readonly onFavoriteModelsChange: (next: ReadonlyArray<string>) => void;
+  /** Drops a removed custom model from favorites and order on the selected environment only. */
+  readonly onCustomModelRemoved: (model: string) => void;
   readonly onToggleFavorite: (model: string) => void;
   readonly onModelOrderChange: (next: ReadonlyArray<string>) => void;
   readonly onRunUpdate?: (() => void) | undefined;
@@ -855,7 +856,7 @@ export function ProviderInstanceCard({
   favoriteModels,
   modelOrder,
   onHiddenModelsChange,
-  onFavoriteModelsChange,
+  onCustomModelRemoved,
   onToggleFavorite,
   onModelOrderChange,
   onRunUpdate,
@@ -1595,7 +1596,7 @@ export function ProviderInstanceCard({
               modelOrder={modelOrder}
               onChange={updateCustomModels}
               onHiddenModelsChange={onHiddenModelsChange}
-              onFavoriteModelsChange={onFavoriteModelsChange}
+              onCustomModelRemoved={onCustomModelRemoved}
               onToggleFavorite={onToggleFavorite}
               onModelOrderChange={onModelOrderChange}
             />
