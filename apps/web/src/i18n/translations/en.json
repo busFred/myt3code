@@ -39336,5 +39336,14 @@
     ]
   ],
   "1e787f11433b7e05": "They are not fetched yet. Choose which to fetch.",
-  "0fef9119b716bdcb": "Choose…"
+  "0fef9119b716bdcb": "Choose…",
+  "ed139805539ed18a": "Favorites, order and hidden models apply on every connected environment with this provider. Custom models are saved on the selected environment.",
+  "bfcb42293cea7ba2": [
+    "Use ",
+    [
+      "value"
+    ],
+    " on all machines"
+  ],
+  "17ee045b5563dfbb": "Use on all machines"
 }

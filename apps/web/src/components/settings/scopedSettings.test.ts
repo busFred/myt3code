@@ -23,6 +23,7 @@ import {
   pendingScopedWritesAtom,
   persistScopedSettingsPatch,
   planScopedSettingsClear,
+  planScopedSettingsCopy,
   planScopedSettingsPatch,
   resolveScopedSettingsTargets,
   scopedSettingsAreMixed,
@@ -418,6 +419,40 @@ describe("scoped settings writes", () => {
         storageCleanup: { browserArtifactsAfterDays: 8 },
       }).serverWrites,
     ).toEqual([]);
+  });
+
+  it("copies one machine's value to every target only when the saves would make them equal", () => {
+    const pulls = environment("Server", { settings: { defaultAutoPull: false } });
+    expect(
+      planScopedSettingsCopy(
+        all,
+        [laptop, pulls],
+        ["defaultAutoPull"],
+        pulls.serverConfig!.settings,
+      ),
+    ).toEqual({ defaultAutoPull: false });
+    const [source] = resolveScopedSettingsTargets(project, [laptop, pulls]);
+    expect(
+      planScopedSettingsCopy(project, [laptop, pulls], ["defaultAutoPull"], source!.settings),
+    ).toEqual({ defaultAutoPull: false });
+    expect(
+      planScopedSettingsCopy(
+        project,
+        [laptop, pulls],
+        ["enableProviderUpdateChecks"],
+        pulls.serverConfig!.settings,
+      ),
+    ).toBeNull();
+    // The mode decides idle compaction, so a copy sends the mode however the source stores it.
+    const legacy = environment("Server", { settings: { compactIdleThreads: true } });
+    expect(
+      planScopedSettingsCopy(
+        all,
+        [laptop, legacy],
+        ["idleCompaction", "compactIdleThreads"],
+        legacy.serverConfig!.settings,
+      ),
+    ).toEqual({ idleCompaction: "beforeCacheExpires" });
   });
 
   it("refuses environment-wide keys at project scope", () => {
