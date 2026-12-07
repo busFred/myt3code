@@ -66,12 +66,29 @@ export const SourceControlRepositoryLookupInput = Schema.Struct({
 });
 export type SourceControlRepositoryLookupInput = typeof SourceControlRepositoryLookupInput.Type;
 
+/** One entry of a cloned repository's `.gitmodules`. `url` has credentials removed. */
+export const SourceControlSubmodule = Schema.Struct({
+  name: TrimmedNonEmptyString,
+  path: TrimmedNonEmptyString,
+  url: Schema.NullOr(TrimmedNonEmptyString),
+});
+export type SourceControlSubmodule = typeof SourceControlSubmodule.Type;
+
 export const SourceControlCloneRepositoryInput = Schema.Struct({
   provider: Schema.optional(SourceControlProviderKind),
   repository: Schema.optional(TrimmedNonEmptyString),
   remoteUrl: Schema.optional(TrimmedNonEmptyString),
   destinationPath: TrimmedNonEmptyString,
   protocol: Schema.optional(SourceControlCloneProtocol),
+  submodules: Schema.optional(
+    Schema.Union([
+      Schema.Literal("all"),
+      Schema.Array(TrimmedNonEmptyString).check(Schema.isMinLength(1)),
+    ]).annotate({
+      description:
+        "Submodules to fetch recursively after cloning: 'all', or their paths. Omit to fetch none.",
+    }),
+  ),
 });
 export type SourceControlCloneRepositoryInput = typeof SourceControlCloneRepositoryInput.Type;
 
@@ -79,6 +96,8 @@ export const SourceControlCloneRepositoryResult = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   remoteUrl: TrimmedNonEmptyString,
   repository: Schema.NullOr(SourceControlRepositoryInfo),
+  /** Every submodule the clone declares, fetched or not; absent when it has none. */
+  submodules: Schema.optionalKey(Schema.Array(SourceControlSubmodule)),
 });
 export type SourceControlCloneRepositoryResult = typeof SourceControlCloneRepositoryResult.Type;
 

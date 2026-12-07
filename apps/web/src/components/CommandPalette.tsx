@@ -2834,6 +2834,7 @@ function OpenCommandPaletteDialog(props: {
         createdAt: new Date().toISOString(),
         remoteUrl: addProjectCloneFlow.remoteUrl,
         destinationPath,
+        chooseSubmodules: true,
       },
     });
     setIsRemoteProjectCloning(false);

@@ -798,6 +798,7 @@ export function AddProjectDestinationScreen() {
           remoteUrl,
           destinationPath: resolved.path,
           ...(params.subdirectory ? { subdirectory: params.subdirectory } : {}),
+          chooseSubmodules: true,
         },
       },
       { reportFailure: false },
