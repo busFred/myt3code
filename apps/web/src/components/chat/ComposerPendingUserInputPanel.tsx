@@ -148,6 +148,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     }
     if (!onToggleOption(questionId, optionValue)) return;
     setOptimisticSingleSelect({ questionId, optionValue });
+    // On the last question advancing sends the answers, which waits for the Submit button.
+    if (progress.isLastQuestion) return;
     if (autoAdvanceTimerRef.current !== null) {
       window.clearTimeout(autoAdvanceTimerRef.current);
     }
