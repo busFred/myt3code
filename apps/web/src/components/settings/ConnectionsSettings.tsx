@@ -55,7 +55,11 @@ import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
 import { RenameEnvironmentDialog } from "./RenameEnvironmentDialog";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { EnvironmentsMap } from "./EnvironmentsMap";
-import { LinkedEnvironmentsSettings } from "./LinkedEnvironmentsSettings";
+import {
+  AutoAddLinkedEnvironmentsSetting,
+  LinkedEnvironmentsSettings,
+} from "./LinkedEnvironmentsSettings";
+import { forgetRemovedEnvironment, rememberRemovedEnvironment } from "../LinkedEnvironmentAutoAdd";
 import { type AddEnvironmentPrefill, addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
@@ -852,8 +856,11 @@ function ConnectionsSettingsContent({
     const environmentId = environment.environmentId;
     setRemovingSavedEnvironmentId(environmentId);
     setSavedBackendError(null);
+    // Recorded first, so auto-add cannot pair it again while the removal lands.
+    rememberRemovedEnvironment(environmentId);
     const result = await removeEnvironment(environmentId);
     setRemovingSavedEnvironmentId(null);
+    if (result._tag !== "Success") forgetRemovedEnvironment(environmentId);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       const message =
@@ -2112,6 +2119,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             />
           ))
         : null}
+      {peerLinkHosts.length > 0 ? <AutoAddLinkedEnvironmentsSetting /> : null}
       <LoadBalancingSettings environments={loadBalancingEnvironments} />
       <PullRequestRoutingSettings environments={loadBalancingEnvironments} />
     </SettingsPageContainer>

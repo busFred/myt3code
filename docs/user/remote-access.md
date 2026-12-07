@@ -116,6 +116,7 @@ t3 environment link <address> --pairing-code <code> --bidirectional --expire nev
 
 It links each machine to the other and turns on Linked environments on both. With `--access full-access` it also invites the other machine's desktop app to connect to this one (`--no-invite-app` skips it); the invite is left only when this machine has an https or Tailscale address. The other machine reaches this one at its Tailscale address; `--self-url <url>` gives another. Each step prints its result; run the command again with a fresh code to retry the ones that failed. On the machine a link points to, `t3 auth session renew` changes its expiry.
 
+- **Your devices follow links**: Links are for agents, but a device connected to a machine also adds the machines it links to with **Full access**, so they show in your sidebar without a pairing code. A machine that device can't reach is skipped. Remove one and it stays removed until you press **Connect** on its row under Linked environments. Turn this off per device under **Settings → Environments → This device**.
 - **Access boundary**: Agents never get more permissions on the target than the link's access level or their own thread mode. Below Full access, linked agents can only modify threads they started and skip project setup scripts.
 - **Delegation**: Agents can target a linked machine with `delegate_task`, or ask you to link an unlinked machine via an in-thread approval card.
 

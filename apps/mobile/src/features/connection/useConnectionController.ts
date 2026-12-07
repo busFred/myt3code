@@ -22,6 +22,7 @@ import { useWorkspaceEnvironments } from "../../state/workspace";
 import { relayEnvironmentDiscovery } from "../../state/relay";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { relayManagedEnvironmentIds } from "./environmentSections";
+import { forgetRemovedEnvironment, rememberRemovedEnvironment } from "./LinkedEnvironmentAutoAdd";
 
 export interface RelayEnvironmentView {
   readonly environment: RelayClientEnvironmentRecord;
@@ -88,8 +89,13 @@ export function useConnectionController() {
         }),
       }),
     );
-  const removeEnvironment = (environmentId: EnvironmentId) =>
-    removeEnvironmentMutation(environmentId);
+  const removeEnvironment = async (environmentId: EnvironmentId) => {
+    // Recorded first, so auto-add cannot pair it again while the removal lands.
+    await rememberRemovedEnvironment(environmentId);
+    const result = await removeEnvironmentMutation(environmentId);
+    if (result._tag !== "Success") void forgetRemovedEnvironment(environmentId);
+    return result;
+  };
   const setEnvironmentEnabled = (environmentId: EnvironmentId, enabled: boolean) =>
     setEnvironmentEnabledMutation({ environmentId, enabled });
   const setEnvironmentPinned = (environmentId: EnvironmentId, pinned: boolean) =>
