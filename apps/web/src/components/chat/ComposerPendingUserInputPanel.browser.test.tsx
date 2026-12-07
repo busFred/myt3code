@@ -5,7 +5,7 @@ import { userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
-import { render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
 import type { PendingUserInput } from "../../session-logic";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
@@ -240,3 +240,41 @@ it("shows the next question from the top after the previous one was scrolled", a
   const current = document.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
   expect(current.scrollTop).toBe(0);
 });
+
+it.each([
+  { questions: 1, advances: false },
+  { questions: 2, advances: true },
+])(
+  "clicking a single-choice option with $questions question(s) moves on by itself: $advances",
+  async ({ questions, advances }) => {
+    const question = { ...prompt.questions[0]!, multiSelect: false };
+    const onAdvance = vi.fn();
+    await using screen = await render(
+      <ComposerPendingUserInputPanel
+        pendingUserInputs={[
+          {
+            ...prompt,
+            questions: Array.from({ length: questions }, (_, index) => ({
+              ...question,
+              id: `question-${index}`,
+            })),
+          },
+        ]}
+        cwd={undefined}
+        threadRef={threadRef}
+        respondingRequestIds={[]}
+        answers={{}}
+        questionIndex={0}
+        onToggleOption={vi.fn(() => true)}
+        onAdvance={onAdvance}
+        onDismiss={vi.fn()}
+      />,
+    );
+    await expect.element(screen.getByText("Incremental")).toBeVisible();
+    using _timers = fakeTimers();
+    await act(() => (screen.getByText("Incremental").element() as HTMLElement).click());
+    await act(() => vi.runAllTimers());
+
+    expect(onAdvance).toHaveBeenCalledTimes(advances ? 1 : 0);
+  },
+);
