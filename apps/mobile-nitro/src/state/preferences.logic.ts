@@ -294,6 +294,10 @@ const Preferences = Schema.Struct({
   workflowQuestionKind: Schema.NullOr(Schema.String),
   /** Dismissed host pressure notices, per environment and pressure kind. */
   hostPressureDismissals: Schema.Array(HostPressureDismissal),
+  /** Whether machines linked with full access join this device on their own. */
+  autoAddLinkedEnvironments: Schema.Boolean,
+  /** Machines the user removed here, which auto-add leaves alone. */
+  removedLinkedEnvironments: Schema.Array(Schema.String),
   /** The store release whose update notice was closed. */
   dismissedStoreUpdate: Schema.NullOr(Schema.String),
   openedWrapped2026: Schema.Boolean,
@@ -365,6 +369,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   connectOnboardingOptOutAccounts: [],
   workflowQuestionKind: null,
   hostPressureDismissals: [],
+  autoAddLinkedEnvironments: true,
+  removedLinkedEnvironments: [],
   dismissedStoreUpdate: null,
   openedWrapped2026: false,
   reviewPrompt: null,
@@ -602,6 +608,13 @@ export function decodePreferences(raw: string | undefined): Preferences {
       Array.isArray(record.hostPressureDismissals) && record.hostPressureDismissals.length > 0
         ? record.hostPressureDismissals.filter(cachedSchemaIs(HostPressureDismissal))
         : DEFAULT_PREFERENCES.hostPressureDismissals,
+    autoAddLinkedEnvironments: boolOr(
+      record.autoAddLinkedEnvironments,
+      DEFAULT_PREFERENCES.autoAddLinkedEnvironments,
+    ),
+    removedLinkedEnvironments: Array.isArray(record.removedLinkedEnvironments)
+      ? record.removedLinkedEnvironments.filter((id): id is string => typeof id === "string")
+      : DEFAULT_PREFERENCES.removedLinkedEnvironments,
     dismissedStoreUpdate: nullableFieldOr(
       Schema.String,
       record.dismissedStoreUpdate,

@@ -141,6 +141,8 @@ describe("decodePreferences", () => {
           until: 1_800_000_000_000,
         },
       ],
+      autoAddLinkedEnvironments: false,
+      removedLinkedEnvironments: ["env-2"],
       dismissedStoreUpdate: "2.7.0",
       openedWrapped2026: true,
       reviewPrompt: {

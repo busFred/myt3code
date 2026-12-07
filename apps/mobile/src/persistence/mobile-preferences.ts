@@ -166,6 +166,10 @@ export interface Preferences {
   /** Per host, when the newest T3 Connect device this phone has announced first signed in. */
   readonly connectDevicesSeenThrough?: Readonly<Record<string, number>>;
   readonly hostPressureDismissals?: HostPressureDismissals;
+  /** Unset means on: machines linked with full access join this device on their own. */
+  readonly autoAddLinkedEnvironments?: boolean;
+  /** Machines the user removed here, which auto-add leaves alone. */
+  readonly removedLinkedEnvironments?: readonly string[];
   /** The store release whose update notice was swiped away. */
   readonly dismissedStoreUpdate?: string;
   readonly openedWrapped2026?: boolean;
@@ -296,6 +300,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     collapsedProjectGroups?: readonly string[];
     connectDevicesSeenThrough?: Readonly<Record<string, number>>;
     hostPressureDismissals?: HostPressureDismissals;
+    autoAddLinkedEnvironments?: boolean;
+    removedLinkedEnvironments?: readonly string[];
     dismissedStoreUpdate?: string;
     openedWrapped2026?: boolean;
     reviewPrompt?: ReviewPromptHistory;
@@ -440,6 +446,14 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (Array.isArray(parsed.collapsedProjectGroups)) {
     preferences.collapsedProjectGroups = parsed.collapsedProjectGroups.filter(
       (key): key is string => typeof key === "string",
+    );
+  }
+  if (typeof parsed.autoAddLinkedEnvironments === "boolean") {
+    preferences.autoAddLinkedEnvironments = parsed.autoAddLinkedEnvironments;
+  }
+  if (Array.isArray(parsed.removedLinkedEnvironments)) {
+    preferences.removedLinkedEnvironments = parsed.removedLinkedEnvironments.filter(
+      (value): value is string => typeof value === "string",
     );
   }
   if (
