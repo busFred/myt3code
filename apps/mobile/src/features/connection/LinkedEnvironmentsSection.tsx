@@ -1,19 +1,33 @@
 import { useGT, plural, part } from "gt-react-native";
-import { RegistryContext } from "@effect/atom-react";
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
-import { useFocusEffect } from "@react-navigation/native";
-import { AuthAccessReadScope, type EnvironmentId, isNeverExpiring } from "@t3tools/contracts";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import {
+  AuthAccessReadScope,
+  type EnvironmentId,
+  isNeverExpiring,
+  type PeerLinkSummary,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { AsyncResult } from "effect/reactivity";
 import { useCallback, useContext, useState } from "react";
 import { AppState, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
+import * as Dialog from "../../components/ui/Dialog";
+import { environmentPresentations } from "../../state/presentation";
+import { connectLinkedMachine, forgetRemovedEnvironment } from "./LinkedEnvironmentAutoAdd";
+import { linkedEnvironmentPrefillAtom } from "./linkedEnvironmentPrefill";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { peerLinkEnvironment } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { SettingsSection } from "../settings/components/SettingsSection";
+import { SettingsSwitchRow } from "../settings/components/SettingsSwitchRow";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { useAtomCommand } from "../../state/use-atom-command";
 
 export function LinkedEnvironmentsSection(props: {
   readonly environmentId: EnvironmentId;
@@ -87,7 +101,10 @@ export function LinkedEnvironmentsSection(props: {
                       : gt`Reachable`;
           return (
             <View key={link.environmentId} className="gap-0.5 p-4">
-              <Text className="text-base font-t3-bold text-foreground">{link.label}</Text>
+              <View className="flex-row items-center justify-between gap-3">
+                <Text className="shrink text-base font-t3-bold text-foreground">{link.label}</Text>
+                <ConnectLinkedMachineButton environmentId={props.environmentId} link={link} />
+              </View>
               <Text
                 className={
                   health.kind === "reachable" && health.expiresInDays === null
@@ -103,5 +120,74 @@ export function LinkedEnvironmentsSection(props: {
         })}
       </SettingsSection>
     </View>
+  );
+}
+
+/** Whether this device adds the machines its environments link to with full access. */
+export function AutoAddLinkedEnvironmentsSetting() {
+  const gt = useGT();
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences, { reportFailure: false });
+  const ready = AsyncResult.isSuccess(preferences) && !preferences.waiting;
+  const enabled = AsyncResult.isSuccess(preferences)
+    ? preferences.value.autoAddLinkedEnvironments !== false
+    : true;
+  return (
+    <View className="mt-5 gap-3">
+      <SettingsSection title={gt`This device`}>
+        <SettingsSwitchRow
+          icon="link"
+          label={gt`Add linked machines to this device`}
+          subtitle={gt`Machines linked with Full access join this device on their own. One you remove stays removed until you press Connect on it.`}
+          disabled={!ready}
+          value={enabled}
+          onValueChange={(value) => void savePreferences({ autoAddLinkedEnvironments: value })}
+        />
+      </SettingsSection>
+    </View>
+  );
+}
+
+/** Pairs this device with a full-access link's machine it has not saved. */
+function ConnectLinkedMachineButton(props: {
+  readonly environmentId: EnvironmentId;
+  readonly link: PeerLinkSummary;
+}) {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const setPrefill = useAtomSet(linkedEnvironmentPrefillAtom);
+  const saved = useAtomValue(environmentPresentations.presentationsAtom).has(
+    props.link.environmentId,
+  );
+  const mayPair = useAtomValue(peerLinkEnvironment.pairClient.permissionAtom(props.environmentId));
+  const [busy, setBusy] = useState(false);
+  if (saved || !mayPair || props.link.access !== "full-access") return null;
+  const connect = async () => {
+    setBusy(true);
+    await forgetRemovedEnvironment(props.link.environmentId);
+    const outcome = await connectLinkedMachine(props.environmentId, props.link).finally(() =>
+      setBusy(false),
+    );
+    if (outcome.type === "unreachable") {
+      Dialog.alert(
+        gt`${{ label: outcome.label }} is not reachable from this device`,
+        gt`Join a network it is on, such as its Tailscale network, and try again.`,
+      );
+    } else if (outcome.type === "manual") {
+      setPrefill({
+        environmentId: props.link.environmentId,
+        label: outcome.label,
+        host: outcome.host,
+      });
+      navigation.navigate("ConnectionsNew", { linked: props.link.environmentId });
+    }
+  };
+  return (
+    <Button
+      size="compact"
+      label={busy ? gt`Connecting…` : gt`Connect`}
+      loading={busy}
+      onPress={() => void connect()}
+    />
   );
 }
