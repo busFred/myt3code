@@ -28,6 +28,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   filterModelPreferencesPatch,
+  mergeModelOrder,
   supportsSharedSettingsSync,
 } from "@t3tools/client-runtime/state/shared-settings";
 import { ensureLocalApi } from "~/localApi";
@@ -54,6 +55,7 @@ import { isHostedStaticApp } from "~/hostedPairing";
 import { environmentCatalog } from "~/connection/catalog";
 import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
 import {
+  readEnvironment,
   readEnvironmentProviders,
   readEnvironments,
   useEnvironments,
@@ -488,9 +490,24 @@ export async function prepareModelPreferencesPatch(
   return { ...modelPreferencesMigrationPatch(settings, getClientSettings()), ...patch };
 }
 
+function modelPreferencesFailure(
+  label: string,
+  result: AtomCommandResult<unknown, unknown>,
+): string | null {
+  if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return null;
+  const error = squashAtomCommandFailure(result);
+  return m(
+    msg`Could not save on ${{ label }}: ${{
+      error:
+        (error instanceof Error ? thrownErrorMessage(error, m) : null) ??
+        m(msg("The save failed. Try reconnecting and saving again.")),
+    }}`,
+  );
+}
+
 /**
  * Saves the desired model preference changes on every other connected environment that has the
- * same provider instance, and reports the ones that could not take them.
+ * same provider instance, and returns why the ones that could not take them did not.
  */
 async function saveModelPreferencesElsewhere(
   sourceId: EnvironmentId,
@@ -500,7 +517,7 @@ async function saveModelPreferencesElsewhere(
     readonly input: { readonly patch: ServerSettingsPatch };
   }) => Promise<AtomCommandResult<ServerSettings, unknown>>,
   m: M,
-) {
+): Promise<string[]> {
   const sourceDrivers = new Map(
     (readEnvironmentProviders(sourceId) ?? []).map((provider) => [
       provider.instanceId,
@@ -529,21 +546,32 @@ async function saveModelPreferencesElsewhere(
   const failures = await Promise.all(
     writes.map(async ({ environment, settings, targetPatch }) => {
       const result = await prepareModelPreferencesPatch(settings, targetPatch).then(
-        (prepared) =>
-          persist({ environmentId: environment.environmentId, input: { patch: prepared } }),
+        (prepared) => {
+          const order = prepared.setProviderModelOrder;
+          const current = order
+            ? resolveModelPreferences(settings, getClientSettings()).providerModelPreferences[
+                order.provider
+              ]?.modelOrder
+            : undefined;
+          return persist({
+            environmentId: environment.environmentId,
+            input: {
+              patch:
+                order && current
+                  ? {
+                      ...prepared,
+                      setProviderModelOrder: {
+                        ...order,
+                        modelOrder: mergeModelOrder(current, order.modelOrder),
+                      },
+                    }
+                  : prepared,
+            },
+          });
+        },
         (error: unknown) => AsyncResult.failure(Cause.die(error)),
       );
-      if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return [];
-      const error = squashAtomCommandFailure(result);
-      return [
-        m(
-          msg`Could not save on ${{ label: environment.label }}: ${{
-            error:
-              (error instanceof Error ? thrownErrorMessage(error, m) : null) ??
-              m(msg("The save failed. Try reconnecting and saving again.")),
-          }}`,
-        ),
-      ];
+      return modelPreferencesFailure(environment.label, result) ?? [];
     }),
   ).then((lines) => lines.flat());
   if (denied.length > 0) {
@@ -553,12 +581,7 @@ async function saveModelPreferencesElsewhere(
       ),
     );
   }
-  if (failures.length === 0) return;
-  toastManager.add({
-    type: "error",
-    title: m(msg("Model preferences not saved")),
-    description: failures.join("\n"),
-  });
+  return failures;
 }
 
 /** `acrossMachines` also applies each change on other connected environments with that provider. */
@@ -576,7 +599,7 @@ export function useUpdateEnvironmentModelPreferences(
     reportFailure: false,
   });
   const acrossMachines = options?.acrossMachines === true;
-  return async (patch: ServerSettingsPatch) => {
+  return async (patch: ServerSettingsPatch, call?: { readonly localOnly?: boolean }) => {
     if (!environmentId || !settings) return;
     let prepared: ServerSettingsPatch;
     try {
