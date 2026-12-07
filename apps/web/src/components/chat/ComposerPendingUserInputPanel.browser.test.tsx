@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
-import { render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
 import type { PendingUserInput } from "../../session-logic";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
@@ -170,3 +170,41 @@ it("lets active option digits answer the question before type-to-focus types int
   expect(onToggleOption.mock.calls).toEqual([["question", "Incremental"]]);
   expect(composerKeys).toEqual(["2", "a", "1"]);
 });
+
+it.each([
+  { questions: 1, advances: false },
+  { questions: 2, advances: true },
+])(
+  "clicking a single-choice option with $questions question(s) moves on by itself: $advances",
+  async ({ questions, advances }) => {
+    const question = { ...prompt.questions[0]!, multiSelect: false };
+    const onAdvance = vi.fn();
+    await using screen = await render(
+      <ComposerPendingUserInputPanel
+        pendingUserInputs={[
+          {
+            ...prompt,
+            questions: Array.from({ length: questions }, (_, index) => ({
+              ...question,
+              id: `question-${index}`,
+            })),
+          },
+        ]}
+        cwd={undefined}
+        threadRef={threadRef}
+        respondingRequestIds={[]}
+        answers={{}}
+        questionIndex={0}
+        onToggleOption={vi.fn(() => true)}
+        onAdvance={onAdvance}
+        onDismiss={vi.fn()}
+      />,
+    );
+    await expect.element(screen.getByText("Incremental")).toBeVisible();
+    using _timers = fakeTimers();
+    await act(() => (screen.getByText("Incremental").element() as HTMLElement).click());
+    await act(() => vi.runAllTimers());
+
+    expect(onAdvance).toHaveBeenCalledTimes(advances ? 1 : 0);
+  },
+);
