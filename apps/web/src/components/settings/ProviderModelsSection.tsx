@@ -118,7 +118,8 @@ interface ProviderModelsSectionProps {
     next: ReadonlyArray<string>,
     affectedModels: ReadonlyArray<string>,
   ) => void;
-  readonly onFavoriteModelsChange: (next: ReadonlyArray<string>) => void;
+  /** Drops a removed custom model from favorites and order on the selected environment only. */
+  readonly onCustomModelRemoved: (model: string) => void;
   readonly onToggleFavorite: (model: string) => void;
   readonly onModelOrderChange: (next: ReadonlyArray<string>) => void;
 }
@@ -135,7 +136,7 @@ export function ProviderModelsSection({
   modelOrder,
   onChange,
   onHiddenModelsChange,
-  onFavoriteModelsChange,
+  onCustomModelRemoved,
   onToggleFavorite,
   onModelOrderChange,
 }: ProviderModelsSectionProps) {
@@ -258,8 +259,7 @@ export function ProviderModelsSection({
       setEditingSlug(null);
     }
     void onChange(customModels.filter((entry) => entry.slug !== slug));
-    onModelOrderChange(modelOrder.filter((model) => model !== slug));
-    onFavoriteModelsChange(favoriteModels.filter((model) => model !== slug));
+    onCustomModelRemoved(slug);
     setError(null);
   };
 

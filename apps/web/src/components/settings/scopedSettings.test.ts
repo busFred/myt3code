@@ -410,6 +410,12 @@ describe("scoped settings writes", () => {
         pulls.serverConfig!.settings,
       ),
     ).toBeNull();
+    expect(
+      planScopedSettingsCopy(all, [laptop, pulls], ["defaultModelSelection"], {
+        ...pulls.serverConfig!.settings,
+        defaultModelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6" },
+      }),
+    ).toBeNull();
     // The mode decides idle compaction, so a copy sends the mode however the source stores it.
     const legacy = environment("Server", { settings: { compactIdleThreads: true } });
     expect(

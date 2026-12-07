@@ -88,3 +88,23 @@ export function filterModelPreferencesPatch(
     ...(order && hasInstance(order.provider) ? { setProviderModelOrder: order } : {}),
   };
 }
+
+/**
+ * Another environment's model order applied here: each model it does not name keeps its place
+ * right after the model it followed here, so models only this environment has are not reshuffled.
+ */
+export function mergeModelOrder(
+  current: ReadonlyArray<string>,
+  shared: ReadonlyArray<string>,
+): string[] {
+  const named = new Set(shared);
+  const leading: string[] = [];
+  const following = new Map<string, string[]>();
+  let anchor: string | null = null;
+  for (const model of current) {
+    if (named.has(model)) anchor = model;
+    else if (anchor === null) leading.push(model);
+    else following.set(anchor, [...(following.get(anchor) ?? []), model]);
+  }
+  return [...leading, ...shared.flatMap((model) => [model, ...(following.get(model) ?? [])])];
+}

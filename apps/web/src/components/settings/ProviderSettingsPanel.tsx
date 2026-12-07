@@ -161,14 +161,6 @@ async function confirmProviderInstanceRemoval(
   return confirmed._tag === "Success" && confirmed.value;
 }
 
-function modelListChanges(current: ReadonlyArray<string>, next: ReadonlyArray<string>) {
-  const currentSet = new Set(current);
-  const nextSet = new Set(next.map((model) => model.trim()).filter(Boolean));
-  return [...new Set([...currentSet, ...nextSet])]
-    .filter((model) => currentSet.has(model) !== nextSet.has(model))
-    .map((model) => ({ model, selected: nextSet.has(model) }));
-}
-
 function providerConfigString(config: unknown, key: string): string | null {
   if (config === null || typeof config !== "object") return null;
   const value = (config as Record<string, unknown>)[key];
@@ -1515,14 +1507,24 @@ function ProviderInstanceRow({
       onToggleFavorite={(model) => {
         void actions.toggleModelFavorite(instanceId, model);
       }}
-      onFavoriteModelsChange={(next) => {
-        void actions.updateModelPreferences({
-          setModelFavorites: modelListChanges(favoriteModels, next).map(({ model, selected }) => ({
-            provider: instanceId,
-            model,
-            favorite: selected,
-          })),
-        });
+      onCustomModelRemoved={(model) => {
+        const patch = {
+          ...(favoriteModels.includes(model)
+            ? { setModelFavorites: [{ provider: instanceId, model, favorite: false }] }
+            : {}),
+          ...(modelOrder.includes(model)
+            ? {
+                setProviderModelOrder: {
+                  provider: instanceId,
+                  modelOrder: modelOrder.filter((slug) => slug !== model),
+                },
+              }
+            : {}),
+        };
+        // Other machines may still have this custom model, so they keep its favorite and place.
+        if (Object.keys(patch).length > 0) {
+          void actions.updateModelPreferences(patch, { localOnly: true });
+        }
       }}
       onModelOrderChange={(nextOrder) => {
         void actions.updateModelPreferences({

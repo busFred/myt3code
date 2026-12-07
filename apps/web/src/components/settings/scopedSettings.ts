@@ -449,6 +449,10 @@ export function planScopedSettingsCopy(
   keys: readonly (keyof ServerSettings)[],
   source: ServerSettings,
 ): ScopedSettingsPatch | null {
+  // A model may be missing on another machine, and actions own shortcuts their writer cleans up.
+  if (keys.some((key) => key.endsWith("ModelSelection") || key === "defaultProjectScripts")) {
+    return null;
+  }
   const patch = Object.fromEntries(
     keys.map((key) =>
       key === "idleCompaction" || key === "compactIdleThreads"
