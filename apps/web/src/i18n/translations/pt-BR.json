@@ -7414,7 +7414,24 @@
   "68b22e747355ffc4": ["Clonando ", ["name"]],
   "744985ab3a0d1e4e": "Cancelar",
   "60bbf444f2350154": "Falha ao cancelar o clone",
+  "3b1afa03de35396d": ["Buscando submódulos de ", ["name"]],
+  "02624ffc5d33fb8c": "Falha ao cancelar a busca de submódulos",
+  "088b5f3792b5d6fe": ["Falha ao buscar os submódulos de ", ["name"]],
   "ca12aec1c4a4dc0d": [["name"], " clonado"],
+  "5a7fd5e28edb1632": "Não foi possível buscar os submódulos.",
+  "8ed4caedf147b485": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ele tem ", ["count"], " submódulo. Escolha se deseja buscá-lo."],
+        "other": ["Ele tem ", ["count"], " submódulos. Escolha quais buscar."]
+      }
+    ]
+  ],
+  "eb582ba5f273bd01": "Escolher…",
+  "4057aee95933a2e1": "Pular",
+  "6bc295ed0557b722": "Falha ao pular os submódulos",
   "a268d27673dea311": "Abrir projeto",
   "870b48c4ace8376f": ["Clone de ", ["name"], " cancelado"],
   "0d56a11efaf66ce6": ["Falha ao clonar ", ["name"]],
@@ -7457,6 +7474,46 @@
   "4951ced799fd3053": "Adicionar ação do projeto…",
   "58ed621df434a204": "Ações de script",
   "b61178c878fa19de": "Ações",
+  "2d41aee3ad8468b7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["name"],
+          " tem ",
+          ["count"],
+          " submódulo. Busque-o com seus submódulos aninhados ou pule-o por enquanto."
+        ],
+        "other": [
+          ["name"],
+          " tem ",
+          ["count"],
+          " submódulos. Busque os que você precisa, cada um com seus submódulos aninhados."
+        ]
+      }
+    ]
+  ],
+  "390b45f0a6c849f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Buscar ", ["count"], " submódulo"],
+        "other": ["Buscar ", ["count"], " submódulos"]
+      }
+    ]
+  ],
+  "b4f0a4a8961e2fc9": "Escolher submódulos",
+  "92d939e67fd6b628": [
+    "Falha ao buscar submódulos: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "5c6a6009aedbf1d0": "Selecionar tudo",
+  "8bc6a5da7e61a1db": "Pular",
   "497de5948b2f22db": [["provider"], " atualizado: ", ["version"]],
   "85abacfc1b8d1398": [["provider"], " atualizado"],
   "2fd03f62620acaab": "As novas sessões vão usar o provedor atualizado.",
@@ -8455,7 +8512,6 @@
   "53bd5713144c647c": "Branch base",
   "2e2d1910c9859536": "Nenhum repositório correspondente",
   "be54224dbe3c6be5": "Começar a partir deste branch quando um repositório o tiver",
-  "5c6a6009aedbf1d0": "Selecionar tudo",
   "24c98c5086b8e76e": "Selecionar nenhum",
   "bbc5a6605d82655d": [["status"], ": ", ["title"]],
   "ebabfd5ade14ab44": "Comentário de revisão",
@@ -11602,9 +11658,22 @@
   "d048d81935bf7670": "O texto digitado foi deixado de lado",
   "ef734a83cd2b189e": "Ele volta ao editor de mensagens quando a pergunta for respondida.",
   "8b16abf8ce40a955": "Clonando o repositório",
+  "d0bbca50ef7bce39": "Buscando submódulos",
   "12af31d8b5db6957": "Repositório não clonado",
   "5beb2a689598f6b9": "Copiando arquivos",
+  "6776b2623fb199db": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["name"], " tem ", ["count"], " submódulo"],
+        "other": [["name"], " tem ", ["count"], " submódulos"]
+      }
+    ]
+  ],
+  "1e787f11433b7e05": "Eles ainda não foram buscados. Escolha quais buscar.",
   "1000b45bd0874a08": "Tente novamente para trazer o repositório.",
+  "0fef9119b716bdcb": "Escolher…",
   "64a465553433ba09": "Remover projeto",
   "403ea72058c9e917": "Tentar novamente",
   "0b4734029bbd1829": "O script foi excluído, mas o atalho de teclado não pôde ser removido porque a permissão mudou.",

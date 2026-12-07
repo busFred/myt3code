@@ -222,13 +222,19 @@ export function NewTaskDraftScreen(props: {
     selectedProject.id === props.initialProjectRef.projectId &&
     selectedProject.environmentId === props.initialProjectRef.environmentId;
   const cloneBlocksStart =
-    awaitingKnownClone || (projectClone !== null && projectClone.phase !== "done");
+    awaitingKnownClone ||
+    (projectClone !== null &&
+      (projectClone.phase !== "done" || projectClone.submodules?.status === "fetching"));
   const cancelProjectClone = useAtomCommand(sourceControlEnvironment.cancelProjectClone, {
     reportFailure: false,
   });
   const retryProjectClone = useAtomCommand(sourceControlEnvironment.retryProjectClone, {
     reportFailure: false,
   });
+  const fetchProjectCloneSubmodules = useAtomCommand(
+    sourceControlEnvironment.fetchProjectCloneSubmodules,
+    { reportFailure: false },
+  );
   const runCloneAction = async (
     title: string,
     action: () => Promise<AsyncResult.AsyncResult<unknown, unknown>>,
@@ -1002,7 +1008,9 @@ export function NewTaskDraftScreen(props: {
 
   const draftControls = (viewportHeight: number) => (
     <View className="pb-1">
-      {projectClone && projectClone.phase !== "done" && selectedProject ? (
+      {projectClone &&
+      (projectClone.phase !== "done" || projectClone.submodules) &&
+      selectedProject ? (
         <View className="px-1 pb-2">
           <ProjectCloneBanner
             clone={projectClone}
@@ -1023,6 +1031,14 @@ export function NewTaskDraftScreen(props: {
               )
             }
             onRemove={() => void removeClonedProject()}
+            onFetchSubmodules={(paths) =>
+              void runCloneAction(gt`Failed to fetch submodules`, () =>
+                fetchProjectCloneSubmodules({
+                  environmentId: selectedProject.environmentId,
+                  input: { projectId: selectedProject.id, paths },
+                }),
+              )
+            }
           />
         </View>
       ) : null}

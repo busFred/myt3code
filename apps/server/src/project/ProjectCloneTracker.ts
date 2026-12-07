@@ -1,12 +1,14 @@
 import { SourceControlProviderKind } from "@t3tools/contracts";
 import type {
   ProjectCloneSnapshot,
+  ProjectCloneSubmodules,
   ProjectCloneStage,
   ProjectCloneStartInput,
   ProjectCloneStartResult,
   ProjectId,
   SourceControlCloneProtocol,
   SourceControlRepositoryInfo,
+  SourceControlSubmodule,
 } from "@t3tools/contracts";
 import {
   OrchestrationDispatchCommandError,
@@ -44,9 +46,17 @@ export class ProjectCloneTracker extends Context.Service<
       ProjectCloneStartResult,
       SourceControlRepositoryError | OrchestrationDispatchCommandError
     >;
-    /** Interrupts a running clone and deletes the partial checkout. */
+    /**
+     * Interrupts a running clone and deletes the partial checkout, or stops fetching
+     * submodules and offers the choice again.
+     */
     readonly cancel: (projectId: ProjectId) => Effect.Effect<boolean>;
     readonly retry: (projectId: ProjectId) => Effect.Effect<boolean, SourceControlRepositoryError>;
+    /** Fetches the chosen submodules of a done clone; no paths skips them. */
+    readonly fetchSubmodules: (
+      projectId: ProjectId,
+      paths: ReadonlyArray<string>,
+    ) => Effect.Effect<boolean, SourceControlRepositoryError>;
     /** Stops tracking, interrupts any running clone and removes unfinished checkouts. */
     readonly discard: (projectId: ProjectId) => Effect.Effect<void>;
     readonly get: (projectId: ProjectId) => Effect.Effect<ProjectCloneSnapshot | null>;
@@ -92,6 +102,7 @@ interface TrackedClone {
     readonly destinationPath: string;
     readonly repository: SourceControlRepositoryInfo | null;
     readonly protocol: SourceControlCloneProtocol;
+    readonly chooseSubmodules: boolean;
   };
 }
 
@@ -199,22 +210,37 @@ export const make = Effect.gen(function* () {
     projectId: ProjectId,
     phase: "done" | "failed" | "cancelled",
     error: string | null,
+    submodules: ReadonlyArray<SourceControlSubmodule> = [],
   ) {
     const endedAt = yield* nowIso;
     yield* modify(projectId, (tracked) => ({
       ...tracked,
       fiber: null,
       snapshot: {
-        ...tracked.snapshot,
+        ...withoutSubmodules(tracked.snapshot),
         phase,
         endedAt,
         percent: phase === "done" ? 100 : tracked.snapshot.percent,
         stalled: false,
         error: error === null ? null : clampText(error, PROJECT_CLONE_ERROR_MAX_LENGTH),
+        // Kept until the user chooses, so the choice outlives the done retention.
+        ...(submodules.length > 0
+          ? { submodules: { status: "choosing", entries: submodules, error: null } }
+          : {}),
       },
     }));
-    if (phase === "done") yield* scheduleRemoval(projectId);
+    if (phase === "done" && submodules.length === 0) yield* scheduleRemoval(projectId);
   });
+
+  const setSubmodules = (projectId: ProjectId, submodules: ProjectCloneSubmodules | null) =>
+    modify(projectId, (tracked) => ({
+      ...tracked,
+      fiber: submodules?.status === "fetching" ? tracked.fiber : null,
+      snapshot:
+        submodules === null
+          ? withoutSubmodules(tracked.snapshot)
+          : { ...tracked.snapshot, submodules },
+    }));
 
   const cloneWatchingForStall = Effect.fn("ProjectCloneTracker.cloneWatchingForStall")(function* (
     projectId: ProjectId,
@@ -222,7 +248,7 @@ export const make = Effect.gen(function* () {
   ) {
     const pulses = yield* Queue.sliding<void>(1);
     yield* watchForStall(projectId, pulses).pipe(Effect.forkScoped);
-    return yield* repositories.cloneRepository(
+    const result = yield* repositories.cloneRepository(
       {
         remoteUrl: tracked.input.cloneUrl,
         destinationPath: tracked.input.destinationPath,
@@ -234,6 +260,7 @@ export const make = Effect.gen(function* () {
         timeoutMs: null,
       },
     );
+    return tracked.input.chooseSubmodules ? (result.submodules ?? []) : [];
   }, Effect.scoped);
 
   /**
@@ -244,7 +271,7 @@ export const make = Effect.gen(function* () {
     cloneWatchingForStall(projectId, tracked).pipe(
       Effect.onExit((exit) =>
         Exit.isSuccess(exit)
-          ? finish(projectId, "done", null)
+          ? finish(projectId, "done", null, exit.value)
           : Cause.hasInterruptsOnly(exit.cause)
             ? finish(projectId, "cancelled", null)
             : finish(projectId, "failed", describeCloneFailure(exit.cause)),
@@ -322,6 +349,7 @@ export const make = Effect.gen(function* () {
             destinationPath: prepared.destinationPath,
             repository: prepared.repository,
             protocol: input.protocol ?? "auto",
+            chooseSubmodules: input.chooseSubmodules === true,
           },
         });
         return [overlapping.map((stale) => stale.snapshot.projectId), next] as const;
@@ -380,6 +408,11 @@ export const make = Effect.gen(function* () {
     function* (projectId) {
       const current = yield* Ref.get(clones);
       const tracked = current.get(projectId);
+      if (tracked?.snapshot.submodules?.status === "fetching" && tracked.fiber) {
+        // Its exit handler offers the choice again; a half-fetched submodule is redone next time.
+        yield* Effect.uninterruptible(Fiber.interrupt(tracked.fiber));
+        return true;
+      }
       if (!tracked || tracked.snapshot.phase !== "running" || !tracked.fiber) return false;
       // Finish cancellation despite disconnects to avoid dead fibers behind running snapshots.
       yield* Effect.uninterruptible(
@@ -410,7 +443,7 @@ export const make = Effect.gen(function* () {
       yield* modify(projectId, (entry) => ({
         ...entry,
         snapshot: {
-          ...entry.snapshot,
+          ...withoutSubmodules(entry.snapshot),
           phase: "running",
           stage: "connecting",
           percent: null,
@@ -425,6 +458,66 @@ export const make = Effect.gen(function* () {
       return true;
     },
   );
+
+  const fetchSubmodules: ProjectCloneTracker["Service"]["fetchSubmodules"] = Effect.fn(
+    "ProjectCloneTracker.fetchSubmodules",
+  )(function* (projectId, paths) {
+    const current = yield* Ref.get(clones);
+    const tracked = current.get(projectId);
+    const pending = tracked?.snapshot.submodules;
+    if (!tracked || !pending || pending.status === "fetching") return false;
+    if (paths.length === 0) {
+      yield* setSubmodules(projectId, null);
+      yield* scheduleRemoval(projectId);
+      return true;
+    }
+    const known = new Set(pending.entries.map((entry) => entry.path));
+    const unknown = paths.filter((path) => !known.has(path));
+    if (unknown.length > 0) {
+      return yield* new SourceControlRepositoryError({
+        operation: "fetchSubmodules",
+        provider: tracked.input.repository?.provider ?? SourceControlProviderKind.make("unknown"),
+        detail: `This repository has no submodule at ${unknown.join(", ")}.`,
+      });
+    }
+    const fetching = { ...pending, status: "fetching" as const, error: null };
+    // Publish and register together: a "fetching" entry without a fiber could never be cancelled.
+    yield* Effect.uninterruptible(
+      Effect.gen(function* () {
+        yield* setSubmodules(projectId, fetching);
+        const fiber = yield* repositories
+          .fetchSubmodules(tracked.input.destinationPath, paths)
+          .pipe(
+            Effect.onExit((exit) =>
+              Exit.isSuccess(exit)
+                ? setSubmodules(projectId, null).pipe(Effect.andThen(scheduleRemoval(projectId)))
+                : setSubmodules(projectId, {
+                    ...pending,
+                    ...(Cause.hasInterruptsOnly(exit.cause)
+                      ? { status: "choosing", error: null }
+                      : {
+                          status: "failed",
+                          error: clampText(
+                            describeCloneFailure(exit.cause),
+                            PROJECT_CLONE_ERROR_MAX_LENGTH,
+                          ),
+                        }),
+                  }),
+            ),
+            Effect.ignoreCause(),
+            Effect.forkIn(cloneScope),
+          );
+        yield* Ref.update(clones, (map) => {
+          const existing = map.get(projectId);
+          if (existing?.snapshot.submodules?.status !== "fetching") return map;
+          const next = new Map(map);
+          next.set(projectId, { ...existing, fiber });
+          return next;
+        });
+      }),
+    );
+    return true;
+  });
 
   const discard: ProjectCloneTracker["Service"]["discard"] = Effect.fn(
     "ProjectCloneTracker.discard",
@@ -471,6 +564,9 @@ export const make = Effect.gen(function* () {
     retry: Effect.fnUntraced(function* (projectId) {
       return yield* locked(retry(projectId));
     }),
+    fetchSubmodules: Effect.fnUntraced(function* (projectId, paths) {
+      return yield* locked(fetchSubmodules(projectId, paths));
+    }),
     discard: Effect.fnUntraced(function* (projectId) {
       return yield* locked(discard(projectId));
     }),
@@ -503,6 +599,11 @@ export const rejectCommandsDuringClone = Effect.fn("ProjectCloneTracker.rejectCo
           : null;
     if (projectId === null) return;
     const clone = yield* tracker.get(projectId);
+    if (clone?.submodules?.status === "fetching") {
+      return yield* new OrchestrationDispatchCommandError({
+        message: "The repository's submodules are still being fetched.",
+      });
+    }
     if (clone === null || clone.phase === "done") return;
     return yield* new OrchestrationDispatchCommandError({
       message:
@@ -517,6 +618,12 @@ function bootstrapProjectId(bootstrap: unknown): ProjectId | null {
   if (typeof bootstrap !== "object" || bootstrap === null) return null;
   const createThread = (bootstrap as { createThread?: { projectId?: ProjectId } }).createThread;
   return createThread?.projectId ?? null;
+}
+
+function withoutSubmodules(snapshot: ProjectCloneSnapshot): ProjectCloneSnapshot {
+  if (snapshot.submodules === undefined) return snapshot;
+  const { submodules: _submodules, ...rest } = snapshot;
+  return rest;
 }
 
 function describeCloneFailure(cause: Cause.Cause<unknown>): string {

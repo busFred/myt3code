@@ -21,6 +21,7 @@ import {
   type SourceControlRepositoryCloneUrls,
   type SourceControlRepositoryInfo,
   type SourceControlRepositoryLookupInput,
+  type SourceControlSubmodule,
 } from "@t3tools/contracts";
 
 import * as ServerConfig from "../config.ts";
@@ -57,6 +58,13 @@ export class SourceControlRepositoryService extends Context.Service<
     ) => Effect.Effect<SourceControlCloneRepositoryResult, SourceControlRepositoryError>;
     readonly discardClone: (
       destinationPath: string,
+    ) => Effect.Effect<void, SourceControlRepositoryError>;
+    /** The submodules `.gitmodules` declares; none when it is missing or unreadable. */
+    readonly listSubmodules: (cwd: string) => Effect.Effect<ReadonlyArray<SourceControlSubmodule>>;
+    /** Initializes the given submodule paths and everything nested in them. */
+    readonly fetchSubmodules: (
+      cwd: string,
+      paths: ReadonlyArray<string>,
     ) => Effect.Effect<void, SourceControlRepositoryError>;
     readonly publishRepository: (
       input: SourceControlPublishRepositoryInput,
@@ -174,6 +182,34 @@ function publishPushFailureDetail(input: {
     default:
       return `${created}. Fix the problem, then push again.`;
   }
+}
+
+/** Parses `git config -z --get-regexp` output for submodule `path` and `url` keys. */
+function parseSubmoduleConfig(output: string): ReadonlyArray<SourceControlSubmodule> {
+  const byName = new Map<string, { path?: string; url?: string }>();
+  for (const record of output.split("\0")) {
+    const newline = record.indexOf("\n");
+    if (newline < 0) continue;
+    const key = record.slice(0, newline);
+    const value = record.slice(newline + 1).trim();
+    const match = /^submodule\.(.+)\.(path|url)$/.exec(key);
+    const name = match?.[1]?.trim();
+    if (!name || value.length === 0) continue;
+    const entry = byName.get(name) ?? {};
+    if (match?.[2] === "path") entry.path = value;
+    else entry.url = value;
+    byName.set(name, entry);
+  }
+  const submodules: Array<SourceControlSubmodule> = [];
+  for (const [name, entry] of byName) {
+    if (entry.path === undefined) continue;
+    submodules.push({
+      name,
+      path: entry.path,
+      url: entry.url === undefined ? null : redactRemoteUrl(entry.url),
+    });
+  }
+  return submodules;
 }
 
 type CloneFallback =
@@ -537,11 +573,155 @@ export const make = Effect.gen(function* () {
 
     // A ref list read while the clone ran saw an unborn HEAD and no refs.
     yield* git.invalidateRefs(prepared.destinationPath);
+    const submodules = yield* listSubmodules(prepared.destinationPath);
+    if (input.submodules !== undefined) {
+      yield* fetchRequestedSubmodules(prepared.destinationPath, submodules, input.submodules);
+    }
     return {
       cwd: prepared.destinationPath,
       remoteUrl,
       repository: prepared.repository,
+      ...(submodules.length > 0 ? { submodules } : {}),
     };
+  });
+
+  const listSubmodules = (cwd: string) =>
+    fileSystem.exists(path.join(cwd, ".gitmodules")).pipe(
+      Effect.flatMap((present) => (present ? readSubmoduleConfig(cwd) : Effect.succeed([]))),
+      Effect.orElseSucceed((): ReadonlyArray<SourceControlSubmodule> => []),
+      Effect.withSpan("SourceControlRepositoryService.listSubmodules"),
+    );
+
+  const readSubmoduleConfig = (cwd: string) =>
+    git
+      .execute({
+        operation: "SourceControlRepositoryService.listSubmodules",
+        cwd,
+        args: [
+          "config",
+          "--file",
+          ".gitmodules",
+          "--null",
+          "--get-regexp",
+          "^submodule\\..*\\.(path|url)$",
+        ],
+        allowNonZeroExit: true,
+      })
+      .pipe(
+        // Exit 1 means no matching keys.
+        Effect.map((result) => (result.exitCode === 0 ? parseSubmoduleConfig(result.stdout) : [])),
+      );
+
+  const fetchSubmodules = Effect.fn("SourceControlRepositoryService.fetchSubmodules")(function* (
+    cwd: string,
+    paths: ReadonlyArray<string>,
+  ) {
+    if (paths.length === 0) return;
+    // `--force` below repairs a cancelled fetch, but it would also throw away edits in a
+    // submodule that is already checked out, so those are refused instead.
+    const edited: Array<string> = [];
+    for (const submodulePath of paths) {
+      if (!(yield* fileSystem.exists(path.join(cwd, submodulePath, ".git")))) continue;
+      const status = yield* git.execute({
+        operation: "SourceControlRepositoryService.fetchSubmodules.status",
+        cwd: path.join(cwd, submodulePath),
+        args: ["status", "--porcelain", "--untracked-files=no"],
+        allowNonZeroExit: true,
+      });
+      if (status.exitCode === 0 && status.stdout.trim().length > 0) edited.push(submodulePath);
+    }
+    if (edited.length > 0) {
+      return yield* new SourceControlRepositoryError({
+        operation: "fetchSubmodules",
+        provider: SourceControlProviderKind.make("unknown"),
+        detail: `Not fetched: ${edited.join(", ")} has uncommitted changes. Commit or discard them, or leave it unselected.`,
+      });
+    }
+    const result = yield* git.execute({
+      operation: "SourceControlRepositoryService.fetchSubmodules",
+      cwd,
+      args: [
+        "submodule",
+        "update",
+        "--init",
+        "--recursive",
+        // A clone left by a failed or cancelled update already has HEAD at the gitlink, so Git
+        // would skip it without these. Literal, so `lib[1]` cannot also match `lib1`.
+        "--force",
+        "--checkout",
+        "--",
+        ...paths.map((path) => `:(literal)${path}`),
+      ],
+      // Sizes vary like a clone's; the user cancels instead.
+      timeoutMs: null,
+      maxOutputBytes: 256 * 1024,
+      appendTruncationMarker: true,
+      env: CLONE_ENV,
+      allowNonZeroExit: true,
+    });
+    if (result.exitCode === 0) return;
+    const tail = result.stderr
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith("Cloning into"))
+      .slice(-4)
+      .map(redactUrlCredentials);
+    return yield* new SourceControlRepositoryError({
+      operation: "fetchSubmodules",
+      provider: SourceControlProviderKind.make("unknown"),
+      detail: tail.length > 0 ? tail.join(" ") : "The submodules could not be fetched.",
+    });
+  });
+
+  const fetchRequestedSubmodules = Effect.fn(
+    "SourceControlRepositoryService.fetchRequestedSubmodules",
+  )(function* (
+    cwd: string,
+    submodules: ReadonlyArray<SourceControlSubmodule>,
+    requested: "all" | ReadonlyArray<string>,
+  ) {
+    const known = submodules.map((submodule) => submodule.path);
+    // Listing swallows read errors as "none", which must not pass for fetching everything.
+    if (
+      requested === "all" &&
+      known.length === 0 &&
+      (yield* fileSystem
+        .exists(path.join(cwd, ".gitmodules"))
+        .pipe(Effect.orElseSucceed(() => false)))
+    ) {
+      return yield* new SourceControlRepositoryError({
+        operation: "cloneRepository",
+        provider: SourceControlProviderKind.make("unknown"),
+        detail: `Cloned into ${cwd}, but its .gitmodules could not be read, so no submodules were fetched.`,
+      });
+    }
+    const paths =
+      requested === "all"
+        ? known
+        : requested.map((path) => path.replace(/^\.\//, "").replace(/\/+$/, ""));
+    const unknown = paths.filter((path) => !known.includes(path));
+    if (unknown.length > 0) {
+      return yield* new SourceControlRepositoryError({
+        operation: "cloneRepository",
+        provider: SourceControlProviderKind.make("unknown"),
+        detail: `Cloned into ${cwd}, but it has no submodule at ${unknown.join(", ")}. ${
+          known.length > 0 ? `Its submodules: ${known.join(", ")}.` : "It has no submodules."
+        }`,
+      });
+    }
+    yield* fetchSubmodules(cwd, paths).pipe(
+      Effect.mapError(
+        (error) =>
+          new SourceControlRepositoryError({
+            operation: "cloneRepository",
+            provider: SourceControlProviderKind.make("unknown"),
+            detail: `Cloned into ${cwd}, but fetching submodules failed: ${
+              isSourceControlRepositoryError(error) ? error.detail : error.message
+            }`,
+            cause: error,
+          }),
+      ),
+    );
   });
 
   const discardClone = Effect.fn("SourceControlRepositoryService.discardClone")(function* (
@@ -704,6 +884,12 @@ export const make = Effect.gen(function* () {
     discardClone: Effect.fnUntraced(function* (destinationPath) {
       return yield* discardClone(destinationPath).pipe(
         mapRepositoryError("discardClone", SourceControlProviderKind.make("unknown")),
+      );
+    }),
+    listSubmodules,
+    fetchSubmodules: Effect.fnUntraced(function* (cwd, paths) {
+      return yield* fetchSubmodules(cwd, paths).pipe(
+        mapRepositoryError("fetchSubmodules", SourceControlProviderKind.make("unknown")),
       );
     }),
     publishRepository: Effect.fnUntraced(function* (input) {

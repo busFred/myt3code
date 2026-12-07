@@ -815,6 +815,7 @@ export function AddProjectDestinationScreen() {
           createdAt: new Date().toISOString(),
           remoteUrl,
           destinationPath: resolved.path,
+          chooseSubmodules: true,
         },
       },
       { reportFailure: false },
