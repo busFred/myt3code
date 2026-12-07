@@ -13,13 +13,14 @@ import {
 } from "@t3tools/contracts/projectClone";
 import { projectCloneProgressSummary } from "@t3tools/client-runtime/contract-labels";
 import { useEffect, useRef } from "react";
-import { getMessages, useLocale, useMessages, msg } from "gt-react";
+import { getMessages, useLocale, useMessages, msg, part, plural } from "gt-react";
 
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useRemoveClonedProject } from "../hooks/useRemoveClonedProject";
 import { useEnvironmentIdentities } from "../state/environments";
 import {
   isProjectCloneToastSilenced,
+  openProjectSubmodulePicker,
   silenceProjectCloneToasts,
   unsilenceProjectCloneToasts,
   useEnvironmentProjectClones,
@@ -28,14 +29,20 @@ import {
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { ProjectSubmodulesDialog } from "./ProjectSubmodulesDialog";
 import { toastManager } from "./ui/toast";
 import { stackedThreadToast } from "./ui/toastHelpers";
 
 export function ProjectCloneToastCoordinator() {
   const environments = useEnvironmentIdentities();
-  return environments.map(({ environmentId }) => (
-    <EnvironmentCloneToasts key={environmentId} environmentId={environmentId} />
-  ));
+  return (
+    <>
+      {environments.map(({ environmentId }) => (
+        <EnvironmentCloneToasts key={environmentId} environmentId={environmentId} />
+      ))}
+      <ProjectSubmodulesDialog />
+    </>
+  );
 }
 
 interface TrackedToast {
@@ -47,7 +54,7 @@ interface TrackedToast {
 }
 
 function renderKey(clone: ProjectCloneSnapshot): string {
-  return `${clone.phase}:${clone.stage}:${clone.percent ?? ""}:${clone.detail ?? ""}:${clone.stalled === true}:${clone.error ?? ""}`;
+  return `${clone.phase}:${clone.stage}:${clone.percent ?? ""}:${clone.detail ?? ""}:${clone.stalled === true}:${clone.error ?? ""}:${clone.submodules?.status ?? ""}:${clone.submodules?.error ?? ""}`;
 }
 
 async function runCloneAction(
@@ -79,6 +86,9 @@ function EnvironmentCloneToasts({ environmentId }: { environmentId: EnvironmentI
     reportFailure: false,
   });
   const retryClone = useAtomCommand(sourceControlEnvironment.retryProjectClone, {
+    reportFailure: false,
+  });
+  const fetchSubmodules = useAtomCommand(sourceControlEnvironment.fetchProjectCloneSubmodules, {
     reportFailure: false,
   });
   const removeClonedProject = useRemoveClonedProject();
@@ -177,6 +187,70 @@ function EnvironmentCloneToasts({ environmentId }: { environmentId: EnvironmentI
         continue;
       }
 
+      const submodules = clone.phase === "done" ? clone.submodules : undefined;
+      if (submodules?.status === "fetching") {
+        showToast(
+          stackedThreadToast({
+            type: "loading",
+            title: m(msg`Fetching submodules for ${{ name }}`),
+            timeout: 0,
+            actionProps: {
+              children: m(msg("Cancel")),
+              onClick: () => {
+                void runCloneAction(m(msg("Failed to cancel fetching submodules")), () =>
+                  cancelClone({ environmentId, input: { projectId: clone.projectId } }),
+                );
+              },
+            },
+            data: { hideCopyButton: true },
+          }),
+        );
+        continue;
+      }
+      if (submodules) {
+        const failed = submodules.status === "failed";
+        const count = submodules.entries.length;
+        showToast(
+          stackedThreadToast({
+            type: failed ? "error" : "info",
+            title: failed
+              ? m(msg`Failed to fetch submodules for ${{ name }}`)
+              : m(msg`Cloned ${{ name }}`),
+            description: failed
+              ? (submodules.error ?? m(msg("The submodules could not be fetched.")))
+              : m(
+                  msg`${plural(
+                    { count },
+                    {
+                      one: part`It has ${{ count }} submodule. Choose whether to fetch it.`,
+                      other: part`It has ${{ count }} submodules. Choose which to fetch.`,
+                    },
+                  )}`,
+                ),
+            timeout: 0,
+            actionProps: {
+              children: m(msg({ context: "button, opens the submodule picker" })`Choose…`),
+              onClick: () => openProjectSubmodulePicker(ref),
+            },
+            data: {
+              ...(failed ? {} : { hideCopyButton: true }),
+              secondaryActionProps: {
+                children: m(msg({ context: "button, fetches no submodules" })`Skip`),
+                onClick: () => {
+                  void runCloneAction(m(msg("Failed to skip submodules")), () =>
+                    fetchSubmodules({
+                      environmentId,
+                      input: { projectId: clone.projectId, paths: [] },
+                    }),
+                  );
+                },
+              },
+            },
+          }),
+        );
+        continue;
+      }
+
       if (clone.phase === "done") {
         const options = stackedThreadToast({
           type: "success",
@@ -242,6 +316,7 @@ function EnvironmentCloneToasts({ environmentId }: { environmentId: EnvironmentI
     cancelClone,
     clones,
     environmentId,
+    fetchSubmodules,
     isViewingProjectDraft,
     openProject,
     removeClonedProject,
