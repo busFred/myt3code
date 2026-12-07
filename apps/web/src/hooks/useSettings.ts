@@ -22,12 +22,15 @@ import {
 } from "@t3tools/contracts/settings";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import {
+  type AtomCommandResult,
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  filterModelPreferencesPatch,
   filterSharedServerPatch,
+  mergeModelOrder,
   splitSharedServerPatch,
   supportsSharedSettingsSync,
 } from "@t3tools/client-runtime/state/shared-settings";
@@ -44,6 +47,7 @@ import {
   modelPreferencesMigrationPatch,
   resolveModelPreferences,
 } from "@t3tools/shared/serverSettings";
+import * as Cause from "effect/Cause";
 import * as Equal from "effect/Equal";
 import * as Struct from "effect/Struct";
 import * as Option from "effect/Option";
@@ -52,7 +56,13 @@ import { toastManager } from "~/components/ui/toast";
 import { isHostedStaticApp } from "~/hostedPairing";
 import { environmentCatalog } from "~/connection/catalog";
 import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
-import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
+import {
+  readEnvironment,
+  readEnvironmentProviders,
+  readEnvironments,
+  useEnvironments,
+  usePrimaryEnvironment,
+} from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useTheme } from "./useTheme";
 import { msg } from "gt-react";
@@ -489,12 +499,114 @@ export async function prepareModelPreferencesPatch(
   return { ...modelPreferencesMigrationPatch(settings, getClientSettings()), ...patch };
 }
 
-export function useUpdateEnvironmentModelPreferences(environmentId: EnvironmentId | null) {
+function modelPreferencesFailure(
+  label: string,
+  result: AtomCommandResult<unknown, unknown>,
+): string | null {
+  if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return null;
+  const error = squashAtomCommandFailure(result);
+  return m(
+    msg`Could not save on ${{ label }}: ${{
+      error:
+        (error instanceof Error ? thrownErrorMessage(error, m) : null) ??
+        m(msg("The save failed. Try reconnecting and saving again.")),
+    }}`,
+  );
+}
+
+/**
+ * Saves the desired model preference changes on every other connected environment that has the
+ * same provider instance, and returns why the ones that could not take them did not.
+ */
+async function saveModelPreferencesElsewhere(
+  sourceId: EnvironmentId,
+  patch: ServerSettingsPatch,
+  persist: (request: {
+    readonly environmentId: EnvironmentId;
+    readonly input: { readonly patch: ServerSettingsPatch };
+  }) => Promise<AtomCommandResult<ServerSettings, unknown>>,
+): Promise<string[]> {
+  const sourceDrivers = new Map(
+    (readEnvironmentProviders(sourceId) ?? []).map((provider) => [
+      provider.instanceId,
+      provider.driver,
+    ]),
+  );
+  const denied: string[] = [];
+  const writes = readEnvironments().flatMap((environment) => {
+    const settings = environment.serverConfig?.settings;
+    if (environment.environmentId === sourceId || !settings) return [];
+    if (!supportsSharedSettingsSync(environment)) return [];
+    const providers = readEnvironmentProviders(environment.environmentId) ?? [];
+    const targetPatch = filterModelPreferencesPatch(patch, (instanceId) =>
+      providers.some(
+        (provider) =>
+          provider.instanceId === instanceId && provider.driver === sourceDrivers.get(instanceId),
+      ),
+    );
+    if (Object.keys(targetPatch).length === 0) return [];
+    if (!readEnvironmentScope(environment.environmentId, AuthSettingsWriteScope)) {
+      denied.push(environment.label);
+      return [];
+    }
+    return [{ environment, settings, targetPatch }];
+  });
+  const failures = await Promise.all(
+    writes.map(async ({ environment, settings, targetPatch }) => {
+      const result = await prepareModelPreferencesPatch(settings, targetPatch).then(
+        (prepared) => {
+          const order = prepared.setProviderModelOrder;
+          const current = order
+            ? resolveModelPreferences(settings, getClientSettings()).providerModelPreferences[
+                order.provider
+              ]?.modelOrder
+            : undefined;
+          return persist({
+            environmentId: environment.environmentId,
+            input: {
+              patch:
+                order && current
+                  ? {
+                      ...prepared,
+                      setProviderModelOrder: {
+                        ...order,
+                        modelOrder: mergeModelOrder(current, order.modelOrder),
+                      },
+                    }
+                  : prepared,
+            },
+          });
+        },
+        (error: unknown) => AsyncResult.failure(Cause.die(error)),
+      );
+      return modelPreferencesFailure(environment.label, result) ?? [];
+    }),
+  ).then((lines) => lines.flat());
+  if (denied.length > 0) {
+    failures.push(
+      m(
+        msg`This connection lacks permission to change settings on ${{ environments: denied.join(", ") }}.`,
+      ),
+    );
+  }
+  return failures;
+}
+
+/** `acrossMachines` also applies each change on other connected environments with that provider. */
+export function useUpdateEnvironmentModelPreferences(
+  environmentId: EnvironmentId | null,
+  options?: { readonly acrossMachines?: boolean },
+) {
   const settings = useAtomValue(
     environmentId ? serverEnvironment.settingsValueAtom(environmentId) : noEnvironmentSettingsAtom,
   );
   const save = useAtomCommand(serverEnvironment.updateSettings, "model preferences update");
-  return async (patch: ServerSettingsPatch) => {
+  const saveElsewhere = useAtomCommand(serverEnvironment.updateSettings, {
+    label: "model preferences update",
+    reportFailure: false,
+  });
+  const acrossMachines = options?.acrossMachines === true;
+  return async (patch: ServerSettingsPatch, call?: { readonly localOnly?: boolean }) => {
     if (!environmentId || !settings) return;
     let prepared: ServerSettingsPatch;
     try {
@@ -507,17 +619,40 @@ export function useUpdateEnvironmentModelPreferences(environmentId: EnvironmentI
       });
       return;
     }
-    return save({ environmentId, input: { patch: prepared } });
+    if (!acrossMachines || call?.localOnly) {
+      return save({ environmentId, input: { patch: prepared } });
+    }
+    const saved = save({ environmentId, input: { patch: prepared } });
+    void Promise.all([
+      saved,
+      saveModelPreferencesElsewhere(environmentId, patch, saveElsewhere),
+    ]).then(([result, failures]) => {
+      const here = modelPreferencesFailure(
+        readEnvironment(environmentId)?.label ?? environmentId,
+        result,
+      );
+      const lines = here === null ? failures : [here, ...failures];
+      if (lines.length === 0) return;
+      toastManager.add({
+        type: "error",
+        title: m(msg("Model preferences not saved")),
+        description: lines.join("\n"),
+      });
+    });
+    return saved;
   };
 }
 
 /** Send the desired state so two clients adding a favorite do not cancel each other. */
-export function useToggleEnvironmentModelFavorite(environmentId: EnvironmentId | null) {
+export function useToggleEnvironmentModelFavorite(
+  environmentId: EnvironmentId | null,
+  options?: { readonly acrossMachines?: boolean },
+) {
   const registry = use(RegistryContext);
   const pendingFavorites = useRef(
     new Map<string, { favorite: boolean; settings: ServerSettings; pending: boolean }>(),
   );
-  const save = useUpdateEnvironmentModelPreferences(environmentId);
+  const save = useUpdateEnvironmentModelPreferences(environmentId, options);
   return async (provider: ProviderInstanceId, model: string) => {
     if (!environmentId) return;
     const settingsAtom = serverEnvironment.settingsValueAtom(environmentId);

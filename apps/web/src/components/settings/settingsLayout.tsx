@@ -27,7 +27,11 @@ import {
   scopedSettingsAreMixed,
   scopedSettingsSource,
 } from "./scopedSettings";
-import { useClearProjectOverrides, useClearScopedSettings } from "./useScopedSettings";
+import {
+  useClearProjectOverrides,
+  useClearScopedSettings,
+  useCopyScopedSettings,
+} from "./useScopedSettings";
 import {
   isEnvironmentSettingCustomized,
   SettingInheritance,
@@ -380,6 +384,7 @@ export function SettingsRow({
           )?.organization;
   const clearOverrides = useClearScopedSettings();
   const clearProjectOverrides = useClearProjectOverrides();
+  const copyScopedSettings = useCopyScopedSettings();
   const isProjectScope =
     context !== null && (context.scope.kind === "project" || context.scope.kind === "checkout");
   const scopedKeys = settingKeys.filter(isProjectScopedSettingKey);
@@ -518,6 +523,16 @@ export function SettingsRow({
                 clearProjectOverrides(entries, scopedKeys),
             }
           : {})}
+        {...(unavailable ||
+        environmentWide ||
+        deviceReadOnly ||
+        managedBy !== undefined ||
+        managed !== undefined
+          ? {}
+          : {
+              copyToAllMachines: (source: ServerSettings) =>
+                copyScopedSettings(settingKeys, source),
+            })}
       />
     ) : null;
   const renderedStatus = status;
