@@ -491,34 +491,41 @@ export const make = Effect.gen(function* () {
       });
     }
     const fetching = { ...pending, status: "fetching" as const, error: null };
-    yield* setSubmodules(projectId, fetching);
-    const fiber = yield* repositories.fetchSubmodules(tracked.input.destinationPath, paths).pipe(
-      Effect.onExit((exit) =>
-        Exit.isSuccess(exit)
-          ? setSubmodules(projectId, null).pipe(Effect.andThen(scheduleRemoval(projectId)))
-          : setSubmodules(projectId, {
-              ...pending,
-              ...(Cause.hasInterruptsOnly(exit.cause)
-                ? { status: "choosing", error: null }
-                : {
-                    status: "failed",
-                    error: clampText(
-                      describeCloneFailure(exit.cause),
-                      PROJECT_CLONE_ERROR_MAX_LENGTH,
-                    ),
+    // Publish and register together: a "fetching" entry without a fiber could never be cancelled.
+    yield* Effect.uninterruptible(
+      Effect.gen(function* () {
+        yield* setSubmodules(projectId, fetching);
+        const fiber = yield* repositories
+          .fetchSubmodules(tracked.input.destinationPath, paths)
+          .pipe(
+            Effect.onExit((exit) =>
+              Exit.isSuccess(exit)
+                ? setSubmodules(projectId, null).pipe(Effect.andThen(scheduleRemoval(projectId)))
+                : setSubmodules(projectId, {
+                    ...pending,
+                    ...(Cause.hasInterruptsOnly(exit.cause)
+                      ? { status: "choosing", error: null }
+                      : {
+                          status: "failed",
+                          error: clampText(
+                            describeCloneFailure(exit.cause),
+                            PROJECT_CLONE_ERROR_MAX_LENGTH,
+                          ),
+                        }),
                   }),
-            }),
-      ),
-      Effect.ignoreCause(),
-      Effect.forkIn(cloneScope),
+            ),
+            Effect.ignoreCause(),
+            Effect.forkIn(cloneScope),
+          );
+        yield* Ref.update(clones, (map) => {
+          const existing = map.get(projectId);
+          if (existing?.snapshot.submodules?.status !== "fetching") return map;
+          const next = new Map(map);
+          next.set(projectId, { ...existing, fiber });
+          return next;
+        });
+      }),
     );
-    yield* Ref.update(clones, (map) => {
-      const existing = map.get(projectId);
-      if (existing?.snapshot.submodules?.status !== "fetching") return map;
-      const next = new Map(map);
-      next.set(projectId, { ...existing, fiber });
-      return next;
-    });
     return true;
   });
 
