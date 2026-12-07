@@ -481,7 +481,7 @@ export function SettingInheritance({
                     {(() => {
                       const copy = valuesDiffer ? copyToAllMachines?.(target.settings) : null;
                       return copy ? (
-                        <div className="flex justify-end px-2 pt-1">
+                        <div className="flex justify-end px-2 pt-1 text-xs">
                           <InlineButton
                             aria-label={gt`Use ${{ value: winningLayer?.value ?? "" }} on all machines`}
                             onClick={copy}
