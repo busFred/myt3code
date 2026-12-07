@@ -1,4 +1,4 @@
-import type { ServerSettings, ServerSettingsPatch } from "@t3tools/contracts";
+import type { ProviderInstanceId, ServerSettings, ServerSettingsPatch } from "@t3tools/contracts";
 import { isModelSelectionProviderEnabled } from "@t3tools/shared/serverSettings";
 import * as Struct from "effect/Struct";
 
@@ -69,4 +69,22 @@ export function supportsSharedSettingsSync(environment: {
   readonly serverConfig: object | null;
 }): boolean {
   return environment.connection.phase === "connected" && environment.serverConfig !== null;
+}
+
+/**
+ * Keeps the model preference changes another environment can apply: those for provider instances
+ * it has. Each change states the wanted result, so it applies the same on any environment.
+ */
+export function filterModelPreferencesPatch(
+  patch: ServerSettingsPatch,
+  hasInstance: (instanceId: ProviderInstanceId) => boolean,
+): ServerSettingsPatch {
+  const favorites = patch.setModelFavorites?.filter((change) => hasInstance(change.provider));
+  const hidden = patch.setModelsHidden?.filter((change) => hasInstance(change.provider));
+  const order = patch.setProviderModelOrder;
+  return {
+    ...(favorites?.length ? { setModelFavorites: favorites } : {}),
+    ...(hidden?.length ? { setModelsHidden: hidden } : {}),
+    ...(order && hasInstance(order.provider) ? { setProviderModelOrder: order } : {}),
+  };
 }

@@ -6541,6 +6541,16 @@
   "48b6684ebd5e0190": "Tillgängligt när trådens worktree har konfigurerats.",
   "f8abce94738017ae": "Det gick inte att komprimera kontexten.",
   "b5c3bd0f05b3cde3": "Chatten kan inte ta emot inmatning just nu.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " i kö"],
+        "other": [["count"], " i kö"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "Den här anslutningen kan inte ändra trådar.",
   "4cf9f622f256004d": "Arbetsmappen saknas",
   "4a57287a5c4bd4c6": "Förbereder dator",
@@ -8785,18 +8795,18 @@
   "8df2dbefb38f01e9": "Inställningen sparades inte",
   "7da3eded85264b4b": ["Kunde inte spara på den här enheten: ", ["error"]],
   "a0809e01f812ef4f": "Det gick inte att spara. Försök igen.",
-  "21db41cd2ce37666": "Modellinställningarna sparades inte",
-  "66e62841a76eeb10": "Kunde inte läsa in sparade modellinställningar. Försök igen.",
-  "de8fbb2569e34724": "Favoriterna sparades inte",
-  "fe33af1e2475e4d0": "Den här inställningen sparas på en server, och den webbaserade appen är inte knuten till någon. Ändra den från skrivbordsappen eller från serverns egen adress.",
-  "44b60fcd0e8fdf12": "Den här anslutningen saknar behörighet att ändra inställningar i den valda miljön.",
+  "98fbae839ccbf26f": ["Kunde inte spara på ", ["label"], ": ", ["error"]],
+  "b17960a16cc445b4": "Det gick inte att spara. Försök att återansluta och spara igen.",
   "db677cfa3d1defb8": [
     "Den här anslutningen saknar behörighet att ändra inställningar på ",
     ["environments"],
     "."
   ],
-  "98fbae839ccbf26f": ["Kunde inte spara på ", ["label"], ": ", ["error"]],
-  "b17960a16cc445b4": "Det gick inte att spara. Försök att återansluta och spara igen.",
+  "21db41cd2ce37666": "Modellinställningarna sparades inte",
+  "66e62841a76eeb10": "Kunde inte läsa in sparade modellinställningar. Försök igen.",
+  "de8fbb2569e34724": "Favoriterna sparades inte",
+  "fe33af1e2475e4d0": "Den här inställningen sparas på en server, och den webbaserade appen är inte knuten till någon. Ändra den från skrivbordsappen eller från serverns egen adress.",
+  "44b60fcd0e8fdf12": "Den här anslutningen saknar behörighet att ändra inställningar i den valda miljön.",
   "917a4fde1c0f4874": "Uppdatera äldre servrar för att spara den här inställningen.",
   "80d6f348b2263cd0": "Inställningen sparades i vissa miljöer",
   "e75521c17d51ef09": ["Sparat på ", ["environments"], "."],
@@ -10224,16 +10234,6 @@
   "36a859115a6595f4": "Redigera i inmatningsfältet",
   "d636ea8968d17cf4": "Redigera köat meddelande",
   "2dc9aa6d357cd5bd": "Ta bort köat meddelande",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " i kö"],
-        "other": [["count"], " i kö"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -10254,10 +10254,20 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " bilaga"],
+        "other": [["count"], " bilagor"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automatisering",
   "5582011065039481": "Agent",
-  "6b837ae5c11a4055": ["Köat meddelande ", ["position"], " av ", ["total"], ", inte skickat"],
   "7e82ef7092c343b4": "(gäst)",
+  "6b837ae5c11a4055": ["Köat meddelande ", ["position"], " av ", ["total"], ", inte skickat"],
   "d506b798402041ab": "Skicka nu",
   "aa48b4d278b7fae5": "Redigeras i inmatningsfältet",
   "0a390286be34ef82": "Sparar",
@@ -18071,7 +18081,7 @@
     },
     ", som inte finns i den här versionen. Dess konfiguration bevaras."
   ],
-  "b534d4cd528ede39": "Modellinställningar och anpassade modeller sparas i den valda miljön och delas mellan anslutna enheter.",
+  "ed139805539ed18a": "Favoriter, ordning och dolda modeller gäller i alla anslutna miljöer med den här leverantören. Anpassade modeller sparas i den valda miljön.",
   "7a011c17a2c1423b": "Snabbläge",
   "5d6fbee1bb17357c": "Inget resonerande",
   "b04661ee57be5a4b": "Ange en modell-slug.",
@@ -18859,8 +18869,10 @@
     ]
   ],
   "0c12243b96d6ea87": [["overrideSummary"], ". Visa var värdet kommer ifrån"],
+  "bfcb42293cea7ba2": ["Använd ", ["value"], " på alla datorer"],
   "c8587e0c341ca0d0": "Återställ",
   "fffe0c4762768026": "Återställ alla",
+  "17ee045b5563dfbb": "Använd på alla datorer",
   "3fa51936e068fcb4": "Samma på alla datorer",
   "fd8f43bc63f03412": "Åsidosatt av",
   "eca8f0f5e82dca02": "Diagnostik",
@@ -21236,16 +21248,6 @@
   "2fbd421139ce3c29": "Gå tillbaka",
   "c4828c33d09ed09c": "Gå framåt",
   "18600b36873c0a35": "T3 Code start",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " bilaga"],
-        "other": [["count"], " bilagor"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Ej skickat utkast",
   "90a349d827d1dcf5": "Kasta utkast",
   "849be05c37ee95a4": "Att släppa mappar kräver skrivbordsappen",

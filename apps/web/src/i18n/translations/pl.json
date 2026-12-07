@@ -7330,6 +7330,18 @@
   "48b6684ebd5e0190": "Dostępne po skonfigurowaniu worktree wątku.",
   "f8abce94738017ae": "Nie udało się skompaktować kontekstu.",
   "b5c3bd0f05b3cde3": "Czat nie jest teraz gotowy do przyjmowania danych wejściowych.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " w kolejce"],
+        "many": [["count"], " w kolejce"],
+        "one": [["count"], " w kolejce"],
+        "other": [["count"], " w kolejce"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "To połączenie nie może zmieniać wątków.",
   "4cf9f622f256004d": "Brak folderu roboczego",
   "4a57287a5c4bd4c6": "Przygotowywanie komputera",
@@ -9772,18 +9784,18 @@
   "8df2dbefb38f01e9": "Ustawienie niezapisane",
   "7da3eded85264b4b": ["Nie udało się zapisać na tym urządzeniu: ", ["error"]],
   "a0809e01f812ef4f": "Zapis nie powiódł się. Spróbuj ponownie.",
-  "21db41cd2ce37666": "Preferencje modelu niezapisane",
-  "66e62841a76eeb10": "Nie udało się wczytać zapisanych preferencji modelu. Spróbuj ponownie.",
-  "de8fbb2569e34724": "Ulubione niezapisane",
-  "fe33af1e2475e4d0": "To ustawienie jest zapisywane na serwerze, a aplikacja hostowana nie jest powiązana z żadnym. Zmień je z aplikacji desktopowej albo z własnego adresu serwera.",
-  "44b60fcd0e8fdf12": "To połączenie nie ma uprawnienia do zmiany ustawień w wybranym środowisku.",
+  "98fbae839ccbf26f": ["Nie udało się zapisać na ", ["label"], ": ", ["error"]],
+  "b17960a16cc445b4": "Zapis nie powiódł się. Spróbuj ponownie połączyć się i zapisać.",
   "db677cfa3d1defb8": [
     "To połączenie nie ma uprawnienia do zmiany ustawień w ",
     ["environments"],
     "."
   ],
-  "98fbae839ccbf26f": ["Nie udało się zapisać na ", ["label"], ": ", ["error"]],
-  "b17960a16cc445b4": "Zapis nie powiódł się. Spróbuj ponownie połączyć się i zapisać.",
+  "21db41cd2ce37666": "Preferencje modelu niezapisane",
+  "66e62841a76eeb10": "Nie udało się wczytać zapisanych preferencji modelu. Spróbuj ponownie.",
+  "de8fbb2569e34724": "Ulubione niezapisane",
+  "fe33af1e2475e4d0": "To ustawienie jest zapisywane na serwerze, a aplikacja hostowana nie jest powiązana z żadnym. Zmień je z aplikacji desktopowej albo z własnego adresu serwera.",
+  "44b60fcd0e8fdf12": "To połączenie nie ma uprawnienia do zmiany ustawień w wybranym środowisku.",
   "917a4fde1c0f4874": "Zaktualizuj starsze serwery, aby zapisać to ustawienie.",
   "80d6f348b2263cd0": "Ustawienie zapisane na części środowisk",
   "e75521c17d51ef09": ["Zapisano na ", ["environments"], "."],
@@ -11246,18 +11258,6 @@
   "36a859115a6595f4": "Edytuj w kompozytorze",
   "d636ea8968d17cf4": "Edytuj wiadomość w kolejce",
   "2dc9aa6d357cd5bd": "Usuń wiadomość z kolejki",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " w kolejce"],
-        "many": [["count"], " w kolejce"],
-        "one": [["count"], " w kolejce"],
-        "other": [["count"], " w kolejce"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -11280,10 +11280,22 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " załączniki"],
+        "many": [["count"], " załączników"],
+        "one": [["count"], " załącznik"],
+        "other": [["count"], " załączników"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automatyzacja",
   "5582011065039481": "Agent",
-  "6b837ae5c11a4055": ["Wiadomość w kolejce ", ["position"], " z ", ["total"], ", niewysłana"],
   "7e82ef7092c343b4": "(gość)",
+  "6b837ae5c11a4055": ["Wiadomość w kolejce ", ["position"], " z ", ["total"], ", niewysłana"],
   "d506b798402041ab": "Wyślij teraz",
   "aa48b4d278b7fae5": "Edytowanie w kompozytorze",
   "0a390286be34ef82": "Zapisywanie",
@@ -19587,7 +19599,7 @@
     },
     ", który nie jest dostępny w tym wydaniu. Jego konfiguracja zostaje zachowana."
   ],
-  "b534d4cd528ede39": "Preferencje modeli i modele niestandardowe są zapisywane na wybranym środowisku i współdzielone między połączonymi urządzeniami.",
+  "ed139805539ed18a": "Ulubione, kolejność i ukryte modele obowiązują w każdym połączonym środowisku z tym dostawcą. Modele niestandardowe są zapisywane w wybranym środowisku.",
   "7a011c17a2c1423b": "Tryb szybki",
   "5d6fbee1bb17357c": "Bez rozumowania",
   "b04661ee57be5a4b": "Wpisz slug modelu.",
@@ -20401,8 +20413,10 @@
     ]
   ],
   "0c12243b96d6ea87": [["overrideSummary"], ". Pokaż, skąd pochodzi ta wartość"],
+  "bfcb42293cea7ba2": ["Użyj ", ["value"], " na wszystkich komputerach"],
   "c8587e0c341ca0d0": "Zresetuj to",
   "fffe0c4762768026": "Zresetuj wszystkie",
+  "17ee045b5563dfbb": "Użyj na wszystkich komputerach",
   "3fa51936e068fcb4": "To samo na wszystkich komputerach",
   "fd8f43bc63f03412": "Nadpisane przez",
   "eca8f0f5e82dca02": "Diagnostyka",
@@ -22857,18 +22871,6 @@
   "2fbd421139ce3c29": "Wstecz",
   "c4828c33d09ed09c": "Do przodu",
   "18600b36873c0a35": "Strona główna T3 Code",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " załączniki"],
-        "many": [["count"], " załączników"],
-        "one": [["count"], " załącznik"],
-        "other": [["count"], " załączników"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Niewysłany szkic",
   "90a349d827d1dcf5": "Odrzuć szkic",
   "849be05c37ee95a4": "Przeciąganie folderów wymaga aplikacji desktopowej",

@@ -6671,6 +6671,16 @@
   "48b6684ebd5e0190": "Verfügbar, sobald der Worktree des Threads eingerichtet ist.",
   "f8abce94738017ae": "Kontext konnte nicht komprimiert werden.",
   "b5c3bd0f05b3cde3": "Der Chat kann gerade keine Eingaben annehmen.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " eingereiht"],
+        "other": [["count"], " eingereiht"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "Diese Verbindung kann keine Threads ändern.",
   "4cf9f622f256004d": "Arbeitsordner fehlt",
   "4a57287a5c4bd4c6": "Rechner wird vorbereitet",
@@ -8920,18 +8930,18 @@
   "8df2dbefb38f01e9": "Einstellung nicht gespeichert",
   "7da3eded85264b4b": ["Konnte auf diesem Gerät nicht gespeichert werden: ", ["error"]],
   "a0809e01f812ef4f": "Das Speichern ist fehlgeschlagen. Versuche es erneut.",
-  "21db41cd2ce37666": "Modelleinstellungen nicht gespeichert",
-  "66e62841a76eeb10": "Gespeicherte Modelleinstellungen konnten nicht geladen werden. Versuche es erneut.",
-  "de8fbb2569e34724": "Favoriten nicht gespeichert",
-  "fe33af1e2475e4d0": "Diese Einstellung wird auf einem Server gespeichert, und die gehostete App ist an keinen gebunden. Ändere sie in der Desktop-App oder über die eigene Adresse des Servers.",
-  "44b60fcd0e8fdf12": "Dieser Verbindung fehlt die Berechtigung, Einstellungen in der ausgewählten Umgebung zu ändern.",
+  "98fbae839ccbf26f": ["Konnte nicht auf ", ["label"], " gespeichert werden: ", ["error"]],
+  "b17960a16cc445b4": "Das Speichern ist fehlgeschlagen. Verbinde dich neu und speichere erneut.",
   "db677cfa3d1defb8": [
     "Dieser Verbindung fehlt die Berechtigung, Einstellungen auf ",
     ["environments"],
     " zu ändern."
   ],
-  "98fbae839ccbf26f": ["Konnte nicht auf ", ["label"], " gespeichert werden: ", ["error"]],
-  "b17960a16cc445b4": "Das Speichern ist fehlgeschlagen. Verbinde dich neu und speichere erneut.",
+  "21db41cd2ce37666": "Modelleinstellungen nicht gespeichert",
+  "66e62841a76eeb10": "Gespeicherte Modelleinstellungen konnten nicht geladen werden. Versuche es erneut.",
+  "de8fbb2569e34724": "Favoriten nicht gespeichert",
+  "fe33af1e2475e4d0": "Diese Einstellung wird auf einem Server gespeichert, und die gehostete App ist an keinen gebunden. Ändere sie in der Desktop-App oder über die eigene Adresse des Servers.",
+  "44b60fcd0e8fdf12": "Dieser Verbindung fehlt die Berechtigung, Einstellungen in der ausgewählten Umgebung zu ändern.",
   "917a4fde1c0f4874": "Aktualisiere ältere Server, um diese Einstellung zu speichern.",
   "80d6f348b2263cd0": "Einstellung in einigen Umgebungen gespeichert",
   "e75521c17d51ef09": ["Gespeichert auf ", ["environments"], "."],
@@ -10365,16 +10375,6 @@
   "36a859115a6595f4": "Im Eingabefeld bearbeiten",
   "d636ea8968d17cf4": "Eingereihte Nachricht bearbeiten",
   "2dc9aa6d357cd5bd": "Eingereihte Nachricht entfernen",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " eingereiht"],
-        "other": [["count"], " eingereiht"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -10395,8 +10395,19 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Anhang"],
+        "other": [["count"], " Anhänge"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automatisierung",
   "5582011065039481": "Agent",
+  "7e82ef7092c343b4": "(Gast)",
   "6b837ae5c11a4055": [
     "Eingereihte Nachricht ",
     ["position"],
@@ -10404,7 +10415,6 @@
     ["total"],
     ", nicht gesendet"
   ],
-  "7e82ef7092c343b4": "(Gast)",
   "d506b798402041ab": "Jetzt senden",
   "aa48b4d278b7fae5": "Wird im Eingabefeld bearbeitet",
   "0a390286be34ef82": "Wird gespeichert",
@@ -18244,7 +18254,7 @@
     },
     ", das in diesem Build nicht verfügbar ist. Die Konfiguration bleibt erhalten."
   ],
-  "b534d4cd528ede39": "Modelleinstellungen und benutzerdefinierte Modelle werden in der ausgewählten Umgebung gespeichert und mit verbundenen Geräten geteilt.",
+  "ed139805539ed18a": "Favoriten, Reihenfolge und ausgeblendete Modelle gelten in jeder verbundenen Umgebung mit diesem Anbieter. Benutzerdefinierte Modelle werden in der ausgewählten Umgebung gespeichert.",
   "7a011c17a2c1423b": "Schnellmodus",
   "5d6fbee1bb17357c": "Kein Reasoning",
   "b04661ee57be5a4b": "Gib einen Modell-Slug ein.",
@@ -19019,8 +19029,10 @@
     ]
   ],
   "0c12243b96d6ea87": [["overrideSummary"], ". Herkunft dieses Werts anzeigen"],
+  "bfcb42293cea7ba2": [["value"], " auf allen Rechnern verwenden"],
   "c8587e0c341ca0d0": "Zurücksetzen",
   "fffe0c4762768026": "Alle zurücksetzen",
+  "17ee045b5563dfbb": "Auf allen Rechnern verwenden",
   "3fa51936e068fcb4": "Auf allen Rechnern gleich",
   "fd8f43bc63f03412": "Überschrieben von",
   "eca8f0f5e82dca02": "Diagnose",
@@ -21417,16 +21429,6 @@
   "2fbd421139ce3c29": "Zurück",
   "c4828c33d09ed09c": "Vorwärts",
   "18600b36873c0a35": "T3-Code-Startseite",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Anhang"],
-        "other": [["count"], " Anhänge"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Nicht gesendeter Entwurf",
   "90a349d827d1dcf5": "Entwurf verwerfen",
   "849be05c37ee95a4": "Ordner ablegen erfordert die Desktop-App",

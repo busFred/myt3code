@@ -6645,6 +6645,16 @@
   "48b6684ebd5e0190": "Disponible une fois le worktree du fil configuré.",
   "f8abce94738017ae": "Échec du compactage du contexte.",
   "b5c3bd0f05b3cde3": "La discussion n’est pas prête à recevoir une saisie pour le moment.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en file d’attente"],
+        "other": [["count"], " en file d’attente"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "Cette connexion ne peut pas modifier les fils.",
   "4cf9f622f256004d": "Dossier de travail introuvable",
   "4a57287a5c4bd4c6": "Préparation de la machine",
@@ -8888,18 +8898,18 @@
   "8df2dbefb38f01e9": "Paramètre non enregistré",
   "7da3eded85264b4b": ["Impossible d’enregistrer sur cet appareil : ", ["error"]],
   "a0809e01f812ef4f": "L’enregistrement a échoué. Réessayez.",
-  "21db41cd2ce37666": "Préférences de modèle non enregistrées",
-  "66e62841a76eeb10": "Impossible de charger les préférences de modèle enregistrées. Réessayez.",
-  "de8fbb2569e34724": "Favoris non enregistrés",
-  "fe33af1e2475e4d0": "Ce paramètre est enregistré sur un serveur, et l’app hébergée n’est rattachée à aucun. Modifiez-le depuis l’app desktop ou depuis l’adresse du serveur.",
-  "44b60fcd0e8fdf12": "Cette connexion n’est pas autorisée à modifier les paramètres de l’environnement sélectionné.",
+  "98fbae839ccbf26f": ["Impossible d’enregistrer sur ", ["label"], " : ", ["error"]],
+  "b17960a16cc445b4": "L’enregistrement a échoué. Essayez de vous reconnecter puis d’enregistrer à nouveau.",
   "db677cfa3d1defb8": [
     "Cette connexion n’a pas l’autorisation de modifier les paramètres sur ",
     ["environments"],
     "."
   ],
-  "98fbae839ccbf26f": ["Impossible d’enregistrer sur ", ["label"], " : ", ["error"]],
-  "b17960a16cc445b4": "L’enregistrement a échoué. Essayez de vous reconnecter puis d’enregistrer à nouveau.",
+  "21db41cd2ce37666": "Préférences de modèle non enregistrées",
+  "66e62841a76eeb10": "Impossible de charger les préférences de modèle enregistrées. Réessayez.",
+  "de8fbb2569e34724": "Favoris non enregistrés",
+  "fe33af1e2475e4d0": "Ce paramètre est enregistré sur un serveur, et l’app hébergée n’est rattachée à aucun. Modifiez-le depuis l’app desktop ou depuis l’adresse du serveur.",
+  "44b60fcd0e8fdf12": "Cette connexion n’est pas autorisée à modifier les paramètres de l’environnement sélectionné.",
   "917a4fde1c0f4874": "Mettez à jour les anciens serveurs pour enregistrer ce paramètre.",
   "80d6f348b2263cd0": "Paramètre enregistré sur certains environnements",
   "e75521c17d51ef09": ["Enregistré sur ", ["environments"], "."],
@@ -10330,16 +10340,6 @@
   "36a859115a6595f4": "Modifier dans la zone de saisie",
   "d636ea8968d17cf4": "Modifier le message en file d’attente",
   "2dc9aa6d357cd5bd": "Retirer le message de la file d’attente",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " en file d’attente"],
-        "other": [["count"], " en file d’attente"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -10360,8 +10360,19 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " pièce jointe"],
+        "other": [["count"], " pièces jointes"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automatisation",
   "5582011065039481": "Agent",
+  "7e82ef7092c343b4": "(invité)",
   "6b837ae5c11a4055": [
     "Message en file d’attente ",
     ["position"],
@@ -10369,7 +10380,6 @@
     ["total"],
     ", non envoyé"
   ],
-  "7e82ef7092c343b4": "(invité)",
   "d506b798402041ab": "Envoyer maintenant",
   "aa48b4d278b7fae5": "Modification dans la zone de saisie",
   "0a390286be34ef82": "Enregistrement",
@@ -18253,7 +18263,7 @@
     },
     ", qui n’est pas disponible dans cette version. Sa configuration est conservée."
   ],
-  "b534d4cd528ede39": "Les préférences de modèle et les modèles personnalisés sont enregistrés dans l’environnement sélectionné et partagés entre les appareils connectés.",
+  "ed139805539ed18a": "Les favoris, l'ordre et les modèles masqués s'appliquent à chaque environnement connecté qui a ce fournisseur. Les modèles personnalisés sont enregistrés dans l'environnement sélectionné.",
   "7a011c17a2c1423b": "Mode rapide",
   "5d6fbee1bb17357c": "Sans raisonnement",
   "b04661ee57be5a4b": "Saisissez un slug de modèle.",
@@ -19060,8 +19070,10 @@
     ]
   ],
   "0c12243b96d6ea87": [["overrideSummary"], ". Afficher l’origine de cette valeur"],
+  "bfcb42293cea7ba2": ["Utiliser ", ["value"], " sur toutes les machines"],
   "c8587e0c341ca0d0": "Réinitialiser",
   "fffe0c4762768026": "Tout réinitialiser",
+  "17ee045b5563dfbb": "Utiliser sur toutes les machines",
   "3fa51936e068fcb4": "Identique sur toutes les machines",
   "fd8f43bc63f03412": "Remplacé par",
   "eca8f0f5e82dca02": "Diagnostics",
@@ -21455,16 +21467,6 @@
   "2fbd421139ce3c29": "Revenir en arrière",
   "c4828c33d09ed09c": "Avancer",
   "18600b36873c0a35": "Accueil T3 Code",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " pièce jointe"],
-        "other": [["count"], " pièces jointes"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Brouillon non envoyé",
   "90a349d827d1dcf5": "Abandonner le brouillon",
   "849be05c37ee95a4": "Déposer des dossiers nécessite l’app de bureau",

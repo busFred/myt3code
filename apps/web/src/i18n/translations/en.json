@@ -6468,6 +6468,16 @@
   "48b6684ebd5e0190": "Available once the thread's worktree is set up.",
   "f8abce94738017ae": "Failed to compact context.",
   "b5c3bd0f05b3cde3": "The chat isn't ready to accept input right now.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " queued"],
+        "other": [["count"], " queued"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "This connection cannot change threads.",
   "4cf9f622f256004d": "Workspace folder missing",
   "4a57287a5c4bd4c6": "Preparing machine",
@@ -8686,18 +8696,18 @@
   "8df2dbefb38f01e9": "Setting not saved",
   "7da3eded85264b4b": ["Could not save on this device: ", ["error"]],
   "a0809e01f812ef4f": "The save failed. Try again.",
-  "21db41cd2ce37666": "Model preferences not saved",
-  "66e62841a76eeb10": "Could not load saved model preferences. Try again.",
-  "de8fbb2569e34724": "Favorites not saved",
-  "fe33af1e2475e4d0": "This setting is saved on a server, and the hosted app is not anchored to one. Change it from the desktop app or from the server's own address.",
-  "44b60fcd0e8fdf12": "This connection lacks permission to change settings on the selected environment.",
+  "98fbae839ccbf26f": ["Could not save on ", ["label"], ": ", ["error"]],
+  "b17960a16cc445b4": "The save failed. Try reconnecting and saving again.",
   "db677cfa3d1defb8": [
     "This connection lacks permission to change settings on ",
     ["environments"],
     "."
   ],
-  "98fbae839ccbf26f": ["Could not save on ", ["label"], ": ", ["error"]],
-  "b17960a16cc445b4": "The save failed. Try reconnecting and saving again.",
+  "21db41cd2ce37666": "Model preferences not saved",
+  "66e62841a76eeb10": "Could not load saved model preferences. Try again.",
+  "de8fbb2569e34724": "Favorites not saved",
+  "fe33af1e2475e4d0": "This setting is saved on a server, and the hosted app is not anchored to one. Change it from the desktop app or from the server's own address.",
+  "44b60fcd0e8fdf12": "This connection lacks permission to change settings on the selected environment.",
   "917a4fde1c0f4874": "Update older servers to save this setting.",
   "80d6f348b2263cd0": "Setting saved on some environments",
   "e75521c17d51ef09": ["Saved on ", ["environments"], "."],
@@ -10102,16 +10112,6 @@
   "36a859115a6595f4": "Edit in the composer",
   "d636ea8968d17cf4": "Edit queued message",
   "2dc9aa6d357cd5bd": "Remove queued message",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " queued"],
-        "other": [["count"], " queued"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -10132,10 +10132,20 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " attachment"],
+        "other": [["count"], " attachments"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automation",
   "5582011065039481": "Agent",
-  "6b837ae5c11a4055": ["Queued message ", ["position"], " of ", ["total"], ", not sent"],
   "7e82ef7092c343b4": "(guest)",
+  "6b837ae5c11a4055": ["Queued message ", ["position"], " of ", ["total"], ", not sent"],
   "d506b798402041ab": "Send now",
   "aa48b4d278b7fae5": "Editing in the composer",
   "0a390286be34ef82": "Saving",
@@ -17950,7 +17960,7 @@
     },
     ", which is not available in this build. Its configuration is preserved."
   ],
-  "b534d4cd528ede39": "Model preferences and custom models are saved on the selected environment and shared across connected devices.",
+  "ed139805539ed18a": "Favorites, order and hidden models apply on every connected environment with this provider. Custom models are saved on the selected environment.",
   "7a011c17a2c1423b": "Fast mode",
   "5d6fbee1bb17357c": "No reasoning",
   "b04661ee57be5a4b": "Enter a model slug.",
@@ -18740,8 +18750,10 @@
     ]
   ],
   "0c12243b96d6ea87": [["overrideSummary"], ". Show where this value comes from"],
+  "bfcb42293cea7ba2": ["Use ", ["value"], " on all machines"],
   "c8587e0c341ca0d0": "Reset it",
   "fffe0c4762768026": "Reset all",
+  "17ee045b5563dfbb": "Use on all machines",
   "3fa51936e068fcb4": "Same on all machines",
   "fd8f43bc63f03412": "Overridden by",
   "eca8f0f5e82dca02": "Diagnostics",
@@ -21075,16 +21087,6 @@
   "2fbd421139ce3c29": "Go back",
   "c4828c33d09ed09c": "Go forward",
   "18600b36873c0a35": "T3 Code home",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " attachment"],
-        "other": [["count"], " attachments"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Unsent draft",
   "90a349d827d1dcf5": "Discard draft",
   "849be05c37ee95a4": "Dropping folders needs the desktop app",

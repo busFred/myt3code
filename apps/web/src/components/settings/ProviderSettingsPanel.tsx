@@ -586,8 +586,13 @@ export function EnvironmentProviderSettings({
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const canRefreshProviders = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
-  const updateModelPreferences = useUpdateEnvironmentModelPreferences(environmentId);
-  const toggleModelFavorite = useToggleEnvironmentModelFavorite(environmentId);
+  // Model preferences are the user's taste, not machine setup, so this page applies them everywhere.
+  const updateModelPreferences = useUpdateEnvironmentModelPreferences(environmentId, {
+    acrossMachines: true,
+  });
+  const toggleModelFavorite = useToggleEnvironmentModelFavorite(environmentId, {
+    acrossMachines: true,
+  });
   const persistProviderInstance = usePersistEnvironmentProviderInstanceMutation(environmentId);
   const serverProviders = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
   // Hide overrides on older servers that silently ignore providerInstances patches.

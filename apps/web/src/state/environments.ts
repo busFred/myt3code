@@ -76,6 +76,13 @@ export function readPrimaryEnvironmentId(): EnvironmentId | null {
   return appAtomRegistry.get(primaryEnvironmentIdAtom);
 }
 
+/** Every environment's state now, for handlers that should not re-render on every change. */
+export function readEnvironments(): EnvironmentPresentation[] {
+  return [...appAtomRegistry.get(environmentPresentations.presentationsAtom).entries()].map(
+    ([environmentId, presentation]) => projectEnvironmentPresentation(environmentId, presentation),
+  );
+}
+
 /** The environment's state now, for handlers that should not re-render on every change. */
 export function readEnvironment(environmentId: EnvironmentId): EnvironmentPresentation | null {
   const presentation = appAtomRegistry

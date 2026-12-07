@@ -432,6 +432,49 @@ export function planScopedSettingsPatch(
   return { clientPatch, hasClientWrite, serverWrites, unavailableReason };
 }
 
+/** Servers store the idle compaction mode under either key, so a row compares the mode. */
+export function scopedSettingValue(settings: ServerSettings, key: keyof ServerSettings): unknown {
+  return key === "idleCompaction" || key === "compactIdleThreads"
+    ? globalIdleCompaction(settings)
+    : settings[key];
+}
+
+/**
+ * The patch that gives every target in the scope `source`'s value for `keys`, or null when the
+ * scope cannot save it or the saved result would still differ (patches merge into some values).
+ */
+export function planScopedSettingsCopy(
+  scope: ResolvedSettingsScope,
+  environments: readonly ScopedSettingsEnvironment[],
+  keys: readonly (keyof ServerSettings)[],
+  source: ServerSettings,
+): ScopedSettingsPatch | null {
+  const patch = Object.fromEntries(
+    keys.map((key) =>
+      key === "idleCompaction" || key === "compactIdleThreads"
+        ? ["idleCompaction", globalIdleCompaction(source)]
+        : [key, source[key]],
+    ),
+  ) as ScopedSettingsPatch;
+  const plan = planScopedSettingsPatch(scope, environments, patch);
+  if (plan.unavailableReason !== null || plan.hasClientWrite || plan.serverWrites.length === 0) {
+    return null;
+  }
+  const converges = plan.serverWrites.every((write) => {
+    const saved = withSettings(
+      environments,
+      write.environmentId,
+      applyServerSettingsPatch(write.previous, write.patch),
+    ).filter((environment) => environment.environmentId === write.environmentId);
+    return resolveScopedSettingsTargets(scope, saved).every((target) =>
+      keys.every((key) =>
+        Equal.equals(scopedSettingValue(target.settings, key), scopedSettingValue(source, key)),
+      ),
+    );
+  });
+  return converges ? patch : null;
+}
+
 export function planScopedSettingsClear(
   scope: ResolvedSettingsScope,
   environments: readonly ScopedSettingsEnvironment[],

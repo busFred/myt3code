@@ -6597,6 +6597,16 @@
   "48b6684ebd5e0190": "Disponible cuando el worktree del hilo esté configurado.",
   "f8abce94738017ae": "No se pudo compactar el contexto.",
   "b5c3bd0f05b3cde3": "El chat no está listo para aceptar entradas ahora mismo.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en cola"],
+        "other": [["count"], " en cola"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "Esta conexión no puede cambiar hilos.",
   "4cf9f622f256004d": "Falta la carpeta de trabajo",
   "4a57287a5c4bd4c6": "Preparando la máquina",
@@ -8832,18 +8842,18 @@
   "8df2dbefb38f01e9": "Ajuste no guardado",
   "7da3eded85264b4b": ["No se pudo guardar en este dispositivo: ", ["error"]],
   "a0809e01f812ef4f": "Falló el guardado. Inténtalo de nuevo.",
-  "21db41cd2ce37666": "Preferencias de modelos no guardadas",
-  "66e62841a76eeb10": "No se pudieron cargar las preferencias de modelos guardadas. Vuelve a intentarlo.",
-  "de8fbb2569e34724": "Favoritos no guardados",
-  "fe33af1e2475e4d0": "Este ajuste se guarda en un servidor, y la app alojada no está anclada a ninguno. Cámbialo desde la app de escritorio o desde la dirección del propio servidor.",
-  "44b60fcd0e8fdf12": "Esta conexión no tiene permiso para cambiar los ajustes del entorno seleccionado.",
+  "98fbae839ccbf26f": ["No se pudo guardar en ", ["label"], ": ", ["error"]],
+  "b17960a16cc445b4": "Falló el guardado. Prueba a volver a conectar y guardar de nuevo.",
   "db677cfa3d1defb8": [
     "Esta conexión no tiene permiso para cambiar los ajustes en ",
     ["environments"],
     "."
   ],
-  "98fbae839ccbf26f": ["No se pudo guardar en ", ["label"], ": ", ["error"]],
-  "b17960a16cc445b4": "Falló el guardado. Prueba a volver a conectar y guardar de nuevo.",
+  "21db41cd2ce37666": "Preferencias de modelos no guardadas",
+  "66e62841a76eeb10": "No se pudieron cargar las preferencias de modelos guardadas. Vuelve a intentarlo.",
+  "de8fbb2569e34724": "Favoritos no guardados",
+  "fe33af1e2475e4d0": "Este ajuste se guarda en un servidor, y la app alojada no está anclada a ninguno. Cámbialo desde la app de escritorio o desde la dirección del propio servidor.",
+  "44b60fcd0e8fdf12": "Esta conexión no tiene permiso para cambiar los ajustes del entorno seleccionado.",
   "917a4fde1c0f4874": "Actualiza los servidores antiguos para guardar este ajuste.",
   "80d6f348b2263cd0": "Ajuste guardado en algunos entornos",
   "e75521c17d51ef09": ["Guardado en ", ["environments"], "."],
@@ -10259,16 +10269,6 @@
   "36a859115a6595f4": "Editar en el cuadro de mensaje",
   "d636ea8968d17cf4": "Editar mensaje en cola",
   "2dc9aa6d357cd5bd": "Quitar mensaje en cola",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " en cola"],
-        "other": [["count"], " en cola"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -10289,10 +10289,20 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " adjunto"],
+        "other": [["count"], " adjuntos"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automatización",
   "5582011065039481": "Agente",
-  "6b837ae5c11a4055": ["Mensaje en cola ", ["position"], " de ", ["total"], ", sin enviar"],
   "7e82ef7092c343b4": "(invitado)",
+  "6b837ae5c11a4055": ["Mensaje en cola ", ["position"], " de ", ["total"], ", sin enviar"],
   "d506b798402041ab": "Enviar ahora",
   "aa48b4d278b7fae5": "Editando en el cuadro de mensaje",
   "0a390286be34ef82": "Guardando",
@@ -18163,7 +18173,7 @@
     },
     ", que no está disponible en esta compilación. Se conserva su configuración."
   ],
-  "b534d4cd528ede39": "Las preferencias de modelos y los modelos personalizados se guardan en el entorno seleccionado y se comparten entre los dispositivos conectados.",
+  "ed139805539ed18a": "Los favoritos, el orden y los modelos ocultos se aplican en todos los entornos conectados que tienen este proveedor. Los modelos personalizados se guardan en el entorno seleccionado.",
   "7a011c17a2c1423b": "Modo rápido",
   "5d6fbee1bb17357c": "Sin razonamiento",
   "b04661ee57be5a4b": "Introduce el slug de un modelo.",
@@ -18960,8 +18970,10 @@
     ]
   ],
   "0c12243b96d6ea87": [["overrideSummary"], ". Mostrar de dónde viene este valor"],
+  "bfcb42293cea7ba2": ["Usar ", ["value"], " en todas las máquinas"],
   "c8587e0c341ca0d0": "Restablecerlo",
   "fffe0c4762768026": "Restablecer todo",
+  "17ee045b5563dfbb": "Usar en todas las máquinas",
   "3fa51936e068fcb4": "Igual en todas las máquinas",
   "fd8f43bc63f03412": "Anulado por",
   "eca8f0f5e82dca02": "Diagnóstico",
@@ -21335,16 +21347,6 @@
   "2fbd421139ce3c29": "Atrás",
   "c4828c33d09ed09c": "Adelante",
   "18600b36873c0a35": "Inicio de T3 Code",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " adjunto"],
-        "other": [["count"], " adjuntos"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Borrador sin enviar",
   "90a349d827d1dcf5": "Descartar borrador",
   "849be05c37ee95a4": "Para soltar carpetas se necesita la app de escritorio",
