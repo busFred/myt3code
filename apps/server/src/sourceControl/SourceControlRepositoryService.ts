@@ -617,6 +617,26 @@ export const make = Effect.gen(function* () {
     paths: ReadonlyArray<string>,
   ) {
     if (paths.length === 0) return;
+    // `--force` below repairs a cancelled fetch, but it would also throw away edits in a
+    // submodule that is already checked out, so those are refused instead.
+    const edited: Array<string> = [];
+    for (const submodulePath of paths) {
+      if (!(yield* fileSystem.exists(path.join(cwd, submodulePath, ".git")))) continue;
+      const status = yield* git.execute({
+        operation: "SourceControlRepositoryService.fetchSubmodules.status",
+        cwd: path.join(cwd, submodulePath),
+        args: ["status", "--porcelain", "--untracked-files=no"],
+        allowNonZeroExit: true,
+      });
+      if (status.exitCode === 0 && status.stdout.trim().length > 0) edited.push(submodulePath);
+    }
+    if (edited.length > 0) {
+      return yield* new SourceControlRepositoryError({
+        operation: "fetchSubmodules",
+        provider: SourceControlProviderKind.make("unknown"),
+        detail: `Not fetched: ${edited.join(", ")} has uncommitted changes. Commit or discard them, or leave it unselected.`,
+      });
+    }
     const result = yield* git.execute({
       operation: "SourceControlRepositoryService.fetchSubmodules",
       cwd,
@@ -661,6 +681,20 @@ export const make = Effect.gen(function* () {
     requested: "all" | ReadonlyArray<string>,
   ) {
     const known = submodules.map((submodule) => submodule.path);
+    // Listing swallows read errors as "none", which must not pass for fetching everything.
+    if (
+      requested === "all" &&
+      known.length === 0 &&
+      (yield* fileSystem
+        .exists(path.join(cwd, ".gitmodules"))
+        .pipe(Effect.orElseSucceed(() => false)))
+    ) {
+      return yield* new SourceControlRepositoryError({
+        operation: "cloneRepository",
+        provider: SourceControlProviderKind.make("unknown"),
+        detail: `Cloned into ${cwd}, but its .gitmodules could not be read, so no submodules were fetched.`,
+      });
+    }
     const paths =
       requested === "all"
         ? known
