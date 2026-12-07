@@ -12,12 +12,19 @@ import { useMessages } from "../../i18n/messages.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { cloudAccountAtom, relayEnvironmentDiscovery } from "../../state/cloud.ts";
 import { environmentPresentations } from "../../state/environments.ts";
+import {
+  preferencesAtom,
+  preferencesLoadedAtom,
+  savePreferences,
+} from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
+import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { CloudEnvironmentRows, ConnectionEnvironmentRow } from "./EnvironmentRows.tsx";
+import { ToggleRow } from "./controls.tsx";
 
 /** apps/mobile's Environments page: this device's environments, then T3 Connect's. */
 export function EnvironmentsScreen() {
@@ -26,6 +33,8 @@ export function EnvironmentsScreen() {
   const navigation = useNavigation<StackNavigationProp<SettingsRoutes>>();
   const presentations = [...useAtomValue(environmentPresentations.presentationsAtom).values()];
   const signedIn = useAtomValue(cloudAccountAtom) !== null;
+  const preferences = useAtomValue(preferencesAtom);
+  const preferencesLoaded = useAtomValue(preferencesLoadedAtom);
   const [refreshing, setRefreshing] = useState(false);
   const pinned = presentations.filter((presentation) => presentation.entry.pinned === true);
   const local = presentations.filter(
@@ -159,6 +168,24 @@ export function EnvironmentsScreen() {
           ) : (
             renderCard("local", local)
           )
+        ) : null}
+        {presentations.length > 0 ? (
+          <View key="auto-add" layout={{ marginTop: 20 }}>
+            <GroupedSection title={m(msg("This device"))}>
+              <ToggleRow
+                title={m(msg("Add linked machines to this device"))}
+                description={m(
+                  msg(
+                    "Machines linked with Full access join this device on their own. One you remove stays removed until you add it again.",
+                  ),
+                )}
+                value={preferencesLoaded ? preferences.autoAddLinkedEnvironments : null}
+                onChange={(autoAddLinkedEnvironments) => {
+                  void savePreferences({ autoAddLinkedEnvironments });
+                }}
+              />
+            </GroupedSection>
+          </View>
         ) : null}
         <CloudEnvironmentRows key="cloud" connected={cloud} onOpenEnvironment={open} />
       </ScrollPage>

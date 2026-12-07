@@ -293,6 +293,10 @@ const Preferences = Schema.Struct({
   workflowQuestionKind: Schema.NullOr(Schema.String),
   /** Dismissed host pressure notices, per environment and pressure kind. */
   hostPressureDismissals: Schema.Array(HostPressureDismissal),
+  /** Whether machines linked with full access join this device on their own. */
+  autoAddLinkedEnvironments: Schema.Boolean,
+  /** Machines the user removed here, which auto-add leaves alone. */
+  removedLinkedEnvironments: Schema.Array(Schema.String),
   /** Per-environment watermark of T3 Connect devices already noticed on this phone. */
   connectDevicesSeenThrough: Schema.Record(Schema.String, Schema.Number),
   /** apps/mobile's preferred microphone priority list. */
@@ -345,6 +349,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   connectOnboardingOptOutAccounts: [],
   workflowQuestionKind: null,
   hostPressureDismissals: [],
+  autoAddLinkedEnvironments: true,
+  removedLinkedEnvironments: [],
   connectDevicesSeenThrough: {},
   microphones: [],
   liveActivitiesEnabled: true,
@@ -520,6 +526,16 @@ export function decodePreferences(raw: string | undefined): Preferences {
     hostPressureDismissals: Array.isArray(record.hostPressureDismissals)
       ? record.hostPressureDismissals.filter(Schema.is(HostPressureDismissal))
       : DEFAULT_PREFERENCES.hostPressureDismissals,
+    autoAddLinkedEnvironments: fieldOr(
+      Schema.Boolean,
+      record.autoAddLinkedEnvironments,
+      DEFAULT_PREFERENCES.autoAddLinkedEnvironments,
+    ),
+    removedLinkedEnvironments: fieldOr(
+      Schema.Array(Schema.String),
+      record.removedLinkedEnvironments,
+      DEFAULT_PREFERENCES.removedLinkedEnvironments,
+    ),
     connectDevicesSeenThrough: fieldOr(
       Schema.Record(Schema.String, Schema.Number),
       record.connectDevicesSeenThrough,

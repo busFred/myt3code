@@ -39202,5 +39202,10 @@
       "error"
     ]
   ],
-  "a0809e01f812ef4f": "The save failed. Try again."
+  "a0809e01f812ef4f": "The save failed. Try again.",
+  "f996d73594ab8882": "Press Submit to send your answer",
+  "846a9a5f03b50873": "Join a network it is on, such as its Tailscale network, and try again.",
+  "409ed80c99eb869f": "Machines linked with Full access join this device's sidebar on their own. One you remove stays removed until you press Connect on it.",
+  "57fbbfc0863639e6": "Add linked machines to this device",
+  "efd5ff4453982317": "automatic connect pair sidebar linked machines full access sync"
 }

@@ -1657,6 +1657,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("link peer another machine vps agents work there handoff pairing code")],
   },
   {
+    id: "auto-add-linked-environments",
+    peerLinksOnly: true,
+    title: msg("Add linked machines to this device"),
+    to: "/settings/connections",
+    searchTerms: [msg("automatic connect pair sidebar linked machines full access sync")],
+  },
+  {
     id: "remote-environments",
     title: msg("Environments"),
     to: "/settings/connections",

@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   linkBackBlockLabel,
   linkBatchFailureLabel,
@@ -28,11 +28,14 @@ import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
+import { useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 
 import { requestConfirmDialog } from "~/confirmDialog";
+import { addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
+import { connectLinkedMachine, forgetRemovedEnvironment } from "../LinkedEnvironmentAutoAdd";
 import { useEnvironment } from "~/state/environments";
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
 import { inviteDesktopAppTo } from "~/state/peerLinkSessions";
@@ -46,6 +49,12 @@ import {
 } from "~/state/peerLinks";
 import { useEnvironments } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
+import {
+  updateClientSettings,
+  useClientSettings,
+  useClientSettingsHydrated,
+} from "~/hooks/useSettings";
+import { Switch } from "../ui/switch";
 import {
   useEnvironmentScope,
   useEnvironmentScopeDenied,
@@ -190,6 +199,7 @@ function LinkedEnvironmentRow({
   const canUnlink = useAtomValue(peerLinkEnvironment.unlink.permissionAtom(environmentId));
   const { busy, forget } = useForgetPeerLink(environmentId, link);
   const status = peerLinkStatusText(health, gt, isNeverExpiring(link.expiresAt));
+  const connect = useConnectLinkedMachine(environmentId, link);
   return (
     <div className={ITEM_ROW_CLASSNAME}>
       <div className={ITEM_ROW_INNER_CLASSNAME}>
@@ -215,17 +225,31 @@ function LinkedEnvironmentRow({
           </p>
           <p className="truncate text-xs text-muted-foreground/80">{link.urls.join(", ")}</p>
         </div>
-        {canUnlink ? (
+        {canUnlink || connect.shown ? (
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
-            <LinkExpiryMenu environmentId={environmentId} link={link} disabled={busy} />
-            <Button
-              size="xs"
-              variant="destructive-outline"
-              disabled={busy}
-              onClick={() => void forget()}
-            >
-              {busy ? gt`Forgetting…` : gt`Forget`}
-            </Button>
+            {connect.shown ? (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={connect.busy}
+                onClick={() => void connect.run()}
+              >
+                {connect.busy ? gt`Connecting…` : gt`Connect`}
+              </Button>
+            ) : null}
+            {canUnlink ? (
+              <>
+                <LinkExpiryMenu environmentId={environmentId} link={link} disabled={busy} />
+                <Button
+                  size="xs"
+                  variant="destructive-outline"
+                  disabled={busy}
+                  onClick={() => void forget()}
+                >
+                  {busy ? gt`Forgetting…` : gt`Forget`}
+                </Button>
+              </>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -933,6 +957,40 @@ export function peerLinkStatusText(
             : gt`Reachable`;
 }
 
+/**
+ * Pairs this device with a full-access link's machine it has not saved, in one step when that
+ * works. A machine this device cannot reach, or one that needs a pairing code, says so.
+ */
+function useConnectLinkedMachine(environmentId: EnvironmentId, link: PeerLinkSummary) {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const setPrefill = useAtomSet(addEnvironmentPrefillAtom);
+  const saved = useEnvironment(link.environmentId) !== null;
+  const mayPair = useAtomValue(peerLinkEnvironment.pairClient.permissionAtom(environmentId));
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    forgetRemovedEnvironment(link.environmentId);
+    const outcome = await connectLinkedMachine(environmentId, link).finally(() => setBusy(false));
+    if (outcome.type === "connected") {
+      toastManager.add({
+        type: "success",
+        title: gt`Connected to ${{ label: link.label }}`,
+        description: gt`This device is paired with it and can use its threads.`,
+      });
+    } else if (outcome.type === "unreachable") {
+      failureToast(
+        gt`${{ label: outcome.label }} is not reachable from this device`,
+        gt`Join a network it is on, such as its Tailscale network, and try again.`,
+      );
+    } else {
+      setPrefill({ environmentId: link.environmentId, label: outcome.label, host: outcome.host });
+      void navigate({ to: "/settings/connections" });
+    }
+  };
+  return { shown: !saved && mayPair && link.access === "full-access", busy, run };
+}
+
 /** Forgets `link` from `environmentId` after the user confirms. */
 export function useForgetPeerLink(environmentId: EnvironmentId, link: PeerLinkSummary) {
   const gt = useGT();
@@ -960,4 +1018,31 @@ export function useForgetPeerLink(environmentId: EnvironmentId, link: PeerLinkSu
     }
   };
   return { busy, forget };
+}
+
+/** Whether this device adds the machines its environments link to with full access. */
+export function AutoAddLinkedEnvironmentsSetting() {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const enabled = useClientSettings((settings) => settings.autoAddLinkedEnvironments);
+  const hydrated = useClientSettingsHydrated();
+  return (
+    <SettingsSection title={gt`This device`}>
+      <SettingsRow
+        {...searchableSetting("auto-add-linked-environments")}
+        devicePreference
+        description={gt`Machines linked with Full access join this device's sidebar on their own. One you remove stays removed until you press Connect on it.`}
+        control={
+          <Switch
+            checked={enabled}
+            disabled={!hydrated}
+            onCheckedChange={(checked) =>
+              updateClientSettings({ autoAddLinkedEnvironments: Boolean(checked) })
+            }
+            aria-label={gt`Add linked machines to this device`}
+          />
+        }
+      />
+    </SettingsSection>
+  );
 }

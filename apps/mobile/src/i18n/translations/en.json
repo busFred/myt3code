@@ -24507,5 +24507,9 @@
   "ab95754868c76804": "Never expires",
   "d3bcfa2153d13bf0": "Queue",
   "0c297fd660112275": "Batch queued messages from other threads",
-  "9df2bd992aa2ea0a": "When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn."
+  "9df2bd992aa2ea0a": "When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.",
+  "57fbbfc0863639e6": "Add linked machines to this device",
+  "e2e1756f41dfb26d": "Machines linked with Full access join this device on their own. One you remove stays removed until you add it again.",
+  "6fbc8079697400fa": "Machines linked with Full access join this device on their own. One you remove stays removed until you press Connect on it.",
+  "846a9a5f03b50873": "Join a network it is on, such as its Tailscale network, and try again."
 }
