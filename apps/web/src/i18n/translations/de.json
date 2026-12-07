@@ -6678,6 +6678,16 @@
   "48b6684ebd5e0190": "Verfügbar, sobald der Worktree des Threads eingerichtet ist.",
   "f8abce94738017ae": "Kontext konnte nicht komprimiert werden.",
   "b5c3bd0f05b3cde3": "Der Chat kann gerade keine Eingaben annehmen.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " eingereiht"],
+        "other": [["count"], " eingereiht"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "Diese Verbindung kann keine Threads ändern.",
   "4cf9f622f256004d": "Arbeitsordner fehlt",
   "4a57287a5c4bd4c6": "Rechner wird vorbereitet",
@@ -7476,7 +7486,24 @@
   "68b22e747355ffc4": [["name"], " wird geklont"],
   "744985ab3a0d1e4e": "Abbrechen",
   "60bbf444f2350154": "Klonen konnte nicht abgebrochen werden",
+  "3b1afa03de35396d": ["Submodule für ", ["name"], " werden abgerufen"],
+  "02624ffc5d33fb8c": "Abrufen der Submodule konnte nicht abgebrochen werden",
+  "088b5f3792b5d6fe": ["Submodule für ", ["name"], " konnten nicht abgerufen werden"],
   "ca12aec1c4a4dc0d": [["name"], " geklont"],
+  "5a7fd5e28edb1632": "Die Submodule konnten nicht abgerufen werden.",
+  "8ed4caedf147b485": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Es hat ", ["count"], " Submodul. Wähle, ob es abgerufen werden soll."],
+        "other": ["Es hat ", ["count"], " Submodule. Wähle aus, welche abgerufen werden sollen."]
+      }
+    ]
+  ],
+  "eb582ba5f273bd01": "Auswählen…",
+  "4057aee95933a2e1": "Überspringen",
+  "6bc295ed0557b722": "Submodule konnten nicht übersprungen werden",
   "a268d27673dea311": "Projekt öffnen",
   "870b48c4ace8376f": ["Klonen von ", ["name"], " abgebrochen"],
   "0d56a11efaf66ce6": [["name"], " konnte nicht geklont werden"],
@@ -7519,6 +7546,46 @@
   "4951ced799fd3053": "Projektaktion hinzufügen…",
   "58ed621df434a204": "Skriptaktionen",
   "b61178c878fa19de": "Aktionen",
+  "2d41aee3ad8468b7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["name"],
+          " hat ",
+          ["count"],
+          " Submodul. Rufe es mit seinen verschachtelten Submodulen ab oder überspringe es vorerst."
+        ],
+        "other": [
+          ["name"],
+          " hat ",
+          ["count"],
+          " Submodule. Rufe die benötigten ab, jeweils mit ihren verschachtelten Submodulen."
+        ]
+      }
+    ]
+  ],
+  "390b45f0a6c849f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Submodul abrufen"],
+        "other": [["count"], " Submodule abrufen"]
+      }
+    ]
+  ],
+  "b4f0a4a8961e2fc9": "Submodule auswählen",
+  "92d939e67fd6b628": [
+    "Abrufen der Submodule fehlgeschlagen: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "5c6a6009aedbf1d0": "Alles auswählen",
+  "8bc6a5da7e61a1db": "Überspringen",
   "497de5948b2f22db": [["provider"], " aktualisiert: ", ["version"]],
   "85abacfc1b8d1398": [["provider"], " aktualisiert"],
   "2fd03f62620acaab": "Neue Sitzungen verwenden den aktualisierten Anbieter.",
@@ -8478,7 +8545,6 @@
   "53bd5713144c647c": "Basis-Branch",
   "2e2d1910c9859536": "Keine passenden Repositorys",
   "be54224dbe3c6be5": "Von diesem Branch starten, sofern ein Repository ihn hat",
-  "5c6a6009aedbf1d0": "Alles auswählen",
   "24c98c5086b8e76e": "Keine auswählen",
   "bbc5a6605d82655d": [["status"], ": ", ["title"]],
   "d5fee41d56b41893": "Dateiauszug",
@@ -10411,16 +10477,6 @@
   "36a859115a6595f4": "Im Eingabefeld bearbeiten",
   "d636ea8968d17cf4": "Eingereihte Nachricht bearbeiten",
   "2dc9aa6d357cd5bd": "Eingereihte Nachricht entfernen",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " eingereiht"],
-        "other": [["count"], " eingereiht"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -10441,8 +10497,19 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Anhang"],
+        "other": [["count"], " Anhänge"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automatisierung",
   "5582011065039481": "Agent",
+  "7e82ef7092c343b4": "(Gast)",
   "6b837ae5c11a4055": [
     "Eingereihte Nachricht ",
     ["position"],
@@ -10450,7 +10517,6 @@
     ["total"],
     ", nicht gesendet"
   ],
-  "7e82ef7092c343b4": "(Gast)",
   "d506b798402041ab": "Jetzt senden",
   "aa48b4d278b7fae5": "Wird im Eingabefeld bearbeitet",
   "0a390286be34ef82": "Wird gespeichert",
@@ -11730,9 +11796,22 @@
   "d048d81935bf7670": "Dein eingegebener Text wurde zur Seite gelegt",
   "ef734a83cd2b189e": "Er kehrt ins Eingabefeld zurück, sobald die Frage beantwortet ist.",
   "8b16abf8ce40a955": "Repository wird geklont",
+  "d0bbca50ef7bce39": "Submodule werden abgerufen",
   "12af31d8b5db6957": "Repository nicht geklont",
   "5beb2a689598f6b9": "Dateien werden kopiert",
+  "6776b2623fb199db": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["name"], " hat ", ["count"], " Submodul"],
+        "other": [["name"], " hat ", ["count"], " Submodule"]
+      }
+    ]
+  ],
+  "1e787f11433b7e05": "Sie wurden noch nicht abgerufen. Wähle aus, welche abgerufen werden sollen.",
   "1000b45bd0874a08": "Versuche es erneut, um das Repository zu übernehmen.",
+  "0fef9119b716bdcb": "Auswählen…",
   "64a465553433ba09": "Projekt entfernen",
   "403ea72058c9e917": "Wiederholen",
   "0b4734029bbd1829": "Das Skript wurde gelöscht, aber sein Tastenkürzel konnte nicht entfernt werden, weil sich die Berechtigung geändert hat.",
@@ -21440,16 +21519,6 @@
   "2fbd421139ce3c29": "Zurück",
   "c4828c33d09ed09c": "Vorwärts",
   "18600b36873c0a35": "T3-Code-Startseite",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Anhang"],
-        "other": [["count"], " Anhänge"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Nicht gesendeter Entwurf",
   "90a349d827d1dcf5": "Entwurf verwerfen",
   "849be05c37ee95a4": "Ordner ablegen erfordert die Desktop-App",

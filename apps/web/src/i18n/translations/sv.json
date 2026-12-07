@@ -6548,6 +6548,16 @@
   "48b6684ebd5e0190": "Tillgängligt när trådens worktree har konfigurerats.",
   "f8abce94738017ae": "Det gick inte att komprimera kontexten.",
   "b5c3bd0f05b3cde3": "Chatten kan inte ta emot inmatning just nu.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " i kö"],
+        "other": [["count"], " i kö"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "Den här anslutningen kan inte ändra trådar.",
   "4cf9f622f256004d": "Arbetsmappen saknas",
   "4a57287a5c4bd4c6": "Förbereder dator",
@@ -7348,7 +7358,24 @@
   "68b22e747355ffc4": ["Klonar ", ["name"]],
   "744985ab3a0d1e4e": "Avbryt",
   "60bbf444f2350154": "Det gick inte att avbryta kloningen",
+  "3b1afa03de35396d": ["Hämtar undermoduler för ", ["name"]],
+  "02624ffc5d33fb8c": "Det gick inte att avbryta hämtningen av undermoduler",
+  "088b5f3792b5d6fe": ["Det gick inte att hämta undermoduler för ", ["name"]],
   "ca12aec1c4a4dc0d": ["Klonade ", ["name"]],
+  "5a7fd5e28edb1632": "Undermodulerna kunde inte hämtas.",
+  "8ed4caedf147b485": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Det har ", ["count"], " undermodul. Välj om den ska hämtas."],
+        "other": ["Det har ", ["count"], " undermoduler. Välj vilka som ska hämtas."]
+      }
+    ]
+  ],
+  "eb582ba5f273bd01": "Välj…",
+  "4057aee95933a2e1": "Hoppa över",
+  "6bc295ed0557b722": "Det gick inte att hoppa över undermodulerna",
   "a268d27673dea311": "Öppna projekt",
   "870b48c4ace8376f": ["Avbröt kloningen av ", ["name"]],
   "0d56a11efaf66ce6": ["Det gick inte att klona ", ["name"]],
@@ -7391,6 +7418,46 @@
   "4951ced799fd3053": "Lägg till projektåtgärd…",
   "58ed621df434a204": "Skriptåtgärder",
   "b61178c878fa19de": "Åtgärder",
+  "2d41aee3ad8468b7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["name"],
+          " har ",
+          ["count"],
+          " undermodul. Hämta den med dess nästlade undermoduler, eller hoppa över den för tillfället."
+        ],
+        "other": [
+          ["name"],
+          " har ",
+          ["count"],
+          " undermoduler. Hämta de du behöver, var och en med sina nästlade undermoduler."
+        ]
+      }
+    ]
+  ],
+  "390b45f0a6c849f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Hämta ", ["count"], " undermodul"],
+        "other": ["Hämta ", ["count"], " undermoduler"]
+      }
+    ]
+  ],
+  "b4f0a4a8961e2fc9": "Välj undermoduler",
+  "92d939e67fd6b628": [
+    "Hämtningen av undermoduler misslyckades: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "5c6a6009aedbf1d0": "Markera allt",
+  "8bc6a5da7e61a1db": "Hoppa över",
   "497de5948b2f22db": [["provider"], " uppdaterad: ", ["version"]],
   "85abacfc1b8d1398": [["provider"], " uppdaterad"],
   "2fd03f62620acaab": "Nya sessioner använder den uppdaterade leverantören.",
@@ -8369,7 +8436,6 @@
   "53bd5713144c647c": "Basgren",
   "2e2d1910c9859536": "Inga matchande repon",
   "be54224dbe3c6be5": "Utgå från den här grenen där ett repo har den",
-  "5c6a6009aedbf1d0": "Markera allt",
   "24c98c5086b8e76e": "Välj ingen",
   "bbc5a6605d82655d": [["status"], ": ", ["title"]],
   "d5fee41d56b41893": "Filutdrag",
@@ -10270,16 +10336,6 @@
   "36a859115a6595f4": "Redigera i inmatningsfältet",
   "d636ea8968d17cf4": "Redigera köat meddelande",
   "2dc9aa6d357cd5bd": "Ta bort köat meddelande",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " i kö"],
-        "other": [["count"], " i kö"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -10300,10 +10356,20 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " bilaga"],
+        "other": [["count"], " bilagor"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automatisering",
   "5582011065039481": "Agent",
-  "6b837ae5c11a4055": ["Köat meddelande ", ["position"], " av ", ["total"], ", inte skickat"],
   "7e82ef7092c343b4": "(gäst)",
+  "6b837ae5c11a4055": ["Köat meddelande ", ["position"], " av ", ["total"], ", inte skickat"],
   "d506b798402041ab": "Skicka nu",
   "aa48b4d278b7fae5": "Redigeras i inmatningsfältet",
   "0a390286be34ef82": "Sparar",
@@ -11557,9 +11623,22 @@
   "d048d81935bf7670": "Din inskrivna text lades åt sidan",
   "ef734a83cd2b189e": "Den kommer tillbaka i inmatningsfältet när frågan har besvarats.",
   "8b16abf8ce40a955": "Klonar repo",
+  "d0bbca50ef7bce39": "Hämtar undermoduler",
   "12af31d8b5db6957": "Repot klonades inte",
   "5beb2a689598f6b9": "Kopierar filer",
+  "6776b2623fb199db": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["name"], " har ", ["count"], " undermodul"],
+        "other": [["name"], " har ", ["count"], " undermoduler"]
+      }
+    ]
+  ],
+  "1e787f11433b7e05": "De har inte hämtats ännu. Välj vilka som ska hämtas.",
   "1000b45bd0874a08": "Försök igen för att hämta in repot.",
+  "0fef9119b716bdcb": "Välj…",
   "64a465553433ba09": "Ta bort projekt",
   "403ea72058c9e917": "Försök igen",
   "0b4734029bbd1829": "Skriptet togs bort, men dess kortkommando kunde inte tas bort eftersom behörigheten ändrades.",
@@ -21249,16 +21328,6 @@
   "2fbd421139ce3c29": "Gå tillbaka",
   "c4828c33d09ed09c": "Gå framåt",
   "18600b36873c0a35": "T3 Code start",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " bilaga"],
-        "other": [["count"], " bilagor"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Ej skickat utkast",
   "90a349d827d1dcf5": "Kasta utkast",
   "849be05c37ee95a4": "Att släppa mappar kräver skrivbordsappen",

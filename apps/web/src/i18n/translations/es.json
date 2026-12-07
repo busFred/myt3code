@@ -6604,6 +6604,16 @@
   "48b6684ebd5e0190": "Disponible cuando el worktree del hilo esté configurado.",
   "f8abce94738017ae": "No se pudo compactar el contexto.",
   "b5c3bd0f05b3cde3": "El chat no está listo para aceptar entradas ahora mismo.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en cola"],
+        "other": [["count"], " en cola"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "Esta conexión no puede cambiar hilos.",
   "4cf9f622f256004d": "Falta la carpeta de trabajo",
   "4a57287a5c4bd4c6": "Preparando la máquina",
@@ -7409,7 +7419,24 @@
   "68b22e747355ffc4": ["Clonando ", ["name"]],
   "744985ab3a0d1e4e": "Cancelar",
   "60bbf444f2350154": "No se pudo cancelar la clonación",
+  "3b1afa03de35396d": ["Obteniendo submódulos de ", ["name"]],
+  "02624ffc5d33fb8c": "No se pudo cancelar la obtención de submódulos",
+  "088b5f3792b5d6fe": ["No se pudieron obtener los submódulos de ", ["name"]],
   "ca12aec1c4a4dc0d": ["Se clonó ", ["name"]],
+  "5a7fd5e28edb1632": "No se pudieron obtener los submódulos.",
+  "8ed4caedf147b485": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tiene ", ["count"], " submódulo. Elige si quieres obtenerlo."],
+        "other": ["Tiene ", ["count"], " submódulos. Elige cuáles obtener."]
+      }
+    ]
+  ],
+  "eb582ba5f273bd01": "Elegir…",
+  "4057aee95933a2e1": "Omitir",
+  "6bc295ed0557b722": "No se pudieron omitir los submódulos",
   "a268d27673dea311": "Abrir proyecto",
   "870b48c4ace8376f": ["Se canceló la clonación de ", ["name"]],
   "0d56a11efaf66ce6": ["No se pudo clonar ", ["name"]],
@@ -7452,6 +7479,46 @@
   "4951ced799fd3053": "Añadir acción del proyecto…",
   "58ed621df434a204": "Acciones de scripts",
   "b61178c878fa19de": "Acciones",
+  "2d41aee3ad8468b7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["name"],
+          " tiene ",
+          ["count"],
+          " submódulo. Obtenlo con sus submódulos anidados u omítelo por ahora."
+        ],
+        "other": [
+          ["name"],
+          " tiene ",
+          ["count"],
+          " submódulos. Obtén los que necesites, cada uno con sus submódulos anidados."
+        ]
+      }
+    ]
+  ],
+  "390b45f0a6c849f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Obtener ", ["count"], " submódulo"],
+        "other": ["Obtener ", ["count"], " submódulos"]
+      }
+    ]
+  ],
+  "b4f0a4a8961e2fc9": "Elegir submódulos",
+  "92d939e67fd6b628": [
+    "Error al obtener los submódulos: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "5c6a6009aedbf1d0": "Seleccionar todo",
+  "8bc6a5da7e61a1db": "Omitir",
   "497de5948b2f22db": [["provider"], " actualizado: ", ["version"]],
   "85abacfc1b8d1398": [["provider"], " actualizado"],
   "2fd03f62620acaab": "Las sesiones nuevas usarán el proveedor actualizado.",
@@ -8431,7 +8498,6 @@
   "53bd5713144c647c": "Rama base",
   "2e2d1910c9859536": "Ningún repositorio coincide",
   "be54224dbe3c6be5": "Partir de esta rama cuando un repositorio la tenga",
-  "5c6a6009aedbf1d0": "Seleccionar todo",
   "24c98c5086b8e76e": "No seleccionar ninguno",
   "bbc5a6605d82655d": [["status"], ": ", ["title"]],
   "d5fee41d56b41893": "Extracto de archivo",
@@ -10305,16 +10371,6 @@
   "36a859115a6595f4": "Editar en el cuadro de mensaje",
   "d636ea8968d17cf4": "Editar mensaje en cola",
   "2dc9aa6d357cd5bd": "Quitar mensaje en cola",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " en cola"],
-        "other": [["count"], " en cola"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -10335,10 +10391,20 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " adjunto"],
+        "other": [["count"], " adjuntos"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automatización",
   "5582011065039481": "Agente",
-  "6b837ae5c11a4055": ["Mensaje en cola ", ["position"], " de ", ["total"], ", sin enviar"],
   "7e82ef7092c343b4": "(invitado)",
+  "6b837ae5c11a4055": ["Mensaje en cola ", ["position"], " de ", ["total"], ", sin enviar"],
   "d506b798402041ab": "Enviar ahora",
   "aa48b4d278b7fae5": "Editando en el cuadro de mensaje",
   "0a390286be34ef82": "Guardando",
@@ -11593,9 +11659,22 @@
   "d048d81935bf7670": "Se apartó el texto que escribiste",
   "ef734a83cd2b189e": "Volverá al cuadro de mensaje cuando se responda a la pregunta.",
   "8b16abf8ce40a955": "Clonando el repositorio",
+  "d0bbca50ef7bce39": "Obteniendo submódulos",
   "12af31d8b5db6957": "Repositorio no clonado",
   "5beb2a689598f6b9": "Copiando archivos",
+  "6776b2623fb199db": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["name"], " tiene ", ["count"], " submódulo"],
+        "other": [["name"], " tiene ", ["count"], " submódulos"]
+      }
+    ]
+  ],
+  "1e787f11433b7e05": "Todavía no se han obtenido. Elige cuáles obtener.",
   "1000b45bd0874a08": "Vuelve a intentarlo para traer el repositorio.",
+  "0fef9119b716bdcb": "Elegir…",
   "64a465553433ba09": "Quitar proyecto",
   "403ea72058c9e917": "Reintentar",
   "0b4734029bbd1829": "El script se eliminó, pero no se pudo quitar su atajo de teclado porque cambiaron los permisos.",
@@ -21352,16 +21431,6 @@
   "2fbd421139ce3c29": "Atrás",
   "c4828c33d09ed09c": "Adelante",
   "18600b36873c0a35": "Inicio de T3 Code",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " adjunto"],
-        "other": [["count"], " adjuntos"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Borrador sin enviar",
   "90a349d827d1dcf5": "Descartar borrador",
   "849be05c37ee95a4": "Para soltar carpetas se necesita la app de escritorio",

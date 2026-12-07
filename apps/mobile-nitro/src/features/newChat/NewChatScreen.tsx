@@ -149,6 +149,10 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
   const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
   const clone = useAtomValue(projectCloneAtom(environmentId, project?.id ?? null));
   const cloning = clone !== null && clone !== "pending" && clone.phase !== "done";
+  const fetchingSubmodules =
+    clone !== null && clone !== "pending" && clone.submodules?.status === "fetching";
+  const showCloneBanner =
+    clone !== null && clone !== "pending" && (clone.phase !== "done" || clone.submodules);
   const environmentReady = environmentId !== null && readEnvironmentReady(environmentId);
   const gitMenu = useDraftGitMenu(isScratchDraft ? null : project, navigation);
   // The model chip and picker read the draft's project for its default model.
@@ -244,6 +248,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
   ) => {
     if (submitting) return m(msg("Starting the thread…"));
     if (cloning) return m(msg("Wait for the project clone to finish."));
+    if (fetchingSubmodules) return m(msg("Wait for the submodules to finish fetching."));
     const ready = environmentId !== null && readEnvironmentReady(environmentId);
     if (ready && branchesResult._tag === "Initial" && project !== null && !isScratchDraft)
       return m(msg("Still reading the project's branches."));
@@ -536,7 +541,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
         )}
         <View layout={{ flexGrow: 2 }} />
       </View>
-      {cloning && project !== null ? (
+      {showCloneBanner && project !== null ? (
         <View
           layout={{
             paddingLeft: insets.left + 12,

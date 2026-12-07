@@ -176,6 +176,7 @@ export async function addProjectToMachine(
         remoteUrl: input.remoteUrl,
         destinationPath: input.destinationPath,
         ...(input.subdirectory ? { subdirectory: input.subdirectory } : {}),
+        chooseSubmodules: true,
       },
     },
     { label: "Add project to machine", reportFailure: false },
