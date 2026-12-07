@@ -159,6 +159,10 @@
       "types": "./src/linkedThread.ts",
       "default": "./src/linkedThread.ts"
     },
+    "./linked-environment-auto-add": {
+      "types": "./src/linkedEnvironmentAutoAdd.ts",
+      "default": "./src/linkedEnvironmentAutoAdd.ts"
+    },
     "./side-thread": {
       "types": "./src/sideThread.ts",
       "default": "./src/sideThread.ts"

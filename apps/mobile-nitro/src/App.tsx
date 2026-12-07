@@ -11,6 +11,7 @@ import {
 
 import pullRequestIcon from "./assets/pull-request.png";
 import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator.tsx";
+import { LinkedEnvironmentAutoAdd } from "./features/connection/LinkedEnvironmentAutoAdd.tsx";
 import { HomeScreen } from "./features/home/HomeScreen.tsx";
 import { IssuesScreen } from "./features/issues/IssuesScreen.tsx";
 import { HardwareKeyboardCommandProvider } from "./features/keyboard/HardwareKeyboardCommandProvider.tsx";
@@ -166,6 +167,7 @@ export function App() {
   return (
     <RegistryContext.Provider value={appAtomRegistry}>
       <ConnectDeviceApprovalCoordinator />
+      <LinkedEnvironmentAutoAdd />
       <WidgetSyncCoordinator />
       <NavigationContainer
         ref={attachRootNavigation}

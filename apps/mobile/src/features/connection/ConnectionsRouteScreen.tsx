@@ -11,7 +11,10 @@ import { AppBar } from "../../components/ui/AppBar";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { LocalEnvironmentList } from "./LocalEnvironmentList";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
-import { LinkedEnvironmentsSection } from "./LinkedEnvironmentsSection";
+import {
+  AutoAddLinkedEnvironmentsSetting,
+  LinkedEnvironmentsSection,
+} from "./LinkedEnvironmentsSection";
 import { LinkSeveralEnvironmentsAction } from "./LinkSeveralEnvironments";
 
 export function ConnectionsRouteScreen() {
@@ -77,6 +80,7 @@ export function ConnectionsRouteScreen() {
               />
             </Fragment>
           ))}
+        {connectedEnvironments.length > 0 ? <AutoAddLinkedEnvironmentsSetting /> : null}
         <PullRequestRoutingSettings />
       </ScrollView>
     </View>

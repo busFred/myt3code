@@ -6645,6 +6645,16 @@
   "48b6684ebd5e0190": "Disponible une fois le worktree du fil configuré.",
   "f8abce94738017ae": "Échec du compactage du contexte.",
   "b5c3bd0f05b3cde3": "La discussion n’est pas prête à recevoir une saisie pour le moment.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en file d’attente"],
+        "other": [["count"], " en file d’attente"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "Cette connexion ne peut pas modifier les fils.",
   "4cf9f622f256004d": "Dossier de travail introuvable",
   "4a57287a5c4bd4c6": "Préparation de la machine",
@@ -9475,6 +9485,7 @@
   "3cb31c997484d8aa": "Message",
   "84f4cf2931251360": "Envoyez un commentaire pour refuser cette demande",
   "071b8c1c6ac06f60": "Envoyez un message pour refuser et réorienter l’agent",
+  "f996d73594ab8882": "Appuyez sur Envoyer pour transmettre votre réponse",
   "a3bbbf319e38df99": "Choisissez une option ci-dessus",
   "f0974c4ebb196184": "Saisissez votre réponse",
   "5ab6871c01dee1db": "Saisissez votre propre réponse, ou laissez vide pour utiliser l’option sélectionnée",
@@ -10330,16 +10341,6 @@
   "36a859115a6595f4": "Modifier dans la zone de saisie",
   "d636ea8968d17cf4": "Modifier le message en file d’attente",
   "2dc9aa6d357cd5bd": "Retirer le message de la file d’attente",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " en file d’attente"],
-        "other": [["count"], " en file d’attente"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -10360,8 +10361,19 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " pièce jointe"],
+        "other": [["count"], " pièces jointes"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automatisation",
   "5582011065039481": "Agent",
+  "7e82ef7092c343b4": "(invité)",
   "6b837ae5c11a4055": [
     "Message en file d’attente ",
     ["position"],
@@ -10369,7 +10381,6 @@
     ["total"],
     ", non envoyé"
   ],
-  "7e82ef7092c343b4": "(invité)",
   "d506b798402041ab": "Envoyer maintenant",
   "aa48b4d278b7fae5": "Modification dans la zone de saisie",
   "0a390286be34ef82": "Enregistrement",
@@ -17715,6 +17726,7 @@
   "6ae265d3fb660da8": "Impossible de charger les environnements associés",
   "0b6c86f601844b68": "Aucun environnement associé",
   "d50466100b38d76a": "Associez une autre machine qui exécute T3 Code, comme un VPS, pour que les agents d’ici puissent y lancer et piloter des fils.",
+  "54696ff0d5fe1b8e": "Se connecter",
   "193ef0f7d070bed2": [["via"], " n’a pas pu obtenir de code d’appairage auprès de ", ["target"]],
   "bd3cdefd7c725f7f": "Saisissez plutôt son adresse et un code d’appairage fourni par cette machine.",
   "0e731b3862330fb5": "Impossible d’associer l’environnement",
@@ -17749,6 +17761,7 @@
     ["label"],
     " over plain http, so it cannot invite the desktop app there."
   ],
+  "846a9a5f03b50873": "Rejoignez un réseau où elle se trouve, comme son réseau Tailscale, puis réessayez.",
   "390b19792f7b1601": [
     "Oublier ",
     ["label"],
@@ -17763,6 +17776,8 @@
     " pour y fermer aussi la session."
   ],
   "135dc50eb50cd920": "Impossible d’oublier l’association",
+  "409ed80c99eb869f": "Les machines liées avec Accès complet rejoignent d'elles-mêmes la barre latérale de cet appareil. Celle que vous retirez le reste jusqu'à ce que vous cliquiez sur Se connecter pour elle.",
+  "57fbbfc0863639e6": "Ajouter les machines liées à cet appareil",
   "130e51beb6cf5aad": "Associer un environnement",
   "122c3e355699e69d": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. L’association apparaît sous Clients autorisés dans Partage et accès de cet environnement, où elle peut être révoquée.",
   "dc9a0b68d101e904": "Déjà associé. Associer à nouveau renouvelle l’association avec l’accès que vous choisissez.",
@@ -18144,7 +18159,6 @@
   "e3149348ae6d1a75": "Annuler la connexion",
   "dee7577532a78229": "Changer de compte",
   "8be9d7f3874364ef": "Réessayer la connexion",
-  "54696ff0d5fe1b8e": "Se connecter",
   "71aecae4e088c882": [
     "Se déconnecter de ",
     ["provider"],
@@ -21382,6 +21396,7 @@
   "f3ad6fb1c4a347e5": "localhost loopback redirection de ports ouvrir sur cet appareil onglets navigateur diffusion sécurité port forwarding",
   "c9830652a255727f": "connexions serveur backend local accès distant autorisations administratives portée liens d’appairage code qr clients autorisés sessions révoquer point de terminaison",
   "7a08bf5ecf7df3eb": "associer pair autre machine vps agents y travaillent transfert code d’appairage",
+  "efd5ff4453982317": "automatique connecter associer barre latérale machines liées accès complet synchroniser",
   "e20f0878193be8ee": "ajouter appairer backend hôte code ssh config agent tunnel enregistré t3 connect",
   "4bfcc5874edbfbc4": "Répartition de charge",
   "71d313d6073a3f20": "automatique machine environnement ressources cpu mémoire capacité préférence poids projets partagés",
@@ -21455,16 +21470,6 @@
   "2fbd421139ce3c29": "Revenir en arrière",
   "c4828c33d09ed09c": "Avancer",
   "18600b36873c0a35": "Accueil T3 Code",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " pièce jointe"],
-        "other": [["count"], " pièces jointes"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Brouillon non envoyé",
   "90a349d827d1dcf5": "Abandonner le brouillon",
   "849be05c37ee95a4": "Déposer des dossiers nécessite l’app de bureau",

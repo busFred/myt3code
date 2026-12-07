@@ -6671,6 +6671,16 @@
   "48b6684ebd5e0190": "Verfügbar, sobald der Worktree des Threads eingerichtet ist.",
   "f8abce94738017ae": "Kontext konnte nicht komprimiert werden.",
   "b5c3bd0f05b3cde3": "Der Chat kann gerade keine Eingaben annehmen.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " eingereiht"],
+        "other": [["count"], " eingereiht"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "Diese Verbindung kann keine Threads ändern.",
   "4cf9f622f256004d": "Arbeitsordner fehlt",
   "4a57287a5c4bd4c6": "Rechner wird vorbereitet",
@@ -9503,6 +9513,7 @@
   "3cb31c997484d8aa": "Nachricht",
   "84f4cf2931251360": "Sende Feedback, um diese Anfrage abzulehnen",
   "071b8c1c6ac06f60": "Sende eine Nachricht, um abzulehnen und den Agenten umzulenken",
+  "f996d73594ab8882": "Drücke auf Senden, um deine Antwort zu schicken",
   "a3bbbf319e38df99": "Wähle oben eine Option",
   "f0974c4ebb196184": "Gib deine Antwort ein",
   "5ab6871c01dee1db": "Gib deine eigene Antwort ein oder lass das Feld leer, um die ausgewählte Option zu verwenden",
@@ -10365,16 +10376,6 @@
   "36a859115a6595f4": "Im Eingabefeld bearbeiten",
   "d636ea8968d17cf4": "Eingereihte Nachricht bearbeiten",
   "2dc9aa6d357cd5bd": "Eingereihte Nachricht entfernen",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " eingereiht"],
-        "other": [["count"], " eingereiht"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -10395,8 +10396,19 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Anhang"],
+        "other": [["count"], " Anhänge"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automatisierung",
   "5582011065039481": "Agent",
+  "7e82ef7092c343b4": "(Gast)",
   "6b837ae5c11a4055": [
     "Eingereihte Nachricht ",
     ["position"],
@@ -10404,7 +10416,6 @@
     ["total"],
     ", nicht gesendet"
   ],
-  "7e82ef7092c343b4": "(Gast)",
   "d506b798402041ab": "Jetzt senden",
   "aa48b4d278b7fae5": "Wird im Eingabefeld bearbeitet",
   "0a390286be34ef82": "Wird gespeichert",
@@ -17703,6 +17714,7 @@
   "6ae265d3fb660da8": "Verknüpfte Umgebungen konnten nicht geladen werden",
   "0b6c86f601844b68": "Keine verknüpften Umgebungen",
   "d50466100b38d76a": "Verknüpfe einen anderen Rechner mit T3 Code, etwa einen VPS, damit Agenten hier dort Threads starten und steuern können.",
+  "54696ff0d5fe1b8e": "Verbinden",
   "193ef0f7d070bed2": [["via"], " konnte keinen Kopplungscode von ", ["target"], " abrufen"],
   "bd3cdefd7c725f7f": "Gib stattdessen die Adresse und einen Kopplungscode von dort ein.",
   "0e731b3862330fb5": "Umgebung konnte nicht verknüpft werden",
@@ -17737,6 +17749,7 @@
     ["label"],
     " over plain http, so it cannot invite the desktop app there."
   ],
+  "846a9a5f03b50873": "Tritt einem Netzwerk bei, in dem er ist, etwa seinem Tailscale-Netzwerk, und versuche es erneut.",
   "390b19792f7b1601": [
     ["label"],
     " vergessen? Agenten hier arbeiten dort nicht mehr, und ihre Sitzung auf ",
@@ -17750,6 +17763,8 @@
     ", um die Sitzung auch dort zu beenden."
   ],
   "135dc50eb50cd920": "Verknüpfung konnte nicht vergessen werden",
+  "409ed80c99eb869f": "Mit Vollzugriff verknüpfte Rechner erscheinen von selbst in der Seitenleiste dieses Geräts. Einen, den du entfernst, bleibt entfernt, bis du bei ihm auf Verbinden drückst.",
+  "57fbbfc0863639e6": "Verknüpfte Rechner zu diesem Gerät hinzufügen",
   "130e51beb6cf5aad": "Umgebung verknüpfen",
   "122c3e355699e69d": "Agenten hier können dort dann Threads starten, ihnen Nachrichten senden und auf sie warten. Sie erscheint unter „Autorisierte Clients“ in „Freigabe & Zugriff“ dieser Umgebung und kann dort widerrufen werden.",
   "dc9a0b68d101e904": "Bereits verknüpft. Erneutes Verknüpfen verlängert sie mit dem gewählten Zugriff.",
@@ -18135,7 +18150,6 @@
   "e3149348ae6d1a75": "Anmeldung abbrechen",
   "dee7577532a78229": "Konto wechseln",
   "8be9d7f3874364ef": "Anmeldung wiederholen",
-  "54696ff0d5fe1b8e": "Verbinden",
   "71aecae4e088c882": [
     "Von ",
     ["provider"],
@@ -21334,6 +21348,7 @@
   "f3ad6fb1c4a347e5": "localhost loopback portweiterleitung auf diesem gerät öffnen browser tabs streamen sicherheit port forwarding",
   "c9830652a255727f": "verbindungen server backend lokal remote zugriff administrativ berechtigungen bereich kopplungslinks qr-code autorisierte clients sitzungen widerrufen endpunkt",
   "7a08bf5ecf7df3eb": "verknüpfen peer anderer rechner vps agenten dort arbeiten übergabe kopplungscode",
+  "efd5ff4453982317": "automatisch verbinden koppeln seitenleiste verknüpfte rechner vollzugriff synchronisieren",
   "e20f0878193be8ee": "hinzufügen koppeln backend host code ssh konfiguration agent tunnel gespeichert t3 connect",
   "4bfcc5874edbfbc4": "Lastverteilung",
   "71d313d6073a3f20": "automatisch rechner umgebung ressourcen cpu speicher kapazität präferenz gewichtung gemeinsame projekte",
@@ -21417,16 +21432,6 @@
   "2fbd421139ce3c29": "Zurück",
   "c4828c33d09ed09c": "Vorwärts",
   "18600b36873c0a35": "T3-Code-Startseite",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Anhang"],
-        "other": [["count"], " Anhänge"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Nicht gesendeter Entwurf",
   "90a349d827d1dcf5": "Entwurf verwerfen",
   "849be05c37ee95a4": "Ordner ablegen erfordert die Desktop-App",

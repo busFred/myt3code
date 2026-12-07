@@ -48,7 +48,12 @@ import {
   environmentStatusText,
   phaseColor,
 } from "./environmentStatus.ts";
+import { readPreferences } from "../../state/preferences.ts";
 import { openAccount } from "./T3ConnectProfilePage.tsx";
+import {
+  forgetRemovedEnvironment,
+  rememberRemovedEnvironment,
+} from "../connection/LinkedEnvironmentAutoAdd.tsx";
 
 export const MACHINE_SYMBOLS: Record<EnvironmentMachineKind, string> = {
   server: "server.rack",
@@ -137,8 +142,13 @@ export async function removeEnvironment(environmentId: EnvironmentId): Promise<b
     );
   }
   if (choice !== removeIndex) return false;
+  // Recorded first, so auto-add cannot pair it again while the removal lands.
+  const wasRemoved = readPreferences().removedLinkedEnvironments.includes(environmentId);
+  await rememberRemovedEnvironment(environmentId);
   const result = await runAtomCommand(appAtomRegistry, environmentCatalog.remove, environmentId);
-  return result._tag === "Success";
+  if (result._tag === "Success") return true;
+  if (!wasRemoved) void forgetRemovedEnvironment(environmentId);
+  return false;
 }
 
 /** apps/mobile's ConnectionDiagnosisDetails: the hops, what to try, the facts and copy. */
