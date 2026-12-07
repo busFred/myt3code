@@ -9922,6 +9922,7 @@
   "3c99f6570374198e": "Standard",
   "4a83e6aa0f812ca9": [["summary"], " · ", ["count", "plural", { "one": [["count"], " projektåsidosättning"], "other": [["count"], " projektåsidosättningar"] }]],
   "0c12243b96d6ea87": [["overrideSummary"], ". Visa var värdet kommer ifrån"],
+  "bfcb42293cea7ba2": ["Använd ", ["value"], " på alla datorer"],
   "c8587e0c341ca0d0": "Återställ",
   "fffe0c4762768026": "Återställ alla",
   "e52765b6de6e856c": "Tillämpa på alla",

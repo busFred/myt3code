@@ -10473,6 +10473,7 @@
   "3c99f6570374198e": "Standard",
   "4a83e6aa0f812ca9": [["summary"], " · ", ["count", "plural", { "one": [["count"], " Projektüberschreibung"], "other": [["count"], " Projektüberschreibungen"] }]],
   "0c12243b96d6ea87": [["overrideSummary"], ". Herkunft dieses Werts anzeigen"],
+  "bfcb42293cea7ba2": [["value"], " auf allen Rechnern verwenden"],
   "c8587e0c341ca0d0": "Zurücksetzen",
   "fffe0c4762768026": "Alle zurücksetzen",
   "e52765b6de6e856c": "Auf alle anwenden",

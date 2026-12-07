@@ -27,6 +27,7 @@ import {
   pendingScopedWritesAtom,
   planProjectOverridesClear,
   planScopedSettingsClear,
+  planScopedSettingsCopy,
   planScopedSettingsPatch,
   scopedSettingsAreMixed,
   scopedSettingsSource,
@@ -186,6 +187,22 @@ export function useUpdateScopedSettings() {
       (current) => planScopedSettingsPatch(receivingScope, current, patch, { deviceOnly }, m),
       options?.onFailed,
     );
+  };
+}
+
+/** Returns the save that gives every target `source`'s value, or null when none would. */
+export function useCopyScopedSettings() {
+  const context = useOptionalSettingsScope();
+  const run = useRunScopedPlan();
+  return (keys: readonly (keyof ServerSettings)[], source: ServerSettings) => {
+    if (context === null) return null;
+    const { scope, environments, deviceOnly } = context;
+    const patch = planScopedSettingsCopy(scope, environments, keys, source);
+    if (patch === null) return null;
+    return () =>
+      run(environments, (current) =>
+        planScopedSettingsPatch(scope, current, patch, { deviceOnly }),
+      );
   };
 }
 

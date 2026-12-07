@@ -10182,6 +10182,7 @@
   "3c99f6570374198e": "Padrão",
   "4a83e6aa0f812ca9": [["summary"], " · ", ["count", "plural", { "one": [["count"], " substituição de projeto"], "other": [["count"], " substituições de projeto"] }]],
   "0c12243b96d6ea87": [["overrideSummary"], ". Mostrar de onde vem este valor"],
+  "bfcb42293cea7ba2": ["Usar ", ["value"], " em todas as máquinas"],
   "c8587e0c341ca0d0": "Redefinir",
   "fffe0c4762768026": "Redefinir tudo",
   "e52765b6de6e856c": "Aplicar a todos",

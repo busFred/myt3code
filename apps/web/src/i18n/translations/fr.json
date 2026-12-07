@@ -10282,6 +10282,7 @@
   "3c99f6570374198e": "Par défaut",
   "4a83e6aa0f812ca9": [["summary"], " · ", ["count", "plural", { "one": [["count"], " remplacement de projet"], "other": [["count"], " remplacements de projet"] }]],
   "0c12243b96d6ea87": [["overrideSummary"], ". Afficher l’origine de cette valeur"],
+  "bfcb42293cea7ba2": ["Utiliser ", ["value"], " sur toutes les machines"],
   "c8587e0c341ca0d0": "Réinitialiser",
   "fffe0c4762768026": "Tout réinitialiser",
   "e52765b6de6e856c": "Appliquer à tous",

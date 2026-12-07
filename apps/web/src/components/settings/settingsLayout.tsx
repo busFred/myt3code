@@ -39,7 +39,11 @@ import {
   scopedSettingsSource,
   type SettingField,
 } from "./scopedSettings";
-import { useClearProjectOverrides, useClearScopedSettings } from "./useScopedSettings";
+import {
+  useClearProjectOverrides,
+  useClearScopedSettings,
+  useCopyScopedSettings,
+} from "./useScopedSettings";
 import {
   isEnvironmentSettingCustomized,
   SettingInheritance,
@@ -385,6 +389,7 @@ export function SettingsRow({
   });
   const clearOverrides = useClearScopedSettings();
   const clearProjectOverrides = useClearProjectOverrides();
+  const copyScopedSettings = useCopyScopedSettings();
   const mixed =
     mixedOverride ?? (context !== null && scopedSettingsAreMixed(context.targets, settingKeys));
   const environmentSettingsById = new Map(
@@ -500,6 +505,12 @@ export function SettingsRow({
                 clearProjectOverrides(entries, scopedKeys, settingField),
             }
           : {})}
+        {...(!writable || settingField !== undefined
+          ? {}
+          : {
+              copyToAllMachines: (source: ServerSettings) =>
+                copyScopedSettings(settingKeys, source),
+            })}
       />
     ) : null;
   const renderedStatus = status;

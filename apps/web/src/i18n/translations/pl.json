@@ -10904,6 +10904,7 @@
   "3c99f6570374198e": "Domyślne",
   "4a83e6aa0f812ca9": [["summary"], " · ", ["count", "plural", { "few": [["count"], " nadpisania projektu"], "many": [["count"], " nadpisań projektu"], "one": [["count"], " nadpisanie projektu"], "other": [["count"], " nadpisań projektu"] }]],
   "0c12243b96d6ea87": [["overrideSummary"], ". Pokaż, skąd pochodzi ta wartość"],
+  "bfcb42293cea7ba2": ["Użyj ", ["value"], " na wszystkich komputerach"],
   "c8587e0c341ca0d0": "Zresetuj to",
   "fffe0c4762768026": "Zresetuj wszystkie",
   "e52765b6de6e856c": "Zastosuj do wszystkich",
