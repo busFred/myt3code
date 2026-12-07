@@ -1,7 +1,6 @@
 import { idleCompactionModeLabel } from "@t3tools/client-runtime/contract-labels";
 import {
   DEFAULT_SERVER_SETTINGS,
-  globalIdleCompaction,
   IdleCompactionMode,
   PROJECT_FILE_BACKED_SETTINGS,
   type ProjectFileBackedSettingKey,
@@ -28,6 +27,7 @@ import {
   isProjectScopedSettingKey,
   overrideChangesField,
   pickSettingField,
+  scopedSettingValue,
 } from "./scopedSettings";
 import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -154,20 +154,14 @@ function formatValue(
   return resolve(msg({ context: "setting value" })`Custom`);
 }
 
-function settingValueForLayer(settings: ServerSettings, key: keyof ServerSettings): unknown {
-  return key === "idleCompaction" || key === "compactIdleThreads"
-    ? globalIdleCompaction(settings)
-    : settings[key];
-}
-
 export function isEnvironmentSettingCustomized(
   settings: ServerSettings,
   key: keyof ServerSettings,
   field?: SettingField,
 ): boolean {
   return !Equal.equals(
-    pickSettingField(settingValueForLayer(settings, key), field),
-    pickSettingField(settingValueForLayer(DEFAULT_SERVER_SETTINGS, key), field),
+    pickSettingField(scopedSettingValue(settings, key), field),
+    pickSettingField(scopedSettingValue(DEFAULT_SERVER_SETTINGS, key), field),
   );
 }
 
@@ -180,14 +174,14 @@ export function settingInheritanceLayers(
   field?: SettingField,
 ): readonly InheritanceLayer[] {
   const pick = (value: unknown): unknown => pickSettingField(value, field);
-  const environmentValue = pick(settingValueForLayer(environmentSettings, key));
-  const defaultValue = pick(settingValueForLayer(DEFAULT_SERVER_SETTINGS, key));
+  const environmentValue = pick(scopedSettingValue(environmentSettings, key));
+  const defaultValue = pick(scopedSettingValue(DEFAULT_SERVER_SETTINGS, key));
   const keySource = isProjectScopedSettingKey(key) ? target.sources[key] : "environment";
   const source =
     keySource === "project" &&
     !overrideChangesField(
       target.settings[key],
-      settingValueForLayer(environmentSettings, key),
+      scopedSettingValue(environmentSettings, key),
       field,
     )
       ? "environment"
@@ -265,6 +259,7 @@ export function SettingInheritance({
   field,
   overridingProjects = [],
   onClearOverrides,
+  copyToAllMachines,
 }: {
   state: SettingInheritanceState;
   summary: string;
@@ -277,6 +272,8 @@ export function SettingInheritance({
   field?: SettingField | undefined;
   overridingProjects?: readonly SettingOverridingProject[];
   onClearOverrides?: (entries: readonly ProjectOverrideEntry[]) => void;
+  /** The save that gives every machine in scope this value, or null when it cannot. */
+  copyToAllMachines?: (source: ServerSettings) => (() => void) | null;
 }) {
   const messages = useMessages();
   const gt = useGT();
@@ -327,7 +324,7 @@ export function SettingInheritance({
         resolution: {
           winner: winningLayer?.key,
           layers: layers.map(({ key, value }) => [key, value]),
-          settings: keys.map((settingKey) => settingValueForLayer(target.settings, settingKey)),
+          settings: keys.map((settingKey) => scopedSettingValue(target.settings, settingKey)),
         },
       },
     ];
@@ -350,6 +347,10 @@ export function SettingInheritance({
     if (group) group.push(chain);
     else groups.push([chain]);
   }
+  // Groups can split on layers alone; copying a value then changes nothing visible.
+  const valuesDiffer = chains.some(
+    (chain) => !Equal.equals(chain.resolution.settings, chains[0]?.resolution.settings),
+  );
   return (
     <Popover>
       <SharedTooltipTrigger
@@ -477,6 +478,19 @@ export function SettingInheritance({
                     <CollapsiblePanel>
                       <div className="pt-1.5">{chain}</div>
                     </CollapsiblePanel>
+                    {(() => {
+                      const copy = valuesDiffer ? copyToAllMachines?.(target.settings) : null;
+                      return copy ? (
+                        <div className="flex justify-end px-2 pt-1">
+                          <InlineButton
+                            aria-label={gt`Use ${{ value: winningLayer?.value ?? "" }} on all machines`}
+                            onClick={copy}
+                          >
+                            <T>Use on all machines</T>
+                          </InlineButton>
+                        </div>
+                      ) : null;
+                    })()}
                   </Collapsible>
                 ) : (
                   <>
