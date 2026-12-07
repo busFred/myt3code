@@ -6645,6 +6645,16 @@
   "48b6684ebd5e0190": "Disponible une fois le worktree du fil configuré.",
   "f8abce94738017ae": "Échec du compactage du contexte.",
   "b5c3bd0f05b3cde3": "La discussion n’est pas prête à recevoir une saisie pour le moment.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " en file d’attente"],
+        "other": [["count"], " en file d’attente"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "Cette connexion ne peut pas modifier les fils.",
   "4cf9f622f256004d": "Dossier de travail introuvable",
   "4a57287a5c4bd4c6": "Préparation de la machine",
@@ -7451,7 +7461,24 @@
   "68b22e747355ffc4": ["Clonage de ", ["name"]],
   "744985ab3a0d1e4e": "Annuler",
   "60bbf444f2350154": "Échec de l’annulation du clonage",
+  "3b1afa03de35396d": ["Récupération des sous-modules de ", ["name"]],
+  "02624ffc5d33fb8c": "Impossible d’annuler la récupération des sous-modules",
+  "088b5f3792b5d6fe": ["Échec de la récupération des sous-modules de ", ["name"]],
   "ca12aec1c4a4dc0d": [["name"], " cloné"],
+  "5a7fd5e28edb1632": "Les sous-modules n’ont pas pu être récupérés.",
+  "8ed4caedf147b485": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Il contient ", ["count"], " sous-module. Choisissez s’il faut le récupérer."],
+        "other": ["Il contient ", ["count"], " sous-modules. Choisissez lesquels récupérer."]
+      }
+    ]
+  ],
+  "eb582ba5f273bd01": "Choisir…",
+  "4057aee95933a2e1": "Ignorer",
+  "6bc295ed0557b722": "Impossible d’ignorer les sous-modules",
   "a268d27673dea311": "Ouvrir le projet",
   "870b48c4ace8376f": ["Clonage de ", ["name"], " annulé"],
   "0d56a11efaf66ce6": ["Échec du clonage de ", ["name"]],
@@ -7494,6 +7521,46 @@
   "4951ced799fd3053": "Ajouter une action de projet…",
   "58ed621df434a204": "Actions de script",
   "b61178c878fa19de": "Actions",
+  "2d41aee3ad8468b7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["name"],
+          " contient ",
+          ["count"],
+          " sous-module. Récupérez-le avec ses sous-modules imbriqués, ou ignorez-le pour l’instant."
+        ],
+        "other": [
+          ["name"],
+          " contient ",
+          ["count"],
+          " sous-modules. Récupérez ceux dont vous avez besoin, chacun avec ses sous-modules imbriqués."
+        ]
+      }
+    ]
+  ],
+  "390b45f0a6c849f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Récupérer ", ["count"], " sous-module"],
+        "other": ["Récupérer ", ["count"], " sous-modules"]
+      }
+    ]
+  ],
+  "b4f0a4a8961e2fc9": "Choisir les sous-modules",
+  "92d939e67fd6b628": [
+    "Échec de la récupération des sous-modules : ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "5c6a6009aedbf1d0": "Tout sélectionner",
+  "8bc6a5da7e61a1db": "Ignorer",
   "497de5948b2f22db": [["provider"], " mis à jour : ", ["version"]],
   "85abacfc1b8d1398": [["provider"], " mis à jour"],
   "2fd03f62620acaab": "Les nouvelles sessions utiliseront le fournisseur mis à jour.",
@@ -8460,7 +8527,6 @@
   "53bd5713144c647c": "Branche de base",
   "2e2d1910c9859536": "Aucun dépôt correspondant",
   "be54224dbe3c6be5": "Partir de cette branche lorsqu’un dépôt l’a",
-  "5c6a6009aedbf1d0": "Tout sélectionner",
   "24c98c5086b8e76e": "Tout désélectionner",
   "bbc5a6605d82655d": [["status"], " : ", ["title"]],
   "ebabfd5ade14ab44": "Commentaire de revue",
@@ -10330,16 +10396,6 @@
   "36a859115a6595f4": "Modifier dans la zone de saisie",
   "d636ea8968d17cf4": "Modifier le message en file d’attente",
   "2dc9aa6d357cd5bd": "Retirer le message de la file d’attente",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " en file d’attente"],
-        "other": [["count"], " en file d’attente"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -10360,8 +10416,19 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " pièce jointe"],
+        "other": [["count"], " pièces jointes"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automatisation",
   "5582011065039481": "Agent",
+  "7e82ef7092c343b4": "(invité)",
   "6b837ae5c11a4055": [
     "Message en file d’attente ",
     ["position"],
@@ -10369,7 +10436,6 @@
     ["total"],
     ", non envoyé"
   ],
-  "7e82ef7092c343b4": "(invité)",
   "d506b798402041ab": "Envoyer maintenant",
   "aa48b4d278b7fae5": "Modification dans la zone de saisie",
   "0a390286be34ef82": "Enregistrement",
@@ -11627,9 +11693,22 @@
   "d048d81935bf7670": "Votre texte saisi a été mis de côté",
   "ef734a83cd2b189e": "Il reviendra dans la zone de saisie une fois la question répondue.",
   "8b16abf8ce40a955": "Clonage du dépôt",
+  "d0bbca50ef7bce39": "Récupération des sous-modules",
   "12af31d8b5db6957": "Dépôt non cloné",
   "5beb2a689598f6b9": "Copie des fichiers",
+  "6776b2623fb199db": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["name"], " contient ", ["count"], " sous-module"],
+        "other": [["name"], " contient ", ["count"], " sous-modules"]
+      }
+    ]
+  ],
+  "1e787f11433b7e05": "Ils ne sont pas encore récupérés. Choisissez lesquels récupérer.",
   "1000b45bd0874a08": "Réessayez pour récupérer le dépôt.",
+  "0fef9119b716bdcb": "Choisir…",
   "64a465553433ba09": "Retirer le projet",
   "403ea72058c9e917": "Réessayer",
   "0b4734029bbd1829": "Le script a été supprimé, mais son raccourci clavier n’a pas pu être retiré car les autorisations ont changé.",
@@ -21455,16 +21534,6 @@
   "2fbd421139ce3c29": "Revenir en arrière",
   "c4828c33d09ed09c": "Avancer",
   "18600b36873c0a35": "Accueil T3 Code",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " pièce jointe"],
-        "other": [["count"], " pièces jointes"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Brouillon non envoyé",
   "90a349d827d1dcf5": "Abandonner le brouillon",
   "849be05c37ee95a4": "Déposer des dossiers nécessite l’app de bureau",

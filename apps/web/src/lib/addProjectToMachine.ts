@@ -164,6 +164,7 @@ export async function addProjectToMachine(
         createdAt: new Date().toISOString(),
         remoteUrl: input.remoteUrl,
         destinationPath: input.destinationPath,
+        chooseSubmodules: true,
       },
     },
     { label: "Add project to machine", reportFailure: false },

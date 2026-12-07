@@ -7330,6 +7330,18 @@
   "48b6684ebd5e0190": "Dostępne po skonfigurowaniu worktree wątku.",
   "f8abce94738017ae": "Nie udało się skompaktować kontekstu.",
   "b5c3bd0f05b3cde3": "Czat nie jest teraz gotowy do przyjmowania danych wejściowych.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " w kolejce"],
+        "many": [["count"], " w kolejce"],
+        "one": [["count"], " w kolejce"],
+        "other": [["count"], " w kolejce"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "To połączenie nie może zmieniać wątków.",
   "4cf9f622f256004d": "Brak folderu roboczego",
   "4a57287a5c4bd4c6": "Przygotowywanie komputera",
@@ -8161,7 +8173,26 @@
   "68b22e747355ffc4": ["Klonowanie ", ["name"]],
   "744985ab3a0d1e4e": "Anuluj",
   "60bbf444f2350154": "Nie udało się anulować klonowania",
+  "3b1afa03de35396d": ["Pobieranie submodułów dla ", ["name"]],
+  "02624ffc5d33fb8c": "Nie udało się anulować pobierania submodułów",
+  "088b5f3792b5d6fe": ["Nie udało się pobrać submodułów dla ", ["name"]],
   "ca12aec1c4a4dc0d": ["Sklonowano ", ["name"]],
+  "5a7fd5e28edb1632": "Nie udało się pobrać submodułów.",
+  "8ed4caedf147b485": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ma ", ["count"], " submoduł. Zdecyduj, czy go pobrać."],
+        "few": ["Ma ", ["count"], " submoduły. Wybierz, które pobrać."],
+        "many": ["Ma ", ["count"], " submodułów. Wybierz, które pobrać."],
+        "other": ["Ma ", ["count"], " submodułu. Wybierz, które pobrać."]
+      }
+    ]
+  ],
+  "eb582ba5f273bd01": "Wybierz…",
+  "4057aee95933a2e1": "Pomiń",
+  "6bc295ed0557b722": "Nie udało się pominąć submodułów",
   "a268d27673dea311": "Otwórz projekt",
   "870b48c4ace8376f": ["Anulowano klonowanie ", ["name"]],
   "0d56a11efaf66ce6": ["Nie udało się sklonować ", ["name"]],
@@ -8204,6 +8235,60 @@
   "4951ced799fd3053": "Dodaj działanie projektu…",
   "58ed621df434a204": "Działania skryptu",
   "b61178c878fa19de": "Działania",
+  "2d41aee3ad8468b7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["name"],
+          " ma ",
+          ["count"],
+          " submoduł. Pobierz go razem z jego zagnieżdżonymi submodułami lub na razie pomiń."
+        ],
+        "few": [
+          ["name"],
+          " ma ",
+          ["count"],
+          " submoduły. Pobierz potrzebne, każdy razem z jego zagnieżdżonymi submodułami."
+        ],
+        "many": [
+          ["name"],
+          " ma ",
+          ["count"],
+          " submodułów. Pobierz potrzebne, każdy razem z jego zagnieżdżonymi submodułami."
+        ],
+        "other": [
+          ["name"],
+          " ma ",
+          ["count"],
+          " submodułu. Pobierz potrzebne, każdy razem z jego zagnieżdżonymi submodułami."
+        ]
+      }
+    ]
+  ],
+  "390b45f0a6c849f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Pobierz ", ["count"], " submoduł"],
+        "few": ["Pobierz ", ["count"], " submoduły"],
+        "many": ["Pobierz ", ["count"], " submodułów"],
+        "other": ["Pobierz ", ["count"], " submodułu"]
+      }
+    ]
+  ],
+  "b4f0a4a8961e2fc9": "Wybierz submoduły",
+  "92d939e67fd6b628": [
+    "Pobieranie submodułów nie powiodło się: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "5c6a6009aedbf1d0": "Zaznacz wszystko",
+  "8bc6a5da7e61a1db": "Pomiń",
   "497de5948b2f22db": [["provider"], " zaktualizowany: ", ["version"]],
   "85abacfc1b8d1398": [["provider"], " zaktualizowany"],
   "2fd03f62620acaab": "Nowe sesje będą używać zaktualizowanego dostawcy.",
@@ -9306,7 +9391,6 @@
   "53bd5713144c647c": "Gałąź bazowa",
   "2e2d1910c9859536": "Brak pasujących repozytoriów",
   "be54224dbe3c6be5": "Zacznij od tej gałęzi tam, gdzie repozytorium ją ma",
-  "5c6a6009aedbf1d0": "Zaznacz wszystko",
   "24c98c5086b8e76e": "Odznacz wszystko",
   "bbc5a6605d82655d": [["status"], ": ", ["title"]],
   "ebabfd5ade14ab44": "Komentarz przeglądu",
@@ -11246,18 +11330,6 @@
   "36a859115a6595f4": "Edytuj w kompozytorze",
   "d636ea8968d17cf4": "Edytuj wiadomość w kolejce",
   "2dc9aa6d357cd5bd": "Usuń wiadomość z kolejki",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " w kolejce"],
-        "many": [["count"], " w kolejce"],
-        "one": [["count"], " w kolejce"],
-        "other": [["count"], " w kolejce"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -11280,10 +11352,22 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["count"], " załączniki"],
+        "many": [["count"], " załączników"],
+        "one": [["count"], " załącznik"],
+        "other": [["count"], " załączników"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automatyzacja",
   "5582011065039481": "Agent",
-  "6b837ae5c11a4055": ["Wiadomość w kolejce ", ["position"], " z ", ["total"], ", niewysłana"],
   "7e82ef7092c343b4": "(gość)",
+  "6b837ae5c11a4055": ["Wiadomość w kolejce ", ["position"], " z ", ["total"], ", niewysłana"],
   "d506b798402041ab": "Wyślij teraz",
   "aa48b4d278b7fae5": "Edytowanie w kompozytorze",
   "0a390286be34ef82": "Zapisywanie",
@@ -12604,9 +12688,24 @@
   "d048d81935bf7670": "Twój wpisany tekst został odstawiony na bok",
   "ef734a83cd2b189e": "Wróci do kompozytora po udzieleniu odpowiedzi na pytanie.",
   "8b16abf8ce40a955": "Klonowanie repozytorium",
+  "d0bbca50ef7bce39": "Pobieranie submodułów",
   "12af31d8b5db6957": "Repozytorium nie zostało sklonowane",
   "5beb2a689598f6b9": "Kopiowanie plików",
+  "6776b2623fb199db": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["name"], " ma ", ["count"], " submoduł"],
+        "few": [["name"], " ma ", ["count"], " submoduły"],
+        "many": [["name"], " ma ", ["count"], " submodułów"],
+        "other": [["name"], " ma ", ["count"], " submodułu"]
+      }
+    ]
+  ],
+  "1e787f11433b7e05": "Nie zostały jeszcze pobrane. Wybierz, które pobrać.",
   "1000b45bd0874a08": "Ponów, aby sprowadzić repozytorium.",
+  "0fef9119b716bdcb": "Wybierz…",
   "64a465553433ba09": "Usuń projekt",
   "403ea72058c9e917": "Ponów",
   "0b4734029bbd1829": "Skrypt został usunięty, ale nie udało się usunąć jego skrótu klawiszowego, bo zmieniły się uprawnienia.",
@@ -22857,18 +22956,6 @@
   "2fbd421139ce3c29": "Wstecz",
   "c4828c33d09ed09c": "Do przodu",
   "18600b36873c0a35": "Strona główna T3 Code",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " załączniki"],
-        "many": [["count"], " załączników"],
-        "one": [["count"], " załącznik"],
-        "other": [["count"], " załączników"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Niewysłany szkic",
   "90a349d827d1dcf5": "Odrzuć szkic",
   "849be05c37ee95a4": "Przeciąganie folderów wymaga aplikacji desktopowej",

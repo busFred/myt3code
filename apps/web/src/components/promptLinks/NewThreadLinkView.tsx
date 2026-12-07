@@ -231,6 +231,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
             : newProjectsRoot,
           getCloneDirectoryPath(remoteUrl, settings.ghqCloneLayout === true),
         ),
+        chooseSubmodules: true,
       },
     });
     if (result._tag === "Failure") {

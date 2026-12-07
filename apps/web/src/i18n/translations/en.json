@@ -6468,6 +6468,16 @@
   "48b6684ebd5e0190": "Available once the thread's worktree is set up.",
   "f8abce94738017ae": "Failed to compact context.",
   "b5c3bd0f05b3cde3": "The chat isn't ready to accept input right now.",
+  "a4207f6bc2774754": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " queued"],
+        "other": [["count"], " queued"]
+      }
+    ]
+  ],
   "e45dcf348dd8213e": "This connection cannot change threads.",
   "4cf9f622f256004d": "Workspace folder missing",
   "4a57287a5c4bd4c6": "Preparing machine",
@@ -7270,7 +7280,24 @@
   "68b22e747355ffc4": ["Cloning ", ["name"]],
   "744985ab3a0d1e4e": "Cancel",
   "60bbf444f2350154": "Failed to cancel clone",
+  "3b1afa03de35396d": ["Fetching submodules for ", ["name"]],
+  "02624ffc5d33fb8c": "Failed to cancel fetching submodules",
+  "088b5f3792b5d6fe": ["Failed to fetch submodules for ", ["name"]],
   "ca12aec1c4a4dc0d": ["Cloned ", ["name"]],
+  "5a7fd5e28edb1632": "The submodules could not be fetched.",
+  "8ed4caedf147b485": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["It has ", ["count"], " submodule. Choose whether to fetch it."],
+        "other": ["It has ", ["count"], " submodules. Choose which to fetch."]
+      }
+    ]
+  ],
+  "eb582ba5f273bd01": "Choose…",
+  "4057aee95933a2e1": "Skip",
+  "6bc295ed0557b722": "Failed to skip submodules",
   "a268d27673dea311": "Open project",
   "870b48c4ace8376f": ["Cancelled cloning ", ["name"]],
   "0d56a11efaf66ce6": ["Failed to clone ", ["name"]],
@@ -7313,6 +7340,46 @@
   "4951ced799fd3053": "Add project action…",
   "58ed621df434a204": "Script actions",
   "b61178c878fa19de": "Actions",
+  "2d41aee3ad8468b7": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["name"],
+          " has ",
+          ["count"],
+          " submodule. Fetch it with its own nested submodules, or skip it for now."
+        ],
+        "other": [
+          ["name"],
+          " has ",
+          ["count"],
+          " submodules. Fetch the ones you need, each with its own nested submodules."
+        ]
+      }
+    ]
+  ],
+  "390b45f0a6c849f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Fetch ", ["count"], " submodule"],
+        "other": ["Fetch ", ["count"], " submodules"]
+      }
+    ]
+  ],
+  "b4f0a4a8961e2fc9": "Choose submodules",
+  "92d939e67fd6b628": [
+    "Fetching submodules failed: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "5c6a6009aedbf1d0": "Select all",
+  "8bc6a5da7e61a1db": "Skip",
   "497de5948b2f22db": [["provider"], " updated: ", ["version"]],
   "85abacfc1b8d1398": [["provider"], " updated"],
   "2fd03f62620acaab": "New sessions will use the updated provider.",
@@ -8274,7 +8341,6 @@
   "53bd5713144c647c": "Base branch",
   "2e2d1910c9859536": "No repositories match",
   "be54224dbe3c6be5": "Start from this branch where a repository has it",
-  "5c6a6009aedbf1d0": "Select all",
   "24c98c5086b8e76e": "Select none",
   "bbc5a6605d82655d": [["status"], ": ", ["title"]],
   "ebabfd5ade14ab44": "Review comment",
@@ -10102,16 +10168,6 @@
   "36a859115a6595f4": "Edit in the composer",
   "d636ea8968d17cf4": "Edit queued message",
   "2dc9aa6d357cd5bd": "Remove queued message",
-  "a4207f6bc2774754": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " queued"],
-        "other": [["count"], " queued"]
-      }
-    ]
-  ],
   "c2d2854c41d42826": [
     [
       "count",
@@ -10132,10 +10188,20 @@
       }
     ]
   ],
+  "aba2fe3ecdb4e1ed": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " attachment"],
+        "other": [["count"], " attachments"]
+      }
+    ]
+  ],
   "5d10a3131a8d5949": "Automation",
   "5582011065039481": "Agent",
-  "6b837ae5c11a4055": ["Queued message ", ["position"], " of ", ["total"], ", not sent"],
   "7e82ef7092c343b4": "(guest)",
+  "6b837ae5c11a4055": ["Queued message ", ["position"], " of ", ["total"], ", not sent"],
   "d506b798402041ab": "Send now",
   "aa48b4d278b7fae5": "Editing in the composer",
   "0a390286be34ef82": "Saving",
@@ -11373,9 +11439,22 @@
   "d048d81935bf7670": "Your typed text was set aside",
   "ef734a83cd2b189e": "It will be back in the composer once the question is answered.",
   "8b16abf8ce40a955": "Cloning repository",
+  "d0bbca50ef7bce39": "Fetching submodules",
   "12af31d8b5db6957": "Repository not cloned",
   "5beb2a689598f6b9": "Copying files",
+  "6776b2623fb199db": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["name"], " has ", ["count"], " submodule"],
+        "other": [["name"], " has ", ["count"], " submodules"]
+      }
+    ]
+  ],
+  "1e787f11433b7e05": "They are not fetched yet. Choose which to fetch.",
   "1000b45bd0874a08": "Retry to bring in the repository.",
+  "0fef9119b716bdcb": "Choose…",
   "64a465553433ba09": "Remove project",
   "403ea72058c9e917": "Retry",
   "0b4734029bbd1829": "The script was deleted, but its keyboard shortcut could not be removed because permission changed.",
@@ -21075,16 +21154,6 @@
   "2fbd421139ce3c29": "Go back",
   "c4828c33d09ed09c": "Go forward",
   "18600b36873c0a35": "T3 Code home",
-  "aba2fe3ecdb4e1ed": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " attachment"],
-        "other": [["count"], " attachments"]
-      }
-    ]
-  ],
   "edb38fdc9f7c97fa": "Unsent draft",
   "90a349d827d1dcf5": "Discard draft",
   "849be05c37ee95a4": "Dropping folders needs the desktop app",
