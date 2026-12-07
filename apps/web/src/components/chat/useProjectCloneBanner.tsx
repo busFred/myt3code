@@ -1,4 +1,4 @@
-import { T, msg, useGT, useMessages } from "gt-react";
+import { T, msg, part, plural, useGT, useMessages } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -7,11 +7,11 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import { DownloadIcon } from "lucide-react";
+import { DownloadIcon, FolderGit2Icon } from "lucide-react";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { useRemoveClonedProject } from "../../hooks/useRemoveClonedProject";
 import { sourceControlEnvironment } from "../../state/sourceControl";
-import { useProjectClone } from "../../state/projectClones";
+import { openProjectSubmodulePicker, useProjectClone } from "../../state/projectClones";
 import { projectCloneDisplayName, type ScopedProjectRef } from "@t3tools/contracts";
 import { projectCloneProgressSummary } from "@t3tools/client-runtime/contract-labels";
 import { dismissProjectFileCopy, useProjectFileCopy } from "../../lib/addProjectToMachine";
@@ -32,6 +32,10 @@ export function useProjectCloneBanner(activeProjectRef: ScopedProjectRef | null)
   const retryProjectClone = useAtomCommand(sourceControlEnvironment.retryProjectClone, {
     reportFailure: false,
   });
+  const fetchProjectCloneSubmodules = useAtomCommand(
+    sourceControlEnvironment.fetchProjectCloneSubmodules,
+    { reportFailure: false },
+  );
   const removeClonedProject = useRemoveClonedProject();
   const runProjectCloneAction = async (
     title: string,
@@ -54,11 +58,13 @@ export function useProjectCloneBanner(activeProjectRef: ScopedProjectRef | null)
   const projectCloneSendBlockReason =
     activeProjectClone?.phase === "running"
       ? gt`Cloning repository`
-      : activeProjectClone !== null && activeProjectClone.phase !== "done"
-        ? gt`Repository not cloned`
-        : activeProjectFileCopy?.phase === "copying"
-          ? gt`Copying files`
-          : null;
+      : activeProjectClone?.submodules?.status === "fetching"
+        ? gt`Fetching submodules`
+        : activeProjectClone !== null && activeProjectClone.phase !== "done"
+          ? gt`Repository not cloned`
+          : activeProjectFileCopy?.phase === "copying"
+            ? gt`Copying files`
+            : null;
   const projectCloneBannerItem = (() => {
     if (activeProjectFileCopy?.phase === "failed" && activeProjectRef) {
       return {
@@ -70,11 +76,76 @@ export function useProjectCloneBanner(activeProjectRef: ScopedProjectRef | null)
         onDismiss: () => dismissProjectFileCopy(activeProjectRef),
       };
     }
-    if (!activeProjectClone || !activeProjectRef || activeProjectClone.phase === "done") {
-      return null;
-    }
+    if (!activeProjectClone || !activeProjectRef) return null;
     const name = projectCloneDisplayName(activeProjectClone);
     const { environmentId, projectId } = activeProjectRef;
+    const submodules = activeProjectClone.submodules;
+    if (activeProjectClone.phase === "done") {
+      if (!submodules) return null;
+      if (submodules.status === "fetching") {
+        return {
+          id: `project-clone-submodules:${projectId}`,
+          variant: "info",
+          icon: <FolderGit2Icon />,
+          title: gt`Fetching submodules for ${{ name }}`,
+          actions: (
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() =>
+                void runProjectCloneActionStable(
+                  m(msg("Failed to cancel fetching submodules")),
+                  () => cancelProjectClone({ environmentId, input: { projectId } }),
+                )
+              }
+            >
+              <T>Cancel</T>
+            </Button>
+          ),
+        };
+      }
+      const failed = submodules.status === "failed";
+      const count = submodules.entries.length;
+      return {
+        id: `project-clone-submodules:${projectId}`,
+        variant: failed ? "error" : "info",
+        icon: <FolderGit2Icon />,
+        title: failed
+          ? gt`Failed to fetch submodules for ${{ name }}`
+          : gt`${plural(
+              { count },
+              {
+                one: part`${{ name }} has ${{ count }} submodule`,
+                other: part`${{ name }} has ${{ count }} submodules`,
+              },
+            )}`,
+        description: failed
+          ? submodules.error
+          : gt`They are not fetched yet. Choose which to fetch.`,
+        actions: (
+          <>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() =>
+                void runProjectCloneActionStable(m(msg("Failed to skip submodules")), () =>
+                  fetchProjectCloneSubmodules({ environmentId, input: { projectId, paths: [] } }),
+                )
+              }
+            >
+              <T context="button, fetches no submodules">Skip</T>
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => openProjectSubmodulePicker(activeProjectRef)}
+            >
+              <T context="button, opens the submodule picker">Choose…</T>
+            </Button>
+          </>
+        ),
+      };
+    }
     if (activeProjectClone.phase === "running") {
       return {
         id: `project-clone:${projectId}`,

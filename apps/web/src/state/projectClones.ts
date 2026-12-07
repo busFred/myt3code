@@ -69,3 +69,14 @@ export function unsilenceProjectCloneToasts(ref: ScopedProjectRef) {
 export function isProjectCloneToastSilenced(ref: ScopedProjectRef): boolean {
   return silencedCloneToasts.has(scopedProjectKey(ref));
 }
+
+/** The project whose submodule picker is open; one at a time, mounted by the clone toasts. */
+export const useProjectSubmodulePicker = create<ScopedProjectRef | null>(() => null);
+
+export function openProjectSubmodulePicker(ref: ScopedProjectRef) {
+  useProjectSubmodulePicker.setState(ref, true);
+}
+
+export function closeProjectSubmodulePicker() {
+  useProjectSubmodulePicker.setState(null, true);
+}

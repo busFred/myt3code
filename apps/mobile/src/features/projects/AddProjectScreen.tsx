@@ -1748,6 +1748,7 @@ export function AddProjectDestinationScreen(props: {
         createdAt: new Date().toISOString(),
         remoteUrl,
         destinationPath: resolved.path,
+        chooseSubmodules: true,
       },
     });
     if (AsyncResult.isFailure(startResult)) {

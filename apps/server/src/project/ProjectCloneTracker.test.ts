@@ -27,6 +27,7 @@ const startInput = {
 
 function makeHarness(options?: {
   readonly clone?: SourceControlRepositoryService.SourceControlRepositoryService["Service"]["cloneRepository"];
+  readonly fetchSubmodules?: SourceControlRepositoryService.SourceControlRepositoryService["Service"]["fetchSubmodules"];
 }) {
   const created: Array<{ projectId: ProjectId; workspaceRoot: string }> = [];
   const cloned: Array<ProjectId> = [];
@@ -57,6 +58,7 @@ function makeHarness(options?: {
               repository: null,
             })),
         discardClone: (destination) => Effect.sync(() => void discarded.push(destination)),
+        ...(options?.fetchSubmodules ? { fetchSubmodules: options.fetchSubmodules } : {}),
       }),
     ),
   );
@@ -153,6 +155,74 @@ describe("ProjectCloneTracker", () => {
       expect(harness.discarded).toEqual(["/workspace/t3code"]);
       expect(yield* tracker.cancel(projectId)).toBe(false);
       expect(yield* tracker.retry(projectId)).toBe(true);
+    }).pipe(Effect.provide(harness.layer));
+  });
+
+  it.effect("holds submodules for the user's choice until fetched or skipped", () => {
+    const submodules = [
+      { name: "lib", path: "vendor/lib", url: "https://github.com/octocat/lib.git" },
+      { name: "docs", path: "docs", url: null },
+    ];
+    const fetched: Array<ReadonlyArray<string>> = [];
+    const harness = makeHarness({
+      clone: (input) =>
+        Effect.succeed({ cwd: input.destinationPath, remoteUrl: "", repository: null, submodules }),
+      fetchSubmodules: (_cwd, paths) =>
+        Effect.suspend(() => {
+          fetched.push(paths);
+          return fetched.length === 1
+            ? Effect.fail(
+                new SourceControlRepositoryError({
+                  operation: "fetchSubmodules",
+                  provider: SourceControlProviderKind.make("unknown"),
+                  detail: "fatal: could not read Username",
+                }),
+              )
+            : Effect.never;
+        }),
+    });
+    return Effect.gen(function* () {
+      const tracker = yield* ProjectCloneTracker.ProjectCloneTracker;
+      const submodulesOf = tracker.get(projectId).pipe(Effect.map((clone) => clone?.submodules));
+      yield* tracker.start({ ...startInput, chooseSubmodules: true }, harness.hooks);
+      yield* Effect.yieldNow;
+      expect(yield* tracker.get(projectId)).toMatchObject({
+        phase: "done",
+        submodules: { status: "choosing", entries: submodules, error: null },
+      });
+      // The choice outlives the retention of a plain finished clone.
+      yield* TestClock.adjust("31 seconds");
+      expect((yield* submodulesOf)?.status).toBe("choosing");
+
+      const unknownPath = yield* tracker.fetchSubmodules(projectId, ["nope"]).pipe(Effect.flip);
+      expect(unknownPath.detail).toContain("nope");
+
+      expect(yield* tracker.fetchSubmodules(projectId, ["vendor/lib"])).toBe(true);
+      yield* Effect.yieldNow;
+      expect(yield* submodulesOf).toMatchObject({
+        status: "failed",
+        error: "fatal: could not read Username",
+      });
+
+      expect(yield* tracker.fetchSubmodules(projectId, ["vendor/lib", "docs"])).toBe(true);
+      yield* Effect.yieldNow;
+      expect((yield* submodulesOf)?.status).toBe("fetching");
+      const blocked = yield* ProjectCloneTracker.rejectCommandsDuringClone(tracker, {
+        type: "thread.create",
+        projectId,
+      }).pipe(Effect.flip);
+      expect(blocked.message).toContain("submodules");
+
+      // Cancelling a fetch keeps the checkout and offers the choice again.
+      expect(yield* tracker.cancel(projectId)).toBe(true);
+      expect(yield* submodulesOf).toMatchObject({ status: "choosing", error: null });
+      expect(harness.discarded).toEqual([]);
+
+      expect(yield* tracker.fetchSubmodules(projectId, [])).toBe(true);
+      expect(yield* submodulesOf).toBeUndefined();
+      yield* TestClock.adjust("31 seconds");
+      expect(yield* tracker.get(projectId)).toBeNull();
+      expect(fetched).toEqual([["vendor/lib"], ["vendor/lib", "docs"]]);
     }).pipe(Effect.provide(harness.layer));
   });
 

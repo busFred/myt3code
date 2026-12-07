@@ -490,6 +490,7 @@ import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
   ProjectCloneActionInput,
+  ProjectCloneFetchSubmodulesInput,
   ProjectCloneActionResult,
   ProjectCloneListEvent,
   ProjectCloneStartInput,
@@ -771,6 +772,7 @@ export const WS_METHODS = {
   projectCloneStart: "projectClone.start",
   projectCloneCancel: "projectClone.cancel",
   projectCloneRetry: "projectClone.retry",
+  projectCloneFetchSubmodules: "projectClone.fetchSubmodules",
   subscribeProjectClones: "subscribeProjectClones",
 
   subscribeVcsStatus: "subscribeVcsStatus",
@@ -1738,6 +1740,12 @@ const WsProjectCloneCancelRpc = Rpc.make(WS_METHODS.projectCloneCancel, {
 
 const WsProjectCloneRetryRpc = Rpc.make(WS_METHODS.projectCloneRetry, {
   payload: ProjectCloneActionInput,
+  success: ProjectCloneActionResult,
+  error: Schema.Union([SourceControlRepositoryError, EnvironmentAuthorizationError]),
+});
+
+const WsProjectCloneFetchSubmodulesRpc = Rpc.make(WS_METHODS.projectCloneFetchSubmodules, {
+  payload: ProjectCloneFetchSubmodulesInput,
   success: ProjectCloneActionResult,
   error: Schema.Union([SourceControlRepositoryError, EnvironmentAuthorizationError]),
 });
@@ -2846,6 +2854,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectCloneStartRpc,
   WsProjectCloneCancelRpc,
   WsProjectCloneRetryRpc,
+  WsProjectCloneFetchSubmodulesRpc,
   WsSubscribeProjectClonesRpc,
   WsProjectsListEntriesRpc,
   WsProjectsListIgnoredFilesRpc,
