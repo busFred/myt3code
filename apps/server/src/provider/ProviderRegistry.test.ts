@@ -450,6 +450,8 @@ function makeMutableServerSettingsService(
           return next;
         }),
       updateProjectMcpServer: () => Effect.die("Unexpected MCP server update"),
+      readSecretSlot: () => Effect.die("Unexpected secret read"),
+      receiveSecretSlot: () => Effect.die("Unexpected secret write"),
       withSettingsSnapshot: (use) => Ref.get(settingsRef).pipe(Effect.flatMap(use)),
       get streamChanges() {
         return Stream.fromPubSub(changes);
