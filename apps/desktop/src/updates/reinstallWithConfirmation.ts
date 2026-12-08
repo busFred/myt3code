@@ -31,7 +31,7 @@ export const reinstallWithConfirmation = Effect.fn("desktop.updates.reinstallWit
       message: m(msg("Download and reinstall this version of T3 Code?")),
       detail: m(
         msg(
-          "This restarts the background service, if there is one, and then relaunches T3 Code. Any running tasks will be interrupted.",
+          "Restarts the background service, if any, then relaunches T3 Code. Running tasks are interrupted.",
         ),
       ),
       buttons: [m(msg("Reinstall")), m(msg("Cancel"))],

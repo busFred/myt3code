@@ -5,6 +5,8 @@ export interface SecretCopyDialogRequest {
   readonly items: ReadonlyArray<string>;
   /** The machines already hold their own key, and this overwrites it. */
   readonly replace: boolean;
+  /** The machine the saved key comes from, named when the dialog asks to replace. */
+  readonly sourceLabel?: string;
 }
 
 export interface SecretCopyDialogState {
