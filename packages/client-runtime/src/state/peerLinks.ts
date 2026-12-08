@@ -158,6 +158,18 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
       label: "environment-data:peer-links:pair-link",
       tag: WS_METHODS.peerLinksPairLink,
     }),
+    /**
+     * Sends one saved secret straight to a linked environment, which never answers with a value.
+     * One identical copy at a time, so a second press cannot send the same key twice.
+     */
+    copySecret: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:peer-links:copy-secret",
+      tag: WS_METHODS.settingsSecretsCopyToLinked,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
+      },
+    }),
     // An agent's link card. One answer per card at a time.
     answerRequest: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:peer-links:answer-request",

@@ -3,7 +3,7 @@ import { AuthSettingsWriteScope } from "@t3tools/contracts";
 import { usePrimaryEnvironmentId, usePrimaryEnvironment } from "../../state/environments";
 import { useEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { useServerConfigs } from "../../state/entities";
-import { InfoIcon, MonitorSmartphoneIcon, Undo2Icon } from "lucide-react";
+import { InfoIcon, MonitorSmartphoneIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
 import { isManagedSettingPath, type ServerSettings } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -351,7 +351,7 @@ export function SettingsRow({
   /** Why an administrator's policy turns this row's control off, from the contract's denial helpers. */
   managed?: string | undefined;
   /** Gives the other machines this row's value; offered only where the row's own control is. */
-  acrossMachines?: { readonly label: string; readonly onCopy: () => void } | undefined;
+  acrossMachines?: ({ readonly label: string } & AcrossMachinesAction) | undefined;
   children?: ReactNode;
 }) {
   const gt = useGT();
@@ -440,7 +440,11 @@ export function SettingsRow({
     deviceReadOnly ||
     managedBy !== undefined ||
     managed !== undefined ? null : (
-      <UseOnAllMachinesButton label={acrossMachines.label} onClick={acrossMachines.onCopy} />
+      <UseOnAllMachinesButton
+        label={acrossMachines.label}
+        onClick={acrossMachines.onCopy}
+        hazard={acrossMachines.hazard}
+      />
     );
   const inertControl = (message: string) => (
     <SharedTooltipTrigger
@@ -654,7 +658,18 @@ export function SettingResetButton({
   );
 }
 
-export function UseOnAllMachinesButton({ label, onClick }: { label: string; onClick: () => void }) {
+/** What pressing a row's "Use on all machines" does. */
+export interface AcrossMachinesAction {
+  readonly onCopy: () => void;
+  /** The action sends a saved key to the other machines, so the button warns and a dialog asks first. */
+  readonly hazard?: boolean | undefined;
+}
+
+export function UseOnAllMachinesButton({
+  label,
+  onClick,
+  hazard = false,
+}: { label: string; onClick: () => void } & Pick<AcrossMachinesAction, "hazard">) {
   const gt = useGT();
   return (
     <Tooltip>
@@ -663,14 +678,24 @@ export function UseOnAllMachinesButton({ label, onClick }: { label: string; onCl
           <Button
             size="icon-micro"
             variant="ghost-muted"
-            aria-label={gt`Use ${{ label }} on all machines`}
+            aria-label={
+              hazard
+                ? gt`Copy the saved key for ${{ label }} to all machines`
+                : gt`Use ${{ label }} on all machines`
+            }
             onClick={onClick}
           >
-            <MonitorSmartphoneIcon className="size-3" />
+            {hazard ? (
+              <TriangleAlertIcon className="size-3 text-destructive" />
+            ) : (
+              <MonitorSmartphoneIcon className="size-3" />
+            )}
           </Button>
         }
       />
-      <TooltipPopup side="top">{gt`Use on all machines`}</TooltipPopup>
+      <TooltipPopup side="top">
+        {hazard ? gt`Copy the saved key to all machines` : gt`Use on all machines`}
+      </TooltipPopup>
     </Tooltip>
   );
 }
