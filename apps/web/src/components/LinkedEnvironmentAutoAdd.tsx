@@ -141,6 +141,10 @@ export function LinkedEnvironmentAutoAdd() {
   const hydrated = useClientSettingsHydrated();
   const hosts = usePeerLinkHosts();
   const entries = useAtomValue(environmentCatalog.catalogValueAtom).entries;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- machines added through an environment that left the app follow it away
+  useEffect(() => {
+    void autoAdd.removeOrphaned(() => entries);
+  }, [entries]);
   if (!hydrated) return null;
   return hosts
     .filter(

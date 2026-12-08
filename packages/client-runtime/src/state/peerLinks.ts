@@ -47,11 +47,13 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
     // Listing probes every linked environment, so a list stays fresh briefly.
     staleTimeMs: 10_000,
   });
-  // Names only, for opening linked threads with thread read access; it probes nothing.
+  // Names only, for opening linked threads with thread read access; it probes nothing. Auto-add
+  // follows it, so it refreshes while read: a link removed from another device must still arrive.
   const names = createEnvironmentRpcQueryAtomFamily(runtime, {
     label: "environment-data:peer-links:names",
     tag: WS_METHODS.peerLinksNames,
     staleTimeMs: 10_000,
+    refreshIntervalMs: 60_000,
   });
   const refreshLinks = (registry: AtomRegistry.AtomRegistry, environmentId: EnvironmentId) =>
     Effect.sync(() => {
