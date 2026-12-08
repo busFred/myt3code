@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   DEFAULT_SERVER_SETTINGS,
   type ManagedPolicyDocument,
+  McpServerName,
   ModelSelection,
   ProjectId,
   ProjectScript,
@@ -25,6 +26,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SchemaAST from "effect/SchemaAST";
@@ -2528,4 +2530,156 @@ it.effect("publishes edits made before the restored settings watch is registered
       assert.equal(Option.getOrThrow(published).responseStreamingMode, "paragraph");
     }).pipe(Effect.provide(settingsLayer));
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
+  "secrets a linked environment copies",
+  (it) => {
+    const claude = ProviderDriverKind.make("claudeAgent");
+    const claudeId = ProviderInstanceId.make("claudeAgent");
+    const github = McpServerName.make("github");
+    const providerSlot = {
+      kind: "providerEnvironment",
+      providerInstanceId: claudeId,
+      driver: claude,
+      name: "ANTHROPIC_API_KEY",
+    } as const;
+    const headerSlot = {
+      kind: "mcpServer",
+      server: github,
+      variable: "header",
+      name: "Authorization",
+    } as const;
+    const SECRET = "sk-received-3b9e71c0a2";
+    const deliver = (value?: string, replace = false) => ({
+      destination: null,
+      replace,
+      ...(value === undefined ? {} : { value: Redacted.make(value) }),
+    });
+
+    it.effect("saves a received key as a typed one: in the store, never the file or a client", () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const config = yield* ServerConfig.ServerConfig;
+        const fs = yield* FileSystem.FileSystem;
+        yield* service.updateProviderInstance({
+          operation: "upsert",
+          instanceId: claudeId,
+          instance: { driver: claude },
+        });
+        yield* service.updateSettings({
+          mcpServers: {
+            [github]: {
+              enabled: true,
+              transport: { type: "http", url: "https://api.githubcopilot.com/mcp/", headers: [] },
+            },
+          },
+        });
+        const headerDelivery = {
+          ...deliver(`Bearer ${SECRET}`),
+          destination: "https://api.githubcopilot.com/mcp",
+        };
+
+        assert.equal(yield* service.receiveSecretSlot(providerSlot, deliver()), "ready");
+        assert.equal(yield* service.receiveSecretSlot(providerSlot, deliver(SECRET)), "copied");
+        assert.equal(yield* service.receiveSecretSlot(headerSlot, headerDelivery), "copied");
+
+        const settings = yield* service.getSettings;
+        assert.equal(settings.providerInstances[claudeId]?.environment?.[0]?.value, SECRET);
+        const transport = settings.mcpServers[github]?.transport;
+        assert.equal(
+          transport?.type === "http" ? transport.headers[0]?.value : undefined,
+          `Bearer ${SECRET}`,
+        );
+        const client = ServerSettingsModule.redactServerSettingsForClient(settings, {
+          secretReferences: true,
+        });
+        assert.notInclude(JSON.stringify(client), SECRET);
+        assert.deepInclude(client.providerInstances[claudeId]?.environment?.[0], {
+          value: "",
+          valueRedacted: true,
+        });
+        assert.notInclude(yield* fs.readFileString(config.settingsPath), SECRET);
+
+        const read = yield* service.readSecretSlot(providerSlot);
+        assert.equal(read._tag === "Stored" ? Redacted.value(read.value) : read._tag, SECRET);
+        // The box's own key now: kept unless the copy says to replace it.
+        assert.equal(yield* service.receiveSecretSlot(providerSlot, deliver("sk-other")), "exists");
+        const kept = yield* service.readSecretSlot(providerSlot);
+        assert.equal(kept._tag === "Stored" ? Redacted.value(kept.value) : kept._tag, SECRET);
+        assert.equal(
+          yield* service.receiveSecretSlot(providerSlot, deliver("sk-other", true)),
+          "copied",
+        );
+      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+    );
+
+    it.effect("never reads out a secret reference", () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        yield* decodeServerSettingsPatch({
+          secretProviders: {
+            personal: { kind: "one_password", label: "Personal", config: { account: "my" } },
+          },
+        }).pipe(Effect.flatMap(service.updateSettings));
+        yield* service.updateProviderInstance({
+          operation: "upsert",
+          instanceId: claudeId,
+          instance: {
+            driver: claude,
+            environment: [
+              {
+                name: "ANTHROPIC_API_KEY",
+                value: {
+                  provider: SecretProviderId.make("personal"),
+                  reference: "op://Private/Anthropic/key",
+                },
+                sensitive: true,
+              },
+            ],
+          },
+        });
+        assert.deepEqual(yield* service.readSecretSlot(providerSlot), {
+          _tag: "Refused",
+          reason: "source_not_stored",
+        });
+      }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+    );
+
+    it.effect("never reads or overwrites a key an administrator pins", () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        yield* service.updateProviderInstance({
+          operation: "upsert",
+          instanceId: claudeId,
+          instance: { driver: claude },
+        });
+        assert.deepEqual(yield* service.readSecretSlot(providerSlot), {
+          _tag: "Refused",
+          reason: "policy_locked",
+        });
+        assert.equal(
+          yield* service.receiveSecretSlot(providerSlot, deliver(SECRET, true)),
+          "policy_locked",
+        );
+      }).pipe(
+        Effect.provide(
+          layerServerSettings({
+            schemaVersion: 1,
+            organization: "Example Corp",
+            limits: {
+              providers: {
+                instances: {
+                  [claude]: {
+                    locked: true,
+                    environment: [{ name: "ANTHROPIC_API_KEY", value: "sk-admin" }],
+                  },
+                },
+              },
+            },
+          }),
+        ),
+      ),
+    );
+  },
 );

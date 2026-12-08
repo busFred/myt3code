@@ -23,6 +23,8 @@ import {
   globalIdleCompaction,
   isSecretReference,
   type SecretReference,
+  type SettingsSecretCopySlot,
+  isManagedSettingPath,
   withIdleCompaction,
 } from "@t3tools/contracts";
 import * as Cache from "effect/Cache";
@@ -40,6 +42,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
+import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -82,6 +85,9 @@ import {
   withoutRedirectedSecrets,
   SECRET_REDACTED,
   type SettingsSecret,
+  locateSecretSlot,
+  secretSlotSettingsPath,
+  withSecretSlotValue,
 } from "./settingsSecrets.ts";
 
 export {
@@ -356,6 +362,64 @@ function ensureProviderInstanceMutationAllowed(
   return Effect.void;
 }
 
+/** One saved secret, read to copy it to a linked environment. */
+export type SecretSlotSource =
+  | {
+      readonly _tag: "Stored";
+      readonly value: Redacted.Redacted<string>;
+      /** Where the slot sends it; the receiving slot must send it to the same place. */
+      readonly destination: string | null;
+    }
+  | { readonly _tag: "Refused"; readonly reason: "source_not_stored" | "policy_locked" };
+
+/** What receiving a linked environment's copy at a slot did, or with no value would do. */
+export type SecretSlotReceipt =
+  | "ready"
+  | "copied"
+  | "exists"
+  | "missing_slot"
+  | "destination_mismatch"
+  | "policy_locked";
+
+export interface SecretSlotDelivery {
+  readonly destination: string | null;
+  readonly replace: boolean;
+  readonly value?: Redacted.Redacted<string> | undefined;
+}
+
+/** Whether a policy locks the slot: as a setting path, or as a pinned provider field. */
+const isSecretSlotLocked = (
+  lockedPaths: ReadonlyArray<string>,
+  lockedInstanceFields: Readonly<Record<string, ReadonlyArray<string>>>,
+  slot: SettingsSecretCopySlot,
+) => {
+  if (isManagedSettingPath({ lockedSettings: lockedPaths }, secretSlotSettingsPath(slot))) {
+    return true;
+  }
+  if (slot.kind !== "providerEnvironment" && slot.kind !== "providerConfig") return false;
+  const locked = lockedInstanceFields[slot.driver] ?? [];
+  return slot.kind === "providerEnvironment"
+    ? locked.includes("environment") || locked.includes(`environment.${slot.name}`)
+    : locked.includes(`config.${slot.field}`);
+};
+
+const secretSlotVerdict = (
+  settings: ServerSettings,
+  slot: SettingsSecretCopySlot,
+  delivery: SecretSlotDelivery,
+): "ready" | SecretSlotNotReady["receipt"] => {
+  const located = locateSecretSlot(settings, slot);
+  if (typeof located === "string") return "missing_slot";
+  // A key saved for one address is never sent to another: `withoutRedirectedSecrets`.
+  if (located.destination !== delivery.destination) return "destination_mismatch";
+  return located.holding._tag === "none" || delivery.replace ? "ready" : "exists";
+};
+
+/** Ends a receiving write whose slot stopped taking the copy, without saving. */
+class SecretSlotNotReady extends Schema.TaggedError<SecretSlotNotReady>()("SecretSlotNotReady", {
+  receipt: Schema.Literals(["exists", "missing_slot", "destination_mismatch"]),
+}) {}
+
 export class ServerSettingsService extends Context.Service<
   ServerSettingsService,
   {
@@ -387,6 +451,23 @@ export class ServerSettingsService extends Context.Service<
     readonly withSettingsSnapshot: <A, E, R>(
       use: (settings: ServerSettings) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | ServerSettingsError, R>;
+
+    /**
+     * The user's own stored value at one slot, to copy it to a linked environment. Never a value
+     * a policy pins or locks, a secret reference, or a variable clients see.
+     */
+    readonly readSecretSlot: (
+      slot: SettingsSecretCopySlot,
+    ) => Effect.Effect<SecretSlotSource, ServerSettingsError>;
+
+    /**
+     * Saves a linked environment's copy at one slot through the ordinary settings write (locks,
+     * secret store, rollback, redacted broadcast). Without a value it only answers whether it would.
+     */
+    readonly receiveSecretSlot: (
+      slot: SettingsSecretCopySlot,
+      delivery: SecretSlotDelivery,
+    ) => Effect.Effect<SecretSlotReceipt, ServerSettingsError>;
 
     readonly streamChanges: Stream.Stream<ServerSettings>;
 
@@ -455,6 +536,46 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
       ),
     withSettingsSnapshot: (use) =>
       writeSemaphore.withPermits(1)(getSettings.pipe(Effect.flatMap(use))),
+    // Test settings hold secrets inline, as typed.
+    readSecretSlot: (slot) =>
+      Ref.get(currentSettingsRef).pipe(
+        Effect.map((settings): SecretSlotSource => {
+          if (isSecretSlotLocked(managedPolicy?.lockedSettings ?? [], {}, slot)) {
+            return { _tag: "Refused", reason: "policy_locked" };
+          }
+          const located = locateSecretSlot(settings, slot);
+          return typeof located !== "string" && located.holding._tag === "inline"
+            ? {
+                _tag: "Stored",
+                value: Redacted.make(located.holding.value),
+                destination: located.destination,
+              }
+            : { _tag: "Refused", reason: "source_not_stored" };
+        }),
+      ),
+    receiveSecretSlot: (slot, delivery) => {
+      if (isSecretSlotLocked(managedPolicy?.lockedSettings ?? [], {}, slot)) {
+        return Effect.succeed("policy_locked" as const);
+      }
+      const value = delivery.value;
+      if (value === undefined) {
+        return Ref.get(currentSettingsRef).pipe(
+          Effect.map((settings) => secretSlotVerdict(settings, slot, delivery)),
+        );
+      }
+      return writeSemaphore.withPermits(1)(
+        Effect.gen(function* () {
+          const current = yield* Ref.get(currentSettingsRef);
+          const verdict = secretSlotVerdict(current, slot, delivery);
+          if (verdict !== "ready") return verdict;
+          const next = yield* normalizeServerSettings(
+            withSecretSlotValue(current, slot, Redacted.value(value)),
+          );
+          yield* Ref.set(currentSettingsRef, next);
+          return "copied" as const;
+        }),
+      );
+    },
     streamChanges: Stream.empty,
     subscribeChanges: Effect.succeed(Stream.empty),
   } satisfies ServerSettingsService["Service"];
@@ -1488,10 +1609,10 @@ const make = Effect.gen(function* () {
     );
   };
 
-  const updateAndPersistSettings = (
+  const updateAndPersistSettings = <E = never>(
     patch: ServerSettingsPatch,
-    update: (current: ServerSettings) => Effect.Effect<ServerSettings, ServerSettingsError>,
-  ): Effect.Effect<ServerSettings, ServerSettingsError> =>
+    update: (current: ServerSettings) => Effect.Effect<ServerSettings, E | ServerSettingsError>,
+  ): Effect.Effect<ServerSettings, E | ServerSettingsError> =>
     writeSemaphore.withPermits(1)(
       Effect.gen(function* () {
         const { settings: current, parseFailure } = yield* reloadSettings;
@@ -1724,6 +1845,64 @@ const make = Effect.gen(function* () {
     yield* Deferred.succeed(startedDeferred, undefined).pipe(Effect.orDie);
   });
 
+  const secretSlotLocked = (slot: SettingsSecretCopySlot) =>
+    isSecretSlotLocked(managed.lockedPaths, managedProviders.lockedInstanceFields, slot);
+
+  // Reads the stored file, never `getSettings`: that lays the policy's values over the user's.
+  const readSecretSlot = Effect.fn("serverSettings.readSecretSlot")(function* (
+    slot: SettingsSecretCopySlot,
+  ): Effect.fn.Return<SecretSlotSource, ServerSettingsError> {
+    const refused = (reason: "source_not_stored" | "policy_locked"): SecretSlotSource => ({
+      _tag: "Refused",
+      reason,
+    });
+    if (secretSlotLocked(slot)) return refused("policy_locked");
+    const located = locateSecretSlot(yield* getSettingsFromCache, slot);
+    if (typeof located === "string") return refused("source_not_stored");
+    const { holding, destination } = located;
+    if (holding._tag === "inline") {
+      return { _tag: "Stored", value: Redacted.make(holding.value), destination };
+    }
+    if (holding._tag !== "stored") return refused("source_not_stored");
+    const stored = yield* secretStore
+      .get(located.secretName)
+      .pipe(
+        Effect.mapError(
+          (cause) => new ServerSettingsError({ settingsPath, operation: "read-secret", cause }),
+        ),
+      );
+    if (Option.isNone(stored) || stored.value.length === 0) return refused("source_not_stored");
+    return { _tag: "Stored", value: Redacted.make(textDecoder.decode(stored.value)), destination };
+  });
+
+  const receiveSecretSlot = Effect.fn("serverSettings.receiveSecretSlot")(function* (
+    slot: SettingsSecretCopySlot,
+    delivery: SecretSlotDelivery,
+  ): Effect.fn.Return<SecretSlotReceipt, ServerSettingsError> {
+    if (secretSlotLocked(slot)) return "policy_locked";
+    const value = delivery.value;
+    if (value === undefined) {
+      return secretSlotVerdict(yield* getSettingsFromCache, slot, delivery);
+    }
+    // Decided again under the write lock, against the settings this write replaces.
+    return yield* updateAndPersistSettings({}, (current) => {
+      const verdict = secretSlotVerdict(current, slot, delivery);
+      return verdict === "ready"
+        ? Effect.succeed(withSecretSlotValue(current, slot, Redacted.value(value)))
+        : Effect.fail(new SecretSlotNotReady({ receipt: verdict }));
+    }).pipe(
+      Effect.as<SecretSlotReceipt>("copied"),
+      Effect.catchTags({
+        SecretSlotNotReady: (error) => Effect.succeed(error.receipt),
+        ServerSettingsError: (error) =>
+          error.operation === "write-managed-setting" ||
+          error.operation === "use-disallowed-provider"
+            ? Effect.succeed<SecretSlotReceipt>("policy_locked")
+            : Effect.fail(error),
+      }),
+    );
+  });
+
   return {
     managedPolicy,
     start,
@@ -1749,6 +1928,8 @@ const make = Effect.gen(function* () {
         Effect.succeed(setProjectMcpServer(current, projectId, name, server)),
       ),
     withSettingsSnapshot,
+    readSecretSlot,
+    receiveSecretSlot,
     get streamChanges() {
       return Stream.fromPubSub(changesPubSub);
     },
