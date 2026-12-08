@@ -140,6 +140,7 @@ describe("ProviderInstanceCard use on all machines", () => {
         acrossMachines={{
           differs: createProviderInstanceCopyDiff(instance, { targets, shape }),
           onCopy,
+          hazard: () => false,
         }}
         {...overrides}
       />

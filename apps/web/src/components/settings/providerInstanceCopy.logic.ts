@@ -263,6 +263,18 @@ function hasStoredSecret(
       );
 }
 
+/** Whether copying `field` also sends a key `source` keeps in its secret store. */
+export function providerInstanceFieldStoresSecret(
+  source: ProviderInstanceConfig,
+  field: ProviderInstanceFieldId,
+  shape: ProviderInstanceCopyShape,
+): boolean {
+  return (
+    planProviderInstanceCopy(source, { driver: source.driver }, field, shape).storedSecrets.length >
+    0
+  );
+}
+
 /** Whether pressing the action on `target` would change it, or report a secret it lacks. */
 export function providerInstanceFieldDiffers(
   source: ProviderInstanceConfig,
@@ -336,6 +348,8 @@ export interface ProviderInstanceCopyTarget {
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly instance: ProviderInstanceConfig;
+  /** False for a default instance that only runs live: there is no saved entry to send a key to. */
+  readonly saved: boolean;
   readonly locks: ManagedInstanceLocks | undefined;
 }
 
@@ -369,6 +383,7 @@ export function resolveProviderInstanceCopyTargets(
         environmentId: environment.environmentId,
         label: environment.label,
         instance: saved ?? { driver: source.driver },
+        saved: saved !== undefined,
         locks: managedInstanceLocks(serverConfig.managedPolicy, source.driver),
       });
     } else {

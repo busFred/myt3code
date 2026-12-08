@@ -41,7 +41,14 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { useMcpServerDialog } from "./McpServerDialog";
-import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
+import { mcpServerSecretSlots } from "./secretCopy.logic";
+import { copySavedSecrets, useSecretCopyCandidates } from "./settingsSecretCopy";
+import {
+  SettingsPageContainer,
+  SettingsRow,
+  SettingsSection,
+  UseOnAllMachinesButton,
+} from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
 import {
   classifyMcpServerGroup,
@@ -407,6 +414,12 @@ function McpGatewayServerRow({
   const [signingOut, setSigningOut] = useState(false);
   const [removing, setRemoving] = useState<"confirm" | "busy" | null>(null);
   const input = { server: server.name };
+  const keys = mcpServerSecretSlots(server.name, config);
+  const keyHolders = useSecretCopyCandidates(
+    canEdit && lockedReason === undefined && keys.length > 0 ? environmentId : null,
+  )?.filter(
+    ({ settings }) => settings.mcpServers[server.name]?.transport.type === config?.transport.type,
+  );
   const { begin, dialog } = useMcpSignInDialog({
     server: server.name,
     start: async () => {
@@ -510,6 +523,19 @@ function McpGatewayServerRow({
 
   const actions = !canManage ? null : (
     <div className="flex items-center justify-end gap-1.5">
+      {keyHolders !== undefined && keyHolders.length > 0 ? (
+        <UseOnAllMachinesButton
+          label={server.name}
+          hazard
+          onClick={() =>
+            void copySavedSecrets({
+              sourceEnvironmentId: environmentId,
+              items: keys,
+              targets: keyHolders,
+            })
+          }
+        />
+      ) : null}
       {signInControl}
       {config === undefined ? (
         <span aria-hidden className="inline-block size-8 shrink-0 sm:size-7" />
