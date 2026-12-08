@@ -1,6 +1,6 @@
 export interface SecretCopyDialogRequest {
-  /** The machines the key would go to, by name. */
-  readonly targets: ReadonlyArray<string>;
+  /** The machines the key would go to, one entry each: two machines may share a name. */
+  readonly targets: ReadonlyArray<{ readonly id: string; readonly label: string }>;
   /** The keys, by field or variable name; never a value. */
   readonly items: ReadonlyArray<string>;
   /** The machines already hold their own key, and this overwrites it. */

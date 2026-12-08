@@ -53,7 +53,7 @@ export function SecretCopyDialogHost() {
             </p>
             <ul className="list-disc ps-5 font-medium text-foreground">
               {request?.targets.map((target) => (
-                <li key={target}>{target}</li>
+                <li key={target.id}>{target.label}</li>
               ))}
             </ul>
             <p className="font-medium text-destructive-foreground">
