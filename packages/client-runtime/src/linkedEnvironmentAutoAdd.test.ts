@@ -1,4 +1,4 @@
-import { EnvironmentId, type PeerLinkSummary } from "@t3tools/contracts";
+import { EnvironmentId, type PeerLinkName, type PeerLinkSummary } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -12,6 +12,12 @@ const link = (name: string, access: PeerLinkSummary["access"] = "full-access") =
   label: name,
   access,
   status: "reachable" as PeerLinkSummary["status"],
+});
+// A link name as `peerLinks.names` returns it: no status, and no access from an older server.
+const name = (label: string, access?: PeerLinkName["access"]): PeerLinkName => ({
+  environmentId: id(label),
+  label,
+  ...(access === undefined ? {} : { access }),
 });
 const readEntries = () => new Map<EnvironmentId, ConnectionCatalogEntry>();
 const entry = (name: string, via?: EnvironmentId): ConnectionCatalogEntry => ({
@@ -101,7 +107,7 @@ describe("following full-access links", () => {
         entries.delete(target);
       },
     );
-    const check = (links: ReadonlyArray<ReturnType<typeof link>>) =>
+    const check = (links: ReadonlyArray<ReturnType<typeof link> | PeerLinkName>) =>
       add({
         viaEnvironmentId: id("source"),
         links,
@@ -162,6 +168,24 @@ describe("following full-access links", () => {
     expect(revocations).toEqual([id("auto")]);
   });
 
+  it("follows link names by their access, without any probe status", async () => {
+    const { entries, revocations, check } = harness();
+    await check([name("auto", "full-access")]);
+    expect(entries.has(id("auto"))).toBe(true);
+    await check([name("auto", "approval-required")]);
+    expect(entries.has(id("auto"))).toBe(false);
+    expect(revocations).toEqual([id("auto")]);
+  });
+
+  it("adds a link whose access is unknown, and never removes a machine for it", async () => {
+    const { entries, revocations, check } = harness();
+    await check([name("auto")]);
+    expect(entries.has(id("auto"))).toBe(true);
+    await check([name("auto")]);
+    expect(entries.has(id("auto"))).toBe(true);
+    expect(revocations).toEqual([]);
+  });
+
   it("keeps a full-access link to an unreachable machine until its link is removed", async () => {
     const entries = new Map([
       [id("offline"), entry("offline", id("source"))],
@@ -182,5 +206,56 @@ describe("following full-access links", () => {
     expect([...entries.keys()]).toEqual([id("offline")]);
     await check({ ...input, links: [] });
     expect([...entries.keys()]).toEqual([]);
+  });
+});
+
+describe("a burst of link updates", () => {
+  it("runs only the latest list that waits behind a run in progress", async () => {
+    const { promise: gate, resolve: open } = Promise.withResolvers<void>();
+    const connected: string[] = [];
+    const add = createLinkedEnvironmentAutoAdder(
+      async (_via, target) => {
+        if (target.label === "first") await gate;
+        connected.push(target.label);
+        return { type: "connected" };
+      },
+      async () => undefined,
+    );
+    const input = {
+      viaEnvironmentId: id("source"),
+      readEntries,
+      isWanted: () => true,
+    };
+    const first = add({ ...input, links: [link("first")] });
+    // These wait behind the first run; only the last one's list matters.
+    const stale = add({ ...input, links: [link("stale")] });
+    const latest = add({ ...input, links: [link("first"), link("latest")] });
+    open();
+    await Promise.all([first, stale, latest]);
+    expect(connected).toEqual(["first", "latest"]);
+  });
+
+  it("does not hold pairing back while a removal is slow", async () => {
+    const { promise: gate, resolve: open } = Promise.withResolvers<void>();
+    const entries = new Map([[id("gone"), entry("gone", id("source"))]]);
+    const { promise: paired, resolve: markPaired } = Promise.withResolvers<string>();
+    const add = createLinkedEnvironmentAutoAdder(
+      async (_via, target) => {
+        markPaired(target.label);
+        return { type: "connected" };
+      },
+      async () => gate,
+    );
+    const input = {
+      viaEnvironmentId: id("source"),
+      readEntries: () => entries,
+      isWanted: () => true,
+    };
+    const slow = add({ ...input, links: [] });
+    const next = add({ ...input, links: [link("new")] });
+    // The slow removal still runs, yet pairing for the next list is not held behind it.
+    expect(await paired).toBe("new");
+    open();
+    await Promise.all([slow, next]);
   });
 });
