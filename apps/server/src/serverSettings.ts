@@ -1849,7 +1849,7 @@ const make = Effect.gen(function* () {
     isSecretSlotLocked(managed.lockedPaths, managedProviders.lockedInstanceFields, slot);
 
   // Reads the stored file, never `getSettings`: that lays the policy's values over the user's.
-  const readSecretSlot = Effect.fn("serverSettings.readSecretSlot")(function* (
+  const readSecretSlotUnlocked = Effect.fn("serverSettings.readSecretSlot")(function* (
     slot: SettingsSecretCopySlot,
   ): Effect.fn.Return<SecretSlotSource, ServerSettingsError> {
     const refused = (reason: "source_not_stored" | "policy_locked"): SecretSlotSource => ({
@@ -1874,6 +1874,10 @@ const make = Effect.gen(function* () {
     if (Option.isNone(stored) || stored.value.length === 0) return refused("source_not_stored");
     return { _tag: "Stored", value: Redacted.make(textDecoder.decode(stored.value)), destination };
   });
+
+  // Under the write lock, so the destination and the value always come from the same save.
+  const readSecretSlot = (slot: SettingsSecretCopySlot) =>
+    writeSemaphore.withPermits(1)(readSecretSlotUnlocked(slot));
 
   const receiveSecretSlot = Effect.fn("serverSettings.receiveSecretSlot")(function* (
     slot: SettingsSecretCopySlot,
