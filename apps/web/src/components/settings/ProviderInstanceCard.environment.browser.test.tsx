@@ -6,7 +6,10 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { render } from "../../../test/render";
 import { ProviderEnvironmentSection, ProviderInstanceCard } from "./ProviderInstanceCard";
 import { providerClients } from "./providerDriverMeta";
-import type { ProviderInstanceCopyShape } from "./providerInstanceCopy.logic";
+import {
+  createProviderInstanceCopyDiff,
+  type ProviderInstanceCopyShape,
+} from "./providerInstanceCopy.logic";
 
 const savedSecret = {
   name: "FAKE_API_KEY",
@@ -118,10 +121,11 @@ describe("ProviderInstanceCard use on all machines", () => {
     } & Partial<ComponentProps<typeof ProviderInstanceCard>>,
   ) {
     const { targets, onCopy = vi.fn(), ...overrides } = options;
+    const instance = { driver: codex, config: { binaryPath: "/opt/codex" } };
     return (
       <ProviderInstanceCard
         instanceId={ProviderInstanceId.make("codex")}
-        instance={{ driver: codex, config: { binaryPath: "/opt/codex" } }}
+        instance={instance}
         driverOption={providerClients.get(codex)}
         liveProvider={undefined}
         mode="editor"
@@ -133,7 +137,10 @@ describe("ProviderInstanceCard use on all machines", () => {
         onCustomModelRemoved={() => {}}
         onToggleFavorite={() => {}}
         onModelOrderChange={() => {}}
-        acrossMachines={{ targets, shape, onCopy }}
+        acrossMachines={{
+          differs: createProviderInstanceCopyDiff(instance, { targets, shape }),
+          onCopy,
+        }}
         {...overrides}
       />
     );
