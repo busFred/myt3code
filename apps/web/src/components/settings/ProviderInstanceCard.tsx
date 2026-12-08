@@ -72,9 +72,6 @@ import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayo
 import {
   configFieldId,
   environmentFieldId,
-  providerInstanceFieldDiffers,
-  type ProviderInstanceCopyShape,
-  type ProviderInstanceCopyTarget,
   type ProviderInstanceFieldId,
 } from "./providerInstanceCopy.logic";
 import { AcpSessionManagementSection } from "./AcpSessionManagementSection";
@@ -768,8 +765,8 @@ interface ProjectOverrideControl {
 
 /** The same instance on the other connected machines, and what pressing "Use on all machines" does. */
 interface AcrossMachinesControl {
-  readonly targets: ReadonlyArray<ProviderInstanceCopyTarget>;
-  readonly shape: ProviderInstanceCopyShape;
+  /** Whether the field would change any other machine; see `createProviderInstanceCopyDiff`. */
+  readonly differs: (field: ProviderInstanceFieldId) => boolean;
   readonly onCopy: (field: ProviderInstanceFieldId) => void;
 }
 
@@ -1078,12 +1075,7 @@ export function ProviderInstanceCard({
   };
 
   const copyToAllMachines = (field: ProviderInstanceFieldId) =>
-    acrossMachines === undefined ||
-    readOnly ||
-    !canWriteSettings ||
-    !acrossMachines.targets.some((target) =>
-      providerInstanceFieldDiffers(instance, target.instance, field, acrossMachines.shape),
-    )
+    acrossMachines === undefined || readOnly || !canWriteSettings || !acrossMachines.differs(field)
       ? undefined
       : () => acrossMachines.onCopy(field);
 
