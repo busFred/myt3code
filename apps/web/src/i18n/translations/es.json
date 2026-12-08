@@ -18852,7 +18852,7 @@
   "e512ce0be8e9e140": ["Esto envía la clave guardada para ", ["items"], " desde esta máquina a:"],
   "aeb26bf6fcbadb8b": "Reemplazar clave",
   "dab72d9d30e05a35": "Copiar clave",
-  "b5173677daa93a60": "Cualquiera con acceso completo a esas máquinas puede usar la clave. Viaja directamente desde esta máquina a cada una de ellas, nunca a través de T3 Connect.",
+  "9a2d65b482a513be": "Cualquiera con acceso completo a esas máquinas puede usar la clave.",
   "defe064067aaf23a": "Secreto guardado; introduce un valor nuevo para reemplazarlo",
   "baae238d32303934": "Sin definir",
   "7b421fa00833aeca": "Introduce un nombre.",
