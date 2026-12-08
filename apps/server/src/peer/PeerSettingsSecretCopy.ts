@@ -271,7 +271,7 @@ const make = Effect.gen(function* () {
     "PeerSettingsSecretCopy.copyToLinked",
   )(function* (input, client) {
     const result = yield* attempt(input, client.scopes);
-    yield* Effect.logInfo("Copied a saved secret to a linked environment", {
+    yield* Effect.logInfo("Saved-secret copy to a linked environment finished", {
       to: input.targetEnvironmentId,
       slot: input.slot,
       outcome: result.outcome,
