@@ -48,7 +48,7 @@ export function SecretCopyDialogHost() {
           <AlertDialogDescription render={<div />} className="grid gap-3">
             <p>
               {replace
-                ? gt`These machines already have their own key for ${{ items }}. This overwrites it with the key saved on this machine:`
+                ? gt`These machines already have their own key for ${{ items }}. Replace it with the one on ${{ thisMachine: request?.sourceLabel || "this machine" }}?`
                 : gt`This sends the saved key for ${{ items }} from this machine to:`}
             </p>
             <ul className="list-disc ps-5 font-medium text-foreground">

@@ -7340,23 +7340,13 @@
   "4951ced799fd3053": "Add project action…",
   "58ed621df434a204": "Script actions",
   "b61178c878fa19de": "Actions",
-  "2d41aee3ad8468b7": [
+  "2402a0185e7c3fb4": [
     [
       "count",
       "plural",
       {
-        "one": [
-          ["name"],
-          " has ",
-          ["count"],
-          " submodule. Fetch it with its own nested submodules, or skip it for now."
-        ],
-        "other": [
-          ["name"],
-          " has ",
-          ["count"],
-          " submodules. Fetch the ones you need, each with its own nested submodules."
-        ]
+        "one": [["name"], " has ", ["count"], " submodule. Fetch it, or skip it."],
+        "other": [["name"], " has ", ["count"], " submodules. Pick the ones to fetch."]
       }
     ]
   ],
@@ -15483,7 +15473,7 @@
   "f625bc5e4ff61842": "Port",
   "c062521c475d6cf9": "Add environment",
   "a96d122e30d02f58": "Also link to this computer's server with Full access",
-  "ca3e044214be66ad": "Agents on this computer get full access to this machine. Other T3 apps can add it automatically.",
+  "b26a223073d5377f": "Agents here get full access to it. Your other T3 apps can add it automatically.",
   "8563ee5d42c41b10": "Checking whether this machine can be linked…",
   "1b623443ebf74d30": "Provider",
   "f52bb55b43d2db0c": "Identity",
@@ -16346,7 +16336,7 @@
   "a353886ba6693ab7": "Authorized clients",
   "320abbac2c297ca3": "Enable network access?",
   "e3f8e8aa11137a18": "Disable network access?",
-  "1c6365167c0351e8": "Changing network access restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
+  "f3411d8672a50511": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
   "3b8f7de77090e308": "Let your other devices connect to T3 Code over the network. Pair devices to give them access. T3 Code will restart.",
   "c54e82dfb776c756": "Devices connected over your local network will disconnect. Existing tunnels, such as T3 Connect or Tailscale HTTPS, keep working. T3 Code will restart.",
   "cbe80eca0e698d0a": "Restart and enable",
@@ -16391,7 +16381,7 @@
   "5efa21c55ba2ac54": "This connection can create access links but cannot view authorized clients.",
   "40335d08877bc746": "Applying…",
   "84fc63fcbcce915e": "Disable Tailscale HTTPS?",
-  "2a56c9df0b9c9467": "Changing Tailscale HTTPS restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
+  "ed28559845ce176f": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
   "ffc4349140138783": "T3 Code will restart the local backend without Tailscale Serve.",
   "336b538d6e55ed78": "Restarting…",
   "cd7ad8d91a063d09": "Set up Tailscale HTTPS?",
@@ -17374,10 +17364,6 @@
       }
     ]
   ],
-  "aeefb3210c48ad31": [
-    ["source"],
-    " could not be told yet and still shows the old expiry. Pick the expiry again to retry."
-  ],
   "df6ab709c62ce358": "Could not change the expiry",
   "e51b335aaf7fb97f": "A machine does not report its link's session. Link it again to renew.",
   "968e16ce39ac92f9": "Check that this app is signed in there with access management.",
@@ -17457,19 +17443,13 @@
       }
     ]
   ],
-  "fbf92a71bd6dffbb": [
+  "765a3966811653ef": [
     [
       "count",
       "plural",
       {
-        "one": [
-          ["count"],
-          " machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days."
-        ],
-        "other": [
-          ["count"],
-          " machines run an older T3 Code that ignored the expiry, so their links last the default 30 days."
-        ]
+        "one": [["count"], " machine runs an older T3 Code, so its link lasts 30 days."],
+        "other": [["count"], " machines run an older T3 Code, so their links last 30 days."]
       }
     ]
   ],
@@ -17538,12 +17518,10 @@
     " over plain http, so it cannot invite the desktop app there."
   ],
   "846a9a5f03b50873": "Join a network it is on, such as its Tailscale network, and try again.",
-  "295dc70faf9c78d7": [
+  "5bfad2f6dc249cd1": [
     "Forget ",
     ["label"],
-    "? Agents here stop working there, and their session on ",
-    ["label"],
-    " ends too if it answers. Devices that added the machine automatically will remove it on their next check. Manually paired devices keep their sessions."
+    "? Machines that added it automatically drop it too; manually paired ones keep it."
   ],
   "0c2beb684fd0c722": [["label"], " did not answer"],
   "17acf807aa38a29a": [
@@ -17552,7 +17530,7 @@
     "'s Sharing & access to end the session there too."
   ],
   "135dc50eb50cd920": "Could not forget the link",
-  "b1631ac981896b15": "Machines linked with Full access join this device's sidebar on their own and are removed when their link loses Full access. One you remove stays removed until you press Connect on it.",
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "57fbbfc0863639e6": "Add linked machines to this device",
   "130e51beb6cf5aad": "Link an environment",
   "122c3e355699e69d": "Agents here can then launch, message and wait on threads there. It appears under Authorized clients in that environment's Sharing & access, where it can be revoked.",
@@ -18038,7 +18016,7 @@
     },
     ", which is not available in this build. Its configuration is preserved."
   ],
-  "ed139805539ed18a": "Favorites, order and hidden models apply on every connected environment with this provider. Custom models are saved on the selected environment.",
+  "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "Fast mode",
   "5d6fbee1bb17357c": "No reasoning",
   "b04661ee57be5a4b": "Enter a model slug.",
@@ -18712,10 +18690,12 @@
   "a8fad08ceff4e04f": "Disabled tasks stay saved but do not run.",
   "72c1dd4fcf32135a": "Replace the key on other machines?",
   "c59c5a257495bac0": "Copy the saved key to other machines?",
-  "7dbe45a90ced1690": [
+  "2c419b364e53b9b4": [
     "These machines already have their own key for ",
     ["items"],
-    ". This overwrites it with the key saved on this machine:"
+    ". Replace it with the one on ",
+    ["thisMachine"],
+    "?"
   ],
   "e512ce0be8e9e140": ["This sends the saved key for ", ["items"], " from this machine to:"],
   "aeb26bf6fcbadb8b": "Replace key",
@@ -18896,12 +18876,12 @@
   "93a0de7f3ff8287b": "Check for Updates",
   "68898ceffcc969e0": "Update available.",
   "074d225fd9ccdd66": "Current version of the application.",
-  "4d094c134f053f49": [
-    "Background service is build ",
+  "cd059b2c3240eff5": [
+    "Service build ",
     ["serviceBuild"],
-    "; this app is build ",
+    " doesn't match app build ",
     ["appBuild"],
-    ". Reinstall brings both to the published build."
+    ". Reinstall to match them."
   ],
   "ef7a56d4fdf5cc75": "Download and reinstall this version of T3 Code",
   "57c78e9c8d07f649": [
@@ -19069,7 +19049,7 @@
   "537b13fd9a0e132a": "Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.",
   "a2311e0445c5d648": "Snooze threads until their usage limits reset. Enable auto-resume to continue the agent after the reset.",
   "d3bcfa2153d13bf0": "Queue",
-  "9df2bd992aa2ea0a": "When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
   "c973184377f6193b": "Reset batch queued messages from other threads to default",
   "c3f360650bc87130": "Auto-settle",
   "228fbe1ed8abbc08": "Settle a thread when its pull request merges. Closed pull requests still settle automatically.",

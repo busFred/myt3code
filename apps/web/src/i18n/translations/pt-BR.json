@@ -7474,23 +7474,13 @@
   "4951ced799fd3053": "Adicionar ação do projeto…",
   "58ed621df434a204": "Ações de script",
   "b61178c878fa19de": "Ações",
-  "2d41aee3ad8468b7": [
+  "2402a0185e7c3fb4": [
     [
       "count",
       "plural",
       {
-        "one": [
-          ["name"],
-          " tem ",
-          ["count"],
-          " submódulo. Busque-o com seus submódulos aninhados ou pule-o por enquanto."
-        ],
-        "other": [
-          ["name"],
-          " tem ",
-          ["count"],
-          " submódulos. Busque os que você precisa, cada um com seus submódulos aninhados."
-        ]
+        "one": [["name"], " has ", ["count"], " submodule. Fetch it, or skip it."],
+        "other": [["name"], " has ", ["count"], " submodules. Pick the ones to fetch."]
       }
     ]
   ],
@@ -15709,7 +15699,7 @@
   "f625bc5e4ff61842": "Porta",
   "c062521c475d6cf9": "Adicionar ambiente",
   "a96d122e30d02f58": "Vincular também ao servidor deste computador com Acesso total",
-  "ca3e044214be66ad": "Os agentes deste computador recebem acesso total a esta máquina. Outros aplicativos T3 podem adicioná-la automaticamente.",
+  "b26a223073d5377f": "Agents here get full access to it. Your other T3 apps can add it automatically.",
   "8563ee5d42c41b10": "Verificando se esta máquina pode ser vinculada…",
   "1b623443ebf74d30": "Provedor",
   "f52bb55b43d2db0c": "Identidade",
@@ -16581,7 +16571,7 @@
   "a353886ba6693ab7": "Clientes autorizados",
   "320abbac2c297ca3": "Ativar o acesso à rede?",
   "e3f8e8aa11137a18": "Desativar o acesso à rede?",
-  "1c6365167c0351e8": "Changing network access restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
+  "f3411d8672a50511": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
   "3b8f7de77090e308": "Permita que seus outros dispositivos se conectem ao T3 Code pela rede. Pareie os dispositivos para dar acesso a eles. O T3 Code será reiniciado.",
   "c54e82dfb776c756": "Os dispositivos conectados pela sua rede local serão desconectados. Os túneis existentes, como T3 Connect ou Tailscale HTTPS, continuam funcionando. O T3 Code será reiniciado.",
   "cbe80eca0e698d0a": "Reiniciar e ativar",
@@ -16626,7 +16616,7 @@
   "5efa21c55ba2ac54": "Esta conexão pode criar links de acesso, mas não pode ver os clientes autorizados.",
   "40335d08877bc746": "Aplicando…",
   "84fc63fcbcce915e": "Desativar o Tailscale HTTPS?",
-  "2a56c9df0b9c9467": "Changing Tailscale HTTPS restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
+  "ed28559845ce176f": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
   "ffc4349140138783": "O T3 Code vai reiniciar o backend local sem o Tailscale Serve.",
   "336b538d6e55ed78": "Reiniciando…",
   "cd7ad8d91a063d09": "Configurar o Tailscale HTTPS?",
@@ -17614,10 +17604,6 @@
       }
     ]
   ],
-  "aeefb3210c48ad31": [
-    ["source"],
-    " could not be told yet and still shows the old expiry. Pick the expiry again to retry."
-  ],
   "df6ab709c62ce358": "Could not change the expiry",
   "e51b335aaf7fb97f": "A machine does not report its link's session. Link it again to renew.",
   "968e16ce39ac92f9": "Check that this app is signed in there with access management.",
@@ -17696,19 +17682,13 @@
       }
     ]
   ],
-  "fbf92a71bd6dffbb": [
+  "765a3966811653ef": [
     [
       "count",
       "plural",
       {
-        "one": [
-          ["count"],
-          " machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days."
-        ],
-        "other": [
-          ["count"],
-          " machines run an older T3 Code that ignored the expiry, so their links last the default 30 days."
-        ]
+        "one": [["count"], " machine runs an older T3 Code, so its link lasts 30 days."],
+        "other": [["count"], " machines run an older T3 Code, so their links last 30 days."]
       }
     ]
   ],
@@ -17783,12 +17763,10 @@
     " over plain http, so it cannot invite the desktop app there."
   ],
   "846a9a5f03b50873": "Entre em uma rede em que ela esteja, como a rede Tailscale dela, e tente de novo.",
-  "295dc70faf9c78d7": [
-    "Esquecer ",
+  "5bfad2f6dc249cd1": [
+    "Forget ",
     ["label"],
-    "? Os agentes daqui param de trabalhar lá, e a sessão deles em ",
-    ["label"],
-    " também termina se ele responder. Os dispositivos que adicionaram a máquina automaticamente a removerão na próxima verificação. Os dispositivos pareados manualmente mantêm suas sessões."
+    "? Machines that added it automatically drop it too; manually paired ones keep it."
   ],
   "0c2beb684fd0c722": [["label"], " não respondeu"],
   "17acf807aa38a29a": [
@@ -17797,7 +17775,7 @@
     " para encerrar a sessão lá também."
   ],
   "135dc50eb50cd920": "Não foi possível esquecer o vínculo",
-  "b1631ac981896b15": "Máquinas vinculadas com Acesso total entram sozinhas na barra lateral deste dispositivo. Uma que você remover continua removida até você tocar em Conectar nela. As máquinas adicionadas automaticamente são removidas quando o vínculo perde o Acesso total.",
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "57fbbfc0863639e6": "Adicionar máquinas vinculadas a este dispositivo",
   "130e51beb6cf5aad": "Vincular um ambiente",
   "122c3e355699e69d": "Os agentes daqui poderão então iniciar threads lá, enviar mensagens e aguardá-las. Ele aparece em Clientes autorizados em Compartilhamento e acesso daquele ambiente, onde pode ser revogado.",
@@ -18289,7 +18267,7 @@
     },
     ", que não está disponível nesta build. A configuração dela é preservada."
   ],
-  "ed139805539ed18a": "Favoritos, ordem e modelos ocultos valem em todos os ambientes conectados que têm este provedor. Modelos personalizados são salvos no ambiente selecionado.",
+  "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "Modo rápido",
   "5d6fbee1bb17357c": "Sem raciocínio",
   "b04661ee57be5a4b": "Informe o slug de um modelo.",
@@ -18962,10 +18940,12 @@
   "a8fad08ceff4e04f": "Tarefas desativadas continuam salvas, mas não são executadas.",
   "72c1dd4fcf32135a": "Substituir a chave em outras máquinas?",
   "c59c5a257495bac0": "Copiar a chave salva para outras máquinas?",
-  "7dbe45a90ced1690": [
-    "Estas máquinas já têm uma chave própria para ",
+  "2c419b364e53b9b4": [
+    "These machines already have their own key for ",
     ["items"],
-    ". Isto a sobrescreve com a chave salva nesta máquina:"
+    ". Replace it with the one on ",
+    ["thisMachine"],
+    "?"
   ],
   "e512ce0be8e9e140": ["Isto envia a chave salva para ", ["items"], " desta máquina para:"],
   "aeb26bf6fcbadb8b": "Substituir chave",
@@ -19146,12 +19126,12 @@
   "93a0de7f3ff8287b": "Verificar atualizações",
   "68898ceffcc969e0": "Atualização disponível.",
   "074d225fd9ccdd66": "Versão atual do aplicativo.",
-  "4d094c134f053f49": [
-    "Background service is build ",
+  "cd059b2c3240eff5": [
+    "Service build ",
     ["serviceBuild"],
-    "; this app is build ",
+    " doesn't match app build ",
     ["appBuild"],
-    ". Reinstall brings both to the published build."
+    ". Reinstall to match them."
   ],
   "ef7a56d4fdf5cc75": "Download and reinstall this version of T3 Code",
   "57c78e9c8d07f649": [
@@ -19319,7 +19299,7 @@
   "537b13fd9a0e132a": "Retoma as threads automaticamente quando os limites de uso delas forem redefinidos. Você pode cancelar a retomada automática em cada thread.",
   "a2311e0445c5d648": "Adia as threads até os limites de uso delas serem redefinidos. Ative a retomada automática para continuar o agente após a redefinição.",
   "d3bcfa2153d13bf0": "Queue",
-  "9df2bd992aa2ea0a": "When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
   "c973184377f6193b": "Reset batch queued messages from other threads to default",
   "c3f360650bc87130": "Concluir automaticamente",
   "228fbe1ed8abbc08": "Conclui uma thread quando o pull request dela é mesclado. Pull requests fechados continuam sendo concluídos automaticamente.",

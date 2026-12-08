@@ -931,7 +931,7 @@ export function useForgetPeerLink(environmentId: EnvironmentId, link: PeerLinkSu
   const [busy, setBusy] = useState(false);
   const forget = async () => {
     const confirmed = await (requestConfirmDialog(
-      gt`Forget ${{ label: link.label }}? Agents here stop working there, and their session on ${{ label: link.label }} ends too if it answers. Devices that added the machine automatically will remove it on their next check. Manually paired devices keep their sessions.`,
+      gt`Forget ${{ label: link.label }}? Machines that added it automatically drop it too; manually paired ones keep it.`,
       { variant: "destructive" },
     ) ?? Promise.resolve(false));
     if (!confirmed) return;
@@ -964,7 +964,7 @@ export function AutoAddLinkedEnvironmentsSetting() {
       <SettingsRow
         {...searchableSetting("auto-add-linked-environments")}
         devicePreference
-        description={gt`Machines linked with Full access join this device's sidebar on their own and are removed when their link loses Full access. One you remove stays removed until you press Connect on it.`}
+        description={gt`Show machines linked with Full access on this device, and remove them when that access ends.`}
         control={
           <Switch
             checked={enabled}

@@ -8235,35 +8235,13 @@
   "4951ced799fd3053": "Dodaj działanie projektu…",
   "58ed621df434a204": "Działania skryptu",
   "b61178c878fa19de": "Działania",
-  "2d41aee3ad8468b7": [
+  "2402a0185e7c3fb4": [
     [
       "count",
       "plural",
       {
-        "one": [
-          ["name"],
-          " ma ",
-          ["count"],
-          " submoduł. Pobierz go razem z jego zagnieżdżonymi submodułami lub na razie pomiń."
-        ],
-        "few": [
-          ["name"],
-          " ma ",
-          ["count"],
-          " submoduły. Pobierz potrzebne, każdy razem z jego zagnieżdżonymi submodułami."
-        ],
-        "many": [
-          ["name"],
-          " ma ",
-          ["count"],
-          " submodułów. Pobierz potrzebne, każdy razem z jego zagnieżdżonymi submodułami."
-        ],
-        "other": [
-          ["name"],
-          " ma ",
-          ["count"],
-          " submodułu. Pobierz potrzebne, każdy razem z jego zagnieżdżonymi submodułami."
-        ]
+        "one": [["name"], " has ", ["count"], " submodule. Fetch it, or skip it."],
+        "other": [["name"], " has ", ["count"], " submodules. Pick the ones to fetch."]
       }
     ]
   ],
@@ -17034,7 +17012,7 @@
   "f625bc5e4ff61842": "Port",
   "c062521c475d6cf9": "Dodaj środowisko",
   "a96d122e30d02f58": "Połącz także z serwerem tego komputera z Pełnym dostępem",
-  "ca3e044214be66ad": "Agenci na tym komputerze uzyskują pełny dostęp do tej maszyny. Inne aplikacje T3 mogą dodać ją automatycznie.",
+  "b26a223073d5377f": "Agents here get full access to it. Your other T3 apps can add it automatically.",
   "8563ee5d42c41b10": "Sprawdzanie, czy tę maszynę można połączyć…",
   "1b623443ebf74d30": "Dostawca",
   "f52bb55b43d2db0c": "Tożsamość",
@@ -17947,7 +17925,7 @@
   "a353886ba6693ab7": "Autoryzowani klienci",
   "320abbac2c297ca3": "Włączyć dostęp do sieci?",
   "e3f8e8aa11137a18": "Wyłączyć dostęp do sieci?",
-  "1c6365167c0351e8": "Changing network access restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
+  "f3411d8672a50511": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
   "3b8f7de77090e308": "Pozwól swoim innym urządzeniom łączyć się z T3 Code przez sieć. Sparuj urządzenia, aby nadać im dostęp. T3 Code uruchomi się ponownie.",
   "c54e82dfb776c756": "Urządzenia połączone przez sieć lokalną zostaną rozłączone. Istniejące tunele, takie jak T3 Connect czy Tailscale HTTPS, będą nadal działać. T3 Code uruchomi się ponownie.",
   "cbe80eca0e698d0a": "Uruchom ponownie i włącz",
@@ -17992,7 +17970,7 @@
   "5efa21c55ba2ac54": "To połączenie może tworzyć linki dostępu, ale nie może wyświetlać autoryzowanych klientów.",
   "40335d08877bc746": "Zastosowywanie…",
   "84fc63fcbcce915e": "Wyłączyć Tailscale HTTPS?",
-  "2a56c9df0b9c9467": "Changing Tailscale HTTPS restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
+  "ed28559845ce176f": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
   "ffc4349140138783": "T3 Code uruchomi ponownie lokalny backend bez Tailscale Serve.",
   "336b538d6e55ed78": "Ponowne uruchamianie…",
   "cd7ad8d91a063d09": "Skonfigurować Tailscale HTTPS?",
@@ -19013,10 +18991,6 @@
       }
     ]
   ],
-  "aeefb3210c48ad31": [
-    ["source"],
-    " could not be told yet and still shows the old expiry. Pick the expiry again to retry."
-  ],
   "df6ab709c62ce358": "Could not change the expiry",
   "e51b335aaf7fb97f": "A machine does not report its link's session. Link it again to renew.",
   "968e16ce39ac92f9": "Check that this app is signed in there with access management.",
@@ -19102,19 +19076,13 @@
       }
     ]
   ],
-  "fbf92a71bd6dffbb": [
+  "765a3966811653ef": [
     [
       "count",
       "plural",
       {
-        "one": [
-          ["count"],
-          " machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days."
-        ],
-        "other": [
-          ["count"],
-          " machines run an older T3 Code that ignored the expiry, so their links last the default 30 days."
-        ]
+        "one": [["count"], " machine runs an older T3 Code, so its link lasts 30 days."],
+        "other": [["count"], " machines run an older T3 Code, so their links last 30 days."]
       }
     ]
   ],
@@ -19193,12 +19161,10 @@
     " over plain http, so it cannot invite the desktop app there."
   ],
   "846a9a5f03b50873": "Dołącz do sieci, w której jest, na przykład jej sieci Tailscale, i spróbuj ponownie.",
-  "295dc70faf9c78d7": [
-    "Zapomnić ",
+  "5bfad2f6dc249cd1": [
+    "Forget ",
     ["label"],
-    "? Agenci tutaj przestaną tam pracować, a ich sesja na ",
-    ["label"],
-    " również się zakończy, jeśli odpowiada. Urządzenia, które dodały maszynę automatycznie, usuną ją przy następnej kontroli. Urządzenia sparowane ręcznie zachowują swoje sesje."
+    "? Machines that added it automatically drop it too; manually paired ones keep it."
   ],
   "0c2beb684fd0c722": [["label"], " nie odpowiedział"],
   "17acf807aa38a29a": [
@@ -19207,7 +19173,7 @@
     "'s, aby tam też zakończyć sesję."
   ],
   "135dc50eb50cd920": "Nie udało się zapomnieć powiązania",
-  "b1631ac981896b15": "Maszyny połączone z Pełnym dostępem same pojawiają się na pasku bocznym tego urządzenia. Usunięta maszyna pozostaje usunięta, dopóki nie naciśniesz przy niej Połącz. Maszyny dodane automatycznie są usuwane, gdy ich połączenie traci Pełny dostęp.",
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "57fbbfc0863639e6": "Dodawaj połączone maszyny do tego urządzenia",
   "130e51beb6cf5aad": "Powiąż środowisko",
   "122c3e355699e69d": "Agenci tutaj będą wtedy mogli uruchamiać wątki tam, wysyłać wiadomości i czekać na nie. Pojawi się w sekcji Autoryzowani klienci w Udostępnianiu i dostępie tamtego środowiska, gdzie można to unieważnić.",
@@ -19695,7 +19661,7 @@
     },
     ", który nie jest dostępny w tym wydaniu. Jego konfiguracja zostaje zachowana."
   ],
-  "ed139805539ed18a": "Ulubione, kolejność i ukryte modele obowiązują w każdym połączonym środowisku z tym dostawcą. Modele niestandardowe są zapisywane w wybranym środowisku.",
+  "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "Tryb szybki",
   "5d6fbee1bb17357c": "Bez rozumowania",
   "b04661ee57be5a4b": "Wpisz slug modelu.",
@@ -20387,10 +20353,12 @@
   "a8fad08ceff4e04f": "Wyłączone zadania pozostają zapisane, ale się nie uruchamiają.",
   "72c1dd4fcf32135a": "Zastąpić klucz na innych maszynach?",
   "c59c5a257495bac0": "Skopiować zapisany klucz na inne maszyny?",
-  "7dbe45a90ced1690": [
-    "Te maszyny mają już własny klucz dla: ",
+  "2c419b364e53b9b4": [
+    "These machines already have their own key for ",
     ["items"],
-    ". Zostanie on nadpisany kluczem zapisanym na tej maszynie:"
+    ". Replace it with the one on ",
+    ["thisMachine"],
+    "?"
   ],
   "e512ce0be8e9e140": ["Wysyła zapisany klucz dla: ", ["items"], " z tej maszyny do:"],
   "aeb26bf6fcbadb8b": "Zastąp klucz",
@@ -20577,12 +20545,12 @@
   "93a0de7f3ff8287b": "Sprawdź aktualizacje",
   "68898ceffcc969e0": "Dostępna aktualizacja.",
   "074d225fd9ccdd66": "Bieżąca wersja aplikacji.",
-  "4d094c134f053f49": [
-    "Background service is build ",
+  "cd059b2c3240eff5": [
+    "Service build ",
     ["serviceBuild"],
-    "; this app is build ",
+    " doesn't match app build ",
     ["appBuild"],
-    ". Reinstall brings both to the published build."
+    ". Reinstall to match them."
   ],
   "ef7a56d4fdf5cc75": "Download and reinstall this version of T3 Code",
   "57c78e9c8d07f649": [
@@ -20752,7 +20720,7 @@
   "537b13fd9a0e132a": "Automatycznie wznawiaj wątki po zresetowaniu ich limitów użycia. Automatyczne wznawianie możesz anulować w każdym wątku.",
   "a2311e0445c5d648": "Usypiaj wątki do zresetowania ich limitów użycia. Włącz automatyczne wznawianie, aby kontynuować agenta po resecie.",
   "d3bcfa2153d13bf0": "Queue",
-  "9df2bd992aa2ea0a": "When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
   "c973184377f6193b": "Reset batch queued messages from other threads to default",
   "c3f360650bc87130": "Automatyczne dokańczanie",
   "228fbe1ed8abbc08": "Dokańczaj wątek po scaleniu jego pull requesta. Zamknięte pull requesty nadal są dokańczane automatycznie.",
