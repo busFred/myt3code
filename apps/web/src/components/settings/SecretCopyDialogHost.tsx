@@ -57,10 +57,7 @@ export function SecretCopyDialogHost() {
               ))}
             </ul>
             <p className="font-medium text-destructive-foreground">
-              <T>
-                Anyone with full access to those machines can use the key. It travels directly from
-                this machine to each of them, never through T3 Connect.
-              </T>
+              <T>Anyone with full access to those machines can use the key.</T>
             </p>
           </AlertDialogDescription>
         </AlertDialogHeader>
