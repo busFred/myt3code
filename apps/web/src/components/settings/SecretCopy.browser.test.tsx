@@ -116,7 +116,9 @@ describe("copying a saved key to other machines", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Copy the saved key for Work generator to all machines" }),
     );
-    await expect.element(page.getByText(/never\s+through\s+T3\s+Connect/)).toBeVisible();
+    await expect
+      .element(page.getByText("Anyone with full access to those machines can use the key."))
+      .toBeVisible();
     await expect.element(page.getByRole("listitem").filter({ hasText: "desktop" })).toBeVisible();
     await expect.element(page.getByRole("listitem").filter({ hasText: "server" })).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "Cancel" }));
