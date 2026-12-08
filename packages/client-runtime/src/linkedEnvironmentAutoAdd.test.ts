@@ -93,6 +93,39 @@ describe("createLinkedEnvironmentAutoAdder", () => {
   });
 });
 
+describe("retrying and orphaned machines", () => {
+  it("tries a machine again when its link was removed and comes back after a failed attempt", async () => {
+    const { add, calls } = recorder();
+    const isWanted = () => true;
+    await add({ viaEnvironmentId: id("a"), links: [link("fail")], isWanted, readEntries });
+    await add({ viaEnvironmentId: id("a"), links: [link("fail")], isWanted, readEntries });
+    expect(calls).toEqual([`${id("a")}>fail`]);
+    await add({ viaEnvironmentId: id("a"), links: [], isWanted, readEntries });
+    await add({ viaEnvironmentId: id("a"), links: [link("fail")], isWanted, readEntries });
+    expect(calls).toEqual([`${id("a")}>fail`, `${id("a")}>fail`]);
+  });
+
+  it("removes machines added through an environment that left the app, and only those", async () => {
+    const entries = new Map<EnvironmentId, ConnectionCatalogEntry>([
+      [id("kept-via"), entry("kept-via")],
+      [id("through-kept"), entry("through-kept", id("kept-via"))],
+      [id("through-gone"), entry("through-gone", id("gone"))],
+      [id("by-hand"), entry("by-hand")],
+    ]);
+    const removed: Array<[EnvironmentId, EnvironmentId]> = [];
+    const add = createLinkedEnvironmentAutoAdder(
+      async () => ({ type: "connected" }),
+      async (via, target) => {
+        removed.push([via, target]);
+        entries.delete(target);
+      },
+    );
+    await add.removeOrphaned(() => entries);
+    expect(removed).toEqual([[id("gone"), id("through-gone")]]);
+    expect([...entries.keys()]).toEqual([id("kept-via"), id("through-kept"), id("by-hand")]);
+  });
+});
+
 describe("following full-access links", () => {
   function harness() {
     const entries = new Map<EnvironmentId, ConnectionCatalogEntry>();
