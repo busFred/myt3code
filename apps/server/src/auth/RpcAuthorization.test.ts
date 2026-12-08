@@ -912,3 +912,56 @@ it.effect("requires provider management to send /logout through chat", () =>
     ]);
   }).pipe(Effect.scoped),
 );
+
+it.effect(
+  "copies a saved secret to a linked environment only for a session that manages both",
+  () =>
+    Effect.gen(function* () {
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (
+            tag,
+          ): tag is Exclude<
+            keyof typeof RPC_REQUIRED_SCOPES,
+            typeof WS_METHODS.settingsSecretsCopyToLinked
+          > => tag !== WS_METHODS.settingsSecretsCopyToLinked,
+        ),
+      );
+      let handled = 0;
+      const handlers = group.toLayerHandler(WS_METHODS.settingsSecretsCopyToLinked, () =>
+        Effect.sync(() => {
+          handled++;
+          return { outcome: "copied" as const };
+        }),
+      );
+      const clientWith = (scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
+        RpcTest.makeClient(group).pipe(
+          Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+        );
+      const input = {
+        targetEnvironmentId: EnvironmentId.make("environment-box"),
+        slot: {
+          kind: "providerEnvironment" as const,
+          providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+          driver: ProviderDriverKind.make("claudeAgent"),
+          name: "ANTHROPIC_API_KEY",
+        },
+      };
+
+      const settingsOnly = yield* clientWith([AuthSettingsWriteScope]);
+      expect(
+        yield* settingsOnly[WS_METHODS.settingsSecretsCopyToLinked](input).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthProvidersManageScope });
+      const providersOnly = yield* clientWith([AuthProvidersManageScope]);
+      expect(
+        yield* providersOnly[WS_METHODS.settingsSecretsCopyToLinked](input).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthSettingsWriteScope });
+      expect(handled).toBe(0);
+
+      const both = yield* clientWith([AuthSettingsWriteScope, AuthProvidersManageScope]);
+      expect(yield* both[WS_METHODS.settingsSecretsCopyToLinked](input)).toEqual({
+        outcome: "copied",
+      });
+      expect(handled).toBe(1);
+    }).pipe(Effect.scoped),
+);
