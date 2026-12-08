@@ -448,8 +448,10 @@ function ProviderCommandArguments({
   value,
   onChange,
   managedReason,
+  onCopyToAllMachines,
 }: Pick<ProviderSettingsFormProps, "value" | "onChange"> & {
   readonly managedReason: string | undefined;
+  readonly onCopyToAllMachines: (() => void) | undefined;
 }) {
   const gt = useGT();
   const args = configuredCommandArgs(value);
@@ -473,6 +475,9 @@ function ProviderCommandArguments({
       title={gt`Arguments`}
       description={gt`One literal argument per row, in launch order.`}
       managed={managedReason}
+      acrossMachines={
+        onCopyToAllMachines ? { label: gt`Arguments`, onCopy: onCopyToAllMachines } : undefined
+      }
       control={
         <Button
           type="button"
@@ -582,6 +587,8 @@ interface ProviderSettingsFormProps {
   readonly managed?: { readonly keys: ReadonlySet<string>; readonly reason: string } | undefined;
   /** Where the secret providers offered for `SettingsSecretValue` fields are configured. */
   readonly environmentId?: EnvironmentId | undefined;
+  /** The action that gives the other machines a field's value, or undefined where it has none. */
+  readonly copyToAllMachines?: ((configKey: string) => (() => void) | undefined) | undefined;
 }
 
 function SecretSettingsControl({
@@ -753,6 +760,7 @@ interface ProviderSettingsFieldRowProps {
   readonly onChange: ProviderSettingsFormProps["onChange"];
   readonly managedReason?: string | undefined;
   readonly environmentId: EnvironmentId | undefined;
+  readonly onCopyToAllMachines?: (() => void) | undefined;
 }
 
 function ProviderSettingsFieldRow({
@@ -763,6 +771,7 @@ function ProviderSettingsFieldRow({
   onChange,
   managedReason,
   environmentId,
+  onCopyToAllMachines,
 }: ProviderSettingsFieldRowProps) {
   const gt = useGT();
   const inputId = `${idPrefix}-${field.key}`;
@@ -880,6 +889,9 @@ function ProviderSettingsFieldRow({
         }
         control={control}
         managed={managedReason}
+        acrossMachines={
+          onCopyToAllMachines ? { label: field.label, onCopy: onCopyToAllMachines } : undefined
+        }
       />
     );
   }
@@ -990,6 +1002,7 @@ export function ProviderSettingsForm({
   onChange,
   managed,
   environmentId,
+  copyToAllMachines,
 }: ProviderSettingsFormProps) {
   const resolve = useMessages();
   const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve);
@@ -1013,6 +1026,7 @@ export function ProviderSettingsForm({
           onChange={onChange}
           managedReason={managed?.keys.has(field.key) ? managed.reason : undefined}
           environmentId={environmentId}
+          onCopyToAllMachines={copyToAllMachines?.(field.key)}
         />
       ))}
       {isLocalAcp ? (
@@ -1020,6 +1034,7 @@ export function ProviderSettingsForm({
           value={value}
           onChange={onChange}
           managedReason={managed?.keys.has("commandArgs") ? managed.reason : undefined}
+          onCopyToAllMachines={copyToAllMachines?.("commandArgs")}
         />
       ) : null}
     </>

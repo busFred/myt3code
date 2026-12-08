@@ -5,7 +5,7 @@ import {
   type EnvironmentPresentation as BaseEnvironmentPresentation,
 } from "@t3tools/client-runtime/connection";
 import { Discovery } from "@t3tools/client-runtime/relay";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { useState } from "react";
 
@@ -76,6 +76,25 @@ export function useEnvironmentProvidersIgnoringCheckedAt() {
 /** One-click provider update targets per environment, ignoring checkedAt-only refreshes. */
 export function useProviderUpdateCandidates() {
   return useAtomValue(providerUpdateCandidatesByEnvironmentAtom);
+}
+
+/** The environments that report this provider instance with this driver, without every status push. */
+export function useEnvironmentIdsWithProvider(
+  instanceId: ProviderInstanceId,
+  driver: ProviderDriverKind,
+): ReadonlySet<EnvironmentId> {
+  const ids = useAtomValue(environmentPresentations.providersByEnvironmentAtom, (byEnvironment) =>
+    [...byEnvironment]
+      .filter(([, providers]) =>
+        providers.some(
+          (provider) => provider.instanceId === instanceId && provider.driver === driver,
+        ),
+      )
+      .map(([environmentId]) => environmentId)
+      .toSorted()
+      .join("\n"),
+  );
+  return new Set((ids === "" ? [] : ids.split("\n")) as EnvironmentId[]);
 }
 
 export function readEnvironmentProviders(environmentId: EnvironmentId) {

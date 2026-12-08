@@ -489,7 +489,7 @@ export async function prepareModelPreferencesPatch(
   return { ...modelPreferencesMigrationPatch(settings, getClientSettings()), ...patch };
 }
 
-function modelPreferencesFailure(
+export function modelPreferencesFailure(
   label: string,
   result: AtomCommandResult<unknown, unknown>,
 ): string | null {
