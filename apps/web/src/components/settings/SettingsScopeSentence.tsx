@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts";
 import { fileDisplayName } from "@t3tools/shared/path";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CheckIcon, ChevronDownIcon, FolderIcon, LayersIcon } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -77,19 +78,46 @@ interface SettingsScopeMenuProps {
   readonly environments: readonly EnvironmentPresentation[];
   readonly singleEnvironment: boolean;
   readonly onChange: (next: SettingsScopeSearch) => void;
+  /** The Providers page's "All machines", which edits every machine at once. */
+  readonly allMachines: { readonly selected: boolean; readonly select: () => void } | null;
 }
 
 export function SettingsScopeSentence() {
   const scope = useOptionalSettingsScope();
   const pathname = useRenderedSettingsPathname();
   const { environments } = useEnvironments();
+  const navigate = useNavigate();
+  const allMachinesSelected = useSearch({
+    strict: false,
+    select: (search) => search.allMachines === true,
+  });
   if (scope === null || SETTINGS_DEVICE_ONLY_PATHS.has(pathname)) return null;
+  const allMachines =
+    pathname === "/settings/providers" && environments.length > 1
+      ? {
+          selected: allMachinesSelected,
+          select: () =>
+            void navigate({
+              to: "/settings/providers",
+              // Every axis is sent so the scope is not carried over: projects stay per machine.
+              search: {
+                project: undefined,
+                machine: undefined,
+                checkout: undefined,
+                allMachines: true,
+              },
+              hash: "",
+              resetScroll: false,
+            }),
+        }
+      : null;
   const props: SettingsScopeMenuProps = {
     value: scope.search,
     singleEnvironment: scope.singleEnvironment,
     groups: scope.groups,
     environments,
     onChange: scope.selectScope,
+    allMachines,
   };
   const group = scope.groups.find((candidate) => candidate.projectKey === scope.search.project);
   const hasCheckouts = group ? settingsScopeCheckoutChoices(group, scope.search).length > 0 : false;
@@ -97,7 +125,7 @@ export function SettingsScopeSentence() {
   const environment = <EnvironmentScopeMenu {...props} />;
   const checkout = <CheckoutScopeMenu {...props} />;
   const onEnvironment = scope.search.machine || scope.scope.kind === "checkout";
-  return (
+  const sentence = (
     <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-3 text-sm text-muted-foreground sm:px-4">
       {onEnvironment && hasCheckouts ? (
         <T context="settings scope sentence; each variable is a menu">
@@ -153,6 +181,15 @@ export function SettingsScopeSentence() {
         </T>
       )}
     </p>
+  );
+  if (!allMachines?.selected) return sentence;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      {sentence}
+      <p className="px-3 text-xs text-muted-foreground sm:px-4">
+        <T>Changes here are saved on every machine that has the provider.</T>
+      </p>
+    </div>
   );
 }
 
@@ -390,18 +427,19 @@ function EnvironmentScopeMenu({
   environments,
   onChange,
   singleEnvironment,
+  allMachines,
 }: SettingsScopeMenuProps) {
   const messages = useMessages();
   const gt = useGT();
   const setEnvironmentPinned = useSetEnvironmentPinned();
   const resolved = resolveSettingsScope(value, groups, environments, messages);
-  const environmentValue = environmentAxisValue(
-    value,
-    resolved.kind === "checkout" ? resolved.environmentId : null,
-  );
+  const environmentValue = allMachines?.selected
+    ? ALL_ENVIRONMENTS_VALUE
+    : environmentAxisValue(value, resolved.kind === "checkout" ? resolved.environmentId : null);
   const selected = environments.find(
     (environment) => environment.environmentId === environmentValue,
   );
+  const allLabel = allMachines ? gt`All machines` : gt`All environments`;
   const project = groups.find((group) => group.projectKey === value.project);
   const memberEnvironmentIds = project
     ? new Set(project.memberProjects.map((member) => member.environmentId))
@@ -426,19 +464,23 @@ function EnvironmentScopeMenu({
           ? settingsScopeEnvironmentLabel(selected, environments)
           : environmentValue !== ALL_ENVIRONMENTS_VALUE
             ? gt`Unavailable environment`
-            : singleEnvironment
+            : singleEnvironment && !allMachines
               ? gt`No environments`
-              : gt`All environments`
+              : allLabel
       }
       value={environmentValue}
-      onChange={(next) => onChange(selectEnvironmentAxis(value, next))}
+      onChange={(next) =>
+        allMachines && next === ALL_ENVIRONMENTS_VALUE
+          ? allMachines.select()
+          : onChange(selectEnvironmentAxis(value, next))
+      }
       searchLabel={gt`Search environments`}
       allOption={
-        singleEnvironment
+        singleEnvironment && !allMachines
           ? null
           : {
               value: ALL_ENVIRONMENTS_VALUE,
-              label: gt`All environments`,
+              label: allLabel,
               icon: <LayersIcon aria-hidden className="size-3.5 shrink-0" />,
             }
       }

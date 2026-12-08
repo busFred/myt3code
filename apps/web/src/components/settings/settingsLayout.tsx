@@ -658,6 +658,24 @@ export function SettingResetButton({
   );
 }
 
+/** A provider field while the Providers page edits every machine at once. */
+export interface FieldAcrossMachines {
+  /** The machines hold different values, so the control shows none. */
+  readonly mixed: boolean;
+  /** The machine whose value a list shows while the machines differ. */
+  readonly shownFrom: string;
+  /** Sends the key saved on `shownFrom` to the machines without one; asks first. */
+  readonly copySavedKey?: (() => void) | undefined;
+}
+
+/** The row action for `across`'s saved key, when it has one. */
+export function savedKeyCopyAction(
+  label: string,
+  across: FieldAcrossMachines | undefined,
+): ({ readonly label: string } & AcrossMachinesAction) | undefined {
+  return across?.copySavedKey ? { label, onCopy: across.copySavedKey, hazard: true } : undefined;
+}
+
 /** What pressing a row's "Use on all machines" does. */
 export interface AcrossMachinesAction {
   readonly onCopy: () => void;

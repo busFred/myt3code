@@ -83,6 +83,26 @@ export function useEnvironmentIdsWithProvider(
   return new Set((ids === "" ? [] : ids.split("\n")) as EnvironmentId[]);
 }
 
+/**
+ * `environmentId\tinstanceId\tdriver` for every provider the environments report, without every
+ * status push. Empty when `enabled` is false, so callers that need it only sometimes pay nothing.
+ */
+export function useLiveProviderInstanceKeys(enabled: boolean): ReadonlySet<string> {
+  const keys = useAtomValue(environmentPresentations.providersByEnvironmentAtom, (byEnvironment) =>
+    enabled
+      ? [...byEnvironment]
+          .flatMap(([environmentId, providers]) =>
+            providers.map(
+              (provider) => `${environmentId}\t${provider.instanceId}\t${provider.driver}`,
+            ),
+          )
+          .toSorted()
+          .join("\n")
+      : "",
+  );
+  return new Set(keys === "" ? [] : keys.split("\n"));
+}
+
 export function readEnvironmentProviders(environmentId: EnvironmentId) {
   return appAtomRegistry
     .get(environmentPresentations.providersByEnvironmentAtom)

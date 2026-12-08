@@ -38875,5 +38875,16 @@
     ],
     ". Reinstall to match them."
   ],
-  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn."
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
+  "92427e48996eba26": "Favorites, order, hidden and custom models apply on every machine with this provider.",
+  "15af88731413ef1a": [
+    "Mixed. Showing ",
+    [
+      "machine"
+    ],
+    "; a change replaces it on every machine."
+  ],
+  "77b412babfa42110": "All machines",
+  "4d4d984160afc4ef": "Changes here are saved on every machine that has the provider.",
+  "3ac8105cfbf6e07e": "Not saved on every machine"
 }
