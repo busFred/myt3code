@@ -35,6 +35,10 @@ const state = vi.hoisted(() => ({
   updateModelPreferences: vi.fn(),
   toggleFavorite: vi.fn(),
   mutateProviderInstance: vi.fn(),
+  mutateOtherInstance: vi.fn(),
+  otherEnvironments: [] as ReadonlyArray<unknown>,
+  otherProviders: new Map<string, ReadonlyArray<unknown>>(),
+  writableOthers: new Set<string>(),
   confirm: vi.fn<() => Promise<boolean>>(),
 }));
 
@@ -51,6 +55,7 @@ vi.mock(import("../../state/server"), async (original) => {
     updateProvider: "update",
     uninstallAcpRegistryManagedBinary: "uninstall",
     acceptAcpRegistryUrlAuth: "accept-url-auth",
+    mutateProviderInstance: "mutate-other-instance",
   } as const;
   const labelled = Object.fromEntries(
     Object.entries(commandLabels).map(([key, label]) => [
@@ -78,6 +83,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => ({
       update: state.updateProvider,
       uninstall: state.uninstall,
       "accept-url-auth": state.acceptUrlAuth,
+      "mutate-other-instance": state.mutateOtherInstance,
     })[command.label ?? ""] ?? vi.fn()) as never,
 }));
 vi.mock(import("~/localApi"), async (original) => {
@@ -116,18 +122,27 @@ vi.mock(import("../../hooks/useSettings"), async (original) => ({
 }));
 vi.mock(import("../../state/session"), async (original) => {
   const scope = (environmentId: string, requested: string) =>
-    environmentId === "remote-device" &&
-    (requested === "providers:manage"
-      ? state.canManageProviders
-      : requested === "settings:write"
-        ? state.canWriteSettings
-        : requested === "orchestration:read");
+    environmentId === "remote-device"
+      ? requested === "providers:manage"
+        ? state.canManageProviders
+        : requested === "settings:write"
+          ? state.canWriteSettings
+          : requested === "orchestration:read"
+      : requested === "settings:write" && state.writableOthers.has(environmentId);
   return {
     ...(await original()),
     useEnvironmentScope: scope as never,
     readEnvironmentScope: scope as never,
   };
 });
+vi.mock(import("../../state/environments"), async (original) => ({
+  ...(await original()),
+  useEnvironments: (() => ({ environments: state.otherEnvironments })) as never,
+  useEnvironmentIdsWithProvider: (() => new Set()) as never,
+  readEnvironments: (() => state.otherEnvironments) as never,
+  readEnvironmentProviders: ((environmentId: string) =>
+    state.otherProviders.get(environmentId)) as never,
+}));
 vi.mock(import("../../state/entities"), async (original) => ({
   ...(await original()),
   useProjects: (() => []) as never,
@@ -141,6 +156,7 @@ vi.mock(import("./settingsLayout"), async (original) => ({
     description,
     status,
     control,
+    acrossMachines,
     children,
   }: {
     id?: string;
@@ -148,10 +164,16 @@ vi.mock(import("./settingsLayout"), async (original) => ({
     description?: ReactNode;
     status?: ReactNode;
     control?: ReactNode;
+    acrossMachines?: { label: string; onCopy: () => void };
     children?: ReactNode;
   }) => (
     <div id={id}>
       <h4>{title}</h4>
+      {acrossMachines ? (
+        <button type="button" onClick={acrossMachines.onCopy}>
+          Use {acrossMachines.label} on all machines
+        </button>
+      ) : null}
       {description}
       {status}
       {control}
@@ -169,6 +191,7 @@ vi.mock(import("../ProviderUpdatesAction"), async (original) => ({
 }));
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { toastManager } from "../ui/toast";
 import { EnvironmentProviderSettings } from "./ProviderSettingsPanel";
 
 const environmentId = EnvironmentId.make("remote-device");
@@ -239,6 +262,14 @@ async function setup() {
   state.updateModelPreferences.mockReset();
   state.toggleFavorite.mockReset();
   state.mutateProviderInstance.mockReset().mockResolvedValue(AsyncResult.success({}));
+  state.mutateOtherInstance.mockReset().mockResolvedValue(
+    AsyncResult.success({
+      providerInstances: { [codexId]: { driver: ProviderDriverKind.make("codex") } },
+    }),
+  );
+  state.otherEnvironments = [];
+  state.otherProviders = new Map();
+  state.writableOthers = new Set();
   state.confirm.mockReset().mockResolvedValue(false);
   state.refresh.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.updateProvider.mockReset().mockResolvedValue(AsyncResult.success(undefined));
@@ -365,6 +396,55 @@ describe("EnvironmentProviderSettings routing", () => {
       },
       {},
     );
+  });
+});
+
+describe("EnvironmentProviderSettings use on all machines", () => {
+  const codex = ProviderDriverKind.make("codex");
+  const other = (label: string, providerInstances: Record<string, unknown> = {}) => ({
+    environmentId: EnvironmentId.make(label),
+    label,
+    connection: { phase: "connected" },
+    serverConfig: { settings: { providerInstances } },
+  });
+
+  it("copies one field to machines with the same instance and reports the others", async () => {
+    await setup();
+    state.settings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      providerInstances: { [codexId]: { driver: codex, config: { binaryPath: "/opt/codex" } } },
+    };
+    const laptop = other("laptop", {
+      [codexId]: { driver: codex, config: { binaryPath: "/usr/bin/codex", homePath: "/h" } },
+    });
+    state.otherEnvironments = [
+      laptop,
+      other("tablet"),
+      other("desk", { [codexId]: { driver: codex } }),
+      other("claude-box", { [codexId]: { driver: ProviderDriverKind.make("claudeAgent") } }),
+    ];
+    state.writableOthers = new Set(["laptop"]);
+    await setProviders([provider()]);
+    using toast = vi.spyOn(toastManager, "add");
+    await using _screen = await render(panel({ targetInstanceId: codexId }));
+    await userEvent.click(page.getByRole("button", { name: "Use Binary path on all machines" }));
+
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledOnce());
+    expect(state.mutateOtherInstance).toHaveBeenCalledOnce();
+    expect(state.mutateOtherInstance).toHaveBeenCalledWith({
+      environmentId: laptop.environmentId,
+      input: {
+        patch: {},
+        providerInstanceMutation: {
+          operation: "upsert",
+          instanceId: codexId,
+          instance: { driver: codex, config: { binaryPath: "/opt/codex", homePath: "/h" } },
+        },
+      },
+    });
+    const { description } = toast.mock.calls[0]![0] as { description: string };
+    expect(description).toContain("lacks permission to change settings on desk");
+    expect(description).toContain("tablet, claude-box");
   });
 });
 

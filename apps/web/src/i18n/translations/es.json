@@ -21122,6 +21122,8 @@
   "c57cf74f4032f4ac": "Definido en el entorno",
   "ddc3377ea8cd893d": "Valor predeterminado integrado",
   "1ae0f59f32d82ff4": "Restablecer al valor predeterminado",
+  "b0e9666b73822704": ["Usar ", ["label"], " en todas las máquinas"],
+  "cf63fa281bd01eac": "Usar en todas las máquinas",
   "2275c11955885196": "Selecciona un proyecto para elegir uno de sus checkouts.",
   "ccc2752d7196d198": "Este entorno ya no está disponible.",
   "5145e5f0cbd6a98b": "Este checkout ya no está disponible en el proyecto y entorno seleccionados.",
@@ -21408,6 +21410,16 @@
   "6e3ed65e6d847101": "No hay ninguna máquina disponible o se está guardando otro cambio de acciones.",
   "6122526b8479a6bd": "No se guardaron las acciones",
   "27eaed50af3b806b": "Esta conexión no puede cambiar los ajustes del entorno.",
+  "f48dc9f646de0c4e": [["label"], ": ", ["reason"]],
+  "401b706bff820310": [
+    "Se omitió ",
+    ["environments"],
+    ": allí no hay un proveedor ",
+    ["instance"],
+    " del mismo tipo."
+  ],
+  "60239b669e79e85a": [["names"], " no se copió: se guarda solo en esta máquina."],
+  "ddaeca84260abe0d": "No se copió todo",
   "88e95224b094fc59": [
     "Este modelo no está disponible en ",
     ["environment"],

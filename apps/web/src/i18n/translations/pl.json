@@ -22654,6 +22654,8 @@
   "c57cf74f4032f4ac": "Ustawione w środowisku",
   "ddc3377ea8cd893d": "Wbudowane domyślne",
   "1ae0f59f32d82ff4": "Zresetuj do domyślnych",
+  "b0e9666b73822704": ["Użyj ", ["label"], " na wszystkich komputerach"],
+  "cf63fa281bd01eac": "Użyj na wszystkich komputerach",
   "2275c11955885196": "Wybierz projekt, aby wybrać jeden z jego checkoutów.",
   "ccc2752d7196d198": "To środowisko nie jest już dostępne.",
   "5145e5f0cbd6a98b": "Ten checkout nie jest już dostępny w wybranym projekcie i środowisku.",
@@ -22950,6 +22952,16 @@
   "6e3ed65e6d847101": "Brak dostępnej maszyny albo zapisywana jest inna zmiana akcji.",
   "6122526b8479a6bd": "Akcje niezapisane",
   "27eaed50af3b806b": "To połączenie nie może zmieniać ustawień środowiska.",
+  "f48dc9f646de0c4e": [["label"], ": ", ["reason"]],
+  "401b706bff820310": [
+    "Pominięto ",
+    ["environments"],
+    ": brak dostawcy ",
+    ["instance"],
+    " tego samego typu."
+  ],
+  "60239b669e79e85a": [["names"], " nie skopiowano: zapisane tylko na tym komputerze."],
+  "ddaeca84260abe0d": "Nie wszystko zostało skopiowane",
   "88e95224b094fc59": [
     "Ten model jest niedostępny w ",
     ["environment"],
