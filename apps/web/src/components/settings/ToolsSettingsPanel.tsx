@@ -37,6 +37,8 @@ import { toastManager } from "../ui/toast";
 import { ManagedControl, ManagedNotice } from "../ManagedPolicy";
 import { McpServerIcon } from "../McpServerIcon";
 import { useMcpServerDialog } from "./McpServerDialog";
+import { mcpServerSecretSlots } from "./secretCopy.logic";
+import { copySavedSecrets, useSecretCopyCandidates } from "./settingsSecretCopy";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
 
@@ -246,6 +248,12 @@ function McpGatewayServerRow({
   const [signingOut, setSigningOut] = useState(false);
   const [removing, setRemoving] = useState<"confirm" | "busy" | null>(null);
   const input = { server: server.name };
+  const keys = mcpServerSecretSlots(server.name, config);
+  const keyHolders = useSecretCopyCandidates(
+    canEdit && lockedReason === undefined && keys.length > 0 ? environmentId : null,
+  )?.filter(
+    ({ settings }) => settings.mcpServers[server.name]?.transport.type === config?.transport.type,
+  );
   const { begin, dialog } = useMcpSignInDialog({
     server: server.name,
     start: async () => {
@@ -392,6 +400,20 @@ function McpGatewayServerRow({
           )
         }
         control={control}
+        acrossMachines={
+          keyHolders !== undefined && keyHolders.length > 0
+            ? {
+                label: server.name,
+                hazard: true,
+                onCopy: () =>
+                  void copySavedSecrets({
+                    sourceEnvironmentId: environmentId,
+                    items: keys,
+                    targets: keyHolders,
+                  }),
+              }
+            : undefined
+        }
       />
       {dialog}
       <AlertDialog

@@ -60,6 +60,8 @@ import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { WizardFooter, WizardHeader, WizardPanel, WizardPopup, WizardSteps } from "../ui/wizard";
 import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
+import { secretCopySlot, textGeneratorKeyStored } from "./secretCopy.logic";
+import { copySavedSecrets, useSecretCopyCandidates } from "./settingsSecretCopy";
 import { useSearchableSetting } from "./settingsSearch";
 import { SETTINGS_PICKER_TRIGGER_CLASSNAME, SettingsRow, SettingsSection } from "./settingsLayout";
 
@@ -88,6 +90,7 @@ export function TextGeneratorsSettings({
   const [editing, setEditing] = useState<Editing | null>(null);
   const [removing, setRemoving] = useState<ProviderInstanceId | null>(null);
   const [viewing, setViewing] = useState<Saved | null>(null);
+  const keyTargets = useSecretCopyCandidates(readOnly ? null : environmentId);
   const generators = Object.entries(settings.textGenerators) as Array<
     [ProviderInstanceId, TextGeneratorConfig]
   >;
@@ -114,9 +117,34 @@ export function TextGeneratorsSettings({
         ) : null}
         {generators.map(([id, config]) => {
           const name = textGeneratorDisplayName(config, messages);
+          const keySlot = secretCopySlot({
+            kind: "textGenerator",
+            textGeneratorId: id,
+            field: "apiKey",
+          });
+          const keyHolders = keyTargets?.filter(
+            ({ settings }) => settings.textGenerators[id] !== undefined,
+          );
           return (
             <SettingsRow
               key={id}
+              acrossMachines={
+                keySlot !== undefined &&
+                textGeneratorKeyStored(config.apiKey) &&
+                keyHolders !== undefined &&
+                keyHolders.length > 0
+                  ? {
+                      label: name,
+                      hazard: true,
+                      onCopy: () =>
+                        void copySavedSecrets({
+                          sourceEnvironmentId: environmentId,
+                          items: [{ slot: keySlot, label: name }],
+                          targets: keyHolders,
+                        }),
+                    }
+                  : undefined
+              }
               title={
                 <span className="inline-flex items-center gap-2.5">
                   <ProviderInstanceIcon

@@ -30,7 +30,7 @@ import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
 export type SettingsFormDefinition = Pick<ProviderClientDefinition, "settingsSchema"> & {
   readonly driverKind?: ProviderClientDefinition["driverKind"];
 };
-import { SettingsRow } from "./settingsLayout";
+import { type AcrossMachinesAction, SettingsRow } from "./settingsLayout";
 
 export interface ProviderSettingsFieldModel {
   readonly key: string;
@@ -426,7 +426,7 @@ function ProviderCommandArguments({
   onCopyToAllMachines,
 }: Pick<ProviderSettingsFormProps, "value" | "onChange"> & {
   readonly managedReason: string | undefined;
-  readonly onCopyToAllMachines: (() => void) | undefined;
+  readonly onCopyToAllMachines: AcrossMachinesAction | undefined;
 }) {
   const gt = useGT();
   const args = configuredCommandArgs(value);
@@ -449,7 +449,7 @@ function ProviderCommandArguments({
       description={gt`One literal argument per row, in launch order.`}
       managed={managedReason}
       acrossMachines={
-        onCopyToAllMachines ? { label: gt`Arguments`, onCopy: onCopyToAllMachines } : undefined
+        onCopyToAllMachines ? { label: gt`Arguments`, ...onCopyToAllMachines } : undefined
       }
       control={
         <Button
@@ -561,7 +561,9 @@ interface ProviderSettingsFormProps {
   /** Where the secret providers offered for `SettingsSecretValue` fields are configured. */
   readonly environmentId?: EnvironmentId | undefined;
   /** The action that gives the other machines a field's value, or undefined where it has none. */
-  readonly copyToAllMachines?: ((configKey: string) => (() => void) | undefined) | undefined;
+  readonly copyToAllMachines?:
+    | ((configKey: string) => AcrossMachinesAction | undefined)
+    | undefined;
 }
 
 function SecretSettingsControl({
@@ -733,7 +735,7 @@ interface ProviderSettingsFieldRowProps {
   readonly onChange: ProviderSettingsFormProps["onChange"];
   readonly managedReason?: string | undefined;
   readonly environmentId: EnvironmentId | undefined;
-  readonly onCopyToAllMachines?: (() => void) | undefined;
+  readonly onCopyToAllMachines?: AcrossMachinesAction | undefined;
 }
 
 function ProviderSettingsFieldRow({
@@ -845,7 +847,7 @@ function ProviderSettingsFieldRow({
         control={control}
         managed={managedReason}
         acrossMachines={
-          onCopyToAllMachines ? { label: field.label, onCopy: onCopyToAllMachines } : undefined
+          onCopyToAllMachines ? { label: field.label, ...onCopyToAllMachines } : undefined
         }
       />
     );
