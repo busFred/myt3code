@@ -31,6 +31,7 @@ import * as McpSessionRegistryTestkit from "../mcp/McpSessionRegistry.testkit.ts
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as PeerHttp from "./http.ts";
 import * as PeerClientPairing from "./PeerClientPairing.ts";
+import * as PeerSettingsSecretCopy from "./PeerSettingsSecretCopy.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as PeerMcpClient from "./PeerMcpClient.ts";
@@ -88,6 +89,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
     const bearers = yield* Ref.make<ReadonlyArray<string>>([]);
     const probes = yield* Ref.make(0);
     const asleep = yield* Ref.make(false);
+    const tunnelHostname = yield* Ref.make<string | undefined>(undefined);
     const unanswered = yield* Queue.unbounded<void>();
     const wake = yield* Deferred.make<void>();
     const layerEnvironment = Layer.succeed(ServerEnvironment.ServerEnvironment, {
@@ -115,6 +117,19 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
         }),
       { global: true },
     );
+    const layerCloudLink = Layer.mock(CloudLink.CloudLink)({
+      linkState: () =>
+        Ref.get(tunnelHostname).pipe(
+          Effect.map((hostname) => ({
+            linked: hostname !== undefined,
+            cloudUserId: null,
+            relayUrl: null,
+            relayIssuer: null,
+            publishAgentActivity: false,
+            ...(hostname === undefined ? {} : { tunnelHostname: hostname }),
+          })),
+        ),
+    });
     const layerRoutes = Layer.mergeAll(
       HttpApiBuilder.layer(PeerTestApi).pipe(
         Layer.provide(
@@ -122,7 +137,13 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
             Layer.provide(McpOAuth.layer),
           ),
         ),
-        Layer.provide(PeerHttp.layer.pipe(Layer.provide(PeerClientPairing.layerIssuer))),
+        Layer.provide(
+          PeerHttp.layer.pipe(
+            Layer.provide(PeerClientPairing.layerIssuer),
+            Layer.provide(PeerSettingsSecretCopy.layerReceiver),
+          ),
+        ),
+        Layer.provide(layerCloudLink),
         Layer.provide(ServerHttp.layerServerEnvironmentHttpApi),
         Layer.provide(AuthHttp.layerAuthenticatedAuth),
       ),
@@ -161,6 +182,8 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
       asleep,
       /** One entry per descriptor request it left unanswered while asleep. */
       unanswered,
+      /** Its T3 Connect tunnel's hostname, once set: requests to it count as relayed. */
+      tunnelHostname,
       /** The sessions linking created there, which its Connections lists. */
       linkedSessions: auth
         .listSessions()
