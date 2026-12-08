@@ -168,11 +168,28 @@ model.
   there is and is taken as the person's answer.
   What those files go on to run, such as a package script or a file they source, is not part of
   the digest, so an approval is for the named files and not for everything the push executes.
-- **Peer-link client pairing.** Only a full-access peer link may mint a one-time client pairing on
-  the linked environment (since full-access agents can already run `t3 auth pairing create`). The
-  linked side enforces this itself, and the operation stays a human-triggered RPC/HTTP route rather
-  than an MCP tool. The same route mints a code that links another environment at a chosen access
-  level, and the linking side's RPC requires the caller to hold that level's scopes.
+- **Peer-link routes: client pairing and secret copy.** Two `/api/peer-link/*` routes act for a
+  client of the linking environment, and only for a full-access link with no administrator ceiling
+  below full access on the linked side: such a link's agents already run as that machine's user and
+  could run `t3 auth pairing create` or edit its settings, so neither route adds power. The linked
+  side enforces this itself, refuses any request with an `Origin` header, and accepts only the
+  link's own session. Both stay human-triggered RPC/HTTP routes, never MCP tools, scheduled tasks
+  or CLI commands, so no agent can trigger them.
+  - _Client pairing_ mints a one-time client pairing, never with more scopes than the client holds
+    on the linking side. It also mints a code that links another environment at a chosen access
+    level; the linking side's RPC requires the caller to hold that level's scopes.
+  - _Secret copy_ (`settingsSecrets.copyToLinked`) pushes one saved secret from the linking side to
+    the same slot on the linked side. It is a push because a route that returned stored secrets
+    would be a new read surface; the receiving route is write-only. The caller needs
+    `settings:write` and `providers:manage` on both sides (forwarded scopes are checked there). The
+    linking side reads only the user's stored value, never a policy-pinned value or a reference,
+    and first asks without the value. The value is sent only after the linked side says it would
+    accept it: same slot owner, same destination for URL-bound keys (as `withoutRedirectedSecrets`
+    rules), not locked, `replace` if it already holds a value, and the request did not reach it
+    through a Cloudflare edge (`cf-ray`, or its own T3 Connect tunnel hostname). Connect ends TLS at
+    that edge, so a relayed address is skipped. The write goes through the ordinary settings writer.
+    The value stays `Redacted` and no failure cause is logged or returned on either side, because
+    an HTTP client error carries the request body.
 
 ### Desktop frontend selection
 
