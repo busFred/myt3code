@@ -24586,5 +24586,7 @@
         ]
       }
     ]
-  ]
+  ],
+  "36207145747a0891": "Machines linked with Full access join this device on their own and are removed when their link loses Full access. One you remove stays removed until you add it again.",
+  "005d704d79abd7ff": "Machines linked with Full access join this device on their own and are removed when their link loses Full access. One you remove stays removed until you press Connect on it."
 }

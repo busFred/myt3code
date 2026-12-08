@@ -295,6 +295,21 @@ it.effect("sets a renewed or long session's cookie again on load, capped at 400 
           expect(
             Math.abs(expiresAt(cookieOf(selfRenewed)) - Date.parse(selfResult.expiresAt)),
           ).toBeLessThan(1000);
+          // A narrow session can end its own session, with no way to select another.
+          const selfRevoked = await environment.handler(
+            postJson(
+              "/api/auth/session/revoke",
+              { sessionId: sessionIdOf(managerCookie) },
+              {
+                cookie: ordinaryCookie?.split(";", 1)[0] ?? "",
+              },
+            ),
+            requestContext,
+          );
+          expect(selfRevoked.status).toBe(200);
+          expect(await selfRevoked.json()).toEqual({ revoked: true });
+          expect(await (await load(ordinaryCookie)).json()).toMatchObject({ authenticated: false });
+          expect(await (await load(managerCookie)).json()).toMatchObject({ authenticated: true });
         }),
       (environment) => Effect.promise(() => environment.dispose()),
     );
@@ -346,7 +361,8 @@ it.live("checks token-endpoint DPoP proofs without writing replay state", () =>
             requestContext,
           );
           expect(accepted.status).toBe(200);
-          expect(await accepted.json()).toMatchObject({ token_type: "DPoP" });
+          const access = (await accepted.json()) as { token_type: string; access_token: string };
+          expect(access).toMatchObject({ token_type: "DPoP" });
 
           const badProof = await environment.handler(
             tokenRequest(DEV_TOKEN, "not-a-proof"),
@@ -355,6 +371,29 @@ it.live("checks token-endpoint DPoP proofs without writing replay state", () =>
           expect(badProof.status).toBe(401);
           expect(badProof.headers.get("www-authenticate")).toBe("DPoP");
           expect(written).toEqual([]);
+
+          const revokeUrl = "http://127.0.0.1/api/auth/session/revoke";
+          const revoke = () =>
+            environment.handler(
+              new Request(revokeUrl, {
+                method: "POST",
+                headers: {
+                  host: "127.0.0.1",
+                  authorization: `DPoP ${access.access_token}`,
+                  dpop: key.sign({
+                    method: "POST",
+                    url: revokeUrl,
+                    token: access.access_token,
+                    iat,
+                  }),
+                },
+              }),
+              requestContext,
+            );
+          const revoked = await revoke();
+          expect(revoked.status).toBe(200);
+          expect(await revoked.json()).toEqual({ revoked: true });
+          expect((await revoke()).status).toBe(401);
         }),
       (environment) => Effect.promise(() => environment.dispose()),
     );

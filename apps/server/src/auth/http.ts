@@ -591,6 +591,20 @@ export const layer = HttpApiBuilder.group(
         ),
       )
       .handle(
+        "revokeCurrentSession",
+        Effect.fn("environment.auth.revokeCurrentSession")(
+          function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.name);
+            const session = yield* EnvironmentAuthenticatedPrincipal;
+            const revoked = yield* serverAuth.revokeSession(session.sessionId);
+            return { revoked };
+          },
+          Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
+            failEnvironmentInternal("client_session_revoke_failed", error),
+          ),
+        ),
+      )
+      .handle(
         "renewClient",
         Effect.fn("environment.auth.renewClient")(
           function* (args) {

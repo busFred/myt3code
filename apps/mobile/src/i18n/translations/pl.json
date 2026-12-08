@@ -2568,7 +2568,7 @@
   "20fb17df3ae85930": "Tap + to add one.",
   "d794ec1b0592d85a": "To urządzenie",
   "57fbbfc0863639e6": "Dodawaj połączone maszyny do tego urządzenia",
-  "e2e1756f41dfb26d": "Maszyny połączone z Pełnym dostępem same dołączają do tego urządzenia. Usunięta maszyna pozostaje usunięta, dopóki nie dodasz jej ponownie.",
+  "36207145747a0891": "Maszyny połączone z Pełnym dostępem same dołączają do tego urządzenia. Usunięta maszyna pozostaje usunięta, dopóki nie dodasz jej ponownie. Maszyny dodane automatycznie są usuwane, gdy ich połączenie traci Pełny dostęp.",
   "30744965b7824336": "Wyłączone",
   "a0027242afc82925": "Agenci nie wysyłają feedbacku zespołowi T3.",
   "67b629d0f2dcabdb": "Gdy zapytam",
@@ -12199,7 +12199,7 @@
     ]
   ],
   "b76bd86598f18228": "Osiągalna",
-  "6fbc8079697400fa": "Maszyny połączone z Pełnym dostępem same dołączają do tego urządzenia. Usunięta maszyna pozostaje usunięta, dopóki nie naciśniesz przy niej Połącz.",
+  "005d704d79abd7ff": "Maszyny połączone z Pełnym dostępem same dołączają do tego urządzenia. Usunięta maszyna pozostaje usunięta, dopóki nie naciśniesz przy niej Połącz. Maszyny dodane automatycznie są usuwane, gdy ich połączenie traci Pełny dostęp.",
   "46825d7858411a48": ["Nie można uzyskać dostępu do ", ["label"], " z tego urządzenia"],
   "846a9a5f03b50873": "Dołącz do sieci, w której jest, na przykład jej sieci Tailscale, i spróbuj ponownie.",
   "4c6b2d924da2c94d": "Nie połączono jeszcze żadnych środowisk.",

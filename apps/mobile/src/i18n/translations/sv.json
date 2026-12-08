@@ -2431,7 +2431,7 @@
   "20fb17df3ae85930": "Tryck på + för att lägga till en.",
   "d794ec1b0592d85a": "Den här enheten",
   "57fbbfc0863639e6": "Lägg till länkade datorer på den här enheten",
-  "e2e1756f41dfb26d": "Datorer som länkats med Full åtkomst läggs till på den här enheten av sig själva. En som du tar bort förblir borttagen tills du lägger till den igen.",
+  "36207145747a0891": "Datorer som länkats med Full åtkomst läggs till på den här enheten av sig själva. En som du tar bort förblir borttagen tills du lägger till den igen. Maskiner som lagts till automatiskt tas bort när länken förlorar Full åtkomst.",
   "30744965b7824336": "Av",
   "a0027242afc82925": "Agenter skickar ingen återkoppling till T3-teamet.",
   "67b629d0f2dcabdb": "När jag ber om det",
@@ -11125,7 +11125,7 @@
     ]
   ],
   "b76bd86598f18228": "Nåbar",
-  "6fbc8079697400fa": "Datorer som länkats med Full åtkomst läggs till på den här enheten av sig själva. En som du tar bort förblir borttagen tills du trycker på Anslut för den.",
+  "005d704d79abd7ff": "Datorer som länkats med Full åtkomst läggs till på den här enheten av sig själva. En som du tar bort förblir borttagen tills du trycker på Anslut för den. Maskiner som lagts till automatiskt tas bort när länken förlorar Full åtkomst.",
   "46825d7858411a48": [["label"], " kan inte nås från den här enheten"],
   "846a9a5f03b50873": "Gå med i ett nätverk som den finns på, till exempel dess Tailscale-nätverk, och försök igen.",
   "4c6b2d924da2c94d": "Inga miljöer anslutna än.",

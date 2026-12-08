@@ -66,6 +66,7 @@ export interface PairingConnectionInput {
   readonly host?: string;
   readonly pairingCode?: string;
   readonly expectedEnvironmentId?: EnvironmentId;
+  readonly autoAddedVia?: EnvironmentId;
   /** Sends the one-time code only to the checked address, never on to where it redirects. */
   readonly refuseRedirects?: boolean;
 }
@@ -180,6 +181,7 @@ export const preparePairingRegistration = Effect.fn(
       label: descriptor.label,
       httpBaseUrl: target.httpBaseUrl,
       wsBaseUrl: target.wsBaseUrl,
+      ...(input.autoAddedVia === undefined ? {} : { autoAddedVia: input.autoAddedVia }),
     }),
   };
   // The registry checks again under its lease; this early check keeps a refused code unspent.
@@ -245,10 +247,22 @@ export const preparePairingRegistration = Effect.fn(
 const registerPairingConnection = Effect.fn(
   "clientRuntime.connection.onboarding.registerPairingConnection",
 )(function* (input: PairingConnectionInput) {
-  const registration = yield* preparePairingRegistration(input);
   const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+  if (
+    input.autoAddedVia !== undefined &&
+    input.expectedEnvironmentId !== undefined &&
+    (yield* SubscriptionRef.get(registry.entries)).has(input.expectedEnvironmentId)
+  ) {
+    return input.expectedEnvironmentId;
+  }
+  const registration = yield* preparePairingRegistration(input);
   const knownAddressOnly = input.expectedEnvironmentId === undefined;
-  if (!(yield* registry.register(registration, { knownAddressOnly }))) {
+  if (
+    !(yield* registry.register(registration, {
+      knownAddressOnly,
+      onlyIfAbsent: input.autoAddedVia !== undefined,
+    }))
+  ) {
     return registration.target.environmentId;
   }
   yield* registry.setCompatibility(registration.target.environmentId, null);
@@ -482,6 +496,9 @@ export const prepareBearerConnectionUpdate = Effect.fn(
       ...(entry.profile.value.pairedOver === undefined
         ? {}
         : { pairedOver: entry.profile.value.pairedOver }),
+      ...(entry.profile.value.autoAddedVia === undefined
+        ? {}
+        : { autoAddedVia: entry.profile.value.autoAddedVia }),
     }),
     credential: credential.value,
   });
