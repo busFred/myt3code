@@ -15447,6 +15447,7 @@
   "3b10ff2dab001152": [["environment"], " can now be reached over SSH ", ["host"], "."],
   "21dd63edce4ce9e5": [["host"], " is ready over an SSH-managed tunnel."],
   "1ccb63be368ad475": [["environment"], " now has another way to connect."],
+  "bc66e8759588f5da": "The environment is connected, but could not be linked to this computer's server.",
   "51b74d20061e5f02": "PAIRCODE",
   "4a3e39e3a6861334": "Could not add the route.",
   "151bdbc3fd1566aa": "Add environment",
@@ -15480,6 +15481,9 @@
   "6498bf7f6fb1554a": "Username",
   "f625bc5e4ff61842": "Port",
   "c062521c475d6cf9": "Add environment",
+  "a96d122e30d02f58": "Also link to this computer's server with Full access",
+  "ca3e044214be66ad": "Agents on this computer get full access to this machine. Other T3 apps can add it automatically.",
+  "8563ee5d42c41b10": "Checking whether this machine can be linked…",
   "1b623443ebf74d30": "Provider",
   "f52bb55b43d2db0c": "Identity",
   "13b83d289879b6f2": "Config",
@@ -17533,12 +17537,12 @@
     " over plain http, so it cannot invite the desktop app there."
   ],
   "846a9a5f03b50873": "Join a network it is on, such as its Tailscale network, and try again.",
-  "390b19792f7b1601": [
+  "295dc70faf9c78d7": [
     "Forget ",
     ["label"],
     "? Agents here stop working there, and their session on ",
     ["label"],
-    " ends too if it answers."
+    " ends too if it answers. Devices that added the machine automatically will remove it on their next check. Manually paired devices keep their sessions."
   ],
   "0c2beb684fd0c722": [["label"], " did not answer"],
   "17acf807aa38a29a": [
@@ -17547,7 +17551,7 @@
     "'s Sharing & access to end the session there too."
   ],
   "135dc50eb50cd920": "Could not forget the link",
-  "409ed80c99eb869f": "Machines linked with Full access join this device's sidebar on their own. One you remove stays removed until you press Connect on it.",
+  "b1631ac981896b15": "Machines linked with Full access join this device's sidebar on their own and are removed when their link loses Full access. One you remove stays removed until you press Connect on it.",
   "57fbbfc0863639e6": "Add linked machines to this device",
   "130e51beb6cf5aad": "Link an environment",
   "122c3e355699e69d": "Agents here can then launch, message and wait on threads there. It appears under Authorized clients in that environment's Sharing & access, where it can be revoked.",

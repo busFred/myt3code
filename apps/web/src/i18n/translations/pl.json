@@ -16998,6 +16998,7 @@
   ],
   "21dd63edce4ce9e5": [["host"], " jest gotowy przez zarządzany tunel SSH."],
   "1ccb63be368ad475": ["Środowisko ", ["environment"], " ma teraz inny sposób połączenia."],
+  "bc66e8759588f5da": "Środowisko jest połączone, ale nie udało się powiązać go z serwerem tego komputera.",
   "51b74d20061e5f02": "PAIRCODE",
   "4a3e39e3a6861334": "Nie udało się dodać trasy.",
   "151bdbc3fd1566aa": "Dodaj środowisko",
@@ -17031,6 +17032,9 @@
   "6498bf7f6fb1554a": "Nazwa użytkownika",
   "f625bc5e4ff61842": "Port",
   "c062521c475d6cf9": "Dodaj środowisko",
+  "a96d122e30d02f58": "Połącz także z serwerem tego komputera z Pełnym dostępem",
+  "ca3e044214be66ad": "Agenci na tym komputerze uzyskują pełny dostęp do tej maszyny. Inne aplikacje T3 mogą dodać ją automatycznie.",
+  "8563ee5d42c41b10": "Sprawdzanie, czy tę maszynę można połączyć…",
   "1b623443ebf74d30": "Dostawca",
   "f52bb55b43d2db0c": "Tożsamość",
   "13b83d289879b6f2": "Konfiguracja",
@@ -19188,12 +19192,12 @@
     " over plain http, so it cannot invite the desktop app there."
   ],
   "846a9a5f03b50873": "Dołącz do sieci, w której jest, na przykład jej sieci Tailscale, i spróbuj ponownie.",
-  "390b19792f7b1601": [
+  "295dc70faf9c78d7": [
     "Zapomnić ",
     ["label"],
     "? Agenci tutaj przestaną tam pracować, a ich sesja na ",
     ["label"],
-    " również się zakończy, jeśli odpowiada."
+    " również się zakończy, jeśli odpowiada. Urządzenia, które dodały maszynę automatycznie, usuną ją przy następnej kontroli. Urządzenia sparowane ręcznie zachowują swoje sesje."
   ],
   "0c2beb684fd0c722": [["label"], " nie odpowiedział"],
   "17acf807aa38a29a": [
@@ -19202,7 +19206,7 @@
     "'s, aby tam też zakończyć sesję."
   ],
   "135dc50eb50cd920": "Nie udało się zapomnieć powiązania",
-  "409ed80c99eb869f": "Maszyny połączone z Pełnym dostępem same pojawiają się na pasku bocznym tego urządzenia. Usunięta maszyna pozostaje usunięta, dopóki nie naciśniesz przy niej Połącz.",
+  "b1631ac981896b15": "Maszyny połączone z Pełnym dostępem same pojawiają się na pasku bocznym tego urządzenia. Usunięta maszyna pozostaje usunięta, dopóki nie naciśniesz przy niej Połącz. Maszyny dodane automatycznie są usuwane, gdy ich połączenie traci Pełny dostęp.",
   "57fbbfc0863639e6": "Dodawaj połączone maszyny do tego urządzenia",
   "130e51beb6cf5aad": "Powiąż środowisko",
   "122c3e355699e69d": "Agenci tutaj będą wtedy mogli uruchamiać wątki tam, wysyłać wiadomości i czekać na nie. Pojawi się w sekcji Autoryzowani klienci w Udostępnianiu i dostępie tamtego środowiska, gdzie można to unieważnić.",

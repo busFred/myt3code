@@ -658,6 +658,48 @@ describe("EnvironmentRegistry", () => {
     }),
   );
 
+  it.effect(
+    "removes an auto-added registration even when its session cannot be revoked, while a hand pairing survives",
+    () =>
+      Effect.gen(function* () {
+        const via = TARGET.environmentId;
+        const autoRegistration = new BearerConnectionRegistration({
+          target: BEARER_TARGET,
+          profile: new BearerConnectionProfile({ ...BEARER_PROFILE, autoAddedVia: via }),
+          credential: BEARER_CREDENTIAL,
+        });
+        const manualRegistration = new BearerConnectionRegistration({
+          target: BEARER_TARGET,
+          profile: BEARER_PROFILE,
+          credential: BEARER_CREDENTIAL,
+        });
+        const harness = yield* makeHarness([], [], []);
+        yield* Effect.gen(function* () {
+          const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+          yield* registry.register(autoRegistration, { onlyIfAbsent: true });
+          yield* registry.removeAutoAdded(BEARER_TARGET.environmentId, via, () =>
+            Effect.fail("offline"),
+          );
+          expect(
+            hasRoutes(yield* Ref.get(harness.storedTargets), BEARER_TARGET.environmentId),
+          ).toBe(false);
+
+          yield* registry.register(manualRegistration);
+          expect(yield* registry.register(autoRegistration, { onlyIfAbsent: true })).toBe(false);
+          let revoked = false;
+          yield* registry.removeAutoAdded(BEARER_TARGET.environmentId, via, () =>
+            Effect.sync(() => {
+              revoked = true;
+            }),
+          );
+          expect(revoked).toBe(false);
+          expect(
+            hasRoutes(yield* Ref.get(harness.storedTargets), BEARER_TARGET.environmentId),
+          ).toBe(true);
+        }).pipe(Effect.provide(harness.layer));
+      }),
+  );
+
   it.effect("a fresh health check reconnects a relay environment with a learned route", () =>
     Effect.gen(function* () {
       const { environmentId, label } = RELAY_TARGET;

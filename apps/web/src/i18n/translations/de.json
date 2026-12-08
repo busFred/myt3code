@@ -15693,6 +15693,7 @@
   "3b10ff2dab001152": [["environment"], " ist jetzt über SSH ", ["host"], " erreichbar."],
   "21dd63edce4ce9e5": [["host"], " ist über einen SSH-verwalteten Tunnel bereit."],
   "1ccb63be368ad475": [["environment"], " hat jetzt eine weitere Verbindungsmöglichkeit."],
+  "bc66e8759588f5da": "Die Umgebung ist verbunden, konnte aber nicht mit dem Server dieses Computers verknüpft werden.",
   "51b74d20061e5f02": "KOPPLUNGSCODE",
   "4a3e39e3a6861334": "Die Route konnte nicht hinzugefügt werden.",
   "151bdbc3fd1566aa": "Umgebung hinzufügen",
@@ -15726,6 +15727,9 @@
   "6498bf7f6fb1554a": "Benutzername",
   "f625bc5e4ff61842": "Port",
   "c062521c475d6cf9": "Umgebung hinzufügen",
+  "a96d122e30d02f58": "Auch mit dem Server dieses Computers mit Vollzugriff verknüpfen",
+  "ca3e044214be66ad": "Agenten auf diesem Computer erhalten Vollzugriff auf diesen Rechner. Andere T3-Apps können ihn automatisch hinzufügen.",
+  "8563ee5d42c41b10": "Es wird geprüft, ob dieser Rechner verknüpft werden kann…",
   "1b623443ebf74d30": "Anbieter",
   "f52bb55b43d2db0c": "Identität",
   "13b83d289879b6f2": "Konfiguration",
@@ -17819,11 +17823,11 @@
     " over plain http, so it cannot invite the desktop app there."
   ],
   "846a9a5f03b50873": "Tritt einem Netzwerk bei, in dem er ist, etwa seinem Tailscale-Netzwerk, und versuche es erneut.",
-  "390b19792f7b1601": [
+  "295dc70faf9c78d7": [
     ["label"],
     " vergessen? Agenten hier arbeiten dort nicht mehr, und ihre Sitzung auf ",
     ["label"],
-    " endet ebenfalls, wenn es antwortet."
+    " endet ebenfalls, wenn es antwortet. Geräte, die den Rechner automatisch hinzugefügt haben, entfernen ihn bei ihrer nächsten Prüfung. Manuell gekoppelte Geräte behalten ihre Sitzungen."
   ],
   "0c2beb684fd0c722": [["label"], " hat nicht geantwortet"],
   "17acf807aa38a29a": [
@@ -17832,7 +17836,7 @@
     ", um die Sitzung auch dort zu beenden."
   ],
   "135dc50eb50cd920": "Verknüpfung konnte nicht vergessen werden",
-  "409ed80c99eb869f": "Mit Vollzugriff verknüpfte Rechner erscheinen von selbst in der Seitenleiste dieses Geräts. Einen, den du entfernst, bleibt entfernt, bis du bei ihm auf Verbinden drückst.",
+  "b1631ac981896b15": "Mit Vollzugriff verknüpfte Rechner erscheinen von selbst in der Seitenleiste dieses Geräts. Einen, den du entfernst, bleibt entfernt, bis du bei ihm auf Verbinden drückst. Automatisch hinzugefügte Rechner werden entfernt, wenn ihre Verknüpfung den Vollzugriff verliert.",
   "57fbbfc0863639e6": "Verknüpfte Rechner zu diesem Gerät hinzufügen",
   "130e51beb6cf5aad": "Umgebung verknüpfen",
   "122c3e355699e69d": "Agenten hier können dort dann Threads starten, ihnen Nachrichten senden und auf sie warten. Sie erscheint unter „Autorisierte Clients“ in „Freigabe & Zugriff“ dieser Umgebung und kann dort widerrufen werden.",

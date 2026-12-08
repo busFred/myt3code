@@ -1,25 +1,51 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, type PeerLinkSummary } from "@t3tools/contracts";
+import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
+import { BearerConnectionProfile, type ConnectionCatalogEntry } from "./connection/catalog.ts";
+import { BearerConnectionTarget } from "./connection/model.ts";
 import { createLinkedEnvironmentAutoAdder } from "./linkedEnvironmentAutoAdd.ts";
 
 const id = (name: string) => EnvironmentId.make(`environment-${name}`);
-const link = (name: string) => ({ environmentId: id(name), label: name });
+const link = (name: string, access: PeerLinkSummary["access"] = "full-access") => ({
+  environmentId: id(name),
+  label: name,
+  access,
+  status: "reachable" as PeerLinkSummary["status"],
+});
+const readEntries = () => new Map<EnvironmentId, ConnectionCatalogEntry>();
+const entry = (name: string, via?: EnvironmentId): ConnectionCatalogEntry => ({
+  target: new BearerConnectionTarget({ environmentId: id(name), label: name, connectionId: name }),
+  profile: Option.some(
+    new BearerConnectionProfile({
+      environmentId: id(name),
+      label: name,
+      connectionId: name,
+      httpBaseUrl: "https://example.com",
+      wsBaseUrl: "wss://example.com",
+      ...(via === undefined ? {} : { autoAddedVia: via }),
+    }),
+  ),
+  enabled: true,
+});
 
 function recorder(onConnect?: (label: string) => void) {
   const calls: string[] = [];
   let running = 0;
   let overlapped = false;
-  const add = createLinkedEnvironmentAutoAdder(async (via, target) => {
-    running += 1;
-    overlapped ||= running > 1;
-    await Promise.resolve();
-    calls.push(`${via}>${target.label}`);
-    onConnect?.(target.label);
-    running -= 1;
-    if (target.label === "fail") throw new Error("offline");
-    return { type: "connected" };
-  });
+  const add = createLinkedEnvironmentAutoAdder(
+    async (via, target) => {
+      running += 1;
+      overlapped ||= running > 1;
+      await Promise.resolve();
+      calls.push(`${via}>${target.label}`);
+      onConnect?.(target.label);
+      running -= 1;
+      if (target.label === "fail") throw new Error("offline");
+      return { type: "connected" };
+    },
+    async () => undefined,
+  );
   return { add, calls, overlapped: () => overlapped };
 }
 
@@ -27,14 +53,15 @@ describe("createLinkedEnvironmentAutoAdder", () => {
   it("adds wanted machines one at a time, each link once, and keeps going after a failure", async () => {
     const { add, calls, overlapped } = recorder();
     const isWanted = (environmentId: EnvironmentId) => environmentId !== id("saved");
-    add({
+    await add({
       viaEnvironmentId: id("a"),
       links: [link("a"), link("fail"), link("saved"), link("c")],
       isWanted,
+      readEntries,
     });
-    add({ viaEnvironmentId: id("a"), links: [link("c")], isWanted });
+    add({ viaEnvironmentId: id("a"), links: [link("c")], isWanted, readEntries });
     // The same machine through another environment is a different link, so it is tried too.
-    await add({ viaEnvironmentId: id("b"), links: [link("c")], isWanted });
+    await add({ viaEnvironmentId: id("b"), links: [link("c")], isWanted, readEntries });
 
     expect(calls).toEqual([`${id("a")}>fail`, `${id("a")}>c`, `${id("b")}>c`]);
     expect(overlapped()).toBe(false);
@@ -46,11 +73,114 @@ describe("createLinkedEnvironmentAutoAdder", () => {
       enabled = false;
     });
     const isWanted = () => enabled;
-    await add({ viaEnvironmentId: id("a"), links: [link("first"), link("second")], isWanted });
+    await add({
+      viaEnvironmentId: id("a"),
+      links: [link("first"), link("second")],
+      isWanted,
+      readEntries,
+    });
     expect(calls).toEqual([`${id("a")}>first`]);
 
     enabled = true;
-    await add({ viaEnvironmentId: id("a"), links: [link("second")], isWanted });
+    await add({ viaEnvironmentId: id("a"), links: [link("second")], isWanted, readEntries });
     expect(calls).toEqual([`${id("a")}>first`, `${id("a")}>second`]);
+  });
+});
+
+describe("following full-access links", () => {
+  function harness() {
+    const entries = new Map<EnvironmentId, ConnectionCatalogEntry>();
+    const revocations: EnvironmentId[] = [];
+    const add = createLinkedEnvironmentAutoAdder(
+      async (via, target) => {
+        entries.set(target.environmentId, entry(target.label, via));
+        return { type: "connected" };
+      },
+      async (_via, target) => {
+        revocations.push(target);
+        entries.delete(target);
+      },
+    );
+    const check = (links: ReadonlyArray<ReturnType<typeof link>>) =>
+      add({
+        viaEnvironmentId: id("source"),
+        links,
+        readEntries: () => entries,
+        isWanted: (target) => !entries.has(target),
+      });
+    return { entries, revocations, check };
+  }
+
+  it.each([
+    ["removed", []],
+    ["downgraded", [link("auto", "read-only")]],
+  ] as const)("removes an auto-added machine when its link is %s", async (_, links) => {
+    const { entries, revocations, check } = harness();
+    await check([link("auto")]);
+    expect(entries.has(id("auto"))).toBe(true);
+    await check(links);
+    expect(entries.has(id("auto"))).toBe(false);
+    expect(revocations).toEqual([id("auto")]);
+  });
+
+  it("checks the originating link even if it changes while pairing is in flight", async () => {
+    const entries = new Map<EnvironmentId, ConnectionCatalogEntry>();
+    const { promise: started, resolve: start } = Promise.withResolvers<void>();
+    const { promise: finish, resolve: paired } = Promise.withResolvers<void>();
+    const add = createLinkedEnvironmentAutoAdder(
+      async (via, target) => {
+        start();
+        await finish;
+        entries.set(target.environmentId, entry(target.label, via));
+        return { type: "connected" };
+      },
+      async (_via, target) => {
+        entries.delete(target);
+      },
+    );
+    const input = {
+      viaEnvironmentId: id("source"),
+      readEntries: () => entries,
+      isWanted: (target: EnvironmentId) => !entries.has(target),
+    };
+    const initial = add({ ...input, links: [link("auto")] });
+    await started;
+    const unlink = add({ ...input, links: [] });
+    paired();
+    await Promise.all([initial, unlink]);
+    expect(entries.has(id("auto"))).toBe(false);
+  });
+
+  it("leaves hand-paired machines and machines re-added by hand alone", async () => {
+    const { entries, revocations, check } = harness();
+    entries.set(id("manual"), entry("manual"));
+    await check([link("manual"), link("auto")]);
+    await check([]);
+    entries.set(id("auto"), entry("auto"));
+    await check([]);
+    expect([...entries.keys()]).toEqual([id("manual"), id("auto")]);
+    expect(revocations).toEqual([id("auto")]);
+  });
+
+  it("keeps a full-access link to an unreachable machine until its link is removed", async () => {
+    const entries = new Map([
+      [id("offline"), entry("offline", id("source"))],
+      [id("other"), entry("other", id("source"))],
+    ]);
+    const check = createLinkedEnvironmentAutoAdder(
+      async () => ({ type: "connected" }),
+      async (_, target) => {
+        entries.delete(target);
+      },
+    );
+    const input = {
+      viaEnvironmentId: id("source"),
+      readEntries: () => entries,
+      isWanted: () => false,
+    };
+    await check({ ...input, links: [{ ...link("offline"), status: "unreachable" }] });
+    expect([...entries.keys()]).toEqual([id("offline")]);
+    await check({ ...input, links: [] });
+    expect([...entries.keys()]).toEqual([]);
   });
 });

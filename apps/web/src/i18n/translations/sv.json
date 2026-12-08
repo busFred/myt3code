@@ -15563,6 +15563,7 @@
   "3b10ff2dab001152": [["environment"], " kan nu nås via SSH ", ["host"], "."],
   "21dd63edce4ce9e5": [["host"], " är redo via en SSH-hanterad tunnel."],
   "1ccb63be368ad475": [["environment"], " har nu ytterligare ett sätt att ansluta."],
+  "bc66e8759588f5da": "Miljön är ansluten, men kunde inte länkas till den här datorns server.",
   "51b74d20061e5f02": "PARKOPPLINGSKOD",
   "4a3e39e3a6861334": "Kunde inte lägga till rutten.",
   "151bdbc3fd1566aa": "Lägg till miljö",
@@ -15596,6 +15597,9 @@
   "6498bf7f6fb1554a": "Användarnamn",
   "f625bc5e4ff61842": "Port",
   "c062521c475d6cf9": "Lägg till miljö",
+  "a96d122e30d02f58": "Länka också till den här datorns server med Full åtkomst",
+  "ca3e044214be66ad": "Agenter på den här datorn får full åtkomst till den här maskinen. Andra T3-appar kan lägga till den automatiskt.",
+  "8563ee5d42c41b10": "Kontrollerar om den här maskinen kan länkas…",
   "1b623443ebf74d30": "Leverantör",
   "f52bb55b43d2db0c": "Identitet",
   "13b83d289879b6f2": "Konfiguration",
@@ -17649,12 +17653,12 @@
     " over plain http, so it cannot invite the desktop app there."
   ],
   "846a9a5f03b50873": "Gå med i ett nätverk som den finns på, till exempel dess Tailscale-nätverk, och försök igen.",
-  "390b19792f7b1601": [
+  "295dc70faf9c78d7": [
     "Glöm ",
     ["label"],
     "? Agenter här slutar arbeta där, och deras session på ",
     ["label"],
-    " avslutas också om den svarar."
+    " avslutas också om den svarar. Enheter som lade till maskinen automatiskt tar bort den vid nästa kontroll. Manuellt parkopplade enheter behåller sina sessioner."
   ],
   "0c2beb684fd0c722": [["label"], " svarade inte"],
   "17acf807aa38a29a": [
@@ -17663,7 +17667,7 @@
     " för att avsluta sessionen där också."
   ],
   "135dc50eb50cd920": "Kunde inte glömma länken",
-  "409ed80c99eb869f": "Datorer som länkats med Full åtkomst dyker upp i den här enhetens sidofält av sig själva. En som du tar bort förblir borttagen tills du trycker på Anslut för den.",
+  "b1631ac981896b15": "Datorer som länkats med Full åtkomst dyker upp i den här enhetens sidofält av sig själva. En som du tar bort förblir borttagen tills du trycker på Anslut för den. Maskiner som lagts till automatiskt tas bort när länken förlorar Full åtkomst.",
   "57fbbfc0863639e6": "Lägg till länkade datorer på den här enheten",
   "130e51beb6cf5aad": "Länka en miljö",
   "122c3e355699e69d": "Agenter här kan sedan starta, skicka meddelanden till och vänta på trådar där. Den visas under Auktoriserade klienter i miljöns Delning och åtkomst, där den kan återkallas.",

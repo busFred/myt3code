@@ -15673,6 +15673,7 @@
   "3b10ff2dab001152": [["environment"], " agora pode ser acessado via SSH em ", ["host"], "."],
   "21dd63edce4ce9e5": [["host"], " está pronto por um túnel gerenciado via SSH."],
   "1ccb63be368ad475": [["environment"], " agora tem outra forma de conexão."],
+  "bc66e8759588f5da": "O ambiente está conectado, mas não foi possível vinculá-lo ao servidor deste computador.",
   "51b74d20061e5f02": "CODIGO",
   "4a3e39e3a6861334": "Não foi possível adicionar a rota.",
   "151bdbc3fd1566aa": "Adicionar ambiente",
@@ -15706,6 +15707,9 @@
   "6498bf7f6fb1554a": "Nome de usuário",
   "f625bc5e4ff61842": "Porta",
   "c062521c475d6cf9": "Adicionar ambiente",
+  "a96d122e30d02f58": "Vincular também ao servidor deste computador com Acesso total",
+  "ca3e044214be66ad": "Os agentes deste computador recebem acesso total a esta máquina. Outros aplicativos T3 podem adicioná-la automaticamente.",
+  "8563ee5d42c41b10": "Verificando se esta máquina pode ser vinculada…",
   "1b623443ebf74d30": "Provedor",
   "f52bb55b43d2db0c": "Identidade",
   "13b83d289879b6f2": "Configuração",
@@ -17778,12 +17782,12 @@
     " over plain http, so it cannot invite the desktop app there."
   ],
   "846a9a5f03b50873": "Entre em uma rede em que ela esteja, como a rede Tailscale dela, e tente de novo.",
-  "390b19792f7b1601": [
+  "295dc70faf9c78d7": [
     "Esquecer ",
     ["label"],
     "? Os agentes daqui param de trabalhar lá, e a sessão deles em ",
     ["label"],
-    " também termina se ele responder."
+    " também termina se ele responder. Os dispositivos que adicionaram a máquina automaticamente a removerão na próxima verificação. Os dispositivos pareados manualmente mantêm suas sessões."
   ],
   "0c2beb684fd0c722": [["label"], " não respondeu"],
   "17acf807aa38a29a": [
@@ -17792,7 +17796,7 @@
     " para encerrar a sessão lá também."
   ],
   "135dc50eb50cd920": "Não foi possível esquecer o vínculo",
-  "409ed80c99eb869f": "Máquinas vinculadas com Acesso total entram sozinhas na barra lateral deste dispositivo. Uma que você remover continua removida até você tocar em Conectar nela.",
+  "b1631ac981896b15": "Máquinas vinculadas com Acesso total entram sozinhas na barra lateral deste dispositivo. Uma que você remover continua removida até você tocar em Conectar nela. As máquinas adicionadas automaticamente são removidas quando o vínculo perde o Acesso total.",
   "57fbbfc0863639e6": "Adicionar máquinas vinculadas a este dispositivo",
   "130e51beb6cf5aad": "Vincular um ambiente",
   "122c3e355699e69d": "Os agentes daqui poderão então iniciar threads lá, enviar mensagens e aguardá-las. Ele aparece em Clientes autorizados em Compartilhamento e acesso daquele ambiente, onde pode ser revogado.",

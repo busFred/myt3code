@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { connectLinkedEnvironment } from "@t3tools/client-runtime/linked-thread";
 import {
+  autoAddedVia,
   createLinkedEnvironmentAutoAdder,
   withoutRemovedLinkedEnvironment,
   withRemovedLinkedEnvironment,
@@ -11,6 +12,7 @@ import type { EnvironmentId, PeerLinkName } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useEffect } from "react";
 
+import { environmentCatalog } from "../../connection/catalog";
 import { connectPairingUrl, reachesEnvironment } from "../../connection/onboarding";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useServerConfigs } from "../../state/entities";
@@ -43,7 +45,11 @@ export const forgetRemovedEnvironment = (environmentId: EnvironmentId) =>
   saveRemoved((removed) => withoutRemovedLinkedEnvironment(removed, environmentId));
 
 /** Pairs this device with `link`'s machine in one step, through `viaEnvironmentId`'s full-access link. */
-export const connectLinkedMachine = (viaEnvironmentId: EnvironmentId, link: PeerLinkName) =>
+export const connectLinkedMachine = (
+  viaEnvironmentId: EnvironmentId,
+  link: PeerLinkName,
+  autoAdd = false,
+) =>
   connectLinkedEnvironment({
     label: link.label,
     requestPairing: async () => {
@@ -71,6 +77,8 @@ export const connectLinkedMachine = (viaEnvironmentId: EnvironmentId, link: Peer
         {
           pairingUrl: buildPairingUrl(host, pairingCode),
           expectedEnvironmentId: link.environmentId,
+          refuseRedirects: true,
+          ...(autoAdd ? { autoAddedVia: viaEnvironmentId } : {}),
         },
         quiet,
       );
@@ -78,7 +86,18 @@ export const connectLinkedMachine = (viaEnvironmentId: EnvironmentId, link: Peer
     },
   });
 
-const autoAdd = createLinkedEnvironmentAutoAdder(connectLinkedMachine);
+const readEntries = () => appAtomRegistry.get(environmentCatalog.catalogValueAtom).entries;
+
+const autoAdd = createLinkedEnvironmentAutoAdder(
+  (via, link) => connectLinkedMachine(via, link, true),
+  (viaEnvironmentId, environmentId) =>
+    runAtomCommand(
+      appAtomRegistry,
+      environmentCatalog.removeAutoAdded,
+      { viaEnvironmentId, environmentId },
+      quiet,
+    ),
+);
 
 const isWanted = (environmentId: EnvironmentId) => {
   const preferences = appAtomRegistry.get(mobilePreferencesAtom);
@@ -86,21 +105,32 @@ const isWanted = (environmentId: EnvironmentId) => {
   return (
     preferences.value.autoAddLinkedEnvironments !== false &&
     !(preferences.value.removedLinkedEnvironments ?? []).includes(environmentId) &&
-    !appAtomRegistry.get(environmentPresentations.presentationsAtom).has(environmentId)
+    !readEntries().has(environmentId)
   );
 };
 
-function AutoAddFrom({ environmentId }: { readonly environmentId: EnvironmentId }) {
+function AutoAddFrom({
+  environmentId,
+  enabled,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly enabled: boolean;
+}) {
   const mayPair = useAtomValue(peerLinkEnvironment.pairClient.permissionAtom(environmentId));
-  const names = useEnvironmentQuery(
-    mayPair ? peerLinkEnvironment.names({ environmentId, input: {} }) : null,
+  const list = useEnvironmentQuery(
+    mayPair ? peerLinkEnvironment.list({ environmentId, input: {} }) : null,
   );
-  const links = names.data?.links;
+  const settled = list.successResult;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pairs this device with machines on other hosts as links appear
   useEffect(() => {
-    if (links === undefined) return;
-    void autoAdd({ viaEnvironmentId: environmentId, links, isWanted });
-  }, [environmentId, links]);
+    if (settled === null) return;
+    void autoAdd({
+      viaEnvironmentId: environmentId,
+      links: settled.value.links,
+      isWanted: (target) => enabled && isWanted(target),
+      readEntries,
+    });
+  }, [environmentId, settled, enabled]);
   return null;
 }
 
@@ -110,11 +140,13 @@ export function LinkedEnvironmentAutoAdd() {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const configs = useServerConfigs();
   if (!AsyncResult.isSuccess(preferences)) return null;
-  if (preferences.value.autoAddLinkedEnvironments === false) return null;
+  const enabled = preferences.value.autoAddLinkedEnvironments !== false;
   return [...presentations].flatMap(([environmentId, presentation]) =>
     presentation.connection.phase === "connected" &&
-    offersLinkedEnvironments(configs.get(environmentId))
-      ? [<AutoAddFrom key={environmentId} environmentId={environmentId} />]
+    offersLinkedEnvironments(configs.get(environmentId)) &&
+    (enabled ||
+      [...presentations.values()].some((item) => autoAddedVia(item.entry) === environmentId))
+      ? [<AutoAddFrom key={environmentId} environmentId={environmentId} enabled={enabled} />]
       : [],
   );
 }

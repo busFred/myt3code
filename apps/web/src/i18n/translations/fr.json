@@ -15710,6 +15710,7 @@
   "3b10ff2dab001152": [["environment"], " est maintenant joignable via SSH ", ["host"], "."],
   "21dd63edce4ce9e5": [["host"], " est prêt via un tunnel géré par SSH."],
   "1ccb63be368ad475": [["environment"], " dispose maintenant d’un autre moyen de connexion."],
+  "bc66e8759588f5da": "L’environnement est connecté, mais n’a pas pu être lié au serveur de cet ordinateur.",
   "51b74d20061e5f02": "CODEAPPAIRAGE",
   "4a3e39e3a6861334": "Impossible d’ajouter la route.",
   "151bdbc3fd1566aa": "Ajouter un environnement",
@@ -15743,6 +15744,9 @@
   "6498bf7f6fb1554a": "Nom d’utilisateur",
   "f625bc5e4ff61842": "Port",
   "c062521c475d6cf9": "Ajouter un environnement",
+  "a96d122e30d02f58": "Lier aussi au serveur de cet ordinateur avec Accès complet",
+  "ca3e044214be66ad": "Les agents de cet ordinateur obtiennent un accès complet à cette machine. Les autres applications T3 peuvent l’ajouter automatiquement.",
+  "8563ee5d42c41b10": "Vérification de la possibilité de lier cette machine…",
   "1b623443ebf74d30": "Fournisseur",
   "f52bb55b43d2db0c": "Identité",
   "13b83d289879b6f2": "Configuration",
@@ -17831,12 +17835,12 @@
     " over plain http, so it cannot invite the desktop app there."
   ],
   "846a9a5f03b50873": "Rejoignez un réseau où elle se trouve, comme son réseau Tailscale, puis réessayez.",
-  "390b19792f7b1601": [
+  "295dc70faf9c78d7": [
     "Oublier ",
     ["label"],
     " ? Les agents d’ici cessent d’y travailler, et leur session sur ",
     ["label"],
-    " prend fin aussi s’il répond."
+    " prend fin aussi s’il répond. Les appareils qui ont ajouté la machine automatiquement la retireront lors de leur prochaine vérification. Les appareils appairés manuellement conservent leurs sessions."
   ],
   "0c2beb684fd0c722": [["label"], " n’a pas répondu"],
   "17acf807aa38a29a": [
@@ -17845,7 +17849,7 @@
     " pour y fermer aussi la session."
   ],
   "135dc50eb50cd920": "Impossible d’oublier l’association",
-  "409ed80c99eb869f": "Les machines liées avec Accès complet rejoignent d'elles-mêmes la barre latérale de cet appareil. Celle que vous retirez le reste jusqu'à ce que vous cliquiez sur Se connecter pour elle.",
+  "b1631ac981896b15": "Les machines liées avec Accès complet rejoignent d'elles-mêmes la barre latérale de cet appareil. Celle que vous retirez le reste jusqu'à ce que vous cliquiez sur Se connecter pour elle. Les machines ajoutées automatiquement sont retirées lorsque leur lien perd l’Accès complet.",
   "57fbbfc0863639e6": "Ajouter les machines liées à cet appareil",
   "130e51beb6cf5aad": "Associer un environnement",
   "122c3e355699e69d": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. L’association apparaît sous Clients autorisés dans Partage et accès de cet environnement, où elle peut être révoquée.",
