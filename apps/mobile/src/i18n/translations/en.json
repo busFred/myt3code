@@ -24132,5 +24132,7 @@
     ]
   ],
   "36207145747a0891": "Machines linked with Full access join this device on their own and are removed when their link loses Full access. One you remove stays removed until you add it again.",
-  "005d704d79abd7ff": "Machines linked with Full access join this device on their own and are removed when their link loses Full access. One you remove stays removed until you press Connect on it."
+  "005d704d79abd7ff": "Machines linked with Full access join this device on their own and are removed when their link loses Full access. One you remove stays removed until you press Connect on it.",
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn."
 }

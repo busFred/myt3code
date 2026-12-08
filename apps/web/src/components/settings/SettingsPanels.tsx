@@ -416,7 +416,7 @@ function AboutVersionSection() {
           {...setting("reinstall")}
           description={
             buildMismatch
-              ? gt`Background service is build ${{ serviceBuild }}; this app is build ${{ appBuild: APP_BUILD }}. Reinstall brings both to the published build.`
+              ? gt`Service build ${{ serviceBuild }} doesn't match app build ${{ appBuild: APP_BUILD }}. Reinstall to match them.`
               : gt`Download and reinstall this version of T3 Code`
           }
           control={
@@ -2098,7 +2098,7 @@ export function ThreadsSettingsPanel() {
         <SettingsRow
           serverScoped
           {...setting("batch-queued-agent-messages")}
-          description={gt`When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.`}
+          description={gt`Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.`}
           settingKeys={["batchQueuedAgentMessages"]}
           resetAction={
             settings.batchQueuedAgentMessages !==

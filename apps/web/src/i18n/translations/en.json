@@ -31443,10 +31443,18 @@
   "c59c5a257495bac0": "Copy the saved key to other machines?",
   "7dbe45a90ced1690": [
     "These machines already have their own key for ",
-    ["items"],
+    [
+      "items"
+    ],
     ". This overwrites it with the key saved on this machine:"
   ],
-  "e512ce0be8e9e140": ["This sends the saved key for ", ["items"], " from this machine to:"],
+  "e512ce0be8e9e140": [
+    "This sends the saved key for ",
+    [
+      "items"
+    ],
+    " from this machine to:"
+  ],
   "aeb26bf6fcbadb8b": "Replace key",
   "dab72d9d30e05a35": "Copy key",
   "9a2d65b482a513be": "Anyone with full access to those machines can use the key.",
@@ -34778,8 +34786,31 @@
   "ed421696930813af": "its T3 Code is too old to receive a key",
   "f2e4c4e93b505558": "it could not be reached",
   "87b802a84a32009c": "the copy failed",
-  "46957cc43e195c46": [["machine"], " already has its own key for ", ["names"], "."],
-  "67920f9a8deb67db": ["Could not copy ", ["names"], " to ", ["machine"], ": ", ["reason"], "."],
+  "46957cc43e195c46": [
+    [
+      "machine"
+    ],
+    " already has its own key for ",
+    [
+      "names"
+    ],
+    "."
+  ],
+  "67920f9a8deb67db": [
+    "Could not copy ",
+    [
+      "names"
+    ],
+    " to ",
+    [
+      "machine"
+    ],
+    ": ",
+    [
+      "reason"
+    ],
+    "."
+  ],
   "bb07d11abf370eed": "Background policy details",
   "0a8e9faa011e7f80": [
     "Reset ",
@@ -34807,8 +34838,20 @@
   "c57cf74f4032f4ac": "Set on the environment",
   "ddc3377ea8cd893d": "Built-in default",
   "1ae0f59f32d82ff4": "Reset to default",
-  "b8834e76cfbfd8e0": ["Copy the saved key for ", ["label"], " to all machines"],
-  "b0e9666b73822704": ["Use ", ["label"], " on all machines"],
+  "b8834e76cfbfd8e0": [
+    "Copy the saved key for ",
+    [
+      "label"
+    ],
+    " to all machines"
+  ],
+  "b0e9666b73822704": [
+    "Use ",
+    [
+      "label"
+    ],
+    " on all machines"
+  ],
   "f70aba25a73791bd": "Copy the saved key to all machines",
   "cf63fa281bd01eac": "Use on all machines",
   "2275c11955885196": "Select a project to choose one of its checkouts.",
@@ -35049,7 +35092,12 @@
   "f1d6eafab620f7a8": "new 1password vault op cli account",
   "3ef2f40a87c9dfca": "Archived threads",
   "bdf0ae3b21ae39bf": "restore reopen deleted history projects",
-  "57427a8a7cbda3e1": ["Copied the saved key to ", ["machines"]],
+  "57427a8a7cbda3e1": [
+    "Copied the saved key to ",
+    [
+      "machines"
+    ]
+  ],
   "ddaeca84260abe0d": "Not everything was copied",
   "44b35526644a4fe0": "Replace",
   "848e3a957d60d93d": "Give the host a label.",
@@ -35137,15 +35185,32 @@
   "6e3ed65e6d847101": "No available machine, or another action change is saving.",
   "6122526b8479a6bd": "Actions not saved",
   "27eaed50af3b806b": "This connection cannot change environment settings.",
-  "f48dc9f646de0c4e": [["label"], ": ", ["reason"]],
+  "f48dc9f646de0c4e": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "reason"
+    ]
+  ],
   "401b706bff820310": [
     "Skipped ",
-    ["environments"],
+    [
+      "environments"
+    ],
     ": no ",
-    ["instance"],
+    [
+      "instance"
+    ],
     " provider of the same type there."
   ],
-  "60239b669e79e85a": [["names"], " not copied: stored only on this machine."],
+  "60239b669e79e85a": [
+    [
+      "names"
+    ],
+    " not copied: stored only on this machine."
+  ],
   "88e95224b094fc59": [
     "This model is unavailable on ",
     [
@@ -38727,5 +38792,88 @@
     " ends too if it answers. Devices that added the machine automatically will remove it on their next check. Manually paired devices keep their sessions."
   ],
   "b1631ac981896b15": "Machines linked with Full access join this device's sidebar on their own and are removed when their link loses Full access. One you remove stays removed until you press Connect on it.",
-  "f6e168726ed56fa9": "Press Next to go to the next question"
+  "f6e168726ed56fa9": "Press Next to go to the next question",
+  "2402a0185e7c3fb4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "name"
+          ],
+          " has ",
+          [
+            "count"
+          ],
+          " submodule. Fetch it, or skip it."
+        ],
+        "other": [
+          [
+            "name"
+          ],
+          " has ",
+          [
+            "count"
+          ],
+          " submodules. Pick the ones to fetch."
+        ]
+      }
+    ]
+  ],
+  "b26a223073d5377f": "Agents here get full access to it. Your other T3 apps can add it automatically.",
+  "f3411d8672a50511": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
+  "ed28559845ce176f": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
+  "765a3966811653ef": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " machine runs an older T3 Code, so its link lasts 30 days."
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " machines run an older T3 Code, so their links last 30 days."
+        ]
+      }
+    ]
+  ],
+  "5bfad2f6dc249cd1": [
+    "Forget ",
+    [
+      "label"
+    ],
+    "? Machines that added it automatically drop it too; manually paired ones keep it."
+  ],
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
+  "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
+  "2c419b364e53b9b4": [
+    "These machines already have their own key for ",
+    [
+      "items"
+    ],
+    ". Replace it with the one on ",
+    [
+      "thisMachine"
+    ],
+    "?"
+  ],
+  "cd059b2c3240eff5": [
+    "Service build ",
+    [
+      "serviceBuild"
+    ],
+    " doesn't match app build ",
+    [
+      "appBuild"
+    ],
+    ". Reinstall to match them."
+  ],
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn."
 }

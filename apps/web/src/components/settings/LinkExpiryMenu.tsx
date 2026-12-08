@@ -81,7 +81,6 @@ export function LinkExpiryMenu({
 }) {
   const gt = useGT();
   const nowMinute = useNowMinute();
-  const source = useEnvironment(environmentId);
   const savedPeer = useEnvironment(link.environmentId);
   const mayManagePeer = useEnvironmentScope(link.environmentId, AuthAccessWriteScope);
   const labels = useLifetimeLabels();
@@ -101,7 +100,7 @@ export function LinkExpiryMenu({
     if (outcome.kind === "done") {
       const described = describeLifetime(lifetime);
       toastManager.add({
-        type: outcome.sourceUpdated ? "success" : "warning",
+        type: "success",
         title:
           described.kind === "never"
             ? gt`${{ label: link.label }} never expires`
@@ -112,11 +111,6 @@ export function LinkExpiryMenu({
                   other: part`${{ label: link.label }} now expires in ${{ days: described.days }} days`,
                 },
               )}`,
-        ...(outcome.sourceUpdated
-          ? {}
-          : {
-              description: gt`${{ source: source?.label ?? "" }} could not be told yet and still shows the old expiry. Pick the expiry again to retry.`,
-            }),
       });
       return;
     }
