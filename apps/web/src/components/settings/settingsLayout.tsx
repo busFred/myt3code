@@ -1,5 +1,3 @@
-import { SettingsGroup } from "./SettingsGroup";
-import { textDirection } from "../../textDirection";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { ServerSettings } from "@t3tools/contracts/settings";
@@ -372,7 +370,7 @@ export function SettingsRow({
   /** Why an administrator's policy turns this row's control off, from the contract's denial helpers. */
   managed?: string | undefined;
   /** Gives the other machines this row's value; offered only where the row's own control is. */
-  acrossMachines?: { readonly label: string; readonly onCopy: () => void } | undefined;
+  acrossMachines?: ({ readonly label: string } & AcrossMachinesAction) | undefined;
   children?: ReactNode;
 }) {
   const gt = useGT();
@@ -455,7 +453,11 @@ export function SettingsRow({
   );
   const renderedCopy =
     acrossMachines === undefined || !writable ? null : (
-      <UseOnAllMachinesButton label={acrossMachines.label} onClick={acrossMachines.onCopy} />
+      <UseOnAllMachinesButton
+        label={acrossMachines.label}
+        onClick={acrossMachines.onCopy}
+        hazard={acrossMachines.hazard}
+      />
     );
   const renderedControl =
     inertReason !== undefined && control ? (

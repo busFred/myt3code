@@ -69,7 +69,7 @@ function ProviderCommandArguments({
   onCopyToAllMachines,
 }: Pick<ProviderSettingsFormProps, "value" | "onChange"> & {
   readonly managedReason: string | undefined;
-  readonly onCopyToAllMachines: (() => void) | undefined;
+  readonly onCopyToAllMachines: AcrossMachinesAction | undefined;
 }) {
   const args = configuredCommandArgs(value);
   const [storedDraft, setDraft] = useState(() => seedRowsDraft(args, toCommandArgumentRows));
@@ -280,7 +280,7 @@ interface ProviderSettingsFieldRowProps {
   readonly onChange: ProviderSettingsFormProps["onChange"];
   readonly managedReason?: string | undefined;
   readonly environmentId: EnvironmentId | undefined;
-  readonly onCopyToAllMachines?: (() => void) | undefined;
+  readonly onCopyToAllMachines?: AcrossMachinesAction | undefined;
 }
 
 function ProviderSettingsFieldRow({
