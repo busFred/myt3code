@@ -1368,14 +1368,6 @@ function ProviderInstanceRow({
       : undefined;
   const instance = explicitInstance ?? { driver };
   const driverOption = providerClients.get(driver);
-  const acrossMachines = useProviderInstanceAcrossMachines({
-    environmentId,
-    instanceId,
-    driver,
-    driverOption,
-    instance,
-    enabled: mode === "editor",
-  });
   const updateCandidate =
     liveProvider !== undefined &&
     (isProviderSettingsUpdateCandidate(liveProvider) ||
@@ -1407,7 +1399,7 @@ function ProviderInstanceRow({
     Boolean(recommendedVersion) &&
     liveProvider.versionAdvisory?.canInstallVersion === true;
 
-  return (
+  const renderCard = (acrossMachines: AcrossMachines | undefined) => (
     <ProviderInstanceCard
       environmentId={environmentId}
       secretSources={secretSources}
@@ -1578,4 +1570,31 @@ function ProviderInstanceRow({
       isUpdating={isInstanceUpdateRunning}
     />
   );
+
+  // Only the open editor looks up other machines; list rows would each repeat that work.
+  return mode === "editor" ? (
+    <ProviderInstanceAcrossMachines
+      environmentId={environmentId}
+      instanceId={instanceId}
+      driver={driver}
+      driverOption={driverOption}
+      instance={instance}
+    >
+      {renderCard}
+    </ProviderInstanceAcrossMachines>
+  ) : (
+    renderCard(undefined)
+  );
+}
+
+type AcrossMachines = ReturnType<typeof useProviderInstanceAcrossMachines>;
+
+function ProviderInstanceAcrossMachines({
+  children,
+  ...input
+}: Parameters<typeof useProviderInstanceAcrossMachines>[0] & {
+  readonly children: (acrossMachines: AcrossMachines) => ReactNode;
+}) {
+  const acrossMachines = useProviderInstanceAcrossMachines(input);
+  return children(acrossMachines);
 }

@@ -43,8 +43,14 @@ export interface ProviderInstanceCopyPlan {
   readonly storedSecrets: ReadonlyArray<StoredSecret>;
 }
 
+/** Mirrors the server: a sensitive value counts as stored when redacted, or set and non-empty. */
 const isStoredVariable = (variable: ProviderInstanceEnvironmentVariable): boolean =>
-  variable.valueRedacted === true || (variable.sensitive && typeof variable.value === "string");
+  variable.valueRedacted === true ||
+  (variable.sensitive && typeof variable.value === "string" && variable.value !== "");
+
+/** A sensitive variable with no value and nothing stored: the server treats it as absent. */
+const isEmptySecret = (variable: ProviderInstanceEnvironmentVariable): boolean =>
+  variable.sensitive && variable.value === "" && variable.valueRedacted !== true;
 
 function readConfig(instance: ProviderInstanceConfig): Record<string, unknown> {
   return instance.config !== null && typeof instance.config === "object"
@@ -96,7 +102,9 @@ function copyDedicatedVariable(
   target: ProviderInstanceConfig,
   name: string,
 ): { readonly instance: ProviderInstanceConfig; readonly stored: ReadonlyArray<StoredSecret> } {
-  const sourceVariable = source.environment?.find((variable) => variable.name === name);
+  // The server fills the last variable of a name.
+  const found = source.environment?.findLast((variable) => variable.name === name);
+  const sourceVariable = found !== undefined && isEmptySecret(found) ? undefined : found;
   const targetEnvironment = target.environment ?? [];
   if (sourceVariable !== undefined && isStoredVariable(sourceVariable)) {
     return { instance: target, stored: [{ kind: "environment", name }] };
@@ -137,7 +145,9 @@ function copyGenericVariables(
       (variable) => !shape.dedicatedVariableNames.has(variable.name),
     );
   const sourceGeneric = generic(source);
-  const copied = sourceGeneric.filter((variable) => !isStoredVariable(variable));
+  const copied = sourceGeneric.filter(
+    (variable) => !isStoredVariable(variable) && !isEmptySecret(variable),
+  );
   const copiedNames = new Set(copied.map((variable) => variable.name));
   const keptSecrets = generic(target).filter(
     (variable) => isStoredVariable(variable) && !copiedNames.has(variable.name),
@@ -242,9 +252,11 @@ export function planProviderInstanceCopy(
   if (isStoredConfigValue(shape, key, value)) {
     return finish(target, [], [{ kind: "config", name: key }]);
   }
-  // A stored secret on the target stays when the source has nothing to give it.
+  // A stored secret on the target stays when the source has nothing to give it. The server writes
+  // "" into cleared secret fields, so empty counts as nothing.
   return finish(
-    value === undefined && isStoredConfigValue(shape, key, readConfig(target)[key])
+    (value === undefined || value === "") &&
+      isStoredConfigValue(shape, key, readConfig(target)[key])
       ? target
       : withConfigValue(target, key, value),
     ["config"],
@@ -275,16 +287,22 @@ export function providerInstanceFieldStoresSecret(
   );
 }
 
-/** Whether pressing the action on `target` would change it, or report a secret it lacks. */
+/**
+ * Whether pressing the action on `target` would change it, or report a secret it lacks. Redacted
+ * values cannot be compared, so when `keyCopy` is on a stored secret of the source always counts:
+ * the server answers `exists` for a target that holds one and the user decides whether to replace.
+ */
 export function providerInstanceFieldDiffers(
   source: ProviderInstanceConfig,
   target: ProviderInstanceConfig,
   field: ProviderInstanceFieldId,
   shape: ProviderInstanceCopyShape,
+  keyCopy: boolean,
 ): boolean {
   const plan = planProviderInstanceCopy(source, target, field, shape);
   return (
-    plan.changed || plan.storedSecrets.some((secret) => !hasStoredSecret(target, secret, shape))
+    plan.changed ||
+    plan.storedSecrets.some((secret) => keyCopy || !hasStoredSecret(target, secret, shape))
   );
 }
 
@@ -298,6 +316,8 @@ export function createProviderInstanceCopyDiff(
     | {
         readonly targets: ReadonlyArray<Pick<ProviderInstanceCopyTarget, "instance">>;
         readonly shape: ProviderInstanceCopyShape;
+        /** Whether this machine can send saved keys to the others. */
+        readonly keyCopy: boolean;
       }
     | undefined,
 ): (field: ProviderInstanceFieldId) => boolean {
@@ -307,7 +327,7 @@ export function createProviderInstanceCopyDiff(
     const known = answers.get(field);
     if (known !== undefined) return known;
     const differs = across.targets.some((target) =>
-      providerInstanceFieldDiffers(source, target.instance, field, across.shape),
+      providerInstanceFieldDiffers(source, target.instance, field, across.shape, across.keyCopy),
     );
     answers.set(field, differs);
     return differs;

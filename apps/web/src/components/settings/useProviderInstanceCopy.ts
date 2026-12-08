@@ -1,5 +1,5 @@
 import {
-  AuthSettingsWriteScope,
+  AuthProvidersManageScope,
   type EnvironmentId,
   type ProviderDriverKind,
   type ProviderInstanceConfig,
@@ -38,7 +38,6 @@ import {
   providerInstanceFieldStoresSecret,
   resolveProviderInstanceCopyTargets,
   type ProviderInstanceCopyShape,
-  type ProviderInstanceCopyTarget,
   type ProviderInstanceFieldId,
   type StoredSecret,
 } from "./providerInstanceCopy.logic";
@@ -56,33 +55,9 @@ function providerInstanceCopyShape(
   };
 }
 
-const NO_TARGETS: ReadonlyArray<ProviderInstanceCopyTarget> = [];
-
-function useProviderInstanceCopyShape(driverOption: ProviderClientDefinition | undefined) {
-  return providerInstanceCopyShape(driverOption, useMessages());
-}
-
-/** The other connected environments with this provider instance; nothing is looked up unless `enabled`. */
-function useProviderInstanceCopyTargets(
-  environmentId: EnvironmentId,
-  instanceId: ProviderInstanceId,
-  driver: ProviderDriverKind,
-  enabled: boolean,
-) {
-  const { environments } = useEnvironments();
-  const withProvider = useEnvironmentIdsWithProvider(instanceId, driver);
-  return enabled
-    ? resolveProviderInstanceCopyTargets(
-        environments,
-        { environmentId, instanceId, driver },
-        (id) => withProvider.has(id),
-      ).targets
-    : NO_TARGETS;
-}
-
 /**
  * What "Use on all machines" needs for `instance`: the other machines holding it and the action.
- * One per card, and `undefined` unless `enabled`, so list rows do none of the work.
+ * Called once per open editor, never from a list row.
  */
 export function useProviderInstanceAcrossMachines({
   environmentId,
@@ -90,28 +65,35 @@ export function useProviderInstanceAcrossMachines({
   driver,
   driverOption,
   instance,
-  enabled,
 }: {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
   readonly driverOption: ProviderClientDefinition | undefined;
   readonly instance: ProviderInstanceConfig;
-  readonly enabled: boolean;
 }) {
-  const shape = useProviderInstanceCopyShape(driverOption);
-  const targets = useProviderInstanceCopyTargets(environmentId, instanceId, driver, enabled);
+  const resolve = useMessages();
+  const shape = providerInstanceCopyShape(driverOption, resolve);
+  const { environments } = useEnvironments();
+  const withProvider = useEnvironmentIdsWithProvider(instanceId, driver);
+  const { targets } = resolveProviderInstanceCopyTargets(
+    environments,
+    { environmentId, instanceId, driver },
+    (id) => withProvider.has(id),
+  );
   const copyField = useCopyProviderInstanceField({ environmentId, instanceId, driver, shape });
-  const differs = createProviderInstanceCopyDiff(instance, { targets, shape });
-  const canSendKeys = useSecretCopyCandidates(enabled ? environmentId : null) !== undefined;
-  return enabled
-    ? {
-        differs,
-        onCopy: (field: ProviderInstanceFieldId) => void copyField(field, instance),
-        hazard: (field: ProviderInstanceFieldId) =>
-          canSendKeys && providerInstanceFieldStoresSecret(instance, field, shape),
-      }
-    : undefined;
+  const canSendKeys = useSecretCopyCandidates(environmentId) !== undefined;
+  const differs = createProviderInstanceCopyDiff(instance, {
+    targets,
+    shape,
+    keyCopy: canSendKeys,
+  });
+  return {
+    differs,
+    onCopy: (field: ProviderInstanceFieldId) => void copyField(field, instance),
+    hazard: (field: ProviderInstanceFieldId) =>
+      canSendKeys && providerInstanceFieldStoresSecret(instance, field, shape),
+  };
 }
 
 /** Applies one field of this machine's instance to the same instance on every other machine. */
@@ -128,51 +110,61 @@ function useCopyProviderInstanceField(input: {
   return useStableCallback(
     async (field: ProviderInstanceFieldId, source: ProviderInstanceConfig) => {
       const { environmentId, instanceId, driver, shape } = input;
-      const { targets, lacking } = resolveProviderInstanceCopyTargets(
-        readEnvironments(),
-        { environmentId, instanceId, driver },
-        (id) =>
-          readEnvironmentProviders(id)?.some(
-            (provider) => provider.instanceId === instanceId && provider.driver === driver,
-          ) === true,
-      );
-      const problems: string[] = [];
-      const denied: string[] = [];
-      const storedSecrets = new Map<string, StoredSecret>();
-      const planned: (typeof targets)[number][] = [];
       // Sending a saved key is its own, dangerous act: decided before any write below.
       const sendKeys = readSecretCopyAvailable(environmentId);
-      const writes = targets.flatMap((target) => {
-        if (providerInstanceFieldLocked(target.locks, source, target.instance, field, shape)) {
-          problems.push(gt`${{ label: target.label }}: ${{ reason: target.locks?.reason ?? "" }}`);
-          return [];
-        }
-        if (!readEnvironmentScope(target.environmentId, AuthSettingsWriteScope)) {
-          denied.push(target.label);
-          return [];
-        }
-        planned.push(target);
-        const plan = planProviderInstanceCopy(source, target.instance, field, shape);
-        for (const secret of plan.storedSecrets) {
-          storedSecrets.set(`${secret.kind}:${secret.name}`, secret);
-        }
-        // A key lands only in an entry the target already saved, so a default one gets its entry first.
-        const needsEntry = sendKeys && plan.storedSecrets.length > 0 && !target.saved;
-        return plan.changed || needsEntry ? [{ target, instance: plan.instance }] : [];
-      });
       const keyLabel = (secret: StoredSecret) =>
         secret.kind === "config"
           ? (shape.secretConfigLabels.get(secret.name) ?? secret.name)
           : secret.name;
-      const keys = [...storedSecrets.values()];
-      if (sendKeys && keys.length > 0 && planned.length > 0) {
+      // Read from the live store each time, so edits made on a target while the dialog was open
+      // are what the copy is applied to.
+      const plan = () => {
+        const { targets, lacking } = resolveProviderInstanceCopyTargets(
+          readEnvironments(),
+          { environmentId, instanceId, driver },
+          (id) =>
+            readEnvironmentProviders(id)?.some(
+              (provider) => provider.instanceId === instanceId && provider.driver === driver,
+            ) === true,
+        );
+        const problems: string[] = [];
+        const denied: string[] = [];
+        const storedSecrets = new Map<string, StoredSecret>();
+        const planned: (typeof targets)[number][] = [];
+        const writes = targets.flatMap((target) => {
+          if (providerInstanceFieldLocked(target.locks, source, target.instance, field, shape)) {
+            problems.push(
+              gt`${{ label: target.label }}: ${{ reason: target.locks?.reason ?? "" }}`,
+            );
+            return [];
+          }
+          // An instance write with no settings patch needs the providers scope.
+          if (!readEnvironmentScope(target.environmentId, AuthProvidersManageScope)) {
+            denied.push(target.label);
+            return [];
+          }
+          planned.push(target);
+          const copy = planProviderInstanceCopy(source, target.instance, field, shape);
+          for (const secret of copy.storedSecrets) {
+            storedSecrets.set(`${secret.kind}:${secret.name}`, secret);
+          }
+          // A key lands only in an entry the target already saved, so a default one gets its entry first.
+          const needsEntry = sendKeys && copy.storedSecrets.length > 0 && !target.saved;
+          return copy.changed || needsEntry ? [{ target, instance: copy.instance }] : [];
+        });
+        return { lacking, problems, denied, planned, writes, keys: [...storedSecrets.values()] };
+      };
+      let current = plan();
+      if (sendKeys && current.keys.length > 0 && current.planned.length > 0) {
         const confirmed = await confirmSecretCopy({
-          targets: planned.map((target) => target.label),
-          items: keys.map(keyLabel),
+          targets: current.planned.map(({ environmentId: id, label }) => ({ id, label })),
+          items: current.keys.map(keyLabel),
           replace: false,
         });
         if (!confirmed) return;
+        current = plan();
       }
+      const { lacking, problems, denied, planned, writes, keys } = current;
       const saves = await Promise.all(
         writes.map(async ({ target, instance }) => {
           const result = await mutateProviderInstance({
