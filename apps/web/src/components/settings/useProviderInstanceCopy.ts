@@ -21,12 +21,21 @@ import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { toastManager } from "../ui/toast";
+import { confirmSecretCopy } from "./secretCopyDialog";
+import { secretCopySlot, type SecretCopyItem, type SecretCopyTarget } from "./secretCopy.logic";
+import {
+  readSecretCopyAvailable,
+  sendSecretCopies,
+  showSecretCopyResult,
+  useSecretCopyCandidates,
+} from "./settingsSecretCopy";
 import { providerInstanceFieldsDropped } from "./ProviderSettingsPanel.logic";
 import { deriveProviderSettingsFields } from "./ProviderSettingsForm";
 import {
   createProviderInstanceCopyDiff,
   planProviderInstanceCopy,
   providerInstanceFieldLocked,
+  providerInstanceFieldStoresSecret,
   resolveProviderInstanceCopyTargets,
   type ProviderInstanceCopyShape,
   type ProviderInstanceCopyTarget,
@@ -45,19 +54,6 @@ function providerInstanceCopyShape(
     ),
     dedicatedVariableNames: new Set((driverOption?.environmentFields ?? []).map((f) => f.name)),
   };
-}
-
-/**
- * The one place a stored secret would move to another machine. Servers share no secret route
- * yet, so every stored secret is skipped and the toast says so.
- */
-function copySensitiveVariable(_request: {
-  readonly sourceEnvironmentId: EnvironmentId;
-  readonly targetEnvironmentId: EnvironmentId;
-  readonly instanceId: ProviderInstanceId;
-  readonly secret: StoredSecret;
-}): Promise<"copied" | "skipped"> {
-  return Promise.resolve("skipped");
 }
 
 const NO_TARGETS: ReadonlyArray<ProviderInstanceCopyTarget> = [];
@@ -107,8 +103,14 @@ export function useProviderInstanceAcrossMachines({
   const targets = useProviderInstanceCopyTargets(environmentId, instanceId, driver, enabled);
   const copyField = useCopyProviderInstanceField({ environmentId, instanceId, driver, shape });
   const differs = createProviderInstanceCopyDiff(instance, { targets, shape });
+  const canSendKeys = useSecretCopyCandidates(enabled ? environmentId : null) !== undefined;
   return enabled
-    ? { differs, onCopy: (field: ProviderInstanceFieldId) => void copyField(field, instance) }
+    ? {
+        differs,
+        onCopy: (field: ProviderInstanceFieldId) => void copyField(field, instance),
+        hazard: (field: ProviderInstanceFieldId) =>
+          canSendKeys && providerInstanceFieldStoresSecret(instance, field, shape),
+      }
     : undefined;
 }
 
@@ -138,6 +140,8 @@ function useCopyProviderInstanceField(input: {
       const denied: string[] = [];
       const storedSecrets = new Map<string, StoredSecret>();
       const planned: (typeof targets)[number][] = [];
+      // Sending a saved key is its own, dangerous act: decided before any write below.
+      const sendKeys = readSecretCopyAvailable(environmentId);
       const writes = targets.flatMap((target) => {
         if (providerInstanceFieldLocked(target.locks, source, target.instance, field, shape)) {
           problems.push(gt`${{ label: target.label }}: ${{ reason: target.locks?.reason ?? "" }}`);
@@ -152,9 +156,24 @@ function useCopyProviderInstanceField(input: {
         for (const secret of plan.storedSecrets) {
           storedSecrets.set(`${secret.kind}:${secret.name}`, secret);
         }
-        return plan.changed ? [{ target, instance: plan.instance }] : [];
+        // A key lands only in an entry the target already saved, so a default one gets its entry first.
+        const needsEntry = sendKeys && plan.storedSecrets.length > 0 && !target.saved;
+        return plan.changed || needsEntry ? [{ target, instance: plan.instance }] : [];
       });
-      const failures = await Promise.all(
+      const keyLabel = (secret: StoredSecret) =>
+        secret.kind === "config"
+          ? (shape.secretConfigLabels.get(secret.name) ?? secret.name)
+          : secret.name;
+      const keys = [...storedSecrets.values()];
+      if (sendKeys && keys.length > 0 && planned.length > 0) {
+        const confirmed = await confirmSecretCopy({
+          targets: planned.map((target) => target.label),
+          items: keys.map(keyLabel),
+          replace: false,
+        });
+        if (!confirmed) return;
+      }
+      const saves = await Promise.all(
         writes.map(async ({ target, instance }) => {
           const result = await mutateProviderInstance({
             environmentId: target.environmentId,
@@ -164,33 +183,60 @@ function useCopyProviderInstanceField(input: {
             },
           });
           const failure = saveFailureLine(target.label, result);
-          if (failure !== null) return [failure];
-          return result._tag === "Success" &&
-            providerInstanceFieldsDropped(instance, result.value.providerInstances?.[instanceId])
-            ? [
-                gt`Could not save on ${{ label: target.label }}: ${{
-                  error: gt`This environment does not support this setting. Update T3 Code on it.`,
-                }}`,
-              ]
-            : [];
+          if (failure !== null) return { target, lines: [failure] };
+          return {
+            target,
+            lines:
+              result._tag === "Success" &&
+              providerInstanceFieldsDropped(instance, result.value.providerInstances?.[instanceId])
+                ? [
+                    gt`Could not save on ${{ label: target.label }}: ${{
+                      error: gt`This environment does not support this setting. Update T3 Code on it.`,
+                    }}`,
+                  ]
+                : [],
+          };
         }),
-      ).then((lines) => lines.flat());
+      );
+      const failures = saves.flatMap(({ lines }) => lines);
+      const saveFailed = new Set(
+        saves.filter(({ lines }) => lines.length > 0).map(({ target }) => target.environmentId),
+      );
       const notCopied = new Set<string>();
-      for (const secret of storedSecrets.values()) {
-        for (const target of planned) {
-          const outcome = await copySensitiveVariable({
-            sourceEnvironmentId: environmentId,
-            targetEnvironmentId: target.environmentId,
-            instanceId,
-            secret,
-          });
-          if (outcome === "skipped") {
-            notCopied.add(
-              secret.kind === "config"
-                ? (shape.secretConfigLabels.get(secret.name) ?? secret.name)
-                : secret.name,
-            );
-          }
+      let outcomes: Awaited<ReturnType<typeof sendSecretCopies>> = [];
+      if (sendKeys) {
+        const pairs = planned
+          .filter((target) => !saveFailed.has(target.environmentId))
+          .flatMap((target) =>
+            keys.flatMap((secret) => {
+              const slot = secretCopySlot(
+                secret.kind === "config"
+                  ? {
+                      kind: "providerConfig",
+                      providerInstanceId: instanceId,
+                      driver,
+                      field: secret.name,
+                    }
+                  : {
+                      kind: "providerEnvironment",
+                      providerInstanceId: instanceId,
+                      driver,
+                      name: secret.name,
+                    },
+              );
+              const item: SecretCopyItem | undefined =
+                slot === undefined ? undefined : { slot, label: keyLabel(secret) };
+              const to: SecretCopyTarget = {
+                environmentId: target.environmentId,
+                label: target.label,
+              };
+              return item === undefined ? [] : [{ target: to, item }];
+            }),
+          );
+        outcomes = await sendSecretCopies(environmentId, pairs, false);
+      } else {
+        for (const secret of keys) {
+          if (planned.length > 0) notCopied.add(keyLabel(secret));
         }
       }
       const lines = [
@@ -210,6 +256,13 @@ function useCopyProviderInstanceField(input: {
           ? [gt`${{ names: [...notCopied].join(", ") }} not copied: stored only on this machine.`]
           : []),
       ];
+      if (sendKeys) {
+        showSecretCopyResult(environmentId, outcomes, {
+          lines,
+          type: failures.length > 0 || denied.length > 0 ? "error" : "warning",
+        });
+        return;
+      }
       if (lines.length === 0) return;
       toastManager.add({
         type: failures.length > 0 || denied.length > 0 ? "error" : "warning",
