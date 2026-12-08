@@ -109,7 +109,7 @@ function copyDedicatedVariable(
   if (sourceVariable !== undefined && isStoredVariable(sourceVariable)) {
     return { instance: target, stored: [{ kind: "environment", name }] };
   }
-  const targetVariable = targetEnvironment.find((variable) => variable.name === name);
+  const targetVariable = targetEnvironment.findLast((variable) => variable.name === name);
   if (sourceVariable === undefined) {
     // A stored secret stays on the target: nothing here says to erase it.
     return {
