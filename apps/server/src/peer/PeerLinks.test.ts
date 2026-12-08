@@ -491,6 +491,15 @@ it.effect("tells the agent to link again once the peer revokes the link or it ex
       });
       yield* probe(a);
 
+      // Names carry the stored access, so a client can follow links without probing any peer.
+      expect(yield* a.links.names).toEqual(
+        (yield* a.links.list).map(({ environmentId, label, access }) => ({
+          environmentId,
+          label,
+          access,
+        })),
+      );
+
       yield* TestClock.adjust(Duration.days(31));
       expect((yield* a.links.list).map((link) => link.status)).toEqual(["expired"]);
       expect(yield* a.links.names).toEqual([]);
