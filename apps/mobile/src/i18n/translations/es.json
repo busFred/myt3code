@@ -2430,7 +2430,7 @@
   "20fb17df3ae85930": "Toca + para añadir una.",
   "d794ec1b0592d85a": "Este dispositivo",
   "57fbbfc0863639e6": "Añadir las máquinas vinculadas a este dispositivo",
-  "e2e1756f41dfb26d": "Las máquinas vinculadas con Acceso completo se añaden solas a este dispositivo. La que quites seguirá quitada hasta que la vuelvas a añadir.",
+  "36207145747a0891": "Las máquinas vinculadas con Acceso completo se añaden solas a este dispositivo. La que quites seguirá quitada hasta que la vuelvas a añadir. Las máquinas añadidas automáticamente se quitan cuando su vínculo pierde el Acceso completo.",
   "30744965b7824336": "Desactivado",
   "a0027242afc82925": "Los agentes no envían comentarios al equipo de T3.",
   "67b629d0f2dcabdb": "Cuando lo pida",
@@ -11172,7 +11172,7 @@
     ]
   ],
   "b76bd86598f18228": "Accesible",
-  "6fbc8079697400fa": "Las máquinas vinculadas con Acceso completo se añaden solas a este dispositivo. La que quites seguirá quitada hasta que pulses Conectar en ella.",
+  "005d704d79abd7ff": "Las máquinas vinculadas con Acceso completo se añaden solas a este dispositivo. La que quites seguirá quitada hasta que pulses Conectar en ella. Las máquinas añadidas automáticamente se quitan cuando su vínculo pierde el Acceso completo.",
   "46825d7858411a48": ["No se puede acceder a ", ["label"], " desde este dispositivo"],
   "846a9a5f03b50873": "Únete a una red en la que esté, como su red de Tailscale, y vuelve a intentarlo.",
   "4c6b2d924da2c94d": "Aún no hay entornos conectados.",

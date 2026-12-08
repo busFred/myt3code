@@ -138,7 +138,7 @@ export function AutoAddLinkedEnvironmentsSetting() {
         <SettingsSwitchRow
           icon="link"
           label={gt`Add linked machines to this device`}
-          subtitle={gt`Machines linked with Full access join this device on their own. One you remove stays removed until you press Connect on it.`}
+          subtitle={gt`Machines linked with Full access join this device on their own and are removed when their link loses Full access. One you remove stays removed until you press Connect on it.`}
           disabled={!ready}
           value={enabled}
           onValueChange={(value) => void savePreferences({ autoAddLinkedEnvironments: value })}

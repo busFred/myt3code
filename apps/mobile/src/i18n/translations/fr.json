@@ -2443,7 +2443,7 @@
   "20fb17df3ae85930": "Touchez + pour en ajouter une.",
   "d794ec1b0592d85a": "Cet appareil",
   "57fbbfc0863639e6": "Ajouter les machines liées à cet appareil",
-  "e2e1756f41dfb26d": "Les machines liées avec Accès complet rejoignent d'elles-mêmes cet appareil. Celle que vous retirez le reste jusqu'à ce que vous l'ajoutiez à nouveau.",
+  "36207145747a0891": "Les machines liées avec Accès complet rejoignent d'elles-mêmes cet appareil. Celle que vous retirez le reste jusqu'à ce que vous l'ajoutiez à nouveau. Les machines ajoutées automatiquement sont retirées lorsque leur lien perd l’Accès complet.",
   "30744965b7824336": "Désactivé",
   "a0027242afc82925": "Les agents n'envoient aucun retour à l'équipe T3.",
   "67b629d0f2dcabdb": "À ma demande",
@@ -11222,7 +11222,7 @@
     ]
   ],
   "b76bd86598f18228": "Joignable",
-  "6fbc8079697400fa": "Les machines liées avec Accès complet rejoignent d'elles-mêmes cet appareil. Celle que vous retirez le reste jusqu'à ce que vous appuyiez sur Se connecter pour elle.",
+  "005d704d79abd7ff": "Les machines liées avec Accès complet rejoignent d'elles-mêmes cet appareil. Celle que vous retirez le reste jusqu'à ce que vous appuyiez sur Se connecter pour elle. Les machines ajoutées automatiquement sont retirées lorsque leur lien perd l’Accès complet.",
   "46825d7858411a48": [["label"], " n’est pas accessible depuis cet appareil"],
   "846a9a5f03b50873": "Rejoignez un réseau où elle se trouve, comme son réseau Tailscale, puis réessayez.",
   "4c6b2d924da2c94d": "Aucun environnement connecté pour l’instant.",
