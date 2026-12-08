@@ -38686,5 +38686,6 @@
     ],
     " ends too if it answers. Devices that added the machine automatically will remove it on their next check. Manually paired devices keep their sessions."
   ],
-  "b1631ac981896b15": "Machines linked with Full access join this device's sidebar on their own and are removed when their link loses Full access. One you remove stays removed until you press Connect on it."
+  "b1631ac981896b15": "Machines linked with Full access join this device's sidebar on their own and are removed when their link loses Full access. One you remove stays removed until you press Connect on it.",
+  "f6e168726ed56fa9": "Press Next to go to the next question"
 }
