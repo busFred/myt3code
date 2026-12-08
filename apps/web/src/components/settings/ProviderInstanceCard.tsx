@@ -68,7 +68,12 @@ import { ProviderAccentColorPicker } from "./ProviderAccentColorPicker";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { PROVIDER_PRESENTATION } from "../usage/usageProviders";
 import { UsageAccessReads } from "../usage/UsageAccessReads";
-import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
+import {
+  type AcrossMachinesAction,
+  SettingResetButton,
+  SettingsRow,
+  SettingsSection,
+} from "./settingsLayout";
 import {
   configFieldId,
   environmentFieldId,
@@ -376,7 +381,7 @@ function ProviderEnvironmentFieldRow(props: {
   readonly managedReason?: string | undefined;
   readonly secretSources: ReadonlyArray<SecretSource>;
   readonly environmentId?: EnvironmentId | undefined;
-  readonly onCopyToAllMachines?: (() => void) | undefined;
+  readonly onCopyToAllMachines?: AcrossMachinesAction | undefined;
 }) {
   const gt = useGT();
   const inputId = `${props.idPrefix}-environment-${props.field.name}`;
@@ -389,7 +394,7 @@ function ProviderEnvironmentFieldRow(props: {
       managed={props.managedReason}
       acrossMachines={
         props.onCopyToAllMachines
-          ? { label: props.field.label, onCopy: props.onCopyToAllMachines }
+          ? { label: props.field.label, ...props.onCopyToAllMachines }
           : undefined
       }
       control={
@@ -445,7 +450,7 @@ export function ProviderEnvironmentSection(props: {
   readonly managed?: { readonly names: ReadonlySet<string>; readonly reason: string } | undefined;
   readonly secretSources?: ReadonlyArray<SecretSource>;
   readonly environmentId?: EnvironmentId | undefined;
-  readonly onCopyToAllMachines?: (() => void) | undefined;
+  readonly onCopyToAllMachines?: AcrossMachinesAction | undefined;
 }) {
   const gt = useGT();
   const [storedDraft, setDraft] = useState(() =>
@@ -535,7 +540,7 @@ export function ProviderEnvironmentSection(props: {
       description={gt`API keys, base URLs, and other per-instance CLI settings.`}
       acrossMachines={
         props.onCopyToAllMachines
-          ? { label: gt`Variables`, onCopy: props.onCopyToAllMachines }
+          ? { label: gt`Variables`, ...props.onCopyToAllMachines }
           : undefined
       }
       control={
@@ -784,6 +789,8 @@ interface AcrossMachinesControl {
   /** Whether the field would change any other machine; see `createProviderInstanceCopyDiff`. */
   readonly differs: (field: ProviderInstanceFieldId) => boolean;
   readonly onCopy: (field: ProviderInstanceFieldId) => void;
+  /** Whether the field sends a saved key, which asks first and shows the warning. */
+  readonly hazard: (field: ProviderInstanceFieldId) => boolean;
 }
 
 interface ProviderInstanceCardProps {
@@ -1090,14 +1097,14 @@ export function ProviderInstanceCard({
     updateEnvironment(providerEnvironmentWithoutNames(instance.environment, new Set([field.name])));
   };
 
-  const copyToAllMachines = (field: ProviderInstanceFieldId) =>
+  const copyToAllMachines = (field: ProviderInstanceFieldId): AcrossMachinesAction | undefined =>
     acrossMachines === undefined || readOnly || !canWriteSettings || !acrossMachines.differs(field)
       ? undefined
-      : () => acrossMachines.onCopy(field);
+      : { onCopy: () => acrossMachines.onCopy(field), hazard: acrossMachines.hazard(field) };
 
   const rowCopy = (field: ProviderInstanceFieldId, label: string) => {
-    const onCopy = copyToAllMachines(field);
-    return onCopy ? { label, onCopy } : undefined;
+    const action = copyToAllMachines(field);
+    return action ? { label, ...action } : undefined;
   };
 
   const titleIconNode = (
