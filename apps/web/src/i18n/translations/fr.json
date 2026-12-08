@@ -21247,6 +21247,8 @@
   "c57cf74f4032f4ac": "Défini sur l’environnement",
   "ddc3377ea8cd893d": "Valeur intégrée par défaut",
   "1ae0f59f32d82ff4": "Rétablir la valeur par défaut",
+  "b0e9666b73822704": ["Utiliser ", ["label"], " sur toutes les machines"],
+  "cf63fa281bd01eac": "Utiliser sur toutes les machines",
   "2275c11955885196": "Sélectionnez un projet pour choisir l’un de ses checkouts.",
   "ccc2752d7196d198": "Cet environnement n’est plus disponible.",
   "5145e5f0cbd6a98b": "Ce checkout n’est plus disponible dans le projet et l’environnement sélectionnés.",
@@ -21523,6 +21525,15 @@
   "6e3ed65e6d847101": "Aucune machine disponible, ou une autre modification d’action est en cours d’enregistrement.",
   "6122526b8479a6bd": "Actions non enregistrées",
   "27eaed50af3b806b": "Cette connexion ne peut pas modifier les paramètres de l’environnement.",
+  "f48dc9f646de0c4e": [["label"], ": ", ["reason"]],
+  "401b706bff820310": [
+    ["environments"],
+    " ignoré : aucun fournisseur ",
+    ["instance"],
+    " du même type n'y existe."
+  ],
+  "60239b669e79e85a": [["names"], " non copié : stocké uniquement sur cette machine."],
+  "ddaeca84260abe0d": "Tout n'a pas été copié",
   "88e95224b094fc59": [
     "Ce modèle n’est pas disponible sur ",
     ["environment"],

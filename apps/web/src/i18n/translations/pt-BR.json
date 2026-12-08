@@ -21155,6 +21155,8 @@
   "c57cf74f4032f4ac": "Definido no ambiente",
   "ddc3377ea8cd893d": "Padrão integrado",
   "1ae0f59f32d82ff4": "Redefinir para o padrão",
+  "b0e9666b73822704": ["Usar ", ["label"], " em todas as máquinas"],
+  "cf63fa281bd01eac": "Usar em todas as máquinas",
   "2275c11955885196": "Selecione um projeto para escolher um dos checkouts dele.",
   "ccc2752d7196d198": "Este ambiente não está mais disponível.",
   "5145e5f0cbd6a98b": "Este checkout não está mais disponível no projeto e no ambiente selecionados.",
@@ -21431,6 +21433,16 @@
   "6e3ed65e6d847101": "Nenhuma máquina disponível, ou outra alteração de ações está sendo salva.",
   "6122526b8479a6bd": "Ações não salvas",
   "27eaed50af3b806b": "Esta conexão não pode alterar as configurações do ambiente.",
+  "f48dc9f646de0c4e": [["label"], ": ", ["reason"]],
+  "401b706bff820310": [
+    "Ignorado: ",
+    ["environments"],
+    ". Não há um provedor ",
+    ["instance"],
+    " do mesmo tipo lá."
+  ],
+  "60239b669e79e85a": [["names"], " não copiado: armazenado apenas nesta máquina."],
+  "ddaeca84260abe0d": "Nem tudo foi copiado",
   "88e95224b094fc59": [
     "Este modelo não está disponível em ",
     ["environment"],

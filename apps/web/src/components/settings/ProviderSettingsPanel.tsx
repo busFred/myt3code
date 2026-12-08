@@ -101,6 +101,11 @@ import { ExpandableText } from "./ExpandableText";
 import { IntervalSecondsField } from "./IntervalSecondsField";
 import { ProviderInstanceCard } from "./ProviderInstanceCard";
 import { useSecretSources } from "./SecretSourceInput";
+import {
+  providerInstanceCopyShape,
+  useCopyProviderInstanceField,
+  useProviderInstanceCopyTargets,
+} from "./useProviderInstanceCopy";
 import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
 import { UsageProviderSettings } from "./UsageProviderSettings";
 import { ProviderSetupSection, readAntigravityAuthMethod } from "./ProviderSetupSection";
@@ -1336,6 +1341,15 @@ function ProviderInstanceRow({
       : undefined;
   const instance = explicitInstance ?? { driver };
   const driverOption = providerClients.get(driver);
+  const m = useMessages();
+  const copyShape = providerInstanceCopyShape(driverOption, m);
+  const copyTargets = useProviderInstanceCopyTargets(environmentId, instanceId, driver);
+  const copyField = useCopyProviderInstanceField({
+    environmentId,
+    instanceId,
+    driver,
+    shape: copyShape,
+  });
   const updateCandidate =
     liveProvider !== undefined &&
     (isProviderSettingsUpdateCandidate(liveProvider) ||
@@ -1373,6 +1387,15 @@ function ProviderInstanceRow({
       secretSources={secretSources}
       acpProjects={acpProjects}
       projectOverride={projectOverride}
+      acrossMachines={
+        mode === "editor"
+          ? {
+              targets: copyTargets,
+              shape: copyShape,
+              onCopy: (field) => void copyField(field, instance),
+            }
+          : undefined
+      }
       onAcceptUrlAuth={
         readOnly ? undefined : (action) => actions.acceptUrlAuthentication(instanceId, action)
       }

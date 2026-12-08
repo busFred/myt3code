@@ -1,8 +1,12 @@
+import { EnvironmentId, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import type { ComponentProps } from "react";
 import { userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";
-import { ProviderEnvironmentSection } from "./ProviderInstanceCard";
+import { ProviderEnvironmentSection, ProviderInstanceCard } from "./ProviderInstanceCard";
+import { providerClients } from "./providerDriverMeta";
+import type { ProviderInstanceCopyShape } from "./providerInstanceCopy.logic";
 
 const savedSecret = {
   name: "FAKE_API_KEY",
@@ -92,5 +96,77 @@ describe("ProviderEnvironmentSection external settings writes", () => {
     await expect
       .element(screen.getByRole("textbox", { name: "Environment variable name 2" }))
       .toHaveValue("UNPUBLISHED_ONE");
+  });
+});
+
+describe("ProviderInstanceCard use on all machines", () => {
+  const codex = ProviderDriverKind.make("codex");
+  const shape: ProviderInstanceCopyShape = {
+    secretConfigLabels: new Map(),
+    dedicatedVariableNames: new Set(),
+  };
+  const laptop = (config: Record<string, unknown>) => ({
+    environmentId: EnvironmentId.make("laptop"),
+    label: "Laptop",
+    instance: { driver: codex, config },
+    locks: undefined,
+  });
+  function card(
+    options: {
+      readonly targets: ReadonlyArray<ReturnType<typeof laptop>>;
+      readonly onCopy?: () => void;
+    } & Partial<ComponentProps<typeof ProviderInstanceCard>>,
+  ) {
+    const { targets, onCopy = vi.fn(), ...overrides } = options;
+    return (
+      <ProviderInstanceCard
+        instanceId={ProviderInstanceId.make("codex")}
+        instance={{ driver: codex, config: { binaryPath: "/opt/codex" } }}
+        driverOption={providerClients.get(codex)}
+        liveProvider={undefined}
+        mode="editor"
+        onUpdate={async () => true}
+        hiddenModels={[]}
+        favoriteModels={[]}
+        modelOrder={[]}
+        onHiddenModelsChange={() => {}}
+        onCustomModelRemoved={() => {}}
+        onToggleFavorite={() => {}}
+        onModelOrderChange={() => {}}
+        acrossMachines={{ targets, shape, onCopy }}
+        {...overrides}
+      />
+    );
+  }
+
+  it("offers a field only when another machine's value differs", async () => {
+    const onCopy = vi.fn();
+    await using screen = await render(
+      card({ targets: [laptop({ binaryPath: "/usr/bin/codex" })], onCopy }),
+    );
+    const binary = screen.getByRole("button", { name: "Use Binary path on all machines" });
+    await expect.element(binary).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Use Launch arguments on all machines" }))
+      .not.toBeInTheDocument();
+    await userEvent.click(binary);
+    expect(onCopy).toHaveBeenCalledWith("config:binaryPath");
+
+    await screen.rerender(card({ targets: [laptop({ binaryPath: "/opt/codex" })], onCopy }));
+    await expect.element(binary).not.toBeInTheDocument();
+    await screen.rerender(card({ targets: [], onCopy }));
+    await expect.element(binary).not.toBeInTheDocument();
+  });
+
+  it("stays hidden on a read-only device and without permission to write settings", async () => {
+    const targets = [laptop({ binaryPath: "/usr/bin/codex" })];
+    await using screen = await render(card({ targets, readOnly: true }));
+    await expect
+      .element(screen.getByRole("button", { name: "Use Binary path on all machines" }))
+      .not.toBeInTheDocument();
+    await screen.rerender(card({ targets, canWriteSettings: false }));
+    await expect
+      .element(screen.getByRole("button", { name: "Use Binary path on all machines" }))
+      .not.toBeInTheDocument();
   });
 });

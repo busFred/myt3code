@@ -21199,6 +21199,8 @@
   "c57cf74f4032f4ac": "In der Umgebung festgelegt",
   "ddc3377ea8cd893d": "Integrierter Standard",
   "1ae0f59f32d82ff4": "Auf Standard zurücksetzen",
+  "b0e9666b73822704": [["label"], " auf allen Rechnern verwenden"],
+  "cf63fa281bd01eac": "Auf allen Rechnern verwenden",
   "2275c11955885196": "Wähle ein Projekt, um einen seiner Checkouts auszuwählen.",
   "ccc2752d7196d198": "Diese Umgebung ist nicht mehr verfügbar.",
   "5145e5f0cbd6a98b": "Dieser Checkout ist im ausgewählten Projekt und in der ausgewählten Umgebung nicht mehr verfügbar.",
@@ -21485,6 +21487,16 @@
   "6e3ed65e6d847101": "Kein Rechner verfügbar, oder eine andere Aktionsänderung wird gerade gespeichert.",
   "6122526b8479a6bd": "Aktionen nicht gespeichert",
   "27eaed50af3b806b": "Diese Verbindung kann keine Umgebungseinstellungen ändern.",
+  "f48dc9f646de0c4e": [["label"], ": ", ["reason"]],
+  "401b706bff820310": [
+    "Übersprungen: ",
+    ["environments"],
+    ". Dort gibt es keinen Anbieter ",
+    ["instance"],
+    " desselben Typs."
+  ],
+  "60239b669e79e85a": [["names"], " nicht kopiert: nur auf diesem Rechner gespeichert."],
+  "ddaeca84260abe0d": "Nicht alles wurde kopiert",
   "88e95224b094fc59": [
     "Dieses Modell ist auf ",
     ["environment"],
