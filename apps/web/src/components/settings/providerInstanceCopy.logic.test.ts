@@ -9,9 +9,9 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { managedInstanceLocks } from "../../state/managedPolicy";
 import {
-  createProviderInstanceCopyDiff,
+  createProviderInstanceMixed,
   planProviderInstanceCopy,
-  providerInstanceFieldDiffers,
+  providerInstanceChangedFields,
   providerInstanceFieldLocked,
   resolveProviderInstanceCopyTargets,
   type ProviderInstanceCopyEnvironment,
@@ -39,8 +39,14 @@ const plain = (name: string, value: string): ProviderInstanceEnvironmentVariable
   sensitive: false,
 });
 
-describe("createProviderInstanceCopyDiff", () => {
-  it("says whether any target differs per field, from one comparison each", () => {
+const mixed = (
+  shown: ProviderInstanceConfig,
+  other: ProviderInstanceConfig,
+  field: Parameters<ReturnType<typeof createProviderInstanceMixed>>[0],
+) => createProviderInstanceMixed(shown, [{ instance: other }], shape)(field);
+
+describe("createProviderInstanceMixed", () => {
+  it("says whether any machine differs per field, from one comparison each", () => {
     const source = instance({
       displayName: "Work",
       config: { binaryPath: "/usr/bin/codex" },
@@ -51,45 +57,97 @@ describe("createProviderInstanceCopyDiff", () => {
       config: { binaryPath: "/usr/bin/codex" },
       environment: [plain("A", "1"), plain("B", "2")],
     });
-    const differs = createProviderInstanceCopyDiff(source, {
-      targets: [{ instance: same }, { instance: instance({ config: { binaryPath: "/other" } }) }],
+    const across = createProviderInstanceMixed(
+      source,
+      [{ instance: same }, { instance: instance({ config: { binaryPath: "/other" } }) }],
       shape,
-      keyCopy: false,
-    });
-    expect(differs("config:binaryPath")).toBe(true);
-    expect(differs("displayName")).toBe(true);
-    expect(differs("variables")).toBe(true);
-    const aligned = createProviderInstanceCopyDiff(source, {
-      targets: [{ instance: same }],
-      shape,
-      keyCopy: false,
-    });
+    );
+    expect(across("config:binaryPath")).toBe(true);
+    expect(across("displayName")).toBe(true);
+    expect(across("variables")).toBe(true);
+    const aligned = createProviderInstanceMixed(source, [{ instance: same }], shape);
     // Variables have no order, and the unset usage access matches.
     expect(aligned("variables")).toBe(false);
     expect(aligned("usageAccess")).toBe(false);
     expect(aligned("config:binaryPath")).toBe(false);
-    expect(createProviderInstanceCopyDiff(source, undefined)("displayName")).toBe(false);
+  });
+
+  it("compares keys by presence, both ways, and on or off by its effect", () => {
+    const holding = instance({ config: { apiKey: "••••••" } });
+    expect(mixed(holding, instance(), "config:apiKey")).toBe(true);
+    expect(mixed(instance(), holding, "config:apiKey")).toBe(true);
+    // Redacted values cannot be compared, so two stored keys read as the same.
+    expect(mixed(holding, instance({ config: { apiKey: "••••" } }), "config:apiKey")).toBe(false);
+    expect(mixed(instance(), instance({ enabled: true }), "enabled")).toBe(false);
+    expect(mixed(instance(), instance({ enabled: false }), "enabled")).toBe(true);
+  });
+});
+
+describe("providerInstanceChangedFields", () => {
+  it("finds the edited fields and carries a key the user typed or cleared", () => {
+    const shown = instance({
+      config: { apiKey: "••••••", binaryPath: "/a" },
+      environment: [stored("TOKEN")],
+    });
+    const typed = providerInstanceChangedFields(
+      shown,
+      instance({ ...shown, config: { apiKey: "sk-new", binaryPath: "/a" } }),
+      shape,
+    );
+    expect(typed.fields).toEqual(["config:apiKey"]);
+    expect(
+      planProviderInstanceCopy(
+        instance({ config: { apiKey: "sk-new" } }),
+        instance(),
+        "config:apiKey",
+        shape,
+        typed.edited,
+      ).instance,
+    ).toEqual(instance({ config: { apiKey: "sk-new" } }));
+
+    const cleared = providerInstanceChangedFields(
+      shown,
+      instance({ config: { apiKey: "", binaryPath: "/a" }, environment: [] }),
+      shape,
+    );
+    expect(cleared.fields).toEqual(["variables", "config:apiKey"]);
+    expect(
+      planProviderInstanceCopy(
+        instance({ config: { apiKey: "" } }),
+        instance({ config: { apiKey: "••" }, environment: [stored("TOKEN")] }),
+        "variables",
+        shape,
+        cleared.edited,
+      ).instance.environment,
+    ).toBeUndefined();
+    // Keys the edit did not touch stay as each machine stores them.
+    expect(
+      providerInstanceChangedFields(shown, instance({ ...shown, displayName: "Work" }), shape),
+    ).toEqual({ fields: ["displayName"], edited: new Set() });
+  });
+
+  it("turns a provider on or off, with a config flag that would override it", () => {
+    const plan = planProviderInstanceCopy(
+      instance({ enabled: true }),
+      instance({ config: { enabled: false, binaryPath: "/b" } }),
+      "enabled",
+      shape,
+    );
+    expect(plan.changed).toBe(true);
+    expect(plan.instance).toEqual(
+      instance({ enabled: true, config: { enabled: true, binaryPath: "/b" } }),
+    );
   });
 });
 
 describe("planProviderInstanceCopy", () => {
-  it("offers a field only where the values differ, treating empty as unset", () => {
+  it("counts a field as mixed only where the values differ, treating empty as unset", () => {
     const source = instance({ config: { binaryPath: "/usr/bin/codex", homePath: "" } });
+    expect(mixed(source, instance(), "config:binaryPath")).toBe(true);
     expect(
-      providerInstanceFieldDiffers(source, instance(), "config:binaryPath", shape, false),
-    ).toBe(true);
-    expect(
-      providerInstanceFieldDiffers(
-        source,
-        instance({ config: { binaryPath: "/usr/bin/codex" } }),
-        "config:binaryPath",
-        shape,
-        false,
-      ),
+      mixed(source, instance({ config: { binaryPath: "/usr/bin/codex" } }), "config:binaryPath"),
     ).toBe(false);
-    expect(providerInstanceFieldDiffers(source, instance(), "config:homePath", shape, false)).toBe(
-      false,
-    );
+    expect(mixed(source, instance(), "config:homePath")).toBe(false);
   });
 
   it("copies one config key and clears it when the source has none", () => {
@@ -157,15 +215,6 @@ describe("planProviderInstanceCopy", () => {
     const variable = planProviderInstanceCopy(source, instance(), "environment:CODEX_HOME", shape);
     expect(variable.changed).toBe(false);
     expect(variable.storedSecrets).toEqual([{ kind: "environment", name: "CODEX_HOME" }]);
-    expect(providerInstanceFieldDiffers(source, instance(), "config:apiKey", shape, false)).toBe(
-      true,
-    );
-    const holding = instance({ config: { apiKey: "••••••" } });
-    // Redacted values cannot be compared: a rotated key must stay pushable, but only when keys can go.
-    expect(providerInstanceFieldDiffers(source, holding, "config:apiKey", shape, true)).toBe(true);
-    expect(providerInstanceFieldDiffers(source, holding, "config:apiKey", shape, false)).toBe(
-      false,
-    );
   });
 
   it("never erases a key stored on the target because the source value is empty", () => {
@@ -174,9 +223,6 @@ describe("planProviderInstanceCopy", () => {
     const config = planProviderInstanceCopy(emptyConfig, target, "config:apiKey", shape);
     expect(config.instance).toBe(target);
     expect(config.changed).toBe(false);
-    expect(providerInstanceFieldDiffers(emptyConfig, target, "config:apiKey", shape, true)).toBe(
-      false,
-    );
     const emptyVariable = instance({
       environment: [{ name: "CODEX_HOME", value: "", sensitive: true }],
     });
