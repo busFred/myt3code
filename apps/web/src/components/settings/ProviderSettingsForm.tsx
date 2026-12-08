@@ -66,10 +66,10 @@ function ProviderCommandArguments({
   value,
   onChange,
   managedReason,
-  onCopyToAllMachines,
+  acrossMachines,
 }: Pick<ProviderSettingsFormProps, "value" | "onChange"> & {
   readonly managedReason: string | undefined;
-  readonly onCopyToAllMachines: AcrossMachinesAction | undefined;
+  readonly acrossMachines: FieldAcrossMachines | undefined;
 }) {
   const args = configuredCommandArgs(value);
   const [storedDraft, setDraft] = useState(() => seedRowsDraft(args, toCommandArgumentRows));
@@ -144,6 +144,7 @@ function SecretSettingsControl({
   descriptionId,
   environmentId,
   onChange,
+  mixed,
 }: {
   readonly field: ProviderSettingsFieldModel;
   readonly value: unknown;
@@ -151,6 +152,7 @@ function SecretSettingsControl({
   readonly descriptionId: string | undefined;
   readonly environmentId: EnvironmentId;
   readonly onChange: ProviderSettingsFormProps["onChange"];
+  readonly mixed: boolean;
 }) {
   const sources = useSecretSources(environmentId);
   const saved =
@@ -167,13 +169,16 @@ function SecretSettingsControl({
         aria-label={field.label}
         size="sm"
         className="min-w-0 flex-1"
-        value={reference ?? ""}
-        configured={reference === undefined && configured}
+        value={mixed ? "" : (reference ?? "")}
+        configured={!mixed && reference === undefined && configured}
+        {...(mixed ? { placeholder: mixedLabel } : {})}
         sources={sources}
         environmentId={environmentId}
-        onCommit={(next) => onChange(nextProviderConfigWithFieldValue(value, field, next))}
+        onCommit={(next) =>
+          onChange(nextProviderConfigWithFieldValue(value, field, next), field.key)
+        }
         onSecretChange={(secret) =>
-          onChange(nextProviderConfigWithFieldValue(value, field, secret ?? ""))
+          onChange(nextProviderConfigWithFieldValue(value, field, secret ?? ""), field.key)
         }
       />
       {configured ? (
@@ -193,6 +198,7 @@ function ProviderSettingsSelect({
   size,
   className,
   onChange,
+  mixed = false,
 }: {
   readonly field: ProviderSettingsFieldModel;
   readonly value: unknown;
@@ -200,21 +206,26 @@ function ProviderSettingsSelect({
   readonly size: "sm" | "xs";
   readonly className?: string | undefined;
   readonly onChange: ProviderSettingsFormProps["onChange"];
+  readonly mixed?: boolean | undefined;
 }) {
+  const mixedLabel = useMixedLabel();
   const options = field.options ?? [];
   const fallback = options[0]?.value ?? "";
   const current = readSelectValue(value, field.key, options);
   const label = options.find((option) => option.value === current)?.label ?? current;
   return (
     <Select
-      value={current}
+      value={mixed ? null : current}
       onValueChange={(next) => {
         if (typeof next !== "string") return;
-        onChange(nextProviderConfigWithFieldValue(value, field, next === fallback ? "" : next));
+        onChange(
+          nextProviderConfigWithFieldValue(value, field, next === fallback ? "" : next),
+          field.key,
+        );
       }}
     >
       <SelectTrigger id={inputId} size={size} className={className} aria-label={field.label}>
-        <SelectValue>{label}</SelectValue>
+        <SelectValue>{mixed ? mixedLabel : label}</SelectValue>
       </SelectTrigger>
       <SelectPopup align="start" alignItemWithTrigger={false}>
         {options.map((option) => (
@@ -280,7 +291,7 @@ interface ProviderSettingsFieldRowProps {
   readonly onChange: ProviderSettingsFormProps["onChange"];
   readonly managedReason?: string | undefined;
   readonly environmentId: EnvironmentId | undefined;
-  readonly onCopyToAllMachines?: AcrossMachinesAction | undefined;
+  readonly acrossMachines?: FieldAcrossMachines | undefined;
 }
 
 function ProviderSettingsFieldRow({
@@ -290,7 +301,7 @@ function ProviderSettingsFieldRow({
   onChange,
   managedReason,
   environmentId,
-  onCopyToAllMachines,
+  acrossMachines,
 }: ProviderSettingsFieldRowProps) {
   const inputId = `${idPrefix}-${field.key}`;
   const save = useSaveFeedback();
@@ -467,7 +478,7 @@ export function ProviderSettingsForm({
           onChange={onChange}
           managedReason={managed?.keys.has(field.key) ? managed.reason : undefined}
           environmentId={environmentId}
-          onCopyToAllMachines={copyToAllMachines?.(field.key)}
+          acrossMachines={acrossMachines?.(field.key)}
         />
       ))}
       {isLocalAcp ? (
@@ -475,7 +486,7 @@ export function ProviderSettingsForm({
           value={value}
           onChange={onChange}
           managedReason={managed?.keys.has("commandArgs") ? managed.reason : undefined}
-          onCopyToAllMachines={copyToAllMachines?.("commandArgs")}
+          acrossMachines={acrossMachines?.("commandArgs")}
         />
       ) : null}
     </>
