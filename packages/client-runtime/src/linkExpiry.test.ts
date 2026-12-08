@@ -6,6 +6,7 @@ import { peerLinkLifetimeDropped, renewPeerLink } from "./linkExpiry.ts";
 
 const never: AuthSessionLifetime = { _tag: "never" };
 const NOT_FOUND = { status: 404 };
+const noWait = () => Promise.resolve();
 const link = (peerSessionId?: string) => ({
   environmentId: EnvironmentId.make("b"),
   ...(peerSessionId === undefined ? {} : { peerSessionId: AuthSessionId.make(peerSessionId) }),
@@ -24,6 +25,7 @@ describe("renewPeerLink", () => {
           );
           return Promise.resolve(Result.succeed({ renewed: true }));
         },
+        sleep: noWait,
         refreshSource: () => {
           renewed.push("refresh");
           return Promise.resolve(Result.succeed(undefined));
@@ -32,29 +34,35 @@ describe("renewPeerLink", () => {
     });
     // A wrong id cannot reach another kind of session there.
     expect(renewed).toEqual(["b:link-on-b:never:mcp-client", "refresh"]);
-    expect(outcome).toEqual({ kind: "done", sourceUpdated: true });
+    expect(outcome).toEqual({ kind: "done" });
   });
 
-  it("says when the linking side still shows the old expiry", async () => {
-    // It learns a shorter expiry only when asked, so renewing again retries the ask.
+  it("retries telling the linking side in the background, with growing delays", async () => {
+    const waits: Array<number> = [];
+    let asks = 0;
+    let done!: () => void;
+    const refreshed = new Promise<void>((resolve) => (done = resolve));
     const outcome = await renewPeerLink({
-      link: link("link-on-b"),
-      lifetime: { _tag: "duration", millis: 1000 },
-      ops: {
-        renew: () => Promise.resolve(Result.succeed({ renewed: true })),
-        refreshSource: () => Promise.reject(new Error("offline")),
-      },
-    });
-    expect(outcome).toEqual({ kind: "done", sourceUpdated: false });
-    const answered = await renewPeerLink({
       link: link("link-on-b"),
       lifetime: never,
       ops: {
         renew: () => Promise.resolve(Result.succeed({ renewed: true })),
-        refreshSource: () => Promise.resolve(Result.fail({ status: 404 })),
+        refreshSource: () => {
+          asks += 1;
+          if (asks === 1) return Promise.reject(new Error("offline"));
+          return Promise.resolve(asks === 2 ? Result.fail(NOT_FOUND) : Result.succeed(undefined));
+        },
+        sleep: (millis) => {
+          waits.push(millis);
+          return Promise.resolve();
+        },
+        onSourceRefreshed: done,
       },
     });
-    expect(answered).toEqual({ kind: "done", sourceUpdated: false });
+    expect(outcome).toEqual({ kind: "done" });
+    await refreshed;
+    expect(waits).toEqual([2000, 10000]);
+    expect(asks).toBe(3);
   });
 
   it("names what it cannot renew", async () => {
@@ -65,6 +73,7 @@ describe("renewPeerLink", () => {
         return Promise.resolve(result);
       },
       isUnsupported: (failure: unknown) => failure === NOT_FOUND,
+      sleep: noWait,
       refreshSource: () => Promise.resolve(Result.succeed(undefined)),
     });
     expect(
@@ -95,6 +104,7 @@ describe("renewPeerLink", () => {
         lifetime: never,
         ops: {
           renew: () => Promise.reject(new Error("offline")),
+          sleep: noWait,
           refreshSource: () => Promise.resolve(Result.succeed(undefined)),
         },
       }),

@@ -85,6 +85,9 @@ export async function setPeerLinkExpiry(
           environmentId: sourceId,
           input: { environmentId: link.environmentId },
         }),
+      sleep: (millis) => new Promise<void>((resolve) => setTimeout(resolve, millis)),
+      onSourceRefreshed: () =>
+        appAtomRegistry.refresh(peerLinkEnvironment.list({ environmentId: sourceId, input: {} })),
     },
   });
   if (outcome.kind === "done") {

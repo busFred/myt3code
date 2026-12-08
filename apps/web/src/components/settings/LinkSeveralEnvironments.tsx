@@ -454,7 +454,7 @@ export function LinkSeveralEnvironmentsDialog({
                   ? ` ${gt`${plural({ count: inviteFailed }, { one: part`${{ count: inviteFailed }} desktop app could not be invited.`, other: part`${{ count: inviteFailed }} desktop apps could not be invited.` })}`}`
                   : null}
                 {dropped.size > 0
-                  ? ` ${gt`${plural({ count: dropped.size }, { one: part`${{ count: dropped.size }} machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days.`, other: part`${{ count: dropped.size }} machines run an older T3 Code that ignored the expiry, so their links last the default 30 days.` })}`}`
+                  ? ` ${gt`${plural({ count: dropped.size }, { one: part`${{ count: dropped.size }} machine runs an older T3 Code, so its link lasts 30 days.`, other: part`${{ count: dropped.size }} machines run an older T3 Code, so their links last 30 days.` })}`}`
                   : null}
               </p>
             ) : null}

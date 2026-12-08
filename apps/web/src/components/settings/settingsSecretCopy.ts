@@ -140,6 +140,7 @@ async function replaceSecretCopies(
     targets: dialogTargets(held.map(({ target }) => target)),
     items: uniqueLabels(held.map(({ item }) => item.label)),
     replace: true,
+    sourceLabel: readEnvironment(sourceEnvironmentId)?.label,
   });
   if (!confirmed) return;
   showSecretCopyResult(

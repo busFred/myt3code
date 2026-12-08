@@ -102,8 +102,8 @@ function SubmodulePicker({ projectRef }: { projectRef: ScopedProjectRef }) {
               ? gt`${plural(
                   { count: entries.length },
                   {
-                    one: part`${{ name: projectCloneDisplayName(clone) }} has ${{ count: entries.length }} submodule. Fetch it with its own nested submodules, or skip it for now.`,
-                    other: part`${{ name: projectCloneDisplayName(clone) }} has ${{ count: entries.length }} submodules. Fetch the ones you need, each with its own nested submodules.`,
+                    one: part`${{ name: projectCloneDisplayName(clone) }} has ${{ count: entries.length }} submodule. Fetch it, or skip it.`,
+                    other: part`${{ name: projectCloneDisplayName(clone) }} has ${{ count: entries.length }} submodules. Pick the ones to fetch.`,
                   },
                 )}`
               : null}
