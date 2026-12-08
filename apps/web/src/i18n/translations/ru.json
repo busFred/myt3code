@@ -8162,39 +8162,13 @@
   "4951ced799fd3053": "Добавить действие проекта…",
   "58ed621df434a204": "Действия скриптов",
   "b61178c878fa19de": "Действия",
-  "2d41aee3ad8468b7": [
+  "2402a0185e7c3fb4": [
     [
       "count",
       "plural",
       {
-        "one": [
-          "Репозиторий ",
-          ["name"],
-          " содержит ",
-          ["count"],
-          " подмодуль. Загрузите его вместе с вложенными подмодулями или пока пропустите."
-        ],
-        "few": [
-          "Репозиторий ",
-          ["name"],
-          " содержит ",
-          ["count"],
-          " подмодуля. Загрузите нужные, каждый вместе с вложенными подмодулями."
-        ],
-        "many": [
-          "Репозиторий ",
-          ["name"],
-          " содержит ",
-          ["count"],
-          " подмодулей. Загрузите нужные, каждый вместе с вложенными подмодулями."
-        ],
-        "other": [
-          "Репозиторий ",
-          ["name"],
-          " содержит ",
-          ["count"],
-          " подмодуля. Загрузите нужные, каждый вместе с вложенными подмодулями."
-        ]
+        "one": [["name"], " has ", ["count"], " submodule. Fetch it, or skip it."],
+        "other": [["name"], " has ", ["count"], " submodules. Pick the ones to fetch."]
       }
     ]
   ],
@@ -16836,7 +16810,7 @@
   "f625bc5e4ff61842": "Порт",
   "c062521c475d6cf9": "Добавить окружение",
   "a96d122e30d02f58": "Также связать с сервером этого компьютера с полным доступом",
-  "ca3e044214be66ad": "Агенты на этом компьютере получат полный доступ к этой машине. Другие приложения T3 смогут добавить её автоматически.",
+  "b26a223073d5377f": "Agents here get full access to it. Your other T3 apps can add it automatically.",
   "8563ee5d42c41b10": "Проверяем, можно ли связать эту машину…",
   "1b623443ebf74d30": "Провайдер",
   "f52bb55b43d2db0c": "Идентификация",
@@ -17744,7 +17718,7 @@
   "a353886ba6693ab7": "Авторизованные клиенты",
   "320abbac2c297ca3": "Включить сетевой доступ?",
   "e3f8e8aa11137a18": "Отключить сетевой доступ?",
-  "1c6365167c0351e8": "Changing network access restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
+  "f3411d8672a50511": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
   "3b8f7de77090e308": "Разрешите другим устройствам подключаться к T3 Code по сети. Выполните сопряжение устройств, чтобы дать им доступ. T3 Code перезапустится.",
   "c54e82dfb776c756": "Устройства, подключённые через локальную сеть, отключатся. Существующие туннели, например T3 Connect или HTTPS через Tailscale, продолжат работать. T3 Code перезапустится.",
   "cbe80eca0e698d0a": "Перезапустить и включить",
@@ -17789,7 +17763,7 @@
   "5efa21c55ba2ac54": "Это подключение может создавать ссылки доступа, но не может просматривать авторизованных клиентов.",
   "40335d08877bc746": "Применение…",
   "84fc63fcbcce915e": "Отключить HTTPS через Tailscale?",
-  "2a56c9df0b9c9467": "Changing Tailscale HTTPS restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
+  "ed28559845ce176f": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
   "ffc4349140138783": "T3 Code перезапустит локальный бэкенд без Tailscale Serve.",
   "336b538d6e55ed78": "Перезапуск…",
   "cd7ad8d91a063d09": "Настроить HTTPS через Tailscale?",
@@ -18821,10 +18795,6 @@
       }
     ]
   ],
-  "aeefb3210c48ad31": [
-    ["source"],
-    " could not be told yet and still shows the old expiry. Pick the expiry again to retry."
-  ],
   "df6ab709c62ce358": "Could not change the expiry",
   "e51b335aaf7fb97f": "A machine does not report its link's session. Link it again to renew.",
   "968e16ce39ac92f9": "Check that this app is signed in there with access management.",
@@ -18911,19 +18881,13 @@
       }
     ]
   ],
-  "fbf92a71bd6dffbb": [
+  "765a3966811653ef": [
     [
       "count",
       "plural",
       {
-        "one": [
-          ["count"],
-          " machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days."
-        ],
-        "other": [
-          ["count"],
-          " machines run an older T3 Code that ignored the expiry, so their links last the default 30 days."
-        ]
+        "one": [["count"], " machine runs an older T3 Code, so its link lasts 30 days."],
+        "other": [["count"], " machines run an older T3 Code, so their links last 30 days."]
       }
     ]
   ],
@@ -18996,12 +18960,10 @@
     " over plain http, so it cannot invite the desktop app there."
   ],
   "846a9a5f03b50873": "Подключитесь к сети, в которой она находится, например к её сети Tailscale, и попробуйте снова.",
-  "295dc70faf9c78d7": [
-    "Забыть ",
+  "5bfad2f6dc249cd1": [
+    "Forget ",
     ["label"],
-    "? Агенты отсюда перестанут там работать, а их сеанс на ",
-    ["label"],
-    " тоже завершится, если он ответит. Устройства, добавившие машину автоматически, удалят её при следующей проверке. Устройства, сопряжённые вручную, сохранят свои сеансы."
+    "? Machines that added it automatically drop it too; manually paired ones keep it."
   ],
   "0c2beb684fd0c722": [["label"], " не ответил"],
   "17acf807aa38a29a": [
@@ -19010,7 +18972,7 @@
     "."
   ],
   "135dc50eb50cd920": "Не удалось забыть привязку",
-  "b1631ac981896b15": "Машины, связанные с полным доступом, сами появляются на боковой панели этого устройства. Удалённая машина не вернётся, пока вы не нажмёте у неё «Подключить». Автоматически добавленные машины удаляются при потере полного доступа по их связи.",
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "57fbbfc0863639e6": "Добавлять связанные машины на это устройство",
   "130e51beb6cf5aad": "Привязать окружение",
   "122c3e355699e69d": "После этого агенты отсюда смогут запускать треды там, писать в них и ждать их. Связь появится в разделе «Авторизованные клиенты» в «Общем доступе» того окружения, где её можно отозвать.",
@@ -19514,7 +19476,7 @@
     },
     ", который недоступен в этой сборке. Его конфигурация сохранена."
   ],
-  "ed139805539ed18a": "Избранное, порядок и скрытые модели применяются во всех подключённых средах с этим провайдером. Пользовательские модели сохраняются в выбранной среде.",
+  "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "Быстрый режим",
   "5d6fbee1bb17357c": "Без рассуждений",
   "b04661ee57be5a4b": "Введите slug модели.",
@@ -20210,10 +20172,12 @@
   "a8fad08ceff4e04f": "Отключённые задачи сохраняются, но не выполняются.",
   "72c1dd4fcf32135a": "Заменить ключ на других машинах?",
   "c59c5a257495bac0": "Скопировать сохранённый ключ на другие машины?",
-  "7dbe45a90ced1690": [
-    "У этих машин уже есть собственный ключ для ",
+  "2c419b364e53b9b4": [
+    "These machines already have their own key for ",
     ["items"],
-    ". Он будет перезаписан ключом, сохранённым на этой машине:"
+    ". Replace it with the one on ",
+    ["thisMachine"],
+    "?"
   ],
   "e512ce0be8e9e140": ["Сохранённый ключ для ", ["items"], " будет отправлен с этой машины на:"],
   "aeb26bf6fcbadb8b": "Заменить ключ",
@@ -20400,12 +20364,12 @@
   "93a0de7f3ff8287b": "Проверить обновления",
   "68898ceffcc969e0": "Доступно обновление.",
   "074d225fd9ccdd66": "Текущая версия приложения.",
-  "4d094c134f053f49": [
-    "Background service is build ",
+  "cd059b2c3240eff5": [
+    "Service build ",
     ["serviceBuild"],
-    "; this app is build ",
+    " doesn't match app build ",
     ["appBuild"],
-    ". Reinstall brings both to the published build."
+    ". Reinstall to match them."
   ],
   "ef7a56d4fdf5cc75": "Download and reinstall this version of T3 Code",
   "57c78e9c8d07f649": [
@@ -20575,7 +20539,7 @@
   "537b13fd9a0e132a": "Автоматически возобновлять треды при сбросе лимитов использования. Автовозобновление можно отменить в каждом треде.",
   "a2311e0445c5d648": "Откладывать треды до сброса лимитов использования. Включите автовозобновление, чтобы агент продолжил после сброса.",
   "d3bcfa2153d13bf0": "Queue",
-  "9df2bd992aa2ea0a": "When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
   "c973184377f6193b": "Reset batch queued messages from other threads to default",
   "c3f360650bc87130": "Авторазбор",
   "228fbe1ed8abbc08": "Отмечать тред разобранным при слиянии его пул-реквеста. Треды с закрытыми пул-реквестами по-прежнему разбираются автоматически.",

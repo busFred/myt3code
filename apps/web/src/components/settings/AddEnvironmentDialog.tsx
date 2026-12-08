@@ -821,8 +821,8 @@ export function AddEnvironmentDialog({
                     </span>
                     <span className="block text-xs text-muted-foreground">
                       <T>
-                        Agents on this computer get full access to this machine. Other T3 apps can
-                        add it automatically.
+                        Agents here get full access to it. Your other T3 apps can add it
+                        automatically.
                       </T>
                     </span>
                   </span>

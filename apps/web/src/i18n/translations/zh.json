@@ -6827,17 +6827,13 @@
   "4951ced799fd3053": "添加项目操作…",
   "58ed621df434a204": "脚本操作",
   "b61178c878fa19de": "操作",
-  "2d41aee3ad8468b7": [
+  "2402a0185e7c3fb4": [
     [
       "count",
       "plural",
       {
-        "other": [
-          ["name"],
-          " 有 ",
-          ["count"],
-          " 个子模块。获取你需要的子模块，每个都会连同其嵌套子模块一起获取。"
-        ]
+        "one": [["name"], " has ", ["count"], " submodule. Fetch it, or skip it."],
+        "other": [["name"], " has ", ["count"], " submodules. Pick the ones to fetch."]
       }
     ]
   ],
@@ -14510,7 +14506,7 @@
   "f625bc5e4ff61842": "端口",
   "c062521c475d6cf9": "添加环境",
   "a96d122e30d02f58": "也以完全访问权限链接到此电脑的服务器",
-  "ca3e044214be66ad": "此电脑上的代理将获得对此机器的完全访问权限。其他 T3 应用可自动添加它。",
+  "b26a223073d5377f": "Agents here get full access to it. Your other T3 apps can add it automatically.",
   "8563ee5d42c41b10": "正在检查是否可以链接此机器…",
   "1b623443ebf74d30": "提供方",
   "f52bb55b43d2db0c": "标识",
@@ -15358,7 +15354,7 @@
   "a353886ba6693ab7": "已授权的客户端",
   "320abbac2c297ca3": "启用网络访问？",
   "e3f8e8aa11137a18": "停用网络访问？",
-  "1c6365167c0351e8": "Changing network access restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
+  "f3411d8672a50511": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
   "3b8f7de77090e308": "允许你的其他设备通过网络连接 T3 Code。设备配对后即可获得访问权限。T3 Code 将重启。",
   "c54e82dfb776c756": "通过本地网络连接的设备将断开连接。T3 Connect、Tailscale HTTPS 等现有隧道仍可使用。T3 Code 将重启。",
   "cbe80eca0e698d0a": "重启并启用",
@@ -15403,7 +15399,7 @@
   "5efa21c55ba2ac54": "此连接可以创建访问链接，但无法查看已授权的客户端。",
   "40335d08877bc746": "正在应用…",
   "84fc63fcbcce915e": "停用 Tailscale HTTPS？",
-  "2a56c9df0b9c9467": "Changing Tailscale HTTPS restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
+  "ed28559845ce176f": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
   "ffc4349140138783": "T3 Code 将重启本地后端，并停用 Tailscale Serve。",
   "336b538d6e55ed78": "正在重启…",
   "cd7ad8d91a063d09": "设置 Tailscale HTTPS？",
@@ -16339,10 +16335,6 @@
       }
     ]
   ],
-  "aeefb3210c48ad31": [
-    ["source"],
-    " could not be told yet and still shows the old expiry. Pick the expiry again to retry."
-  ],
   "df6ab709c62ce358": "Could not change the expiry",
   "e51b335aaf7fb97f": "A machine does not report its link's session. Link it again to renew.",
   "968e16ce39ac92f9": "Check that this app is signed in there with access management.",
@@ -16416,19 +16408,13 @@
       }
     ]
   ],
-  "fbf92a71bd6dffbb": [
+  "765a3966811653ef": [
     [
       "count",
       "plural",
       {
-        "one": [
-          ["count"],
-          " machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days."
-        ],
-        "other": [
-          ["count"],
-          " machines run an older T3 Code that ignored the expiry, so their links last the default 30 days."
-        ]
+        "one": [["count"], " machine runs an older T3 Code, so its link lasts 30 days."],
+        "other": [["count"], " machines run an older T3 Code, so their links last 30 days."]
       }
     ]
   ],
@@ -16495,12 +16481,10 @@
     " over plain http, so it cannot invite the desktop app there."
   ],
   "846a9a5f03b50873": "加入它所在的网络（例如它的 Tailscale 网络），然后重试。",
-  "295dc70faf9c78d7": [
-    "忘记 ",
+  "5bfad2f6dc249cd1": [
+    "Forget ",
     ["label"],
-    "？此处的代理将不再在那里工作；如果 ",
-    ["label"],
-    " 有响应，它们在那里的会话也会结束。自动添加此机器的设备将在下次检查时移除此机器。手动配对的设备将保留各自的会话。"
+    "? Machines that added it automatically drop it too; manually paired ones keep it."
   ],
   "0c2beb684fd0c722": [["label"], " 没有响应"],
   "17acf807aa38a29a": [
@@ -16509,7 +16493,7 @@
     " 的“共享与访问”中撤销“T3 Code · …”，以同时结束那里的连接。"
   ],
   "135dc50eb50cd920": "无法移除关联",
-  "b1631ac981896b15": "以完全访问链接的机器会自动加入此设备的侧边栏。你移除的机器会保持移除状态，直到你在它上面点击连接。自动添加的机器会在其链接失去完全访问权限时被移除。",
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "57fbbfc0863639e6": "将已链接的机器添加到此设备",
   "130e51beb6cf5aad": "关联环境",
   "122c3e355699e69d": "这里的智能体随后就能在该环境中启动会话、发送消息并等待结果。此连接将显示在该环境“共享与访问”的“已授权客户端”中，可在那里撤销。",
@@ -16995,7 +16979,7 @@
     },
     "，当前版本不支持。其配置会保留。"
   ],
-  "ed139805539ed18a": "收藏、排序和隐藏的模型会应用到所有已连接且有此提供商的环境。自定义模型保存在所选环境中。",
+  "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "快速模式",
   "5d6fbee1bb17357c": "无推理",
   "b04661ee57be5a4b": "请输入模型标识。",
@@ -17630,7 +17614,13 @@
   "a8fad08ceff4e04f": "已停用的任务仍会保存，但不会运行。",
   "72c1dd4fcf32135a": "替换其他机器上的密钥？",
   "c59c5a257495bac0": "将已保存的密钥复制到其他机器？",
-  "7dbe45a90ced1690": ["这些机器已有自己的 ", ["items"], " 密钥。这将用此机器上保存的密钥覆盖它："],
+  "2c419b364e53b9b4": [
+    "These machines already have their own key for ",
+    ["items"],
+    ". Replace it with the one on ",
+    ["thisMachine"],
+    "?"
+  ],
   "e512ce0be8e9e140": ["这会将已保存的 ", ["items"], " 密钥从此机器发送到："],
   "aeb26bf6fcbadb8b": "替换密钥",
   "dab72d9d30e05a35": "复制密钥",
@@ -17806,12 +17796,12 @@
   "93a0de7f3ff8287b": "检查更新",
   "68898ceffcc969e0": "有可用更新。",
   "074d225fd9ccdd66": "应用的当前版本。",
-  "4d094c134f053f49": [
-    "Background service is build ",
+  "cd059b2c3240eff5": [
+    "Service build ",
     ["serviceBuild"],
-    "; this app is build ",
+    " doesn't match app build ",
     ["appBuild"],
-    ". Reinstall brings both to the published build."
+    ". Reinstall to match them."
   ],
   "ef7a56d4fdf5cc75": "Download and reinstall this version of T3 Code",
   "57c78e9c8d07f649": [["policy"], " 无法使用 Nightly 版本；切换到 Stable 以继续获取更新。"],
@@ -17975,7 +17965,7 @@
   "537b13fd9a0e132a": "用量限制重置后自动继续会话。你可以在每个会话中取消自动继续。",
   "a2311e0445c5d648": "将会话推迟到用量限制重置后处理。开启自动继续后，智能体会在重置后接着工作。",
   "d3bcfa2153d13bf0": "Queue",
-  "9df2bd992aa2ea0a": "When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
   "c973184377f6193b": "Reset batch queued messages from other threads to default",
   "c3f360650bc87130": "自动标为已搞定",
   "228fbe1ed8abbc08": "Pull request 合并后将会话标为已搞定。已关闭的 pull request 仍会自动触发此操作。",
