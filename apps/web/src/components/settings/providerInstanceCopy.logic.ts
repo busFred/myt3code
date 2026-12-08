@@ -175,14 +175,27 @@ function canonical(value: unknown): unknown {
   );
 }
 
-/** Empty and missing values mean the same, and variables have no order. */
-function sameInstance(left: ProviderInstanceConfig, right: ProviderInstanceConfig): boolean {
+/**
+ * Whether `left` and `right` agree on `keys`. Empty and missing values mean the same, and
+ * variables have no order. A copy only ever rewrites the keys it names, so no other key is read.
+ */
+function sameKeys(
+  left: ProviderInstanceConfig,
+  right: ProviderInstanceConfig,
+  keys: ReadonlyArray<keyof ProviderInstanceConfig>,
+): boolean {
   const normalize = (instance: ProviderInstanceConfig) =>
     JSON.stringify(
-      canonical({
-        ...instance,
-        environment: instance.environment?.toSorted((a, b) => a.name.localeCompare(b.name)),
-      }),
+      canonical(
+        Object.fromEntries(
+          keys.map((key) => [
+            key,
+            key === "environment"
+              ? instance.environment?.toSorted((a, b) => a.name.localeCompare(b.name))
+              : instance[key],
+          ]),
+        ),
+      ),
     );
   return normalize(left) === normalize(right);
 }
@@ -196,22 +209,25 @@ export function planProviderInstanceCopy(
 ): ProviderInstanceCopyPlan {
   const finish = (
     instance: ProviderInstanceConfig,
+    keys: ReadonlyArray<keyof ProviderInstanceConfig>,
     storedSecrets: ReadonlyArray<StoredSecret> = [],
   ): ProviderInstanceCopyPlan => ({
     instance,
-    changed: !sameInstance(instance, target),
+    changed: instance !== target && !sameKeys(instance, target, keys),
     storedSecrets,
   });
   if (field === "displayName") {
     return finish(
       withFields(target, { displayName: source.displayName, accentColor: source.accentColor }),
+      ["displayName", "accentColor"],
     );
   }
-  if (field === "usageAccess")
-    return finish(withFields(target, { usageAccess: source.usageAccess }));
+  if (field === "usageAccess") {
+    return finish(withFields(target, { usageAccess: source.usageAccess }), ["usageAccess"]);
+  }
   if (field === "variables") {
     const { instance, stored } = copyGenericVariables(source, target, shape);
-    return finish(instance, stored);
+    return finish(instance, ["environment"], stored);
   }
   if (field.startsWith("environment:")) {
     const { instance, stored } = copyDedicatedVariable(
@@ -219,18 +235,19 @@ export function planProviderInstanceCopy(
       target,
       field.slice("environment:".length),
     );
-    return finish(instance, stored);
+    return finish(instance, ["environment"], stored);
   }
   const key = field.slice("config:".length);
   const value = readConfig(source)[key];
   if (isStoredConfigValue(shape, key, value)) {
-    return finish(target, [{ kind: "config", name: key }]);
+    return finish(target, [], [{ kind: "config", name: key }]);
   }
   // A stored secret on the target stays when the source has nothing to give it.
   return finish(
     value === undefined && isStoredConfigValue(shape, key, readConfig(target)[key])
       ? target
       : withConfigValue(target, key, value),
+    ["config"],
   );
 }
 
@@ -257,6 +274,32 @@ export function providerInstanceFieldDiffers(
   return (
     plan.changed || plan.storedSecrets.some((secret) => !hasStoredSecret(target, secret, shape))
   );
+}
+
+/**
+ * Whether a field of `source` would change any target, answered once per field however often it is
+ * asked. Build it once per source instance and target list, not per row.
+ */
+export function createProviderInstanceCopyDiff(
+  source: ProviderInstanceConfig,
+  across:
+    | {
+        readonly targets: ReadonlyArray<Pick<ProviderInstanceCopyTarget, "instance">>;
+        readonly shape: ProviderInstanceCopyShape;
+      }
+    | undefined,
+): (field: ProviderInstanceFieldId) => boolean {
+  const answers = new Map<ProviderInstanceFieldId, boolean>();
+  return (field) => {
+    if (across === undefined) return false;
+    const known = answers.get(field);
+    if (known !== undefined) return known;
+    const differs = across.targets.some((target) =>
+      providerInstanceFieldDiffers(source, target.instance, field, across.shape),
+    );
+    answers.set(field, differs);
+    return differs;
+  };
 }
 
 /** Whether the target's administrator pins what this copy would write. */

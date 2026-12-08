@@ -9,6 +9,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { managedInstanceLocks } from "../../state/managedPolicy";
 import {
+  createProviderInstanceCopyDiff,
   planProviderInstanceCopy,
   providerInstanceFieldDiffers,
   providerInstanceFieldLocked,
@@ -36,6 +37,37 @@ const plain = (name: string, value: string): ProviderInstanceEnvironmentVariable
   name,
   value,
   sensitive: false,
+});
+
+describe("createProviderInstanceCopyDiff", () => {
+  it("says whether any target differs per field, from one comparison each", () => {
+    const source = instance({
+      displayName: "Work",
+      config: { binaryPath: "/usr/bin/codex" },
+      environment: [plain("B", "2"), plain("A", "1")],
+    });
+    const same = instance({
+      displayName: "Work",
+      config: { binaryPath: "/usr/bin/codex" },
+      environment: [plain("A", "1"), plain("B", "2")],
+    });
+    const differs = createProviderInstanceCopyDiff(source, {
+      targets: [{ instance: same }, { instance: instance({ config: { binaryPath: "/other" } }) }],
+      shape,
+    });
+    expect(differs("config:binaryPath")).toBe(true);
+    expect(differs("displayName")).toBe(true);
+    expect(differs("variables")).toBe(true);
+    const aligned = createProviderInstanceCopyDiff(source, {
+      targets: [{ instance: same }],
+      shape,
+    });
+    // Variables have no order, and the unset usage access matches.
+    expect(aligned("variables")).toBe(false);
+    expect(aligned("usageAccess")).toBe(false);
+    expect(aligned("config:binaryPath")).toBe(false);
+    expect(createProviderInstanceCopyDiff(source, undefined)("displayName")).toBe(false);
+  });
 });
 
 describe("planProviderInstanceCopy", () => {
