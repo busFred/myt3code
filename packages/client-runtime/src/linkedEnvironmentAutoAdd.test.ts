@@ -208,3 +208,54 @@ describe("following full-access links", () => {
     expect([...entries.keys()]).toEqual([]);
   });
 });
+
+describe("a burst of link updates", () => {
+  it("runs only the latest list that waits behind a run in progress", async () => {
+    const { promise: gate, resolve: open } = Promise.withResolvers<void>();
+    const connected: string[] = [];
+    const add = createLinkedEnvironmentAutoAdder(
+      async (_via, target) => {
+        if (target.label === "first") await gate;
+        connected.push(target.label);
+        return { type: "connected" };
+      },
+      async () => undefined,
+    );
+    const input = {
+      viaEnvironmentId: id("source"),
+      readEntries,
+      isWanted: () => true,
+    };
+    const first = add({ ...input, links: [link("first")] });
+    // These wait behind the first run; only the last one's list matters.
+    const stale = add({ ...input, links: [link("stale")] });
+    const latest = add({ ...input, links: [link("first"), link("latest")] });
+    open();
+    await Promise.all([first, stale, latest]);
+    expect(connected).toEqual(["first", "latest"]);
+  });
+
+  it("does not hold pairing back while a removal is slow", async () => {
+    const { promise: gate, resolve: open } = Promise.withResolvers<void>();
+    const entries = new Map([[id("gone"), entry("gone", id("source"))]]);
+    const { promise: paired, resolve: markPaired } = Promise.withResolvers<string>();
+    const add = createLinkedEnvironmentAutoAdder(
+      async (_via, target) => {
+        markPaired(target.label);
+        return { type: "connected" };
+      },
+      async () => gate,
+    );
+    const input = {
+      viaEnvironmentId: id("source"),
+      readEntries: () => entries,
+      isWanted: () => true,
+    };
+    const slow = add({ ...input, links: [] });
+    const next = add({ ...input, links: [link("new")] });
+    // The slow removal still runs, yet pairing for the next list is not held behind it.
+    expect(await paired).toBe("new");
+    open();
+    await Promise.all([slow, next]);
+  });
+});
