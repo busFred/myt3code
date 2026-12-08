@@ -58,6 +58,8 @@ export const connectExpectedPairingUrl = createRuntimeCommand(connectionAtomRunt
   execute: (input: {
     readonly pairingUrl: string;
     readonly expectedEnvironmentId: EnvironmentId;
+    readonly autoAddedVia?: EnvironmentId;
+    readonly refuseRedirects?: boolean;
   }) =>
     ConnectionOnboarding.ConnectionOnboarding.pipe(
       Effect.flatMap((onboarding) => onboarding.registerPairing(input)),

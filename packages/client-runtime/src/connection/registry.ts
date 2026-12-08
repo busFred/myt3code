@@ -1,6 +1,5 @@
 import { routineSpan } from "@t3tools/shared/routineSpan";
 import { msg } from "gt-i18n";
-import { translatableDetail } from "../errors/translatable.ts";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -99,6 +98,7 @@ export class PlatformEnvironmentRemovalError extends Schema.TaggedError<Platform
 
 interface RegistrationOptions {
   readonly knownAddressOnly?: boolean;
+  readonly onlyIfAbsent?: boolean;
   readonly sshTunnelClaim?: string;
   readonly adopt?: number;
   readonly directPairing?: { readonly generation: number; readonly routeId: string };
@@ -142,6 +142,18 @@ export class EnvironmentRegistry extends Context.Service<
       | ConnectionAttemptError
       | EnvironmentNotRegisteredError
       | PlatformEnvironmentRemovalError
+    >;
+    readonly removeAutoAdded: <E, R>(
+      environmentId: EnvironmentId,
+      viaEnvironmentId: EnvironmentId,
+      revoke: (entry: ConnectionCatalogEntry) => Effect.Effect<void, E, R>,
+    ) => Effect.Effect<
+      void,
+      | Persistence.ConnectionPersistenceError
+      | ConnectionAttemptError
+      | EnvironmentNotRegisteredError
+      | PlatformEnvironmentRemovalError,
+      R
     >;
     /**
      * Removing an environment's last route removes the environment, the same as
@@ -705,6 +717,7 @@ export const make = Effect.gen(function* () {
         ) {
           return false;
         }
+        if (options?.onlyIfAbsent && previous !== undefined) return false;
         const existing = previous === undefined ? [] : connectionRoutes(previous);
         const sameAddress = findRouteToSameAddress(existing, incoming);
         const pairing = options?.directPairing;
@@ -1074,6 +1087,21 @@ export const make = Effect.gen(function* () {
   const remove = Effect.fn("EnvironmentRegistry.remove")(function* (environmentId: EnvironmentId) {
     return yield* withLeaseLock(environmentId, removeLocked(environmentId));
   });
+
+  const removeAutoAdded: EnvironmentRegistry["Service"]["removeAutoAdded"] = (
+    environmentId,
+    viaEnvironmentId,
+    revoke,
+  ) =>
+    withLeaseLock(
+      environmentId,
+      Effect.gen(function* () {
+        const entry = (yield* SubscriptionRef.get(entries)).get(environmentId);
+        if (entry === undefined || autoAddedVia(entry) !== viaEnvironmentId) return;
+        yield* revoke(entry).pipe(Effect.ignoreCause);
+        yield* removeLocked(environmentId);
+      }),
+    );
 
   const disconnectSsh = (environmentId: EnvironmentId, profile: SshConnectionProfile) =>
     ssh.disconnect(profile.target).pipe(
@@ -1462,6 +1490,7 @@ export const make = Effect.gen(function* () {
     assertKnownAddress,
     reconcilePlatform,
     remove,
+    removeAutoAdded,
     removeRoute,
     reorderRoutes,
     followServerLabel,
