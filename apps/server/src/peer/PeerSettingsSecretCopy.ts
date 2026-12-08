@@ -237,7 +237,8 @@ const make = Effect.gen(function* () {
       slot: input.slot,
       destination: source.value.destination,
       replace: input.replace === true,
-      scopes,
+      // Only the scopes the receiver checks: an older receiver refuses a scope it does not know.
+      scopes: SETTINGS_SECRET_COPY_SCOPES.filter((scope) => scopes.includes(scope)),
     };
     // Each address the peer says reaches it through a relay is skipped, so a direct one is used.
     const relayed: Array<string> = [];
