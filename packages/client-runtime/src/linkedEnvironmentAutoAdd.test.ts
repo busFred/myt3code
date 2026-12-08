@@ -1,4 +1,4 @@
-import { EnvironmentId, type PeerLinkSummary } from "@t3tools/contracts";
+import { EnvironmentId, type PeerLinkName, type PeerLinkSummary } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -12,6 +12,12 @@ const link = (name: string, access: PeerLinkSummary["access"] = "full-access") =
   label: name,
   access,
   status: "reachable" as PeerLinkSummary["status"],
+});
+// A link name as `peerLinks.names` returns it: no status, and no access from an older server.
+const name = (label: string, access?: PeerLinkName["access"]): PeerLinkName => ({
+  environmentId: id(label),
+  label,
+  ...(access === undefined ? {} : { access }),
 });
 const readEntries = () => new Map<EnvironmentId, ConnectionCatalogEntry>();
 const entry = (name: string, via?: EnvironmentId): ConnectionCatalogEntry => ({
@@ -101,7 +107,7 @@ describe("following full-access links", () => {
         entries.delete(target);
       },
     );
-    const check = (links: ReadonlyArray<ReturnType<typeof link>>) =>
+    const check = (links: ReadonlyArray<ReturnType<typeof link> | PeerLinkName>) =>
       add({
         viaEnvironmentId: id("source"),
         links,
@@ -160,6 +166,24 @@ describe("following full-access links", () => {
     await check([]);
     expect([...entries.keys()]).toEqual([id("manual"), id("auto")]);
     expect(revocations).toEqual([id("auto")]);
+  });
+
+  it("follows link names by their access, without any probe status", async () => {
+    const { entries, revocations, check } = harness();
+    await check([name("auto", "full-access")]);
+    expect(entries.has(id("auto"))).toBe(true);
+    await check([name("auto", "approval-required")]);
+    expect(entries.has(id("auto"))).toBe(false);
+    expect(revocations).toEqual([id("auto")]);
+  });
+
+  it("adds a link whose access is unknown, and never removes a machine for it", async () => {
+    const { entries, revocations, check } = harness();
+    await check([name("auto")]);
+    expect(entries.has(id("auto"))).toBe(true);
+    await check([name("auto")]);
+    expect(entries.has(id("auto"))).toBe(true);
+    expect(revocations).toEqual([]);
   });
 
   it("keeps a full-access link to an unreachable machine until its link is removed", async () => {
