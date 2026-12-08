@@ -138,7 +138,7 @@ describe("ProviderInstanceCard use on all machines", () => {
         onToggleFavorite={() => {}}
         onModelOrderChange={() => {}}
         acrossMachines={{
-          differs: createProviderInstanceCopyDiff(instance, { targets, shape }),
+          differs: createProviderInstanceCopyDiff(instance, { targets, shape, keyCopy: false }),
           onCopy,
           hazard: () => false,
         }}

@@ -54,6 +54,7 @@ describe("createProviderInstanceCopyDiff", () => {
     const differs = createProviderInstanceCopyDiff(source, {
       targets: [{ instance: same }, { instance: instance({ config: { binaryPath: "/other" } }) }],
       shape,
+      keyCopy: false,
     });
     expect(differs("config:binaryPath")).toBe(true);
     expect(differs("displayName")).toBe(true);
@@ -61,6 +62,7 @@ describe("createProviderInstanceCopyDiff", () => {
     const aligned = createProviderInstanceCopyDiff(source, {
       targets: [{ instance: same }],
       shape,
+      keyCopy: false,
     });
     // Variables have no order, and the unset usage access matches.
     expect(aligned("variables")).toBe(false);
@@ -73,16 +75,21 @@ describe("createProviderInstanceCopyDiff", () => {
 describe("planProviderInstanceCopy", () => {
   it("offers a field only where the values differ, treating empty as unset", () => {
     const source = instance({ config: { binaryPath: "/usr/bin/codex", homePath: "" } });
-    expect(providerInstanceFieldDiffers(source, instance(), "config:binaryPath", shape)).toBe(true);
+    expect(
+      providerInstanceFieldDiffers(source, instance(), "config:binaryPath", shape, false),
+    ).toBe(true);
     expect(
       providerInstanceFieldDiffers(
         source,
         instance({ config: { binaryPath: "/usr/bin/codex" } }),
         "config:binaryPath",
         shape,
+        false,
       ),
     ).toBe(false);
-    expect(providerInstanceFieldDiffers(source, instance(), "config:homePath", shape)).toBe(false);
+    expect(providerInstanceFieldDiffers(source, instance(), "config:homePath", shape, false)).toBe(
+      false,
+    );
   });
 
   it("copies one config key and clears it when the source has none", () => {
@@ -150,15 +157,55 @@ describe("planProviderInstanceCopy", () => {
     const variable = planProviderInstanceCopy(source, instance(), "environment:CODEX_HOME", shape);
     expect(variable.changed).toBe(false);
     expect(variable.storedSecrets).toEqual([{ kind: "environment", name: "CODEX_HOME" }]);
-    expect(providerInstanceFieldDiffers(source, instance(), "config:apiKey", shape)).toBe(true);
+    expect(providerInstanceFieldDiffers(source, instance(), "config:apiKey", shape, false)).toBe(
+      true,
+    );
+    const holding = instance({ config: { apiKey: "••••••" } });
+    // Redacted values cannot be compared: a rotated key must stay pushable, but only when keys can go.
+    expect(providerInstanceFieldDiffers(source, holding, "config:apiKey", shape, true)).toBe(true);
+    expect(providerInstanceFieldDiffers(source, holding, "config:apiKey", shape, false)).toBe(
+      false,
+    );
+  });
+
+  it("never erases a key stored on the target because the source value is empty", () => {
+    const target = instance({ config: { apiKey: "••••••" }, environment: [stored("CODEX_HOME")] });
+    const emptyConfig = instance({ config: { apiKey: "" } });
+    const config = planProviderInstanceCopy(emptyConfig, target, "config:apiKey", shape);
+    expect(config.instance).toBe(target);
+    expect(config.changed).toBe(false);
+    expect(providerInstanceFieldDiffers(emptyConfig, target, "config:apiKey", shape, true)).toBe(
+      false,
+    );
+    const emptyVariable = instance({
+      environment: [{ name: "CODEX_HOME", value: "", sensitive: true }],
+    });
     expect(
-      providerInstanceFieldDiffers(
-        source,
-        instance({ config: { apiKey: "••••••" } }),
-        "config:apiKey",
+      planProviderInstanceCopy(emptyVariable, target, "environment:CODEX_HOME", shape).instance,
+    ).toBe(target);
+    const generic = instance({ environment: [stored("TOKEN")] });
+    expect(
+      planProviderInstanceCopy(
+        instance({ environment: [{ name: "TOKEN", value: "", sensitive: true }] }),
+        generic,
+        "variables",
         shape,
-      ),
-    ).toBe(false);
+      ).instance.environment,
+    ).toEqual(generic.environment);
+  });
+
+  it("does not count an empty sensitive variable as a stored key", () => {
+    const source = instance({ environment: [{ name: "TOKEN", value: "", sensitive: true }] });
+    expect(planProviderInstanceCopy(source, instance(), "variables", shape).storedSecrets).toEqual(
+      [],
+    );
+  });
+
+  it("reads the last variable of a name, as the server does", () => {
+    const source = instance({ environment: [plain("CODEX_HOME", "/first"), stored("CODEX_HOME")] });
+    expect(
+      planProviderInstanceCopy(source, instance(), "environment:CODEX_HOME", shape).storedSecrets,
+    ).toEqual([{ kind: "environment", name: "CODEX_HOME" }]);
   });
 
   it("does not erase a secret stored on the target when the source has none", () => {

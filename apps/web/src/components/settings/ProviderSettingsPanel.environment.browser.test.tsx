@@ -128,7 +128,7 @@ vi.mock(import("../../state/session"), async (original) => {
         : requested === "settings:write"
           ? state.canWriteSettings
           : requested === "orchestration:read"
-      : requested === "settings:write" && state.writableOthers.has(environmentId);
+      : requested === "providers:manage" && state.writableOthers.has(environmentId);
   return {
     ...(await original()),
     useEnvironmentScope: scope as never,
