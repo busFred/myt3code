@@ -139,6 +139,12 @@ export function LinkedEnvironmentAutoAdd() {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const configs = useServerConfigs();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- machines added through an environment that left the app follow it away
+  useEffect(() => {
+    void autoAdd.removeOrphaned(
+      () => new Map([...presentations].map(([id, { entry }]) => [id, entry])),
+    );
+  }, [presentations]);
   if (!AsyncResult.isSuccess(preferences)) return null;
   const enabled = preferences.value.autoAddLinkedEnvironments !== false;
   return [...presentations].flatMap(([environmentId, presentation]) =>
