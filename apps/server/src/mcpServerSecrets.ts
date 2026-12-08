@@ -13,14 +13,16 @@ import type {
 } from "@t3tools/contracts";
 
 /** Where a server lives: the environment, or one project's overrides. */
-type McpServerOwner = { readonly kind: "environment" } | { readonly kind: "project"; id: string };
+export type McpServerOwner =
+  | { readonly kind: "environment" }
+  | { readonly kind: "project"; id: string };
 
 type ServerEntry = McpServerConfig | McpServerProjectOverride;
 
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
 
 /** Deterministic per (owner, server, variable kind, variable name). */
-function mcpServerSecretName(input: {
+export function mcpServerSecretName(input: {
   readonly owner: McpServerOwner;
   readonly server: string;
   readonly variableKind: VariableKind;
@@ -30,7 +32,7 @@ function mcpServerSecretName(input: {
   return `mcp-${owner}-${encode(input.server)}-${input.variableKind}-${encode(input.variable)}`;
 }
 
-type VariableKind = "env" | "header" | "oauth";
+export type VariableKind = "env" | "header" | "oauth";
 
 interface VariableSite {
   readonly owner: McpServerOwner;

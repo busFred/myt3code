@@ -7,6 +7,7 @@ import {
   type ProviderInstanceConfig,
   type ProviderInstanceId,
   type ServerSettings,
+  type SettingsSecretCopySlot,
   type SettingsSecretValue,
   SimlockDeviceHostConfig,
   TextGeneratorConfig,
@@ -28,6 +29,7 @@ import {
   sourceControlHostSecretName,
   writeSecretFieldValues,
 } from "./sourceControl/sourceControlHostSecrets.ts";
+import { mcpServerSecretName } from "./mcpServerSecrets.ts";
 
 export const SECRET_REDACTED = "\u2022\u2022\u2022\u2022\u2022\u2022";
 
@@ -46,6 +48,13 @@ const voiceSecretFields = secretSettingsFields(CloudSpeechCredentials);
 const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
 const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
+
+const providerEnvironmentSecretName = (instanceId: string, name: string) =>
+  `provider-env-${encode(instanceId)}-${encode(name)}`;
+const providerConfigSecretName = (instanceId: string, driver: string, field: string) =>
+  `provider-config-${encode(instanceId)}-${encode(driver)}-${encode(field)}`;
+const textGeneratorSecretName = (id: string, field: string) =>
+  `text-generator-${encode(id)}-${encode(field)}`;
 
 export interface SettingsSecret {
   readonly secretName: string;
@@ -97,7 +106,7 @@ export function mapSettingsSecrets(
       // A secret reference is not itself secret; storage sees the value cleared.
       const reference = typeof variable.value === "string" ? undefined : variable.value;
       const result = map({
-        secretName: `provider-env-${encode(instanceId)}-${encode(variable.name)}`,
+        secretName: providerEnvironmentSecretName(instanceId, variable.name),
         kind: "environment",
         value: typeof variable.value === "string" ? variable.value : "",
         redacted: reference === undefined && variable.valueRedacted === true,
@@ -168,7 +177,7 @@ function mapSecretFieldGroups(
                   config as Record<string, unknown>,
                   providerSecretFields.get(instance.driver) ?? [],
                   (field, serverHost) =>
-                    `provider-config-${encode(instanceId)}-${encode(instance.driver)}-${encode(field)}` +
+                    providerConfigSecretName(instanceId, instance.driver, field) +
                     (serverHost === null ? "" : `-${encode(serverHost)}`),
                 ),
               }
@@ -212,7 +221,7 @@ function mapSecretFieldGroups(
         generator,
         textGeneratorSecretFields,
         (field, serverHost) =>
-          `text-generator-${encode(id)}-${encode(field)}` +
+          textGeneratorSecretName(id, field) +
           (serverHost === null ? "" : `-${encode(serverHost)}`),
       ),
     ]),
@@ -367,4 +376,201 @@ export function withoutRedirectedSecrets(
       rebound(host, simlockHosts.get(host.id), "agentToken", "gatewayUrl"),
     ),
   };
+}
+
+/** What one slot holds in stored settings. */
+export type SecretSlotHolding =
+  | { readonly _tag: "none" }
+  /** In the secret store. */
+  | { readonly _tag: "stored" }
+  /** A sensitive value still written in the settings, as a test or legacy file holds it. */
+  | { readonly _tag: "inline"; readonly value: string }
+  /** A variable not marked sensitive, so clients see it. */
+  | { readonly _tag: "plain"; readonly value: string }
+  | { readonly _tag: "reference" };
+
+export interface SecretSlotLocation {
+  readonly secretName: string;
+  /** Where the slot's secret is sent, normalized; null when only this machine's processes get it. */
+  readonly destination: string | null;
+  readonly holding: SecretSlotHolding;
+}
+
+const destinationOf = (url: unknown) =>
+  typeof url === "string" && url.length > 0 ? String(destination(url)) : null;
+
+const holdingOfField = (value: unknown): SecretSlotHolding | undefined => {
+  if (value === undefined || value === "") return { _tag: "none" };
+  if (isSecretReference(value)) return { _tag: "reference" };
+  if (value === SECRET_REDACTED) return { _tag: "stored" };
+  if (typeof value === "string") return { _tag: "inline", value };
+  // Values per server host are several slots, not one.
+  return undefined;
+};
+
+const holdingOfVariable = (
+  variable:
+    | { readonly value: unknown; readonly sensitive: boolean; readonly valueRedacted?: boolean }
+    | undefined,
+): SecretSlotHolding => {
+  if (variable === undefined) return { _tag: "none" };
+  if (typeof variable.value !== "string") return { _tag: "reference" };
+  if (!variable.sensitive) {
+    return variable.value === "" ? { _tag: "none" } : { _tag: "plain", value: variable.value };
+  }
+  if (variable.value !== "") return { _tag: "inline", value: variable.value };
+  return variable.valueRedacted === true ? { _tag: "stored" } : { _tag: "none" };
+};
+
+const configOf = (config: unknown): Readonly<Record<string, unknown>> =>
+  Predicate.isObject(config) && !Array.isArray(config)
+    ? (config as Readonly<Record<string, unknown>>)
+    : {};
+
+/**
+ * Where `slot` sits in stored settings, under the names `mapSettingsSecrets` and the MCP
+ * helpers store it by. "missing" when its owner (instance of that driver, generator, or server
+ * of that transport) is not there; "unsupported" when the field is not one secret.
+ */
+export function locateSecretSlot(
+  settings: ServerSettings,
+  slot: SettingsSecretCopySlot,
+): SecretSlotLocation | "missing" | "unsupported" {
+  switch (slot.kind) {
+    case "providerEnvironment": {
+      const instance = settings.providerInstances[slot.providerInstanceId];
+      if (instance === undefined || instance.driver !== slot.driver) return "missing";
+      return {
+        secretName: providerEnvironmentSecretName(slot.providerInstanceId, slot.name),
+        destination: null,
+        holding: holdingOfVariable(
+          instance.environment?.findLast((variable) => variable.name === slot.name),
+        ),
+      };
+    }
+    case "providerConfig": {
+      const instance = settings.providerInstances[slot.providerInstanceId];
+      if (instance === undefined || instance.driver !== slot.driver) return "missing";
+      if (!(providerSecretFields.get(instance.driver) ?? []).includes(slot.field)) {
+        return "unsupported";
+      }
+      const config = configOf(instance.config);
+      const holding = holdingOfField(config[slot.field]);
+      if (holding === undefined) return "unsupported";
+      const bound = providerSecretDestinations.get(instance.driver);
+      return {
+        secretName: providerConfigSecretName(slot.providerInstanceId, instance.driver, slot.field),
+        destination: bound?.[0] === slot.field ? destinationOf(config[bound[1]]) : null,
+        holding,
+      };
+    }
+    case "textGenerator": {
+      const generator = settings.textGenerators[slot.textGeneratorId];
+      if (generator === undefined) return "missing";
+      const holding = holdingOfField(generator.apiKey);
+      if (holding === undefined) return "unsupported";
+      return {
+        secretName: textGeneratorSecretName(slot.textGeneratorId, slot.field),
+        destination: destinationOf(generator.baseUrl),
+        holding,
+      };
+    }
+    case "mcpServer": {
+      const transport = settings.mcpServers[slot.server]?.transport;
+      if (transport === undefined) return "missing";
+      if (transport.type !== (slot.variable === "header" ? "http" : "stdio")) return "missing";
+      const variables = transport.type === "http" ? transport.headers : transport.env;
+      return {
+        secretName: mcpServerSecretName({
+          owner: { kind: "environment" },
+          server: slot.server,
+          variableKind: slot.variable,
+          variable: slot.name,
+        }),
+        destination: transport.type === "http" ? destinationOf(transport.url) : null,
+        holding: holdingOfVariable(variables.findLast((variable) => variable.name === slot.name)),
+      };
+    }
+  }
+}
+
+/** Replaces the last variable named `name`, or adds one: the slot's secret is the last one's. */
+const withVariable = <V extends { readonly name: string }>(
+  variables: ReadonlyArray<V>,
+  name: string,
+  row: V,
+): ReadonlyArray<V> => {
+  const index = variables.findLastIndex((variable) => variable.name === name);
+  return index === -1 ? [...variables, row] : variables.with(index, row);
+};
+
+/**
+ * `settings` with `value` typed in at a slot `locateSecretSlot` found, marked sensitive: saving
+ * moves it to the secret store as any typed secret.
+ */
+export function withSecretSlotValue(
+  settings: ServerSettings,
+  slot: SettingsSecretCopySlot,
+  value: string,
+): ServerSettings {
+  switch (slot.kind) {
+    case "providerEnvironment":
+    case "providerConfig": {
+      const instance = settings.providerInstances[slot.providerInstanceId];
+      if (instance === undefined) return settings;
+      const next =
+        slot.kind === "providerEnvironment"
+          ? {
+              ...instance,
+              environment: withVariable(instance.environment ?? [], slot.name, {
+                name: slot.name,
+                value,
+                sensitive: true,
+              }),
+            }
+          : { ...instance, config: { ...configOf(instance.config), [slot.field]: value } };
+      return {
+        ...settings,
+        providerInstances: { ...settings.providerInstances, [slot.providerInstanceId]: next },
+      };
+    }
+    case "textGenerator": {
+      const generator = settings.textGenerators[slot.textGeneratorId];
+      if (generator === undefined) return settings;
+      return {
+        ...settings,
+        textGenerators: {
+          ...settings.textGenerators,
+          [slot.textGeneratorId]: { ...generator, apiKey: value },
+        },
+      };
+    }
+    case "mcpServer": {
+      const server = settings.mcpServers[slot.server];
+      if (server === undefined) return settings;
+      const row = { name: slot.name, value, sensitive: true };
+      const transport =
+        server.transport.type === "http"
+          ? { ...server.transport, headers: withVariable(server.transport.headers, slot.name, row) }
+          : { ...server.transport, env: withVariable(server.transport.env, slot.name, row) };
+      return {
+        ...settings,
+        mcpServers: { ...settings.mcpServers, [slot.server]: { ...server, transport } },
+      };
+    }
+  }
+}
+
+/** The settings path a managed policy would lock the slot at. */
+export function secretSlotSettingsPath(slot: SettingsSecretCopySlot): string {
+  switch (slot.kind) {
+    case "providerEnvironment":
+      return `providerInstances.${slot.providerInstanceId}.environment.${slot.name}`;
+    case "providerConfig":
+      return `providerInstances.${slot.providerInstanceId}.config.${slot.field}`;
+    case "textGenerator":
+      return `textGenerators.${slot.textGeneratorId}.${slot.field}`;
+    case "mcpServer":
+      return `mcpServers.${slot.server}`;
+  }
 }
