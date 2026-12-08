@@ -8,7 +8,7 @@ import {
   withRemovedLinkedEnvironment,
 } from "@t3tools/client-runtime/linked-environment-auto-add";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, PeerLinkSummary } from "@t3tools/contracts";
+import type { EnvironmentId, PeerLinkName } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect } from "react";
 
@@ -29,9 +29,7 @@ import { appAtomRegistry } from "../../state/registry.ts";
 import { buildPairingUrl } from "../settings/pairing.ts";
 
 const quiet = { reportFailure: false, reportDefect: false } as const;
-const NO_LINKS = Atom.make(
-  AsyncResult.initial<{ readonly links: ReadonlyArray<PeerLinkSummary> }>(),
-);
+const NO_LINKS = Atom.make(AsyncResult.initial<{ readonly links: ReadonlyArray<PeerLinkName> }>());
 
 /** The user removed `environmentId` from this device, so auto-add leaves it alone. */
 export const rememberRemovedEnvironment = (environmentId: EnvironmentId) =>
@@ -117,10 +115,10 @@ function AutoAddFrom({
   readonly enabled: boolean;
 }) {
   const mayPair = useAtomValue(peerLinkEnvironment.pairClient.permissionAtom(environmentId));
-  const list = useAtomValue(
-    mayPair ? peerLinkEnvironment.list({ environmentId, input: {} }) : NO_LINKS,
+  const names = useAtomValue(
+    mayPair ? peerLinkEnvironment.names({ environmentId, input: {} }) : NO_LINKS,
   );
-  const settled = AsyncResult.isSuccess(list) && !list.waiting ? list : undefined;
+  const settled = AsyncResult.isSuccess(names) && !names.waiting ? names : undefined;
   useEffect(() => {
     if (settled === undefined) return;
     void autoAdd({

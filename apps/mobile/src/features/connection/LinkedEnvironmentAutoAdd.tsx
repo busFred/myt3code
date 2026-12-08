@@ -117,10 +117,10 @@ function AutoAddFrom({
   readonly enabled: boolean;
 }) {
   const mayPair = useAtomValue(peerLinkEnvironment.pairClient.permissionAtom(environmentId));
-  const list = useEnvironmentQuery(
-    mayPair ? peerLinkEnvironment.list({ environmentId, input: {} }) : null,
+  const names = useEnvironmentQuery(
+    mayPair ? peerLinkEnvironment.names({ environmentId, input: {} }) : null,
   );
-  const settled = list.successResult;
+  const settled = names.successResult;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pairs this device with machines on other hosts as links appear
   useEffect(() => {
     if (settled === null) return;

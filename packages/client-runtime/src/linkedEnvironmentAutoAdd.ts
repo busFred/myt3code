@@ -38,7 +38,9 @@ export function autoAddedVia(entry: ConnectionCatalogEntry): EnvironmentId | und
     : undefined;
 }
 
-type AutoAddLink = Pick<PeerLinkSummary, "environmentId" | "label" | "access" | "status">;
+/** `access` and `status` are what the link list knows; link names carry `access` only, and older servers none. */
+type AutoAddLink = Pick<PeerLinkName, "environmentId" | "label" | "access"> &
+  Partial<Pick<PeerLinkSummary, "status">>;
 
 /** Serializes pairing and removal, reading the latest successful link list before each operation. */
 export function createLinkedEnvironmentAutoAdder(
@@ -52,8 +54,9 @@ export function createLinkedEnvironmentAutoAdder(
   const latest = new Map<EnvironmentId, ReadonlyMap<EnvironmentId, AutoAddLink>>();
   let queue = Promise.resolve();
   const keyFor = (via: EnvironmentId, target: EnvironmentId) => `${via}\u0000${target}`;
+  // A link that does not say its access is kept and added as before, never removed for it.
   const fullAccess = (link: AutoAddLink) =>
-    link.access === "full-access" && link.status !== "expired";
+    (link.access === undefined || link.access === "full-access") && link.status !== "expired";
   return (input: {
     readonly viaEnvironmentId: EnvironmentId;
     readonly links: ReadonlyArray<AutoAddLink>;
