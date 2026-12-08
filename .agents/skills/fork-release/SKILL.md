@@ -37,12 +37,13 @@ and the newest `bd recall release-*` note first.
 ```bash
 git push origin <commit>:refs/heads/build/fork-release   # fast-forward only
 gh variable set PAUSE_NIGHTLY --body true -R busFred/myt3code
-gh workflow enable "Release" -R busFred/myt3code
-gh workflow enable "Release desktop build" -R busFred/myt3code
+gh workflow enable release.yml -R busFred/myt3code
+gh workflow enable release-desktop.yml -R busFred/myt3code
 git tag <tag> <commit> && git push origin refs/tags/<tag>
-gh run list -R busFred/myt3code --workflow "Release" --limit 1   # watch this run
+gh run list -R busFred/myt3code --workflow release.yml --limit 1   # watch this run
 ```
 
+Use the file names: `gh` cannot find a disabled workflow by its display name.
 Watch the run with a background `until` loop on `gh run view <id> --json status,conclusion`
 (about 20–25 minutes). Read a failed job with
 `gh api --allow-escape-sequences repos/busFred/myt3code/actions/jobs/<job>/logs`.
@@ -53,7 +54,7 @@ branches, `gh run cancel <id>`, then move the tag:
 Confirm first with `gh release view <tag>` that no release was created. Overwriting a published
 release is emergency-only; see `fork-sync-policy`.
 
-**After it publishes:** `gh workflow disable` both workflows, `gh variable delete PAUSE_NIGHTLY`,
+**After it publishes:** `gh workflow disable release.yml` and `release-desktop.yml`, `gh variable delete PAUSE_NIGHTLY`,
 check `gh release view <tag>` (stable, not draft), and save `bd remember --key release-<version>`
 with the commit, contents, review and anything that went wrong.
 
