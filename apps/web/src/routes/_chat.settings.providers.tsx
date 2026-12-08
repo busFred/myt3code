@@ -27,8 +27,9 @@ function SettingsProvidersRoute() {
     <ProviderSettingsPanel
       environmentId={environment.environmentId}
       {...(target.instanceId ? { instanceId: target.instanceId } : {})}
+      allMachines={target.allMachines === true}
       projectIds={
-        scope.kind === "project" || scope.kind === "checkout"
+        !target.allMachines && (scope.kind === "project" || scope.kind === "checkout")
           ? scope.members
               .filter((member) => member.environmentId === environment.environmentId)
               .map((member) => member.id)
@@ -42,10 +43,16 @@ function SettingsProvidersRoute() {
 export const Route = createFileRoute("/_chat/settings/providers")({
   validateSearch: (
     raw: Record<string, unknown>,
-  ): { environmentId?: EnvironmentId; instanceId?: ProviderInstanceId | undefined } => {
+  ): {
+    environmentId?: EnvironmentId;
+    instanceId?: ProviderInstanceId | undefined;
+    allMachines?: true;
+  } => {
     const environmentId = Option.getOrUndefined(decodeEnvironmentId(raw.environmentId));
     return {
       ...(environmentId ? { environmentId } : {}),
+      // The scope picker's "All machines": edit every connected machine's providers at once.
+      ...(raw.allMachines === true || raw.allMachines === "true" ? { allMachines: true } : {}),
       // An explicit undefined stops an invalid raw id from surviving the router's search merge.
       instanceId: Option.getOrUndefined(decodeProviderInstanceId(raw.instanceId)),
     };

@@ -40,6 +40,7 @@ const state = vi.hoisted(() => ({
   otherProviders: new Map<string, ReadonlyArray<unknown>>(),
   writableOthers: new Set<string>(),
   confirm: vi.fn<() => Promise<boolean>>(),
+  scope: null as unknown,
 }));
 
 vi.mock(import("../../state/server"), async (original) => {
@@ -139,6 +140,7 @@ vi.mock(import("../../state/environments"), async (original) => ({
   ...(await original()),
   useEnvironments: (() => ({ environments: state.otherEnvironments })) as never,
   useEnvironmentIdsWithProvider: (() => new Set()) as never,
+  useLiveProviderInstanceKeys: (() => new Set()) as never,
   readEnvironments: (() => state.otherEnvironments) as never,
   readEnvironmentProviders: ((environmentId: string) =>
     state.otherProviders.get(environmentId)) as never,
@@ -181,6 +183,14 @@ vi.mock(import("./settingsLayout"), async (original) => ({
     </div>
   )) as never,
 }));
+vi.mock(import("./SettingsScopeContext"), async (original) => ({
+  ...(await original()),
+  useOptionalSettingsScope: (() => state.scope) as never,
+}));
+vi.mock(import("./useRenderedSettingsPathname"), async (original) => ({
+  ...(await original()),
+  useRenderedSettingsPathname: () => "/settings/providers",
+}));
 vi.mock(import("./UsageProviderSettings"), async (original) => ({
   ...(await original()),
   UsageProviderSettings: (() => null) as never,
@@ -194,6 +204,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { providerManualRefreshStampAtom } from "../../state/server";
 import { toastManager } from "../ui/toast";
 import { EnvironmentProviderSettings } from "./ProviderSettingsPanel";
+import { SettingsScopeSentence } from "./SettingsScopeSentence";
 
 const environmentId = EnvironmentId.make("remote-device");
 const codexId = ProviderInstanceId.make("codex");
@@ -230,6 +241,7 @@ const setProviders = (providers: ReadonlyArray<ServerProvider>) =>
 function panel(options?: {
   readonly readOnly?: boolean;
   readonly targetInstanceId?: ProviderInstanceId;
+  readonly allMachines?: boolean;
 }) {
   return (
     <RegistryContext.Provider value={appAtomRegistry}>
@@ -237,6 +249,7 @@ function panel(options?: {
         <EnvironmentProviderSettings
           environmentId={environmentId}
           environmentLabel="Remote device"
+          allMachines={options?.allMachines === true}
           {...(options?.readOnly === undefined ? {} : { readOnly: options.readOnly })}
           {...(options?.targetInstanceId === undefined
             ? {}
@@ -263,11 +276,22 @@ async function setup() {
   state.updateModelPreferences.mockReset();
   state.toggleFavorite.mockReset();
   state.mutateProviderInstance.mockReset().mockResolvedValue(AsyncResult.success({}));
-  state.mutateOtherInstance.mockReset().mockResolvedValue(
-    AsyncResult.success({
-      providerInstances: { [codexId]: { driver: ProviderDriverKind.make("codex") } },
-    }),
-  );
+  // The server answers with what it saved: everything that was sent.
+  state.mutateOtherInstance
+    .mockReset()
+    .mockImplementation(
+      async ({
+        input,
+      }: {
+        input: { providerInstanceMutation: { instanceId: string; instance: unknown } };
+      }) =>
+        AsyncResult.success({
+          providerInstances: {
+            [input.providerInstanceMutation.instanceId]: input.providerInstanceMutation.instance,
+          },
+        }),
+    );
+  state.scope = null;
   state.otherEnvironments = [];
   state.otherProviders = new Map();
   state.writableOthers = new Set();
@@ -430,52 +454,175 @@ describe("EnvironmentProviderSettings routing", () => {
   });
 });
 
-describe("EnvironmentProviderSettings use on all machines", () => {
+describe("EnvironmentProviderSettings on all machines", () => {
   const codex = ProviderDriverKind.make("codex");
-  const other = (label: string, providerInstances: Record<string, unknown> = {}) => ({
+  const machine = (label: string, providerInstances: Record<string, unknown> = {}) => ({
     environmentId: EnvironmentId.make(label),
     label,
+    displayUrl: null,
     connection: { phase: "connected" },
     serverConfig: { settings: { providerInstances } },
   });
+  // The page reads this machine through its own settings hook, and every machine from the list.
+  const thisMachine = (providerInstances: Record<string, unknown>) => {
+    state.settings = { ...DEFAULT_UNIFIED_SETTINGS, providerInstances } as UnifiedSettings;
+    return { ...machine("remote-device", providerInstances), label: "Remote device" };
+  };
+  const sent = () =>
+    state.mutateOtherInstance.mock.calls.map(([request]) => {
+      const { environmentId: id, input } = request as {
+        environmentId: string;
+        input: { providerInstanceMutation: { instance: unknown } };
+      };
+      return [id, input.providerInstanceMutation.instance];
+    });
 
-  it("copies one field to machines with the same instance and reports the others", async () => {
+  it("shows a value the machines share, and Mixed where they differ", async () => {
     await setup();
+    const shared = { binaryPath: "/opt/codex" };
+    state.otherEnvironments = [
+      thisMachine({ [codexId]: { driver: codex, config: { ...shared, homePath: "/a" } } }),
+      machine("laptop", {
+        [codexId]: { driver: codex, enabled: false, config: { ...shared, homePath: "/b" } },
+      }),
+    ];
+    await using _screen = await render(panel({ allMachines: true, targetInstanceId: codexId }));
+
+    await expect.element(page.getByLabelText("Binary path")).toHaveValue("/opt/codex");
+    const home = page.getByLabelText("CODEX_HOME path");
+    await expect.element(home).toHaveValue("");
+    await expect.element(home).toHaveAttribute("placeholder", "Mixed");
+    await expect
+      .element(page.getByRole("switch", { name: "Enable Codex" }))
+      .toHaveAttribute("aria-checked", "mixed");
+    // Signing in and updating stay per machine, and so do the settings below the list.
+    await expect
+      .element(page.getByRole("button", { name: /on all machines/ }))
+      .not.toBeInTheDocument();
+    await expect.element(page.getByText("Advanced")).not.toBeInTheDocument();
+  });
+
+  it("saves an edit on every machine with the instance and names the rest", async () => {
+    await setup();
+    state.otherEnvironments = [
+      thisMachine({ [codexId]: { driver: codex, config: { binaryPath: "/opt/codex" } } }),
+      machine("laptop", { [codexId]: { driver: codex, config: { homePath: "/h" } } }),
+      machine("tablet"),
+      machine("desk", { [codexId]: { driver: codex } }),
+    ];
+    state.writableOthers = new Set(["laptop"]);
+    using toast = vi.spyOn(toastManager, "add");
+    await using _screen = await render(panel({ allMachines: true, targetInstanceId: codexId }));
+    await userEvent.fill(page.getByLabelText("Binary path"), "/usr/bin/codex");
+    await userEvent.keyboard("{Enter}");
+
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledOnce());
+    expect(sent()).toEqual([
+      ["remote-device", { driver: codex, config: { binaryPath: "/usr/bin/codex" } }],
+      ["laptop", { driver: codex, config: { homePath: "/h", binaryPath: "/usr/bin/codex" } }],
+    ]);
+    expect(state.mutateProviderInstance).not.toHaveBeenCalled();
+    const { description } = toast.mock.calls[0]![0] as { description: string };
+    expect(description).toContain("lacks permission to change settings on desk");
+    expect(description).toContain("Skipped tablet");
+  });
+
+  it("writes a value that matches this machine to the machines that differ", async () => {
+    await setup();
+    state.otherEnvironments = [
+      thisMachine({ [codexId]: { driver: codex, config: { homePath: "/a" } } }),
+      machine("laptop", { [codexId]: { driver: codex, config: { homePath: "/b" } } }),
+    ];
+    state.writableOthers = new Set(["laptop"]);
+    await using _screen = await render(panel({ allMachines: true, targetInstanceId: codexId }));
+    await userEvent.fill(page.getByLabelText("CODEX_HOME path"), "/a");
+    await userEvent.keyboard("{Enter}");
+
+    await vi.waitFor(() =>
+      expect(sent()).toEqual([["laptop", { driver: codex, config: { homePath: "/a" } }]]),
+    );
+  });
+
+  it("enters a new key on every machine", async () => {
+    await setup();
+    const cursor = ProviderDriverKind.make("cursor");
+    const cursorId = ProviderInstanceId.make("cursor_work");
+    const stored = { name: "CURSOR_API_KEY", value: "", sensitive: true, valueRedacted: true };
+    state.otherEnvironments = [
+      thisMachine({ [cursorId]: { driver: cursor, environment: [stored] } }),
+      machine("laptop", { [cursorId]: { driver: cursor } }),
+    ];
+    state.writableOthers = new Set(["laptop"]);
+    await using _screen = await render(panel({ allMachines: true, targetInstanceId: cursorId }));
+    const key = page.getByLabelText("Grok Build API key");
+    await expect.element(key).toHaveAttribute("placeholder", "Mixed");
+    await userEvent.fill(key, "sk-new");
+    await userEvent.keyboard("{Enter}");
+
+    const typed = { name: "CURSOR_API_KEY", value: "sk-new", sensitive: true };
+    await vi.waitFor(() =>
+      expect(sent()).toEqual([
+        ["remote-device", { driver: cursor, environment: [typed] }],
+        ["laptop", { driver: cursor, environment: [typed] }],
+      ]),
+    );
+  });
+
+  it("leaves one machine's page as it was, with no per-field copy", async () => {
+    await setup();
+    state.otherEnvironments = [
+      machine("laptop", { [codexId]: { driver: codex, config: { binaryPath: "/other" } } }),
+    ];
     state.settings = {
       ...DEFAULT_UNIFIED_SETTINGS,
       providerInstances: { [codexId]: { driver: codex, config: { binaryPath: "/opt/codex" } } },
     };
-    const laptop = other("laptop", {
-      [codexId]: { driver: codex, config: { binaryPath: "/usr/bin/codex", homePath: "/h" } },
-    });
-    state.otherEnvironments = [
-      laptop,
-      other("tablet"),
-      other("desk", { [codexId]: { driver: codex } }),
-      other("claude-box", { [codexId]: { driver: ProviderDriverKind.make("claudeAgent") } }),
-    ];
-    state.writableOthers = new Set(["laptop"]);
-    await setProviders([provider()]);
-    using toast = vi.spyOn(toastManager, "add");
     await using _screen = await render(panel({ targetInstanceId: codexId }));
-    await userEvent.click(page.getByRole("button", { name: "Use Binary path on all machines" }));
+    await expect.element(page.getByLabelText("Binary path")).toHaveValue("/opt/codex");
+    await expect
+      .element(page.getByRole("button", { name: /on all machines/ }))
+      .not.toBeInTheDocument();
+    await userEvent.fill(page.getByLabelText("Binary path"), "/usr/bin/codex");
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(state.mutateProviderInstance).toHaveBeenCalledOnce());
+    expect(state.mutateOtherInstance).not.toHaveBeenCalled();
+  });
+});
 
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledOnce());
-    expect(state.mutateOtherInstance).toHaveBeenCalledOnce();
-    expect(state.mutateOtherInstance).toHaveBeenCalledWith({
-      environmentId: laptop.environmentId,
-      input: {
-        patch: {},
-        providerInstanceMutation: {
-          operation: "upsert",
-          instanceId: codexId,
-          instance: { driver: codex, config: { binaryPath: "/opt/codex", homePath: "/h" } },
-        },
-      },
+describe("SettingsScopeSentence on the Providers page", () => {
+  const machine = (label: string) => ({
+    environmentId: EnvironmentId.make(label),
+    label,
+    displayUrl: null,
+    connection: { phase: "connected" },
+    serverConfig: null,
+  });
+
+  it("offers All machines, selects it, and says what it does", async () => {
+    await setup();
+    state.otherEnvironments = [machine("desk"), machine("laptop")];
+    state.scope = {
+      search: { machine: "desk" },
+      scope: { kind: "environment" },
+      groups: [],
+      singleEnvironment: true,
+      selectScope: vi.fn(),
+    };
+    await using screen = await render(<SettingsScopeSentence />, {
+      router: "/settings/providers",
     });
-    const { description } = toast.mock.calls[0]![0] as { description: string };
-    expect(description).toContain("lacks permission to change settings on desk");
-    expect(description).toContain("tablet, claude-box");
+    await userEvent.click(page.getByRole("button", { name: "Environment scope: desk" }));
+    await userEvent.click(page.getByRole("menuitemradio", { name: "All machines" }));
+
+    await vi.waitFor(() =>
+      expect(screen.router?.state.location.search).toMatchObject({ allMachines: true }),
+    );
+    await expect
+      .element(page.getByRole("button", { name: "Environment scope: All machines" }))
+      .toBeVisible();
+    await expect
+      .element(page.getByText("Changes here are saved on every machine that has the provider."))
+      .toBeVisible();
   });
 });
 

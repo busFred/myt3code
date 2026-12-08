@@ -40,7 +40,7 @@ import * as Arr from "effect/Array";
 import * as Duration from "effect/Duration";
 import * as Result from "effect/Result";
 import { PlusIcon } from "lucide-react";
-import { useContext, useRef, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { msg, plural, T, useGT, useMessages, Var } from "gt-react";
 import { m as resolveNow, type MessageResolver } from "../../i18n/messages";
 
@@ -59,9 +59,11 @@ import { cn } from "../../lib/utils";
 import { resolveAppModelSelectionState } from "../../modelSelection";
 import {
   useEnvironments,
+  useLiveProviderInstanceKeys,
   usePrimaryEnvironmentId,
   type EnvironmentPresentation,
 } from "../../state/environments";
+import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 import {
   EMPTY_SERVER_PROVIDERS,
   latestProviderCheckedAt,
@@ -104,7 +106,14 @@ import { ExpandableText } from "./ExpandableText";
 import { IntervalSecondsField } from "./IntervalSecondsField";
 import { ProviderInstanceCard } from "./ProviderInstanceCard";
 import { useSecretSources } from "./SecretSourceInput";
-import { useProviderInstanceAcrossMachines } from "./useProviderInstanceCopy";
+import {
+  useProviderInstanceOnAllMachines,
+  useSaveProviderInstanceOnAllMachines,
+} from "./useProviderInstanceCopy";
+import {
+  type ProviderInstanceFieldId,
+  resolveProviderInstanceCopyTargets,
+} from "./providerInstanceCopy.logic";
 import { TextGeneratorsSettings } from "./TextGeneratorsSettings";
 import { UsageProviderSettings } from "./UsageProviderSettings";
 import { ProviderSetupSection, readAntigravityAuthMethod } from "./ProviderSetupSection";
@@ -319,13 +328,15 @@ interface ProviderSettingsTarget {
   readonly scoped?: boolean;
   readonly environmentIds?: readonly EnvironmentId[];
   readonly projectIds?: readonly ProjectId[];
+  /** Edit every connected machine at once, showing `environmentId`'s values where they agree. */
+  readonly allMachines?: boolean;
 }
 
 export function ProviderSettingsPanel(target: ProviderSettingsTarget) {
   return (
     <SettingsPageContainer className="@container/providers gap-8">
       <ProviderSettingsPanelContent
-        key={`${target.environmentId ?? ""}:${target.instanceId ?? ""}`}
+        key={`${target.environmentId ?? ""}:${target.instanceId ?? ""}:${target.allMachines === true}`}
         {...target}
       />
     </SettingsPageContainer>
@@ -478,6 +489,7 @@ function ProviderSettingsPanelContent(target: ProviderSettingsTarget) {
               : undefined
           }
           projectIds={target.projectIds ?? []}
+          allMachines={target.allMachines === true}
         />
       ) : null}
     </>
@@ -489,11 +501,13 @@ function RemoteSessionGatedProviderSettings({
   deviceTabs,
   targetInstanceId,
   projectIds,
+  allMachines,
 }: {
   readonly environment: EnvironmentPresentation;
   readonly deviceTabs?: ReactNode;
   readonly targetInstanceId?: ProviderInstanceId | undefined;
   readonly projectIds: readonly ProjectId[];
+  readonly allMachines: boolean;
 }) {
   const sessionState = useEnvironmentSessionState(environment.environmentId);
   const operateAccess = resolveRemoteOperateAccess({
@@ -508,6 +522,7 @@ function RemoteSessionGatedProviderSettings({
       deviceTabs={deviceTabs}
       targetInstanceId={targetInstanceId}
       projectIds={projectIds}
+      allMachines={allMachines}
     />
   );
 }
@@ -518,12 +533,14 @@ function AccessGatedProviderSettings({
   deviceTabs,
   targetInstanceId,
   projectIds,
+  allMachines,
 }: {
   readonly environment: EnvironmentPresentation;
   readonly operateAccess: ProviderOperateAccess;
   readonly deviceTabs?: ReactNode;
   readonly targetInstanceId?: ProviderInstanceId | undefined;
   readonly projectIds: readonly ProjectId[];
+  readonly allMachines: boolean;
 }) {
   const access = classifyProviderEnvironmentAccess({
     connectionPhase: environment.connection.phase,
@@ -547,6 +564,7 @@ function AccessGatedProviderSettings({
       deviceTabs={deviceTabs}
       targetInstanceId={targetInstanceId}
       projectIds={projectIds}
+      allMachines={allMachines}
     />
   );
 }
@@ -561,6 +579,7 @@ export function EnvironmentProviderSettings({
   deviceTabs,
   targetInstanceId,
   projectIds = NO_PROJECT_IDS,
+  allMachines = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
@@ -568,15 +587,20 @@ export function EnvironmentProviderSettings({
   readonly targetInstanceId?: ProviderInstanceId | undefined;
   readonly projectIds?: readonly ProjectId[];
   readonly readOnly?: boolean;
+  /** Show every connected machine's providers and save each change on all that have it. */
+  readonly allMachines?: boolean;
 }) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const registry = useContext(RegistryContext);
   const settings = useEnvironmentSettings(environmentId);
   const managedPolicy = useManagedPolicy(environmentId);
-  // A policy that allows no provider leaves nothing to add.
+  const { environments } = useEnvironments();
+  const liveProviderKeys = useLiveProviderInstanceKeys(allMachines);
+  const saveOnAllMachines = useSaveProviderInstanceOnAllMachines();
+  // A policy that allows no provider leaves nothing to add. A new instance lives on one machine.
   const canAddProvider =
-    !readOnly && managedPolicy?.limits?.providers?.allowedDrivers?.length !== 0;
+    !allMachines && !readOnly && managedPolicy?.limits?.providers?.allowedDrivers?.length !== 0;
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const canRefreshProviders = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
   const updateSettings = useUpdateEnvironmentSettings(environmentId);
@@ -655,15 +679,6 @@ export function EnvironmentProviderSettings({
           provider.instanceId === defaultInstanceIdForDriver(ProviderDriverKind.make("cursor")),
       ),
   );
-  const resolvedBackgroundActivity = resolveServerBackgroundActivitySettings(settings);
-  const providerHealthPreset = getBackgroundActivityPresetSettings(
-    resolvedBackgroundActivity.profile,
-  ).providerHealthRefreshInterval;
-  const providerHealthRefreshIntervalSeconds = durationToSeconds(
-    resolvedBackgroundActivity.providerHealthRefreshInterval,
-  );
-  const defaultProviderHealthRefreshIntervalSeconds = durationToSeconds(providerHealthPreset);
-
   const refreshProviders = () => {
     if (refreshingRef.current || !readEnvironmentScope(environmentId, AuthOrchestrationReadScope))
       return;
@@ -749,6 +764,8 @@ export function EnvironmentProviderSettings({
     readonly driver: ProviderDriverKind;
     readonly isDefault: boolean;
     readonly isDirty?: boolean;
+    /** The machine this row's values come from, when only another machine has the instance. */
+    readonly shownFrom?: EnvironmentPresentation;
   }
 
   const instancesByDriver = new Map<
@@ -814,6 +831,37 @@ export function EnvironmentProviderSettings({
       });
     }
   }
+
+  if (allMachines) {
+    for (const environment of environments) {
+      if (
+        environment.environmentId === environmentId ||
+        environment.serverConfig === null ||
+        !supportsSharedSettingsSync(environment)
+      ) {
+        continue;
+      }
+      for (const [rawId, instance] of Object.entries(
+        environment.serverConfig.settings.providerInstances,
+      )) {
+        const id = rawId as ProviderInstanceId;
+        if (rows.some((row) => row.instanceId === id)) continue;
+        rows.push({
+          instanceId: id,
+          explicitInstance: instance,
+          driver: instance.driver,
+          isDefault: id === defaultInstanceIdForDriver(instance.driver),
+          shownFrom: environment,
+        });
+      }
+    }
+  }
+  const machinesWith = (row: InstanceRow) =>
+    resolveProviderInstanceCopyTargets(
+      environments,
+      { environmentId: null, instanceId: row.instanceId, driver: row.driver },
+      (id) => liveProviderKeys.has(`${id}\t${row.instanceId}\t${row.driver}`),
+    ).targets;
 
   const targetInstanceMissing =
     targetInstanceId !== undefined &&
@@ -883,6 +931,24 @@ export function EnvironmentProviderSettings({
         shouldClearTextGen ? DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection : undefined,
       );
     },
+  );
+
+  const saveInstanceOnAllMachines = useStableCallback(
+    (
+      instanceId: ProviderInstanceId,
+      driver: ProviderDriverKind,
+      shown: ProviderInstanceConfig,
+      next: ProviderInstanceConfig,
+      field: ProviderInstanceFieldId | undefined,
+    ) =>
+      saveOnAllMachines({
+        instanceId,
+        driver,
+        driverOption: providerClients.get(driver),
+        shown,
+        next,
+        field,
+      }),
   );
 
   const enableInstance = useStableCallback(
@@ -981,6 +1047,7 @@ export function EnvironmentProviderSettings({
     acceptUrlAuthentication,
     runProviderUpdate,
     updateInstance,
+    saveInstanceOnAllMachines,
     enableInstance,
     deleteInstance,
     resetDefaultInstance,
@@ -996,11 +1063,17 @@ export function EnvironmentProviderSettings({
   const renderProviderInstance = (row: InstanceRow, mode: "list" | "editor") => {
     const showProjectOverride =
       representativeProjectId !== undefined && supportsProjectProviderOverrides;
+    const shownFrom = row.shownFrom;
+    const machines = allMachines && mode === "list" ? machinesWith(row) : [];
     return (
       <ProviderInstanceRow
         key={row.instanceId}
-        environmentId={environmentId}
-        environmentLabel={environmentLabel}
+        environmentId={shownFrom?.environmentId ?? environmentId}
+        environmentLabel={shownFrom?.label ?? environmentLabel}
+        allMachines={allMachines}
+        enabledMixed={
+          new Set(machines.map(({ instance }) => resolveProviderInstanceEnabled(instance))).size > 1
+        }
         instanceId={row.instanceId}
         driver={row.driver}
         explicitInstance={row.explicitInstance}
@@ -1010,7 +1083,11 @@ export function EnvironmentProviderSettings({
         selected={mode === "list" && selectedRow?.instanceId === row.instanceId}
         readOnly={readOnly}
         canWriteSettings={canWriteSettings}
-        liveProvider={serverProviders.find((candidate) => candidate.instanceId === row.instanceId)}
+        liveProvider={
+          shownFrom
+            ? undefined
+            : serverProviders.find((candidate) => candidate.instanceId === row.instanceId)
+        }
         isUpdateDispatching={updatingProviderInstanceIds.has(row.instanceId)}
         showProjectOverride={showProjectOverride}
         projectOverrideValue={
@@ -1156,6 +1233,64 @@ export function EnvironmentProviderSettings({
         </SettingsGroup>
       </SettingsSection>
 
+      {allMachines ? null : (
+        <ProviderEnvironmentSettings
+          environmentId={environmentId}
+          environmentLabel={environmentLabel}
+          readOnly={readOnly}
+          serverProviders={serverProviders}
+          allowsTextGenerators={managedPolicy?.limits?.providers?.allowedDrivers === undefined}
+          settings={settings}
+          canWriteSettings={canWriteSettings}
+          updateSettings={updateSettings}
+        />
+      )}
+
+      {isAddInstanceDialogOpen && !readOnly ? (
+        <AddProviderInstanceDialog
+          open
+          environmentId={environmentId}
+          environmentLabel={environmentLabel}
+          onOpenChange={setIsAddInstanceDialogOpen}
+          onCreated={setSelectedInstanceId}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** The machine-wide settings under the provider list, which apply to one machine at a time. */
+function ProviderEnvironmentSettings({
+  environmentId,
+  environmentLabel,
+  readOnly,
+  serverProviders,
+  allowsTextGenerators,
+  settings,
+  canWriteSettings,
+  updateSettings,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
+  readonly readOnly: boolean;
+  readonly serverProviders: ReadonlyArray<ServerProvider>;
+  readonly allowsTextGenerators: boolean;
+  readonly settings: UnifiedSettings;
+  readonly canWriteSettings: boolean;
+  readonly updateSettings: ReturnType<typeof useUpdateEnvironmentSettings>;
+}) {
+  const searchableSetting = useSearchableSetting();
+  const gt = useGT();
+  const resolvedBackgroundActivity = resolveServerBackgroundActivitySettings(settings);
+  const providerHealthPreset = getBackgroundActivityPresetSettings(
+    resolvedBackgroundActivity.profile,
+  ).providerHealthRefreshInterval;
+  const providerHealthRefreshIntervalSeconds = durationToSeconds(
+    resolvedBackgroundActivity.providerHealthRefreshInterval,
+  );
+  const defaultProviderHealthRefreshIntervalSeconds = durationToSeconds(providerHealthPreset);
+  return (
+    <>
       <UsageProviderSettings
         key={environmentId}
         environmentId={environmentId}
@@ -1165,7 +1300,7 @@ export function EnvironmentProviderSettings({
       />
 
       {/* The server drops text generators under a provider allow-list. */}
-      {managedPolicy?.limits?.providers?.allowedDrivers === undefined ? (
+      {allowsTextGenerators ? (
         <TextGeneratorsSettings
           key={`text-generators:${environmentId}`}
           environmentId={environmentId}
@@ -1248,16 +1383,6 @@ export function EnvironmentProviderSettings({
         />
         <CompactIdleThreadsRow />
       </SettingsSection>
-
-      {isAddInstanceDialogOpen && !readOnly ? (
-        <AddProviderInstanceDialog
-          open
-          environmentId={environmentId}
-          environmentLabel={environmentLabel}
-          onOpenChange={setIsAddInstanceDialogOpen}
-          onCreated={setSelectedInstanceId}
-        />
-      ) : null}
     </>
   );
 }
@@ -1275,6 +1400,13 @@ interface ProviderInstanceRowActions {
     instanceId: ProviderInstanceId,
     previous: ProviderInstanceConfig,
     next: ProviderInstanceConfig,
+  ) => Promise<boolean>;
+  readonly saveInstanceOnAllMachines: (
+    instanceId: ProviderInstanceId,
+    driver: ProviderDriverKind,
+    shown: ProviderInstanceConfig,
+    next: ProviderInstanceConfig,
+    field: ProviderInstanceFieldId | undefined,
   ) => Promise<boolean>;
   readonly enableInstance: (
     instanceId: ProviderInstanceId,
@@ -1300,6 +1432,8 @@ const NO_MODELS: ReadonlyArray<string> = [];
 function ProviderInstanceRow({
   environmentId,
   environmentLabel,
+  allMachines,
+  enabledMixed,
   instanceId,
   driver,
   explicitInstance,
@@ -1320,6 +1454,10 @@ function ProviderInstanceRow({
 }: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
+  /** Edits save on every machine with the instance; machine-specific actions are left out. */
+  readonly allMachines: boolean;
+  /** In the list, whether the machines disagree on whether the instance is on. */
+  readonly enabledMixed: boolean;
   readonly instanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
   readonly explicitInstance: ProviderInstanceConfig | undefined;
@@ -1374,12 +1512,14 @@ function ProviderInstanceRow({
   const codexSetupMode = driver === "codex" ? readCodexSetupMode(instance.config) : null;
   const recommendedVersion = liveProvider?.compatibilityAdvisory?.recommendedVersion;
   const canInstallRecommended =
+    !allMachines &&
     !readOnly &&
     liveProvider !== undefined &&
     Boolean(liveProvider.compatibilityAdvisory?.message) &&
     Boolean(recommendedVersion) &&
     liveProvider.versionAdvisory?.canInstallVersion === true;
 
+  const machineSpecific = mode === "editor" && !allMachines;
   const renderCard = (acrossMachines: AcrossMachines | undefined) => (
     <ProviderInstanceCard
       environmentId={environmentId}
@@ -1399,7 +1539,7 @@ function ProviderInstanceRow({
       onSelect={mode === "list" ? () => actions.selectInstance(instanceId) : undefined}
       readOnly={readOnly}
       runtime={
-        mode === "editor" && codexSetupMode === "managed" ? (
+        machineSpecific && codexSetupMode === "managed" ? (
           <CodexManagedRuntimeFields
             environmentId={environmentId}
             instanceId={instanceId}
@@ -1409,7 +1549,7 @@ function ProviderInstanceRow({
       }
       canWriteSettings={canWriteSettings}
       setup={
-        mode === "editor" && driver === "antigravity" ? (
+        machineSpecific && driver === "antigravity" ? (
           <ProviderSetupSection
             environmentId={environmentId}
             environmentLabel={environmentLabel}
@@ -1423,7 +1563,7 @@ function ProviderInstanceRow({
             displayName={driverOption?.label ?? "Antigravity"}
             managedRuntime
           />
-        ) : mode === "editor" && codexSetupMode === "managed" ? (
+        ) : machineSpecific && codexSetupMode === "managed" ? (
           <CodexSetupSection
             environmentId={environmentId}
             instanceId={instanceId}
@@ -1445,7 +1585,7 @@ function ProviderInstanceRow({
               })
             }
           />
-        ) : mode === "editor" && !readOnly && liveProvider?.setup?.canInstall ? (
+        ) : machineSpecific && !readOnly && liveProvider?.setup?.canInstall ? (
           // The server offers install only for the default command, so no binary path is custom here.
           <ProviderSetupSection
             environmentId={environmentId}
@@ -1457,7 +1597,7 @@ function ProviderInstanceRow({
             onEnable={() => actions.enableInstance(instanceId, { ...instance, enabled: true })}
             displayName={driverOption?.label ?? liveProvider.displayName ?? String(driver)}
           />
-        ) : mode === "editor" &&
+        ) : machineSpecific &&
           !readOnly &&
           liveProvider &&
           (liveProvider.setup?.canAuthenticate ||
@@ -1470,7 +1610,7 @@ function ProviderInstanceRow({
             provider={liveProvider}
             readOnly={readOnly}
           />
-        ) : mode === "editor" &&
+        ) : machineSpecific &&
           !readOnly &&
           driver === "cursor" &&
           liveProvider?.setup?.canAuthenticate === false ? (
@@ -1480,14 +1620,18 @@ function ProviderInstanceRow({
           />
         ) : null
       }
-      onUpdate={(next) => actions.updateInstance(instanceId, instance, next)}
+      onUpdate={(next, field) =>
+        allMachines
+          ? actions.saveInstanceOnAllMachines(instanceId, driver, instance, next, field)
+          : actions.updateInstance(instanceId, instance, next)
+      }
       onDelete={
-        mode === "editor" && !isDefault
+        machineSpecific && !isDefault
           ? () => actions.deleteInstance(instanceId, instance)
           : undefined
       }
       headerAction={
-        mode === "editor" && isDefault && isDirty ? (
+        machineSpecific && isDefault && isDirty ? (
           <SettingResetButton
             ariaLabel={gt`Reset ${{ provider: resetLabel }} provider settings to default`}
             onClick={() => actions.resetDefaultInstance(driver)}
@@ -1524,9 +1668,10 @@ function ProviderInstanceRow({
               }
             : {}),
         };
-        // Other machines may still have this custom model, so they keep its favorite and place.
+        // Other machines may still have this custom model, so they keep its favorite and place,
+        // unless the removal applies to every machine.
         if (Object.keys(patch).length > 0) {
-          void actions.updateModelPreferences(patch, { localOnly: true });
+          void actions.updateModelPreferences(patch, { localOnly: !allMachines });
         }
       }}
       onModelOrderChange={(nextOrder) => {
@@ -1542,7 +1687,7 @@ function ProviderInstanceRow({
           : undefined
       }
       onRunUpdate={
-        !readOnly && updateCandidate
+        !allMachines && !readOnly && updateCandidate
           ? () => {
               if (!isInstanceUpdateRunning) void actions.runProviderUpdate(updateCandidate);
             }
@@ -1552,30 +1697,37 @@ function ProviderInstanceRow({
     />
   );
 
-  // Only the open editor looks up other machines; list rows would each repeat that work.
+  if (!allMachines) return renderCard(undefined);
+  // Only the open editor compares every field across machines; the list needs only on or off.
   return mode === "editor" ? (
-    <ProviderInstanceAcrossMachines
+    <ProviderInstanceOnAllMachines
       environmentId={environmentId}
       instanceId={instanceId}
       driver={driver}
       driverOption={driverOption}
       instance={instance}
     >
-      {renderCard}
-    </ProviderInstanceAcrossMachines>
+      {({ mixed, copySavedKey }) =>
+        renderCard({ mixed, copySavedKey, shownFrom: environmentLabel })
+      }
+    </ProviderInstanceOnAllMachines>
   ) : (
-    renderCard(undefined)
+    renderCard({
+      mixed: (field) => field === "enabled" && enabledMixed,
+      shownFrom: environmentLabel,
+    })
   );
 }
 
-type AcrossMachines = ReturnType<typeof useProviderInstanceAcrossMachines>;
+type AcrossMachines = NonNullable<ComponentProps<typeof ProviderInstanceCard>["acrossMachines"]>;
 
-function ProviderInstanceAcrossMachines({
+function ProviderInstanceOnAllMachines({
   children,
   ...input
-}: Parameters<typeof useProviderInstanceAcrossMachines>[0] & {
-  readonly children: (acrossMachines: AcrossMachines) => ReactNode;
+}: Parameters<typeof useProviderInstanceOnAllMachines>[0] & {
+  readonly children: (
+    onAllMachines: ReturnType<typeof useProviderInstanceOnAllMachines>,
+  ) => ReactNode;
 }) {
-  const acrossMachines = useProviderInstanceAcrossMachines(input);
-  return children(acrossMachines);
+  return children(useProviderInstanceOnAllMachines(input));
 }

@@ -1,10 +1,13 @@
 import {
   AuthProvidersManageScope,
+  AuthSettingsWriteScope,
   type EnvironmentId,
   type ProviderDriverKind,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
+  resolveProviderInstanceEnabled,
 } from "@t3tools/contracts";
+import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
 import { useGT, useMessages } from "gt-react";
 
@@ -12,6 +15,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { modelPreferencesFailure as saveFailureLine } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
+  readEnvironment,
   readEnvironmentProviders,
   readEnvironments,
   useEnvironmentIdsWithProvider,
@@ -32,8 +36,9 @@ import {
 import { providerInstanceFieldsDropped } from "./ProviderSettingsPanel.logic";
 import { deriveProviderSettingsFields } from "./ProviderSettingsForm";
 import {
-  createProviderInstanceCopyDiff,
+  createProviderInstanceMixed,
   planProviderInstanceCopy,
+  providerInstanceChangedFields,
   providerInstanceFieldLocked,
   providerInstanceFieldStoresSecret,
   resolveProviderInstanceCopyTargets,
@@ -56,10 +61,11 @@ function providerInstanceCopyShape(
 }
 
 /**
- * What "Use on all machines" needs for `instance`: the other machines holding it and the action.
+ * How `instance`, shown from `environmentId`, reads across every connected machine that has it:
+ * which fields disagree, and the action that sends a key stored here to the machines without it.
  * Called once per open editor, never from a list row.
  */
-export function useProviderInstanceAcrossMachines({
+export function useProviderInstanceOnAllMachines({
   environmentId,
   instanceId,
   driver,
@@ -78,22 +84,139 @@ export function useProviderInstanceAcrossMachines({
   const withProvider = useEnvironmentIdsWithProvider(instanceId, driver);
   const { targets } = resolveProviderInstanceCopyTargets(
     environments,
-    { environmentId, instanceId, driver },
+    { environmentId: null, instanceId, driver },
     (id) => withProvider.has(id),
   );
   const copyField = useCopyProviderInstanceField({ environmentId, instanceId, driver, shape });
   const canSendKeys = useSecretCopyCandidates(environmentId) !== undefined;
-  const differs = createProviderInstanceCopyDiff(instance, {
-    targets,
-    shape,
-    keyCopy: canSendKeys,
-  });
+  const mixed = createProviderInstanceMixed(instance, targets, shape);
   return {
-    differs,
-    onCopy: (field: ProviderInstanceFieldId) => void copyField(field, instance),
-    hazard: (field: ProviderInstanceFieldId) =>
-      canSendKeys && providerInstanceFieldStoresSecret(instance, field, shape),
+    mixed,
+    copySavedKey: (field: ProviderInstanceFieldId) =>
+      canSendKeys && mixed(field) && providerInstanceFieldStoresSecret(instance, field, shape)
+        ? () => void copyField(field, instance)
+        : undefined,
   };
+}
+
+/**
+ * Saves what an edit of `shown` changed on every connected machine that has the instance. Each
+ * machine keeps its other fields; a locked field, a machine without permission or without the
+ * instance is skipped, and one toast names them.
+ */
+export function useSaveProviderInstanceOnAllMachines() {
+  const gt = useGT();
+  const resolve = useMessages();
+  const mutateProviderInstance = useAtomCommand(serverEnvironment.mutateProviderInstance, {
+    reportFailure: false,
+  });
+  return useStableCallback(
+    async (input: {
+      readonly instanceId: ProviderInstanceId;
+      readonly driver: ProviderDriverKind;
+      readonly driverOption: ProviderClientDefinition | undefined;
+      readonly shown: ProviderInstanceConfig;
+      readonly next: ProviderInstanceConfig;
+      /** The field the user set, written even where it matches `shown`: other machines may not. */
+      readonly field: ProviderInstanceFieldId | undefined;
+    }): Promise<boolean> => {
+      const { instanceId, driver, shown, next } = input;
+      const shape = providerInstanceCopyShape(input.driverOption, resolve);
+      const changed = providerInstanceChangedFields(shown, next, shape);
+      const { edited } = changed;
+      const fields =
+        input.field === undefined || changed.fields.includes(input.field)
+          ? changed.fields
+          : [...changed.fields, input.field];
+      if (fields.length === 0) return true;
+      const { targets, lacking } = resolveProviderInstanceCopyTargets(
+        readEnvironments(),
+        { environmentId: null, instanceId, driver },
+        (id) =>
+          readEnvironmentProviders(id)?.some(
+            (provider) => provider.instanceId === instanceId && provider.driver === driver,
+          ) === true,
+      );
+      const problems: string[] = [];
+      const denied: string[] = [];
+      const writes = targets.flatMap((target) => {
+        if (!readEnvironmentScope(target.environmentId, AuthProvidersManageScope)) {
+          denied.push(target.label);
+          return [];
+        }
+        let instance = target.instance;
+        let changed = false;
+        for (const field of fields) {
+          if (providerInstanceFieldLocked(target.locks, next, target.instance, field, shape)) {
+            problems.push(
+              gt`${{ label: target.label }}: ${{ reason: target.locks?.reason ?? "" }}`,
+            );
+            continue;
+          }
+          const copy = planProviderInstanceCopy(next, instance, field, shape, edited);
+          instance = copy.instance;
+          changed = changed || copy.changed;
+        }
+        if (!changed) return [];
+        const settings = readEnvironment(target.environmentId)?.serverConfig?.settings;
+        // A text generation model on a provider that turns off would stop working.
+        const clearsTextGeneration =
+          resolveProviderInstanceEnabled(target.instance) &&
+          !resolveProviderInstanceEnabled(instance) &&
+          settings?.textGenerationModelSelection?.instanceId === instanceId &&
+          readEnvironmentScope(target.environmentId, AuthSettingsWriteScope);
+        return [{ target, instance, clearsTextGeneration }];
+      });
+      const saves = await Promise.all(
+        writes.map(async ({ target, instance, clearsTextGeneration }) => {
+          const result = await mutateProviderInstance({
+            environmentId: target.environmentId,
+            input: {
+              patch: clearsTextGeneration
+                ? {
+                    textGenerationModelSelection:
+                      DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
+                  }
+                : {},
+              providerInstanceMutation: { operation: "upsert", instanceId, instance },
+            },
+          });
+          const failure = saveFailureLine(target.label, result);
+          if (failure !== null) return failure;
+          return result._tag === "Success" &&
+            providerInstanceFieldsDropped(instance, result.value.providerInstances?.[instanceId])
+            ? gt`Could not save on ${{ label: target.label }}: ${{
+                error: gt`This environment does not support this setting. Update T3 Code on it.`,
+              }}`
+            : null;
+        }),
+      );
+      const failures = saves.filter((line) => line !== null);
+      const lines = [
+        ...failures,
+        ...problems,
+        ...(denied.length > 0
+          ? [
+              gt`This connection lacks permission to change settings on ${{ environments: denied.join(", ") }}.`,
+            ]
+          : []),
+        ...(lacking.length > 0
+          ? [
+              gt`Skipped ${{ environments: lacking.join(", ") }}: no ${{ instance: instanceId }} provider of the same type there.`,
+            ]
+          : []),
+      ];
+      if (lines.length > 0) {
+        toastManager.add({
+          type: failures.length > 0 || denied.length > 0 ? "error" : "warning",
+          title: gt`Not saved on every machine`,
+          description: lines.join("\n"),
+        });
+      }
+      // Nothing to write is a save only when nothing stood in the way.
+      return writes.length > 0 ? failures.length === 0 : lines.length === 0;
+    },
+  );
 }
 
 /** Applies one field of this machine's instance to the same instance on every other machine. */
