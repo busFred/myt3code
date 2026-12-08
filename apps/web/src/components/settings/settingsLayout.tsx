@@ -3,7 +3,7 @@ import { AuthSettingsWriteScope } from "@t3tools/contracts";
 import { usePrimaryEnvironmentId, usePrimaryEnvironment } from "../../state/environments";
 import { useEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { useServerConfigs } from "../../state/entities";
-import { InfoIcon, Undo2Icon } from "lucide-react";
+import { InfoIcon, MonitorSmartphoneIcon, Undo2Icon } from "lucide-react";
 import { isManagedSettingPath, type ServerSettings } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -335,6 +335,7 @@ export function SettingsRow({
   settingField,
   mixed: mixedOverride,
   managed,
+  acrossMachines,
   children,
   className,
   ...rowProps
@@ -356,6 +357,8 @@ export function SettingsRow({
   mixed?: boolean;
   /** Why an administrator's policy turns this row's control off, from the contract's denial helpers. */
   managed?: string | undefined;
+  /** Gives the other machines this row's value; offered only where the row's own control is. */
+  acrossMachines?: { readonly label: string; readonly onCopy: () => void } | undefined;
   children?: ReactNode;
 }) {
   const gt = useGT();
@@ -435,6 +438,10 @@ export function SettingsRow({
   ) : (
     resetAction
   );
+  const renderedCopy =
+    acrossMachines === undefined || !writable ? null : (
+      <UseOnAllMachinesButton label={acrossMachines.label} onClick={acrossMachines.onCopy} />
+    );
   const renderedControl =
     inertReason !== undefined && control ? (
       <SettingsInertControl
@@ -519,6 +526,11 @@ export function SettingsRow({
             {renderedReset ? (
               <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
                 {renderedReset}
+              </span>
+            ) : null}
+            {renderedCopy ? (
+              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
+                {renderedCopy}
               </span>
             ) : null}
             {renderedInheritance ? (
@@ -724,6 +736,27 @@ export function SettingResetButton({
         }
       />
       <TooltipPopup side="top">{tooltip ?? gt`Reset to default`}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+export function UseOnAllMachinesButton({ label, onClick }: { label: string; onClick: () => void }) {
+  const gt = useGT();
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size="icon-micro"
+            variant="ghost-muted"
+            aria-label={gt`Use ${{ label }} on all machines`}
+            onClick={onClick}
+          >
+            <MonitorSmartphoneIcon className="size-3" />
+          </Button>
+        }
+      />
+      <TooltipPopup side="top">{gt`Use on all machines`}</TooltipPopup>
     </Tooltip>
   );
 }

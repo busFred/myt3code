@@ -21037,6 +21037,8 @@
   "c57cf74f4032f4ac": "Angivet i miljön",
   "ddc3377ea8cd893d": "Inbyggd standard",
   "1ae0f59f32d82ff4": "Återställ till standard",
+  "b0e9666b73822704": ["Använd ", ["label"], " på alla datorer"],
+  "cf63fa281bd01eac": "Använd på alla datorer",
   "2275c11955885196": "Välj ett projekt för att välja en av dess utcheckningar.",
   "ccc2752d7196d198": "Miljön är inte längre tillgänglig.",
   "5145e5f0cbd6a98b": "Utcheckningen är inte längre tillgänglig i det valda projektet och den valda miljön.",
@@ -21312,6 +21314,16 @@
   "6e3ed65e6d847101": "Ingen tillgänglig dator, eller en annan åtgärdsändring håller på att sparas.",
   "6122526b8479a6bd": "Åtgärderna sparades inte",
   "27eaed50af3b806b": "Den här anslutningen kan inte ändra miljöinställningar.",
+  "f48dc9f646de0c4e": [["label"], ": ", ["reason"]],
+  "401b706bff820310": [
+    "Hoppade över ",
+    ["environments"],
+    ": ingen leverantör ",
+    ["instance"],
+    " av samma typ finns där."
+  ],
+  "60239b669e79e85a": [["names"], " kopierades inte: lagras bara på den här datorn."],
+  "ddaeca84260abe0d": "Allt kopierades inte",
   "88e95224b094fc59": [
     "Modellen är inte tillgänglig på ",
     ["environment"],

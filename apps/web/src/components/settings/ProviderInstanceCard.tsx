@@ -69,6 +69,14 @@ import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { PROVIDER_PRESENTATION } from "../usage/usageProviders";
 import { UsageAccessReads } from "../usage/UsageAccessReads";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
+import {
+  configFieldId,
+  environmentFieldId,
+  providerInstanceFieldDiffers,
+  type ProviderInstanceCopyShape,
+  type ProviderInstanceCopyTarget,
+  type ProviderInstanceFieldId,
+} from "./providerInstanceCopy.logic";
 import { AcpSessionManagementSection } from "./AcpSessionManagementSection";
 import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { readCodexSetupMode } from "./CodexSetupSection.logic";
@@ -371,6 +379,7 @@ function ProviderEnvironmentFieldRow(props: {
   readonly managedReason?: string | undefined;
   readonly secretSources: ReadonlyArray<SecretSource>;
   readonly environmentId?: EnvironmentId | undefined;
+  readonly onCopyToAllMachines?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const inputId = `${props.idPrefix}-environment-${props.field.name}`;
@@ -381,6 +390,11 @@ function ProviderEnvironmentFieldRow(props: {
       title={<label htmlFor={inputId}>{props.field.label}</label>}
       description={props.field.description}
       managed={props.managedReason}
+      acrossMachines={
+        props.onCopyToAllMachines
+          ? { label: props.field.label, onCopy: props.onCopyToAllMachines }
+          : undefined
+      }
       control={
         <div className="flex w-full min-w-0 items-center gap-2 @min-[32rem]/settings-row:w-56">
           {props.field.sensitive === false ? (
@@ -434,6 +448,7 @@ export function ProviderEnvironmentSection(props: {
   readonly managed?: { readonly names: ReadonlySet<string>; readonly reason: string } | undefined;
   readonly secretSources?: ReadonlyArray<SecretSource>;
   readonly environmentId?: EnvironmentId | undefined;
+  readonly onCopyToAllMachines?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const [storedDraft, setDraft] = useState(() =>
@@ -521,6 +536,11 @@ export function ProviderEnvironmentSection(props: {
     <SettingsRow
       title={gt`Variables`}
       description={gt`API keys, base URLs, and other per-instance CLI settings.`}
+      acrossMachines={
+        props.onCopyToAllMachines
+          ? { label: gt`Variables`, onCopy: props.onCopyToAllMachines }
+          : undefined
+      }
       control={
         <Button type="button" size="sm" variant="outline" onClick={addVariable}>
           <PlusIcon className="size-3" />
@@ -762,6 +782,13 @@ interface ProjectOverrideControl {
   readonly onReset: () => void;
 }
 
+/** The same instance on the other connected machines, and what pressing "Use on all machines" does. */
+interface AcrossMachinesControl {
+  readonly targets: ReadonlyArray<ProviderInstanceCopyTarget>;
+  readonly shape: ProviderInstanceCopyShape;
+  readonly onCopy: (field: ProviderInstanceFieldId) => void;
+}
+
 interface ProviderInstanceCardProps {
   readonly instanceId: ProviderInstanceId;
   readonly instance: ProviderInstanceConfig;
@@ -795,6 +822,7 @@ interface ProviderInstanceCardProps {
   readonly environmentId?: EnvironmentId | undefined;
   readonly secretSources?: ReadonlyArray<SecretSource>;
   readonly projectOverride?: ProjectOverrideControl | undefined;
+  readonly acrossMachines?: AcrossMachinesControl | undefined;
   readonly acpProjects?:
     | ReadonlyArray<{
         readonly id: ProjectId;
@@ -867,6 +895,7 @@ export function ProviderInstanceCard({
   acpProjects = EMPTY_ACP_PROJECTS,
   secretSources = NO_SECRET_SOURCES,
   projectOverride,
+  acrossMachines,
 }: ProviderInstanceCardProps) {
   const gt = useGT();
   const m = useMessages();
@@ -1062,6 +1091,21 @@ export function ProviderInstanceCard({
   };
   const removeEnvironmentField = (field: ProviderEnvironmentField) => {
     updateEnvironment(providerEnvironmentWithoutNames(instance.environment, new Set([field.name])));
+  };
+
+  const copyToAllMachines = (field: ProviderInstanceFieldId) =>
+    acrossMachines === undefined ||
+    readOnly ||
+    !canWriteSettings ||
+    !acrossMachines.targets.some((target) =>
+      providerInstanceFieldDiffers(instance, target.instance, field, acrossMachines.shape),
+    )
+      ? undefined
+      : () => acrossMachines.onCopy(field);
+
+  const rowCopy = (field: ProviderInstanceFieldId, label: string) => {
+    const onCopy = copyToAllMachines(field);
+    return onCopy ? { label, onCopy } : undefined;
   };
 
   const titleIconNode = (
@@ -1413,6 +1457,7 @@ export function ProviderInstanceCard({
       onChange={updateConfig}
       managed={instanceLocks && { keys: instanceLocks.configKeys, reason: instanceLocks.reason }}
       environmentId={environmentId}
+      copyToAllMachines={(key) => copyToAllMachines(configFieldId(key))}
     />
   ) : (
     <SettingsRow
@@ -1439,6 +1484,7 @@ export function ProviderInstanceCard({
         <SettingsRow title={gt`Status`} status={statusContent} />
         <SettingsRow
           title={gt`Display name`}
+          acrossMachines={rowCopy("displayName", gt`Display name`)}
           control={
             <div
               inert={readOnly}
@@ -1469,6 +1515,7 @@ export function ProviderInstanceCard({
         {readsUsage ? (
           <SettingsRow
             title={gt`Usage access`}
+            acrossMachines={rowCopy("usageAccess", gt`Usage access`)}
             description={<UsageAccessReads driver={instance.driver} />}
             control={
               <Switch
@@ -1508,6 +1555,7 @@ export function ProviderInstanceCard({
                   }
                   secretSources={secretSources}
                   environmentId={environmentId}
+                  onCopyToAllMachines={copyToAllMachines(environmentFieldId(field.name))}
                 />
               ))}
             </div>
@@ -1556,6 +1604,9 @@ export function ProviderInstanceCard({
             onChange={updateGenericEnvironment}
             secretSources={secretSources}
             environmentId={environmentId}
+            onCopyToAllMachines={
+              instanceLocks?.wholeEnvironment ? undefined : copyToAllMachines("variables")
+            }
             managed={
               instanceLocks && {
                 names: instanceLocks.environmentNames,

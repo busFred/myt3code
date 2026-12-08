@@ -34941,6 +34941,8 @@
   "c57cf74f4032f4ac": "Set on the environment",
   "ddc3377ea8cd893d": "Built-in default",
   "1ae0f59f32d82ff4": "Reset to default",
+  "b0e9666b73822704": ["Use ", ["label"], " on all machines"],
+  "cf63fa281bd01eac": "Use on all machines",
   "2275c11955885196": "Select a project to choose one of its checkouts.",
   "ccc2752d7196d198": "This environment is no longer available.",
   "5145e5f0cbd6a98b": "This checkout is no longer available in the selected project and environment.",
@@ -35264,6 +35266,16 @@
   "6e3ed65e6d847101": "No available machine, or another action change is saving.",
   "6122526b8479a6bd": "Actions not saved",
   "27eaed50af3b806b": "This connection cannot change environment settings.",
+  "f48dc9f646de0c4e": [["label"], ": ", ["reason"]],
+  "401b706bff820310": [
+    "Skipped ",
+    ["environments"],
+    ": no ",
+    ["instance"],
+    " provider of the same type there."
+  ],
+  "60239b669e79e85a": [["names"], " not copied: stored only on this machine."],
+  "ddaeca84260abe0d": "Not everything was copied",
   "88e95224b094fc59": [
     "This model is unavailable on ",
     [
