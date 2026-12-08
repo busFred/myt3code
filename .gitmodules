@@ -1,0 +1,3 @@
+[submodule "extensions/t3-vscode"]
+	path = extensions/t3-vscode
+	url = https://github.com/busFred/t3-vscode.git
