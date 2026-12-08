@@ -653,7 +653,6 @@ export interface ChatComposerProps {
   onResume: () => void;
   onInterrupt: () => void;
   onSelectActivePendingUserInputOption: (questionId: string, optionValue: string) => boolean;
-  onAdvanceActivePendingUserInput: () => void;
   onDismissActivePendingUserInput: (requestId: RuntimeRequestId) => void;
   onPreviousActivePendingUserInputQuestion: () => void;
   onChangeActivePendingUserInputCustomAnswer: (
@@ -829,7 +828,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onResume,
     onInterrupt,
     onSelectActivePendingUserInputOption,
-    onAdvanceActivePendingUserInput,
     onDismissActivePendingUserInput,
     onPreviousActivePendingUserInputQuestion,
     onChangeActivePendingUserInputCustomAnswer,
@@ -5142,10 +5140,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
-                {pendingUserInputs.length > 0 ? (
+                {questionCards.length > 0 ? (
                   <FileLinkOpenerContext value={openFileLinkFromChat}>
                     <ComposerPendingUserInputPanel
-                      pendingUserInputs={pendingUserInputs}
+                      pendingUserInputs={questionCards}
+                      activeRequestId={activePendingUserInput?.requestId ?? null}
                       cwd={gitCwd ?? undefined}
                       threadRef={routeThreadRef}
                       disabled={!canOperateThread}
@@ -5157,8 +5156,34 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       answers={activePendingDraftAnswers}
                       questionIndex={activePendingQuestionIndex}
                       onToggleOption={onSelectActivePendingUserInputOption}
-                      onAdvance={onAdvanceActivePendingUserInput}
                       onDismiss={onDismissActivePendingUserInput}
+                      onToggle={onTogglePendingUserInput}
+                      onAnswerText={(questionId, text) =>
+                        onChangeActivePendingUserInputCustomAnswer(
+                          questionId,
+                          text,
+                          text.length,
+                          text.length,
+                          false,
+                        )
+                      }
+                      onSubmitAnswer={submitComposerStable}
+                      answerActions={
+                        <ComposerPrimaryActions
+                          compact={false}
+                          canOperateThread={canOperateThread}
+                          pendingAction={pendingPrimaryAction}
+                          isRunning={false}
+                          canInterrupt={false}
+                          isSendBusy={isSendBusy}
+                          sendDisabledReason={primaryActionSendDisabledReason}
+                          isEnvironmentUnavailable={primaryActionEnvironmentUnavailable}
+                          isPreparingWorktree={false}
+                          hasSendableContent={false}
+                          onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
+                          onInterrupt={handleInterruptPrimaryActionStable}
+                        />
+                      }
                     />
                   </FileLinkOpenerContext>
                 ) : null}
@@ -5421,9 +5446,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                           : gt`Send a message to decline and redirect the agent`
                         : activePendingProgress
                           ? isChoiceOnlyPendingQuestion
-                            ? activePendingProgress.isLastQuestion &&
-                              activePendingProgress.selectedOptionValues.length > 0
-                              ? gt`Press Submit to send your answer`
+                            ? activePendingProgress.selectedOptionValues.length > 0
+                              ? activePendingProgress.isLastQuestion
+                                ? gt`Press Submit to send your answer`
+                                : gt`Press Next to go to the next question`
                               : gt`Choose an option above`
                             : activePendingProgress.activeQuestion?.options.length === 0
                               ? gt`Type your answer`
