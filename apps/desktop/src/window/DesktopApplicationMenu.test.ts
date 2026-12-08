@@ -300,7 +300,7 @@ describe("DesktopApplicationMenu", () => {
       assert.deepEqual(
         boxes.map((box) => [box.title, box.detail?.slice(0, 7)]),
         [
-          ["Reinstall this version", "This re"],
+          ["Reinstall this version", "Restart"],
           ["Reinstall failed", "no feed"],
         ],
       );
