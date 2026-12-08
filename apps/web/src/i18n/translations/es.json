@@ -11604,6 +11604,8 @@
   "c57cf74f4032f4ac": "Definido en el entorno",
   "ddc3377ea8cd893d": "Valor predeterminado integrado",
   "1ae0f59f32d82ff4": "Restablecer al valor predeterminado",
+  "b0e9666b73822704": ["Usar ", ["label"], " en todas las máquinas"],
+  "cf63fa281bd01eac": "Usar en todas las máquinas",
   "2275c11955885196": "Selecciona un proyecto para elegir uno de sus checkouts.",
   "ccc2752d7196d198": "Este entorno ya no está disponible.",
   "5145e5f0cbd6a98b": "Este checkout ya no está disponible en el proyecto y entorno seleccionados.",

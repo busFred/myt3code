@@ -11348,6 +11348,8 @@
   "c57cf74f4032f4ac": "Angivet i miljön",
   "ddc3377ea8cd893d": "Inbyggd standard",
   "1ae0f59f32d82ff4": "Återställ till standard",
+  "b0e9666b73822704": ["Använd ", ["label"], " på alla datorer"],
+  "cf63fa281bd01eac": "Använd på alla datorer",
   "2275c11955885196": "Välj ett projekt för att välja en av dess utcheckningar.",
   "ccc2752d7196d198": "Miljön är inte längre tillgänglig.",
   "5145e5f0cbd6a98b": "Utcheckningen är inte längre tillgänglig i det valda projektet och den valda miljön.",

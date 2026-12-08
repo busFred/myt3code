@@ -78,6 +78,25 @@ export function useProviderUpdateCandidates() {
   return useAtomValue(providerUpdateCandidatesByEnvironmentAtom);
 }
 
+/** The environments that report this provider instance with this driver, without every status push. */
+export function useEnvironmentIdsWithProvider(
+  instanceId: ProviderInstanceId,
+  driver: ProviderDriverKind,
+): ReadonlySet<EnvironmentId> {
+  const ids = useAtomValue(environmentPresentations.providersByEnvironmentAtom, (byEnvironment) =>
+    [...byEnvironment]
+      .filter(([, providers]) =>
+        providers.some(
+          (provider) => provider.instanceId === instanceId && provider.driver === driver,
+        ),
+      )
+      .map(([environmentId]) => environmentId)
+      .toSorted()
+      .join("\n"),
+  );
+  return new Set((ids === "" ? [] : ids.split("\n")) as EnvironmentId[]);
+}
+
 export function readEnvironmentProviders(environmentId: EnvironmentId) {
   return appAtomRegistry
     .get(environmentPresentations.providersByEnvironmentAtom)

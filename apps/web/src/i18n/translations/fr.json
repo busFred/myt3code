@@ -11712,6 +11712,8 @@
   "c57cf74f4032f4ac": "Défini sur l’environnement",
   "ddc3377ea8cd893d": "Valeur intégrée par défaut",
   "1ae0f59f32d82ff4": "Rétablir la valeur par défaut",
+  "b0e9666b73822704": ["Utiliser ", ["label"], " sur toutes les machines"],
+  "cf63fa281bd01eac": "Utiliser sur toutes les machines",
   "2275c11955885196": "Sélectionnez un projet pour choisir l’un de ses checkouts.",
   "ccc2752d7196d198": "Cet environnement n’est plus disponible.",
   "5145e5f0cbd6a98b": "Ce checkout n’est plus disponible dans le projet et l’environnement sélectionnés.",

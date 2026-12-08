@@ -66,8 +66,10 @@ function ProviderCommandArguments({
   value,
   onChange,
   managedReason,
+  onCopyToAllMachines,
 }: Pick<ProviderSettingsFormProps, "value" | "onChange"> & {
   readonly managedReason: string | undefined;
+  readonly onCopyToAllMachines: (() => void) | undefined;
 }) {
   const args = configuredCommandArgs(value);
   const [storedDraft, setDraft] = useState(() => seedRowsDraft(args, toCommandArgumentRows));
@@ -131,6 +133,8 @@ interface ProviderSettingsFormProps {
   readonly environmentId?: EnvironmentId | undefined;
   /** Only the fields that decide how it signs in, or only the others. All without it. */
   readonly part?: "signIn" | "launch" | undefined;
+  /** Rewords a field, or leaves it out with null. */
+  readonly adaptField?: (field: ProviderSettingsFieldModel) => ProviderSettingsFieldModel | null;
 }
 
 function SecretSettingsControl({
@@ -276,6 +280,7 @@ interface ProviderSettingsFieldRowProps {
   readonly onChange: ProviderSettingsFormProps["onChange"];
   readonly managedReason?: string | undefined;
   readonly environmentId: EnvironmentId | undefined;
+  readonly onCopyToAllMachines?: (() => void) | undefined;
 }
 
 function ProviderSettingsFieldRow({
@@ -285,6 +290,7 @@ function ProviderSettingsFieldRow({
   onChange,
   managedReason,
   environmentId,
+  onCopyToAllMachines,
 }: ProviderSettingsFieldRowProps) {
   const inputId = `${idPrefix}-${field.key}`;
   const save = useSaveFeedback();
@@ -435,6 +441,7 @@ export function ProviderSettingsForm({
   managed,
   environmentId,
   part,
+  adaptField,
 }: ProviderSettingsFormProps) {
   const resolve = useMessages();
   const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve).filter(
@@ -460,6 +467,7 @@ export function ProviderSettingsForm({
           onChange={onChange}
           managedReason={managed?.keys.has(field.key) ? managed.reason : undefined}
           environmentId={environmentId}
+          onCopyToAllMachines={copyToAllMachines?.(field.key)}
         />
       ))}
       {isLocalAcp ? (
@@ -467,6 +475,7 @@ export function ProviderSettingsForm({
           value={value}
           onChange={onChange}
           managedReason={managed?.keys.has("commandArgs") ? managed.reason : undefined}
+          onCopyToAllMachines={copyToAllMachines?.("commandArgs")}
         />
       ) : null}
     </>
