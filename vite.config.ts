@@ -277,6 +277,7 @@ const EFFECT_RULES = {
 export const lintIgnorePatterns = [
   ".repos",
   ".repos/**",
+  "extensions/**",
   "infra/task-cache/vendor/**",
   "dist",
   "dist-electron",
@@ -393,6 +394,8 @@ export default defineConfig({
   fmt: {
     ignorePatterns: [
       ".repos/**",
+      // The VS Code extension submodule has its own toolchain and checks.
+      "extensions/**",
       "infra/task-cache/vendor/**",
       // Macroscope requires one glob per line; Markdown formatting corrupts it.
       ".macroscope/ignore.md",
