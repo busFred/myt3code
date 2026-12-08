@@ -176,7 +176,7 @@ export function EnvironmentsScreen() {
                 title={m(msg("Add linked machines to this device"))}
                 description={m(
                   msg(
-                    "Machines linked with Full access join this device on their own and are removed when their link loses Full access. One you remove stays removed until you add it again.",
+                    "Show machines linked with Full access on this device, and remove them when that access ends.",
                   ),
                 )}
                 value={preferencesLoaded ? preferences.autoAddLinkedEnvironments : null}

@@ -1630,8 +1630,8 @@ export function ProviderInstanceCard({
           <div className="px-3 py-3 sm:px-4">
             <p className="mb-3 text-xs text-muted-foreground">
               <T>
-                Favorites, order and hidden models apply on every connected environment with this
-                provider. Custom models are saved on the selected environment.
+                Favorites, order and hidden models apply on every machine with this provider. Custom
+                models stay on the selected machine.
               </T>
             </p>
             <ProviderModelsSection
