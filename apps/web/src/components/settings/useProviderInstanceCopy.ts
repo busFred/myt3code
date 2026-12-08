@@ -156,13 +156,25 @@ function useCopyProviderInstanceField(input: {
       };
       let current = plan();
       if (sendKeys && current.keys.length > 0 && current.planned.length > 0) {
+        const confirmedTargets = new Set(current.planned.map((target) => target.environmentId));
+        const confirmedKeys = new Set(
+          current.keys.map((secret) => `${secret.kind}:${secret.name}`),
+        );
         const confirmed = await confirmSecretCopy({
           targets: current.planned.map(({ environmentId: id, label }) => ({ id, label })),
           items: current.keys.map(keyLabel),
           replace: false,
         });
         if (!confirmed) return;
-        current = plan();
+        // Only what the user confirmed: a machine or key that appeared while the dialog was open
+        // gets nothing.
+        const next = plan();
+        current = {
+          ...next,
+          planned: next.planned.filter((target) => confirmedTargets.has(target.environmentId)),
+          writes: next.writes.filter(({ target }) => confirmedTargets.has(target.environmentId)),
+          keys: next.keys.filter((secret) => confirmedKeys.has(`${secret.kind}:${secret.name}`)),
+        };
       }
       const { lacking, problems, denied, planned, writes, keys } = current;
       const saves = await Promise.all(
