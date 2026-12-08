@@ -6,7 +6,7 @@ import {
   type ProviderInstanceId,
 } from "@t3tools/contracts";
 import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
 import { modelPreferencesFailure as saveFailureLine } from "../../hooks/useSettings";
@@ -24,15 +24,17 @@ import { toastManager } from "../ui/toast";
 import { providerInstanceFieldsDropped } from "./ProviderSettingsPanel.logic";
 import { deriveProviderSettingsFields } from "./ProviderSettingsForm";
 import {
+  createProviderInstanceCopyDiff,
   planProviderInstanceCopy,
   providerInstanceFieldLocked,
   resolveProviderInstanceCopyTargets,
   type ProviderInstanceCopyShape,
+  type ProviderInstanceCopyTarget,
   type ProviderInstanceFieldId,
   type StoredSecret,
 } from "./providerInstanceCopy.logic";
 
-export function providerInstanceCopyShape(
+function providerInstanceCopyShape(
   driverOption: ProviderClientDefinition | undefined,
   resolve: MessageResolver,
 ): ProviderInstanceCopyShape {
@@ -58,23 +60,60 @@ function copySensitiveVariable(_request: {
   return Promise.resolve("skipped");
 }
 
-/** The other connected environments with this provider instance. */
-export function useProviderInstanceCopyTargets(
+const NO_TARGETS: ReadonlyArray<ProviderInstanceCopyTarget> = [];
+
+function useProviderInstanceCopyShape(driverOption: ProviderClientDefinition | undefined) {
+  return providerInstanceCopyShape(driverOption, useMessages());
+}
+
+/** The other connected environments with this provider instance; nothing is looked up unless `enabled`. */
+function useProviderInstanceCopyTargets(
   environmentId: EnvironmentId,
   instanceId: ProviderInstanceId,
   driver: ProviderDriverKind,
+  enabled: boolean,
 ) {
   const { environments } = useEnvironments();
   const withProvider = useEnvironmentIdsWithProvider(instanceId, driver);
-  return resolveProviderInstanceCopyTargets(
-    environments,
-    { environmentId, instanceId, driver },
-    (id) => withProvider.has(id),
-  ).targets;
+  return enabled
+    ? resolveProviderInstanceCopyTargets(
+        environments,
+        { environmentId, instanceId, driver },
+        (id) => withProvider.has(id),
+      ).targets
+    : NO_TARGETS;
+}
+
+/**
+ * What "Use on all machines" needs for `instance`: the other machines holding it and the action.
+ * One per card, and `undefined` unless `enabled`, so list rows do none of the work.
+ */
+export function useProviderInstanceAcrossMachines({
+  environmentId,
+  instanceId,
+  driver,
+  driverOption,
+  instance,
+  enabled,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly instanceId: ProviderInstanceId;
+  readonly driver: ProviderDriverKind;
+  readonly driverOption: ProviderClientDefinition | undefined;
+  readonly instance: ProviderInstanceConfig;
+  readonly enabled: boolean;
+}) {
+  const shape = useProviderInstanceCopyShape(driverOption);
+  const targets = useProviderInstanceCopyTargets(environmentId, instanceId, driver, enabled);
+  const copyField = useCopyProviderInstanceField({ environmentId, instanceId, driver, shape });
+  const differs = createProviderInstanceCopyDiff(instance, { targets, shape });
+  return enabled
+    ? { differs, onCopy: (field: ProviderInstanceFieldId) => void copyField(field, instance) }
+    : undefined;
 }
 
 /** Applies one field of this machine's instance to the same instance on every other machine. */
-export function useCopyProviderInstanceField(input: {
+function useCopyProviderInstanceField(input: {
   readonly environmentId: EnvironmentId;
   readonly instanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
