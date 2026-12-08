@@ -136,6 +136,11 @@ export function LinkedEnvironmentAutoAdd() {
   const preferences = useAtomValue(preferencesAtom);
   const loaded = useAtomValue(preferencesLoadedAtom);
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  useEffect(() => {
+    void autoAdd.removeOrphaned(
+      () => new Map([...presentations].map(([id, { entry }]) => [id, entry])),
+    );
+  }, [presentations]);
   if (!loaded) return null;
   return [...presentations].flatMap(([environmentId, presentation]) =>
     presentation.connection.phase === "connected" &&

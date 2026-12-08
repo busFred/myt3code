@@ -56,6 +56,12 @@ export function readSecretCopyAvailable(sourceEnvironmentId: EnvironmentId): boo
 
 const uniqueLabels = (labels: ReadonlyArray<string>) => [...new Set(labels)];
 
+/** Every machine once, by id, so two machines with the same name both show. */
+const dialogTargets = (targets: ReadonlyArray<SecretCopyTarget>) =>
+  [...new Map(targets.map(({ environmentId, label }) => [environmentId, label] as const))].map(
+    ([id, label]) => ({ id, label }),
+  );
+
 /** Sends each key to each machine, one request per pair. The answers carry no value. */
 export async function sendSecretCopies(
   sourceEnvironmentId: EnvironmentId,
@@ -131,7 +137,7 @@ async function replaceSecretCopies(
   held: ReadonlyArray<SecretCopyOutcome>,
 ) {
   const confirmed = await confirmSecretCopy({
-    targets: uniqueLabels(held.map(({ target }) => target.label)),
+    targets: dialogTargets(held.map(({ target }) => target)),
     items: uniqueLabels(held.map(({ item }) => item.label)),
     replace: true,
   });
@@ -150,7 +156,7 @@ export async function copySavedSecrets(input: {
 }) {
   const { sourceEnvironmentId, items, targets } = input;
   const confirmed = await confirmSecretCopy({
-    targets: uniqueLabels(targets.map(({ label }) => label)),
+    targets: dialogTargets(targets),
     items: uniqueLabels(items.map(({ label }) => label)),
     replace: false,
   });
