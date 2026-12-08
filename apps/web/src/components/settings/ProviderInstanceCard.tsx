@@ -58,8 +58,10 @@ import type {
 } from "@t3tools/provider-core/client";
 import {
   deriveProviderSettingsFields,
+  MixedListNote,
   ProviderSettingsForm,
   reconcileRowsDraft,
+  useMixedLabel,
   seedRowsDraft,
 } from "./ProviderSettingsForm";
 import { ProviderModelsSection } from "./ProviderModelsSection";
@@ -69,7 +71,8 @@ import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { PROVIDER_PRESENTATION } from "../usage/usageProviders";
 import { UsageAccessReads } from "../usage/UsageAccessReads";
 import {
-  type AcrossMachinesAction,
+  type FieldAcrossMachines,
+  savedKeyCopyAction,
   SettingResetButton,
   SettingsRow,
   SettingsSection,
@@ -365,22 +368,21 @@ function ProviderEnvironmentFieldRow(props: {
   readonly managedReason?: string | undefined;
   readonly secretSources: ReadonlyArray<SecretSource>;
   readonly environmentId?: EnvironmentId | undefined;
-  readonly onCopyToAllMachines?: AcrossMachinesAction | undefined;
+  readonly acrossMachines?: FieldAcrossMachines | undefined;
 }) {
   const gt = useGT();
+  const mixedLabel = useMixedLabel();
+  const mixed = props.acrossMachines?.mixed === true;
   const inputId = `${props.idPrefix}-environment-${props.field.name}`;
-  const value = props.variable?.valueRedacted ? "" : (props.variable?.value ?? "");
+  const value = props.variable?.valueRedacted || mixed ? "" : (props.variable?.value ?? "");
+  const placeholder = mixed ? mixedLabel : props.field.placeholder;
 
   return (
     <SettingsRow
       title={<label htmlFor={inputId}>{props.field.label}</label>}
       description={props.field.description}
       managed={props.managedReason}
-      acrossMachines={
-        props.onCopyToAllMachines
-          ? { label: props.field.label, ...props.onCopyToAllMachines }
-          : undefined
-      }
+      acrossMachines={savedKeyCopyAction(props.field.label, props.acrossMachines)}
       control={
         <div className="flex w-full min-w-0 items-center gap-2 @min-[32rem]/settings-row:w-56">
           {props.field.sensitive === false ? (
@@ -391,7 +393,7 @@ function ProviderEnvironmentFieldRow(props: {
               autoComplete="off"
               value={typeof value === "string" ? value : ""}
               onCommit={(next) => props.onCommit(props.field, next)}
-              placeholder={props.field.placeholder}
+              placeholder={placeholder}
               spellCheck={false}
             />
           ) : (
@@ -401,8 +403,8 @@ function ProviderEnvironmentFieldRow(props: {
               className="min-w-0 flex-1"
               value={value}
               onCommit={(next) => props.onCommit(props.field, next)}
-              placeholder={props.field.placeholder}
-              configured={props.variable?.valueRedacted === true}
+              placeholder={placeholder}
+              configured={!mixed && props.variable?.valueRedacted === true}
               spellCheck={false}
               aria-label={props.field.label}
               sources={props.secretSources}
@@ -434,7 +436,7 @@ export function ProviderEnvironmentSection(props: {
   readonly managed?: { readonly names: ReadonlySet<string>; readonly reason: string } | undefined;
   readonly secretSources?: ReadonlyArray<SecretSource>;
   readonly environmentId?: EnvironmentId | undefined;
-  readonly onCopyToAllMachines?: AcrossMachinesAction | undefined;
+  readonly acrossMachines?: FieldAcrossMachines | undefined;
 }) {
   const gt = useGT();
   const [storedDraft, setDraft] = useState(() =>
@@ -522,11 +524,12 @@ export function ProviderEnvironmentSection(props: {
     <SettingsRow
       title={gt`Variables`}
       description={gt`API keys, base URLs, and other per-instance CLI settings.`}
-      acrossMachines={
-        props.onCopyToAllMachines
-          ? { label: gt`Variables`, ...props.onCopyToAllMachines }
-          : undefined
+      status={
+        props.acrossMachines?.mixed ? (
+          <MixedListNote shownFrom={props.acrossMachines.shownFrom} />
+        ) : undefined
       }
+      acrossMachines={savedKeyCopyAction(gt`Variables`, props.acrossMachines)}
       control={
         <Button type="button" size="sm" variant="outline" onClick={addVariable}>
           <PlusIcon className="size-3" />
@@ -768,13 +771,16 @@ interface ProjectOverrideControl {
   readonly onReset: () => void;
 }
 
-/** The same instance on the other connected machines, and what pressing "Use on all machines" does. */
+/** The same instance on every connected machine, while the page edits all of them at once. */
 interface AcrossMachinesControl {
-  /** Whether the field would change any other machine; see `createProviderInstanceCopyDiff`. */
-  readonly differs: (field: ProviderInstanceFieldId) => boolean;
-  readonly onCopy: (field: ProviderInstanceFieldId) => void;
-  /** Whether the field sends a saved key, which asks first and shows the warning. */
-  readonly hazard: (field: ProviderInstanceFieldId) => boolean;
+  /** Whether the machines disagree on the field; see `createProviderInstanceMixed`. */
+  readonly mixed: (field: ProviderInstanceFieldId) => boolean;
+  /** The machine whose values show where the machines differ. */
+  readonly shownFrom: string;
+  /** Sends the key saved on `shownFrom` to the machines without one; asks first. */
+  readonly copySavedKey?:
+    | ((field: ProviderInstanceFieldId) => (() => void) | undefined)
+    | undefined;
 }
 
 interface ProviderInstanceCardProps {
@@ -787,7 +793,11 @@ interface ProviderInstanceCardProps {
   readonly onSelect?: (() => void) | undefined;
   readonly readOnly?: boolean | undefined;
   readonly canWriteSettings?: boolean;
-  readonly onUpdate: (nextInstance: ProviderInstanceConfig) => Promise<boolean>;
+  /** `field` names the field the user changed, when one control did. */
+  readonly onUpdate: (
+    nextInstance: ProviderInstanceConfig,
+    field?: ProviderInstanceFieldId,
+  ) => Promise<boolean>;
   readonly onDelete?: (() => void) | undefined;
   readonly headerAction?: ReactNode | undefined;
   readonly setup?: ReactNode;
@@ -887,6 +897,17 @@ export function ProviderInstanceCard({
 }: ProviderInstanceCardProps) {
   const gt = useGT();
   const m = useMessages();
+  const mixedLabel = useMixedLabel();
+  const fieldAcross = (field: ProviderInstanceFieldId): FieldAcrossMachines | undefined =>
+    acrossMachines && {
+      mixed: acrossMachines.mixed(field),
+      shownFrom: acrossMachines.shownFrom,
+      copySavedKey:
+        readOnly || !canWriteSettings ? undefined : acrossMachines.copySavedKey?.(field),
+    };
+  const displayNameMixed = acrossMachines?.mixed("displayName") === true;
+  const usageAccessMixed = acrossMachines?.mixed("usageAccess") === true;
+  const enabledMixed = projectOverride === undefined && acrossMachines?.mixed("enabled") === true;
   const enabled = projectOverride?.effectiveEnabled ?? resolveProviderInstanceEnabled(instance);
   const effectiveProvider = liveProvider && { ...liveProvider, enabled };
   const compatibility = enabled ? liveProvider?.compatibilityAdvisory : undefined;
@@ -995,7 +1016,10 @@ export function ProviderInstanceCard({
         next.map(toCustomModelSetting),
       );
       const { config: _omit, ...rest } = instance;
-      return onUpdate({ ...rest, config: nextConfig } as ProviderInstanceConfig);
+      return onUpdate(
+        { ...rest, config: nextConfig } as ProviderInstanceConfig,
+        configFieldId("customModels"),
+      );
     },
   );
   const modelsForDisplay = deriveProviderModelsForDisplay({
@@ -1009,6 +1033,7 @@ export function ProviderInstanceCard({
       trimmed.length > 0
         ? ({ ...rest, displayName: trimmed } as ProviderInstanceConfig)
         : (rest as ProviderInstanceConfig),
+      "displayName",
     );
   };
 
@@ -1017,14 +1042,14 @@ export function ProviderInstanceCard({
       projectOverride.onChange(value);
       return;
     }
-    onUpdate({ ...instance, enabled: value });
+    onUpdate({ ...instance, enabled: value }, "enabled");
   };
 
   const readsUsage = Object.values(PROVIDER_PRESENTATION).some(
     (presentation) => presentation.driverKind === instance.driver,
   );
   const updateUsageAccess = (allowed: boolean) =>
-    onUpdate({ ...instance, usageAccess: allowed ? "allowed" : "denied" });
+    onUpdate({ ...instance, usageAccess: allowed ? "allowed" : "denied" }, "usageAccess");
 
   const updateAccentColor = (value: string) => {
     const normalized = normalizeProviderAccentColor(value);
@@ -1033,25 +1058,31 @@ export function ProviderInstanceCard({
       normalized
         ? ({ ...rest, accentColor: normalized } as ProviderInstanceConfig)
         : (rest as ProviderInstanceConfig),
+      "displayName",
     );
   };
 
-  const updateConfig = (nextConfig: Record<string, unknown> | undefined) => {
+  const updateConfig = (nextConfig: Record<string, unknown> | undefined, key?: string) => {
     const { config: _omit, ...rest } = instance;
     onUpdate(
       nextConfig !== undefined
         ? ({ ...rest, config: nextConfig } as ProviderInstanceConfig)
         : (rest as ProviderInstanceConfig),
+      key === undefined ? undefined : configFieldId(key),
     );
   };
 
-  const updateEnvironment = (environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>) => {
+  const updateEnvironment = (
+    environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>,
+    field: ProviderInstanceFieldId,
+  ) => {
     const cleaned = environment.filter((variable) => variable.name.trim().length > 0);
     const { environment: _omit, ...rest } = instance;
     onUpdate(
       cleaned.length > 0
         ? ({ ...rest, environment: cleaned } as ProviderInstanceConfig)
         : (rest as ProviderInstanceConfig),
+      field,
     );
   };
   const environmentFields = driverOption?.environmentFields ?? [];
@@ -1066,29 +1097,28 @@ export function ProviderInstanceCard({
     const dedicatedEnvironment = (instance.environment ?? []).filter((variable) =>
       environmentFieldNames.has(variable.name),
     );
-    updateEnvironment([...dedicatedEnvironment, ...environment]);
+    updateEnvironment([...dedicatedEnvironment, ...environment], "variables");
   };
   const updateEnvironmentField = (field: ProviderEnvironmentField, value: string) => {
-    updateEnvironment(nextProviderEnvironmentWithFieldValue(instance.environment, field, value));
+    updateEnvironment(
+      nextProviderEnvironmentWithFieldValue(instance.environment, field, value),
+      environmentFieldId(field.name),
+    );
   };
   const updateEnvironmentFieldSecret = (
     field: ProviderEnvironmentField,
     secret: SecretReference | undefined,
   ) => {
-    updateEnvironment(nextProviderEnvironmentWithFieldSecret(instance.environment, field, secret));
+    updateEnvironment(
+      nextProviderEnvironmentWithFieldSecret(instance.environment, field, secret),
+      environmentFieldId(field.name),
+    );
   };
   const removeEnvironmentField = (field: ProviderEnvironmentField) => {
-    updateEnvironment(providerEnvironmentWithoutNames(instance.environment, new Set([field.name])));
-  };
-
-  const copyToAllMachines = (field: ProviderInstanceFieldId): AcrossMachinesAction | undefined =>
-    acrossMachines === undefined || readOnly || !canWriteSettings || !acrossMachines.differs(field)
-      ? undefined
-      : { onCopy: () => acrossMachines.onCopy(field), hazard: acrossMachines.hazard(field) };
-
-  const rowCopy = (field: ProviderInstanceFieldId, label: string) => {
-    const action = copyToAllMachines(field);
-    return action ? { label, ...action } : undefined;
+    updateEnvironment(
+      providerEnvironmentWithoutNames(instance.environment, new Set([field.name])),
+      environmentFieldId(field.name),
+    );
   };
 
   const titleIconNode = (
@@ -1327,7 +1357,8 @@ export function ProviderInstanceCard({
           {/* The policy refuses switching it on; switching it off stays the user's call. */}
           <ManagedControl reason={enabled ? undefined : managedDriverReason}>
             <Switch
-              checked={enabled}
+              mixed={enabledMixed}
+              checked={!enabledMixed && enabled}
               disabled={
                 instance.driver === "grok" ||
                 readOnly ||
@@ -1438,7 +1469,9 @@ export function ProviderInstanceCard({
       onChange={updateConfig}
       managed={instanceLocks && { keys: instanceLocks.configKeys, reason: instanceLocks.reason }}
       environmentId={environmentId}
-      copyToAllMachines={(key) => copyToAllMachines(configFieldId(key))}
+      acrossMachines={
+        acrossMachines === undefined ? undefined : (key) => fieldAcross(configFieldId(key))
+      }
     />
   ) : (
     <SettingsRow
@@ -1465,7 +1498,6 @@ export function ProviderInstanceCard({
         <SettingsRow title={gt`Status`} status={statusContent} />
         <SettingsRow
           title={gt`Display name`}
-          acrossMachines={rowCopy("displayName", gt`Display name`)}
           control={
             <div
               inert={readOnly}
@@ -1485,9 +1517,11 @@ export function ProviderInstanceCard({
                 id={`provider-instance-${instanceId}-display-name`}
                 size="sm"
                 className="min-w-0 flex-1 @min-[32rem]/settings-row:w-56"
-                value={instance.displayName ?? ""}
+                value={displayNameMixed ? "" : (instance.displayName ?? "")}
                 onCommit={updateDisplayName}
-                placeholder={driverOption?.label ?? gt`Instance label`}
+                placeholder={
+                  displayNameMixed ? mixedLabel : (driverOption?.label ?? gt`Instance label`)
+                }
                 spellCheck={false}
               />
             </div>
@@ -1496,11 +1530,11 @@ export function ProviderInstanceCard({
         {readsUsage ? (
           <SettingsRow
             title={gt`Usage access`}
-            acrossMachines={rowCopy("usageAccess", gt`Usage access`)}
             description={<UsageAccessReads driver={instance.driver} />}
             control={
               <Switch
-                checked={instance.usageAccess === "allowed"}
+                mixed={usageAccessMixed}
+                checked={!usageAccessMixed && instance.usageAccess === "allowed"}
                 disabled={readOnly}
                 onCheckedChange={(checked) => updateUsageAccess(Boolean(checked))}
                 aria-label={gt`Usage access for ${{ provider: displayName }}`}
@@ -1536,7 +1570,7 @@ export function ProviderInstanceCard({
                   }
                   secretSources={secretSources}
                   environmentId={environmentId}
-                  onCopyToAllMachines={copyToAllMachines(environmentFieldId(field.name))}
+                  acrossMachines={fieldAcross(environmentFieldId(field.name))}
                 />
               ))}
             </div>
@@ -1585,9 +1619,7 @@ export function ProviderInstanceCard({
             onChange={updateGenericEnvironment}
             secretSources={secretSources}
             environmentId={environmentId}
-            onCopyToAllMachines={
-              instanceLocks?.wholeEnvironment ? undefined : copyToAllMachines("variables")
-            }
+            acrossMachines={instanceLocks?.wholeEnvironment ? undefined : fieldAcross("variables")}
             managed={
               instanceLocks && {
                 names: instanceLocks.environmentNames,
@@ -1611,11 +1643,23 @@ export function ProviderInstanceCard({
         <SettingsSection title={gt`Models`}>
           <div className="px-3 py-3 sm:px-4">
             <p className="mb-3 text-xs text-muted-foreground">
-              <T>
-                Favorites, order and hidden models apply on every machine with this provider. Custom
-                models stay on the selected machine.
-              </T>
+              {acrossMachines ? (
+                <T>
+                  Favorites, order, hidden and custom models apply on every machine with this
+                  provider.
+                </T>
+              ) : (
+                <T>
+                  Favorites, order and hidden models apply on every machine with this provider.
+                  Custom models stay on the selected machine.
+                </T>
+              )}
             </p>
+            {acrossMachines?.mixed(configFieldId("customModels")) ? (
+              <p className="mb-3 text-xs">
+                <MixedListNote shownFrom={acrossMachines.shownFrom} />
+              </p>
+            ) : null}
             <ProviderModelsSection
               canManageCustomModels={!readOnly}
               canWritePreferences={canWriteSettings}

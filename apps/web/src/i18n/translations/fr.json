@@ -18319,6 +18319,7 @@
     },
     ", qui n’est pas disponible dans cette version. Sa configuration est conservée."
   ],
+  "92427e48996eba26": "Favorites, order, hidden and custom models apply on every machine with this provider.",
   "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "Mode rapide",
   "5d6fbee1bb17357c": "Sans raisonnement",
@@ -18430,6 +18431,7 @@
   "ae7447aa55b1f564": "Un argument littéral par ligne, dans l’ordre de lancement.",
   "a5da2235db62fa30": ["Argument ", ["number"]],
   "69e76525c4ea77a0": ["Supprimer l’argument ", ["number"]],
+  "15af88731413ef1a": ["Mixed. Showing ", ["machine"], "; a change replaces it on every machine."],
   "deb8ed2903a131cd": "Ajouter un argument",
   "3b21cf1c0ea2f677": "Saisissez une valeur valide. Elle n’a pas été enregistrée.",
   "9d724d24906767b7": "Ses paramètres enregistrés, y compris un éventuel chemin de binaire personnalisé, seront supprimés.",
@@ -19441,9 +19443,10 @@
   "6d59e1e516e53d17": "Voir les licences",
   "717fd012104018c8": "Archivé",
   "d797fbfe831c7e34": "Ouvrir tous les environnements",
+  "77b412babfa42110": "All machines",
+  "51bac5d7ec223674": "Tous les environnements",
   "f8b3f2e302dc515d": "Portée des environnements",
   "6cecf6b05caea42f": "Aucun environnement",
-  "51bac5d7ec223674": "Tous les environnements",
   "6a89b55580e58502": "Rechercher des environnements",
   "70443e30b2fc80c8": "Portée des checkouts",
   "123cfce37039602e": "Checkout indisponible",
@@ -19609,6 +19612,7 @@
       ]
     }
   ],
+  "4d4d984160afc4ef": "Changes here are saved on every machine that has the provider.",
   "a8c2b705bbb43a80": "Aucun résultat trouvé.",
   "9918143fb25b59c9": "Sections des paramètres",
   "37f93cf8a394f529": "Rechercher",
@@ -21558,6 +21562,7 @@
     ["instance"],
     " du même type n'y existe."
   ],
+  "3ac8105cfbf6e07e": "Not saved on every machine",
   "60239b669e79e85a": [["names"], " non copié : stocké uniquement sur cette machine."],
   "88e95224b094fc59": [
     "Ce modèle n’est pas disponible sur ",

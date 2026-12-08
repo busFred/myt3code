@@ -18229,6 +18229,7 @@
     },
     ", que no está disponible en esta compilación. Se conserva su configuración."
   ],
+  "92427e48996eba26": "Favorites, order, hidden and custom models apply on every machine with this provider.",
   "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "Modo rápido",
   "5d6fbee1bb17357c": "Sin razonamiento",
@@ -18336,6 +18337,7 @@
   "ae7447aa55b1f564": "Un argumento literal por fila, en orden de ejecución.",
   "a5da2235db62fa30": ["Argumento ", ["number"]],
   "69e76525c4ea77a0": ["Quitar argumento ", ["number"]],
+  "15af88731413ef1a": ["Mixed. Showing ", ["machine"], "; a change replaces it on every machine."],
   "deb8ed2903a131cd": "Añadir argumento",
   "3b21cf1c0ea2f677": "Introduce un valor válido. No se guardó.",
   "9d724d24906767b7": "Se quitarán sus ajustes guardados, incluida cualquier ruta de binario personalizada.",
@@ -19337,9 +19339,10 @@
   "6d59e1e516e53d17": "Ver licencias",
   "717fd012104018c8": "Archivado",
   "d797fbfe831c7e34": "Abrir todos los entornos",
+  "77b412babfa42110": "All machines",
+  "51bac5d7ec223674": "Todos los entornos",
   "f8b3f2e302dc515d": "Ámbito de entornos",
   "6cecf6b05caea42f": "No hay entornos",
-  "51bac5d7ec223674": "Todos los entornos",
   "6a89b55580e58502": "Buscar entornos",
   "70443e30b2fc80c8": "Ámbito de checkouts",
   "123cfce37039602e": "Checkout no disponible",
@@ -19505,6 +19508,7 @@
       ]
     }
   ],
+  "4d4d984160afc4ef": "Changes here are saved on every machine that has the provider.",
   "a8c2b705bbb43a80": "No se encontraron coincidencias.",
   "9918143fb25b59c9": "Secciones de ajustes",
   "37f93cf8a394f529": "Buscar",
@@ -21427,6 +21431,7 @@
     ["instance"],
     " del mismo tipo."
   ],
+  "3ac8105cfbf6e07e": "Not saved on every machine",
   "60239b669e79e85a": [["names"], " no se copió: se guarda solo en esta máquina."],
   "88e95224b094fc59": [
     "Este modelo no está disponible en ",

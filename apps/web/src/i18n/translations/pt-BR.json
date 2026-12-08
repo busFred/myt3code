@@ -18267,6 +18267,7 @@
     },
     ", que não está disponível nesta build. A configuração dela é preservada."
   ],
+  "92427e48996eba26": "Favorites, order, hidden and custom models apply on every machine with this provider.",
   "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "Modo rápido",
   "5d6fbee1bb17357c": "Sem raciocínio",
@@ -18374,6 +18375,7 @@
   "ae7447aa55b1f564": "Um argumento literal por linha, na ordem de execução.",
   "a5da2235db62fa30": ["Argumento ", ["number"]],
   "69e76525c4ea77a0": ["Remover argumento ", ["number"]],
+  "15af88731413ef1a": ["Mixed. Showing ", ["machine"], "; a change replaces it on every machine."],
   "deb8ed2903a131cd": "Adicionar argumento",
   "3b21cf1c0ea2f677": "Informe um valor válido. Ele não foi salvo.",
   "9d724d24906767b7": "As configurações salvas dele, incluindo qualquer caminho de binário personalizado, serão removidas.",
@@ -19367,9 +19369,10 @@
   "6d59e1e516e53d17": "Ver licenças",
   "717fd012104018c8": "Arquivado",
   "d797fbfe831c7e34": "Abrir todos os ambientes",
+  "77b412babfa42110": "All machines",
+  "51bac5d7ec223674": "Todos os ambientes",
   "f8b3f2e302dc515d": "Escopo de ambiente",
   "6cecf6b05caea42f": "Nenhum ambiente",
-  "51bac5d7ec223674": "Todos os ambientes",
   "6a89b55580e58502": "Pesquisar ambientes",
   "70443e30b2fc80c8": "Escopo de checkout",
   "123cfce37039602e": "Checkout indisponível",
@@ -19535,6 +19538,7 @@
       ]
     }
   ],
+  "4d4d984160afc4ef": "Changes here are saved on every machine that has the provider.",
   "a8c2b705bbb43a80": "Nenhum resultado encontrado.",
   "9918143fb25b59c9": "Seções de configurações",
   "37f93cf8a394f529": "Pesquisar",
@@ -21463,6 +21467,7 @@
     ["instance"],
     " do mesmo tipo lá."
   ],
+  "3ac8105cfbf6e07e": "Not saved on every machine",
   "60239b669e79e85a": [["names"], " não copiado: armazenado apenas nesta máquina."],
   "88e95224b094fc59": [
     "Este modelo não está disponível em ",

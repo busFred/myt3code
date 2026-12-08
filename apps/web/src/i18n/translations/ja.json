@@ -17371,6 +17371,7 @@
     },
     " を使用していますが、このビルドでは利用できません。設定は保持されます。"
   ],
+  "92427e48996eba26": "Favorites, order, hidden and custom models apply on every machine with this provider.",
   "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "高速モード",
   "5d6fbee1bb17357c": "推論なし",
@@ -17476,6 +17477,7 @@
   "ae7447aa55b1f564": "1 行に 1 つのリテラル引数を、起動時の順序で入力します。",
   "a5da2235db62fa30": ["引数 ", ["number"]],
   "69e76525c4ea77a0": ["引数 ", ["number"], " を削除"],
+  "15af88731413ef1a": ["Mixed. Showing ", ["machine"], "; a change replaces it on every machine."],
   "deb8ed2903a131cd": "引数を追加",
   "3b21cf1c0ea2f677": "有効な値を入力してください。保存されませんでした。",
   "9d724d24906767b7": "カスタムのバイナリパスを含め、保存された設定は削除されます。",
@@ -18447,9 +18449,10 @@
   "6d59e1e516e53d17": "ライセンスを表示",
   "717fd012104018c8": "アーカイブ済み",
   "d797fbfe831c7e34": "すべての環境を開く",
+  "77b412babfa42110": "All machines",
+  "51bac5d7ec223674": "すべての環境",
   "f8b3f2e302dc515d": "環境の範囲",
   "6cecf6b05caea42f": "環境なし",
-  "51bac5d7ec223674": "すべての環境",
   "6a89b55580e58502": "環境を検索",
   "70443e30b2fc80c8": "チェックアウトの範囲",
   "123cfce37039602e": "利用できないチェックアウト",
@@ -18615,6 +18618,7 @@
       ]
     }
   ],
+  "4d4d984160afc4ef": "Changes here are saved on every machine that has the provider.",
   "a8c2b705bbb43a80": "一致するものはありません。",
   "9918143fb25b59c9": "設定のセクション",
   "37f93cf8a394f529": "検索",
@@ -20533,6 +20537,7 @@
     ["instance"],
     " がありません。"
   ],
+  "3ac8105cfbf6e07e": "Not saved on every machine",
   "60239b669e79e85a": [["names"], " はコピーされませんでした: このマシンにのみ保存されています。"],
   "88e95224b094fc59": [
     "このモデルは ",

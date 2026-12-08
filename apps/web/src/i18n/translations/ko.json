@@ -17274,6 +17274,7 @@
     },
     "을(를) 사용하지만 이 빌드에서는 사용할 수 없습니다. 구성은 보존됩니다."
   ],
+  "92427e48996eba26": "Favorites, order, hidden and custom models apply on every machine with this provider.",
   "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "빠른 모드",
   "5d6fbee1bb17357c": "추론 없음",
@@ -17379,6 +17380,7 @@
   "ae7447aa55b1f564": "한 행에 리터럴 인수 하나씩, 실행 순서대로 입력합니다.",
   "a5da2235db62fa30": ["인수 ", ["number"]],
   "69e76525c4ea77a0": ["인수 ", ["number"], " 제거"],
+  "15af88731413ef1a": ["Mixed. Showing ", ["machine"], "; a change replaces it on every machine."],
   "deb8ed2903a131cd": "인수 추가",
   "3b21cf1c0ea2f677": "올바른 값을 입력하세요. 저장되지 않았습니다.",
   "9d724d24906767b7": "사용자 지정 바이너리 경로를 포함한 저장된 설정이 제거됩니다.",
@@ -18341,9 +18343,10 @@
   "6d59e1e516e53d17": "라이선스 보기",
   "717fd012104018c8": "보관됨",
   "d797fbfe831c7e34": "모든 환경 열기",
+  "77b412babfa42110": "All machines",
+  "51bac5d7ec223674": "모든 환경",
   "f8b3f2e302dc515d": "환경 범위",
   "6cecf6b05caea42f": "환경 없음",
-  "51bac5d7ec223674": "모든 환경",
   "6a89b55580e58502": "환경 검색",
   "70443e30b2fc80c8": "체크아웃 범위",
   "123cfce37039602e": "사용할 수 없는 체크아웃",
@@ -18509,6 +18512,7 @@
       ]
     }
   ],
+  "4d4d984160afc4ef": "Changes here are saved on every machine that has the provider.",
   "a8c2b705bbb43a80": "일치하는 항목이 없습니다.",
   "9918143fb25b59c9": "설정 섹션",
   "37f93cf8a394f529": "검색",
@@ -20388,6 +20392,7 @@
     ["instance"],
     " 제공자가 없습니다."
   ],
+  "3ac8105cfbf6e07e": "Not saved on every machine",
   "60239b669e79e85a": [["names"], "은(는) 복사되지 않았습니다: 이 머신에만 저장되어 있습니다."],
   "88e95224b094fc59": [
     "이 모델은 ",

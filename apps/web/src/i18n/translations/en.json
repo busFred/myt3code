@@ -18016,6 +18016,7 @@
     },
     ", which is not available in this build. Its configuration is preserved."
   ],
+  "92427e48996eba26": "Favorites, order, hidden and custom models apply on every machine with this provider.",
   "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "Fast mode",
   "5d6fbee1bb17357c": "No reasoning",
@@ -18122,6 +18123,7 @@
   "ae7447aa55b1f564": "One literal argument per row, in launch order.",
   "a5da2235db62fa30": ["Argument ", ["number"]],
   "69e76525c4ea77a0": ["Remove argument ", ["number"]],
+  "15af88731413ef1a": ["Mixed. Showing ", ["machine"], "; a change replaces it on every machine."],
   "deb8ed2903a131cd": "Add argument",
   "3b21cf1c0ea2f677": "Enter a valid value. It was not saved.",
   "9d724d24906767b7": "Its saved settings, including any custom binary path, will be removed.",
@@ -19117,9 +19119,10 @@
   "6d59e1e516e53d17": "View licenses",
   "717fd012104018c8": "Archived",
   "d797fbfe831c7e34": "Open all environments",
+  "77b412babfa42110": "All machines",
+  "51bac5d7ec223674": "All environments",
   "f8b3f2e302dc515d": "Environment scope",
   "6cecf6b05caea42f": "No environments",
-  "51bac5d7ec223674": "All environments",
   "6a89b55580e58502": "Search environments",
   "70443e30b2fc80c8": "Checkout scope",
   "123cfce37039602e": "Unavailable checkout",
@@ -19285,6 +19288,7 @@
       ]
     }
   ],
+  "4d4d984160afc4ef": "Changes here are saved on every machine that has the provider.",
   "a8c2b705bbb43a80": "No matches found.",
   "9918143fb25b59c9": "Settings sections",
   "37f93cf8a394f529": "Search",
@@ -21167,6 +21171,7 @@
     ["instance"],
     " provider of the same type there."
   ],
+  "3ac8105cfbf6e07e": "Not saved on every machine",
   "60239b669e79e85a": [["names"], " not copied: stored only on this machine."],
   "88e95224b094fc59": [
     "This model is unavailable on ",

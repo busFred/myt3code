@@ -16979,6 +16979,7 @@
     },
     "，当前版本不支持。其配置会保留。"
   ],
+  "92427e48996eba26": "Favorites, order, hidden and custom models apply on every machine with this provider.",
   "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "快速模式",
   "5d6fbee1bb17357c": "无推理",
@@ -17084,6 +17085,7 @@
   "ae7447aa55b1f564": "每行一个原样传入的参数，按启动顺序排列。",
   "a5da2235db62fa30": ["参数 ", ["number"]],
   "69e76525c4ea77a0": ["移除参数 ", ["number"]],
+  "15af88731413ef1a": ["Mixed. Showing ", ["machine"], "; a change replaces it on every machine."],
   "deb8ed2903a131cd": "添加参数",
   "3b21cf1c0ea2f677": "请输入有效值，当前值未保存。",
   "9d724d24906767b7": "其已保存的设置（包括任何自定义可执行文件路径）将被移除。",
@@ -18029,9 +18031,10 @@
   "6d59e1e516e53d17": "查看许可证",
   "717fd012104018c8": "已归档",
   "d797fbfe831c7e34": "打开所有环境",
+  "77b412babfa42110": "All machines",
+  "51bac5d7ec223674": "所有环境",
   "f8b3f2e302dc515d": "环境范围",
   "6cecf6b05caea42f": "没有环境",
-  "51bac5d7ec223674": "所有环境",
   "6a89b55580e58502": "搜索环境",
   "70443e30b2fc80c8": "工作副本范围",
   "123cfce37039602e": "不可用的工作副本",
@@ -18197,6 +18200,7 @@
       ]
     }
   ],
+  "4d4d984160afc4ef": "Changes here are saved on every machine that has the provider.",
   "a8c2b705bbb43a80": "没有匹配结果。",
   "9918143fb25b59c9": "设置分类",
   "37f93cf8a394f529": "搜索",
@@ -20035,6 +20039,7 @@
     ["instance"],
     "。"
   ],
+  "3ac8105cfbf6e07e": "Not saved on every machine",
   "60239b669e79e85a": [["names"], " 未复制：仅存储在这台机器上。"],
   "88e95224b094fc59": [
     "此模型在 ",

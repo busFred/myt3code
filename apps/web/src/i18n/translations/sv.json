@@ -18137,6 +18137,7 @@
     },
     ", som inte finns i den här versionen. Dess konfiguration bevaras."
   ],
+  "92427e48996eba26": "Favorites, order, hidden and custom models apply on every machine with this provider.",
   "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "Snabbläge",
   "5d6fbee1bb17357c": "Inget resonerande",
@@ -18244,6 +18245,7 @@
   "ae7447aa55b1f564": "Ett literalt argument per rad, i startordning.",
   "a5da2235db62fa30": ["Argument ", ["number"]],
   "69e76525c4ea77a0": ["Ta bort argument ", ["number"]],
+  "15af88731413ef1a": ["Mixed. Showing ", ["machine"], "; a change replaces it on every machine."],
   "deb8ed2903a131cd": "Lägg till argument",
   "3b21cf1c0ea2f677": "Ange ett giltigt värde. Det sparades inte.",
   "9d724d24906767b7": "Dess sparade inställningar, inklusive en eventuell anpassad sökväg till binärfilen, tas bort.",
@@ -19240,9 +19242,10 @@
   "6d59e1e516e53d17": "Visa licenser",
   "717fd012104018c8": "Arkiverat",
   "d797fbfe831c7e34": "Öppna alla miljöer",
+  "77b412babfa42110": "All machines",
+  "51bac5d7ec223674": "Alla miljöer",
   "f8b3f2e302dc515d": "Miljöomfång",
   "6cecf6b05caea42f": "Inga miljöer",
-  "51bac5d7ec223674": "Alla miljöer",
   "6a89b55580e58502": "Sök miljöer",
   "70443e30b2fc80c8": "Utcheckningsomfång",
   "123cfce37039602e": "Utcheckningen är inte tillgänglig",
@@ -19408,6 +19411,7 @@
       ]
     }
   ],
+  "4d4d984160afc4ef": "Changes here are saved on every machine that has the provider.",
   "a8c2b705bbb43a80": "Inga träffar hittades.",
   "9918143fb25b59c9": "Inställningsavsnitt",
   "37f93cf8a394f529": "Sök",
@@ -21340,6 +21344,7 @@
     ["instance"],
     " av samma typ finns där."
   ],
+  "3ac8105cfbf6e07e": "Not saved on every machine",
   "60239b669e79e85a": [["names"], " kopierades inte: lagras bara på den här datorn."],
   "88e95224b094fc59": [
     "Modellen är inte tillgänglig på ",

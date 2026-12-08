@@ -30,7 +30,7 @@ import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
 export type SettingsFormDefinition = Pick<ProviderClientDefinition, "settingsSchema"> & {
   readonly driverKind?: ProviderClientDefinition["driverKind"];
 };
-import { type AcrossMachinesAction, SettingsRow } from "./settingsLayout";
+import { type FieldAcrossMachines, savedKeyCopyAction, SettingsRow } from "./settingsLayout";
 
 export interface ProviderSettingsFieldModel {
   readonly key: string;
@@ -423,10 +423,10 @@ function ProviderCommandArguments({
   value,
   onChange,
   managedReason,
-  onCopyToAllMachines,
+  acrossMachines,
 }: Pick<ProviderSettingsFormProps, "value" | "onChange"> & {
   readonly managedReason: string | undefined;
-  readonly onCopyToAllMachines: AcrossMachinesAction | undefined;
+  readonly acrossMachines: FieldAcrossMachines | undefined;
 }) {
   const gt = useGT();
   const args = configuredCommandArgs(value);
@@ -440,17 +440,17 @@ function ProviderCommandArguments({
     setDraft({ rows: nextRows, seen: draft.seen, lastPublished: next });
     const config =
       value !== null && typeof value === "object" ? { ...(value as Record<string, unknown>) } : {};
-    onChange({ ...config, commandArgs: next });
+    onChange({ ...config, commandArgs: next }, "commandArgs");
   };
 
   return (
     <SettingsRow
       title={gt`Arguments`}
       description={gt`One literal argument per row, in launch order.`}
-      managed={managedReason}
-      acrossMachines={
-        onCopyToAllMachines ? { label: gt`Arguments`, ...onCopyToAllMachines } : undefined
+      status={
+        acrossMachines?.mixed ? <MixedListNote shownFrom={acrossMachines.shownFrom} /> : undefined
       }
+      managed={managedReason}
       control={
         <Button
           type="button"
@@ -555,15 +555,29 @@ interface ProviderSettingsFormProps {
   readonly value: unknown;
   readonly idPrefix: string;
   readonly variant: "card" | "dialog" | "settings";
-  readonly onChange: (nextConfig: Record<string, unknown> | undefined) => void;
+  /** `key` names the field the user changed. */
+  readonly onChange: (nextConfig: Record<string, unknown> | undefined, key?: string) => void;
   /** Config keys an administrator's policy pins, shown inert with the reason. */
   readonly managed?: { readonly keys: ReadonlySet<string>; readonly reason: string } | undefined;
   /** Where the secret providers offered for `SettingsSecretValue` fields are configured. */
   readonly environmentId?: EnvironmentId | undefined;
-  /** The action that gives the other machines a field's value, or undefined where it has none. */
-  readonly copyToAllMachines?:
-    | ((configKey: string) => AcrossMachinesAction | undefined)
-    | undefined;
+  /** How each config key reads across machines, when the page edits all of them at once. */
+  readonly acrossMachines?: ((configKey: string) => FieldAcrossMachines | undefined) | undefined;
+}
+
+/** For a list that differs between machines: which machine's list shows, and what an edit does. */
+export function MixedListNote({ shownFrom }: { readonly shownFrom: string }) {
+  const gt = useGT();
+  return (
+    <span className="text-warning">
+      {gt`Mixed. Showing ${{ machine: shownFrom }}; a change replaces it on every machine.`}
+    </span>
+  );
+}
+
+export function useMixedLabel() {
+  const gt = useGT();
+  return gt({ context: "values differ across targets" })`Mixed`;
 }
 
 function SecretSettingsControl({
@@ -573,6 +587,7 @@ function SecretSettingsControl({
   descriptionId,
   environmentId,
   onChange,
+  mixed,
 }: {
   readonly field: ProviderSettingsFieldModel;
   readonly value: unknown;
@@ -580,8 +595,10 @@ function SecretSettingsControl({
   readonly descriptionId: string | undefined;
   readonly environmentId: EnvironmentId;
   readonly onChange: ProviderSettingsFormProps["onChange"];
+  readonly mixed: boolean;
 }) {
   const gt = useGT();
+  const mixedLabel = useMixedLabel();
   const sources = useSecretSources(environmentId);
   const saved =
     value !== null && typeof value === "object"
@@ -597,13 +614,16 @@ function SecretSettingsControl({
         aria-label={field.label}
         size="sm"
         className="min-w-0 flex-1"
-        value={reference ?? ""}
-        configured={reference === undefined && configured}
+        value={mixed ? "" : (reference ?? "")}
+        configured={!mixed && reference === undefined && configured}
+        {...(mixed ? { placeholder: mixedLabel } : {})}
         sources={sources}
         environmentId={environmentId}
-        onCommit={(next) => onChange(nextProviderConfigWithFieldValue(value, field, next))}
+        onCommit={(next) =>
+          onChange(nextProviderConfigWithFieldValue(value, field, next), field.key)
+        }
         onSecretChange={(secret) =>
-          onChange(nextProviderConfigWithFieldValue(value, field, secret ?? ""))
+          onChange(nextProviderConfigWithFieldValue(value, field, secret ?? ""), field.key)
         }
       />
       {configured ? (
@@ -611,7 +631,7 @@ function SecretSettingsControl({
           type="button"
           size="icon-sm"
           variant="ghost-destructive"
-          onClick={() => onChange(nextProviderConfigWithFieldValue(value, field, ""))}
+          onClick={() => onChange(nextProviderConfigWithFieldValue(value, field, ""), field.key)}
           aria-label={gt`Clear ${{ field: field.label }}`}
         >
           <XIcon className="size-3.5" />
@@ -628,6 +648,7 @@ function ProviderSettingsSelect({
   size,
   className,
   onChange,
+  mixed = false,
 }: {
   readonly field: ProviderSettingsFieldModel;
   readonly value: unknown;
@@ -635,21 +656,26 @@ function ProviderSettingsSelect({
   readonly size: "sm" | "xs";
   readonly className?: string | undefined;
   readonly onChange: ProviderSettingsFormProps["onChange"];
+  readonly mixed?: boolean | undefined;
 }) {
+  const mixedLabel = useMixedLabel();
   const options = field.options ?? [];
   const fallback = options[0]?.value ?? "";
   const current = readSelectValue(value, field.key, options);
   const label = options.find((option) => option.value === current)?.label ?? current;
   return (
     <Select
-      value={current}
+      value={mixed ? null : current}
       onValueChange={(next) => {
         if (typeof next !== "string") return;
-        onChange(nextProviderConfigWithFieldValue(value, field, next === fallback ? "" : next));
+        onChange(
+          nextProviderConfigWithFieldValue(value, field, next === fallback ? "" : next),
+          field.key,
+        );
       }}
     >
       <SelectTrigger id={inputId} size={size} className={className} aria-label={field.label}>
-        <SelectValue>{label}</SelectValue>
+        <SelectValue>{mixed ? mixedLabel : label}</SelectValue>
       </SelectTrigger>
       <SelectPopup align="start" alignItemWithTrigger={false}>
         {options.map((option) => (
@@ -668,14 +694,17 @@ function ProviderSettingsTextInput({
   inputId,
   descriptionId,
   onChange,
+  mixed,
 }: {
   readonly field: ProviderSettingsFieldModel;
   readonly value: unknown;
   readonly inputId: string;
   readonly descriptionId: string | undefined;
   readonly onChange: ProviderSettingsFormProps["onChange"];
+  readonly mixed: boolean;
 }) {
-  const persisted = readProviderConfigString(value, field.key);
+  const mixedLabel = useMixedLabel();
+  const persisted = mixed ? "" : readProviderConfigString(value, field.key);
   const [rejectedState, setRejectedState] = useState<{
     readonly persisted: string;
     readonly value: string;
@@ -695,7 +724,7 @@ function ProviderSettingsTextInput({
         type={field.control === "password" ? "password" : undefined}
         autoComplete={field.control === "password" ? "off" : undefined}
         value={rejected ?? persisted}
-        placeholder={field.placeholder}
+        placeholder={mixed ? mixedLabel : field.placeholder}
         onCommit={(next) => {
           const clears = field.clearWhenEmpty === "omit" && next.trim().length === 0;
           if (!clears && field.accepts?.(next) === false) {
@@ -703,7 +732,7 @@ function ProviderSettingsTextInput({
             return;
           }
           setRejectedState(null);
-          onChange(nextProviderConfigWithFieldValue(value, field, next));
+          onChange(nextProviderConfigWithFieldValue(value, field, next), field.key);
         }}
         aria-invalid={rejected !== null || undefined}
         spellCheck={false}
@@ -735,7 +764,7 @@ interface ProviderSettingsFieldRowProps {
   readonly onChange: ProviderSettingsFormProps["onChange"];
   readonly managedReason?: string | undefined;
   readonly environmentId: EnvironmentId | undefined;
-  readonly onCopyToAllMachines?: AcrossMachinesAction | undefined;
+  readonly acrossMachines?: FieldAcrossMachines | undefined;
 }
 
 function ProviderSettingsFieldRow({
@@ -746,9 +775,11 @@ function ProviderSettingsFieldRow({
   onChange,
   managedReason,
   environmentId,
-  onCopyToAllMachines,
+  acrossMachines,
 }: ProviderSettingsFieldRowProps) {
   const gt = useGT();
+  const mixedLabel = useMixedLabel();
+  const mixed = acrossMachines?.mixed === true;
   const inputId = `${idPrefix}-${field.key}`;
   const descriptionClassName =
     variant === "dialog"
@@ -766,9 +797,10 @@ function ProviderSettingsFieldRow({
     const control =
       field.control === "switch" ? (
         <Switch
-          checked={readProviderConfigBoolean(value, field.key, field.defaultBooleanValue)}
+          mixed={mixed}
+          checked={!mixed && readProviderConfigBoolean(value, field.key, field.defaultBooleanValue)}
           onCheckedChange={(checked) =>
-            onChange(nextProviderConfigWithFieldValue(value, field, Boolean(checked)))
+            onChange(nextProviderConfigWithFieldValue(value, field, Boolean(checked)), field.key)
           }
           aria-label={field.label}
           aria-describedby={descriptionId}
@@ -781,17 +813,18 @@ function ProviderSettingsFieldRow({
           size="sm"
           className="w-full max-w-full @min-[32rem]/settings-row:w-56"
           onChange={onChange}
+          mixed={mixed}
         />
       ) : field.control === "textarea" ? (
         <Textarea
           id={inputId}
           aria-describedby={descriptionId}
           className="w-full max-w-full @min-[32rem]/settings-row:w-[min(24rem,50cqw)]"
-          value={readProviderConfigString(value, field.key)}
+          value={mixed ? "" : readProviderConfigString(value, field.key)}
           onChange={(event) =>
-            onChange(nextProviderConfigWithFieldValue(value, field, event.target.value))
+            onChange(nextProviderConfigWithFieldValue(value, field, event.target.value), field.key)
           }
-          placeholder={field.placeholder}
+          placeholder={mixed ? mixedLabel : field.placeholder}
           spellCheck={false}
         />
       ) : field.acceptsSecretReference && environmentId !== undefined ? (
@@ -802,6 +835,7 @@ function ProviderSettingsFieldRow({
           descriptionId={descriptionId}
           environmentId={environmentId}
           onChange={onChange}
+          mixed={mixed}
         />
       ) : field.secret ? (
         <div className="flex w-full min-w-0 items-center gap-2 @min-[32rem]/settings-row:w-56">
@@ -810,16 +844,21 @@ function ProviderSettingsFieldRow({
             aria-describedby={descriptionId}
             size="sm"
             className="min-w-0 flex-1"
-            configured={secretConfigured}
+            configured={!mixed && secretConfigured}
+            {...(mixed ? { placeholder: mixedLabel } : {})}
             value=""
-            onCommit={(next) => onChange(nextProviderConfigWithFieldValue(value, field, next))}
+            onCommit={(next) =>
+              onChange(nextProviderConfigWithFieldValue(value, field, next), field.key)
+            }
           />
           {secretConfigured ? (
             <Button
               type="button"
               size="icon-sm"
               variant="ghost-destructive"
-              onClick={() => onChange(nextProviderConfigWithFieldValue(value, field, ""))}
+              onClick={() =>
+                onChange(nextProviderConfigWithFieldValue(value, field, ""), field.key)
+              }
               aria-label={gt`Clear ${{ field: field.label }}`}
             >
               <XIcon className="size-3.5" />
@@ -833,6 +872,7 @@ function ProviderSettingsFieldRow({
           inputId={inputId}
           descriptionId={descriptionId}
           onChange={onChange}
+          mixed={mixed}
         />
       );
 
@@ -846,9 +886,7 @@ function ProviderSettingsFieldRow({
         }
         control={control}
         managed={managedReason}
-        acrossMachines={
-          onCopyToAllMachines ? { label: field.label, ...onCopyToAllMachines } : undefined
-        }
+        acrossMachines={savedKeyCopyAction(field.label, acrossMachines)}
       />
     );
   }
@@ -864,7 +902,7 @@ function ProviderSettingsFieldRow({
           <Switch
             checked={readProviderConfigBoolean(value, field.key, field.defaultBooleanValue)}
             onCheckedChange={(checked) =>
-              onChange(nextProviderConfigWithFieldValue(value, field, Boolean(checked)))
+              onChange(nextProviderConfigWithFieldValue(value, field, Boolean(checked)), field.key)
             }
             aria-label={field.label}
           />
@@ -902,7 +940,10 @@ function ProviderSettingsFieldRow({
             className={cn(variant === "card" && "mt-1.5")}
             value={readProviderConfigString(value, field.key)}
             onChange={(event) =>
-              onChange(nextProviderConfigWithFieldValue(value, field, event.target.value))
+              onChange(
+                nextProviderConfigWithFieldValue(value, field, event.target.value),
+                field.key,
+              )
             }
             placeholder={field.placeholder}
             spellCheck={false}
@@ -928,7 +969,9 @@ function ProviderSettingsFieldRow({
             type={field.secret ? undefined : type}
             autoComplete={!field.secret && field.control === "password" ? "off" : undefined}
             value={readProviderConfigString(value, field.key)}
-            onCommit={(next) => onChange(nextProviderConfigWithFieldValue(value, field, next))}
+            onCommit={(next) =>
+              onChange(nextProviderConfigWithFieldValue(value, field, next), field.key)
+            }
             placeholder={field.placeholder}
             spellCheck={false}
           />
@@ -939,7 +982,10 @@ function ProviderSettingsFieldRow({
             autoComplete={!field.secret && field.control === "password" ? "off" : undefined}
             value={readProviderConfigString(value, field.key)}
             onChange={(event) =>
-              onChange(nextProviderConfigWithFieldValue(value, field, event.target.value))
+              onChange(
+                nextProviderConfigWithFieldValue(value, field, event.target.value),
+                field.key,
+              )
             }
             placeholder={field.placeholder}
             spellCheck={false}
@@ -959,7 +1005,7 @@ export function ProviderSettingsForm({
   onChange,
   managed,
   environmentId,
-  copyToAllMachines,
+  acrossMachines,
 }: ProviderSettingsFormProps) {
   const resolve = useMessages();
   const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve);
@@ -983,7 +1029,7 @@ export function ProviderSettingsForm({
           onChange={onChange}
           managedReason={managed?.keys.has(field.key) ? managed.reason : undefined}
           environmentId={environmentId}
-          onCopyToAllMachines={copyToAllMachines?.(field.key)}
+          acrossMachines={acrossMachines?.(field.key)}
         />
       ))}
       {isLocalAcp ? (
@@ -991,7 +1037,7 @@ export function ProviderSettingsForm({
           value={value}
           onChange={onChange}
           managedReason={managed?.keys.has("commandArgs") ? managed.reason : undefined}
-          onCopyToAllMachines={copyToAllMachines?.("commandArgs")}
+          acrossMachines={acrossMachines?.("commandArgs")}
         />
       ) : null}
     </>

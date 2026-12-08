@@ -18311,6 +18311,7 @@
     },
     ", das in diesem Build nicht verfügbar ist. Die Konfiguration bleibt erhalten."
   ],
+  "92427e48996eba26": "Favorites, order, hidden and custom models apply on every machine with this provider.",
   "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
   "7a011c17a2c1423b": "Schnellmodus",
   "5d6fbee1bb17357c": "Kein Reasoning",
@@ -18418,6 +18419,7 @@
   "ae7447aa55b1f564": "Ein literales Argument pro Zeile, in Startreihenfolge.",
   "a5da2235db62fa30": ["Argument ", ["number"]],
   "69e76525c4ea77a0": ["Argument ", ["number"], " entfernen"],
+  "15af88731413ef1a": ["Mixed. Showing ", ["machine"], "; a change replaces it on every machine."],
   "deb8ed2903a131cd": "Argument hinzufügen",
   "3b21cf1c0ea2f677": "Gib einen gültigen Wert ein. Er wurde nicht gespeichert.",
   "9d724d24906767b7": "Seine gespeicherten Einstellungen, einschließlich eines benutzerdefinierten Binärpfads, werden entfernt.",
@@ -19401,9 +19403,10 @@
   "6d59e1e516e53d17": "Lizenzen anzeigen",
   "717fd012104018c8": "Archiviert",
   "d797fbfe831c7e34": "Alle Umgebungen öffnen",
+  "77b412babfa42110": "All machines",
+  "51bac5d7ec223674": "Alle Umgebungen",
   "f8b3f2e302dc515d": "Umgebungsbereich",
   "6cecf6b05caea42f": "Keine Umgebungen",
-  "51bac5d7ec223674": "Alle Umgebungen",
   "6a89b55580e58502": "Umgebungen durchsuchen",
   "70443e30b2fc80c8": "Checkout-Bereich",
   "123cfce37039602e": "Checkout nicht verfügbar",
@@ -19569,6 +19572,7 @@
       ]
     }
   ],
+  "4d4d984160afc4ef": "Changes here are saved on every machine that has the provider.",
   "a8c2b705bbb43a80": "Keine Treffer gefunden.",
   "9918143fb25b59c9": "Einstellungsbereiche",
   "37f93cf8a394f529": "Suchen",
@@ -21521,6 +21525,7 @@
     ["instance"],
     " desselben Typs."
   ],
+  "3ac8105cfbf6e07e": "Not saved on every machine",
   "60239b669e79e85a": [["names"], " nicht kopiert: nur auf diesem Rechner gespeichert."],
   "88e95224b094fc59": [
     "Dieses Modell ist auf ",
