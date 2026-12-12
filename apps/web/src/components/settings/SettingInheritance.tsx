@@ -320,7 +320,10 @@ export function SettingInheritance({
         resolution: {
           winner: winningLayer?.key,
           layers: layers.map(({ key, value }) => [key, value]),
-          settings: keys.map((settingKey) => scopedSettingValue(target.settings, settingKey)),
+          // A row of some fields of an object setting compares only those fields.
+          settings: keys.map((settingKey) =>
+            pickSettingField(scopedSettingValue(target.settings, settingKey), field),
+          ),
         },
       },
     ];
