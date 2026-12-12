@@ -28489,8 +28489,13 @@
   "a8fad08ceff4e04f": "已停用的任务仍会保存，但不会运行。",
   "72c1dd4fcf32135a": "替换其他机器上的密钥？",
   "c59c5a257495bac0": "将已保存的密钥复制到其他机器？",
-  "7dbe45a90ced1690": ["这些机器已有自己的 ", ["items"], " 密钥。这将用此机器上保存的密钥覆盖它："],
-  "e512ce0be8e9e140": ["这会将已保存的 ", ["items"], " 密钥从此机器发送到："],
+  "e512ce0be8e9e140": [
+    "这会将已保存的 ",
+    [
+      "items"
+    ],
+    " 密钥从此机器发送到："
+  ],
   "aeb26bf6fcbadb8b": "替换密钥",
   "dab72d9d30e05a35": "复制密钥",
   "9a2d65b482a513be": "任何拥有这些机器完全访问权限的人都可以使用该密钥。",
@@ -28834,7 +28839,6 @@
   "d270fb0473096c24": "重置退出快捷键行为为默认值",
   "3d5b9f9cfd475dd8": "退出快捷键行为",
   "5800d26cbadde60a": "显示",
-  "62510e88066336b3": "重置语言为默认值",
   "3f671ca6449aa067": "重置时间格式为默认值",
   "f2450e56e5c042ec": "时间格式",
   "76fe26bbd888a7eb": [
@@ -28991,7 +28995,6 @@
   "84f3d2cefc8d2a74": "删除会话及其聊天记录前询问。",
   "ca169211b232a6c4": "在关闭终端并停止其中运行的进程之前进行询问。",
   "3fc130f1e8170073": "长按模式也支持快速按两次退出。",
-  "72c7fda6ae301e6d": "系统默认跟随浏览器或操作系统的语言。",
   "b9ebecdb8db71466": "系统默认使用浏览器或操作系统的时钟偏好。",
   "62f8a7774dc1ffb7": "加入队列",
   "c711b55bc1500f08": "引导当前执行",
@@ -31756,8 +31759,31 @@
   "ed421696930813af": "其 T3 Code 版本过旧，无法接收密钥",
   "f2e4c4e93b505558": "无法连接到它",
   "87b802a84a32009c": "复制失败",
-  "46957cc43e195c46": [["machine"], " 已有自己的 ", ["names"], " 密钥。"],
-  "67920f9a8deb67db": ["无法将 ", ["names"], " 复制到 ", ["machine"], "：", ["reason"], "。"],
+  "46957cc43e195c46": [
+    [
+      "machine"
+    ],
+    " 已有自己的 ",
+    [
+      "names"
+    ],
+    " 密钥。"
+  ],
+  "67920f9a8deb67db": [
+    "无法将 ",
+    [
+      "names"
+    ],
+    " 复制到 ",
+    [
+      "machine"
+    ],
+    "：",
+    [
+      "reason"
+    ],
+    "。"
+  ],
   "bb07d11abf370eed": "后台策略详情",
   "0a8e9faa011e7f80": [
     "重置 ",
@@ -31785,8 +31811,19 @@
   "c57cf74f4032f4ac": "在环境上设置",
   "ddc3377ea8cd893d": "内置默认值",
   "1ae0f59f32d82ff4": "恢复默认值",
-  "b8834e76cfbfd8e0": ["将 ", ["label"], " 的已保存密钥复制到所有机器"],
-  "b0e9666b73822704": ["在所有机器上使用 ", ["label"]],
+  "b8834e76cfbfd8e0": [
+    "将 ",
+    [
+      "label"
+    ],
+    " 的已保存密钥复制到所有机器"
+  ],
+  "b0e9666b73822704": [
+    "在所有机器上使用 ",
+    [
+      "label"
+    ]
+  ],
   "f70aba25a73791bd": "将已保存的密钥复制到所有机器",
   "cf63fa281bd01eac": "在所有机器上使用",
   "2275c11955885196": "请先选择项目，再选择它的工作副本。",
@@ -31906,7 +31943,6 @@
   "f1c5283ef348ebb4": "会话 超时 活动 侧边栏",
   "06fc34ffaa476b64": "通知 声音 提醒 完成 输入 批准 桌面",
   "e53926e46882fb86": "通知 提示 弹窗 完成 输入 批准 失败",
-  "5ac8ffe5a0115823": "语言 区域 翻译 english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 简体中文 japanese 日本語 korean 한국어 russian русский 瑞典语 swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "时间格式 时钟 区域 系统 浏览器 操作系统 12 小时 24 小时",
   "91e5a5c66217e7d0": "输出 token 段落 缓冲 等待 轮次 旧版",
   "70b8c36ffa9244b8": "差异 忽略 空格 编辑 默认",
@@ -32027,7 +32063,12 @@
   "f1d6eafab620f7a8": "新建 1password 保管库 op cli 账户",
   "3ef2f40a87c9dfca": "已归档会话",
   "bdf0ae3b21ae39bf": "恢复 重新打开 已删除 历史 项目",
-  "57427a8a7cbda3e1": ["已将保存的密钥复制到 ", ["machines"]],
+  "57427a8a7cbda3e1": [
+    "已将保存的密钥复制到 ",
+    [
+      "machines"
+    ]
+  ],
   "ddaeca84260abe0d": "并非全部已复制",
   "44b35526644a4fe0": "替换",
   "848e3a957d60d93d": "请填写主机名称。",
@@ -32104,15 +32145,32 @@
   "6e3ed65e6d847101": "没有可用的机器，或另一处操作更改正在保存。",
   "6122526b8479a6bd": "操作未保存",
   "27eaed50af3b806b": "此连接无法修改环境设置。",
-  "f48dc9f646de0c4e": [["label"], ": ", ["reason"]],
+  "f48dc9f646de0c4e": [
+    [
+      "label"
+    ],
+    ": ",
+    [
+      "reason"
+    ]
+  ],
   "401b706bff820310": [
     "已跳过 ",
-    ["environments"],
+    [
+      "environments"
+    ],
     "：那里没有同类型的提供方 ",
-    ["instance"],
+    [
+      "instance"
+    ],
     "。"
   ],
-  "60239b669e79e85a": [["names"], " 未复制：仅存储在这台机器上。"],
+  "60239b669e79e85a": [
+    [
+      "names"
+    ],
+    " 未复制：仅存储在这台机器上。"
+  ],
   "88e95224b094fc59": [
     "此模型在 ",
     [
@@ -35352,24 +35410,6 @@
   "eb582ba5f273bd01": "选择…",
   "4057aee95933a2e1": "跳过",
   "6bc295ed0557b722": "无法跳过子模块",
-  "2d41aee3ad8468b7": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [
-          [
-            "name"
-          ],
-          " 有 ",
-          [
-            "count"
-          ],
-          " 个子模块。获取你需要的子模块，每个都会连同其嵌套子模块一起获取。"
-        ]
-      }
-    ]
-  ],
   "390b45f0a6c849f6": [
     [
       "count",
@@ -35415,12 +35455,344 @@
   ],
   "1e787f11433b7e05": "尚未获取。请选择要获取的子模块。",
   "0fef9119b716bdcb": "选择…",
-  "ed139805539ed18a": "收藏、排序和隐藏的模型会应用到所有已连接且有此提供商的环境。自定义模型保存在所选环境中。",
   "bfcb42293cea7ba2": [
     "在所有机器上使用 ",
     [
       "value"
     ]
   ],
-  "17ee045b5563dfbb": "在所有机器上使用"
+  "17ee045b5563dfbb": "在所有机器上使用",
+  "2402a0185e7c3fb4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "name"
+          ],
+          " has ",
+          [
+            "count"
+          ],
+          " submodule. Fetch it, or skip it."
+        ],
+        "other": [
+          [
+            "name"
+          ],
+          " has ",
+          [
+            "count"
+          ],
+          " submodules. Pick the ones to fetch."
+        ]
+      }
+    ]
+  ],
+  "f996d73594ab8882": "点击提交以发送你的回答",
+  "f6e168726ed56fa9": "按“下一步”转到下一个问题",
+  "9d023b118f9c04b1": [
+    [
+      "count"
+    ],
+    " queued messages from other threads"
+  ],
+  "bc66e8759588f5da": "环境已连接，但无法将其链接到此电脑的服务器。",
+  "a96d122e30d02f58": "也以完全访问权限链接到此电脑的服务器",
+  "b26a223073d5377f": "Agents here get full access to it. Your other T3 apps can add it automatically.",
+  "8563ee5d42c41b10": "正在检查是否可以链接此机器…",
+  "b509760c798093c8": [
+    "days, up to ",
+    [
+      "max"
+    ]
+  ],
+  "c085e3196aa7b098": "Device stays signed in: never expires",
+  "401a41d9d395d5d5": [
+    [
+      "days",
+      "plural",
+      {
+        "one": [
+          "Device stays signed in for ",
+          [
+            "days"
+          ],
+          " day"
+        ],
+        "other": [
+          "Device stays signed in for ",
+          [
+            "days"
+          ],
+          " days"
+        ]
+      }
+    ]
+  ],
+  "b44ed74e42a7a200": "Renew",
+  "ab95754868c76804": "Never expires",
+  "f1c4278e9bcba9e1": "This machine runs an older T3 Code",
+  "a5db9397a1d3a314": "It ignored the device lifetime, so the device signs in for the default 30 days.",
+  "90d7374a57f33e2d": "How long the device stays signed in",
+  "1ba8bc3069c60212": [
+    "App invite: ",
+    [
+      "label"
+    ]
+  ],
+  "7f7f7a89d81d35ea": "While used within 30 days",
+  "638ab706650d74c0": "While used within 1 year",
+  "6ec4b1012d829a5a": "1 year",
+  "96dd43a1c4f828e3": "Could not renew client access",
+  "48d238512b58104a": "That session no longer exists.",
+  "0886e1d193b5c522": "That machine runs an older T3 Code",
+  "03471e9e7843aeb9": "Failed to renew client access.",
+  "bfc740f781e77a49": "Failed to revoke app invite.",
+  "2dbd7edfbcb1c67f": "Could not revoke app invite",
+  "4f8764c509b49c1e": "Changing Tailscale HTTPS restarts the background service. The app reconnects automatically.",
+  "f3411d8672a50511": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
+  "ed28559845ce176f": "This restarts the background service and interrupts running turns. The app reconnects automatically.",
+  "eae9326573d40595": "Always ask",
+  "cc27e96b48bb6452": "Hide to system tray",
+  "9ab0c97d15c5c1ff": "Quit app only",
+  "bb5e41cee33fb60a": "Quit app and service",
+  "e8332ed8e4fb5457": "What happens when you close the T3 Code window.",
+  "5d8169c61a3d2bf4": "Close window behavior",
+  "ebd9f82b4b02ecc1": [
+    "Linked environments is off there. Linking from ",
+    [
+      "label"
+    ],
+    " turns it on."
+  ],
+  "512236b07234ab7d": "Link expires",
+  "414b1ff094f5f97f": [
+    [
+      "label"
+    ],
+    " never expires"
+  ],
+  "c7b29a89283207ed": [
+    [
+      "days",
+      "plural",
+      {
+        "one": [
+          [
+            "label"
+          ],
+          " now expires in ",
+          [
+            "days"
+          ],
+          " day"
+        ],
+        "other": [
+          [
+            "label"
+          ],
+          " now expires in ",
+          [
+            "days"
+          ],
+          " days"
+        ]
+      }
+    ]
+  ],
+  "df6ab709c62ce358": "Could not change the expiry",
+  "e51b335aaf7fb97f": "A machine does not report its link's session. Link it again to renew.",
+  "968e16ce39ac92f9": "Check that this app is signed in there with access management.",
+  "2a453f0b6ad9d1a2": "Expiry",
+  "8b7e049d70aa1eda": [
+    "App for ",
+    [
+      "label"
+    ]
+  ],
+  "c2144fbd83831a36": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Invited ",
+          [
+            "count"
+          ],
+          " desktop app."
+        ],
+        "other": [
+          "Invited ",
+          [
+            "count"
+          ],
+          " desktop apps."
+        ]
+      }
+    ]
+  ],
+  "957c1220391fd010": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " desktop app could not be invited."
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " desktop apps could not be invited."
+        ]
+      }
+    ]
+  ],
+  "765a3966811653ef": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " machine runs an older T3 Code, so its link lasts 30 days."
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " machines run an older T3 Code, so their links last 30 days."
+        ]
+      }
+    ]
+  ],
+  "f73d2722e9143ae1": "Both ways",
+  "2ccfd477858b5f9e": "Invite each machine's desktop app",
+  "e78f13d571ac7810": [
+    "Each adds ",
+    [
+      "source"
+    ],
+    " to its environments within a day."
+  ],
+  "3254999d4b98e628": [
+    "Turns on Linked environments on ",
+    [
+      "label"
+    ],
+    "."
+  ],
+  "6faa48a153312dd3": [
+    "Invited the desktop app on ",
+    [
+      "target"
+    ],
+    " to connect to ",
+    [
+      "source"
+    ]
+  ],
+  "91f3a5c932beb675": [
+    "Could not invite the desktop app on ",
+    [
+      "target"
+    ]
+  ],
+  "21c097346fa8f9b0": "Only with full access",
+  "61f5c8f0cc58aca3": "Needs an https or Tailscale address",
+  "a24787bef9d6fca1": "It ignored the expiry, so the link lasts the default 30 days.",
+  "1d75bb7944568b02": [
+    "Invite ",
+    [
+      "target"
+    ],
+    "'s desktop app"
+  ],
+  "38cbcf59c997db3f": [
+    "It adds ",
+    [
+      "source"
+    ],
+    " to its environments within a day."
+  ],
+  "453c2a0b28194628": [
+    "This app connects to ",
+    [
+      "label"
+    ],
+    " over plain http, so it cannot invite the desktop app there."
+  ],
+  "846a9a5f03b50873": "加入它所在的网络（例如它的 Tailscale 网络），然后重试。",
+  "5bfad2f6dc249cd1": [
+    "Forget ",
+    [
+      "label"
+    ],
+    "? Machines that added it automatically drop it too; manually paired ones keep it."
+  ],
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
+  "57fbbfc0863639e6": "将已链接的机器添加到此设备",
+  "92427e48996eba26": "Favorites, order, hidden and custom models apply on every machine with this provider.",
+  "5127332e56e3ee1c": "Favorites, order and hidden models apply on every machine with this provider. Custom models stay on the selected machine.",
+  "15af88731413ef1a": [
+    "Mixed. Showing ",
+    [
+      "machine"
+    ],
+    "; a change replaces it on every machine."
+  ],
+  "2c419b364e53b9b4": [
+    "These machines already have their own key for ",
+    [
+      "items"
+    ],
+    ". Replace it with the one on ",
+    [
+      "thisMachine"
+    ],
+    "?"
+  ],
+  "8f4a1a507f262d46": "Could not reinstall",
+  "8f784beb2995711c": "Reinstall failed.",
+  "cd059b2c3240eff5": [
+    "Service build ",
+    [
+      "serviceBuild"
+    ],
+    " doesn't match app build ",
+    [
+      "appBuild"
+    ],
+    ". Reinstall to match them."
+  ],
+  "ef7a56d4fdf5cc75": "Download and reinstall this version of T3 Code",
+  "0c297fd660112275": "Batch queued messages from other threads",
+  "d3bcfa2153d13bf0": "Queue",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
+  "c973184377f6193b": "Reset batch queued messages from other threads to default",
+  "ff280b5689b03eb6": "Reinstall",
+  "77b412babfa42110": "All machines",
+  "4d4d984160afc4ef": "Changes here are saved on every machine that has the provider.",
+  "69901da3440a7a01": "Upstream release",
+  "9565718ebf4b3d4b": [
+    "Upstream T3 Code v",
+    [
+      "version"
+    ],
+    " is out. Update your fork to get it."
+  ],
+  "1e72fbdeebcbe104": "View release",
+  "e5750267653db913": "queue agent messages combine merge one turn coordinator send",
+  "0dda3bef2c859eed": "repair download reinstall this version fix broken install",
+  "f62681db07ec0ab0": "close window hide system tray quit app background service ask remember notification area",
+  "efd5ff4453982317": "自动 连接 配对 侧边栏 已链接 机器 完全访问 同步",
+  "3ac8105cfbf6e07e": "Not saved on every machine"
 }

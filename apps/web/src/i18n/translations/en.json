@@ -18387,28 +18387,6 @@
   "d636ea8968d17cf4": "Edit queued message",
   "2dc9aa6d357cd5bd": "Remove queued message",
   "c40dd083ef2241c1": "Show fewer",
-  "a65ef296dab81f1b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Show all ",
-          [
-            "count"
-          ],
-          " queued"
-        ],
-        "other": [
-          "Show all ",
-          [
-            "count"
-          ],
-          " queued"
-        ]
-      }
-    ]
-  ],
   "5d10a3131a8d5949": "Automation",
   "5582011065039481": "Agent",
   "d506b798402041ab": "Send now",
@@ -29583,17 +29561,6 @@
     ],
     " too."
   ],
-  "390b19792f7b1601": [
-    "Forget ",
-    [
-      "label"
-    ],
-    "? Agents here stop working there, and their session on ",
-    [
-      "label"
-    ],
-    " ends too if it answers."
-  ],
   "0c2beb684fd0c722": [
     [
       "label"
@@ -30382,7 +30349,6 @@
     },
     ", which is not available in this build. Its configuration is preserved."
   ],
-  "b534d4cd528ede39": "Model preferences and custom models are saved on the selected environment and shared across connected devices.",
   "7a011c17a2c1423b": "Fast mode",
   "5d6fbee1bb17357c": "No reasoning",
   "b04661ee57be5a4b": "Enter a model slug.",
@@ -31574,13 +31540,6 @@
   "a8fad08ceff4e04f": "Disabled tasks stay saved but do not run.",
   "72c1dd4fcf32135a": "Replace the key on other machines?",
   "c59c5a257495bac0": "Copy the saved key to other machines?",
-  "7dbe45a90ced1690": [
-    "These machines already have their own key for ",
-    [
-      "items"
-    ],
-    ". This overwrites it with the key saved on this machine:"
-  ],
   "e512ce0be8e9e140": [
     "This sends the saved key for ",
     [
@@ -31960,7 +31919,6 @@
   "d270fb0473096c24": "Reset quit shortcut behavior to default",
   "3d5b9f9cfd475dd8": "Quit shortcut behavior",
   "5800d26cbadde60a": "Display",
-  "62510e88066336b3": "Reset language to default",
   "3f671ca6449aa067": "Reset time format to default",
   "f2450e56e5c042ec": "Timestamp format",
   "76fe26bbd888a7eb": [
@@ -32116,7 +32074,6 @@
   "84f3d2cefc8d2a74": "Ask before deleting a thread and its chat history.",
   "ca169211b232a6c4": "Ask before closing terminals and stopping their running processes.",
   "3fc130f1e8170073": "Hold mode also quits on two quick presses.",
-  "72c7fda6ae301e6d": "System default follows your browser or OS language.",
   "b9ebecdb8db71466": "System default follows your browser or OS clock preference.",
   "62f8a7774dc1ffb7": "Queue",
   "c711b55bc1500f08": "Steer",
@@ -32879,7 +32836,6 @@
   "2cc1ee6977e4b43a": "Approve the app on GitHub to finish signing in.",
   "7979a498bb621ce5": "A far higher GitHub API rate limit than a personal token or gh login.",
   "f3884f4e29e50718": "Sign in with GitHub",
-  "edf393ff951b533a": "Welcome to T3 Code",
   "f932a5c20cca3fa7": "Sign in below for the best experience",
   "4ce0ed431793c08c": "Sign in with Google",
   "ac1c9d60f51adb0b": "Sign in with email",
@@ -35129,7 +35085,6 @@
   "f1c5283ef348ebb4": "thread timeout activity sidebar",
   "06fc34ffaa476b64": "notification sound alert completion input approval desktop",
   "e53926e46882fb86": "notification toast popup completion input approval failure",
-  "5ac8ffe5a0115823": "locale translation english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 japanese 日本語 korean 한국어 russian русский swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "timestamp clock locale system browser os 12 hour 24 hour",
   "91e5a5c66217e7d0": "output token paragraph buffered wait turn legacy",
   "70b8c36ffa9244b8": "diff ignore spaces edits default",
@@ -38881,70 +38836,12 @@
       "tokens"
     ]
   ],
-  "91944040850cf263": "Environment label cannot be empty.",
-  "29c315e16c5b92cc": "T3 Connect environments cannot be renamed here.",
-  "a3bf51268bc1a6eb": "Conversation history",
-  "76e2fbdd0af19a6b": [
-    [
-      "free"
-    ],
-    " free"
-  ],
-  "b1f5101e4ce5006d": "Where T3 Code keeps its data and worktrees",
   "9d023b118f9c04b1": [
     [
       "count"
     ],
     " queued messages from other threads"
   ],
-  "078f2b8cc66de67c": "Unable to load file preview.",
-  "e08377f02017f8f7": "This file is unavailable or too large to preview.",
-  "1dee3d6aebe912dd": "Text previews support files up to 256 MB.",
-  "46872f05bed2a4fa": "Notebook preview limited to files under 8 MB.",
-  "2f306aeccaa55cf6": "Rich text preview limited to files under 8 MB.",
-  "850c0ee1a4e84cdc": [
-    "Set up: ",
-    [
-      "agent"
-    ]
-  ],
-  "86035892a3da1db2": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Import ",
-          [
-            "count"
-          ],
-          " project and their threads"
-        ],
-        "other": [
-          "Import ",
-          [
-            "count"
-          ],
-          " projects and their threads"
-        ]
-      }
-    ]
-  ],
-  "1f756cddcf5cbbd2": "Could not save Codex setup",
-  "85e54785ad23f0a9": [
-    "Setting up",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    },
-    "."
-  ],
-  "501ce2d99da8bfd1": "Set up one agent to start.",
   "b509760c798093c8": [
     "days, up to ",
     [
@@ -38988,23 +38885,6 @@
   "7f7f7a89d81d35ea": "While used within 30 days",
   "638ab706650d74c0": "While used within 1 year",
   "6ec4b1012d829a5a": "1 year",
-  "5b0a41a3a0a0caba": "Replace API key",
-  "5b2c6347bde9c5e5": [
-    "Anyone with dictation access to ",
-    [
-      "environment"
-    ],
-    " can bill this key."
-  ],
-  "e22c03de4e764460": "Manage OpenRouter dictation",
-  "8198a326afacb515": "Connected with your Codex CLI.",
-  "3910d7460bbb090c": "Checking your Codex CLI...",
-  "d231933c667aec40": "Code with your ChatGPT subscription.",
-  "b44b7feeda729d88": "Could not read setup status. Reconnect and try again.",
-  "6d23170d98e6ecbb": "Connected to ChatGPT.",
-  "a697d09d9d25dd04": "Ready",
-  "71adc93e24141120": "Checking...",
-  "adb02e7b08c65a4a": "Continue with ChatGPT",
   "96dd43a1c4f828e3": "Could not renew client access",
   "48d238512b58104a": "That session no longer exists.",
   "0886e1d193b5c522": "That machine runs an older T3 Code",
@@ -39012,8 +38892,6 @@
   "bfc740f781e77a49": "Failed to revoke app invite.",
   "2dbd7edfbcb1c67f": "Could not revoke app invite",
   "4f8764c509b49c1e": "Changing Tailscale HTTPS restarts the background service. The app reconnects automatically.",
-  "1c6365167c0351e8": "Changing network access restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
-  "2a56c9df0b9c9467": "Changing Tailscale HTTPS restarts the background service, interrupting its running agent turns and connections. The app will reconnect automatically.",
   "eae9326573d40595": "Always ask",
   "cc27e96b48bb6452": "Hide to system tray",
   "9ab0c97d15c5c1ff": "Quit app only",
@@ -39061,12 +38939,6 @@
         ]
       }
     ]
-  ],
-  "aeefb3210c48ad31": [
-    [
-      "source"
-    ],
-    " could not be told yet and still shows the old expiry. Pick the expiry again to retry."
   ],
   "df6ab709c62ce358": "Could not change the expiry",
   "e51b335aaf7fb97f": "A machine does not report its link's session. Link it again to renew.",
@@ -39116,26 +38988,6 @@
             "count"
           ],
           " desktop apps could not be invited."
-        ]
-      }
-    ]
-  ],
-  "fbf92a71bd6dffbb": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "count"
-          ],
-          " machine runs an older T3 Code that ignored the expiry, so its link lasts the default 30 days."
-        ],
-        "other": [
-          [
-            "count"
-          ],
-          " machines run an older T3 Code that ignored the expiry, so their links last the default 30 days."
         ]
       }
     ]
@@ -39196,76 +39048,13 @@
     ],
     " over plain http, so it cannot invite the desktop app there."
   ],
-  "4cf0b3f33d06a841": "Antigravity setup",
-  "27d6b47d06fe4af6": "Update this environment to manage Antigravity.",
-  "fd92bce32a0965f3": "Checking the Antigravity runtime.",
-  "d072dc45541c7eba": "Extracting Antigravity.",
-  "4a5552a96b6b96c3": "Checking the downloaded runtime.",
-  "1ec29f1f7d559e0f": "The configured Antigravity runtime is unavailable.",
-  "df1177f86abd8b79": "The configured Antigravity runtime has not been checked.",
-  "74c54131272cc171": "Install and manage Antigravity.",
-  "d272c89b1bd1efcf": "Antigravity download",
-  "bc85bb8d4aef91a2": "Update Antigravity",
-  "71d9dcb4ac0430f8": "Reinstall Antigravity",
-  "9171a17ebce5bfc3": "Install Antigravity",
-  "1608adbee6a360c8": "Enable Antigravity",
-  "e5998552f8cae195": "Could not rename environment",
-  "f0e9c50b8128116f": "The label was not saved.",
-  "12213bee093a9859": "Label",
   "8f4a1a507f262d46": "Could not reinstall",
   "8f784beb2995711c": "Reinstall failed.",
-  "4d094c134f053f49": [
-    "Background service is build ",
-    [
-      "serviceBuild"
-    ],
-    "; this app is build ",
-    [
-      "appBuild"
-    ],
-    ". Reinstall brings both to the published build."
-  ],
   "ef7a56d4fdf5cc75": "Download and reinstall this version of T3 Code",
   "0c297fd660112275": "Batch queued messages from other threads",
   "d3bcfa2153d13bf0": "Queue",
-  "9df2bd992aa2ea0a": "When messages from other threads wait at the front of a thread's queue, send them to the agent together as one turn. Your own messages always get their own turn.",
   "c973184377f6193b": "Reset batch queued messages from other threads to default",
   "ff280b5689b03eb6": "Reinstall",
-  "0be9c94f32dd62cd": "e.g. Aurora",
-  "7146ffd6532f52e0": [
-    "Already in T3 Code. From ",
-    [
-      "agents"
-    ],
-    "."
-  ],
-  "2df577e0378886e8": [
-    "Uses SSE, which T3 Code doesn't support. From ",
-    [
-      "agents"
-    ],
-    "."
-  ],
-  "79f1be4f3baf28e9": [
-    "From ",
-    [
-      "agents"
-    ],
-    "."
-  ],
-  "e9527838e38b52d1": "Turned off in settings. T3 Code still holds its sign-in.",
-  "3c68f10b11e4853c": "Turned off in settings.",
-  "17362e8085667426": "Runs on this machine; agents start it themselves.",
-  "03e5beb5c9f04c32": "Plain HTTP to another machine; T3 Code won't send it a sign-in.",
-  "473f599abfbde3ca": "Signed in. Turn on Labs → MCP gateway for agents to use it.",
-  "541922f7002fad01": "Turn on Labs → MCP gateway to sign in here.",
-  "3813b5c58b2276b0": "Signed in. Every agent reaches it through T3 Code.",
-  "b693502ec1a40dde": "Signs in with OAuth. Sign in once and every agent can use it.",
-  "42c76af5160f47ba": "Couldn't reach it to check for a sign-in.",
-  "eda816c2b93ad4bc": "Uses the headers set here. Every agent gets it.",
-  "881e38e7ede78c94": "Needs no sign-in. Every agent gets it.",
-  "a50daba49bf3deeb": "Servers your agents load from their own configs. Add one to T3 Code and every agent gets it, with one sign-in kept by T3 Code. The agent's own config stays as it is.",
-  "11d647aba8edc375": "Add to T3 Code",
   "69901da3440a7a01": "Upstream release",
   "9565718ebf4b3d4b": [
     "Upstream T3 Code v",
@@ -39275,11 +39064,9 @@
     " is out. Update your fork to get it."
   ],
   "1e72fbdeebcbe104": "View release",
-  "b12c91a8ad1a965e": "Manage OpenRouter",
   "e5750267653db913": "queue agent messages combine merge one turn coordinator send",
   "0dda3bef2c859eed": "repair download reinstall this version fix broken install",
   "f62681db07ec0ab0": "close window hide system tray quit app background service ask remember notification area",
-  "53e3445f40979e50": "Reads its conversation history.",
   "9cf39f9ece21e855": [
     [
       "count",
@@ -39310,7 +39097,6 @@
   "a0809e01f812ef4f": "The save failed. Try again.",
   "f996d73594ab8882": "Press Submit to send your answer",
   "846a9a5f03b50873": "Join a network it is on, such as its Tailscale network, and try again.",
-  "409ed80c99eb869f": "Machines linked with Full access join this device's sidebar on their own. One you remove stays removed until you press Connect on it.",
   "57fbbfc0863639e6": "Add linked machines to this device",
   "efd5ff4453982317": "automatic connect pair sidebar linked machines full access sync",
   "3b1afa03de35396d": [
@@ -39352,34 +39138,6 @@
   "eb582ba5f273bd01": "Choose…",
   "4057aee95933a2e1": "Skip",
   "6bc295ed0557b722": "Failed to skip submodules",
-  "2d41aee3ad8468b7": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          [
-            "name"
-          ],
-          " has ",
-          [
-            "count"
-          ],
-          " submodule. Fetch it with its own nested submodules, or skip it for now."
-        ],
-        "other": [
-          [
-            "name"
-          ],
-          " has ",
-          [
-            "count"
-          ],
-          " submodules. Fetch the ones you need, each with its own nested submodules."
-        ]
-      }
-    ]
-  ],
   "390b45f0a6c849f6": [
     [
       "count",
@@ -39442,7 +39200,6 @@
   ],
   "1e787f11433b7e05": "They are not fetched yet. Choose which to fetch.",
   "0fef9119b716bdcb": "Choose…",
-  "ed139805539ed18a": "Favorites, order and hidden models apply on every connected environment with this provider. Custom models are saved on the selected environment.",
   "bfcb42293cea7ba2": [
     "Use ",
     [
@@ -39453,20 +39210,7 @@
   "17ee045b5563dfbb": "Use on all machines",
   "bc66e8759588f5da": "The environment is connected, but could not be linked to this computer's server.",
   "a96d122e30d02f58": "Also link to this computer's server with Full access",
-  "ca3e044214be66ad": "Agents on this computer get full access to this machine. Other T3 apps can add it automatically.",
   "8563ee5d42c41b10": "Checking whether this machine can be linked…",
-  "295dc70faf9c78d7": [
-    "Forget ",
-    [
-      "label"
-    ],
-    "? Agents here stop working there, and their session on ",
-    [
-      "label"
-    ],
-    " ends too if it answers. Devices that added the machine automatically will remove it on their next check. Manually paired devices keep their sessions."
-  ],
-  "b1631ac981896b15": "Machines linked with Full access join this device's sidebar on their own and are removed when their link loses Full access. One you remove stays removed until you press Connect on it.",
   "f6e168726ed56fa9": "Press Next to go to the next question",
   "2402a0185e7c3fb4": [
     [
