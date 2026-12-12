@@ -18308,28 +18308,6 @@
   "d636ea8968d17cf4": "Edit queued message",
   "2dc9aa6d357cd5bd": "Remove queued message",
   "c40dd083ef2241c1": "Show fewer",
-  "a65ef296dab81f1b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Show all ",
-          [
-            "count"
-          ],
-          " queued"
-        ],
-        "other": [
-          "Show all ",
-          [
-            "count"
-          ],
-          " queued"
-        ]
-      }
-    ]
-  ],
   "5d10a3131a8d5949": "Automation",
   "5582011065039481": "Agent",
   "d506b798402041ab": "Send now",
@@ -29488,17 +29466,6 @@
     ],
     " too."
   ],
-  "390b19792f7b1601": [
-    "Forget ",
-    [
-      "label"
-    ],
-    "? Agents here stop working there, and their session on ",
-    [
-      "label"
-    ],
-    " ends too if it answers."
-  ],
   "0c2beb684fd0c722": [
     [
       "label"
@@ -30287,7 +30254,6 @@
     },
     ", which is not available in this build. Its configuration is preserved."
   ],
-  "b534d4cd528ede39": "Model preferences and custom models are saved on the selected environment and shared across connected devices.",
   "7a011c17a2c1423b": "Fast mode",
   "5d6fbee1bb17357c": "No reasoning",
   "b04661ee57be5a4b": "Enter a model slug.",
@@ -31475,13 +31441,6 @@
   "a8fad08ceff4e04f": "Disabled tasks stay saved but do not run.",
   "72c1dd4fcf32135a": "Replace the key on other machines?",
   "c59c5a257495bac0": "Copy the saved key to other machines?",
-  "7dbe45a90ced1690": [
-    "These machines already have their own key for ",
-    [
-      "items"
-    ],
-    ". This overwrites it with the key saved on this machine:"
-  ],
   "e512ce0be8e9e140": [
     "This sends the saved key for ",
     [
@@ -31863,7 +31822,6 @@
   "d270fb0473096c24": "Reset quit shortcut behavior to default",
   "3d5b9f9cfd475dd8": "Quit shortcut behavior",
   "5800d26cbadde60a": "Display",
-  "62510e88066336b3": "Reset language to default",
   "3f671ca6449aa067": "Reset time format to default",
   "f2450e56e5c042ec": "Timestamp format",
   "76fe26bbd888a7eb": [
@@ -32019,7 +31977,6 @@
   "84f3d2cefc8d2a74": "Ask before deleting a thread and its chat history.",
   "ca169211b232a6c4": "Ask before closing terminals and stopping their running processes.",
   "3fc130f1e8170073": "Hold mode also quits on two quick presses.",
-  "72c7fda6ae301e6d": "System default follows your browser or OS language.",
   "b9ebecdb8db71466": "System default follows your browser or OS clock preference.",
   "62f8a7774dc1ffb7": "Queue",
   "c711b55bc1500f08": "Steer",
@@ -32782,7 +32739,6 @@
   "2cc1ee6977e4b43a": "Approve the app on GitHub to finish signing in.",
   "7979a498bb621ce5": "A far higher GitHub API rate limit than a personal token or gh login.",
   "f3884f4e29e50718": "Sign in with GitHub",
-  "edf393ff951b533a": "Welcome to T3 Code",
   "f932a5c20cca3fa7": "Sign in below for the best experience",
   "4ce0ed431793c08c": "Sign in with Google",
   "ac1c9d60f51adb0b": "Sign in with email",
@@ -34987,7 +34943,6 @@
   "f1c5283ef348ebb4": "thread timeout activity sidebar",
   "06fc34ffaa476b64": "notification sound alert completion input approval desktop",
   "e53926e46882fb86": "notification toast popup completion input approval failure",
-  "5ac8ffe5a0115823": "locale translation english deutsch german español spanish français french português portuguese brasil brazilian chinese 中文 japanese 日本語 korean 한국어 russian русский swedish svenska sprache idioma langue 语言 言語 언어 язык",
   "c07429ef849c64c3": "timestamp clock locale system browser os 12 hour 24 hour",
   "91e5a5c66217e7d0": "output token paragraph buffered wait turn legacy",
   "70b8c36ffa9244b8": "diff ignore spaces edits default",

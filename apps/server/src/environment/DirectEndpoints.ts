@@ -206,9 +206,10 @@ export const make = Effect.gen(function* () {
     readonly endpoints: ReadonlyArray<ServerDirectEndpoint>;
   } | null = null;
   const tailnetNameReadAt = yield* Ref.make<Option.Option<number>>(Option.none());
-  const boundEndpoints = Effect.fnUntraced(function* (magicDnsName: Option.Option<string>) {
+  const resolveAvailable = Effect.fn("DirectEndpoints.resolveAvailable")(function* () {
     const isCloudVm = yield* onCloudVm;
-    const seq = ++boundCaptureSeq;
+    const captureSeq = ++boundCaptureSeq;
+    const magicDnsName = yield* Ref.get(tailnetName);
     const interfaces = networkInterfaces();
     const isolatedBridges =
       platform === "linux" && isWildcardHost(config.host)
@@ -216,7 +217,7 @@ export const make = Effect.gen(function* () {
             Effect.provideService(FileSystem.FileSystem, fileSystem),
           )
         : undefined;
-    const endpoints = resolveBoundEndpoints({
+    const bound = resolveBoundEndpoints({
       platform,
       host: config.host,
       port: config.port,
@@ -225,12 +226,6 @@ export const make = Effect.gen(function* () {
       ...(isolatedBridges === undefined ? {} : { isolatedBridges }),
       ...(Option.isSome(magicDnsName) ? { tailnetName: magicDnsName.value } : {}),
     });
-    return { seq, endpoints };
-  });
-  const resolveAvailable = Effect.fn("DirectEndpoints.resolveAvailable")(function* () {
-    const { seq: captureSeq, endpoints: bound } = yield* boundEndpoints(
-      yield* Ref.get(tailnetName),
-    );
     const servedUrl = yield* Ref.get(servedEndpoint);
     // Order by interface capture time so a slower bridge check cannot regress a newer sample.
     const endpoints =
@@ -243,9 +238,14 @@ export const make = Effect.gen(function* () {
   });
 
   const resolve = Effect.gen(function* () {
-    const listensOnTailnet = (yield* boundEndpoints(Option.none())).endpoints.some(
-      (endpoint) => endpoint.kind === "tailnet",
-    );
+    // Bridges never carry a Tailscale address, so this skips their filesystem check.
+    const listensOnTailnet = resolveBoundEndpoints({
+      platform,
+      host: config.host,
+      port: config.port,
+      interfaces: NodeOS.networkInterfaces(),
+      onCloudVm: yield* onCloudVm,
+    }).some((endpoint) => endpoint.kind === "tailnet");
     if (!config.tailscaleServeEnabled && !listensOnTailnet) {
       yield* Ref.set(tailnetName, Option.none());
       yield* Ref.set(tailnetNameReadAt, Option.none());
