@@ -102,6 +102,7 @@ interface SendOptions {
   readonly freshContext?: boolean;
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly notification?: OrchestrationV2Notification;
+  readonly deliveryIntent?: "auto" | "steer" | "restart";
 }
 
 const dispatchMessage = (
@@ -126,6 +127,7 @@ const dispatchMessage = (
   ...(options.freshContext === undefined ? {} : { freshContext: options.freshContext }),
   ...(options.scheduledTaskId === undefined ? {} : { scheduledTaskId: options.scheduledTaskId }),
   ...(options.notification === undefined ? {} : { notification: options.notification }),
+  ...(options.deliveryIntent === undefined ? {} : { deliveryIntent: options.deliveryIntent }),
   dispatchMode,
   createdBy: options.createdBy ?? "user",
   creationSource: options.creationSource ?? "web",
@@ -376,10 +378,11 @@ export const Thread = {
     }),
   }),
 
+  /** `null` moves the run to the end of the queue. */
   reorderQueued: (
     threadId: ThreadId,
     indexOrRunId: number | RunId,
-    beforeIndexOrRunId: number | RunId,
+    beforeIndexOrRunId: number | RunId | null,
   ): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: `queued-run.reorder (${String(indexOrRunId)} before ${String(beforeIndexOrRunId)})`,
@@ -390,10 +393,13 @@ export const Thread = {
         queuedRunId(projection, indexOrRunId),
         `Thread.reorderQueued: no queued run ${String(indexOrRunId)} on ${tid}`,
       );
-      const beforeRunId = yield* orFail(
-        queuedRunId(projection, beforeIndexOrRunId),
-        `Thread.reorderQueued: no queued run ${String(beforeIndexOrRunId)} on ${tid}`,
-      );
+      const beforeRunId =
+        beforeIndexOrRunId === null
+          ? null
+          : yield* orFail(
+              queuedRunId(projection, beforeIndexOrRunId),
+              `Thread.reorderQueued: no queued run ${String(beforeIndexOrRunId)} on ${tid}`,
+            );
       return {
         type: "queued-run.reorder" as const,
         commandId: ctx.nextCommandId("reorder-queued"),
