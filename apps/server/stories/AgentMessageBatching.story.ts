@@ -114,4 +114,65 @@ describe("Spec: Batching queued agent messages", () => {
       ]),
     );
   });
+  it.effect("runs a queued message moved down on its own when its queue number stays", () => {
+    const story = Story.make({ name: "batch-agent-messages-moved-down" });
+    const t1 = Thread.ref("batch-agent-messages-moved-down");
+    const alone = (text: string) =>
+      new RegExp(
+        `^\\[T3 Code: the agent in T3 thread "thread:lead-a" sent this message, not the user\\.\\]\\n\\n${text}$`,
+      );
+    return story(
+      Story.runningTurn(t1, "first"),
+      Story.when(
+        Thread.queue(t1, "USER"),
+        Thread.queue(t1, "B", fromLead("a")),
+        Thread.queue(t1, "C", fromLead("a")),
+      ),
+      // The user's message starts on its own and leaves B and C at 2 and 3.
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, "USER"),
+      // Moving B after C renumbers C to 1 and leaves B at 2, yet B still runs on its own.
+      Story.when(Thread.reorderQueued(t1, 0, null)),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, alone("C")),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, alone("B")),
+    );
+  });
+
+  // regression: #39404 a later agent message steered ahead of one queued behind /compact
+  it.effect("delivers agent messages queued behind /compact in send order", () => {
+    // Batching would start ALPHA and BRAVO as one run; this checks their order as separate runs.
+    const story = Story.make({
+      name: "agent-order-after-compact",
+      settings: { batchQueuedAgentMessages: false },
+    });
+    const t1 = Thread.ref("agent-order-after-compact");
+    const fromOrchestrator = {
+      createdBy: "agent",
+      creationSource: "mcp",
+      senderThreadId: Thread.ref("orchestrator"),
+      deliveryIntent: "auto",
+    } as const;
+    return story(
+      Story.runningTurn(t1, "first"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(Thread.send(t1, "/compact")),
+      Story.call(Provider.compactThread, { threadId: t1, text: "/compact" }),
+      Story.succeed(Provider.compactThread),
+      Story.emit(Provider.turnRunning(t1)),
+      // A compaction cannot take a steer, so both wait behind it.
+      Story.when(Thread.steer(t1, "ALPHA", fromOrchestrator)),
+      Story.when(Thread.steer(t1, "BRAVO", fromOrchestrator)),
+      Story.runs(t1, ["completed", "running", "queued", "queued"]),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, /\n\nALPHA$/),
+      // A later message waits behind BRAVO instead of steering into ALPHA's turn ahead of it.
+      Story.when(Thread.steer(t1, "CHARLIE", fromOrchestrator)),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, /\n\nBRAVO$/),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, /\n\nCHARLIE$/),
+    );
+  });
 });
