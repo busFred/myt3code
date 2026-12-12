@@ -220,6 +220,8 @@ it("does not re-render while assistant text streams into the thread", async () =
 
 it("keeps the send shortcut without sending while editing the first queued message", async () => {
   setup();
+  // Moving a message is a row action, so the list is open.
+  localStorage.setItem(QUEUED_LIST_OPEN_STORAGE_KEY, "true");
   const firstRunId = RunId.make("run:first");
   const secondRunId = RunId.make("run:second");
   state.workflow = {

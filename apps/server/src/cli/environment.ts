@@ -301,7 +301,7 @@ const environmentLinkCommand = Command.make("link", {
       if (flags.bothWays) {
         return yield* runWithLayer(
           flags,
-          Layer.mergeAll(layerPeerLinks, EnvironmentAuth.layerRuntime, FetchHttpClient.layer),
+          Layer.mergeAll(layerPeerLinks, EnvironmentAuth.layerRuntime),
           linkBothWays({
             url,
             alternateUrls: flags.alternateUrl,
