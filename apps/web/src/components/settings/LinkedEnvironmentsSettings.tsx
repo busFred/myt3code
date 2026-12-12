@@ -14,7 +14,6 @@ import {
 import {
   AuthAccessWriteScope,
   type AuthMcpClientAccess,
-  AuthSettingsWriteScope,
   type EnvironmentId,
   isNeverExpiring,
   type PeerLinkSummary,
@@ -30,7 +29,7 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
-import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
+import { T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 
 import { requestConfirmDialog } from "~/confirmDialog";
@@ -40,8 +39,6 @@ import { useEnvironment } from "~/state/environments";
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
 import { inviteDesktopAppTo } from "~/state/peerLinkSessions";
 import {
-  canTurnOnLinks,
-  ensureLinkedEnvironmentsOn,
   peerLinkEnvironment,
   useLinkableMachines,
   useLinkBackOffers,
@@ -464,20 +461,6 @@ export function LinkEnvironmentDialog({
       DateTime.toEpochMillis(DateTime.makeUnsafe(nowMinute)),
     );
   const lifetime = canMint && lifetimeId !== null ? linkLifetime(lifetimeId) : undefined;
-  const sourceSettingsWritable = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
-  const target = useEnvironment(targetId);
-  const targetSettingsWritable = useEnvironmentScope(targetId, AuthSettingsWriteScope);
-  // Both ends need Linked environments on: one to hold the link, the other to accept it. A typed
-  // address may be another machine, so only one of this app's own addresses names the target.
-  const turnsOnSource =
-    source !== null && canTurnOnLinks(source.serverConfig, sourceSettingsWritable);
-  const turnsOnTarget =
-    target !== null && !needsAddress && canTurnOnLinks(target.serverConfig, targetSettingsWritable);
-  const turnsOn = [
-    ...(turnsOnSource ? [source.label] : []),
-    ...(turnsOnTarget ? [target.label] : []),
-  ];
-  const locale = useLocale();
   const sourceWritable = useEnvironmentScope(environmentId, AuthAccessWriteScope);
   const sourceConnection = usePreparedConnection(environmentId);
   const reverse = linkBack.reverseFor(targetId);
@@ -502,7 +485,7 @@ export function LinkEnvironmentDialog({
           ? {
               host: { environmentId, label: source.label, urls: linkBack.source.urls },
               app: { environmentId: machine.environmentId, label: machine.label },
-              connection: connected,
+              connection: prepared,
             }
           : null;
   // The code travels to the app's machine over this app's connection there.
@@ -582,8 +565,6 @@ export function LinkEnvironmentDialog({
     inFlight.current = true;
     setBusy(true);
     dropped.current.clear();
-    if (turnsOnSource) await ensureLinkedEnvironmentsOn(environmentId);
-    if (turnsOnTarget && targetId !== null) await ensureLinkedEnvironmentsOn(targetId);
     const throughInput =
       through === null
         ? null
@@ -855,8 +836,7 @@ export function LinkEnvironmentDialog({
                 disabled={busy || (sourceLinks.data === null && sourceLinks.error === null)}
               />
             ) : null}
-            {turnsOn.length > 0 ||
-            invite !== null ||
+            {invite !== null ||
             (machine !== null &&
               source !== null &&
               (backOffer.kind === "offered" || backOffer.kind === "blocked")) ? (
@@ -909,11 +889,6 @@ export function LinkEnvironmentDialog({
                       {gt`This app connects to ${{ label: invite.app.label }} over plain http, so it cannot invite the desktop app there.`}
                     </p>
                   )
-                ) : null}
-                {turnsOn.length > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    {gt`Turns on Linked environments on ${{ label: new Intl.ListFormat(locale, { type: "conjunction" }).format(turnsOn) }}.`}
-                  </p>
                 ) : null}
               </div>
             ) : null}

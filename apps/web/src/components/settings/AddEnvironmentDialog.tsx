@@ -7,7 +7,6 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
   AuthAccessWriteScope,
-  AuthSettingsWriteScope,
   type EnvironmentId,
   type DesktopDiscoveredSshHost,
   type DesktopSshEnvironmentTarget,
@@ -25,7 +24,7 @@ import * as Result from "effect/Result";
 import { linkWithMintedCode } from "@t3tools/client-runtime/link-batch";
 import { linkableMachines, offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
-import { canTurnOnLinks, ensureLinkedEnvironmentsOn, peerLinkEnvironment } from "~/state/peerLinks";
+import { peerLinkEnvironment } from "~/state/peerLinks";
 import { useEnvironmentScope, useEnvironmentScopeDenied } from "~/state/session";
 import { Checkbox } from "../ui/checkbox";
 
@@ -142,11 +141,9 @@ export function AddEnvironmentDialog({
   const primary = usePrimaryEnvironment();
   const primaryId = primary?.environmentId ?? null;
   const sourceWritable = useEnvironmentScope(primaryId, AuthAccessWriteScope);
-  const sourceSettingsWritable = useEnvironmentScope(primaryId, AuthSettingsWriteScope);
   const added = useEnvironment(addedEnvironmentId);
   const targetWritable = useEnvironmentScope(addedEnvironmentId, AuthAccessWriteScope);
   const targetDenied = useEnvironmentScopeDenied(addedEnvironmentId, AuthAccessWriteScope);
-  const targetSettingsWritable = useEnvironmentScope(addedEnvironmentId, AuthSettingsWriteScope);
   const link = useAtomCommand(peerLinkEnvironment.link, {
     reportFailure: false,
     reportDefect: false,
@@ -156,8 +153,7 @@ export function AddEnvironmentDialog({
     routeTarget === null &&
     primary?.connection.phase === "connected" &&
     sourceWritable &&
-    (offersLinkedEnvironments(primary.serverConfig) ||
-      canTurnOnLinks(primary.serverConfig, sourceSettingsWritable));
+    offersLinkedEnvironments(primary.serverConfig);
   const machine =
     added === null
       ? undefined
@@ -179,8 +175,7 @@ export function AddEnvironmentDialog({
     offerAfterPairing &&
     added?.connection.phase === "connected" &&
     targetWritable &&
-    (offersLinkedEnvironments(added.serverConfig) ||
-      canTurnOnLinks(added.serverConfig, targetSettingsWritable)) &&
+    offersLinkedEnvironments(added.serverConfig) &&
     machine !== undefined &&
     machine.urls.length > 0;
 
@@ -375,25 +370,20 @@ export function AddEnvironmentDialog({
       const session = savedBackendSessionRef.current;
       setIsAddingSavedBackend(true);
       onErrorChange(null);
-      const enabled =
-        (await ensureLinkedEnvironmentsOn(primaryId)) &&
-        (await ensureLinkedEnvironmentsOn(machine.environmentId));
-      const outcome = enabled
-        ? await linkWithMintedCode({
-            machine,
-            access: "full-access",
-            mint: mintPairingCodeOn,
-            link: async (input) => {
-              const result = await link({ environmentId: primaryId, input });
-              return result._tag === "Success"
-                ? Result.succeed(result.value)
-                : Result.fail(squashAtomCommandFailure(result));
-            },
-          })
-        : null;
+      const outcome = await linkWithMintedCode({
+        machine,
+        access: "full-access",
+        mint: mintPairingCodeOn,
+        link: async (input) => {
+          const result = await link({ environmentId: primaryId, input });
+          return result._tag === "Success"
+            ? Result.succeed(result.value)
+            : Result.fail(squashAtomCommandFailure(result));
+        },
+      });
       setIsAddingSavedBackend(false);
       if (session !== savedBackendSessionRef.current) return;
-      if (outcome?.kind !== "linked") {
+      if (outcome.kind !== "linked") {
         onErrorChange(
           gt`The environment is connected, but could not be linked to this computer's server.`,
         );

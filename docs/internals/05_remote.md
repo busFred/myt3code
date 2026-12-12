@@ -49,15 +49,14 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   side can renew that session there.
 - **A link back is a second link.** Each is made as a single link is, with a code minted on the
   side being linked to ([`linkBatch`](../../packages/client-runtime/src/linkBatch.ts)). The web
-  client turns Linked environments on first where it is off and its session may change settings,
-  because the receiving side refuses a peer-link sign-in while it is off, and can leave an
-  [app invite](./04_environment-auth.md#scoped-sessions-and-delegation)
+  client can leave an [app invite](./04_environment-auth.md#scoped-sessions-and-delegation)
   ([`appInvite`](../../packages/client-runtime/src/appInvite.ts)) when the link back is full
   access. `t3 environment link --bidirectional` links through `POST /api/peer-links/link`, which
   keeps a link a side already has rather than replacing its working token. It
   checks that the other side has renew, spends one standard code for a session that must manage
-  access there, shortened to minutes, has the other side link back, and turns Linked environments
-  on here through the running server (`POST /api/peer-links/enable`).
+  access there, shortened to minutes, and has the other side link back. Linked environments are
+  always on since 0.1.16; `POST /api/peer-links/enable` and the link's `enableLinkedEnvironments`
+  stay only so a machine on an older version can still ask, and turn nothing on.
 - **Namespace idempotency keys.** All callers on the linking side share one session on the receiving
   side, so idempotency keys must be hashed with the caller's namespace before forwarding.
 - **Clients read linked threads as standard thread streams.**

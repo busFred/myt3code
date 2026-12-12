@@ -377,12 +377,6 @@ it.effect("refuses before reading the key without a usable full-access link", ()
         reason: "link_not_full_access",
       });
       expect(yield* Ref.get(b.bearers)).toEqual([]);
-
-      yield* a.settings.updateSettings({ linkedEnvironmentsEnabled: false });
-      expect(yield* a.copy.copyToLinked(input, owner)).toEqual({
-        outcome: "refused",
-        reason: "linked_environments_off",
-      });
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
@@ -512,7 +506,6 @@ interface ReceiverCase {
   readonly caller?: EnvironmentAuth.McpClientSession;
   readonly request?: PeerLinkSettingsSecretRequest;
   readonly headers?: Record<string, string>;
-  readonly enabled?: boolean;
   readonly policy?: ManagedPolicySummary;
   /** What the box holds at the slot before: nothing, an empty instance, or its own key. */
   readonly holds?: "no-instance" | "empty" | "own";
@@ -523,8 +516,12 @@ interface ReceiverCase {
 
 const receiverCases: ReadonlyArray<ReceiverCase> = [
   {
-    name: "Linked environments off",
-    enabled: false,
+    name: "Linked environments off by an administrator",
+    policy: {
+      organization: "Example Corp",
+      lockedSettings: [],
+      limits: { linkedEnvironments: false },
+    },
     expected: { outcome: "refused", reason: "disabled" },
   },
   {
@@ -616,9 +613,7 @@ const receiverCases: ReadonlyArray<ReceiverCase> = [
 
 it.effect.each(receiverCases)("the box answers $name", (row) =>
   Effect.gen(function* () {
-    const settingsContext = yield* Layer.build(
-      ServerSettings.layerTest({ linkedEnvironmentsEnabled: row.enabled ?? true }, row.policy),
-    );
+    const settingsContext = yield* Layer.build(ServerSettings.layerTest({}, row.policy));
     const settings = Context.get(settingsContext, ServerSettings.ServerSettingsService);
     if (row.holds !== "no-instance") {
       yield* seedClaude(settings, row.holds === "own" ? OTHER : undefined);

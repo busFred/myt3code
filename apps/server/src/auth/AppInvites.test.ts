@@ -212,9 +212,7 @@ it.live("guards invites and links by access, and lets only the desktop app take 
         Layer.provide(AuthHttp.layerAuthenticatedAuth),
         Layer.provide(
           Layer.mock(PeerLinks.PeerLinks)({
-            // Off here, so a link request that turns it on is a settings change.
-            enabled: Effect.succeed(false),
-            linkEnabling: (input, enableFirst) =>
+            linkUnlessLinked: (input) =>
               DateTime.now.pipe(
                 Effect.map((now) => ({
                   link: {
@@ -228,7 +226,6 @@ it.live("guards invites and links by access, and lets only the desktop app take 
                     lastError: null,
                   },
                   alreadyLinked: false,
-                  enabledLinkedEnvironments: enableFirst,
                 })),
               ),
           }),
@@ -327,14 +324,12 @@ it.live("guards invites and links by access, and lets only the desktop app take 
           expect((yield* send(post("/api/peer-links/link", reader.token, linkInput))).status).toBe(
             403,
           );
-          const noSettings = yield* send(post("/api/peer-links/link", accessOnly.token, turnOn));
-          expect(yield* Effect.promise(() => noSettings.json())).toMatchObject({
-            requiredPermission: "settings:write",
-          });
-          const linked = yield* send(post("/api/peer-links/link", standard.token, turnOn));
+          // Linked environments are always on, so an older caller's request to turn them on
+          // needs no settings permission and turns nothing on.
+          const linked = yield* send(post("/api/peer-links/link", accessOnly.token, turnOn));
           expect(yield* Effect.promise(() => linked.json())).toMatchObject({
             alreadyLinked: false,
-            enabledLinkedEnvironments: true,
+            enabledLinkedEnvironments: false,
           });
         }),
       (web) => Effect.promise(() => web.dispose()),

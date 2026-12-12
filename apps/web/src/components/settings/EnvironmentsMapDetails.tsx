@@ -640,9 +640,7 @@ function linksNote(node: FleetEnvironmentNode, gt: GT): string | null {
   }
   switch (node.outgoing) {
     case "off":
-      return node.turnsOnLinks && node.linking === "ready"
-        ? gt`Linked environments is off there. Linking from ${{ label: node.label }} turns it on.`
-        : gt`To link from ${{ label: node.label }}, turn on Linked environments in its Labs settings.`;
+      return gt`To link from ${{ label: node.label }}, turn on Linked environments in its Labs settings.`;
     case "unknown":
       return gt`This app may not read the links ${{ label: node.label }} holds.`;
     case "error":

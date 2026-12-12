@@ -91,28 +91,22 @@ export const layer = HttpApiBuilder.group(
         Effect.fn("environment.access.linkPeer")(
           function* (args) {
             yield* annotateEnvironmentRequest(args.endpoint.name);
-            const session = yield* requireEnvironmentScope(AuthAccessWriteScope);
-            const { enableLinkedEnvironments, ...input } = args.payload;
-            const enableFirst = enableLinkedEnvironments === true && !(yield* peerLinks.enabled);
-            // Turning the beta on is a settings change.
-            if (enableFirst && !session.scopes.has(AuthSettingsWriteScope)) {
-              return yield* failEnvironmentScopeRequired(AuthSettingsWriteScope);
-            }
-            return yield* peerLinks.linkEnabling(input, enableFirst);
+            yield* requireEnvironmentScope(AuthAccessWriteScope);
+            // Linked environments are always on since upstream 0.1.16; older callers still ask.
+            const { enableLinkedEnvironments: _alwaysOn, ...input } = args.payload;
+            const linked = yield* peerLinks.linkUnlessLinked(input);
+            return { ...linked, enabledLinkedEnvironments: false };
           },
           Effect.catchTags({ PeerLinkError: linkFailed }),
         ),
       )
       .handle(
         "enableLinkedEnvironments",
-        Effect.fn("environment.access.enableLinkedEnvironments")(
-          function* (args) {
-            yield* annotateEnvironmentRequest(args.endpoint.name);
-            yield* requireEnvironmentScope(AuthSettingsWriteScope);
-            return { enabledLinkedEnvironments: yield* peerLinks.turnOn };
-          },
-          Effect.catchTags({ PeerLinkError: linkFailed }),
-        ),
+        Effect.fn("environment.access.enableLinkedEnvironments")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.name);
+          yield* requireEnvironmentScope(AuthSettingsWriteScope);
+          return { enabledLinkedEnvironments: false };
+        }),
       )
       .handle(
         "refreshPeerLinkExpiry",

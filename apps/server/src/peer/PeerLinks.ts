@@ -127,20 +127,6 @@ export class PeerLinks extends Context.Service<
     readonly linkUnlessLinked: (
       input: PeerLinkCreateInput,
     ) => Effect.Effect<{ readonly link: PeerLink; readonly alreadyLinked: boolean }, PeerLinkError>;
-    /** Turns on Linked environments here when it is off; true when this call turned it on. */
-    readonly turnOn: Effect.Effect<boolean, PeerLinkError>;
-    /** Links unless linked, first turning on Linked environments here when asked and it is off. */
-    readonly linkEnabling: (
-      input: PeerLinkCreateInput,
-      enableFirst: boolean,
-    ) => Effect.Effect<
-      {
-        readonly link: PeerLink;
-        readonly alreadyLinked: boolean;
-        readonly enabledLinkedEnvironments: boolean;
-      },
-      PeerLinkError
-    >;
     readonly list: Effect.Effect<ReadonlyArray<PeerLinkSummary>, PeerLinkError>;
     /** The unexpired links' names, from what is stored, without asking any peer. */
     readonly names: Effect.Effect<ReadonlyArray<PeerLinkName>, PeerLinkError>;
@@ -715,29 +701,6 @@ const make = Effect.gen(function* () {
   const linkUnlessLinked: PeerLinks["Service"]["linkUnlessLinked"] = (input) =>
     linkWith(input, true);
 
-  const turnOn: PeerLinks["Service"]["turnOn"] = Effect.gen(function* () {
-    if (yield* enabled) return false;
-    yield* serverSettings.updateSettings({ linkedEnvironmentsEnabled: true }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new PeerLinkError({
-            reason: "storage",
-            message: "Linked environments could not be turned on here.",
-            cause,
-          }),
-      ),
-    );
-    return true;
-  }).pipe(Effect.withSpan("PeerLinks.turnOn"));
-
-  const linkEnabling: PeerLinks["Service"]["linkEnabling"] = Effect.fn("PeerLinks.linkEnabling")(
-    function* (input, enableFirst) {
-      const turnedOn = enableFirst ? yield* turnOn : false;
-      const linked = yield* linkWith(input, true);
-      return { ...linked, enabledLinkedEnvironments: turnedOn };
-    },
-  );
-
   /** A peer's label follows its machine name, so the link takes the one its own address answers with. */
   const withLabel = (link: PeerLink, label: string) =>
     label === link.label
@@ -1012,10 +975,11 @@ const make = Effect.gen(function* () {
         .pipe(
           Effect.timeout(probeTimeout(url)),
           Effect.mapError(
-            () =>
+            (cause) =>
               new PeerLinkError({
                 reason: "unreachable",
                 message: `${url} did not answer in time.`,
+                cause,
               }),
           ),
         );
@@ -1053,8 +1017,6 @@ const make = Effect.gen(function* () {
     disabled,
     link,
     linkUnlessLinked,
-    turnOn,
-    linkEnabling,
     list,
     names,
     get,
