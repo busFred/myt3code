@@ -245,7 +245,7 @@ export const make = Effect.gen(function* () {
             Effect.provideService(FileSystem.FileSystem, fileSystem),
           )
         : undefined;
-    const endpoints = resolveBoundEndpoints({
+    const bound = resolveBoundEndpoints({
       platform,
       host,
       port: config.port,
@@ -292,9 +292,14 @@ export const make = Effect.gen(function* () {
   });
 
   const resolve = Effect.gen(function* () {
-    const listensOnTailnet = (yield* boundEndpoints(Option.none())).endpoints.some(
-      (endpoint) => endpoint.kind === "tailnet",
-    );
+    // Bridges never carry a Tailscale address, so this skips their filesystem check.
+    const listensOnTailnet = resolveBoundEndpoints({
+      platform,
+      host: config.host,
+      port: config.port,
+      interfaces: NodeOS.networkInterfaces(),
+      onCloudVm: yield* onCloudVm,
+    }).some((endpoint) => endpoint.kind === "tailnet");
     if (!config.tailscaleServeEnabled && !listensOnTailnet) {
       yield* Ref.set(tailnetName, Option.none());
       yield* Ref.set(tailnetNameReadAt, Option.none());
