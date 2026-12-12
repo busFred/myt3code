@@ -179,11 +179,7 @@ export function settingInheritanceLayers(
   const keySource = isProjectScopedSettingKey(key) ? target.sources[key] : "environment";
   const source =
     keySource === "project" &&
-    !overrideChangesField(
-      target.settings[key],
-      scopedSettingValue(environmentSettings, key),
-      field,
-    )
+    !overrideChangesField(target.settings[key], scopedSettingValue(environmentSettings, key), field)
       ? "environment"
       : keySource;
   const environmentSet = !Equal.equals(environmentValue, defaultValue);
