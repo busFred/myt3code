@@ -7,14 +7,8 @@
   "e5b62c3f63ffccc9": "Wenn das Modell Audio unterstützt, wird die Aufnahme angehängt statt transkribiert.",
   "50b334d6f70f8d11": "Originalaudio",
   "58340a699c9ec941": "Nebenchat",
-  "80b5e637e4e2b99b": "Kommentare müssen an einer Zeile innerhalb des Diffs verankert sein.",
   "ee478f4526b4ca8f": "Thread",
-  "e059497cb4d3306a": [
-    "Thread auf ",
-    [
-      "machine"
-    ]
-  ],
+  "e059497cb4d3306a": ["Thread auf ", ["machine"]],
   "921d084f1108785b": "Rechner",
   "d168aa43f84324d6": "Projekt und Basisbranch prüfen",
   "246f4ced8ab2303e": "Basis-Branch fetchen",
@@ -100,16 +94,7 @@
   "e8dda92caec01b81": [["count", "plural", { "one": [["speaker"], " · ", ["count"], " Zeichen"], "other": [["speaker"], " · ", ["count"], " Zeichen"] }]],
   "aafff7419638bdb2": "Du",
   "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": [
-    "Runde ",
-    [
-      "turn"
-    ],
-    " · ",
-    [
-      "what"
-    ]
-  ],
+  "0138afc38349e6f1": ["Runde ", ["turn"], " · ", ["what"]],
   "002e57c78faf6dad": [
     "Übersicht über ",
     ["turns", "plural", { "one": [["turns"], " letzte Runde"], "other": [["turns"], " letzte Runden"] }],
@@ -123,13 +108,7 @@
   "efae3b7c2acd13c8": "Vorschau abgebrochen.",
   "3e707505cd7d6d4c": "Streamende Dateivorschauen sind in dieser Laufzeitumgebung nicht verfügbar.",
   "f2fb5b61a63f3149": "Angenommen",
-  "883d489d2c10e9c0": [
-    "Für ",
-    [
-      "machine"
-    ],
-    " angenommen"
-  ],
+  "883d489d2c10e9c0": ["Für ", ["machine"], " angenommen"],
   "9438f05ee269d191": "Abgelehnt",
   "d507ee6caf81d7fd": "Geschlossen",
   "127f416f5b8ac336": "macOS kann lokale Agenten und ihre Tools zum Speicherverbrauch von T3 Code zählen.",
@@ -137,61 +116,19 @@
   "cd1f04ec5213bc69": ["hat dies als ", ["reason"], " geschlossen"],
   "37e7b53aa3d58048": "hat dies geschlossen",
   "1dde5015333c008e": "hat dies wieder geöffnet",
-  "5e7879b0689aad4c": [
-    "hat das Label ",
-    [
-      "label"
-    ],
-    " hinzugefügt"
-  ],
+  "5e7879b0689aad4c": ["hat das Label ", ["label"], " hinzugefügt"],
   "9ab86e201b2ca9e1": "hat ein Label hinzugefügt",
-  "37c363ef09a08a15": [
-    "hat das Label ",
-    [
-      "label"
-    ],
-    " entfernt"
-  ],
+  "37c363ef09a08a15": ["hat das Label ", ["label"], " entfernt"],
   "01fbee32560fd36f": "hat ein Label entfernt",
-  "c014d27805c34e8e": [
-    "hat ",
-    [
-      "person"
-    ],
-    " zugewiesen"
-  ],
+  "c014d27805c34e8e": ["hat ", ["person"], " zugewiesen"],
   "6e23c5cd99081fc7": "hat jemanden zugewiesen",
-  "c07d95e14410bb8b": [
-    "hat die Zuweisung von ",
-    [
-      "person"
-    ],
-    " aufgehoben"
-  ],
+  "c07d95e14410bb8b": ["hat die Zuweisung von ", ["person"], " aufgehoben"],
   "007d60ba5506e8a4": "hat eine Zuweisung aufgehoben",
-  "ed297ef8e7dfae31": [
-    "hat dies in „",
-    [
-      "title"
-    ],
-    "“ umbenannt"
-  ],
+  "ed297ef8e7dfae31": ["hat dies in „", ["title"], "“ umbenannt"],
   "64629676edaa5096": "hat dies umbenannt",
-  "701de6101d333379": [
-    "hat hierauf aus ",
-    [
-      "source"
-    ],
-    " verwiesen"
-  ],
+  "701de6101d333379": ["hat hierauf aus ", ["source"], " verwiesen"],
   "3a5a0fec59ad0d3d": "hat hierauf verwiesen",
-  "89925bf629ed0b61": [
-    "hat dies nach ",
-    [
-      "state"
-    ],
-    " verschoben"
-  ],
+  "89925bf629ed0b61": ["hat dies nach ", ["state"], " verschoben"],
   "1436d705d1050f37": "hat den Status geändert",
   "1076a1951e6b3b7a": "Zum Schreiben in diesen Tracker ist die Schreibberechtigung für die Versionskontrolle nötig.",
   "926484cbb3c88023": "Dieses Issue liegt außerhalb des Bereichs aller Projekte und ist hier daher schreibgeschützt.",
@@ -210,36 +147,21 @@
   "8e4409d2062d8f3d": "Dort konnte kein Kopplungscode erstellt werden",
   "123b603bb41f3798": "Verknüpfen fehlgeschlagen",
   "778771cda9fabf61": "einen Rechner",
+  "0f383e3376d7de0b": ["Zugriff auf ", ["target"], " wird geprüft…"],
+  "375a5129f8602c27": [["target"], " ist in dieser App ausgeschaltet."],
+  "99cddd640ca89e9f": "Einschalten, um ohne Kopplungscode zu verknüpfen.",
+  "36f90da0385c22bf": ["Verbindung zu ", ["target"], " wird hergestellt…"],
+  "a225a064cdcfc41a": [["target"], " hat dieses Gerät noch nicht genehmigt."],
+  "9a0dec0467a9d35e": ["Verbindung zu ", ["target"], " konnte nicht hergestellt werden."],
+  "308d0f4d21435be5": [["target"], " ist in T3 Code nicht online."],
+  "8b02d3cdb4d6ac64": "Starte T3 Code dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen.",
   "3286abe604774ebb": "Wartet auf eine Antwort im ursprünglichen Thread",
   "c2214771bde36125": "Rechner verknüpft",
-  "2cf067643b7be5e5": [
-    [
-      "target"
-    ],
-    " verknüpft"
-  ],
-  "19b00cde38765136": [
-    "Rechner verknüpft · ",
-    [
-      "access"
-    ]
-  ],
-  "e6555a3c44282e13": [
-    [
-      "target"
-    ],
-    " verknüpft · ",
-    [
-      "access"
-    ]
-  ],
+  "2cf067643b7be5e5": [["target"], " verknüpft"],
+  "19b00cde38765136": ["Rechner verknüpft · ", ["access"]],
+  "e6555a3c44282e13": [["target"], " verknüpft · ", ["access"]],
   "20f581223726cde5": "Verknüpfen fehlgeschlagen: Die andere Umgebung hat abgelehnt",
-  "d68415f421614d0b": [
-    "Verknüpfen fehlgeschlagen: ",
-    [
-      "failure"
-    ]
-  ],
+  "d68415f421614d0b": ["Verknüpfen fehlgeschlagen: ", ["failure"]],
   "008aed57fa05dfe6": "Anfrage beendet",
   "27fa584b3d179633": "Die Anfrage konnte nicht beantwortet werden. Versuche es erneut.",
   "19f516bedbfd712b": ["Dieser Thread konnte nicht über ", ["via"], " gelesen werden"],

@@ -7,14 +7,8 @@
   "e5b62c3f63ffccc9": "Jeśli model obsługuje dźwięk, załącz nagranie zamiast je transkrybować.",
   "50b334d6f70f8d11": "Oryginalne audio",
   "58340a699c9ec941": "Czat boczny",
-  "80b5e637e4e2b99b": "Komentarze muszą być przypisane do wiersza w diffie.",
   "ee478f4526b4ca8f": "Wątek",
-  "e059497cb4d3306a": [
-    "Wątek na ",
-    [
-      "machine"
-    ]
-  ],
+  "e059497cb4d3306a": ["Wątek na ", ["machine"]],
   "921d084f1108785b": "Komputer",
   "d168aa43f84324d6": "Sprawdź projekt i gałąź bazową",
   "246f4ced8ab2303e": "Pobieranie gałęzi bazowej",
@@ -100,16 +94,7 @@
   "e8dda92caec01b81": [["count", "plural", { "few": [["speaker"], " · ", ["count"], " znaki"], "many": [["speaker"], " · ", ["count"], " znaków"], "one": [["speaker"], " · ", ["count"], " znak"], "other": [["speaker"], " · ", ["count"], " znaków"] }]],
   "aafff7419638bdb2": "Ty",
   "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": [
-    "Tura ",
-    [
-      "turn"
-    ],
-    " · ",
-    [
-      "what"
-    ]
-  ],
+  "0138afc38349e6f1": ["Tura ", ["turn"], " · ", ["what"]],
   "002e57c78faf6dad": [
     "Zarys: ",
     ["turns", "plural", { "few": [["turns"], " ostatnie tury"], "many": [["turns"], " ostatnich tur"], "one": [["turns"], " ostatnia tura"], "other": [["turns"], " ostatnich tur"] }],
@@ -123,12 +108,7 @@
   "efae3b7c2acd13c8": "Anulowano podgląd.",
   "3e707505cd7d6d4c": "Strumieniowe podglądy plików są niedostępne w tym środowisku uruchomieniowym.",
   "f2fb5b61a63f3149": "Zaakceptowano",
-  "883d489d2c10e9c0": [
-    "Zaakceptowano dla ",
-    [
-      "machine"
-    ]
-  ],
+  "883d489d2c10e9c0": ["Zaakceptowano dla ", ["machine"]],
   "9438f05ee269d191": "Odrzucono",
   "d507ee6caf81d7fd": "Zamknięto",
   "127f416f5b8ac336": "macOS może wliczać pamięć lokalnych agentów i ich narzędzi do pamięci używanej przez T3 Code.",
@@ -136,55 +116,19 @@
   "cd1f04ec5213bc69": ["zamknął to jako ", ["reason"]],
   "37e7b53aa3d58048": "zamknął to",
   "1dde5015333c008e": "ponownie otworzył to",
-  "5e7879b0689aad4c": [
-    "dodał etykietę ",
-    [
-      "label"
-    ]
-  ],
+  "5e7879b0689aad4c": ["dodał etykietę ", ["label"]],
   "9ab86e201b2ca9e1": "dodał etykietę",
-  "37c363ef09a08a15": [
-    "usunął etykietę ",
-    [
-      "label"
-    ]
-  ],
+  "37c363ef09a08a15": ["usunął etykietę ", ["label"]],
   "01fbee32560fd36f": "usunął etykietę",
-  "c014d27805c34e8e": [
-    "przypisał ",
-    [
-      "person"
-    ]
-  ],
+  "c014d27805c34e8e": ["przypisał ", ["person"]],
   "6e23c5cd99081fc7": "przypisał kogoś",
-  "c07d95e14410bb8b": [
-    "usunął przypisanie ",
-    [
-      "person"
-    ]
-  ],
+  "c07d95e14410bb8b": ["usunął przypisanie ", ["person"]],
   "007d60ba5506e8a4": "usunął przypisanie",
-  "ed297ef8e7dfae31": [
-    "zmienił nazwę na „",
-    [
-      "title"
-    ],
-    "”"
-  ],
+  "ed297ef8e7dfae31": ["zmienił nazwę na „", ["title"], "”"],
   "64629676edaa5096": "zmienił nazwę",
-  "701de6101d333379": [
-    "odwołał się do tego z ",
-    [
-      "source"
-    ]
-  ],
+  "701de6101d333379": ["odwołał się do tego z ", ["source"]],
   "3a5a0fec59ad0d3d": "odwołał się do tego",
-  "89925bf629ed0b61": [
-    "przeniósł to do ",
-    [
-      "state"
-    ]
-  ],
+  "89925bf629ed0b61": ["przeniósł to do ", ["state"]],
   "1436d705d1050f37": "zmienił stan",
   "1076a1951e6b3b7a": "Zapisywanie w tym trackerze wymaga zakresu zapisu do kontroli wersji.",
   "926484cbb3c88023": "To zgłoszenie wykracza poza zakres każdego projektu, więc tutaj jest tylko do odczytu.",
@@ -203,37 +147,21 @@
   "8e4409d2062d8f3d": "Nie udało się otrzymać tam kodu parowania",
   "123b603bb41f3798": "Nie udało się powiązać",
   "778771cda9fabf61": "komputer",
+  "0f383e3376d7de0b": ["Sprawdzanie dostępu na ", ["target"], "…"],
+  "375a5129f8602c27": [["target"], " jest wyłączone w tej aplikacji."],
+  "99cddd640ca89e9f": "Włącz je, aby połączyć bez kodu parowania.",
+  "36f90da0385c22bf": ["Łączenie z ", ["target"], "…"],
+  "a225a064cdcfc41a": ["Urządzenie nie zostało jeszcze zatwierdzone na ", ["target"], "."],
+  "9a0dec0467a9d35e": ["Nie udało się połączyć z ", ["target"], "."],
+  "308d0f4d21435be5": [["target"], " nie jest online w T3 Code."],
+  "8b02d3cdb4d6ac64": "Uruchom tam T3 Code, a następnie połącz się ponownie, aby połączyć bez kodu parowania.",
   "3286abe604774ebb": "Oczekiwanie na odpowiedź w pierwotnym wątku",
   "c2214771bde36125": "Powiązano komputer",
-  "2cf067643b7be5e5": [
-    "Powiązano ",
-    [
-      "target"
-    ]
-  ],
-  "19b00cde38765136": [
-    "Powiązano komputer · ",
-    [
-      "access"
-    ]
-  ],
-  "e6555a3c44282e13": [
-    "Powiązano ",
-    [
-      "target"
-    ],
-    " · ",
-    [
-      "access"
-    ]
-  ],
+  "2cf067643b7be5e5": ["Powiązano ", ["target"]],
+  "19b00cde38765136": ["Powiązano komputer · ", ["access"]],
+  "e6555a3c44282e13": ["Powiązano ", ["target"], " · ", ["access"]],
   "20f581223726cde5": "Nie udało się powiązać: drugie środowisko odmówiło",
-  "d68415f421614d0b": [
-    "Nie udało się powiązać: ",
-    [
-      "failure"
-    ]
-  ],
+  "d68415f421614d0b": ["Nie udało się powiązać: ", ["failure"]],
   "008aed57fa05dfe6": "Żądanie zakończone",
   "27fa584b3d179633": "Nie udało się odpowiedzieć na żądanie. Spróbuj ponownie.",
   "19f516bedbfd712b": ["Nie udało się odczytać tego wątku przez ", ["via"]],
@@ -18138,71 +18066,39 @@
   "59e6cdf357f52c19": "Linia pokazuje, gdzie byłoby zużycie w równym tempie.",
   "82f94ffdb2c10992": "Wykorzystać kredyt resetu?",
   "2ddc8e12899a5f25": "Wykorzystaj kredyt",
-  "41f3328940bf1211": [
-    "Konto ",
-    [
-      "initials"
-    ]
-  ],
+  "41f3328940bf1211": ["Konto ", ["initials"]],
   "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Przez",
+  "1d28859f957f9a4b": "Wykorzystano",
   "b542cf2e60ab1a0a": "Zostało",
   "d842db45f35ec58e": "Resetuje się",
   "e686e0ac1986b577": "Równe tempo",
-  "9915572f1f5d2fac": [
-    "Do tej pory zostało ",
-    [
-      "timeLeft"
-    ],
-    "%"
-  ],
+  "4817dcff4ca87b3a": ["Do tej pory wykorzystano ", ["elapsed"], "%"],
+  "9915572f1f5d2fac": ["Do tej pory zostało ", ["timeLeft"], "%"],
   "1c882890d60a10ff": "Przywraca",
-  "978ddc74c8ebe025": [
-    "+",
-    [
-      "percent"
-    ],
-    "% puli"
-  ],
+  "978ddc74c8ebe025": ["+", ["percent"], "% puli"],
   "1d276746d73a51bd": "Wykorzystywanie kredytu resetu…",
-  "06ec0d8964fa64d8": [
-    [
-      "name"
-    ],
-    ": zostało ",
-    [
-      "remaining"
-    ],
-    "%"
-  ],
+  "aaece382549a115a": [["name"], ": wykorzystano ", ["used"], "%"],
+  "06ec0d8964fa64d8": [["name"], ": zostało ", ["remaining"], "%"],
   "a8a79aa2f38c0d46": "Segment",
   "6bbf019322d4310a": "Limit $0",
   "809a44f7d19a7a67": "Zarządzaj użyciem",
+  "8df7cab528d61531": "wykorzystano",
   "a00e74aaa421c524": "zostało",
   "79dc57b3b1a40f91": [{ "t": "span", "i": 1, "c": ["↻ +", { "i": 2, "v": "v" }, "%"] }, " ", "w ", { "i": 3, "v": "v" }],
   "8bd6f07136317c8f": "Żaden dostawca w wybranych środowiskach nie raportuje limitów subskrypcji.",
   "2bebb2c9c65ced7b": "T3 Code nie może pokazać limitów dla połączeń ChatGPT. Sprawdź użycie w ChatGPT albo użyj logowania subskrypcją Codex CLI, aby zobaczyć limity tutaj.",
+  "8bd6f07136317c8f": "Żaden dostawca w wybranych środowiskach nie raportuje limitów subskrypcji.",
   "d57eef71f53204b9": "Koszt",
   "794c799ae95f95cd": "Bez ceny",
   "f22f04439026c7a9": "Tokeny",
   "ccc3d1ee721610e0": "Za 1M tokenów",
   "d2ab31a194e6bdba": "Trafienie w cache",
-  "b8edb943bfbbf168": [
-    [
-      "share"
-    ],
-    " kosztu"
-  ],
+  "b8edb943bfbbf168": [["share"], " kosztu"],
   "3a736de489f995bd": "Koszt według typu",
   "9be2f7b6831b596e": "Tokeny według typu",
   "c29302a15d3678f6": "Koszt według szybkości",
-  "aba7794d3615402e": [
-    "Tokeny: ",
-    [
-      "tokens"
-    ],
-    " bez znanej ceny"
-  ],
+  "aba7794d3615402e": ["Tokeny: ", ["tokens"], " bez znanej ceny"],
   "bdd13272e8285146": "Ustaw cenę",
   "0d636809b805bdd5": ["Premium", " ", { "t": "span", "i": 1, "c": { "i": 2, "v": "v" } }],
   "982fab1ffc4881b4": [["label"], " (", ["shortcut"], ")"],
@@ -18249,6 +18145,7 @@
   "6753deea17e91bf5": "Współdzielone użycie ChatGPT",
   "b3481abb98960bd9": "Sumy",
   "8a86175b5560c0b4": "Podział",
+  "8257030da7a4ad4e": "Model",
   "f144193ca84271f5": "Koszt",
   "fc41173bcd7495a4": "Udział",
   "b4ae29a86f8a6ade": "Tokeny",
@@ -18274,50 +18171,19 @@
   "15ff0de995d2f414": "Brak własnych cen lub mapowań. Dodaj wiersz, aby je ustawić.",
   "abad34cbe8236a3d": "Nowy identyfikator modelu",
   "54d2358efdae8e57": "Identyfikator modelu",
-  "edbb6302eec8dfd6": [
-    "Mapuj ",
-    [
-      "model"
-    ],
-    " na model"
-  ],
+  "edbb6302eec8dfd6": ["Mapuj ", ["model"], " na model"],
   "c36548f319d7bfff": "nowy model",
-  "734122215c56149a": [
-    "Cena ",
-    [
-      "field"
-    ],
-    " dla ",
-    [
-      "model"
-    ]
-  ],
+  "734122215c56149a": ["Cena ", ["field"], " dla ", ["model"]],
   "e69c3aa0be928f38": "Stawka wejścia",
-  "b2cfab07692c7974": [
-    "Cofnij reset dla ",
-    [
-      "model"
-    ]
-  ],
+  "b2cfab07692c7974": ["Cofnij reset dla ", ["model"]],
   "86390b0ef3b87161": "Usuń nowy model",
-  "5d9415f814e7cbc1": [
-    "Zresetuj cenę ",
-    [
-      "model"
-    ],
-    " na automatyczną"
-  ],
+  "5d9415f814e7cbc1": ["Zresetuj cenę ", ["model"], " na automatyczną"],
   "eaec676ec53e0213": "Cofnij reset",
   "b7aabade6ad73139": "Usuń wiersz",
   "c5eeb70175e6c20a": "Zresetuj na automatyczne",
   "8f20500901849848": "Puste stawki cache używają ceny wejścia. Wpisz 0, aby tokeny były darmowe. Użycie mapowanego modelu liczy się jako model, na który jest mapowany.",
   "e3b21669ee91d865": "Mieszane komórki zachowują stawkę każdego środowiska, dopóki ich nie edytujesz.",
-  "c85fc464592e4a64": [
-    "Niezapisane · ",
-    [
-      "error"
-    ]
-  ],
+  "c85fc464592e4a64": ["Niezapisane · ", ["error"]],
   "a88a5f313dac798f": "Zapisane",
   "58f04cd10c2f65f4": "Nie zapisano",
   "ab4abf4e5a6f6057": "Nie zapisano",
@@ -18371,7 +18237,6 @@
   "99a4c3e88fad5453": "Limity",
   "d62deebbf56a21aa": "Ostatnie 24 godziny",
   "31d67745f32ff01e": "7 dni",
-  "034099202926ab1d": "30 dni",
   "c641e18bae73f231": "90 dni",
   "ce090394867122c2": "Wyjść bez zapisywania? Twoje zmiany w tym pliku zostaną utracone.",
   "b2b0196ed100a298": "Niezapisane zmiany",
@@ -18380,12 +18245,7 @@
   "9bede76932d0f612": "Zapisane, ale jeszcze nie działa.",
   "a452844ccad82afd": "Niezapisane. Na serwerze nic się nie zmieniło.",
   "aa9de22e6979bf06": "Nie udało się zapisać",
-  "eb70fb86f07d8766": [
-    [
-      "name"
-    ],
-    " nie jest połączony"
-  ],
+  "eb70fb86f07d8766": [["name"], " nie jest połączony"],
   "afa988b92bfd930b": "Jego workflowy pokażą się ponownie po ponownym połączeniu. Wybierz inne środowisko, aby zobaczyć jego uruchomienia.",
   "a35e203303a6dbf6": "Nie udało się odczytać plików workflowów",
   "d06916c7f844b313": ["Usunąć ", ["file"], "? Zdefiniowanych w nim workflowów nie będzie można już uruchomić."],
@@ -18442,15 +18302,15 @@
     ],
     " pominiętych"
   ],
+  "6e273cbecdaed47a": [["count"], " czeka na ciebie"],
+  "eea200a1bede92b3": [["count"], " oczekuje"],
+  "417e75621733422e": [["count"], " z odpowiedzią"],
+  "63b544ca065ab8d5": "Ukryj pominięte",
+  "8ee0c7ef7b01eb58": ["Pokaż ", ["count"], " pominiętych"],
   "db71c0643c33a4eb": "Wybrane uruchomienie",
   "1a0156884c000be7": "Wybrane pytanie",
   "e9a2106deb26d981": "Wróć do listy",
-  "60fbd9ca94b40a70": [
-    "Powód dla ",
-    [
-      "title"
-    ]
-  ],
+  "60fbd9ca94b40a70": ["Powód dla ", ["title"]],
   "f12c220132c148da": "Powód (r). Dołączany do wybranej odpowiedzi.",
   "df319c2f329d9589": "Uruchomienie",
   "e9fa2a9e07bc739a": "Otwórz na osobnej stronie",
@@ -18517,123 +18377,42 @@
   "44d2da5f43eb82da": "Powrót do listy uruchomień",
   "653d4c0672c71cf7": "Anuluj uruchomienie",
   "d7d74ac6a9f96f6a": "Zatrzymaj",
-  "3ef72248aecef948": [
-    "trwało ",
-    [
-      "duration"
-    ]
-  ],
-  "4de86ef104523c56": [
-    [
-      "duration"
-    ],
-    " do tej pory"
-  ],
+  "3ef72248aecef948": ["trwało ", ["duration"]],
+  "4de86ef104523c56": [["duration"], " do tej pory"],
   "21e5f768537773a1": "Czego dotknęło uruchomienie",
   "16001dc86b606203": "Co się stało",
-  "7ac83c5d3de4625e": [
-    [
-      "names"
-    ],
-    " i jeszcze ",
-    [
-      "count"
-    ]
-  ],
-  "2b2b26d531b9208f": [
-    [
-      "count"
-    ],
-    " równolegle"
-  ],
-  "fcec2af28d2309e2": [
-    [
-      "count"
-    ],
-    " działa"
-  ],
+  "7ac83c5d3de4625e": [["names"], " i jeszcze ", ["count"]],
+  "2b2b26d531b9208f": [["count"], " równolegle"],
+  "fcec2af28d2309e2": [["count"], " działa"],
   "d705a8ecb8581a52": "Pyta Cię",
   "59242bf7656eda70": "Wstrzymane",
   "8abb35a2b7c99f0a": "Kroki do tej pory",
   "06e22c4e59d9e3e0": "czeka na Twoje zatwierdzenie",
   "f96ef44f51316f7c": "startuje",
   "f93922a9de93c2fb": "pracuje",
-  "27476552e042a3c1": [
-    "budzi się za ",
-    [
-      "duration"
-    ]
-  ],
+  "27476552e042a3c1": ["budzi się za ", ["duration"]],
   "02a653303ed085cc": "zaraz się obudzi",
   "5b5e1f0f58bc6344": "działa",
-  "67a9703a0adc15f2": [
-    "Odpowiedziałeś: ",
-    [
-      "choice"
-    ]
-  ],
-  "a10e5816028d73f9": [
-    [
-      "who"
-    ],
-    " powiedział: ",
-    [
-      "choice"
-    ]
-  ],
+  "67a9703a0adc15f2": ["Odpowiedziałeś: ", ["choice"]],
+  "a10e5816028d73f9": [["who"], " powiedział: ", ["choice"]],
   "5d909061745095f6": "nikt nie odpowiedział",
-  "db1c267a8ced14b6": [
-    "wycofane przez ",
-    [
-      "by"
-    ]
-  ],
+  "db1c267a8ced14b6": ["wycofane przez ", ["by"]],
   "8035e62c81c88803": "Szybkie kroki",
-  "cd29db2808e23bcb": [
-    "Wycofane przez ",
-    [
-      "by"
-    ],
-    "."
-  ],
-  "f6f26af74f5e9ec3": [
-    "Wycofane przez ",
-    [
-      "by"
-    ],
-    ": ",
-    [
-      "reason"
-    ]
-  ],
+  "cd29db2808e23bcb": ["Wycofane przez ", ["by"], "."],
+  "f6f26af74f5e9ec3": ["Wycofane przez ", ["by"], ": ", ["reason"]],
   "61fd58806359dfce": "wycofane",
   "942e2a0941c2d777": "spało",
   "3d1a88af11cc773c": "czekało",
   "fd9f4d3d3f64f954": "w kolejce",
-  "eb26df2cde78651e": [
-    "działa od ",
-    [
-      "duration"
-    ]
-  ],
+  "eb26df2cde78651e": ["działa od ", ["duration"]],
   "5cf1711f75abaf49": "Oglądaj na żywo",
   "2a1ec0dca9cd50a0": "Transkrypt",
   "5c79467a48def53e": "nie może kontynuować, dopóki jego wersja workflowu nie zostanie ponownie zarejestrowana",
   "44a664599c204f5c": "czeka, aż go wznowisz",
-  "47618e124a8c9437": [
-    "spróbuje ponownie sam za ",
-    [
-      "duration"
-    ]
-  ],
+  "47618e124a8c9437": ["spróbuje ponownie sam za ", ["duration"]],
   "394a8e237a31f40e": "zaraz spróbuje ponownie sam",
   "00bca85ab38e38e2": "Dlaczego się wstrzymało",
-  "8c4411e98c9b2ba2": [
-    "Wstrzymano na ",
-    [
-      "step"
-    ]
-  ],
+  "8c4411e98c9b2ba2": ["Wstrzymano na ", ["step"]],
   "cd3a5d96dda4cc72": "Nie udało się odpowiedzieć na pytanie",
   "b309ef79a47395cb": "Dlaczego, w jednym zdaniu. Pójdzie z każdą odpowiedzią, którą wybierzesz.",
   "004c41aff9c97873": "Uruchomienia",
@@ -18825,12 +18604,7 @@
   "819c3ca502415a0b": "Lokalne środowisko jest wyłączone.",
   "79183ccad52902e4": "Wejście terminala",
   "44d5235a44eca3e1": "Historia przewijania terminala",
-  "b10c32722fb81062": [
-    "Slajd ",
-    [
-      "number"
-    ]
-  ],
+  "b10c32722fb81062": ["Slajd ", ["number"]],
   "d27c0abf15356201": "Ta przeglądarka nie potrafi rysować slajdów.",
   "687612b219717474": "Podgląd ograniczony do prezentacji od 1 do 500 slajdów.",
   "4a1d5f1d22d4ecb4": "Notatki prelegenta",
@@ -18846,62 +18620,17 @@
   "7287d28a4bf28db4": "Zaznacz mniej niż 200 000 komórek, aby skopiować.",
   "ba2789c7eafe61e9": "Nie udało się skopiować zaznaczonych komórek.",
   "8a87fc86137536a5": "Arkusze",
-  "397d7cee615a9376": [
-    [
-      "count"
-    ],
-    "+ stron"
-  ],
+  "397d7cee615a9376": [["count"], "+ stron"],
   "36e79f10e316305e": "Podgląd ograniczony do 1000 stron.",
   "54be3592ceac7c09": [
     [
       "total",
       "plural",
       {
-        "few": [
-          "usunięty kod, pokazano ",
-          [
-            "shown"
-          ],
-          " z ",
-          [
-            "total"
-          ],
-          " linii diffa"
-        ],
-        "many": [
-          "usunięty kod, pokazano ",
-          [
-            "shown"
-          ],
-          " z ",
-          [
-            "total"
-          ],
-          " linii diffa"
-        ],
-        "one": [
-          "usunięty kod, pokazano ",
-          [
-            "shown"
-          ],
-          " z ",
-          [
-            "total"
-          ],
-          " linii diffa"
-        ],
-        "other": [
-          "usunięty kod, pokazano ",
-          [
-            "shown"
-          ],
-          " z ",
-          [
-            "total"
-          ],
-          " linii diffa"
-        ]
+        "few": ["usunięty kod, pokazano ", ["shown"], " z ", ["total"], " linii diffa"],
+        "many": ["usunięty kod, pokazano ", ["shown"], " z ", ["total"], " linii diffa"],
+        "one": ["usunięty kod, pokazano ", ["shown"], " z ", ["total"], " linii diffa"],
+        "other": ["usunięty kod, pokazano ", ["shown"], " z ", ["total"], " linii diffa"]
       }
     ]
   ],
@@ -18910,50 +18639,10 @@
       "total",
       "plural",
       {
-        "few": [
-          "pokazano ",
-          [
-            "shown"
-          ],
-          " z ",
-          [
-            "total"
-          ],
-          " linii diffa"
-        ],
-        "many": [
-          "pokazano ",
-          [
-            "shown"
-          ],
-          " z ",
-          [
-            "total"
-          ],
-          " linii diffa"
-        ],
-        "one": [
-          "pokazano ",
-          [
-            "shown"
-          ],
-          " z ",
-          [
-            "total"
-          ],
-          " linii diffa"
-        ],
-        "other": [
-          "pokazano ",
-          [
-            "shown"
-          ],
-          " z ",
-          [
-            "total"
-          ],
-          " linii diffa"
-        ]
+        "few": ["pokazano ", ["shown"], " z ", ["total"], " linii diffa"],
+        "many": ["pokazano ", ["shown"], " z ", ["total"], " linii diffa"],
+        "one": ["pokazano ", ["shown"], " z ", ["total"], " linii diffa"],
+        "other": ["pokazano ", ["shown"], " z ", ["total"], " linii diffa"]
       }
     ]
   ],

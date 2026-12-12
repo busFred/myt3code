@@ -7,14 +7,8 @@
   "e5b62c3f63ffccc9": "Joignez un enregistrement sans le transcrire si le modèle accepte les fichiers audio.",
   "50b334d6f70f8d11": "Audio brut",
   "58340a699c9ec941": "Discussion annexe",
-  "80b5e637e4e2b99b": "Les commentaires doivent être rattachés à une ligne du diff.",
   "ee478f4526b4ca8f": "Fil",
-  "e059497cb4d3306a": [
-    "Fil sur ",
-    [
-      "machine"
-    ]
-  ],
+  "e059497cb4d3306a": ["Fil sur ", ["machine"]],
   "921d084f1108785b": "Machine",
   "d168aa43f84324d6": "Vérifier le projet et la branche de base",
   "246f4ced8ab2303e": "Récupérer la branche de base",
@@ -100,16 +94,7 @@
   "e8dda92caec01b81": [["count", "plural", { "one": [["speaker"], " · ", ["count"], " caractère"], "other": [["speaker"], " · ", ["count"], " caractères"] }]],
   "aafff7419638bdb2": "Vous",
   "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": [
-    "Tour ",
-    [
-      "turn"
-    ],
-    " · ",
-    [
-      "what"
-    ]
-  ],
+  "0138afc38349e6f1": ["Tour ", ["turn"], " · ", ["what"]],
   "002e57c78faf6dad": [
     "Résumé de ",
     ["turns", "plural", { "one": [["turns"], " tour récent"], "other": [["turns"], " tours récents"] }],
@@ -123,12 +108,7 @@
   "efae3b7c2acd13c8": "Aperçu annulé.",
   "3e707505cd7d6d4c": "Les aperçus de fichiers en streaming ne sont pas disponibles dans cet environnement d’exécution.",
   "f2fb5b61a63f3149": "Accepté",
-  "883d489d2c10e9c0": [
-    "Accepté pour ",
-    [
-      "machine"
-    ]
-  ],
+  "883d489d2c10e9c0": ["Accepté pour ", ["machine"]],
   "9438f05ee269d191": "Refusé",
   "d507ee6caf81d7fd": "Fermé",
   "127f416f5b8ac336": "macOS peut inclure la mémoire des agents locaux et de leurs outils dans le total de T3 Code.",
@@ -136,55 +116,19 @@
   "cd1f04ec5213bc69": ["a fermé ce ticket comme ", ["reason"]],
   "37e7b53aa3d58048": "a fermé ce ticket",
   "1dde5015333c008e": "a rouvert ce ticket",
-  "5e7879b0689aad4c": [
-    "a ajouté le libellé ",
-    [
-      "label"
-    ]
-  ],
+  "5e7879b0689aad4c": ["a ajouté le libellé ", ["label"]],
   "9ab86e201b2ca9e1": "a ajouté un libellé",
-  "37c363ef09a08a15": [
-    "a retiré le libellé ",
-    [
-      "label"
-    ]
-  ],
+  "37c363ef09a08a15": ["a retiré le libellé ", ["label"]],
   "01fbee32560fd36f": "a retiré un libellé",
-  "c014d27805c34e8e": [
-    "a assigné ",
-    [
-      "person"
-    ]
-  ],
+  "c014d27805c34e8e": ["a assigné ", ["person"]],
   "6e23c5cd99081fc7": "a assigné quelqu’un",
-  "c07d95e14410bb8b": [
-    "a désassigné ",
-    [
-      "person"
-    ]
-  ],
+  "c07d95e14410bb8b": ["a désassigné ", ["person"]],
   "007d60ba5506e8a4": "a désassigné quelqu’un",
-  "ed297ef8e7dfae31": [
-    "a renommé ce ticket en « ",
-    [
-      "title"
-    ],
-    " »"
-  ],
+  "ed297ef8e7dfae31": ["a renommé ce ticket en « ", ["title"], " »"],
   "64629676edaa5096": "a renommé ce ticket",
-  "701de6101d333379": [
-    "a référencé ce ticket depuis ",
-    [
-      "source"
-    ]
-  ],
+  "701de6101d333379": ["a référencé ce ticket depuis ", ["source"]],
   "3a5a0fec59ad0d3d": "a référencé ce ticket",
-  "89925bf629ed0b61": [
-    "a déplacé ce ticket vers ",
-    [
-      "state"
-    ]
-  ],
+  "89925bf629ed0b61": ["a déplacé ce ticket vers ", ["state"]],
   "1436d705d1050f37": "a modifié l’état",
   "1076a1951e6b3b7a": "L’écriture dans ce gestionnaire de tickets nécessite l’autorisation d’écriture sur la gestion de versions.",
   "926484cbb3c88023": "Ce ticket est hors du périmètre de chaque projet ; il est donc en lecture seule ici.",
@@ -203,36 +147,21 @@
   "8e4409d2062d8f3d": "Impossible d’obtenir un code d’appairage là-bas",
   "123b603bb41f3798": "Association impossible",
   "778771cda9fabf61": "une machine",
+  "0f383e3376d7de0b": ["Vérification de l’accès sur ", ["target"], "…"],
+  "375a5129f8602c27": [["target"], " est désactivé dans cette app."],
+  "99cddd640ca89e9f": "Activez-le pour associer sans code d’appairage.",
+  "36f90da0385c22bf": ["Connexion à ", ["target"], "…"],
+  "a225a064cdcfc41a": [["target"], " n’a pas encore approuvé cet appareil."],
+  "9a0dec0467a9d35e": ["Impossible de se connecter à ", ["target"], "."],
+  "308d0f4d21435be5": [["target"], " n’est pas en ligne dans T3 Code."],
+  "8b02d3cdb4d6ac64": "Lancez T3 Code dessus, puis reconnectez-vous pour associer sans code d’appairage.",
   "3286abe604774ebb": "En attente d’une réponse dans le fil d’origine",
   "c2214771bde36125": "Machine associée",
-  "2cf067643b7be5e5": [
-    [
-      "target"
-    ],
-    " associé"
-  ],
-  "19b00cde38765136": [
-    "Machine associée · ",
-    [
-      "access"
-    ]
-  ],
-  "e6555a3c44282e13": [
-    [
-      "target"
-    ],
-    " associé · ",
-    [
-      "access"
-    ]
-  ],
+  "2cf067643b7be5e5": [["target"], " associé"],
+  "19b00cde38765136": ["Machine associée · ", ["access"]],
+  "e6555a3c44282e13": [["target"], " associé · ", ["access"]],
   "20f581223726cde5": "Association impossible : l’autre environnement a refusé",
-  "d68415f421614d0b": [
-    "Association impossible : ",
-    [
-      "failure"
-    ]
-  ],
+  "d68415f421614d0b": ["Association impossible : ", ["failure"]],
   "008aed57fa05dfe6": "Demande terminée",
   "27fa584b3d179633": "Impossible de répondre à la demande. Réessayez.",
   "19f516bedbfd712b": ["Impossible de lire ce fil via ", ["via"]],

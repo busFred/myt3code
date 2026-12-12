@@ -7,14 +7,8 @@
   "e5b62c3f63ffccc9": "Anexe a gravação sem transcrevê-la quando o modelo aceitar áudio.",
   "50b334d6f70f8d11": "Áudio original",
   "58340a699c9ec941": "Chat paralelo",
-  "80b5e637e4e2b99b": "Os comentários devem estar vinculados a uma linha dentro do diff.",
   "ee478f4526b4ca8f": "Thread",
-  "e059497cb4d3306a": [
-    "Thread em ",
-    [
-      "machine"
-    ]
-  ],
+  "e059497cb4d3306a": ["Thread em ", ["machine"]],
   "921d084f1108785b": "Máquina",
   "d168aa43f84324d6": "Verificar o projeto e a branch base",
   "246f4ced8ab2303e": "Buscar o branch base",
@@ -100,16 +94,7 @@
   "e8dda92caec01b81": [["count", "plural", { "one": [["speaker"], " · ", ["count"], " caractere"], "other": [["speaker"], " · ", ["count"], " caracteres"] }]],
   "aafff7419638bdb2": "Você",
   "a0ad371da6de2f3a": "Agente",
-  "0138afc38349e6f1": [
-    "Turno ",
-    [
-      "turn"
-    ],
-    " · ",
-    [
-      "what"
-    ]
-  ],
+  "0138afc38349e6f1": ["Turno ", ["turn"], " · ", ["what"]],
   "002e57c78faf6dad": [
     "Resumo de ",
     ["turns", "plural", { "one": [["turns"], " turno recente"], "other": [["turns"], " turnos recentes"] }],
@@ -123,12 +108,7 @@
   "efae3b7c2acd13c8": "Pré-visualização cancelada.",
   "3e707505cd7d6d4c": "As pré-visualizações de arquivos por streaming não estão disponíveis neste runtime.",
   "f2fb5b61a63f3149": "Aceito",
-  "883d489d2c10e9c0": [
-    "Aceito para ",
-    [
-      "machine"
-    ]
-  ],
+  "883d489d2c10e9c0": ["Aceito para ", ["machine"]],
   "9438f05ee269d191": "Recusado",
   "d507ee6caf81d7fd": "Fechado",
   "127f416f5b8ac336": "O macOS pode incluir os agentes locais e suas ferramentas no uso de memória do T3 Code.",
@@ -136,55 +116,19 @@
   "cd1f04ec5213bc69": ["fechou esta issue como ", ["reason"]],
   "37e7b53aa3d58048": "fechou esta issue",
   "1dde5015333c008e": "reabriu esta issue",
-  "5e7879b0689aad4c": [
-    "adicionou o rótulo ",
-    [
-      "label"
-    ]
-  ],
+  "5e7879b0689aad4c": ["adicionou o rótulo ", ["label"]],
   "9ab86e201b2ca9e1": "adicionou um rótulo",
-  "37c363ef09a08a15": [
-    "removeu o rótulo ",
-    [
-      "label"
-    ]
-  ],
+  "37c363ef09a08a15": ["removeu o rótulo ", ["label"]],
   "01fbee32560fd36f": "removeu um rótulo",
-  "c014d27805c34e8e": [
-    "atribuiu a ",
-    [
-      "person"
-    ]
-  ],
+  "c014d27805c34e8e": ["atribuiu a ", ["person"]],
   "6e23c5cd99081fc7": "atribuiu a alguém",
-  "c07d95e14410bb8b": [
-    "removeu a atribuição de ",
-    [
-      "person"
-    ]
-  ],
+  "c07d95e14410bb8b": ["removeu a atribuição de ", ["person"]],
   "007d60ba5506e8a4": "removeu a atribuição de alguém",
-  "ed297ef8e7dfae31": [
-    "renomeou para “",
-    [
-      "title"
-    ],
-    "”"
-  ],
+  "ed297ef8e7dfae31": ["renomeou para “", ["title"], "”"],
   "64629676edaa5096": "renomeou esta issue",
-  "701de6101d333379": [
-    "referenciou esta issue em ",
-    [
-      "source"
-    ]
-  ],
+  "701de6101d333379": ["referenciou esta issue em ", ["source"]],
   "3a5a0fec59ad0d3d": "referenciou esta issue",
-  "89925bf629ed0b61": [
-    "moveu esta issue para ",
-    [
-      "state"
-    ]
-  ],
+  "89925bf629ed0b61": ["moveu esta issue para ", ["state"]],
   "1436d705d1050f37": "alterou o estado",
   "1076a1951e6b3b7a": "Escrever neste rastreador exige a permissão de escrita no controle de versão.",
   "926484cbb3c88023": "Esta issue está fora do escopo de todos os projetos, então aqui ela é somente leitura.",
@@ -203,36 +147,21 @@
   "8e4409d2062d8f3d": "Não foi possível obter um código de pareamento lá",
   "123b603bb41f3798": "Não foi possível vincular",
   "778771cda9fabf61": "uma máquina",
+  "0f383e3376d7de0b": ["Verificando o acesso em ", ["target"], "…"],
+  "375a5129f8602c27": [["target"], " está desativado neste app."],
+  "99cddd640ca89e9f": "Ative-o para vincular sem um código de pareamento.",
+  "36f90da0385c22bf": ["Conectando a ", ["target"], "…"],
+  "a225a064cdcfc41a": [["target"], " ainda não aprovou este dispositivo."],
+  "9a0dec0467a9d35e": ["Não foi possível conectar a ", ["target"], "."],
+  "308d0f4d21435be5": [["target"], " não está online no T3 Code."],
+  "8b02d3cdb4d6ac64": "Inicie o T3 Code lá e reconecte para vincular sem um código de pareamento.",
   "3286abe604774ebb": "Aguardando uma resposta na thread original",
   "c2214771bde36125": "Máquina vinculada",
-  "2cf067643b7be5e5": [
-    [
-      "target"
-    ],
-    " vinculado"
-  ],
-  "19b00cde38765136": [
-    "Máquina vinculada · ",
-    [
-      "access"
-    ]
-  ],
-  "e6555a3c44282e13": [
-    [
-      "target"
-    ],
-    " vinculado · ",
-    [
-      "access"
-    ]
-  ],
+  "2cf067643b7be5e5": [["target"], " vinculado"],
+  "19b00cde38765136": ["Máquina vinculada · ", ["access"]],
+  "e6555a3c44282e13": [["target"], " vinculado · ", ["access"]],
   "20f581223726cde5": "Não foi possível vincular: o outro ambiente recusou",
-  "d68415f421614d0b": [
-    "Não foi possível vincular: ",
-    [
-      "failure"
-    ]
-  ],
+  "d68415f421614d0b": ["Não foi possível vincular: ", ["failure"]],
   "008aed57fa05dfe6": "Solicitação encerrada",
   "27fa584b3d179633": "Não foi possível responder à solicitação. Tente novamente.",
   "19f516bedbfd712b": ["Não foi possível ler esta thread por ", ["via"]],

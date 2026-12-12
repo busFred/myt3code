@@ -7,14 +7,8 @@
   "e5b62c3f63ffccc9": "Attach a recording instead of transcribing it when the model supports audio.",
   "50b334d6f70f8d11": "Raw audio",
   "58340a699c9ec941": "Side chat",
-  "80b5e637e4e2b99b": "Comments must be anchored to a line within the diff.",
   "ee478f4526b4ca8f": "Thread",
-  "e059497cb4d3306a": [
-    "Thread on ",
-    [
-      "machine"
-    ]
-  ],
+  "e059497cb4d3306a": ["Thread on ", ["machine"]],
   "921d084f1108785b": "Machine",
   "d168aa43f84324d6": "Check project and base branch",
   "246f4ced8ab2303e": "Fetch base branch",
@@ -94,16 +88,7 @@
   "e8dda92caec01b81": [["count", "plural", { "one": [["speaker"], " · ", ["count"], " character"], "other": [["speaker"], " · ", ["count"], " characters"] }]],
   "aafff7419638bdb2": "You",
   "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": [
-    "Turn ",
-    [
-      "turn"
-    ],
-    " · ",
-    [
-      "what"
-    ]
-  ],
+  "0138afc38349e6f1": ["Turn ", ["turn"], " · ", ["what"]],
   "002e57c78faf6dad": [
     "Outline of ",
     ["turns", "plural", { "one": [["turns"], " recent turn"], "other": [["turns"], " recent turns"] }],
@@ -117,12 +102,7 @@
   "efae3b7c2acd13c8": "Preview cancelled.",
   "3e707505cd7d6d4c": "Streaming file previews are unavailable in this runtime.",
   "f2fb5b61a63f3149": "Accepted",
-  "883d489d2c10e9c0": [
-    "Accepted for ",
-    [
-      "machine"
-    ]
-  ],
+  "883d489d2c10e9c0": ["Accepted for ", ["machine"]],
   "9438f05ee269d191": "Declined",
   "d507ee6caf81d7fd": "Closed",
   "127f416f5b8ac336": "macOS can include local agents and their tools in T3 Code’s memory total.",
@@ -130,57 +110,19 @@
   "cd1f04ec5213bc69": ["closed this as ", ["reason"]],
   "37e7b53aa3d58048": "closed this",
   "1dde5015333c008e": "reopened this",
-  "5e7879b0689aad4c": [
-    "added the ",
-    [
-      "label"
-    ],
-    " label"
-  ],
+  "5e7879b0689aad4c": ["added the ", ["label"], " label"],
   "9ab86e201b2ca9e1": "added a label",
-  "37c363ef09a08a15": [
-    "removed the ",
-    [
-      "label"
-    ],
-    " label"
-  ],
+  "37c363ef09a08a15": ["removed the ", ["label"], " label"],
   "01fbee32560fd36f": "removed a label",
-  "c014d27805c34e8e": [
-    "assigned ",
-    [
-      "person"
-    ]
-  ],
+  "c014d27805c34e8e": ["assigned ", ["person"]],
   "6e23c5cd99081fc7": "assigned someone",
-  "c07d95e14410bb8b": [
-    "unassigned ",
-    [
-      "person"
-    ]
-  ],
+  "c07d95e14410bb8b": ["unassigned ", ["person"]],
   "007d60ba5506e8a4": "unassigned someone",
-  "ed297ef8e7dfae31": [
-    "renamed this to “",
-    [
-      "title"
-    ],
-    "”"
-  ],
+  "ed297ef8e7dfae31": ["renamed this to “", ["title"], "”"],
   "64629676edaa5096": "renamed this",
-  "701de6101d333379": [
-    "referenced this from ",
-    [
-      "source"
-    ]
-  ],
+  "701de6101d333379": ["referenced this from ", ["source"]],
   "3a5a0fec59ad0d3d": "referenced this",
-  "89925bf629ed0b61": [
-    "moved this to ",
-    [
-      "state"
-    ]
-  ],
+  "89925bf629ed0b61": ["moved this to ", ["state"]],
   "1436d705d1050f37": "changed the state",
   "1076a1951e6b3b7a": "Writing to this tracker needs the source-control write scope.",
   "926484cbb3c88023": "This issue is outside every project's own scope, so it is read-only here.",
@@ -199,37 +141,21 @@
   "8e4409d2062d8f3d": "Could not get a pairing code there",
   "123b603bb41f3798": "Could not link",
   "778771cda9fabf61": "a machine",
+  "0f383e3376d7de0b": ["Checking access on ", ["target"], "…"],
+  "375a5129f8602c27": [["target"], " is turned off in this app."],
+  "99cddd640ca89e9f": "Turn it on to link without a pairing code.",
+  "36f90da0385c22bf": ["Connecting to ", ["target"], "…"],
+  "a225a064cdcfc41a": [["target"], " has not approved this device yet."],
+  "9a0dec0467a9d35e": ["Could not connect to ", ["target"], "."],
+  "308d0f4d21435be5": [["target"], " is not online in T3 Code."],
+  "8b02d3cdb4d6ac64": "Start T3 Code there, then reconnect to link without a pairing code.",
   "3286abe604774ebb": "Waiting for an answer in the original thread",
   "c2214771bde36125": "Linked a machine",
-  "2cf067643b7be5e5": [
-    "Linked ",
-    [
-      "target"
-    ]
-  ],
-  "19b00cde38765136": [
-    "Linked a machine · ",
-    [
-      "access"
-    ]
-  ],
-  "e6555a3c44282e13": [
-    "Linked ",
-    [
-      "target"
-    ],
-    " · ",
-    [
-      "access"
-    ]
-  ],
+  "2cf067643b7be5e5": ["Linked ", ["target"]],
+  "19b00cde38765136": ["Linked a machine · ", ["access"]],
+  "e6555a3c44282e13": ["Linked ", ["target"], " · ", ["access"]],
   "20f581223726cde5": "Could not link: the other environment refused",
-  "d68415f421614d0b": [
-    "Could not link: ",
-    [
-      "failure"
-    ]
-  ],
+  "d68415f421614d0b": ["Could not link: ", ["failure"]],
   "008aed57fa05dfe6": "Request ended",
   "27fa584b3d179633": "Could not answer the request. Try again.",
   "19f516bedbfd712b": ["Could not read this thread through ", ["via"]],
@@ -16059,22 +15985,8 @@
   "8c02abf264b9f963": ["Updated ", ["providers", "plural", { "one": [["providers"], " provider"], "other": [["providers"], " providers"] }]],
   "98fa843b3d894abe": ["Update ", ["items"]],
   "e419a0d544b3220c": "Could not start the update",
-  "ef55990f7990c126": [
-    [
-      "machine"
-    ],
-    ": ",
-    [
-      "failure"
-    ]
-  ],
-  "a7be9c004ebea0fa": [
-    "Not back after ",
-    [
-      "minutes"
-    ],
-    " minutes"
-  ],
+  "ef55990f7990c126": [["machine"], ": ", ["failure"]],
+  "a7be9c004ebea0fa": ["Not back after ", ["minutes"], " minutes"],
   "2d7f09fb99b5c4a9": "Update did not apply",
   "03deefc7f37055c1": ["T3 Code is still on ", ["current"], ". Install ", ["version"], " again from the update button."],
   "9e415f0ae5ad30e1": "Provider update interrupted",
@@ -16103,28 +16015,8 @@
   "69c48a5d233ba2e0": "Notifications",
   "d714369829c86fd6": "Dismiss notification",
   "4e3651869ea68676": "Setup progress",
-  "e7bc1ae8c3cc7ad1": [
-    [
-      "step"
-    ],
-    ", step ",
-    [
-      "number"
-    ],
-    ", ",
-    [
-      "summary"
-    ]
-  ],
-  "714f828e9d55616b": [
-    [
-      "step"
-    ],
-    ", step ",
-    [
-      "number"
-    ]
-  ],
+  "e7bc1ae8c3cc7ad1": [["step"], ", step ", ["number"], ", ", ["summary"]],
+  "714f828e9d55616b": [["step"], ", step ", ["number"]],
   "8d802467f2a7f93b": "Show agent usage?",
   "7722abfa18e471c0": "T3 Code reads these from each agent, system-wide. Pick which agents to allow.",
   "d0eb90f0a42166b7": "Don't allow",
@@ -16148,60 +16040,35 @@
   "59e6cdf357f52c19": "The line is where even spending would be.",
   "82f94ffdb2c10992": "Use a reset credit?",
   "2ddc8e12899a5f25": "Use credit",
-  "41f3328940bf1211": [
-    "Account ",
-    [
-      "initials"
-    ]
-  ],
+  "41f3328940bf1211": ["Account ", ["initials"]],
   "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Via",
+  "1d28859f957f9a4b": "Used",
   "b542cf2e60ab1a0a": "Left",
   "d842db45f35ec58e": "Resets",
   "e686e0ac1986b577": "Even pace",
-  "9915572f1f5d2fac": [
-    [
-      "timeLeft"
-    ],
-    "% left by now"
-  ],
+  "4817dcff4ca87b3a": [["elapsed"], "% used by now"],
+  "9915572f1f5d2fac": [["timeLeft"], "% left by now"],
   "1c882890d60a10ff": "Restores",
-  "978ddc74c8ebe025": [
-    "+",
-    [
-      "percent"
-    ],
-    "% of pool"
-  ],
+  "978ddc74c8ebe025": ["+", ["percent"], "% of pool"],
   "1d276746d73a51bd": "Using reset credit…",
-  "06ec0d8964fa64d8": [
-    [
-      "name"
-    ],
-    ": ",
-    [
-      "remaining"
-    ],
-    "% left"
-  ],
+  "aaece382549a115a": [["name"], ": ", ["used"], "% used"],
+  "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], "% left"],
   "a8a79aa2f38c0d46": "Segment",
   "6bbf019322d4310a": "$0 cap",
   "809a44f7d19a7a67": "Manage usage",
+  "8df7cab528d61531": "used",
   "a00e74aaa421c524": "left",
   "79dc57b3b1a40f91": [{ "t": "span", "i": 1, "c": ["↻ +", { "i": 2, "v": "v" }, "%"] }, " ", "in ", { "i": 3, "v": "v" }],
   "8bd6f07136317c8f": "No provider on the selected environments reports subscription limits.",
   "2bebb2c9c65ced7b": "T3 Code cannot show limits for ChatGPT connections. View your usage in ChatGPT, or use a Codex CLI subscription login to see limits here.",
+  "8bd6f07136317c8f": "No provider on the selected environments reports subscription limits.",
   "d57eef71f53204b9": "Cost",
   "794c799ae95f95cd": "Unpriced",
   "f22f04439026c7a9": "Tokens",
   "ccc3d1ee721610e0": "Per 1M tokens",
   "d2ab31a194e6bdba": "Cache hit",
-  "b8edb943bfbbf168": [
-    [
-      "share"
-    ],
-    " of cost"
-  ],
+  "b8edb943bfbbf168": [["share"], " of cost"],
   "3a736de489f995bd": "Cost by type",
   "9be2f7b6831b596e": "Tokens by type",
   "c29302a15d3678f6": "Cost by speed",
@@ -16252,6 +16119,7 @@
   "6753deea17e91bf5": "ChatGPT shared usage",
   "b3481abb98960bd9": "Totals",
   "8a86175b5560c0b4": "Breakdown",
+  "8257030da7a4ad4e": "Model",
   "f144193ca84271f5": "Cost",
   "fc41173bcd7495a4": "Share",
   "b4ae29a86f8a6ade": "Tokens",
@@ -16277,49 +16145,19 @@
   "15ff0de995d2f414": "No custom prices or mappings. Add a row to set one.",
   "abad34cbe8236a3d": "New model ID",
   "54d2358efdae8e57": "Model ID",
-  "edbb6302eec8dfd6": [
-    "Map ",
-    [
-      "model"
-    ],
-    " to model"
-  ],
+  "edbb6302eec8dfd6": ["Map ", ["model"], " to model"],
   "c36548f319d7bfff": "new model",
-  "734122215c56149a": [
-    [
-      "field"
-    ],
-    " price for ",
-    [
-      "model"
-    ]
-  ],
+  "734122215c56149a": [["field"], " price for ", ["model"]],
   "e69c3aa0be928f38": "Input rate",
-  "b2cfab07692c7974": [
-    "Undo reset for ",
-    [
-      "model"
-    ]
-  ],
+  "b2cfab07692c7974": ["Undo reset for ", ["model"]],
   "86390b0ef3b87161": "Remove new model",
-  "5d9415f814e7cbc1": [
-    "Reset price for ",
-    [
-      "model"
-    ],
-    " to automatic"
-  ],
+  "5d9415f814e7cbc1": ["Reset price for ", ["model"], " to automatic"],
   "eaec676ec53e0213": "Undo reset",
   "b7aabade6ad73139": "Remove row",
   "c5eeb70175e6c20a": "Reset to automatic",
   "8f20500901849848": "Blank cache rates use the input price. Enter 0 for free tokens. A mapped model’s usage counts as the model it maps to.",
   "e3b21669ee91d865": "Mixed cells keep each environment’s rate until you edit them.",
-  "c85fc464592e4a64": [
-    "Not saved · ",
-    [
-      "error"
-    ]
-  ],
+  "c85fc464592e4a64": ["Not saved · ", ["error"]],
   "a88a5f313dac798f": "Saved",
   "58f04cd10c2f65f4": "Not saved",
   "ab4abf4e5a6f6057": "Not saved",
@@ -16362,7 +16200,6 @@
   "99a4c3e88fad5453": "Limits",
   "d62deebbf56a21aa": "Past 24h",
   "31d67745f32ff01e": "7 days",
-  "034099202926ab1d": "30 days",
   "c641e18bae73f231": "90 days",
   "ce090394867122c2": "Leave without saving? Your changes to this file are lost.",
   "b2b0196ed100a298": "Unsaved changes",
@@ -16371,12 +16208,7 @@
   "9bede76932d0f612": "Saved, but it does not run yet.",
   "a452844ccad82afd": "Not saved. Nothing changed on the server.",
   "aa9de22e6979bf06": "Could not save",
-  "eb70fb86f07d8766": [
-    [
-      "name"
-    ],
-    " is not connected"
-  ],
+  "eb70fb86f07d8766": [["name"], " is not connected"],
   "afa988b92bfd930b": "Its workflows show again when it reconnects. Pick another environment to see its runs.",
   "a35e203303a6dbf6": "Could not read the workflow files",
   "d06916c7f844b313": ["Delete ", ["file"], "? The workflows it defines can no longer be started."],
@@ -16426,22 +16258,11 @@
   "eea200a1bede92b3": [["count"], " waiting"],
   "417e75621733422e": [["count"], " answered"],
   "63b544ca065ab8d5": "Hide skipped",
-  "8ee0c7ef7b01eb58": [
-    "Show ",
-    [
-      "count"
-    ],
-    " skipped"
-  ],
+  "8ee0c7ef7b01eb58": ["Show ", ["count"], " skipped"],
   "db71c0643c33a4eb": "The picked run",
   "1a0156884c000be7": "The picked question",
   "e9a2106deb26d981": "Back to the list",
-  "60fbd9ca94b40a70": [
-    "Reason for ",
-    [
-      "title"
-    ]
-  ],
+  "60fbd9ca94b40a70": ["Reason for ", ["title"]],
   "f12c220132c148da": "Reason (r). Goes with whichever answer you pick.",
   "df319c2f329d9589": "The run",
   "e9fa2a9e07bc739a": "Open on its own page",
@@ -16499,13 +16320,7 @@
   "2d6ab186583e49a7": "queued, next in line",
   "3b6b67cac10b6869": [["count", "plural", { "one": ["queued, ", ["count"], " ahead"], "other": ["queued, ", ["count"], " ahead"] }]],
   "c28f63d5f6bd956f": "Could not resume the run",
-  "9f08e4bc38784043": [
-    "Cancel ",
-    [
-      "title"
-    ],
-    "? Its agents stop and the run cannot be resumed."
-  ],
+  "9f08e4bc38784043": ["Cancel ", ["title"], "? Its agents stop and the run cannot be resumed."],
   "74f297a7ce3240b7": "Could not cancel the run",
   "99703b94c6899d04": "Finished",
   "68bbd009a6d1b2d9": "Stopped",
@@ -16514,124 +16329,42 @@
   "44d2da5f43eb82da": "Back to the list of runs",
   "653d4c0672c71cf7": "Cancel run",
   "d7d74ac6a9f96f6a": "Stop",
-  "3ef72248aecef948": [
-    "took ",
-    [
-      "duration"
-    ]
-  ],
-  "4de86ef104523c56": [
-    [
-      "duration"
-    ],
-    " so far"
-  ],
+  "3ef72248aecef948": ["took ", ["duration"]],
+  "4de86ef104523c56": [["duration"], " so far"],
   "21e5f768537773a1": "What the run touched",
   "16001dc86b606203": "What happened",
-  "7ac83c5d3de4625e": [
-    [
-      "names"
-    ],
-    " and ",
-    [
-      "count"
-    ],
-    " more"
-  ],
-  "2b2b26d531b9208f": [
-    [
-      "count"
-    ],
-    " in parallel"
-  ],
-  "fcec2af28d2309e2": [
-    [
-      "count"
-    ],
-    " running"
-  ],
+  "7ac83c5d3de4625e": [["names"], " and ", ["count"], " more"],
+  "2b2b26d531b9208f": [["count"], " in parallel"],
+  "fcec2af28d2309e2": [["count"], " running"],
   "d705a8ecb8581a52": "Asks you",
   "59242bf7656eda70": "Paused",
   "8abb35a2b7c99f0a": "Steps so far",
   "06e22c4e59d9e3e0": "waits for your approval",
   "f96ef44f51316f7c": "starting",
   "f93922a9de93c2fb": "working",
-  "27476552e042a3c1": [
-    "wakes in ",
-    [
-      "duration"
-    ]
-  ],
+  "27476552e042a3c1": ["wakes in ", ["duration"]],
   "02a653303ed085cc": "about to wake",
   "5b5e1f0f58bc6344": "running",
-  "67a9703a0adc15f2": [
-    "You said ",
-    [
-      "choice"
-    ]
-  ],
-  "a10e5816028d73f9": [
-    [
-      "who"
-    ],
-    " said ",
-    [
-      "choice"
-    ]
-  ],
+  "67a9703a0adc15f2": ["You said ", ["choice"]],
+  "a10e5816028d73f9": [["who"], " said ", ["choice"]],
   "5d909061745095f6": "nobody answered",
-  "db1c267a8ced14b6": [
-    "withdrawn by ",
-    [
-      "by"
-    ]
-  ],
+  "db1c267a8ced14b6": ["withdrawn by ", ["by"]],
   "8035e62c81c88803": "Quick steps",
-  "cd29db2808e23bcb": [
-    "Withdrawn by ",
-    [
-      "by"
-    ],
-    "."
-  ],
-  "f6f26af74f5e9ec3": [
-    "Withdrawn by ",
-    [
-      "by"
-    ],
-    ": ",
-    [
-      "reason"
-    ]
-  ],
+  "cd29db2808e23bcb": ["Withdrawn by ", ["by"], "."],
+  "f6f26af74f5e9ec3": ["Withdrawn by ", ["by"], ": ", ["reason"]],
   "61fd58806359dfce": "withdrawn",
   "942e2a0941c2d777": "slept",
   "3d1a88af11cc773c": "waited",
   "fd9f4d3d3f64f954": "queued",
-  "eb26df2cde78651e": [
-    "running for ",
-    [
-      "duration"
-    ]
-  ],
+  "eb26df2cde78651e": ["running for ", ["duration"]],
   "5cf1711f75abaf49": "Watch live",
   "2a1ec0dca9cd50a0": "Transcript",
   "5c79467a48def53e": "cannot go on until its workflow version is registered again",
   "44a664599c204f5c": "waits for you to resume it",
-  "47618e124a8c9437": [
-    "tries again by itself in ",
-    [
-      "duration"
-    ]
-  ],
+  "47618e124a8c9437": ["tries again by itself in ", ["duration"]],
   "394a8e237a31f40e": "about to try again by itself",
   "00bca85ab38e38e2": "Why it paused",
-  "8c4411e98c9b2ba2": [
-    "Paused at ",
-    [
-      "step"
-    ]
-  ],
+  "8c4411e98c9b2ba2": ["Paused at ", ["step"]],
   "cd3a5d96dda4cc72": "Could not answer the question",
   "b309ef79a47395cb": "Why, in a sentence. It goes with whichever answer you pick.",
   "004c41aff9c97873": "Runs",
@@ -16828,12 +16561,7 @@
   "7287d28a4bf28db4": "Select fewer than 200,000 cells to copy.",
   "ba2789c7eafe61e9": "The selected cells could not be copied.",
   "8a87fc86137536a5": "Sheets",
-  "397d7cee615a9376": [
-    [
-      "count"
-    ],
-    "+ pages"
-  ],
+  "397d7cee615a9376": [["count"], "+ pages"],
   "36e79f10e316305e": "Preview limited to 1,000 pages.",
   "54be3592ceac7c09": [["total", "plural", { "one": ["removed code, showing ", ["shown"], " of ", ["total"], " diff line"], "other": ["removed code, showing ", ["shown"], " of ", ["total"], " diff lines"] }]],
   "e76447cde59a33dc": [["total", "plural", { "one": ["showing ", ["shown"], " of ", ["total"], " diff line"], "other": ["showing ", ["shown"], " of ", ["total"], " diff lines"] }]],

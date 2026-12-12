@@ -7,14 +7,8 @@
   "e5b62c3f63ffccc9": "Adjunta la grabación sin transcribirla cuando el modelo admita audio.",
   "50b334d6f70f8d11": "Audio original",
   "58340a699c9ec941": "Chat lateral",
-  "80b5e637e4e2b99b": "Los comentarios deben estar vinculados a una línea dentro del diff.",
   "ee478f4526b4ca8f": "Hilo",
-  "e059497cb4d3306a": [
-    "Hilo en ",
-    [
-      "machine"
-    ]
-  ],
+  "e059497cb4d3306a": ["Hilo en ", ["machine"]],
   "921d084f1108785b": "Máquina",
   "d168aa43f84324d6": "Comprobar el proyecto y la rama base",
   "246f4ced8ab2303e": "Obtener la rama base",
@@ -100,16 +94,7 @@
   "e8dda92caec01b81": [["count", "plural", { "one": [["speaker"], " · ", ["count"], " carácter"], "other": [["speaker"], " · ", ["count"], " caracteres"] }]],
   "aafff7419638bdb2": "Tú",
   "a0ad371da6de2f3a": "Agente",
-  "0138afc38349e6f1": [
-    "Turno ",
-    [
-      "turn"
-    ],
-    " · ",
-    [
-      "what"
-    ]
-  ],
+  "0138afc38349e6f1": ["Turno ", ["turn"], " · ", ["what"]],
   "002e57c78faf6dad": [
     "Resumen de ",
     ["turns", "plural", { "one": [["turns"], " turno reciente"], "other": [["turns"], " turnos recientes"] }],
@@ -123,12 +108,7 @@
   "efae3b7c2acd13c8": "Vista previa cancelada.",
   "3e707505cd7d6d4c": "Las vistas previas de archivos en streaming no están disponibles en este entorno de ejecución.",
   "f2fb5b61a63f3149": "Aceptado",
-  "883d489d2c10e9c0": [
-    "Aceptado para ",
-    [
-      "machine"
-    ]
-  ],
+  "883d489d2c10e9c0": ["Aceptado para ", ["machine"]],
   "9438f05ee269d191": "Rechazado",
   "d507ee6caf81d7fd": "Cerrado",
   "127f416f5b8ac336": "macOS puede incluir los agentes locales y sus herramientas en el consumo de memoria de T3 Code.",
@@ -136,55 +116,19 @@
   "cd1f04ec5213bc69": ["cerró esta issue como ", ["reason"]],
   "37e7b53aa3d58048": "cerró esta issue",
   "1dde5015333c008e": "reabrió esta issue",
-  "5e7879b0689aad4c": [
-    "añadió la etiqueta ",
-    [
-      "label"
-    ]
-  ],
+  "5e7879b0689aad4c": ["añadió la etiqueta ", ["label"]],
   "9ab86e201b2ca9e1": "añadió una etiqueta",
-  "37c363ef09a08a15": [
-    "quitó la etiqueta ",
-    [
-      "label"
-    ]
-  ],
+  "37c363ef09a08a15": ["quitó la etiqueta ", ["label"]],
   "01fbee32560fd36f": "quitó una etiqueta",
-  "c014d27805c34e8e": [
-    "asignó a ",
-    [
-      "person"
-    ]
-  ],
+  "c014d27805c34e8e": ["asignó a ", ["person"]],
   "6e23c5cd99081fc7": "asignó a alguien",
-  "c07d95e14410bb8b": [
-    "desasignó a ",
-    [
-      "person"
-    ]
-  ],
+  "c07d95e14410bb8b": ["desasignó a ", ["person"]],
   "007d60ba5506e8a4": "desasignó a alguien",
-  "ed297ef8e7dfae31": [
-    "cambió el título a «",
-    [
-      "title"
-    ],
-    "»"
-  ],
+  "ed297ef8e7dfae31": ["cambió el título a «", ["title"], "»"],
   "64629676edaa5096": "cambió el título",
-  "701de6101d333379": [
-    "hizo referencia a esta issue desde ",
-    [
-      "source"
-    ]
-  ],
+  "701de6101d333379": ["hizo referencia a esta issue desde ", ["source"]],
   "3a5a0fec59ad0d3d": "hizo referencia a esta issue",
-  "89925bf629ed0b61": [
-    "movió esta issue a ",
-    [
-      "state"
-    ]
-  ],
+  "89925bf629ed0b61": ["movió esta issue a ", ["state"]],
   "1436d705d1050f37": "cambió el estado",
   "1076a1951e6b3b7a": "Para escribir en este gestor de issues se necesita el permiso de escritura de control de versiones.",
   "926484cbb3c88023": "Esta issue está fuera del ámbito de todos los proyectos, así que aquí es de solo lectura.",
@@ -203,37 +147,21 @@
   "8e4409d2062d8f3d": "No se pudo obtener un código de emparejamiento allí",
   "123b603bb41f3798": "No se pudo vincular",
   "778771cda9fabf61": "una máquina",
+  "0f383e3376d7de0b": ["Comprobando el acceso en ", ["target"], "…"],
+  "375a5129f8602c27": [["target"], " está desactivado en esta app."],
+  "99cddd640ca89e9f": "Actívalo para vincular sin un código de emparejamiento.",
+  "36f90da0385c22bf": ["Conectando con ", ["target"], "…"],
+  "a225a064cdcfc41a": [["target"], " aún no ha aprobado este dispositivo."],
+  "9a0dec0467a9d35e": ["No se pudo conectar con ", ["target"], "."],
+  "308d0f4d21435be5": [["target"], " no está en línea en T3 Code."],
+  "8b02d3cdb4d6ac64": "Inicia T3 Code allí y vuelve a conectar para vincular sin un código de emparejamiento.",
   "3286abe604774ebb": "Esperando una respuesta en el hilo original",
   "c2214771bde36125": "Se vinculó una máquina",
-  "2cf067643b7be5e5": [
-    "Se vinculó ",
-    [
-      "target"
-    ]
-  ],
-  "19b00cde38765136": [
-    "Se vinculó una máquina · ",
-    [
-      "access"
-    ]
-  ],
-  "e6555a3c44282e13": [
-    "Se vinculó ",
-    [
-      "target"
-    ],
-    " · ",
-    [
-      "access"
-    ]
-  ],
+  "2cf067643b7be5e5": ["Se vinculó ", ["target"]],
+  "19b00cde38765136": ["Se vinculó una máquina · ", ["access"]],
+  "e6555a3c44282e13": ["Se vinculó ", ["target"], " · ", ["access"]],
   "20f581223726cde5": "No se pudo vincular: el otro entorno lo rechazó",
-  "d68415f421614d0b": [
-    "No se pudo vincular: ",
-    [
-      "failure"
-    ]
-  ],
+  "d68415f421614d0b": ["No se pudo vincular: ", ["failure"]],
   "008aed57fa05dfe6": "Solicitud finalizada",
   "27fa584b3d179633": "No se pudo responder a la solicitud. Inténtalo de nuevo.",
   "19f516bedbfd712b": ["No se pudo leer este hilo a través de ", ["via"]],
@@ -15162,7 +15090,12 @@
   "58515932773d9d0e": [
     "Modelos de ",
     [
-      "name"
+      "count",
+      "plural",
+      {
+        "one": [["shown"], " hilo con pull request"],
+        "other": [["shown"], " hilos con pull request"]
+      }
     ]
   ],
   "b396d0685d40620a": "No se pudo cargar la lista de modelos.",
@@ -16720,61 +16653,35 @@
   "59e6cdf357f52c19": "La línea marca dónde estaría un gasto uniforme.",
   "82f94ffdb2c10992": "¿Usar un crédito de restablecimiento?",
   "2ddc8e12899a5f25": "Usar crédito",
-  "41f3328940bf1211": [
-    "Cuenta ",
-    [
-      "initials"
-    ]
-  ],
+  "41f3328940bf1211": ["Cuenta ", ["initials"]],
   "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Vía",
+  "1d28859f957f9a4b": "Usado",
   "b542cf2e60ab1a0a": "Restante",
   "d842db45f35ec58e": "Se restablece",
   "e686e0ac1986b577": "Ritmo uniforme",
-  "9915572f1f5d2fac": [
-    "Debería quedar un ",
-    [
-      "timeLeft"
-    ],
-    "% a estas alturas"
-  ],
+  "4817dcff4ca87b3a": ["Debería haberse usado un ", ["elapsed"], "% a estas alturas"],
+  "9915572f1f5d2fac": ["Debería quedar un ", ["timeLeft"], "% a estas alturas"],
   "1c882890d60a10ff": "Restaura",
-  "978ddc74c8ebe025": [
-    "+",
-    [
-      "percent"
-    ],
-    "% del total"
-  ],
+  "978ddc74c8ebe025": ["+", ["percent"], "% del total"],
   "1d276746d73a51bd": "Usando el crédito de restablecimiento…",
-  "06ec0d8964fa64d8": [
-    [
-      "name"
-    ],
-    ": queda un ",
-    [
-      "remaining"
-    ],
-    "%"
-  ],
+  "aaece382549a115a": [["name"], ": ", ["used"], " % usado"],
+  "06ec0d8964fa64d8": [["name"], ": queda un ", ["remaining"], "%"],
   "a8a79aa2f38c0d46": "Segmento",
   "6bbf019322d4310a": "Límite de 0 $",
   "809a44f7d19a7a67": "Gestionar uso",
+  "8df7cab528d61531": "usado",
   "a00e74aaa421c524": "restante",
   "79dc57b3b1a40f91": [{ "t": "span", "i": 1, "c": ["↻ +", { "i": 2, "v": "v" }, "%"] }, " ", "en ", { "i": 3, "v": "v" }],
   "8bd6f07136317c8f": "Ningún proveedor de los entornos seleccionados informa de límites de suscripción.",
   "2bebb2c9c65ced7b": "T3 Code no puede mostrar los límites de las conexiones de ChatGPT. Consulta tu uso en ChatGPT o usa un inicio de sesión con suscripción de Codex CLI para ver los límites aquí.",
+  "8bd6f07136317c8f": "Ningún proveedor de los entornos seleccionados informa de límites de suscripción.",
   "d57eef71f53204b9": "Coste",
   "794c799ae95f95cd": "Sin precio",
   "f22f04439026c7a9": "Tokens",
   "ccc3d1ee721610e0": "Por 1 M de tokens",
   "d2ab31a194e6bdba": "Acierto de caché",
-  "b8edb943bfbbf168": [
-    [
-      "share"
-    ],
-    " del coste"
-  ],
+  "b8edb943bfbbf168": [["share"], " del coste"],
   "3a736de489f995bd": "Coste por tipo",
   "9be2f7b6831b596e": "Tokens por tipo",
   "c29302a15d3678f6": "Coste por velocidad",
@@ -16825,6 +16732,7 @@
   "6753deea17e91bf5": "Uso compartido de ChatGPT",
   "b3481abb98960bd9": "Totales",
   "8a86175b5560c0b4": "Desglose",
+  "8257030da7a4ad4e": "Modelo",
   "f144193ca84271f5": "Coste",
   "fc41173bcd7495a4": "Proporción",
   "b4ae29a86f8a6ade": "Tokens",
@@ -16850,50 +16758,19 @@
   "15ff0de995d2f414": "No hay precios ni asignaciones personalizados. Añade una fila para definir uno.",
   "abad34cbe8236a3d": "Nuevo ID de modelo",
   "54d2358efdae8e57": "ID de modelo",
-  "edbb6302eec8dfd6": [
-    "Asignar ",
-    [
-      "model"
-    ],
-    " a un modelo"
-  ],
+  "edbb6302eec8dfd6": ["Asignar ", ["model"], " a un modelo"],
   "c36548f319d7bfff": "nuevo modelo",
-  "734122215c56149a": [
-    "Precio de ",
-    [
-      "field"
-    ],
-    " para ",
-    [
-      "model"
-    ]
-  ],
+  "734122215c56149a": ["Precio de ", ["field"], " para ", ["model"]],
   "e69c3aa0be928f38": "Tarifa de entrada",
-  "b2cfab07692c7974": [
-    "Deshacer el restablecimiento de ",
-    [
-      "model"
-    ]
-  ],
+  "b2cfab07692c7974": ["Deshacer el restablecimiento de ", ["model"]],
   "86390b0ef3b87161": "Quitar nuevo modelo",
-  "5d9415f814e7cbc1": [
-    "Restablecer el precio de ",
-    [
-      "model"
-    ],
-    " a automático"
-  ],
+  "5d9415f814e7cbc1": ["Restablecer el precio de ", ["model"], " a automático"],
   "eaec676ec53e0213": "Deshacer restablecimiento",
   "b7aabade6ad73139": "Quitar fila",
   "c5eeb70175e6c20a": "Restablecer a automático",
   "8f20500901849848": "Las tarifas de caché en blanco usan el precio de entrada. Introduce 0 para tokens gratuitos. El uso de un modelo asignado cuenta como el del modelo al que se asigna.",
   "e3b21669ee91d865": "Las celdas mixtas mantienen la tarifa de cada entorno hasta que las edites.",
-  "c85fc464592e4a64": [
-    "No guardado · ",
-    [
-      "error"
-    ]
-  ],
+  "c85fc464592e4a64": ["No guardado · ", ["error"]],
   "a88a5f313dac798f": "Guardado",
   "58f04cd10c2f65f4": "No se guardó",
   "ab4abf4e5a6f6057": "No se guardó",
@@ -16936,7 +16813,6 @@
   "99a4c3e88fad5453": "Límites",
   "d62deebbf56a21aa": "Últimas 24 h",
   "31d67745f32ff01e": "7 días",
-  "034099202926ab1d": "30 días",
   "c641e18bae73f231": "90 días",
   "ce090394867122c2": "¿Salir sin guardar? Se perderán tus cambios en este archivo.",
   "b2b0196ed100a298": "Cambios sin guardar",
@@ -16945,12 +16821,7 @@
   "9bede76932d0f612": "Guardado, pero todavía no se ejecuta.",
   "a452844ccad82afd": "No se guardó. No cambió nada en el servidor.",
   "aa9de22e6979bf06": "No se pudo guardar",
-  "eb70fb86f07d8766": [
-    [
-      "name"
-    ],
-    " no está conectado"
-  ],
+  "eb70fb86f07d8766": [["name"], " no está conectado"],
   "afa988b92bfd930b": "Sus flujos de trabajo vuelven a mostrarse cuando se reconecta. Elige otro entorno para ver sus ejecuciones.",
   "a35e203303a6dbf6": "No se pudieron leer los archivos de flujos de trabajo",
   "d06916c7f844b313": ["¿Eliminar ", ["file"], "? Los flujos de trabajo que define ya no se podrán iniciar."],
@@ -17000,22 +16871,11 @@
   "eea200a1bede92b3": [["count"], " en espera"],
   "417e75621733422e": [["count"], " respondidas"],
   "63b544ca065ab8d5": "Ocultar omitidos",
-  "8ee0c7ef7b01eb58": [
-    "Mostrar ",
-    [
-      "count"
-    ],
-    " omitidos"
-  ],
+  "8ee0c7ef7b01eb58": ["Mostrar ", ["count"], " omitidos"],
   "db71c0643c33a4eb": "La ejecución elegida",
   "1a0156884c000be7": "La pregunta elegida",
   "e9a2106deb26d981": "Volver a la lista",
-  "60fbd9ca94b40a70": [
-    "Motivo de ",
-    [
-      "title"
-    ]
-  ],
+  "60fbd9ca94b40a70": ["Motivo de ", ["title"]],
   "f12c220132c148da": "Motivo (r). Acompaña a la respuesta que elijas.",
   "df319c2f329d9589": "La ejecución",
   "e9fa2a9e07bc739a": "Abrir en su propia página",
@@ -17082,124 +16942,42 @@
   "44d2da5f43eb82da": "Volver a la lista de ejecuciones",
   "653d4c0672c71cf7": "Cancelar ejecución",
   "d7d74ac6a9f96f6a": "Detener",
-  "3ef72248aecef948": [
-    "tardó ",
-    [
-      "duration"
-    ]
-  ],
-  "4de86ef104523c56": [
-    [
-      "duration"
-    ],
-    " hasta ahora"
-  ],
+  "3ef72248aecef948": ["tardó ", ["duration"]],
+  "4de86ef104523c56": [["duration"], " hasta ahora"],
   "21e5f768537773a1": "Lo que tocó la ejecución",
   "16001dc86b606203": "Qué ocurrió",
-  "7ac83c5d3de4625e": [
-    [
-      "names"
-    ],
-    " y ",
-    [
-      "count"
-    ],
-    " más"
-  ],
-  "2b2b26d531b9208f": [
-    [
-      "count"
-    ],
-    " en paralelo"
-  ],
-  "fcec2af28d2309e2": [
-    [
-      "count"
-    ],
-    " en curso"
-  ],
+  "7ac83c5d3de4625e": [["names"], " y ", ["count"], " más"],
+  "2b2b26d531b9208f": [["count"], " en paralelo"],
+  "fcec2af28d2309e2": [["count"], " en curso"],
   "d705a8ecb8581a52": "Te pregunta",
   "59242bf7656eda70": "En pausa",
   "8abb35a2b7c99f0a": "Pasos hasta ahora",
   "06e22c4e59d9e3e0": "espera tu aprobación",
   "f96ef44f51316f7c": "empezando",
   "f93922a9de93c2fb": "trabajando",
-  "27476552e042a3c1": [
-    "despierta en ",
-    [
-      "duration"
-    ]
-  ],
+  "27476552e042a3c1": ["despierta en ", ["duration"]],
   "02a653303ed085cc": "a punto de despertar",
   "5b5e1f0f58bc6344": "en curso",
-  "67a9703a0adc15f2": [
-    "Dijiste ",
-    [
-      "choice"
-    ]
-  ],
-  "a10e5816028d73f9": [
-    [
-      "who"
-    ],
-    " dijo ",
-    [
-      "choice"
-    ]
-  ],
+  "67a9703a0adc15f2": ["Dijiste ", ["choice"]],
+  "a10e5816028d73f9": [["who"], " dijo ", ["choice"]],
   "5d909061745095f6": "nadie respondió",
-  "db1c267a8ced14b6": [
-    "retirada por ",
-    [
-      "by"
-    ]
-  ],
+  "db1c267a8ced14b6": ["retirada por ", ["by"]],
   "8035e62c81c88803": "Pasos rápidos",
-  "cd29db2808e23bcb": [
-    "Retirada por ",
-    [
-      "by"
-    ],
-    "."
-  ],
-  "f6f26af74f5e9ec3": [
-    "Retirada por ",
-    [
-      "by"
-    ],
-    ": ",
-    [
-      "reason"
-    ]
-  ],
+  "cd29db2808e23bcb": ["Retirada por ", ["by"], "."],
+  "f6f26af74f5e9ec3": ["Retirada por ", ["by"], ": ", ["reason"]],
   "61fd58806359dfce": "retirada",
   "942e2a0941c2d777": "en espera",
   "3d1a88af11cc773c": "esperó",
   "fd9f4d3d3f64f954": "en cola",
-  "eb26df2cde78651e": [
-    "en ejecución desde hace ",
-    [
-      "duration"
-    ]
-  ],
+  "eb26df2cde78651e": ["en ejecución desde hace ", ["duration"]],
   "5cf1711f75abaf49": "Ver en directo",
   "2a1ec0dca9cd50a0": "Transcripción",
   "5c79467a48def53e": "no puede continuar hasta que su versión del flujo de trabajo vuelva a registrarse",
   "44a664599c204f5c": "espera a que la reanudes",
-  "47618e124a8c9437": [
-    "lo reintenta sola en ",
-    [
-      "duration"
-    ]
-  ],
+  "47618e124a8c9437": ["lo reintenta sola en ", ["duration"]],
   "394a8e237a31f40e": "a punto de reintentarlo sola",
   "00bca85ab38e38e2": "Por qué se pausó",
-  "8c4411e98c9b2ba2": [
-    "En pausa en ",
-    [
-      "step"
-    ]
-  ],
+  "8c4411e98c9b2ba2": ["En pausa en ", ["step"]],
   "cd3a5d96dda4cc72": "No se pudo responder a la pregunta",
   "b309ef79a47395cb": "El porqué, en una frase. Acompaña a la respuesta que elijas.",
   "004c41aff9c97873": "Ejecuciones",
