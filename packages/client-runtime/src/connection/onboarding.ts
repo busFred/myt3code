@@ -20,6 +20,7 @@ import {
   bootstrapRemoteBearerSession,
   exchangeRemoteDpopAccessToken,
 } from "../authorization/remote.ts";
+import { RemoteEnvironmentAuthorization } from "../authorization/service.ts";
 import {
   deriveWsBaseUrl,
   environmentEndpointUrl,
@@ -55,11 +56,13 @@ import { orchestrationProtocolCompatibilityError } from "./compatibility.ts";
 import {
   connectionRouteId,
   connectionRoutes,
+  credentialConnectionId,
   isRelayLearnedRoute,
   routeEntry,
   signsInThroughConnect,
   sshTargetKey,
 } from "./routes.ts";
+import { executeAuthenticatedEnvironmentHttpRequest } from "../state/environmentHttpAuth.ts";
 
 export interface PairingConnectionInput {
   readonly pairingUrl?: string;
@@ -244,6 +247,41 @@ export const preparePairingRegistration = Effect.fn(
   });
 });
 
+/** Best effort: signs out a session that was redeemed but not saved, so it does not linger. */
+const revokeUnsavedPairing = Effect.fn("clientRuntime.connection.onboarding.revokeUnsavedPairing")(
+  function* (registration: BearerConnectionRegistration) {
+    const { profile, credential } = registration;
+    yield* executeAuthenticatedEnvironmentHttpRequest({
+      prepared: {
+        environmentId: registration.target.environmentId,
+        target: registration.target,
+        httpBaseUrl: profile.httpBaseUrl,
+        httpAuthorization:
+          credential._tag === "BearerConnectionCredential"
+            ? { _tag: "Bearer", token: credential.token }
+            : {
+                _tag: "Dpop",
+                accessToken: credential.accessToken,
+                expiresAtEpochMs: credential.expiresAtEpochMs,
+                directConnection: {
+                  connectionId: credentialConnectionId(profile.connectionId),
+                  httpBaseUrl: profile.httpBaseUrl,
+                },
+              },
+      },
+      signer: yield* Effect.serviceOption(ManagedRelay.ManagedRelayDpopSigner),
+      remoteAuthorization: yield* Effect.serviceOption(RemoteEnvironmentAuthorization),
+      group: "auth",
+      method: "POST",
+      url: (urls) => urls.revokeCurrentSession(),
+      timeoutMs: 3_000,
+      requestInit: { redirect: "error" },
+      request: ({ client, headers }) => client.revokeCurrentSession({ headers }),
+    });
+  },
+  (effect) => effect.pipe(Effect.timeoutOption(8_000), Effect.ignoreCause),
+);
+
 const registerPairingConnection = Effect.fn(
   "clientRuntime.connection.onboarding.registerPairingConnection",
 )(function* (input: PairingConnectionInput) {
@@ -263,6 +301,8 @@ const registerPairingConnection = Effect.fn(
       onlyIfAbsent: input.autoAddedVia !== undefined,
     }))
   ) {
+    // Another route saved this machine first, e.g. T3 Connect discovery during startup.
+    if (input.autoAddedVia !== undefined) yield* revokeUnsavedPairing(registration);
     return registration.target.environmentId;
   }
   yield* registry.setCompatibility(registration.target.environmentId, null);
