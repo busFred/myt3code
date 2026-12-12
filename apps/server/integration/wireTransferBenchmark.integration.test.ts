@@ -95,6 +95,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as AssetSigner from "../src/assets/AssetSigner.ts";
 import * as WorkspacePreviewRevisions from "../src/assets/WorkspacePreviewRevisions.ts";
 import * as EnvironmentAuth from "../src/auth/EnvironmentAuth.ts";
+import * as AppInvites from "../src/auth/AppInvites.ts";
 import * as PairingGrantStore from "../src/auth/PairingGrantStore.ts";
 import * as ServerSecretStore from "../src/auth/ServerSecretStore.ts";
 import * as SessionStore from "../src/auth/SessionStore.ts";
@@ -143,6 +144,7 @@ import * as PeerClientPairing from "../src/peer/PeerClientPairing.ts";
 import * as PeerLinkRequests from "../src/peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../src/peer/PeerLinks.ts";
 import * as PeerThreadRelay from "../src/peer/PeerThreadRelay.ts";
+import * as PeerSettingsSecretCopy from "../src/peer/PeerSettingsSecretCopy.ts";
 import * as ThreadHandoff from "../src/peer/handoff/ThreadHandoff.ts";
 import * as DatabaseStorage from "../src/persistence/DatabaseStorage.ts";
 import * as OrchestrationEventStore from "../src/persistence/OrchestrationEventStore.ts";
@@ -1344,6 +1346,8 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
         Layer.mock(PeerThreadRelay.PeerThreadRelay)({}),
         Layer.mock(PeerClientPairing.PeerClientPairing)({}),
+        Layer.mock(PeerSettingsSecretCopy.PeerSettingsSecretCopy)({}),
+        Layer.mock(AppInvites.AppInvites)({ list: Effect.succeed([]), changes: Stream.empty }),
         Layer.mock(ThreadHandoff.ThreadHandoff)({}),
         Layer.mock(PortScanner.PortDiscovery)({ trackAgent: () => () => undefined }),
         Layer.mock(PreviewManager.PreviewManager)({}),
