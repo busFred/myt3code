@@ -122,6 +122,8 @@ it.layer(layerTest)("t3 uninstall command", (it) => {
                 logPath: path.join(home, "boot-service.log"),
               }),
               withStopped: (operation) => operation,
+              start: Effect.die("unexpected start"),
+              stop: Effect.die("unexpected stop"),
               restart: Effect.die("unexpected restart"),
               install: () => Effect.die("unexpected install"),
               uninstall: Effect.die("unexpected service removal"),

@@ -161,35 +161,37 @@ export const resolveServiceLauncherMode = Effect.fn("cloud.service_launcher_clie
  * `t3.cmd` shims the install script wrote before it recorded them; only ones exactly as written.
  * {@link repointOwnedLaunchers} moves only those that run this home's runtime.
  */
-const unrecordedWindowsShims = Effect.fn(
-  "cloud.service_launcher_client.unrecorded_windows_shims",
-)(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const environment = yield* HostProcess.Environment;
-  const installBinDir =
-    environment["T3CODE_INSTALL_BIN_DIR"] ||
-    (environment["USERPROFILE"] ? path.join(environment["USERPROFILE"], ".local", "bin") : undefined);
-  const candidates = new Set(
-    [
-      ...(installBinDir === undefined ? [] : [path.join(installBinDir, "t3.cmd")]),
-      ...(environment["PATH"] ?? environment["Path"] ?? "")
-        .split(";")
-        .filter((directory) => directory.trim().length > 0)
-        .map((directory) => path.join(directory, "t3.cmd")),
-    ]
-      .filter((shim) => path.isAbsolute(shim))
-      .map((shim) => path.resolve(shim)),
-  );
-  const generated: Array<string> = [];
-  for (const shim of candidates) {
-    const contents = yield* fs.readFileString(shim).pipe(Effect.option);
-    if (Option.isSome(contents) && generatedWindowsShimTarget(contents.value) !== undefined) {
-      generated.push(shim);
+const unrecordedWindowsShims = Effect.fn("cloud.service_launcher_client.unrecorded_windows_shims")(
+  function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const environment = yield* HostProcess.Environment;
+    const installBinDir =
+      environment["T3CODE_INSTALL_BIN_DIR"] ||
+      (environment["USERPROFILE"]
+        ? path.join(environment["USERPROFILE"], ".local", "bin")
+        : undefined);
+    const candidates = new Set(
+      [
+        ...(installBinDir === undefined ? [] : [path.join(installBinDir, "t3.cmd")]),
+        ...(environment["PATH"] ?? environment["Path"] ?? "")
+          .split(";")
+          .filter((directory) => directory.trim().length > 0)
+          .map((directory) => path.join(directory, "t3.cmd")),
+      ]
+        .filter((shim) => path.isAbsolute(shim))
+        .map((shim) => path.resolve(shim)),
+    );
+    const generated: Array<string> = [];
+    for (const shim of candidates) {
+      const contents = yield* fs.readFileString(shim).pipe(Effect.option);
+      if (Option.isSome(contents) && generatedWindowsShimTarget(contents.value) !== undefined) {
+        generated.push(shim);
+      }
     }
-  }
-  return generated;
-});
+    return generated;
+  },
+);
 
 export const repointLaunchers = Effect.fn("cloud.service_launcher_client.repoint_launchers")(
   function* (input: { readonly baseDir: string; readonly targetVersion: string }) {

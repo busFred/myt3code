@@ -236,8 +236,8 @@ it.layer(NodeServices.layer)("t3 update launcher", (it) => {
           platform === "win32" ? `"${root}/app/cli" %*` : "#!/bin/sh\nexec app\n";
         yield* fs.writeFileString(desktop, desktopContents);
         if (platform === "win32") {
-          yield* fs.writeFileString(launcher, `"${oldExe}" %*`);
-          yield* fs.writeFileString(foreign, `"${root}/other/t3" %*`);
+          yield* fs.writeFileString(launcher, `@echo off\r\n"${oldExe}" %*`);
+          yield* fs.writeFileString(foreign, `@echo off\r\n"${root}/other/t3" %*`);
         } else {
           yield* fs.symlink(oldExe, launcher);
           yield* fs.symlink(path.join(root, "other/t3"), foreign);
@@ -255,7 +255,7 @@ it.layer(NodeServices.layer)("t3 update launcher", (it) => {
         );
         assert.equal(yield* fs.readFileString(desktop), desktopContents);
         if (platform === "win32")
-          assert.equal(yield* fs.readFileString(foreign), `"${root}/other/t3" %*`);
+          assert.equal(yield* fs.readFileString(foreign), `@echo off\r\n"${root}/other/t3" %*`);
         else assert.equal(yield* fs.readLink(foreign), path.join(root, "other/t3"));
       }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, platform)),
   );
@@ -333,7 +333,10 @@ it.layer(NodeServices.layer)("t3 update launcher", (it) => {
 
       assert.equal(Option.getOrUndefined(repointed), onPath);
       for (const shim of [launcher, onPath]) {
-        assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${targetEntryPath}" %* & exit /b`);
+        assert.equal(
+          yield* fs.readFileString(shim),
+          `@echo off\r\n"${targetEntryPath}" %* & exit /b`,
+        );
       }
       assert.equal(yield* fs.readFileString(wrapper), wrapped);
     }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
@@ -364,7 +367,10 @@ it.layer(NodeServices.layer)("t3 update launcher", (it) => {
         }).pipe(Effect.provideService(HostProcess.Environment, { PATH: path.dirname(shim) }));
 
         assert.equal(Option.getOrUndefined(repointed), shim);
-        assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${targetEntryPath}" %* & exit /b`);
+        assert.equal(
+          yield* fs.readFileString(shim),
+          `@echo off\r\n"${targetEntryPath}" %* & exit /b`,
+        );
       }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
   );
 

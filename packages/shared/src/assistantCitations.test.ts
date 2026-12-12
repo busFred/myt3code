@@ -140,7 +140,7 @@ describe("assistant citation references", () => {
     expect(expanded.match(/<\/assistant_citations>/g)).toHaveLength(1);
     expect(expanded).not.toContain("<other>");
     expect(expanded).not.toContain("t3-citation://");
-    const fromAgent = expandAssistantCitationsForProvider(`${marker}`, "agent");
+    const fromAgent = expandAssistantCitationsForProvider(marker, "agent");
     expect(fromAgent).toContain("from the agent that sent the message it appears in");
     expect(fromAgent).not.toContain("user-authored");
   });

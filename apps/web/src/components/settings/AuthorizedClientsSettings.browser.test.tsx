@@ -127,6 +127,11 @@ describe("PairingClientsList", () => {
         clientSessions={[]}
         revokingPairingLinkId={null}
         revokingClientSessionId={null}
+        renewingClientSessionId={null}
+        onRenewClientSession={() => {}}
+        appInvites={[]}
+        revokingAppInviteId={null}
+        onRevokeAppInvite={() => {}}
         onRevokePairingLink={() => {}}
         onRevokeClientSession={() => {}}
         canRevoke
