@@ -16,7 +16,6 @@ import {
   bootstrapRemoteBearerSession,
   exchangeRemoteDpopAccessToken,
 } from "../authorization/remote.ts";
-import { RemoteEnvironmentAuthorization } from "../authorization/service.ts";
 import {
   deriveWsBaseUrl,
   environmentEndpointUrl,
@@ -46,7 +45,7 @@ import {
 import * as Persistence from "../platform/persistence.ts";
 import * as EnvironmentRegistry from "./registry.ts";
 import { orchestrationProtocolCompatibilityError } from "./compatibility.ts";
-import { connectionRoutes, credentialConnectionId, routeEntry, sshTargetKey } from "./routes.ts";
+import { connectionRoutes, routeEntry, sshTargetKey } from "./routes.ts";
 import { executeAuthenticatedEnvironmentHttpRequest } from "../state/environmentHttpAuth.ts";
 
 export interface PairingConnectionInput {
@@ -218,30 +217,23 @@ export const preparePairingRegistration = Effect.fn(
   });
 });
 
-/** Best effort: signs out a session that was redeemed but not saved, so it does not linger. */
+/**
+ * Best effort: signs out a bearer session that was redeemed but not saved, so it does not linger.
+ * A key-bound session is left to expire: its request would sign with the saved credential, which
+ * may be the route that won.
+ */
 const revokeUnsavedPairing = Effect.fn("clientRuntime.connection.onboarding.revokeUnsavedPairing")(
   function* (registration: BearerConnectionRegistration) {
     const { profile, credential } = registration;
+    if (credential._tag !== "BearerConnectionCredential") return;
     yield* executeAuthenticatedEnvironmentHttpRequest({
       prepared: {
         environmentId: registration.target.environmentId,
         target: registration.target,
         httpBaseUrl: profile.httpBaseUrl,
-        httpAuthorization:
-          credential._tag === "BearerConnectionCredential"
-            ? { _tag: "Bearer", token: credential.token }
-            : {
-                _tag: "Dpop",
-                accessToken: credential.accessToken,
-                expiresAtEpochMs: credential.expiresAtEpochMs,
-                directConnection: {
-                  connectionId: credentialConnectionId(profile.connectionId),
-                  httpBaseUrl: profile.httpBaseUrl,
-                },
-              },
+        httpAuthorization: { _tag: "Bearer", token: credential.token },
       },
-      signer: yield* Effect.serviceOption(ManagedRelay.ManagedRelayDpopSigner),
-      remoteAuthorization: yield* Effect.serviceOption(RemoteEnvironmentAuthorization),
+      signer: Option.none(),
       group: "auth",
       method: "POST",
       url: (urls) => urls.revokeCurrentSession(),

@@ -1047,8 +1047,8 @@ const make = Effect.gen(function* () {
           : mode === "restart"
             ? "restarted"
             : "steered";
-    // The read above holds only this message's own run. The message is already delivered, so a
-    // failed read of its batch run only leaves `batchedInto` out.
+    // The read above holds only this message's own run. The send already passed the project
+    // check, so this read skips it: a thread moved meanwhile must not fail a delivered send.
     const batchedIntoRunId = run.batchedIntoRunId;
     const batchedInto =
       batchedIntoRunId === undefined
@@ -1059,7 +1059,14 @@ const make = Effect.gen(function* () {
               Effect.map((records) =>
                 records.runs.find((candidate) => candidate.id === batchedIntoRunId),
               ),
-              Effect.orElseSucceed(() => undefined),
+              Effect.mapError(
+                (cause) =>
+                  new ThreadManagementProjectionLoadError({
+                    projectId: input.projectId,
+                    threadId: input.threadId,
+                    cause,
+                  }),
+              ),
             );
     return {
       dispatch: dispatched,
