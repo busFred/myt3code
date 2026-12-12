@@ -115,7 +115,11 @@ describe("Spec: Batching queued agent messages", () => {
     );
   });
   it.effect("runs a queued message moved down on its own when its queue number stays", () => {
-    const story = Story.make({ name: "batch-agent-messages-moved-down" });
+    // Batching on: the standalone flag is what keeps B from joining C.
+    const story = Story.make({
+      name: "batch-agent-messages-moved-down",
+      settings: { batchQueuedAgentMessages: true },
+    });
     const t1 = Thread.ref("batch-agent-messages-moved-down");
     const alone = (text: string) =>
       new RegExp(
