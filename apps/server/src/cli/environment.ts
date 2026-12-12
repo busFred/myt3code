@@ -251,7 +251,7 @@ const environmentLinkCommand = Command.make("link", {
   ),
   bothWays: Flag.Boolean("bidirectional").pipe(
     Flag.withDescription(
-      "Also link the other environment to this one, turn on Linked environments on both, and, with full-access, invite its desktop app to connect here. The pairing code must be a standard one from `t3 pair` there.",
+      "Also link the other environment to this one and, with full-access, invite its desktop app to connect here. The pairing code must be a standard one from `t3 pair` there.",
     ),
     Flag.withDefault(false),
   ),

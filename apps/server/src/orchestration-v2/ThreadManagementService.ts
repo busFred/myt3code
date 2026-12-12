@@ -1265,7 +1265,14 @@ const make = Effect.gen(function* () {
             ? (latestUnheldRun(runs.filter((candidate) => candidate.ordinal <= found.ordinal)) ??
               found)
             : found;
+      // The run a batched run started in answers for it, as a steered-into run does, so the
+      // batch's open work is not dropped as an earlier run's.
+      const batchHead =
+        current.batchedIntoRunId === undefined
+          ? undefined
+          : runs.find((candidate) => candidate.id === current.batchedIntoRunId);
       if (current.id === steeredIntoRunId) anchorRun = current;
+      else if (batchHead !== undefined) anchorRun = batchHead;
       targetRunId = current.id;
       const run = latestContinuation(runs, current);
       followedRunIds.add(run.id);

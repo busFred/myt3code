@@ -288,14 +288,12 @@ export const prepareLocalBackend = Effect.fn("DesktopServiceConnection.prepareLo
     );
     let owner = yield* readOwner;
     let locked = yield* DesktopHomeOwner.isHomeOwnershipLocked();
-    // A quitting backend frees the home, and a server another machine's app launched here over
-    // SSH yields it; a background service or another app keeps it.
+    // As upstream does, wait out a quitting owner and take the home back from a server another
+    // machine launched here over SSH; a background service is attached to instead.
     if (
       locked &&
-      (Option.isNone(owner)
-        ? yield* DesktopHomeOwner.awaitHomeAvailable()
-        : owner.value.serviceManaged !== true &&
-          (yield* DesktopHomeOwner.reclaimHomeFromSshServer()))
+      (Option.isNone(owner) || owner.value.serviceManaged !== true) &&
+      (yield* DesktopHomeOwner.awaitHomeAvailable())
     )
       locked = false;
     owner = yield* readOwner;
