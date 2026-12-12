@@ -150,23 +150,6 @@ describe("linkBackOffer", () => {
     ).toEqual({ kind: "offered" });
   });
 
-  it("turns Linked environments on first where the client may", () => {
-    const off = { offersLinks: false, canTurnOnLinks: true } as const;
-    expect(offer({ target: off })).toEqual({ kind: "offered", turnsOnLinks: true });
-    // Links it kept while off work again once it is on: linking back would replace them.
-    for (const links of [null, [{ environmentId: id("source"), status: "reachable" }]] as const) {
-      expect(offer({ target: { ...off, links } })).toEqual({ kind: "hidden" });
-    }
-    // Every other rule still holds.
-    expect(offer({ target: { ...off, writable: false } })).toEqual({
-      kind: "blocked",
-      reason: "target_no_access",
-    });
-    expect(offer({ target: { ...off, connected: false } })).toEqual({ kind: "hidden" });
-    // Already on: the setting is not touched.
-    expect(offer({ target: { canTurnOnLinks: true } })).toEqual({ kind: "offered" });
-  });
-
   it("says nothing where the user would not expect it", () => {
     for (const hidden of [
       offer({ target: null }),
@@ -183,10 +166,6 @@ describe("linkBackOffer", () => {
 
   it("names what is in the way between two connected environments", () => {
     expect(offer({ target: { offersLinks: false } })).toEqual({
-      kind: "blocked",
-      reason: "target_links_off",
-    });
-    expect(offer({ target: { offersLinks: false, canTurnOnLinks: false } })).toEqual({
       kind: "blocked",
       reason: "target_links_off",
     });

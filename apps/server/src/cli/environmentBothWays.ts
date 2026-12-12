@@ -40,11 +40,10 @@ import { describeExpiry } from "./config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
-import * as RunningServer from "./runningServer.ts";
 
 export class EnvironmentBothWaysError extends Schema.TaggedError<EnvironmentBothWaysError>()(
   "EnvironmentBothWaysError",
-  { detail: Schema.String },
+  { detail: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {
   override get message(): string {
     return this.detail;
@@ -254,9 +253,10 @@ export const linkBothWays = Effect.fn("environment.linkBothWays")(function* (inp
     })
     .pipe(
       Effect.mapError(
-        () =>
+        (cause) =>
           new EnvironmentBothWaysError({
             detail: `${peer.label} refused the pairing code. Create a new one there with \`t3 pair\`, which can manage access.`,
+            cause,
           }),
       ),
     );
@@ -290,15 +290,6 @@ export const linkBothWays = Effect.fn("environment.linkBothWays")(function* (inp
   const outcomes: Array<StepOutcome> = [];
   // The access of the other side's link here after this run, which decides the invite.
   let peerLinkAccess: AuthMcpClientAccess | undefined;
-  // Through a running server, which then takes the change at once; the link back needs it on.
-  const turnOnHere = RunningServer.changeState({
-    scopes: [AuthSettingsWriteScope],
-    viaServer: (server) =>
-      server.access
-        .enableLinkedEnvironments({ headers: {} })
-        .pipe(Effect.map((result) => result.enabledLinkedEnvironments)),
-    locally: links.turnOn,
-  }).pipe(Effect.catchIf(isMissingEndpoint, () => links.turnOn));
   const step = <E, R>(
     name: string,
     effect: Effect.Effect<string, E, R>,
@@ -317,11 +308,9 @@ export const linkBothWays = Effect.fn("environment.linkBothWays")(function* (inp
       }),
     );
 
-  // Linking back first turns Linked environments on at both ends, which each link needs.
   yield* step(
     `${peer.label} → ${self.label}`,
     Effect.gen(function* () {
-      const turnedOn = yield* turnOnHere;
       const code = yield* auth.issuePairingCredential({
         access: input.access,
         purpose: "peer-link",
@@ -337,6 +326,7 @@ export const linkBothWays = Effect.fn("environment.linkBothWays")(function* (inp
             access: input.access,
             expectedEnvironmentId: self.environmentId,
             expectedLabel: self.label,
+            // A peer on a version before 0.1.16 turns its Linked environments beta on first.
             enableLinkedEnvironments: true,
           },
         })
@@ -346,11 +336,7 @@ export const linkBothWays = Effect.fn("environment.linkBothWays")(function* (inp
         yield* auth.revokePairingLink(code.id).pipe(Effect.ignore);
         return `already linked with ${linked.link.access} access, left as it is`;
       }
-      const enabled = [
-        ...(turnedOn ? [self.label] : []),
-        ...(linked.enabledLinkedEnvironments ? [peer.label] : []),
-      ];
-      return `linked with ${linked.link.access} access, ${describeExpiry(linked.link.expiresAt)}${enabled.length > 0 ? `; turned on Linked environments on ${enabled.join(" and ")}` : ""}`;
+      return `linked with ${linked.link.access} access, ${describeExpiry(linked.link.expiresAt)}${linked.enabledLinkedEnvironments ? `; turned on Linked environments on ${peer.label}` : ""}`;
     }),
   );
 
@@ -375,17 +361,14 @@ export const linkBothWays = Effect.fn("environment.linkBothWays")(function* (inp
         .revokePairingLink({ headers: {}, payload: { id: code.id } })
         .pipe(Effect.ignore);
       const linked = yield* links
-        .linkEnabling(
-          {
-            url: origin,
-            alternateUrls: input.alternateUrls,
-            pairingCode: code.credential,
-            access: input.access,
-            expectedEnvironmentId: peer.environmentId,
-            expectedLabel: peer.label,
-          },
-          false,
-        )
+        .linkUnlessLinked({
+          url: origin,
+          alternateUrls: input.alternateUrls,
+          pairingCode: code.credential,
+          access: input.access,
+          expectedEnvironmentId: peer.environmentId,
+          expectedLabel: peer.label,
+        })
         .pipe(Effect.tapError(() => revokeCode));
       if (linked.alreadyLinked) {
         yield* revokeCode;

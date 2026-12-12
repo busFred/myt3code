@@ -12,23 +12,16 @@ import type { AppInviteOutcome } from "@t3tools/client-runtime/app-invite";
 import {
   AuthAccessWriteScope,
   type AuthMcpClientAccess,
-  AuthSettingsWriteScope,
   type EnvironmentId,
 } from "@t3tools/contracts";
 import * as Result from "effect/Result";
-import { T, useGT, useLocale, useMessages, plural, part, n } from "gt-react";
+import { T, useGT, useMessages, plural, part, n } from "gt-react";
 import { useId, useRef, useState } from "react";
 
 import { useEnvironments } from "~/state/environments";
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
 import { inviteDesktopAppTo } from "~/state/peerLinkSessions";
-import {
-  canTurnOnLinks,
-  ensureLinkedEnvironmentsOn,
-  peerLinkEnvironment,
-  useLinkableMachines,
-  useLinkBackOffers,
-} from "~/state/peerLinks";
+import { peerLinkEnvironment, useLinkableMachines, useLinkBackOffers } from "~/state/peerLinks";
 import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentsWithScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -94,7 +87,6 @@ export function LinkSeveralEnvironmentsDialog({
   readonly presetOnly?: boolean;
 }) {
   const gt = useGT();
-  const locale = useLocale();
   const m = useMessages();
   const formId = useId();
   const { environments } = useEnvironments();
@@ -121,7 +113,6 @@ export function LinkSeveralEnvironmentsDialog({
   const [invites, setInvites] = useState(NO_INVITES);
   // Machines whose server kept the default lifetime, being too old for the one picked.
   const [dropped, setDropped] = useState(NO_MACHINES);
-  const settingsWritable = useEnvironmentsWithScope(environments, AuthSettingsWriteScope);
   // Enter then a click can both run before a re-render; this guard is synchronous.
   const inFlight = useRef(false);
   // The failure cause holds the request, and with it the code; keep it out of the console.
@@ -158,16 +149,6 @@ export function LinkSeveralEnvironmentsDialog({
   const invitesApps = alsoLinkBack && alsoInvite && access === "full-access";
   const invited = [...invites.values()].filter((outcome) => outcome.kind === "invited").length;
   const inviteFailed = invites.size - invited;
-  // Both ends of each link need Linked environments on: the source to hold it, a machine to accept it.
-  const turnsOn = [{ environmentId, label: sourceLabel ?? "" }, ...chosen].flatMap((machine) =>
-    canTurnOnLinks(
-      environments.find((environment) => environment.environmentId === machine.environmentId)
-        ?.serverConfig,
-      settingsWritable.has(machine.environmentId),
-    )
-      ? [machine.label]
-      : [],
-  );
   // Picked on the map, but only another machine's link names them: this app has no session there.
   const unlisted = (preset ?? []).filter(
     (id) => !candidates.some(({ machine }) => machine.environmentId === id),
@@ -197,18 +178,14 @@ export function LinkSeveralEnvironmentsDialog({
     if (inFlight.current || chosen.length === 0) return;
     inFlight.current = true;
     setLinking(new Set(chosen.map((machine) => machine.environmentId)));
-    await ensureLinkedEnvironmentsOn(environmentId);
     const lifetime = linkLifetime(lifetimeId);
     const results = await runLinkBatch({
       machines: chosen,
       access,
-      // Each code is minted on the machine being linked to, which must accept links first.
-      mint: async (id, level) => {
-        await ensureLinkedEnvironmentsOn(id);
-        return mintPairingCodeOn(id, level, lifetime, (old) =>
+      mint: (id, level) =>
+        mintPairingCodeOn(id, level, lifetime, (old) =>
           setDropped((current) => new Set(current).add(old)),
-        );
-      },
+        ),
       link: async (input) => {
         const result = await link({ environmentId, input });
         return result._tag === "Success"
@@ -460,35 +437,33 @@ export function LinkSeveralEnvironmentsDialog({
             ) : null}
             <LinkAccessPicker value={access} onChange={setAccess} disabled={busy} />
             <LinkExpiryPicker value={lifetimeId} onChange={setLifetimeId} disabled={busy} />
-            {turnsOn.length > 0 || (backOffered && sourceLabel !== undefined) ? (
+            {backOffered && sourceLabel !== undefined ? (
               <div className="space-y-3 rounded-lg border p-3">
                 <p className="text-xs font-medium text-foreground">{gt`Both ways`}</p>
-                {backOffered && sourceLabel !== undefined ? (
-                  <label className="flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
-                    <Checkbox
-                      checked={alsoLinkBack}
-                      disabled={busy}
-                      onCheckedChange={setAlsoLinkBack}
-                    />
-                    <span className="min-w-0 space-y-0.5">
-                      <span className="block font-medium text-foreground">
-                        {gt`Also link each machine back to ${{ source: sourceLabel }}`}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {gt`Agents there can then work on ${{ source: sourceLabel }} too.`}
-                        {alsoLinkBack && oneWayOnly > 0
-                          ? ` ${gt`${plural(
-                              { count: oneWayOnly },
-                              {
-                                one: part`${n} machine stays one-way.`,
-                                other: part`${n} machines stay one-way.`,
-                              },
-                            )}`}`
-                          : null}
-                      </span>
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
+                  <Checkbox
+                    checked={alsoLinkBack}
+                    disabled={busy}
+                    onCheckedChange={setAlsoLinkBack}
+                  />
+                  <span className="min-w-0 space-y-0.5">
+                    <span className="block font-medium text-foreground">
+                      {gt`Also link each machine back to ${{ source: sourceLabel }}`}
                     </span>
-                  </label>
-                ) : null}
+                    <span className="block text-xs text-muted-foreground">
+                      {gt`Agents there can then work on ${{ source: sourceLabel }} too.`}
+                      {alsoLinkBack && oneWayOnly > 0
+                        ? ` ${gt`${plural(
+                            { count: oneWayOnly },
+                            {
+                              one: part`${n} machine stays one-way.`,
+                              other: part`${n} machines stay one-way.`,
+                            },
+                          )}`}`
+                        : null}
+                    </span>
+                  </span>
+                </label>
                 {backOffered &&
                 alsoLinkBack &&
                 access === "full-access" &&
@@ -508,11 +483,6 @@ export function LinkSeveralEnvironmentsDialog({
                       </span>
                     </span>
                   </label>
-                ) : null}
-                {turnsOn.length > 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    {gt`Turns on Linked environments on ${{ label: new Intl.ListFormat(locale, { type: "conjunction" }).format(turnsOn) }}.`}
-                  </p>
                 ) : null}
               </div>
             ) : null}

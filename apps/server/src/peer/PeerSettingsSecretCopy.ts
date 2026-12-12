@@ -1,4 +1,5 @@
 import {
+  managedCapabilityDenial,
   type AuthEnvironmentScope,
   EnvironmentHttpApi,
   type PeerLinkSettingsSecretRequest,
@@ -69,10 +70,8 @@ const makeReceiver = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const cloudLink = yield* CloudLink.CloudLink;
   const maxRuntimeMode = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
-  const enabled = serverSettings.getSettings.pipe(
-    Effect.map((settings) => settings.linkedEnvironmentsEnabled),
-    Effect.orElseSucceed(() => false),
-  );
+  const disabled =
+    managedCapabilityDenial(serverSettings.managedPolicy, "linkedEnvironments") !== undefined;
 
   /**
    * Whether the request crossed a Cloudflare edge, which ends TLS there and sees the body:
@@ -98,7 +97,7 @@ const makeReceiver = Effect.gen(function* () {
     const refused = (
       reason: NonNullable<PeerLinkSettingsSecretResponse["reason"]>,
     ): PeerLinkSettingsSecretResponse => ({ outcome: "refused", reason });
-    if (!(yield* enabled)) return refused("disabled");
+    if (disabled) return refused("disabled");
     // As for client pairing: a full-access link's agents already run as this machine's user and
     // could edit its settings, so this adds no power. Any lower link would gain some.
     if (
@@ -221,7 +220,7 @@ const make = Effect.gen(function* () {
       outcome: "refused",
       reason,
     });
-    if (!(yield* links.enabled)) return refused("linked_environments_off");
+    if (links.disabled !== undefined) return refused("linked_environments_off");
     const stored = yield* links
       .get(input.targetEnvironmentId)
       .pipe(Effect.orElseSucceed(() => Option.none()));

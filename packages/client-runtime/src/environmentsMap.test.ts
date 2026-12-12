@@ -8,12 +8,10 @@ import {
   fleetEnvironmentNodeId,
   FLEET_STACK_SHOWN_MAX,
   fleetLinkAction,
-  fleetLinkBackOffered,
   fleetLinkOffer,
   fleetNameMatches,
   fleetSearch,
   fleetStacks,
-  isLinkEdge,
   isRouteEdge,
   layoutFleetGraph,
   type FleetConnectMachineInput,
@@ -342,30 +340,6 @@ describe("fleetLinkOffer", () => {
         environment("mbp", [own]),
       ]),
     ).toMatchObject(["through-link", { addresses: ["https://vm.lan"], saved: true }]);
-  });
-
-  it("links from a machine with links off that the client may turn them on at", () => {
-    const off = { offersLinks: false, canTurnOnLinks: true } as const;
-    const turnable = build([environment("nolabs", "off", off), environment("cups")]);
-    expect(fleetLinkOffer(turnable, node("nolabs"), node("cups"))).toMatchObject({
-      kind: "link",
-      path: "code-less",
-    });
-    // Without access management there, turning links on does not make it a source.
-    const forbidden = build([
-      environment("nolabs", "off", { ...off, canWriteAccess: false }),
-      environment("cups"),
-    ]);
-    expect(fleetLinkOffer(forbidden, node("nolabs"), node("cups"))).toMatchObject({
-      reason: "source-forbidden",
-    });
-    // The map does not read its links while off, and one it kept to cups would be replaced.
-    const oneWay = build([
-      environment("cups", [link("nolabs")]),
-      environment("nolabs", "off", off),
-    ]);
-    const edgeToIt = oneWay.edges.filter(isLinkEdge).find((entry) => entry.to === node("nolabs"))!;
-    expect(fleetLinkBackOffered(oneWay, edgeToIt)).toBe(false);
   });
 });
 
