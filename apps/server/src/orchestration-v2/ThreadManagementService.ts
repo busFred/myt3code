@@ -1047,13 +1047,20 @@ const make = Effect.gen(function* () {
           : mode === "restart"
             ? "restarted"
             : "steered";
-    // The narrowed read above holds only this message's own run.
+    // The read above holds only this message's own run. The message is already delivered, so a
+    // failed read of its batch run only leaves `batchedInto` out.
+    const batchedIntoRunId = run.batchedIntoRunId;
     const batchedInto =
-      run.batchedIntoRunId === undefined
+      batchedIntoRunId === undefined
         ? undefined
-        : (yield* getProjectThreadRecords(input, ["runs"], {
-            runIds: [run.batchedIntoRunId],
-          })).runs.find((candidate) => candidate.id === run.batchedIntoRunId);
+        : yield* orchestrator
+            .getThreadRecords(input.threadId, ["runs"], { runIds: [batchedIntoRunId] })
+            .pipe(
+              Effect.map((records) =>
+                records.runs.find((candidate) => candidate.id === batchedIntoRunId),
+              ),
+              Effect.orElseSucceed(() => undefined),
+            );
     return {
       dispatch: dispatched,
       message,

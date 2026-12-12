@@ -82,7 +82,8 @@ export class ConnectionRegistrationStore extends Context.Service<
     ) => Effect.Effect<void, ConnectionPersistenceError>;
     readonly remove: (
       environmentId: EnvironmentId,
-      options?: { readonly preservePin?: boolean },
+      /** `automatic`: not the user's choice, so T3 Connect discovery may add it back. */
+      options?: { readonly preservePin?: boolean; readonly automatic?: boolean },
     ) => Effect.Effect<void, ConnectionPersistenceError>;
     readonly setEnabled: (
       environmentId: EnvironmentId,
