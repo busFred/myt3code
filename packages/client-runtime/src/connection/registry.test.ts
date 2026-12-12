@@ -262,7 +262,9 @@ const makeHarness = Effect.fn("TestEnvironmentRegistry.makeHarness")(function* (
     remove: (environmentId, removeOptions) =>
       Effect.gen(function* () {
         yield* options?.beforeRegistrationRemove?.(environmentId) ?? Effect.void;
-        yield* Ref.update(storedRemoved, (current) => new Set(current).add(environmentId));
+        if (!removeOptions?.automatic) {
+          yield* Ref.update(storedRemoved, (current) => new Set(current).add(environmentId));
+        }
         const removed = (yield* Ref.get(storedTargets)).filter(
           (target) => target.environmentId === environmentId,
         );
@@ -538,6 +540,7 @@ const makeHarness = Effect.fn("TestEnvironmentRegistry.makeHarness")(function* (
     storedRemoteTokens,
     storedDisabled,
     storedPinned,
+    storedRemoved,
     disconnectedSshTargets,
     networkStatus,
     connectedRoutes,
@@ -724,6 +727,8 @@ describe("EnvironmentRegistry", () => {
           expect(
             hasRoutes(yield* Ref.get(harness.storedTargets), BEARER_TARGET.environmentId),
           ).toBe(false);
+          // T3 Connect may add it back: the user did not remove it.
+          expect(yield* Ref.get(harness.storedRemoved)).not.toContain(BEARER_TARGET.environmentId);
 
           yield* registry.register(manualRegistration);
           expect(yield* registry.register(autoRegistration, { onlyIfAbsent: true })).toBe(false);
