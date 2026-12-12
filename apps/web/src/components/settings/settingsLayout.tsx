@@ -501,11 +501,11 @@ export function SettingsRow({
                 clearProjectOverrides(entries, scopedKeys, settingField),
             }
           : {})}
-        {...(!writable || settingField !== undefined
+        {...(!writable
           ? {}
           : {
               copyToAllMachines: (source: ServerSettings) =>
-                copyScopedSettings(settingKeys, source),
+                copyScopedSettings(settingKeys, source, settingField),
             })}
       />
     ) : null;

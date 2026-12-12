@@ -164,10 +164,14 @@ export function useUpdateScopedSettings() {
 export function useCopyScopedSettings() {
   const context = useOptionalSettingsScope();
   const run = useRunScopedPlan();
-  return (keys: readonly (keyof ServerSettings)[], source: ServerSettings) => {
+  return (
+    keys: readonly (keyof ServerSettings)[],
+    source: ServerSettings,
+    field?: SettingField,
+  ) => {
     if (context === null) return null;
     const { scope, environments, deviceOnly } = context;
-    const patch = planScopedSettingsCopy(scope, environments, keys, source);
+    const patch = planScopedSettingsCopy(scope, environments, keys, source, field);
     if (patch === null) return null;
     return () =>
       run(environments, (current) =>

@@ -495,15 +495,27 @@ export function scopedSettingValue(settings: ServerSettings, key: keyof ServerSe
     : settings[key];
 }
 
+/** Only a row's fields of an object setting, as a patch that merges into the rest. */
+function settingFieldPatch(value: unknown, field: SettingField | undefined): unknown {
+  if (field === undefined || typeof value !== "object" || value === null) return value;
+  const record = value as Record<string, unknown>;
+  const names = typeof field === "string" ? [field] : field;
+  return Object.fromEntries(
+    names.filter((name) => Object.hasOwn(record, name)).map((name) => [name, record[name]]),
+  );
+}
+
 /**
  * The patch that gives every target in the scope `source`'s value for `keys`, or null when the
  * scope cannot save it or the saved result would still differ (patches merge into some values).
+ * With `field`, only that row's fields of an object setting are sent; each target keeps the rest.
  */
 export function planScopedSettingsCopy(
   scope: ResolvedSettingsScope,
   environments: readonly ScopedSettingsEnvironment[],
   keys: readonly (keyof ServerSettings)[],
   source: ServerSettings,
+  field?: SettingField,
 ): ScopedSettingsPatch | null {
   // A model may be missing on another machine, and actions own shortcuts their writer cleans up.
   if (keys.some((key) => key.endsWith("ModelSelection") || key === "defaultProjectScripts")) {
@@ -513,7 +525,7 @@ export function planScopedSettingsCopy(
     keys.map((key) =>
       key === "idleCompaction" || key === "compactIdleThreads"
         ? ["idleCompaction", globalIdleCompaction(source)]
-        : [key, source[key]],
+        : [key, settingFieldPatch(source[key], field)],
     ),
   ) as ScopedSettingsPatch;
   const plan = planScopedSettingsPatch(scope, environments, patch);
@@ -528,7 +540,10 @@ export function planScopedSettingsCopy(
     ).filter((environment) => environment.environmentId === write.environmentId);
     return resolveScopedSettingsTargets(scope, saved).every((target) =>
       keys.every((key) =>
-        Equal.equals(scopedSettingValue(target.settings, key), scopedSettingValue(source, key)),
+        Equal.equals(
+          pickSettingField(scopedSettingValue(target.settings, key), field),
+          pickSettingField(scopedSettingValue(source, key), field),
+        ),
       ),
     );
   });

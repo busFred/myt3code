@@ -461,6 +461,69 @@ describe("scoped settings writes", () => {
     ).toEqual({ idleCompaction: "beforeCacheExpires" });
   });
 
+  it("copies only a row's fields of an object setting, keeping each target's other fields", () => {
+    const style = (
+      mode: "repo_conventions" | "custom",
+      customInstructions: string,
+      followChangeRequestTemplates: boolean,
+    ) => ({
+      sourceControlWritingStyle: { mode, customInstructions, followChangeRequestTemplates },
+    });
+    const custom = environment("Laptop", { settings: style("custom", "Be brief.", false) });
+    const plain = environment("Server", { settings: style("repo_conventions", "", true) });
+    const source = custom.serverConfig!.settings;
+    const savedOn = (scope: typeof all, field: ["mode", "customInstructions"] | string) => {
+      const patch = planScopedSettingsCopy(
+        scope,
+        [custom, plain],
+        ["sourceControlWritingStyle"],
+        source,
+        field,
+      );
+      const writes = planScopedSettingsPatch(scope, [custom, plain], patch!).serverWrites;
+      return [
+        patch,
+        resolveScopedSettingsTargets(
+          scope,
+          [custom, plain].map((target) => {
+            const write = writes.find((entry) => entry.environmentId === target.environmentId);
+            return write === undefined
+              ? target
+              : {
+                  ...target,
+                  serverConfig: { settings: applyServerSettingsPatch(write.previous, write.patch) },
+                };
+          }),
+        ).map((target) => target.settings.sourceControlWritingStyle),
+      ] as const;
+    };
+
+    const [stylePatch, styled] = savedOn(all, ["mode", "customInstructions"]);
+    expect(stylePatch).toEqual({
+      sourceControlWritingStyle: { mode: "custom", customInstructions: "Be brief." },
+    });
+    expect(styled).toEqual([
+      { mode: "custom", customInstructions: "Be brief.", followChangeRequestTemplates: false },
+      { mode: "custom", customInstructions: "Be brief.", followChangeRequestTemplates: true },
+    ]);
+
+    const [templatesPatch, templated] = savedOn(all, "followChangeRequestTemplates");
+    expect(templatesPatch).toEqual({
+      sourceControlWritingStyle: { followChangeRequestTemplates: false },
+    });
+    expect(templated).toEqual([
+      { mode: "custom", customInstructions: "Be brief.", followChangeRequestTemplates: false },
+      { mode: "repo_conventions", customInstructions: "", followChangeRequestTemplates: false },
+    ]);
+
+    // In a project the copy lands in each machine's project override the same way.
+    const [, inProject] = savedOn(project, ["mode", "customInstructions"]);
+    expect(inProject).toEqual([
+      { mode: "custom", customInstructions: "Be brief.", followChangeRequestTemplates: true },
+      { mode: "custom", customInstructions: "Be brief.", followChangeRequestTemplates: false },
+    ]);
+  });
+
   it("refuses environment-wide keys at project scope", () => {
     expect(
       planScopedSettingsPatch(project, environments, { enableProviderUpdateChecks: false }),
