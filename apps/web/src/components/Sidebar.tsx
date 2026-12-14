@@ -1741,8 +1741,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (isTrailingDoubleClick(event.detail) && routeThreadKey === threadKey) {
       return;
     }
-    if (vscodeLayout && event.altKey && openThreadToSide({ kind: "server", threadRef })) {
+    if (vscodeLayout && event.altKey) {
       event.preventDefault();
+      openThreadToSide({ kind: "server", threadRef });
       return;
     }
     navigateToThread(threadRef);
