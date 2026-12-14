@@ -67,7 +67,7 @@ export function normalizeChatPaneLayout(value: unknown): ChatPaneLayout {
     !ids.has(focusedPaneId) ||
     sizes.length !== panes.length ||
     sizes.some((size) => size <= 0) ||
-    Math.abs(sizes.reduce((sum, size) => sum + size, 0) - 1) > 1e-9 ||
+    Math.abs(sizes.reduce((sum, size) => sum + size, 0) - 1) > 1e-6 ||
     new Set(keys).size !== keys.length ||
     panes.some(({ id, tabs, session, activeTabKey }) => {
       const tabKeys = tabs.map(chatTabKey);
