@@ -400,6 +400,12 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "layout-mode",
+    title: msg("Layout"),
+    to: "/settings/appearance",
+    searchTerms: [msg("native VS Code-like sessions side-by-side chats side pane")],
+  },
+  {
     id: "chat-width",
     title: msg("Chat width"),
     to: "/settings/appearance",
