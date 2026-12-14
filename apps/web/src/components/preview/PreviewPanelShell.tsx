@@ -195,6 +195,10 @@ function PreviewPanelShellFrame(
               "flex-1"
             : "shrink-0 border-l border-border"
           : "w-full",
+        isInline &&
+          open &&
+          "in-[[data-chat-pane-right]]:overflow-hidden in-[[data-chat-pane-right]]:rounded-lg in-[[data-chat-pane-right]]:border in-[[data-chat-pane-right]]:border-border",
+        isInline && open && !maximized && "in-[[data-chat-pane-right]]:ms-1.5",
         collapsible &&
           "[[data-panel-animations=true]_&]:transition-[width] [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
         collapsible && open && "[[data-panel-animations=true]_&]:starting:w-0!",

@@ -145,6 +145,7 @@ export interface RightPanelTabsHandle {
 export interface RightPanelTabsProps {
   ref?: Ref<RightPanelTabsHandle>;
   mode: PreviewPanelMode;
+  docked?: boolean;
   maximized?: boolean;
   open?: boolean;
   restoreFocusOnUnmount?: (origin: HTMLElement | null) => HTMLElement | null;
@@ -1278,7 +1279,7 @@ function RightPanelTab(
         "cursor-pointer group/tab relative isolate flex h-6 max-w-36 shrink-0 items-center gap-0.5 rounded-md pr-2 pl-1.5 text-xs",
         props.ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
         props.active
-          ? "bg-accent text-foreground"
+          ? "bg-accent text-foreground in-[[data-chat-pane-right]]:bg-(--surface-raised)"
           : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
         props.selected &&
           "bg-primary/15 text-foreground ring-1 ring-inset ring-primary/50 hover:bg-primary/20",
@@ -1297,7 +1298,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const gt = useGT();
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
-  const ownsDesktopTitleBar = isElectron && props.mode === "inline";
+  const docked = props.docked && props.mode === "inline";
+  const ownsDesktopTitleBar = isElectron && props.mode === "inline" && !docked;
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
   const tabListRef = useRef<HTMLDivElement>(null);
@@ -1751,11 +1753,17 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     >
       <div
         className={cn(
-          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-2",
-          props.mode === "inline" && !props.layoutControls ? "pr-28" : "pr-3",
+          "flex shrink-0 items-center gap-1 pl-2",
+          docked
+            ? "h-[2.1875rem] border-b border-border pr-2"
+            : "h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)]",
+          !docked && (props.mode === "inline" && !props.layoutControls ? "pr-28" : "pr-3"),
           ownsDesktopTitleBar && "drag-region",
           ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
-          props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+          !docked &&
+            props.mode === "inline" &&
+            props.maximized &&
+            COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
         )}
         data-right-panel-tabbar
       >

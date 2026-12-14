@@ -62,11 +62,16 @@ export function SidebarThreadHeader({
     : gt`New thread`;
 
   return (
-    <div className="isolate flex items-center gap-1">
+    <div className={cn("isolate flex items-center gap-1", sessions && "mt-1")}>
       {sessions ? (
-        <h2 className="shrink-0 ps-2 text-xs font-medium text-sidebar-foreground">{gt`Sessions`}</h2>
+        <h2 className="shrink-0 ps-2 text-sm font-semibold text-sidebar-foreground">{gt`Sessions`}</h2>
       ) : null}
-      <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70",
+          sessions ? "h-7" : "h-8",
+        )}
+      >
         <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
         <SidebarInput
           ref={searchInputRef}

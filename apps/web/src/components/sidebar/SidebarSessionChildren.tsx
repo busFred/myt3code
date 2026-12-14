@@ -23,6 +23,7 @@ import { cn } from "~/lib/utils";
 import { environmentThreadShells, threadFamilies } from "~/state/threads";
 import { threadRelationshipStatusLabel } from "../chat/ThreadRelationshipIcon";
 import { resolveThreadStatusPill } from "../Sidebar.logic";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import type { SidebarProviderEntry } from "./SidebarThreadRow";
 import { deriveSidebarSessionChildren } from "./sidebarSessionChildren.logic";
 
@@ -70,7 +71,7 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
   const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
   const disclosureKey = `session-children:${props.sessionKey}`;
   return (
-    <div className="ms-7 text-xs text-sidebar-muted-foreground">
+    <div className="ms-9 min-w-0 border-s border-sidebar-border ps-1 text-xs text-sidebar-muted-foreground">
       <button
         type="button"
         aria-expanded={expanded}
@@ -116,14 +117,16 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={() => props.onNavigate(ref)}
                   className={cn(
-                    "flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                    active && "bg-sidebar-row-active text-sidebar-foreground",
+                    "flex h-6 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    active && "bg-sidebar-row-selected text-sidebar-foreground",
                   )}
                 >
-                  <Icon aria-hidden className="size-3.5 shrink-0" />
+                  <SharedTooltipTrigger render={<span className="shrink-0" />} label={provider}>
+                    <Icon aria-hidden className="size-3.5" />
+                    <span className="sr-only">{provider}</span>
+                  </SharedTooltipTrigger>
                   <span className="min-w-0 flex-1 truncate">{thread.title}</span>
-                  <span className="max-w-16 truncate">{provider}</span>
-                  <span className={cn("shrink-0", pill?.colorClass)}>{status}</span>
+                  <span className={cn("max-w-[33%] truncate", pill?.colorClass)}>{status}</span>
                 </button>
               </li>
             );

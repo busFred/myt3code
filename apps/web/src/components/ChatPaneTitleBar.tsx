@@ -49,9 +49,13 @@ function useCommandBarTitle(target: ThreadRouteTarget | null) {
     environmentId ? environmentPresentations.presentationAtom(environmentId) : EMPTY_CHAT_PANE_ATOM,
     (presentation) => presentation?.entry.target.label,
   );
-  if (target === null) return gt`Search or run a command`;
-  const threadTitle = title ?? (target.kind === "draft" ? gt`New thread` : gt`Thread`);
-  return [threadTitle, project?.title, machine].filter(Boolean).join(" · ");
+  return {
+    title:
+      target === null
+        ? gt`Search or run a command`
+        : (title ?? (target.kind === "draft" ? gt`New thread` : gt`Thread`)),
+    context: [project?.title, machine].filter(Boolean).join(" · "),
+  };
 }
 
 export function ChatPaneTitleBar({
@@ -62,12 +66,12 @@ export function ChatPaneTitleBar({
   const gt = useGT();
   const router = useRouter();
   const { shownTarget } = useShownThreadRouteTarget();
-  const title = useCommandBarTitle(shownTarget);
+  const { title, context } = useCommandBarTitle(shownTarget);
   const canGoBack = useCanNavigateHistory("back", router.history);
   const canGoForward = useCanNavigateHistory("forward", router.history);
 
   return (
-    <header className="drag-region z-20 grid h-[calc(var(--workspace-topbar-height)+var(--workspace-controls-top))] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-center border-b border-border bg-background pt-(--workspace-controls-top)">
+    <header className="drag-region z-20 grid h-[calc(var(--workspace-topbar-height)+var(--workspace-controls-top))] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] items-center bg-(--app-chrome-background) pt-(--workspace-controls-top)">
       <div className="flex items-center pl-(--workspace-controls-left)">
         <SidebarTrigger variant="ghost" aria-label={gt`Toggle main sidebar`} />
         <div className="flex [-webkit-app-region:no-drag]">
@@ -91,16 +95,21 @@ export function ChatPaneTitleBar({
           </Button>
         </div>
       </div>
-      <div className="mx-2 min-w-0 [-webkit-app-region:no-drag]">
+      <div className="mx-auto w-full min-w-0 max-w-[35rem] px-2 [-webkit-app-region:no-drag]">
         <Button
           className="w-full"
           variant="outline"
-          size="sm"
+          size="compact"
           aria-label={gt`Open command palette`}
           onClick={() => openCommandPalette()}
         >
           <SearchIcon />
-          <span className="truncate">{title}</span>
+          <span className="min-w-0 truncate">
+            <span className="font-semibold">{title}</span>
+            {context ? (
+              <span className="font-normal text-muted-foreground"> · {context}</span>
+            ) : null}
+          </span>
         </Button>
       </div>
       <div ref={controlsRef} className="flex h-full justify-end pr-(--workspace-controls-right)" />

@@ -2353,7 +2353,7 @@ export default function ChatView(props: ChatViewProps) {
       ? activePreviewMiniPlayer
       : null;
   const canvasPreview = useThreadPreviewCanvasSource(activeThreadRef, shownPreviewMiniPlayer);
-  const detailsCardThread = embedded ? null : activeThreadRef;
+  const detailsCardThread = embedded || inactivePane ? null : activeThreadRef;
   const threadPanelInlineOpen = useRightPanelStore((state) =>
     selectThreadPanelOpen(state.threadPanelVisibilityByThreadKey, detailsCardThread, "inline"),
   );
@@ -4064,7 +4064,11 @@ export default function ChatView(props: ChatViewProps) {
         data-chat-column
         style={
           {
-            "--chat-header-height": embedded ? "0px" : "var(--workspace-topbar-height)",
+            "--chat-header-height": embedded
+              ? "0px"
+              : paneSlots
+                ? "2.25rem"
+                : "var(--workspace-topbar-height)",
           } as CSSProperties
         }
         inert={rightPanelMaximized}
@@ -4077,7 +4081,7 @@ export default function ChatView(props: ChatViewProps) {
             className={cn(
               "relative bg-background [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
               paneSlots
-                ? "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center px-3"
+                ? "flex h-(--chat-header-height) shrink-0 items-center px-3"
                 : isElectron
                   ? cn(
                       "drag-region flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center px-3 sm:px-5",
@@ -4669,6 +4673,8 @@ export default function ChatView(props: ChatViewProps) {
 
                 <ThreadDetailsPanel
                   anchor={threadPanelPopoverAnchorRef}
+                  paneBoundary={paneSlots ? workspaceLayoutElement : null}
+                  hidden={inactivePane}
                   handle={threadPanelPopoverHandle}
                   forceNewWorktree={multipleModelSelections !== null}
                   environmentId={detailsEnvironmentId}
@@ -4777,6 +4783,7 @@ export default function ChatView(props: ChatViewProps) {
             <ChatRightPanel
               ref={rightPanelTabsRef}
               sheet={shouldUsePlanSidebarSheet}
+              docked={paneSlots !== null}
               workspaceLayoutElement={paneSlots?.row ?? workspaceLayoutElement}
               widthStorageKey={`t3code:preview-panel-width:${activeThreadKey}`}
               sheetAnimationDurationMs={panelAnimationsActive ? panelAnimationDurationMs : 0}
