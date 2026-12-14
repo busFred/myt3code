@@ -33,12 +33,17 @@ import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "..
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { cn, isMacPlatform } from "../lib/utils";
 import { primaryServerKeybindingsAtom } from "../state/server";
-import { useClientSettings, useEnvironmentIdentificationMode } from "../hooks/useSettings";
+import {
+  useClientSettings,
+  useEnvironmentIdentificationMode,
+  useLayoutMode,
+} from "../hooks/useSettings";
 import {
   PanelAnimationSuppressionProvider,
   usePanelAnimationSettings,
   usePanelNavigationSuppression,
 } from "../panelAnimations";
+import { ChatPaneTitleBar, ChatPaneTitleBarSlot } from "./ChatPaneTitleBar";
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import ThreadSidebar from "./Sidebar";
@@ -317,7 +322,13 @@ function registerAppShellCommands(router: AnyRouter, shellElement: Element): () 
   };
 }
 
-function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
+function SidebarControl({
+  showSidebar,
+  titleBar,
+}: {
+  readonly showSidebar: boolean;
+  readonly titleBar: boolean;
+}) {
   const gt = useGT();
   const router = useRouter();
   const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
@@ -393,9 +404,10 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
         "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 flex h-[var(--workspace-topbar-height)] items-center",
         mobileSidebarSheetMounted && "hidden",
       )}
+      hidden={titleBar}
       data-sidebar-control=""
     >
-      {showSidebar ? (
+      {showSidebar && !titleBar ? (
         <SharedTooltipTrigger
           render={
             <SidebarTrigger
@@ -427,6 +439,8 @@ export function AppSidebarLayout({
   showSidebar?: boolean;
 }) {
   const gt = useGT();
+  const titleBar = useLayoutMode() === "vscode" && showSidebar;
+  const [titleBarSlot, setTitleBarSlot] = useState<HTMLDivElement | null>(null);
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
@@ -473,44 +487,63 @@ export function AppSidebarLayout({
     ...windowControlsInsetStyle,
   } as CSSProperties;
 
+  const sidebar = showSidebar ? (
+    <>
+      <SidebarBrandWidthProbe isElectron={isElectron} onWidthChange={setBrandWidth} />
+      <Sidebar
+        side="left"
+        collapsible="offcanvas"
+        className={
+          titleBar
+            ? "top-[calc(var(--workspace-topbar-height)+var(--workspace-controls-top))] h-auto"
+            : undefined
+        }
+        data-app-sidebar=""
+        {...sidebarArea}
+        role="navigation"
+        aria-label={gt`Threads`}
+        resizable={{
+          collapseOnResize: true,
+          maxWidth: sidebarMaximumWidth,
+          minWidth: sidebarMinimumWidth,
+          shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
+            nextWidth <= currentWidth ||
+            wrapper.clientWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
+          storageKey: THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
+          onResize: setSidebarWidth,
+        }}
+        style={windowControlsInsetStyle}
+      >
+        <ThreadSidebar routeReveal={sidebarRouteReveal} />
+        <SidebarRail onDoubleClick={resetSidebarWidth} />
+      </Sidebar>
+    </>
+  ) : null;
+
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
       <SidebarProvider
-        className="h-dvh! min-h-0!"
+        className={cn("h-dvh! min-h-0!", titleBar && "flex-col")}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         storageKey="chat_thread_sidebar_open"
         style={sidebarProviderStyle}
       >
-        {showSidebar ? (
+        {titleBar ? (
           <>
-            <SidebarBrandWidthProbe isElectron={isElectron} onWidthChange={setBrandWidth} />
-            <Sidebar
-              side="left"
-              collapsible="offcanvas"
-              data-app-sidebar=""
-              {...sidebarArea}
-              role="navigation"
-              aria-label={gt`Threads`}
-              resizable={{
-                collapseOnResize: true,
-                maxWidth: sidebarMaximumWidth,
-                minWidth: sidebarMinimumWidth,
-                shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
-                  nextWidth <= currentWidth ||
-                  wrapper.clientWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
-                storageKey: THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
-                onResize: setSidebarWidth,
-              }}
-              style={windowControlsInsetStyle}
-            >
-              <ThreadSidebar routeReveal={sidebarRouteReveal} />
-              <SidebarRail onDoubleClick={resetSidebarWidth} />
-            </Sidebar>
+            <ChatPaneTitleBar controlsRef={setTitleBarSlot} />
+            <div className="relative flex min-h-0 flex-1 overflow-hidden [&>[data-slot=sidebar-inset]]:h-auto">
+              {sidebar}
+              <ChatPaneTitleBarSlot value={titleBarSlot}>{children}</ChatPaneTitleBarSlot>
+            </div>
           </>
-        ) : null}
-        {children}
+        ) : (
+          <>
+            {sidebar}
+            {children}
+          </>
+        )}
         <BackgroundThreadAnnouncer />
-        <SidebarControl showSidebar={showSidebar} />
+        <SidebarControl showSidebar={showSidebar} titleBar={titleBar} />
         {isElectron ? <HistorySwipeNavigation /> : null}
       </SidebarProvider>
     </PanelAnimationSuppressionProvider>

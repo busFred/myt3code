@@ -24,7 +24,9 @@ import { useRef } from "react";
 import { newMessageId, newThreadId, randomUUID } from "~/lib/utils";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { useRightPanelStore } from "../../rightPanelStore";
+import { useNavigate } from "@tanstack/react-router";
+import { openSideThread } from "../../lib/sideChatPane";
+import { buildThreadRouteParams } from "../../threadRoutes";
 import { readThreadShell, waitForThreadShell } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -55,6 +57,7 @@ export function useSideChat(input: {
   readonly onError: (message: string) => void;
 }) {
   const pendingRef = useRef(false);
+  const navigate = useNavigate();
   const forkSideChat = useAtomCommand(threadEnvironment.forkSideChat, { reportFailure: false });
   const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
   const setThreadRuntimeMode = useOrchestrationCommand(threadEnvironment.setRuntimeMode, {
@@ -168,7 +171,13 @@ export function useSideChat(input: {
       if (modelSelection !== undefined) drafts.setModelSelection(targetRef, modelSelection);
       if (draft !== undefined) drafts.setPrompt(targetRef, draft);
     }
-    useRightPanelStore.getState().openThread(threadRef, targetThreadId);
+    openSideThread({
+      threadRef: targetRef,
+      panelRef: threadRef,
+      intent: "panel",
+      navigate: (ref) =>
+        void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) }),
+    });
     return true;
   };
   const begin = async (content: SideChatStart) => {
