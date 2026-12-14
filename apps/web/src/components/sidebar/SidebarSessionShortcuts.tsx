@@ -1,0 +1,44 @@
+import { Link } from "@tanstack/react-router";
+import { useGT } from "gt-react";
+import { CalendarClockIcon, PlusIcon, PuzzleIcon } from "lucide-react";
+import type { MouseEvent } from "react";
+
+import { Kbd } from "../ui/kbd";
+import { SidebarMenuButton } from "../ui/sidebar";
+
+export function SidebarSessionShortcuts(props: {
+  onNewSession: (event: MouseEvent) => void;
+  newSessionDisabled: boolean;
+  shortcut: string | null | undefined;
+  onOpenSettings: () => void;
+}) {
+  const gt = useGT();
+  return (
+    <div className="flex flex-col">
+      <SidebarMenuButton
+        type="button"
+        size="sm"
+        disabled={props.newSessionDisabled}
+        onClick={props.onNewSession}
+      >
+        <PlusIcon />
+        <span>{gt`New session`}</span>
+        {props.shortcut ? <Kbd className="ms-auto">{props.shortcut}</Kbd> : null}
+      </SidebarMenuButton>
+      <SidebarMenuButton
+        size="sm"
+        render={<Link to="/settings/scheduled-tasks" onClick={props.onOpenSettings} />}
+      >
+        <CalendarClockIcon />
+        <span>{gt`Scheduled tasks`}</span>
+      </SidebarMenuButton>
+      <SidebarMenuButton
+        size="sm"
+        render={<Link to="/settings/tools" onClick={props.onOpenSettings} />}
+      >
+        <PuzzleIcon />
+        <span>{gt`Customizations`}</span>
+      </SidebarMenuButton>
+    </div>
+  );
+}
