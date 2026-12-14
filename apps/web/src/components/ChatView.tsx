@@ -2295,8 +2295,11 @@ export default function ChatView(props: ChatViewProps) {
   const onInterruptStable = useStableCallback(onInterrupt);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listener for the desktop snapshot event that focuses the composer
   useEffect(
-    () => (embedded || poppedOut ? undefined : subscribeSnapShotComposerFocus(focusComposerStable)),
-    [embedded, poppedOut, focusComposerStable],
+    () =>
+      embedded || poppedOut || inactivePane
+        ? undefined
+        : subscribeSnapShotComposerFocus(focusComposerStable),
+    [embedded, poppedOut, inactivePane, focusComposerStable],
   );
   const insertArtifactTemplate = (template: CodexArtifactTemplate) => {
     const composer = composerRef.current;
@@ -2954,6 +2957,8 @@ export default function ChatView(props: ChatViewProps) {
     threadPanelPresentation,
     isServerThread,
     embedded,
+    inactivePane,
+    hideThreadSurfaces: paneSlots !== null,
     diffAvailable,
     browserAvailable,
     canOperatePreview,

@@ -5,6 +5,7 @@ import { BotIcon, EllipsisIcon, MessageSquareIcon, MessagesSquareIcon, XIcon } f
 import { useLayoutEffect, useRef, useState } from "react";
 
 import {
+  canAddChatPane,
   chatPaneProject,
   chatPaneRoute,
   closeChatPane,
@@ -17,8 +18,9 @@ import {
   chatTabKey,
   findChatPane,
   focusedChatPane,
-  MAX_CHAT_PANES,
+  reconcilePromotedChatPanes,
   resizeChatPanes,
+  resolvePromotedChatTarget,
   syncChatPaneRoute,
   type ChatPane,
   type ChatPaneLayout,
@@ -29,12 +31,15 @@ import {
   useComposerHandleContext,
   type ComposerHandleRef,
 } from "../composerHandleContext";
-import { useComposerDraftStore } from "../composerDraftStore";
+import { useComposerDraftStore, type DraftId } from "../composerDraftStore";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useRightPanelSheetLayout } from "../hooks/useRightPanelSheetLayout";
 import { useResizeDrag } from "../hooks/useResizeDrag";
+import { useDiscardUnusedSideChat } from "../hooks/useRightPanelSurfaceClose";
 import { useStableCallback } from "../hooks/useStableCallback";
+import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
+import { preserveFocusOnPanePointer } from "../lib/terminalFocus";
 import { registerCommands } from "../shortcuts/dispatcher";
 import { useQuietThreadShell } from "../state/entities";
 import { environmentThreadShells } from "../state/threads";
@@ -46,7 +51,6 @@ import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 import { SidebarInset } from "./ui/sidebar";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 
 function usePaneTabTitle(target: ThreadRouteTarget) {
   const gt = useGT();
@@ -61,6 +65,7 @@ function usePaneTabTitle(target: ThreadRouteTarget) {
 function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) {
   const gt = useGT();
   const router = useRouter();
+  const discardSideChat = useDiscardUnusedSideChat();
   const title = usePaneTabTitle(tab);
   const key = chatTabKey(tab);
   const selected = pane.activeTabKey === key;
@@ -135,7 +140,7 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
             size="icon-micro"
             variant="ghost-muted"
             aria-label={gt`Close ${{ title }}`}
-            onClick={() => void closeChatTab(router, pane, tab)}
+            onClick={() => void closeChatTab(router, pane, tab, discardSideChat)}
           >
             <XIcon />
           </Button>
@@ -160,6 +165,8 @@ function PaneColumn({
   background,
   rightPanel,
   row,
+  canSplit,
+  target,
   promotedDraftId,
   splitter,
 }: {
@@ -170,7 +177,9 @@ function PaneColumn({
   background: boolean;
   rightPanel: HTMLDivElement | null;
   row: HTMLDivElement | null;
-  promotedDraftId: Parameters<typeof syncChatPaneRoute>[3];
+  canSplit: boolean;
+  target: ThreadRouteTarget;
+  promotedDraftId: DraftId | null;
   splitter: React.ReactNode;
 }) {
   const gt = useGT();
@@ -178,11 +187,11 @@ function PaneColumn({
   const [newTab, setNewTab] = useState<HTMLDivElement | null>(null);
   const paletteComposer = useComposerHandleContext();
   const localComposer = useRef<ComposerHandleRef["current"]>(null);
-  const target = activeChatTab(pane);
-  const focus = () => {
+  const focus = (pointerTarget?: HTMLElement) => {
     if (focused || background) return;
     const destination = chatPaneRoute(target);
     if (router.history.location.href !== router.buildLocation(destination).publicHref) {
+      if (pointerTarget) preserveFocusOnPanePointer(pointerTarget);
       void router.navigate(destination);
     }
   };
@@ -195,7 +204,7 @@ function PaneColumn({
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuItem
-          disabled={layout.panes.length >= MAX_CHAT_PANES || chatPaneProject(pane.session) === null}
+          disabled={!canSplit || chatPaneProject(pane.session) === null}
           onClick={() => openDraftToSide(router, pane.session)}
         >
           {gt`Open to the side`}
@@ -281,8 +290,8 @@ function PaneColumn({
       </div>
       <div
         className="flex min-h-0 flex-1 overflow-hidden rounded-b-lg"
-        onPointerDownCapture={focus}
-        onFocusCapture={focus}
+        onPointerDownCapture={(event) => focus(event.currentTarget)}
+        onFocusCapture={() => focus()}
       >
         <ComposerHandleContext value={focused ? (paletteComposer ?? localComposer) : localComposer}>
           <ChatPaneSlots
@@ -293,9 +302,7 @@ function PaneColumn({
               background={background}
               unfocused={!focused}
               pane
-              {...(promotedDraftId === undefined || promotedDraftId === null
-                ? {}
-                : { promotedDraftId })}
+              {...(promotedDraftId === null ? {} : { promotedDraftId })}
             />
           </ChatPaneSlots>
         </ComposerHandleContext>
@@ -385,41 +392,39 @@ export function ChatPaneHost({
   const router = useRouter();
   const [row, setRow] = useState<HTMLDivElement | null>(null);
   const [grid, setGrid] = useState<HTMLDivElement | null>(null);
+  const [gridWidth, setGridWidth] = useState(0);
   const [rightPanel, setRightPanel] = useState<HTMLDivElement | null>(null);
   const narrow = useRightPanelSheetLayout();
   const stored = useChatPaneStore((state) => state.layout);
-  const ref = target.kind === "server" ? target.threadRef : null;
+  const redirects = useComposerDraftStore((state) => state.promotedDraftRedirects);
+  const resolvePromotion = (draftId: DraftId) =>
+    Object.hasOwn(redirects, draftId) ? (redirects[draftId] ?? null) : null;
+  const routeTarget = resolvePromotedChatTarget(target, resolvePromotion);
+  const ref = routeTarget.kind === "server" ? routeTarget.threadRef : null;
   const shell = useQuietThreadShell(ref);
-  const promotedFrom = useComposerDraftStore((state) => {
-    if (ref === null) return null;
-    for (const pane of stored.panes) {
-      if (pane.session.kind !== "draft") continue;
-      const promoted = state.getPromotedDraftRedirect(pane.session.draftId);
-      if (promoted && scopedThreadKey(promoted) === scopedThreadKey(ref))
-        return pane.session.draftId;
-    }
-    return null;
-  });
-  const session = ref && shell === null ? null : resolveChatPaneSession(target, shell);
-  const layout = syncChatPaneRoute(stored, target, session, promotedFrom);
+  const reconciled = reconcilePromotedChatPanes(stored, resolvePromotion);
+  const session = ref && shell === null ? null : resolveChatPaneSession(routeTarget, shell);
+  const layout = syncChatPaneRoute(reconciled, routeTarget, session);
+  const persistedLayout =
+    !background && (session !== null || findChatPane(reconciled, routeTarget))
+      ? layout
+      : reconciled;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records the committed router target in the persisted pane store
   useLayoutEffect(() => {
-    if (
-      !background &&
-      (session !== null || promotedFrom !== null || findChatPane(stored, target))
-    ) {
-      updateChatPaneLayout((current) => syncChatPaneRoute(current, target, session, promotedFrom));
-    }
-  }, [background, promotedFrom, session, stored, target]);
+    updateChatPaneLayout((current) => (current === stored ? persistedLayout : current));
+  }, [persistedLayout, stored]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes the space available for split panes
+  useLayoutEffect(() => {
+    if (grid) return observeResize(grid, () => setGridWidth(grid.clientWidth));
+  }, [grid]);
   const focusedPane = focusedChatPane(layout);
-  const singleColumn = narrow || layout.maximized || background;
+  const singleColumn = narrow || layout.maximized;
+  const canSplit = canAddChatPane(layout, gridWidth);
   const runCommand = useStableCallback(
     (action: "open" | "next" | "previous" | "close" | "maximize") => {
       if (background || isCommandPaletteOpen() || !focusedPane) return false;
       if (action === "open") {
-        if (layout.panes.length >= MAX_CHAT_PANES || chatPaneProject(focusedPane.session) === null)
-          return false;
-        openDraftToSide(router, focusedPane.session);
+        return openDraftToSide(router, focusedPane.session);
       } else if (layout.panes.length < 2) {
         return false;
       } else if (action === "close") {
@@ -470,26 +475,40 @@ export function ChatPaneHost({
               : `var(--chat-pane-columns-drag, ${paneColumns(layout.sizes)})`,
           }}
         >
-          {layout.panes.map((pane, index) =>
-            narrow && pane !== focusedPane ? null : (
+          {layout.panes.map((pane, index) => {
+            const focused = pane === focusedPane;
+            if (narrow && !focused) return null;
+            const previous = stored.panes.find((candidate) => candidate.id === pane.id);
+            const previousTab = previous && activeChatTab(previous);
+            const tab = activeChatTab(pane);
+            const promotedDraftId =
+              tab.kind === "server" &&
+              previousTab?.kind === "draft" &&
+              chatTabKey(resolvePromotedChatTarget(previousTab, resolvePromotion)) ===
+                chatTabKey(tab)
+                ? previousTab.draftId
+                : null;
+            return (
               <PaneColumn
                 key={pane.id}
                 pane={pane}
                 layout={layout}
-                focused={pane === focusedPane}
+                focused={focused}
                 singleColumn={singleColumn}
                 background={background}
-                rightPanel={pane === focusedPane ? rightPanel : null}
-                row={pane === focusedPane ? row : null}
-                promotedDraftId={pane === focusedPane ? promotedFrom : null}
+                rightPanel={focused ? rightPanel : null}
+                row={focused ? row : null}
+                canSplit={canSplit}
+                target={focused && target.kind === "draft" ? target : tab}
+                promotedDraftId={promotedDraftId}
                 splitter={
                   !singleColumn && index < layout.panes.length - 1 ? (
                     <PaneSplitter index={index} sizes={layout.sizes} grid={grid} />
                   ) : null
                 }
               />
-            ),
-          )}
+            );
+          })}
         </div>
         <div ref={setRightPanel} className="contents" data-chat-pane-right="" />
       </div>

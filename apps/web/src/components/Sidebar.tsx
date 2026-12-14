@@ -148,7 +148,7 @@ import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
-import { openThreadToSide } from "../chatPaneActions";
+import { canOpenThreadToSide, openThreadToSide } from "../chatPaneActions";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
@@ -1917,9 +1917,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (!terminalOpen) composerRef?.current?.focusAtEnd();
       }
     }
-    if (vscodeLayout && event.altKey) {
+    if (vscodeLayout && event.altKey && openThreadToSide({ kind: "server", threadRef })) {
       event.preventDefault();
-      openThreadToSide({ kind: "server", threadRef });
       return;
     }
     navigateToThread(threadRef);
@@ -2126,7 +2125,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Folder rows drag out to the composer or onto another project's folder. Folders own their
   // order, so nothing sorts in the list.
   const isContextDrag =
-    (projectFolders !== null && !vscodeLayout) ||
+    projectFolders !== null ||
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working";
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
@@ -2440,10 +2439,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       16;
     // dnd-kit compensates for the headers above the lifted row once, on pickup.
     dragScrollRef.current =
-      viewport &&
-      (projectFolders === null || vscodeLayout) &&
-      activeSection !== "working" &&
-      !draggedGroup
+      viewport && projectFolders === null && activeSection !== "working" && !draggedGroup
         ? {
             viewport,
             top: viewport.scrollTop,
@@ -2588,10 +2584,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const folderRows = vscodeLayout
     ? projectFolders?.map((folder) => rowsOf(folder.threads, "active"))
     : undefined;
-  const folderByRowKey = new Map<string, number>();
-  for (const [index, rows] of (folderRows ?? []).entries()) {
-    for (const row of rows) folderByRowKey.set(sidebarListItemId(row), index);
-  }
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
@@ -2727,11 +2719,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const dragActivationY = dragState?.activationY;
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
   const planDrop = (activeKey: string, overId: string) => {
-    const fromFolder = folderByRowKey.get(activeKey);
-    const toFolder = folderByRowKey.get(overId);
-    if (fromFolder !== undefined && toFolder !== undefined && fromFolder !== toFolder) {
-      return null;
-    }
     const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
     if (target === null) return null;
     const outline = groupOutlines.get(activeKey);
@@ -2827,7 +2814,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           activationY: dragActivationY ?? null,
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
-    if (projectFolders !== null && !vscodeLayout) return;
+    if (projectFolders !== null) return;
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
@@ -3483,6 +3470,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   AuthOrchestrationOperateScope,
                 ),
                 canTriage: threadTriagePermitted(threadRef.environmentId),
+                ...(vscodeLayout
+                  ? { canOpenToSide: canOpenThreadToSide({ kind: "server", threadRef }) }
+                  : {}),
                 ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
                   ? { grouped: !!thread.group }
                   : {}),
@@ -3546,6 +3536,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         switch (clicked.value) {
+          case "open-to-side":
+            openThreadToSide({ kind: "server", threadRef });
+            return;
           case "group":
             openThreadGroupDialog({ kind: "add", threads: [thread] });
             return;

@@ -156,6 +156,7 @@ export type SidebarThreadMenuState = Omit<
   "canFind" | "autoSettleEnabled" | "groups" | "supports"
 > & {
   readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
+  readonly canOpenToSide?: boolean;
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
 };
@@ -167,6 +168,7 @@ export type SidebarThreadMenuState = Omit<
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
   return ![
     "find",
+    "open-to-side",
     "organize",
     "hand-off",
     "popout",
@@ -466,6 +468,15 @@ export function buildSidebarThreadMenuItems(
       : []),
   ];
   const groupedItems = joinMenuGroups([
+    state.canOpenToSide === undefined
+      ? []
+      : [
+          {
+            id: "open-to-side",
+            label: resolve(msg("Open to the side")),
+            disabled: !state.canOpenToSide,
+          },
+        ],
     status,
     [
       {

@@ -2555,8 +2555,11 @@ export function partializeComposerDraftStoreState(
   const mappedDraftKeys = new Set(
     Object.values(state.logicalProjectDraftThreadKeyByLogicalProjectKey),
   );
-  for (const { session } of useChatPaneStore.getState().layout.panes) {
-    if (session.kind === "draft") mappedDraftKeys.add(session.draftId);
+  const panes = useChatPaneStore.getState().layout?.panes;
+  for (const { tabs } of Array.isArray(panes) ? panes : []) {
+    for (const tab of tabs) {
+      if (tab.kind === "draft") mappedDraftKeys.add(tab.draftId);
+    }
   }
   const keptSessionKeys = new Set(
     Object.entries(state.draftThreadsByThreadKey)
@@ -3140,7 +3143,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           }
           return null;
         },
-        getPromotedDraftRedirect: (draftId) => get().promotedDraftRedirects[draftId] ?? null,
+        getPromotedDraftRedirect: (draftId) => {
+          const redirects = get().promotedDraftRedirects;
+          return Object.hasOwn(redirects, draftId) ? (redirects[draftId] ?? null) : null;
+        },
         getDraftThread: (threadRef) => {
           if (typeof threadRef === "string") {
             return get().getDraftSession(DraftId.make(threadRef));

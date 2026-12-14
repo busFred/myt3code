@@ -174,7 +174,8 @@ export function attachTimelineViewport(
       !isElementOfAnyWindow(event.target) ||
       (!scrollNode.contains(event.target) &&
         ((event.target !== doc.body && event.target !== doc.documentElement) ||
-          isInSideChatPane(scrollNode))) ||
+          isInSideChatPane(scrollNode) ||
+          scrollNode.closest('[data-chat-pane-focused="false"]') !== null)) ||
       event.isComposing ||
       event.altKey ||
       // Browsers scroll to an end for Ctrl+Home and Ctrl+End, as for the bare keys.

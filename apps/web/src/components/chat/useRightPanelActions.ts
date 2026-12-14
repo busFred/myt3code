@@ -57,6 +57,8 @@ interface RightPanelActionsInput {
   readonly isServerThread: boolean;
   /** A side chat pane; the main view already answers preview bus actions. */
   readonly embedded: boolean;
+  readonly inactivePane: boolean;
+  readonly hideThreadSurfaces: boolean;
   /** The thread has a diff to show: a Git folder, or turns that changed tracked repositories. */
   readonly diffAvailable: boolean;
   readonly browserAvailable: boolean;
@@ -98,6 +100,8 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     threadPanelPresentation,
     isServerThread,
     embedded,
+    inactivePane,
+    hideThreadSurfaces,
     diffAvailable,
     browserAvailable,
     canOperatePreview,
@@ -276,7 +280,9 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       closePreviewPanel();
       return;
     }
-    useRightPanelStore.getState().toggleVisibility(activeThreadRef, view !== window);
+    useRightPanelStore
+      .getState()
+      .toggleVisibility(activeThreadRef, view !== window, hideThreadSurfaces);
     dockFloatingPreviewInPanel(activeThreadRef);
     focusActivePanelTerminal(activeThreadRef);
   };
@@ -349,12 +355,12 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the preview action bus to toggle the preview panel
   useEffect(
     () =>
-      embedded
+      embedded || inactivePane
         ? undefined
         : subscribePreviewAction((action) => {
             if (action === "toggle-panel") togglePreviewPanelStable();
           }, view),
-    [embedded, togglePreviewPanelStable, view],
+    [embedded, inactivePane, togglePreviewPanelStable, view],
   );
 
   const shortcuts = {
