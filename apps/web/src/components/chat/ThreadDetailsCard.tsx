@@ -52,6 +52,8 @@ function compactRetainedWorkspaceHeight(element: HTMLElement) {
 export function ThreadDetailsCard({
   threadRef,
   anchor,
+  paneBoundary,
+  hidden,
   handle,
   contentKey,
   onContextMenu,
@@ -59,6 +61,8 @@ export function ThreadDetailsCard({
 }: {
   threadRef: ScopedThreadRef;
   anchor: RefObject<Element | null>;
+  paneBoundary?: HTMLElement | null | undefined;
+  hidden?: boolean | undefined;
   handle: ReturnType<typeof PopoverCreateHandle>;
   /** Changes when the set of rendered items changes, so cached heights are measured again. */
   contentKey: string;
@@ -170,7 +174,7 @@ export function ThreadDetailsCard({
   return (
     <Popover
       handle={handle}
-      open={mode === "popover" && popoverOpen}
+      open={!hidden && mode === "popover" && popoverOpen}
       onOpenChange={(open, details) => {
         // Escape during a block drag cancels the drag, which listens on the document.
         if (
@@ -196,7 +200,7 @@ export function ThreadDetailsCard({
         useRightPanelStore.getState().setThreadPanelOpen(threadRef, "popover", open);
       }}
     >
-      {placement && inlineOpen ? (
+      {!hidden && placement && inlineOpen ? (
         <aside
           {...detailsArea}
           data-workspace-focus-key={`details:${threadRef.environmentId}:${threadRef.threadId}`}
@@ -232,7 +236,12 @@ export function ThreadDetailsCard({
         align="end"
         // Account for the find panel's 8px card padding.
         alignOffset={THREAD_DETAILS_CARD_GAP - 8}
-        collisionAvoidance={{ side: "shift", align: "shift", fallbackAxisSide: "none" }}
+        collisionAvoidance={{
+          side: paneBoundary ? "none" : "shift",
+          align: "shift",
+          fallbackAxisSide: "none",
+        }}
+        collisionBoundary={paneBoundary ?? undefined}
         side="bottom"
         sideOffset={topInset}
         variant="panel"
