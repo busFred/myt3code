@@ -4940,6 +4940,7 @@ export default function ChatView(props: ChatViewProps) {
               sheet={shouldUsePlanSidebarSheet}
               docked={paneSlots !== null}
               workspaceLayoutElement={paneSlots?.row ?? workspaceLayoutElement}
+              siblingColumns={paneSlots?.columns}
               // `undefined` selects the hook's single app-wide key.
               widthStorageKey={
                 settings.sharedPanelWidth ? undefined : `t3code:preview-panel-width:${activeThreadKey}`

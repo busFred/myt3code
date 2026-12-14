@@ -23,10 +23,13 @@ export function usePreviewPanelInlineSize(
     readonly widthStorageKey?: string | undefined;
     readonly defaultWidth?: number | undefined;
     readonly container?: HTMLElement | null | undefined;
+    /** Chat columns beside the panel that each keep their minimum width. */
+    readonly siblingColumns?: number | undefined;
   } = {},
 ): PreviewPanelInlineSize {
   const enabled = options.enabled ?? true;
   const container = options.container;
+  const siblingColumns = options.siblingColumns ?? 1;
   const [maxWidth, setMaxWidth] = useState(() =>
     getPreviewPanelMaxWidth(typeof window === "undefined" ? 1280 : window.innerWidth),
   );
@@ -45,7 +48,7 @@ export function usePreviewPanelInlineSize(
     // flash on mount. Only the derived cap is stored: the row resizes every frame
     // of a sidebar drag, but an unchanged cap skips re-rendering the owner.
     const measure = () => {
-      setMaxWidth(getPreviewPanelMaxWidth(view.innerWidth, row?.clientWidth));
+      setMaxWidth(getPreviewPanelMaxWidth(view.innerWidth, row?.clientWidth, siblingColumns));
     };
     measure();
     let frame = 0;
@@ -67,10 +70,16 @@ export function usePreviewPanelInlineSize(
   return { width, handlers, observeRow };
 }
 
-function getPreviewPanelMaxWidth(viewportWidth: number, containerWidth?: number): number {
+function getPreviewPanelMaxWidth(
+  viewportWidth: number,
+  containerWidth?: number,
+  siblingColumns = 1,
+): number {
   const fractionCap = Math.floor(viewportWidth * PREVIEW_PANEL_MAX_WIDTH_FRACTION);
   const containerCap =
-    containerWidth === undefined ? Infinity : Math.floor(containerWidth) - SIBLING_COLUMN_MIN_WIDTH;
+    containerWidth === undefined
+      ? Infinity
+      : Math.floor(containerWidth) - SIBLING_COLUMN_MIN_WIDTH * siblingColumns;
   // Keep max >= min; an inverted clamp would overwrite the saved width on drag end.
   return Math.max(PREVIEW_PANEL_MIN_WIDTH, Math.min(fractionCap, containerCap));
 }
