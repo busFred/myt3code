@@ -14,7 +14,7 @@ export function SidebarSessionShortcuts(props: {
 }) {
   const gt = useGT();
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-px">
       <SidebarMenuButton
         type="button"
         size="sm"
@@ -23,7 +23,11 @@ export function SidebarSessionShortcuts(props: {
       >
         <PlusIcon />
         <span>{gt`New session`}</span>
-        {props.shortcut ? <Kbd className="ms-auto">{props.shortcut}</Kbd> : null}
+        {props.shortcut ? (
+          <Kbd variant="outline" className="ms-auto">
+            {props.shortcut}
+          </Kbd>
+        ) : null}
       </SidebarMenuButton>
       <SidebarMenuButton
         size="sm"

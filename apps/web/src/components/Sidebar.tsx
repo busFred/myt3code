@@ -4122,13 +4122,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const isCard =
                         section === "active" || section === "pinned" || section === "working";
                       const outline = outlines.get(threadKey);
+                      const active = routeRowThreadKey === threadKey;
                       const rowVariant = outline
                         ? "outline"
                         : folderRow
                           ? folderRowsMultiline
                             ? "folder-multiline"
                             : "folder"
-                          : isCard
+                          : isCard && !vscodeLayout
                             ? "card"
                             : "slim";
                       const children = sessionChildren?.childrenBySession.get(threadKey);
@@ -4194,7 +4195,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               : null
                           }
                           wokeAt={threadWokeAt(thread, { now: snoozeNow })}
-                          isActive={routeRowThreadKey === threadKey}
+                          isActive={active}
+                          sessionRow={vscodeLayout}
                           sessionChildren={children}
                           sessionActiveChildKey={
                             vscodeLayout && routeRowThreadKey === threadKey ? routeThreadKey : null
@@ -4371,6 +4373,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
                               draggedProject={draggedProject}
                               onDropProject={dropProject}
+                              sessionCount={
+                                vscodeLayout
+                                  ? folder.threads.length + folder.hiddenThreads.length
+                                  : undefined
+                              }
                               onToggle={toggleProjectFolder}
                               onNewThread={startThreadInProjectFolder}
                               onContextMenu={handleProjectFolderContextMenu}

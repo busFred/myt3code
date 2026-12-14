@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { EllipsisIcon, XIcon } from "lucide-react";
+import { BotIcon, EllipsisIcon, MessageSquareIcon, MessagesSquareIcon, XIcon } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
 import {
@@ -65,6 +65,15 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
   const key = chatTabKey(tab);
   const selected = pane.activeTabKey === key;
   const ref = tab.kind === "server" ? tab.threadRef : null;
+  const lineage = useAtomValue(
+    ref ? environmentThreadShells.quietThreadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
+    (shell) => shell?.lineage,
+  );
+  const Icon = lineage?.sideChat
+    ? MessageSquareIcon
+    : lineage?.relationshipToParent === "subagent"
+      ? BotIcon
+      : MessagesSquareIcon;
   const status = useAtomValue(
     ref ? environmentThreadShells.threadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
     (shell) => (shell ? resolveThreadListRowStatus(shell) : "ready"),
@@ -86,8 +95,8 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center border-r border-border",
-        selected && "bg-background",
+        "group/chat-tab flex min-w-0 max-w-56 shrink-0 items-center rounded-t-md pe-1 text-muted-foreground hover:bg-(--surface-raised)",
+        selected && "bg-(--surface-raised) text-foreground",
       )}
     >
       <button
@@ -96,8 +105,9 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
         aria-selected={selected}
         tabIndex={selected ? 0 : -1}
         onClick={() => void router.navigate(chatPaneRoute(tab))}
-        className="flex h-8 max-w-48 items-center gap-1.5 px-2 text-xs focus-visible:outline-ring"
+        className="flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-t-md px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
       >
+        <Icon aria-hidden className="size-3.5 shrink-0" />
         {status !== "ready" ? (
           <span
             role="img"
@@ -114,14 +124,22 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
         <span className="truncate">{title}</span>
       </button>
       {key !== chatTabKey(pane.session) ? (
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label={gt`Close ${{ title }}`}
-          onClick={() => void closeChatTab(router, pane, tab)}
+        <span
+          className={cn(
+            "flex shrink-0",
+            !selected &&
+              "pointer-fine:opacity-0 group-hover/chat-tab:opacity-100 group-focus-within/chat-tab:opacity-100",
+          )}
         >
-          <XIcon />
-        </Button>
+          <Button
+            size="icon-micro"
+            variant="ghost-muted"
+            aria-label={gt`Close ${{ title }}`}
+            onClick={() => void closeChatTab(router, pane, tab)}
+          >
+            <XIcon />
+          </Button>
+        </span>
       ) : null}
     </div>
   );
@@ -221,20 +239,15 @@ function PaneColumn({
       data-chat-pane-focused={focused}
       hidden={singleColumn && !focused}
       className={cn(
-        "relative min-h-0 min-w-0",
+        "relative min-h-0 min-w-0 rounded-lg border border-border bg-background data-[chat-pane-focused=true]:border-t-primary",
         singleColumn && !focused ? "hidden" : "flex flex-col",
       )}
     >
-      <div
-        className={cn(
-          "flex min-w-0 shrink-0 items-center border-b border-border bg-muted/40",
-          focused && "border-b-primary/60",
-        )}
-      >
+      <div className="flex h-[2.1875rem] min-w-0 shrink-0 items-center gap-0.5 border-b border-border px-1.5">
         <div
           role="tablist"
           aria-label={gt`Session chats`}
-          className="flex min-w-0 flex-1 overflow-x-auto"
+          className="flex min-w-0 flex-1 gap-0.5 self-end overflow-x-auto [scrollbar-width:none]"
           onKeyDown={(event) => {
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
             if (
@@ -266,7 +279,11 @@ function PaneColumn({
         <div ref={setNewTab} className="flex shrink-0 items-center" />
         <div className="shrink-0">{actions}</div>
       </div>
-      <div className="flex min-h-0 flex-1" onPointerDownCapture={focus} onFocusCapture={focus}>
+      <div
+        className="flex min-h-0 flex-1 overflow-hidden rounded-b-lg"
+        onPointerDownCapture={focus}
+        onFocusCapture={focus}
+      >
         <ComposerHandleContext value={focused ? (paletteComposer ?? localComposer) : localComposer}>
           <ChatPaneSlots value={{ rightPanel, row, newTab }}>
             <ThreadRouteView
@@ -309,8 +326,10 @@ function PaneSplitter({
     refresh: _refresh,
     ...handlers
   } = useResizeDrag<HTMLElement>(() => {
-    const width = grid?.clientWidth ?? 0;
-    if (!grid || width === 0) return null;
+    if (!grid) return null;
+    const width =
+      grid.clientWidth - Number.parseFloat(getComputedStyle(grid).columnGap) * (sizes.length - 1);
+    if (width <= 0) return null;
     const minimum = Math.min(0.1, total / 2);
     return {
       width: current * width,
@@ -334,7 +353,7 @@ function PaneSplitter({
   });
   return (
     <RightPanelResizeHandle
-      className="left-full -translate-x-1/2"
+      className="left-[calc(100%+1px)] w-1.5 [&>span]:left-1/2"
       label={gt`Resize chat panes`}
       handlers={handlers}
       tabIndex={0}
@@ -437,12 +456,12 @@ export function ChatPaneHost({
     <SidebarInset className="min-h-0 overflow-hidden overscroll-y-none" inert={background}>
       <div
         ref={setRow}
-        className="flex min-h-0 min-w-0 flex-1 overflow-hidden [&:has(>[data-chat-pane-right]>[data-preview-panel-maximized=true])>[data-chat-pane-grid]]:hidden"
+        className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-(--app-chrome-background) p-1.5 ps-0 [&:has(>[data-chat-pane-right]>[data-preview-panel-maximized=true])>[data-chat-pane-grid]]:hidden"
       >
         <div
           ref={setGrid}
           data-chat-pane-grid=""
-          className="grid min-h-0 min-w-0 flex-1"
+          className="grid min-h-0 min-w-0 flex-1 gap-1.5"
           style={{
             gridTemplateColumns: singleColumn
               ? "minmax(0,1fr)"

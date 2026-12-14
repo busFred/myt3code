@@ -524,7 +524,11 @@ export function AppSidebarLayout({
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
       <SidebarProvider
-        className={cn("h-dvh! min-h-0!", titleBar && "flex-col")}
+        className={cn(
+          "h-dvh! min-h-0!",
+          titleBar && "flex-col",
+          titleBar && !isElectron && "[--workspace-topbar-height:2.5rem]",
+        )}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         data-window-fullscreen={isWindowFullscreen ? "" : undefined}
         storageKey="chat_thread_sidebar_open"
@@ -533,7 +537,7 @@ export function AppSidebarLayout({
         {titleBar ? (
           <>
             <ChatPaneTitleBar controlsRef={setTitleBarSlot} />
-            <div className="relative flex min-h-0 flex-1 overflow-hidden [&>[data-slot=sidebar-inset]]:h-auto">
+            <div className="relative flex min-h-0 flex-1 overflow-hidden bg-(--app-chrome-background) [&>[data-slot=sidebar-inset]]:h-auto">
               {sidebar}
               <ChatPaneTitleBarSlot value={titleBarSlot}>{children}</ChatPaneTitleBarSlot>
             </div>
