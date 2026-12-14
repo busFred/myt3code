@@ -113,6 +113,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       envMode?: DraftThreadEnvMode;
       startFromOrigin?: boolean;
       replace?: boolean;
+      openInPane?: (draftId: DraftId) => Promise<void> | undefined;
       /** Composer text for the draft, set before it shows. A draft with user text keeps it. */
       prompt?: string;
       /**
@@ -277,7 +278,9 @@ export function createNewThreadHandler(router: AnyRouter) {
     const hasEnvModeOption = options?.envMode !== undefined;
     const hasStartFromOriginOption = options?.startFromOrigin !== undefined;
     const group = options?.group;
-    const storedDraftThread = getDraftSessionByLogicalProjectKey(logicalProjectKey, group?.id);
+    const storedDraftThread = options?.openInPane
+      ? null
+      : getDraftSessionByLogicalProjectKey(logicalProjectKey, group?.id);
     const storedDraftThreadRef = storedDraftThread
       ? scopeThreadRef(storedDraftThread.environmentId, storedDraftThread.threadId)
       : null;
@@ -380,6 +383,7 @@ export function createNewThreadHandler(router: AnyRouter) {
     }
 
     if (
+      !options?.openInPane &&
       latestActiveDraftThread &&
       currentRouteTarget?.kind === "draft" &&
       latestActiveDraftThread.logicalProjectKey === logicalProjectKey &&
@@ -419,6 +423,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, draftId, {
         threadId,
         createdAt,
+        ...(options?.openInPane ? { independent: true } : {}),
         branch: options?.branch ?? null,
         worktreePath: options?.worktreePath ?? null,
         envMode: initialEnvMode,
@@ -437,6 +442,10 @@ export function createNewThreadHandler(router: AnyRouter) {
       }
       seedPrompt(draftId);
       defaultEnvMode?.applyProjectFile(draftId);
+      if (options?.openInPane) {
+        await options.openInPane(draftId);
+        return { draftId, threadId };
+      }
       await router.navigate({
         to: "/draft/$draftId",
         params: { draftId },

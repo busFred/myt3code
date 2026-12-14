@@ -10,12 +10,14 @@ export function useFocusComposerOnThreadOpen(
   enabled: boolean,
   terminalOpen: boolean,
   focusComposer: () => void,
+  preserveFocus = false,
 ) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores DOM focus on thread entry and after the drawer opens or closes
   useEffect(() => {
     if (!threadRef || !enabled || !root) return;
     return restoreFocusOnThreadEnter(threadRef, {
       root,
+      preserveFocus,
       focusComposer: () => {
         // Keep focus on a sidebar rename input or the draft project picker trigger.
         const active = root.ownerDocument.activeElement;
@@ -27,6 +29,7 @@ export function useFocusComposerOnThreadOpen(
     threadRef,
     root,
     enabled,
+    preserveFocus,
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Drawer visibility changes also restore focus after explicit open/close actions.
     terminalOpen,
     focusComposer,

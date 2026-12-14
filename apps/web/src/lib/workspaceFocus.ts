@@ -5,6 +5,7 @@ import { useRightPanelStore } from "../rightPanelStore";
 import { threadPopoutWindow } from "../threadPopoutStore";
 
 const AREA_SELECTOR = "[data-workspace-area]";
+const CHAT_PANE_SELECTOR = "[data-side-chat-pane], [data-chat-pane]";
 // Excludes non-modal notifications and non-dialog popups; recovery focuses only open dialogs.
 const DIALOG_SELECTOR =
   '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"]:not([aria-modal="false"]), [aria-modal="true"], dialog[open]';
@@ -219,7 +220,9 @@ export function createWorkspaceFocusController(doc: Document) {
   };
   const focus = (name: string, restore = true, selector?: string, keepScroll = false) => {
     const areas = Array.from(doc.querySelectorAll<HTMLElement>(AREA_SELECTOR)).filter(
-      isWorkspaceElementVisible,
+      (element) =>
+        element.closest('[data-chat-pane-focused="false"]') === null &&
+        isWorkspaceElementVisible(element),
     );
     const area =
       name === "content"
@@ -309,8 +312,8 @@ export function createWorkspaceFocusController(doc: Document) {
     const areaName = area?.dataset.workspaceArea;
     const recoveryArea = areaName === "conversation" ? "composer" : areaName;
     // A side chat reuses the main chat's area names and control labels, so focus stays in its chat.
-    const pane = lost.closest("[data-side-chat-pane]");
-    const inSameChat = (element: Element) => element.closest("[data-side-chat-pane]") === pane;
+    const pane = lost.closest(CHAT_PANE_SELECTOR);
+    const inSameChat = (element: Element) => element.closest(CHAT_PANE_SELECTOR) === pane;
     const label = lost.getAttribute("aria-label");
     // Removal fires focusout while the row is still laid out, so its list and place are known.
     const list = scrollingAncestors(lost)[0];

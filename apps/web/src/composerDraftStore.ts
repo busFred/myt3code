@@ -1,3 +1,4 @@
+import { useChatPaneStore } from "./chatPaneStore";
 import {
   composerFileAttachmentMimeType,
   composerImageDedupKey,
@@ -675,6 +676,7 @@ interface ComposerDraftStoreState {
     projectRef: ScopedProjectRef,
     draftId: DraftId,
     options?: {
+      independent?: boolean;
       threadId?: ThreadId;
       branch?: string | null;
       worktreePath?: string | null;
@@ -2526,6 +2528,9 @@ export function partializeComposerDraftStoreState(
   const mappedDraftKeys = new Set(
     Object.values(state.logicalProjectDraftThreadKeyByLogicalProjectKey),
   );
+  for (const { session } of useChatPaneStore.getState().layout.panes) {
+    if (session.kind === "draft") mappedDraftKeys.add(session.draftId);
+  }
   const keptSessionKeys = new Set(
     Object.entries(state.draftThreadsByThreadKey)
       .filter(
@@ -3143,6 +3148,14 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               existingThread,
               options,
             );
+            if (options?.independent) {
+              return {
+                draftThreadsByThreadKey: {
+                  ...state.draftThreadsByThreadKey,
+                  [draftId]: nextDraftThread,
+                },
+              };
+            }
             const mappingKey = draftMappingKey(
               normalizedLogicalProjectKey,
               nextDraftThread.group?.id,
