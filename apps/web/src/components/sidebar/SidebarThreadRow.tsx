@@ -176,6 +176,8 @@ import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
 // environment's map, and every memoized row, stable across them.
+import { SidebarSessionChildren, type SidebarSessionChildrenProps } from "./SidebarSessionChildren";
+
 export type SidebarProviderEntry = Pick<
   ProviderInstanceEntry,
   | "instanceId"
@@ -910,6 +912,11 @@ type SidebarThreadRowProps = {
   snoozedUntil: string | null;
   wokeAt: string | null;
   isActive: boolean;
+  sessionChildren?: SidebarSessionChildrenProps["threads"] | undefined;
+  sessionActiveChildKey?: string | null | undefined;
+  sessionChildActions?:
+    | Pick<SidebarSessionChildrenProps, "providerEntries" | "onNavigate">
+    | undefined;
   // Set on the active row only; scrolls it into view when a reveal is owed.
   revealRef?: ((row: HTMLElement, threadKey: string) => (() => void) | undefined) | undefined;
   // Unlike isActive, never true for the ancestor standing in for an open
@@ -1872,6 +1879,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
+  const nestedChats =
+    props.sessionChildren && props.sessionChildActions ? (
+      <SidebarSessionChildren
+        key={props.isActive ? "active" : "inactive"}
+        sessionKey={threadKey}
+        threads={props.sessionChildren}
+        activeChildKey={props.sessionActiveChildKey ?? null}
+        defaultExpanded={props.isActive}
+        {...props.sessionChildActions}
+      />
+    ) : null;
 
   if (variant !== "card") {
     const outline = variant === "outline";
@@ -1906,7 +1924,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none",
-          !outline && skipOffscreenClassName,
+          !outline && nestedChats === null && skipOffscreenClassName,
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
@@ -2163,6 +2181,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </div>
           {multiline ? metaLine : null}
         </ThreadHoverCardTrigger>
+        {nestedChats}
       </li>
     );
   }
@@ -2176,7 +2195,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // The hints are the rendered heights inside py-0.5. Revealing the open thread measures rows
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
-        "list-none py-0.5 [content-visibility:auto]",
+        "list-none py-0.5",
+        nestedChats === null && "[content-visibility:auto]",
         sortable?.isDragging && "relative z-20",
         props.dragInGroup && "ps-5",
       )}
@@ -2353,6 +2373,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           {metaLine}
         </div>
       </ThreadHoverCardTrigger>
+      {nestedChats}
     </li>
   );
 });

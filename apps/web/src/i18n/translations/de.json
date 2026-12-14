@@ -22447,6 +22447,8 @@
   "a39800db88f2d5c6": ["Projekteinstellungen für ", ["project"]],
   "e2d530b6975f1016": "Hinweis zum Anbieter-Update schließen",
   "3cef7762c22f5fb1": "Ausblenden, bis sich der Anbieterstatus ändert",
+  "8031a9e050267216": ["Chats (", ["count"], ")"],
+  "91ef5e0cbc6e393f": "Customizations",
   "079c938b15263152": [
     [
       "count",
@@ -22467,6 +22469,7 @@
   "4f6d4b853f5e7adc": "Gruppe zurückstellen",
   "67f766e89d72d0c8": "Gruppierung aufheben",
   "689aaab6a2ebc383": ["Neuer Thread (", ["shortcut"], ")"],
+  "a9346ae6fb2973e6": "Sessions",
   "ec7b0cdfbad3781b": "Letzte Suchanfragen",
   "864ca44018ff0359": "Suchverlauf löschen",
   "fb3e47fd490abb12": "Thread-Suche leeren",
