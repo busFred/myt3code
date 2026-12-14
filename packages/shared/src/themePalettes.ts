@@ -1054,12 +1054,12 @@ const VSCODE_MODERN_THEME: ThemeDefinition = {
 };
 
 export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
-  VSCODE_MODERN_THEME,
   T3_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,
   EMBER_THEME,
   IRIS_THEME,
+  VSCODE_MODERN_THEME,
 ];
 
 export function getThemeColorsForAppearance(
