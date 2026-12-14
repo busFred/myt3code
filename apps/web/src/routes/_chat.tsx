@@ -1,5 +1,7 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 
+import { ChatPaneHost } from "../components/ChatPaneHost";
+import { useLayoutMode } from "../hooks/useSettings";
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
@@ -12,13 +14,18 @@ import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
+  const layoutMode = useLayoutMode();
   return (
     <>
       {shownTarget?.kind === "server" && !modalOpen ? (
         <ThreadLinkPrompt threadRef={shownTarget.threadRef} />
       ) : null}
       {shownTarget ? (
-        <ThreadRouteView target={shownTarget} background={modalOpen} />
+        layoutMode === "vscode" ? (
+          <ChatPaneHost target={shownTarget} background={modalOpen} />
+        ) : (
+          <ThreadRouteView target={shownTarget} background={modalOpen} />
+        )
       ) : modalOpen ? (
         <SidebarInset className="h-dvh" />
       ) : (

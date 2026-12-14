@@ -22478,5 +22478,22 @@
   "8a7fde7c3ead39fc": "검토 가이드 준비됨",
   "6d7f7e9d1c304fbf": "검토 가이드 실패",
   "3c0251c48f1b09b1": "가이드 열기",
-  "f105ebba00bd4f07": "검토 가이드를 시작할 수 없습니다"
+  "f105ebba00bd4f07": "검토 가이드를 시작할 수 없습니다",
+  "8dcf12121de5ed52": "Chat pane actions",
+  "cfdf8054912808e0": "Open to the side",
+  "6318dcde8c01dbcf": "Restore chat panes",
+  "ae19364d776ef3af": "Maximize chat pane",
+  "82c62cfa7731894f": "Close chat pane",
+  "c8e93bc5f0a14795": "Session chats",
+  "c1beada36b47ca65": "Resize chat panes",
+  "088ece91c1dea8b2": "Search or run a command",
+  "3dd3065dbcc29dd1": "Open command palette",
+  "b528aae20b8e4421": "Add a chat tab",
+  "9f2a43af80632028": "New side chat",
+  "8d7b566f9db4a0e1": "Chat Pane: New Side Chat",
+  "23a2778f76ebcb26": "Chat Pane: Open to the Side",
+  "54bdd5b932e31e32": "Chat Pane: Focus Next",
+  "d668800354d3e0d6": "Chat Pane: Focus Previous",
+  "8312efcb35ff1cf3": "Chat Pane: Close",
+  "ed9de6bfea9cb7b1": "Chat Pane: Maximize or Restore"
 }

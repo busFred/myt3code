@@ -38,6 +38,7 @@ import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { popOutThread } from "../threadPopoutActions";
 import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
+import { openThreadToSide } from "../chatPaneActions";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { m } from "../i18n/messages";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
@@ -120,6 +121,7 @@ export function useThreadActionMenu(input: {
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
+  const layoutMode = useClientSettings((s) => s.layoutMode);
   const threadPopoutWindowsEnabled = useClientSettings((s) => s.threadPopoutWindowsEnabled);
   const { copyToClipboard: copyPathToClipboard } = useCopyToClipboard<{ path: string }>({
     onError: (error) => failureToast(m(msg("Failed to copy path")), error),
@@ -185,7 +187,15 @@ export function useThreadActionMenu(input: {
       canTurnIntoProject: canTurnThreadIntoProject(threadRef),
       ...(shortcutLabel ? { shortcutLabel } : {}),
     });
+    const layoutItems =
+      layoutMode === "vscode"
+        ? [{ id: "open-to-side" as const, label: m(msg("Open to the side")) }, ...items]
+        : items;
     const run = async (action: ThreadActionMenuId) => {
+      if (action === "open-to-side") {
+        openThreadToSide({ kind: "server", threadRef });
+        return;
+      }
       const api = readLocalApi();
       if (!api) return;
       if (
@@ -432,7 +442,7 @@ export function useThreadActionMenu(input: {
           return;
       }
     };
-    return { items, run };
+    return { items: layoutItems, run };
   };
 
   const openMenu = (position: { x: number; y: number }, source?: ContextMenuSource) => {

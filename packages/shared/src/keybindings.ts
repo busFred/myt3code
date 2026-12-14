@@ -132,6 +132,32 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
     command: "thread.steerQueuedMessage",
     when: "!terminalFocus && (!editableFocus || composerFocus) && (isMac || !composerFocus || composerEmpty)",
   },
+  {
+    key: "mod+alt+shift+u",
+    command: "chatPane.newSideChat",
+    when: "vscodeLayout && !terminalFocus",
+  },
+  {
+    key: "mod+alt+shift+o",
+    command: "chatPane.openToSide",
+    when: "vscodeLayout && !terminalFocus",
+  },
+  {
+    key: "mod+alt+shift+arrowright",
+    command: "chatPane.focusNext",
+    when: "vscodeLayout && !terminalFocus",
+  },
+  {
+    key: "mod+alt+shift+arrowleft",
+    command: "chatPane.focusPrevious",
+    when: "vscodeLayout && !terminalFocus",
+  },
+  { key: "mod+alt+shift+w", command: "chatPane.close", when: "vscodeLayout && !terminalFocus" },
+  {
+    key: "mod+alt+shift+m",
+    command: "chatPane.toggleMaximized",
+    when: "vscodeLayout && !terminalFocus",
+  },
   { key: "mod+n", command: "chat.new", when: "!terminalFocus" },
   { key: "mod+shift+o", command: "chat.new", when: "!terminalFocus" },
   { key: "mod+shift+n", command: "chat.newLocal", when: "!terminalFocus" },
