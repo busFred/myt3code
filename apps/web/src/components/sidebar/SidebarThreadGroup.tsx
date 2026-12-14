@@ -62,10 +62,12 @@ type Thread = EnvironmentThreadShell;
 interface Outline {
   readonly id: string;
   readonly group: ThreadGroup;
+  readonly listGroupId: string;
   readonly members: readonly Thread[];
   /** The Settled page lists only some of the group's loaded settled threads. */
   readonly partial: boolean;
   readonly section: SidebarSection;
+  readonly folderRow?: string | undefined;
   readonly active: boolean;
   readonly collapsed: boolean;
   readonly sharedWakeAt: string | null;
@@ -97,21 +99,24 @@ function collapseKey(section: SidebarSection, groupId: string) {
 
 // One outline for each group in each section. `toggled` holds collapse keys.
 function sidebarOutlines(
-  sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[]]>,
+  sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[], string?]>,
   toggled: ReadonlySet<string>,
   activeKey: string | null,
   settledThreads: readonly Thread[],
 ) {
   const result = new Map<string, Outline>();
   const settledGroups = threadGroups(settledThreads);
-  for (const [section, threads] of sections) {
+  for (const [section, threads, folderRow] of sections) {
     for (const [groupId, members] of threadGroups(threads)) {
       const keys = members.map((t) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id)));
-      const id = `group:${section}:${groupId}`;
+      const listGroupId = folderRow ? `${groupId}#${folderRow}` : groupId;
+      const id = `group:${section}:${listGroupId}`;
       const outline = {
         id,
         group: members[0]!.group!,
+        listGroupId,
         section,
+        folderRow,
         members,
         partial:
           section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
@@ -139,7 +144,7 @@ const NO_COLLAPSED_GROUPS: ReadonlyArray<string> = [];
  * sides of a hook call stops the compiler from caching the drag callbacks.
  */
 export function useSidebarOutlines(input: {
-  readonly sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[]]>;
+  readonly sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[], string?]>;
   readonly routeKey: string | null;
   /** Every thread key the sections list, in order. */
   readonly threadKeys: readonly string[];
@@ -169,7 +174,7 @@ export function useSidebarOutlines(input: {
     groupOutlines: new Map([...outlines.values()].map((outline) => [outline.id, outline])),
     /** By group id. A group with rows in two sections has two outlines; either names it. */
     groupOutlinesByGroup: new Map(
-      [...outlines.values()].map((outline) => [outline.group.id, outline]),
+      [...outlines.values()].map((outline) => [outline.listGroupId, outline]),
     ),
     toggleGroup,
     // A collapsed group still shows the open thread's row, so settling it finds the thread after it.
@@ -281,7 +286,8 @@ export function SidebarThreadGroup(props: {
         type="button"
         data-sidebar-row={id}
         data-sidebar-parent={
-          section === "active" || section === "pinned" ? undefined : `shelf:${section}`
+          props.outline.folderRow ??
+          (section === "active" || section === "pinned" ? undefined : `shelf:${section}`)
         }
         aria-expanded={!collapsed}
         onClick={props.onToggle}
