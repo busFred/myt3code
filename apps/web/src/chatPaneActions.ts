@@ -79,7 +79,10 @@ export function canAddChatPane(layout: ChatPaneLayout, width: number): boolean {
 }
 
 function chatPaneGridWidth() {
-  return document.querySelector<HTMLElement>("[data-chat-pane-grid]")?.clientWidth ?? 0;
+  // A hidden grid (maximized side pane, no chat route) measures 0; the window bounds it instead.
+  return (
+    document.querySelector<HTMLElement>("[data-chat-pane-grid]")?.clientWidth || window.innerWidth
+  );
 }
 
 function resolveSidePane(target: ThreadRouteTarget) {
