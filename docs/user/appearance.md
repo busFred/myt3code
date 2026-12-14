@@ -12,6 +12,14 @@ Customize T3 Code's theme, light/dark appearance, math rendering, motion, and cu
 
 To replace the desktop interface with your own build or try live edits, see [Custom frontends on desktop](./custom-frontends.md).
 
+## Layout
+
+On web and desktop, choose **Settings → Appearance → Layout → VS Code-like** to switch to a sessions list with nested chats. Each session has its own tabs for the main chat, side chats, and subagents. Open sessions side by side and use the shared side pane for the focused session's files, changes, and other tools. Choose **VS Code Modern** in the theme picker to match VS Code's colors in light or dark mode.
+
+Alt-click a session (Option-click on macOS), or choose **Open to the side** from its menu, to open it in another pane. Open a side chat or subagent from its session to see it as a tab.
+
+The **Chat Pane** keyboard commands use `mod+Alt+Shift`. Add `U` for **New Side Chat**, `O` for **Open to the Side** (starts a new session), `Right` or `Left` for **Focus Next** or **Focus Previous**, `W` for **Close**, and `M` for **Maximize or Restore**. See [Keybindings](./keybindings.md#chat-panes) for command IDs and platform keys.
+
 ## Composer context
 
 Git-backed projects show branch and worktree controls below the composer before the first message. Turn on **Settings → Appearance → Composer context** (web and desktop) to keep those controls visible after the thread starts.

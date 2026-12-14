@@ -40,6 +40,19 @@ Remap under **Copy Link or Thread** and **Copy Number** in **Settings → Keybin
 - **PDF** (`preview.find`, default `mod+f`): Search the loaded document with the PDF pane focused. Press Esc to close Find.
 - **Browser page** (`preview.find`, default `mod+f` in a desktop browser tab): Searches the open page. If a page handles `mod+f` itself, use the browser's **⋮** menu. Not supported in web clients or streamed browser tabs.
 
+## Chat panes
+
+These commands are available in the [VS Code-like layout](./appearance.md#layout) when the terminal is out of focus.
+
+| Action                         | Command                    | Default               |
+| ------------------------------ | -------------------------- | --------------------- |
+| Chat Pane: New Side Chat       | `chatPane.newSideChat`     | `mod+Alt+Shift+U`     |
+| Chat Pane: Open to the Side    | `chatPane.openToSide`      | `mod+Alt+Shift+O`     |
+| Chat Pane: Focus Next          | `chatPane.focusNext`       | `mod+Alt+Shift+Right` |
+| Chat Pane: Focus Previous      | `chatPane.focusPrevious`   | `mod+Alt+Shift+Left`  |
+| Chat Pane: Close               | `chatPane.close`           | `mod+Alt+Shift+W`     |
+| Chat Pane: Maximize or Restore | `chatPane.toggleMaximized` | `mod+Alt+Shift+M`     |
+
 ## Hardware keyboards on iPad and Android
 
 - **iPad**: `Cmd+1`–`Cmd+9` open the first nine visible threads. Hold `Cmd` to see each thread's number; the numbers stay put until you let go, even if new activity reorders the list. `Cmd+K` opens the command palette (prefix with `>` for actions only); `Cmd+Shift+H` cycles host on a new thread. `Return` sends (`Shift+Return` for newline; `Cmd+Return` for opposite follow-up). Change Return behavior in **Settings → Keyboard**.
