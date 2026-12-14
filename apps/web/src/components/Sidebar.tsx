@@ -1873,8 +1873,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (!terminalOpen) composerRef?.current?.focusAtEnd();
       }
     }
-    if (vscodeLayout && event.altKey && openThreadToSide({ kind: "server", threadRef })) {
+    if (vscodeLayout && event.altKey) {
       event.preventDefault();
+      openThreadToSide({ kind: "server", threadRef });
       return;
     }
     navigateToThread(threadRef);
