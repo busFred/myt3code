@@ -148,6 +148,7 @@ import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
+import { openThreadToSide } from "../chatPaneActions";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
@@ -1915,6 +1916,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
         if (!terminalOpen) composerRef?.current?.focusAtEnd();
       }
+    }
+    if (vscodeLayout && event.altKey) {
+      event.preventDefault();
+      openThreadToSide({ kind: "server", threadRef });
+      return;
     }
     navigateToThread(threadRef);
     if (routeThreadKey !== threadKey) return;
