@@ -141,6 +141,7 @@ import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
+import { openThreadToSide } from "../chatPaneActions";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { useClientSettings, useLayoutMode } from "../hooks/useSettings";
@@ -1738,6 +1739,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     // macOS keeps counting quick clicks across rows, so only the open row's trailing click is a double-click.
     if (isTrailingDoubleClick(event.detail) && routeThreadKey === threadKey) {
+      return;
+    }
+    if (vscodeLayout && event.altKey) {
+      event.preventDefault();
+      openThreadToSide({ kind: "server", threadRef });
       return;
     }
     navigateToThread(threadRef);
