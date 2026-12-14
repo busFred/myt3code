@@ -285,7 +285,9 @@ function PaneColumn({
         onFocusCapture={focus}
       >
         <ComposerHandleContext value={focused ? (paletteComposer ?? localComposer) : localComposer}>
-          <ChatPaneSlots value={{ rightPanel, row, newTab }}>
+          <ChatPaneSlots
+            value={{ rightPanel, row, newTab, columns: singleColumn ? 1 : layout.panes.length }}
+          >
             <ThreadRouteView
               target={target}
               background={background}

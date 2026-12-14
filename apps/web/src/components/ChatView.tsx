@@ -4785,6 +4785,7 @@ export default function ChatView(props: ChatViewProps) {
               sheet={shouldUsePlanSidebarSheet}
               docked={paneSlots !== null}
               workspaceLayoutElement={paneSlots?.row ?? workspaceLayoutElement}
+              siblingColumns={paneSlots?.columns}
               widthStorageKey={`t3code:preview-panel-width:${activeThreadKey}`}
               sheetAnimationDurationMs={panelAnimationsActive ? panelAnimationDurationMs : 0}
               onCloseSheet={closePreviewPanelStable}
