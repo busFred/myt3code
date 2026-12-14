@@ -95,6 +95,9 @@ function startClientAppearance(): void {
     if (previous?.diffColorScheme !== settings.diffColorScheme) {
       root.dataset.diffColorScheme = settings.diffColorScheme;
     }
+    if (previous?.layoutMode !== settings.layoutMode) {
+      root.dataset.layoutMode = settings.layoutMode;
+    }
     if (previous?.chatWidth !== settings.chatWidth) {
       root.dataset.chatWidth = settings.chatWidth;
     }

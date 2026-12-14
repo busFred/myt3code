@@ -271,6 +271,39 @@ export function AppearanceSettingsPanel() {
         />
 
         <SettingsRow
+          {...searchableSetting("layout-mode")}
+          description={gt`VS Code-like arranges sessions, side-by-side chats and the side pane like VS Code's Agents window. Pair it with a VS Code Modern theme.`}
+          resetAction={
+            settings.layoutMode !== DEFAULT_UNIFIED_SETTINGS.layoutMode ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset layout to default`}
+                onClick={() => updateSettings({ layoutMode: DEFAULT_UNIFIED_SETTINGS.layoutMode })}
+              />
+            ) : null
+          }
+          control={
+            <div className="w-full sm:w-40">
+              <Select
+                value={settings.layoutMode}
+                onValueChange={(value) => {
+                  if (value === "native" || value === "vscode")
+                    updateSettings({ layoutMode: value });
+                }}
+              >
+                <SelectTrigger size="sm" className="w-full min-w-0" aria-label={gt`Layout`}>
+                  <SelectValue>
+                    {settings.layoutMode === "native" ? gt`Native` : gt`VS Code-like`}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  <SelectItem value="native">{gt`Native`}</SelectItem>
+                  <SelectItem value="vscode">{gt`VS Code-like`}</SelectItem>
+                </SelectPopup>
+              </Select>
+            </div>
+          }
+        />
+        <SettingsRow
           {...searchableSetting("chat-width")}
           description={gt`Set how wide messages and the composer can grow on large screens.`}
           resetAction={

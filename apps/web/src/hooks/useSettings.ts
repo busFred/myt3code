@@ -380,6 +380,10 @@ export function useClientSettings<T = ClientSettings>(
   );
 }
 
+export function useLayoutMode() {
+  return useClientSettings((settings) => settings.layoutMode);
+}
+
 export function mergeEnvironmentSettings(
   serverSettings: ServerSettings,
   clientSettings: ClientSettings,
