@@ -172,11 +172,11 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
+import { SidebarSessionChildren, type SidebarSessionChildrenProps } from "./SidebarSessionChildren";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
 // environment's map, and every memoized row, stable across them.
-import { SidebarSessionChildren, type SidebarSessionChildrenProps } from "./SidebarSessionChildren";
 
 export type SidebarProviderEntry = Pick<
   ProviderInstanceEntry,
