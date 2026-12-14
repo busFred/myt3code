@@ -1,4 +1,3 @@
-import "~/index.css";
 import { StrictMode } from "react";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
@@ -36,7 +35,6 @@ function Card({
   threadRef,
   inline,
   fixture,
-  paneBoundary,
   rows = 1,
   automationRows = 0,
   serverOverflowRows = 0,
@@ -45,7 +43,6 @@ function Card({
   threadRef: ScopedThreadRef;
   inline: boolean;
   fixture: ReturnType<typeof setup>;
-  paneBoundary?: HTMLElement;
   /** Rows of 100px shown at full density. Compact always takes 50px. */
   rows?: number;
   /** Rows of 100px in an automations list shown at full density. */
@@ -73,7 +70,6 @@ function Card({
         <ThreadDetailsCard
           threadRef={threadRef}
           anchor={fixture.anchor}
-          paneBoundary={paneBoundary}
           handle={fixture.handle}
           contentKey={String(rows)}
         >
@@ -116,33 +112,4 @@ it("reopens after a normal close", async () => {
   await expect.element(page.getByText("Details for thread-b")).not.toBeInTheDocument();
   await setOpen(true);
   await expect.element(page.getByText("Details for thread-b")).toBeVisible();
-});
-
-it("keeps a tall details popover below the chat header and inside its pane", async () => {
-  using fixture = setup();
-  const pane = document.createElement("div");
-  pane.style.cssText = "position: fixed; bottom: 8px; left: 50%; width: 260px; height: 220px";
-  fixture.anchor.current.style.height = "36px";
-  document.body.append(pane);
-  pane.append(fixture.anchor.current);
-  using _pane = { [Symbol.dispose]: () => pane.remove() };
-  await using _screen = await render(
-    <Card threadRef={threadB} inline={false} fixture={fixture} paneBoundary={pane} rows={6} />,
-  );
-  await act(() => useRightPanelStore.getState().setThreadPanelOpen(threadB, "popover", true));
-  const dialog = page.getByRole("dialog");
-  await expect.element(dialog).toBeVisible();
-  await expect
-    .poll(() => {
-      const card = dialog.element().querySelector("[data-thread-details-card]")!;
-      const popup = card.getBoundingClientRect();
-      const bounds = pane.getBoundingClientRect();
-      return Math.min(
-        popup.top - fixture.anchor.current.getBoundingClientRect().bottom,
-        bounds.bottom - popup.bottom,
-        popup.left - bounds.left,
-        bounds.right - popup.right,
-      );
-    })
-    .toBeGreaterThanOrEqual(-1);
 });

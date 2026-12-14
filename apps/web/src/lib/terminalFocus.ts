@@ -50,6 +50,11 @@ let enteredThreadKey: string | null = null;
 // Drawer visibility reruns reuse the root; a remounted chat must not inherit parked requests.
 const lastEnteredThreadByRoot = new WeakMap<HTMLElement, string>();
 let navigationRequestThreadKey: string | null = null;
+let pointerFocusedPane: HTMLElement | null = null;
+
+export function preserveFocusOnPanePointer(pane: HTMLElement): void {
+  pointerFocusedPane = pane;
+}
 
 function isPending(threadKey: string, terminalId: string): boolean {
   return pendingFocus?.threadKey === threadKey && pendingFocus.terminalId === terminalId;
@@ -144,6 +149,8 @@ export function restoreFocusOnThreadEnter(
   if (!requestedByHandler) pendingFocus = null;
   lastEnteredThreadByRoot.set(content.root, threadKey);
   navigationRequestThreadKey = null;
+  const preservePointerFocus = content.preserveFocus && pointerFocusedPane?.contains(content.root);
+  pointerFocusedPane = null;
   enteredThreadKey = threadKey;
   const previous = lastThreadFocus.get(threadKey);
   const isTerminalElement = (element: Element) =>
@@ -198,6 +205,7 @@ export function restoreFocusOnThreadEnter(
   content.root.ownerDocument.addEventListener("keydown", onKeyDown, true);
   if (
     !requestedByHandler &&
+    !preservePointerFocus &&
     !(content.preserveFocus && content.root.contains(content.root.ownerDocument.activeElement))
   ) {
     const drawer = selectThreadTerminalUiState(

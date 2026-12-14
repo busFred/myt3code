@@ -8,6 +8,8 @@ import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-rou
 import { T, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 
+import { chatTabKey, findChatPane, removeChatPane, removeChatTab } from "../chatPaneLayout.logic";
+import { updateChatPaneLayout } from "../chatPaneStore";
 import ChatView from "./ChatView";
 import { PoppedOutThreadState } from "./ThreadPopoutHost";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
@@ -185,7 +187,7 @@ export function ThreadRouteView({
     unlistedThreadDetail.error,
   );
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears pending file drops and navigates the router home once a server thread is confirmed missing
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears file drops and removes confirmed missing routes from their view
   useEffect(() => {
     if (target.kind !== "server" || !bootstrapComplete) {
       return;
@@ -194,11 +196,20 @@ export function ThreadRouteView({
       const { clearPendingFileDropsForThread } = useSidebarPendingFileDropStore.getState();
       clearPendingFileDropsForThread(target.threadRef);
       // A navigation under way, such as archive opening the project's draft, is not replaced.
-      if (!quiet && !navigating) {
+      if (pane && unfocused) {
+        updateChatPaneLayout((layout) => {
+          const owner = findChatPane(layout, target);
+          if (!owner || owner.id === layout.focusedPaneId) return layout;
+          const key = chatTabKey(target);
+          return key === chatTabKey(owner.session)
+            ? removeChatPane(layout, owner.id)
+            : removeChatTab(layout, owner.id, key);
+        });
+      } else if (!quiet && !navigating) {
         void navigate({ to: "/", replace: true });
       }
     }
-  }, [bootstrapComplete, navigate, navigating, quiet, renderState, target]);
+  }, [bootstrapComplete, navigate, navigating, pane, quiet, renderState, target, unfocused]);
 
   let view: React.ReactNode = null;
   let redirect: React.ReactNode = null;

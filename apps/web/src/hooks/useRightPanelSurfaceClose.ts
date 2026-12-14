@@ -30,6 +30,23 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useStableCallback } from "./useStableCallback";
 
+export function useDiscardUnusedSideChat() {
+  const deleteThread = useAtomCommand(threadEnvironment.delete, "side chat delete");
+  return useStableCallback(async (ref: ScopedThreadRef) => {
+    if (
+      readThreadShell(ref)?.lineage.sideChat !== true ||
+      !readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope)
+    ) {
+      return false;
+    }
+    const result = await deleteThread({
+      environmentId: ref.environmentId,
+      input: { threadId: ref.threadId, onlyIfUnused: true },
+    });
+    return result._tag === "Success";
+  });
+}
+
 /**
  * Closing releases preview and terminal sessions, and deletes a side chat that never ran.
  * Agent-driven browsers and terminal tabs require confirmation.
@@ -41,7 +58,7 @@ export function useRightPanelSurfaceClose(input: {
   const { threadRef, terminalLabelsById } = input;
   const view = useOwnerWindow();
   const closePreview = useAtomCommand(previewEnvironment.close, "preview close");
-  const deleteThread = useAtomCommand(threadEnvironment.delete, "side chat delete");
+  const discardSideChat = useDiscardUnusedSideChat();
   const canOperatePreview = useEnvironmentScope(
     threadRef?.environmentId ?? null,
     AuthPreviewOperateScope,
@@ -72,22 +89,12 @@ export function useRightPanelSurfaceClose(input: {
         terminalActions.closeTerminalSession(terminalId, ref);
       }
     }
-    if (
-      surface.kind === "thread" &&
-      // Only a side chat the shell still lists is thrown away with its tab; a subagent belongs to
-      // its parent's work, and an unlisted side chat is already deleted.
-      readThreadShell(scopeThreadRef(ref.environmentId, surface.threadId))?.lineage.sideChat ===
-        true &&
-      readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope)
-    ) {
+    if (surface.kind === "thread") {
       const sideChatRef = scopeThreadRef(ref.environmentId, surface.threadId);
       // The server keeps a side chat with a run or message. Reopen cannot tell one it deleted from
       // an idle subagent the shell leaves out, so forget the tab once the server has removed it.
-      void deleteThread({
-        environmentId: ref.environmentId,
-        input: { threadId: surface.threadId, onlyIfUnused: true },
-      }).then(async (result) => {
-        if (result._tag !== "Success" || !(await waitForThreadShellRemoval(sideChatRef))) return;
+      void discardSideChat(sideChatRef).then(async (deleted) => {
+        if (!deleted || !(await waitForThreadShellRemoval(sideChatRef))) return;
         useClosedViewStore.getState().forget({ kind: "panel-tab", threadRef: ref, surface });
       });
     }

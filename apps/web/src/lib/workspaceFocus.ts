@@ -218,12 +218,14 @@ export function createWorkspaceFocusController(doc: Document) {
     }
     return false;
   };
-  const focus = (name: string, restore = true, selector?: string, keepScroll = false) => {
-    const areas = Array.from(doc.querySelectorAll<HTMLElement>(AREA_SELECTOR)).filter(
+  const visibleAreas = (scope: ParentNode) =>
+    Array.from(scope.querySelectorAll<HTMLElement>(AREA_SELECTOR)).filter(
       (element) =>
         element.closest('[data-chat-pane-focused="false"]') === null &&
         isWorkspaceElementVisible(element),
     );
+  const focus = (name: string, restore = true, selector?: string, keepScroll = false) => {
+    const areas = visibleAreas(doc);
     const area =
       name === "content"
         ? (areas.find((element) => element.dataset.workspaceArea === "composer") ??
@@ -274,11 +276,9 @@ export function createWorkspaceFocusController(doc: Document) {
       )
     )
       return false;
-    const areas = Array.from((appModal ?? doc).querySelectorAll<HTMLElement>(AREA_SELECTOR))
-      .filter(isWorkspaceElementVisible)
-      .sort(
-        (left, right) => Number(left.dataset.workspaceOrder) - Number(right.dataset.workspaceOrder),
-      );
+    const areas = visibleAreas(appModal ?? doc).sort(
+      (left, right) => Number(left.dataset.workspaceOrder) - Number(right.dataset.workspaceOrder),
+    );
     if (areas.length === 0) return false;
     const activeArea = doc.activeElement?.closest<HTMLElement>(AREA_SELECTOR);
     const currentId = fromArea ?? activeArea?.dataset.workspaceArea ?? lastArea;

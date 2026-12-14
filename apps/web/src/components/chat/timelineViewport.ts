@@ -147,7 +147,8 @@ export function attachTimelineViewport(
       !(event.target instanceof Node) ||
       (!scrollNode.contains(event.target) &&
         ((event.target !== doc.body && event.target !== doc.documentElement) ||
-          isInSideChatPane(scrollNode))) ||
+          isInSideChatPane(scrollNode) ||
+          scrollNode.closest('[data-chat-pane-focused="false"]') !== null)) ||
       event.isComposing ||
       event.altKey ||
       event.ctrlKey ||
