@@ -1,0 +1,478 @@
+import { useAtomValue } from "@effect/atom-react";
+import { useRouter } from "@tanstack/react-router";
+import { useGT } from "gt-react";
+import { EllipsisIcon, XIcon } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+
+import {
+  chatPaneProject,
+  chatPaneRoute,
+  closeChatPane,
+  closeChatTab,
+  openDraftToSide,
+  resolveChatPaneSession,
+} from "../chatPaneActions";
+import {
+  activeChatTab,
+  chatTabKey,
+  findChatPane,
+  focusedChatPane,
+  MAX_CHAT_PANES,
+  resizeChatPanes,
+  syncChatPaneRoute,
+  type ChatPane,
+  type ChatPaneLayout,
+} from "../chatPaneLayout.logic";
+import { updateChatPaneLayout, useChatPaneStore } from "../chatPaneStore";
+import {
+  ComposerHandleContext,
+  useComposerHandleContext,
+  type ComposerHandleRef,
+} from "../composerHandleContext";
+import { useComposerDraftStore } from "../composerDraftStore";
+import { isCommandPaletteOpen } from "../commandPaletteBus";
+import { useRightPanelSheetLayout } from "../hooks/useRightPanelSheetLayout";
+import { useResizeDrag } from "../hooks/useResizeDrag";
+import { useStableCallback } from "../hooks/useStableCallback";
+import { cn } from "../lib/utils";
+import { registerCommands } from "../shortcuts/dispatcher";
+import { useQuietThreadShell } from "../state/entities";
+import { environmentThreadShells } from "../state/threads";
+import type { ThreadRouteTarget } from "../threadRoutes";
+import { ChatPaneSlots, EMPTY_CHAT_PANE_ATOM } from "./ChatPaneTitleBar";
+import { ThreadRouteView } from "./ThreadRouteView";
+import { RightPanelResizeHandle } from "./preview/RightPanelResizeHandle";
+import { Button } from "./ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
+import { SidebarInset } from "./ui/sidebar";
+import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+
+function usePaneTabTitle(target: ThreadRouteTarget) {
+  const gt = useGT();
+  const ref = target.kind === "server" ? target.threadRef : null;
+  const title = useAtomValue(
+    ref ? environmentThreadShells.quietThreadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
+    (shell) => shell?.title,
+  );
+  return title ?? (target.kind === "draft" ? gt`New thread` : gt`Thread`);
+}
+
+function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) {
+  const gt = useGT();
+  const router = useRouter();
+  const title = usePaneTabTitle(tab);
+  const key = chatTabKey(tab);
+  const selected = pane.activeTabKey === key;
+  const ref = tab.kind === "server" ? tab.threadRef : null;
+  const status = useAtomValue(
+    ref ? environmentThreadShells.threadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
+    (shell) => (shell ? resolveThreadListRowStatus(shell) : "ready"),
+  );
+  const label = {
+    connecting: gt`Connecting`,
+    reconnecting: gt`Reconnecting`,
+    offline: gt`Offline`,
+    approval: gt`Needs approval`,
+    input: gt`Needs input`,
+    request: gt`Needs attention`,
+    preparing: gt`Setting up`,
+    working: gt({ context: "thread status" })`Working`,
+    waiting: gt({ context: "thread status" })`Waiting`,
+    failed: gt`Failed`,
+    limited: gt`Rate limited`,
+    ready: gt`Ready`,
+  }[status];
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center border-r border-border",
+        selected && "bg-background",
+      )}
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={selected}
+        tabIndex={selected ? 0 : -1}
+        onClick={() => void router.navigate(chatPaneRoute(tab))}
+        className="flex h-8 max-w-48 items-center gap-1.5 px-2 text-xs focus-visible:outline-ring"
+      >
+        {status !== "ready" ? (
+          <span
+            role="img"
+            aria-label={label}
+            className={cn(
+              "size-2 shrink-0 rounded-full bg-muted-foreground",
+              (status === "working" || status === "preparing") && "bg-info-foreground",
+              (status === "approval" || status === "input" || status === "request") &&
+                "bg-warning-foreground",
+              status === "failed" && "bg-destructive",
+            )}
+          />
+        ) : null}
+        <span className="truncate">{title}</span>
+      </button>
+      {key !== chatTabKey(pane.session) ? (
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label={gt`Close ${{ title }}`}
+          onClick={() => void closeChatTab(router, pane, tab)}
+        >
+          <XIcon />
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function OtherPaneItem({ pane }: { pane: ChatPane }) {
+  const router = useRouter();
+  const target = activeChatTab(pane);
+  const title = usePaneTabTitle(target);
+  return <MenuItem onClick={() => void router.navigate(chatPaneRoute(target))}>{title}</MenuItem>;
+}
+
+function PaneColumn({
+  pane,
+  layout,
+  focused,
+  singleColumn,
+  background,
+  rightPanel,
+  row,
+  promotedDraftId,
+  splitter,
+}: {
+  pane: ChatPane;
+  layout: ChatPaneLayout;
+  focused: boolean;
+  singleColumn: boolean;
+  background: boolean;
+  rightPanel: HTMLDivElement | null;
+  row: HTMLDivElement | null;
+  promotedDraftId: Parameters<typeof syncChatPaneRoute>[3];
+  splitter: React.ReactNode;
+}) {
+  const gt = useGT();
+  const router = useRouter();
+  const [newTab, setNewTab] = useState<HTMLDivElement | null>(null);
+  const paletteComposer = useComposerHandleContext();
+  const localComposer = useRef<ComposerHandleRef["current"]>(null);
+  const target = activeChatTab(pane);
+  const focus = () => {
+    if (focused || background) return;
+    const destination = chatPaneRoute(target);
+    if (router.history.location.href !== router.buildLocation(destination).publicHref) {
+      void router.navigate(destination);
+    }
+  };
+  const actions = (
+    <Menu>
+      <MenuTrigger
+        render={<Button variant="ghost" size="icon-xs" aria-label={gt`Chat pane actions`} />}
+      >
+        <EllipsisIcon />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuItem
+          disabled={layout.panes.length >= MAX_CHAT_PANES || chatPaneProject(pane.session) === null}
+          onClick={() => openDraftToSide(router, pane.session)}
+        >
+          {gt`Open to the side`}
+        </MenuItem>
+        {layout.panes.length > 1 ? (
+          <>
+            <MenuItem
+              disabled={singleColumn && !layout.maximized}
+              onClick={() => {
+                if (!focused)
+                  void router.navigate(chatPaneRoute(target)).then(() => {
+                    updateChatPaneLayout((current) =>
+                      current.focusedPaneId === pane.id ? { ...current, maximized: true } : current,
+                    );
+                  });
+                else
+                  updateChatPaneLayout((current) => ({
+                    ...current,
+                    maximized: !current.maximized,
+                  }));
+              }}
+            >
+              {layout.maximized ? gt`Restore chat panes` : gt`Maximize chat pane`}
+            </MenuItem>
+            <MenuItem
+              onClick={() => void closeChatPane(router, pane)}
+            >{gt`Close chat pane`}</MenuItem>
+          </>
+        ) : null}
+        {singleColumn
+          ? layout.panes
+              .filter((other) => other.id !== pane.id)
+              .map((other) => <OtherPaneItem key={other.id} pane={other} />)
+          : null}
+      </MenuPopup>
+    </Menu>
+  );
+  return (
+    <section
+      data-chat-pane={pane.id}
+      data-chat-pane-focused={focused}
+      hidden={singleColumn && !focused}
+      className={cn(
+        "relative min-h-0 min-w-0",
+        singleColumn && !focused ? "hidden" : "flex flex-col",
+      )}
+    >
+      <div
+        className={cn(
+          "flex min-w-0 shrink-0 items-center border-b border-border bg-muted/40",
+          focused && "border-b-primary/60",
+        )}
+      >
+        <div
+          role="tablist"
+          aria-label={gt`Session chats`}
+          className="flex min-w-0 flex-1 overflow-x-auto"
+          onKeyDown={(event) => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            if (
+              !(event.target instanceof HTMLElement) ||
+              event.target.getAttribute("role") !== "tab"
+            )
+              return;
+            const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+            const index = pane.tabs.findIndex((tab) => chatTabKey(tab) === pane.activeTabKey);
+            const next =
+              event.key === "Home"
+                ? 0
+                : event.key === "End"
+                  ? pane.tabs.length - 1
+                  : direction
+                    ? (index + direction + pane.tabs.length) % pane.tabs.length
+                    : -1;
+            const tab = pane.tabs[next];
+            if (tab === undefined) return;
+            event.preventDefault();
+            event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+            void router.navigate(chatPaneRoute(tab));
+          }}
+        >
+          {pane.tabs.map((tab) => (
+            <ChatPaneTab key={chatTabKey(tab)} pane={pane} tab={tab} />
+          ))}
+        </div>
+        <div ref={setNewTab} className="flex shrink-0 items-center" />
+        <div className="shrink-0">{actions}</div>
+      </div>
+      <div className="flex min-h-0 flex-1" onPointerDownCapture={focus} onFocusCapture={focus}>
+        <ComposerHandleContext value={focused ? (paletteComposer ?? localComposer) : localComposer}>
+          <ChatPaneSlots value={{ rightPanel, row, newTab }}>
+            <ThreadRouteView
+              target={target}
+              background={background}
+              unfocused={!focused}
+              pane
+              {...(promotedDraftId === undefined || promotedDraftId === null
+                ? {}
+                : { promotedDraftId })}
+            />
+          </ChatPaneSlots>
+        </ComposerHandleContext>
+      </div>
+      {splitter}
+    </section>
+  );
+}
+
+function PaneSplitter({
+  index,
+  sizes,
+  grid,
+}: {
+  index: number;
+  sizes: number[];
+  grid: HTMLDivElement | null;
+}) {
+  const gt = useGT();
+  const current = sizes[index]!;
+  const total = current + sizes[index + 1]!;
+  const resize = (left: number) =>
+    updateChatPaneLayout((layout) => {
+      if (layout.sizes !== sizes) return layout;
+      const resized = resizeChatPanes(sizes, index, left);
+      return resized === sizes ? layout : { ...layout, sizes: resized };
+    });
+  const {
+    cancel: _cancel,
+    refresh: _refresh,
+    ...handlers
+  } = useResizeDrag<HTMLElement>(() => {
+    const width = grid?.clientWidth ?? 0;
+    if (!grid || width === 0) return null;
+    const minimum = Math.min(0.1, total / 2);
+    return {
+      width: current * width,
+      edge: "right",
+      bounds: { min: minimum * width, max: (total - minimum) * width },
+      resize: (pixels) => {
+        grid.style.setProperty(
+          "--chat-pane-columns-drag",
+          paneColumns(resizeChatPanes(sizes, index, pixels / width)),
+        );
+        return pixels;
+      },
+      cleanup: () => {
+        grid.style.removeProperty("--chat-pane-columns-drag");
+      },
+      finish: (pixels, moved) => {
+        if (moved) resize(pixels / width);
+      },
+      cancelOnInterrupt: true,
+    };
+  });
+  return (
+    <RightPanelResizeHandle
+      className="left-full -translate-x-1/2"
+      label={gt`Resize chat panes`}
+      handlers={handlers}
+      tabIndex={0}
+      aria-valuenow={Math.round(current * 100)}
+      aria-valuemin={Math.round(Math.min(0.1, total / 2) * 100)}
+      aria-valuemax={Math.round((total - Math.min(0.1, total / 2)) * 100)}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        resize(current + (event.key === "ArrowLeft" ? -0.025 : 0.025));
+      }}
+    />
+  );
+}
+
+function paneColumns(sizes: number[]) {
+  return sizes.map((size) => `minmax(0,${size}fr)`).join(" ");
+}
+
+export function ChatPaneHost({
+  target,
+  background,
+}: {
+  target: ThreadRouteTarget;
+  background: boolean;
+}) {
+  const router = useRouter();
+  const [row, setRow] = useState<HTMLDivElement | null>(null);
+  const [grid, setGrid] = useState<HTMLDivElement | null>(null);
+  const [rightPanel, setRightPanel] = useState<HTMLDivElement | null>(null);
+  const narrow = useRightPanelSheetLayout();
+  const stored = useChatPaneStore((state) => state.layout);
+  const ref = target.kind === "server" ? target.threadRef : null;
+  const shell = useQuietThreadShell(ref);
+  const promotedFrom = useComposerDraftStore((state) => {
+    if (ref === null) return null;
+    for (const pane of stored.panes) {
+      if (pane.session.kind !== "draft") continue;
+      const promoted = state.getPromotedDraftRedirect(pane.session.draftId);
+      if (promoted && scopedThreadKey(promoted) === scopedThreadKey(ref))
+        return pane.session.draftId;
+    }
+    return null;
+  });
+  const session = ref && shell === null ? null : resolveChatPaneSession(target, shell);
+  const layout = syncChatPaneRoute(stored, target, session, promotedFrom);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records the committed router target in the persisted pane store
+  useLayoutEffect(() => {
+    if (
+      !background &&
+      (session !== null || promotedFrom !== null || findChatPane(stored, target))
+    ) {
+      updateChatPaneLayout((current) => syncChatPaneRoute(current, target, session, promotedFrom));
+    }
+  }, [background, promotedFrom, session, stored, target]);
+  const focusedPane = focusedChatPane(layout);
+  const singleColumn = narrow || layout.maximized || background;
+  const runCommand = useStableCallback(
+    (action: "open" | "next" | "previous" | "close" | "maximize") => {
+      if (background || isCommandPaletteOpen() || !focusedPane) return false;
+      if (action === "open") {
+        if (layout.panes.length >= MAX_CHAT_PANES || chatPaneProject(focusedPane.session) === null)
+          return false;
+        openDraftToSide(router, focusedPane.session);
+      } else if (layout.panes.length < 2) {
+        return false;
+      } else if (action === "close") {
+        void closeChatPane(router, focusedPane);
+      } else if (action === "maximize") {
+        if (narrow) return false;
+        updateChatPaneLayout((current) => ({ ...current, maximized: !current.maximized }));
+      } else {
+        const index = layout.panes.indexOf(focusedPane);
+        const next =
+          (index + (action === "next" ? 1 : -1) + layout.panes.length) % layout.panes.length;
+        void router.navigate(chatPaneRoute(activeChatTab(layout.panes[next]!)));
+      }
+      return true;
+    },
+  );
+  const [commandRef] = useState(() => (node: HTMLDivElement | null) => {
+    if (node === null) return;
+    const handle = (action: Parameters<typeof runCommand>[0]) => (event: KeyboardEvent) => {
+      if (event.repeat || !runCommand(action)) return false;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    return registerCommands(
+      {
+        "chatPane.openToSide": handle("open"),
+        "chatPane.focusNext": handle("next"),
+        "chatPane.focusPrevious": handle("previous"),
+        "chatPane.close": handle("close"),
+        "chatPane.toggleMaximized": handle("maximize"),
+      },
+      { context: () => ({ vscodeLayout: true }) },
+    );
+  });
+  return (
+    <SidebarInset className="min-h-0 overflow-hidden overscroll-y-none" inert={background}>
+      <div
+        ref={setRow}
+        className="flex min-h-0 min-w-0 flex-1 overflow-hidden [&:has(>[data-chat-pane-right]>[data-preview-panel-maximized=true])>[data-chat-pane-grid]]:hidden"
+      >
+        <div
+          ref={setGrid}
+          data-chat-pane-grid=""
+          className="grid min-h-0 min-w-0 flex-1"
+          style={{
+            gridTemplateColumns: singleColumn
+              ? "minmax(0,1fr)"
+              : `var(--chat-pane-columns-drag, ${paneColumns(layout.sizes)})`,
+          }}
+        >
+          {layout.panes.map((pane, index) =>
+            narrow && pane !== focusedPane ? null : (
+              <PaneColumn
+                key={pane.id}
+                pane={pane}
+                layout={layout}
+                focused={pane === focusedPane}
+                singleColumn={singleColumn}
+                background={background}
+                rightPanel={pane === focusedPane ? rightPanel : null}
+                row={pane === focusedPane ? row : null}
+                promotedDraftId={pane === focusedPane ? promotedFrom : null}
+                splitter={
+                  !singleColumn && index < layout.panes.length - 1 ? (
+                    <PaneSplitter index={index} sizes={layout.sizes} grid={grid} />
+                  ) : null
+                }
+              />
+            ),
+          )}
+        </div>
+        <div ref={setRightPanel} className="contents" data-chat-pane-right="" />
+      </div>
+      <div ref={commandRef} hidden />
+    </SidebarInset>
+  );
+}

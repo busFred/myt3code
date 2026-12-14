@@ -45,6 +45,7 @@ export function resolveThreadOpenRoute(
   thread: Pick<OrchestrationV2ThreadShell, "lineage"> | null,
   fromPopout: boolean,
 ): ScopedThreadRef {
+  if (getClientSettings().layoutMode === "vscode") return threadRef;
   const parentThreadId = thread?.lineage.sideChat === true ? thread.lineage.parentThreadId : null;
   if (parentThreadId === null) return threadRef;
   const parentRef = scopeThreadRef(threadRef.environmentId, parentThreadId);
@@ -85,8 +86,13 @@ export function openSideThread(input: {
   readonly navigate: (threadRef: ScopedThreadRef) => void;
 }): SideThreadOpenTarget {
   const { threadRef, panelRef } = input;
+  const settings = getClientSettings();
+  if (settings.layoutMode === "vscode") {
+    input.navigate(threadRef);
+    return "main";
+  }
   const target = resolveSideThreadOpenTarget({
-    preference: getClientSettings().sideThreadOpenTarget,
+    preference: settings.sideThreadOpenTarget,
     intent: input.intent,
     panelAvailable: canOpenThreadInPanel(threadRef, panelRef),
   });

@@ -1,14 +1,17 @@
 import { useSyncExternalStore } from "react";
+import type { RouterHistory } from "@tanstack/react-router";
 
 export type HistoryDirection = "back" | "forward";
 
 function subscribeToNavigationHistory(onChange: () => void): () => void {
-  window.navigation.addEventListener("currententrychange", onChange);
-  return () => window.navigation.removeEventListener("currententrychange", onChange);
+  window.navigation?.addEventListener("currententrychange", onChange);
+  return () => window.navigation?.removeEventListener("currententrychange", onChange);
 }
 
 export function canNavigateHistory(direction: HistoryDirection): boolean {
-  return direction === "back" ? window.navigation.canGoBack : window.navigation.canGoForward;
+  return direction === "back"
+    ? (window.navigation?.canGoBack ?? false)
+    : (window.navigation?.canGoForward ?? false);
 }
 
 export function navigateHistory(direction: HistoryDirection) {
@@ -16,7 +19,17 @@ export function navigateHistory(direction: HistoryDirection) {
   else window.history.forward();
 }
 
-/** Only for Electron: the Navigation API is Chromium-only. */
-export function useCanNavigateHistory(direction: HistoryDirection): boolean {
-  return useSyncExternalStore(subscribeToNavigationHistory, () => canNavigateHistory(direction));
+export function useCanNavigateHistory(
+  direction: HistoryDirection,
+  history?: RouterHistory,
+): boolean {
+  const subscribe =
+    window.navigation || history === undefined ? subscribeToNavigationHistory : history.subscribe;
+  return useSyncExternalStore(subscribe, () =>
+    window.navigation || history === undefined
+      ? canNavigateHistory(direction)
+      : direction === "back"
+        ? history.canGoBack()
+        : true,
+  );
 }

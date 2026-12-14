@@ -62,6 +62,7 @@ export function useSideChat(input: {
 }) {
   const m = useMessages();
   const pendingRef = useRef(false);
+  const navigate = useNavigate();
   const confirmSideChatTurn = useAtomCommand(threadEnvironment.confirmSideChatTurn, {
     reportFailure: false,
   });
@@ -214,7 +215,15 @@ export function useSideChat(input: {
       if (modelSelection !== undefined) drafts.setModelSelection(targetRef, modelSelection);
       if (draft !== undefined) drafts.setPrompt(targetRef, draft);
     }
-    openPanel(() => useRightPanelStore.getState().openThread(threadRef, targetThreadId));
+    openPanel(() =>
+      openSideThread({
+        threadRef: targetRef,
+        panelRef: threadRef,
+        intent: "panel",
+        navigate: (ref) =>
+          void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) }),
+      }),
+    );
     return true;
   };
   const begin = async (content: SideChatStart) => {

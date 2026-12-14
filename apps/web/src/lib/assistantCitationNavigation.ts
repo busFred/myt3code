@@ -22,6 +22,7 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import * as Result from "effect/Result";
 import { useEffect } from "react";
 
+import { getClientSettings } from "../hooks/useSettings";
 import { useRightPanelStore } from "../rightPanelStore";
 import {
   isThreadPoppedOut,
@@ -121,6 +122,7 @@ export function assistantCitationRoute(
 ) {
   const tabOnParent =
     parentThreadId !== null &&
+    getClientSettings().layoutMode !== "vscode" &&
     !isThreadPoppedOut(scopeThreadRef(citation.environmentId, parentThreadId));
   return {
     to: "/$environmentId/$threadId" as const,
@@ -183,6 +185,14 @@ export function revealSideChatCitation(
     (routeThreadRef.threadId !== parentThreadId && routeThreadRef.threadId !== citation.threadId)
   ) {
     return;
+  }
+  if (getClientSettings().layoutMode === "vscode") {
+    if (routeThreadRef.threadId === citation.threadId) return;
+    return router.navigate({
+      ...assistantCitationRoute(citation, null),
+      state: (state) => ({ ...state, assistantCitationActivation: activation }),
+      replace: true,
+    });
   }
   const parentRef = scopeThreadRef(citation.environmentId, parentThreadId);
   if (isThreadPoppedOut(parentRef)) return;

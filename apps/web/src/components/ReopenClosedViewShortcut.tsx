@@ -1,3 +1,4 @@
+import { getClientSettings } from "../hooks/useSettings";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -262,7 +263,13 @@ export function ReopenClosedViewShortcut() {
         ? restore.surface
         : null;
     const thread = globalPullRequests || globalIssues || workflowRun ? null : readThreadShell(ref);
-    if (!workflowRun) {
+    const paneThreadId =
+      getClientSettings().layoutMode === "vscode" &&
+      restore.kind === "panel-tab" &&
+      restore.surface.kind === "thread"
+        ? restore.surface.threadId
+        : null;
+    if (!workflowRun && paneThreadId === null) {
       const owner = thread ?? drafts.getDraftThreadByRef(ref) ?? familyRow(ownerFamilies, ref);
       const project = owner
         ? readProject(scopeProjectRef(ref.environmentId, owner.projectId))
@@ -280,7 +287,15 @@ export function ReopenClosedViewShortcut() {
     if (router.history.location !== request.location) return;
 
     let destination;
-    if (workflowRun) {
+    if (paneThreadId !== null) {
+      destination = linkOptions({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams({
+          environmentId: ref.environmentId,
+          threadId: paneThreadId,
+        }),
+      });
+    } else if (workflowRun) {
       // The Workflows route opens the panel for the run it names.
       destination = linkOptions({
         to: "/workflows",
@@ -309,10 +324,11 @@ export function ReopenClosedViewShortcut() {
     }
 
     const { history } = router;
-    const consumeWorkflowRun = () => {
+    const consumeRouteRestoredView = () => {
       if (
-        workflowRun &&
-        readWorkflowEnvironmentIds().includes(EnvironmentId.make(workflowRun.environmentId))
+        paneThreadId !== null ||
+        (workflowRun &&
+          readWorkflowEnvironmentIds().includes(EnvironmentId.make(workflowRun.environmentId)))
       ) {
         useClosedViewStore.getState().remove(restore.id);
       }
@@ -320,7 +336,7 @@ export function ReopenClosedViewShortcut() {
     if (router.buildLocation(destination).publicHref === history.location.href) {
       const { reopenedViewId } = history.location.state;
       await navigate({ ...destination, state: reopenedViewId ? { reopenedViewId } : {} });
-      consumeWorkflowRun();
+      consumeRouteRestoredView();
       return;
     }
 
@@ -331,7 +347,7 @@ export function ReopenClosedViewShortcut() {
       if (action.type === "PUSH" && location.state.reopenedViewId === restore.id) {
         request.location = location;
         // The workflow run is reopened by navigation, which an unsaved draft can block.
-        consumeWorkflowRun();
+        consumeRouteRestoredView();
       }
     });
     // TanStack leaves navigate pending when a history blocker declines the push.

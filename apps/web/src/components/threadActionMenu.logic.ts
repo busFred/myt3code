@@ -8,6 +8,7 @@ import type { MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
   | "find"
+  | "open-to-side"
   | "popout"
   | "new-thread-on-branch"
   | "turn-into-project"
