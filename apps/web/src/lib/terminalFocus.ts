@@ -56,6 +56,12 @@ const reentryTargets = new Set<{
   readonly restore: () => void;
 }>();
 
+let pointerFocusedPane: HTMLElement | null = null;
+
+export function preserveFocusOnPanePointer(pane: HTMLElement): void {
+  pointerFocusedPane = pane;
+}
+
 function isPending(threadKey: string, terminalId: string): boolean {
   return pendingFocus?.threadKey === threadKey && pendingFocus.terminalId === terminalId;
 }
@@ -149,6 +155,8 @@ export function restoreFocusOnThreadEnter(
   if (!requestedByHandler) pendingFocus = null;
   lastEnteredThreadByRoot.set(content.root, threadKey);
   navigationRequestThreadKey = null;
+  const preservePointerFocus = content.preserveFocus && pointerFocusedPane?.contains(content.root);
+  pointerFocusedPane = null;
   enteredThreadKey = threadKey;
   const isTerminalElement = (element: Element) =>
     element.closest("[data-terminal-owner]") !== null ||
@@ -228,6 +236,7 @@ export function restoreFocusOnThreadEnter(
   };
   if (
     requestedByHandler ||
+    preservePointerFocus ||
     (content.preserveFocus && content.root.contains(content.root.ownerDocument.activeElement))
   )
     remember();

@@ -38,7 +38,7 @@ import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { popOutThread } from "../threadPopoutActions";
 import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
-import { openThreadToSide } from "../chatPaneActions";
+import { canOpenThreadToSide, openThreadToSide } from "../chatPaneActions";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
@@ -186,7 +186,14 @@ export function useThreadActionMenu(input: {
     );
     const layoutItems =
       layoutMode === "vscode"
-        ? [{ id: "open-to-side" as const, label: m(msg("Open to the side")) }, ...items]
+        ? [
+            {
+              id: "open-to-side" as const,
+              label: m(msg("Open to the side")),
+              disabled: !canOpenThreadToSide({ kind: "server", threadRef }),
+            },
+            ...items,
+          ]
         : items;
     const run = async (action: ThreadActionMenuId) => {
       if (action === "open-to-side") {
