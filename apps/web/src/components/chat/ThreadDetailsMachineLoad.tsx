@@ -4,7 +4,6 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT, plural, part } from "gt-react";
 import { use, useState, useSyncExternalStore } from "react";
 
-import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 import { useEnvironment } from "../../state/environments";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -18,6 +17,7 @@ import {
   summarizeHostStorage,
 } from "./ThreadDetailsMachineLoad.logic";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
+import { ThreadHeaderVisible } from "./ThreadHeaderVisible";
 import { UsageRow, type UsageTone } from "./ThreadDetailsUsage";
 
 const IDLE_HOST_RESOURCES_ATOM = Atom.make(
@@ -286,13 +286,10 @@ export function ThreadDetailsMachineLoad({
 }
 
 export function ThreadHeaderMachineLoad({ environmentId }: { environmentId: EnvironmentId }) {
-  const [visible, setVisible] = useState(false);
-  const observe = (element: HTMLDivElement) =>
-    observeResize(element, ([entry]) => setVisible((entry?.contentRect.width ?? 0) > 0));
   return (
-    <div ref={observe} className="hidden min-w-px shrink-0 @min-[36rem]/thread-header:flex">
-      {visible ? <ThreadDetailsMachineLoad environmentId={environmentId} compact /> : null}
-    </div>
+    <ThreadHeaderVisible className="@min-[36rem]/thread-header:flex">
+      <ThreadDetailsMachineLoad environmentId={environmentId} compact />
+    </ThreadHeaderVisible>
   );
 }
 

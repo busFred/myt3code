@@ -50,6 +50,7 @@ import { cn } from "../lib/utils";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./chat/threadDetailsPanelStyles";
 import { ThreadDetailsThreadPrRows } from "./chat/ThreadDetailsPrRows";
 import { ThreadDetailsThreadIssueRows } from "./chat/ThreadDetailsIssueRows";
+import { ThreadHeaderVisible } from "./chat/ThreadHeaderVisible";
 import { parsePullRequestReference } from "@t3tools/client-runtime/pull-request-link-input";
 import { getSourceControlPresentation } from "../sourceControlPresentation";
 import { changeRequestTermKind } from "./pullRequest/changeRequestTerm";
@@ -914,6 +915,34 @@ export function BranchToolbarBranchSelector({
     );
   }
 
+  const linkedBadges = (
+    <>
+      <ThreadPullRequestBadgeControl
+        render={<ComposerControl size="xs" />}
+        badge={prBadge}
+        environmentId={environmentId}
+        projectId={serverThread?.projectId ?? null}
+        pullRequests={serverThread?.pullRequests ?? []}
+        number={prNumber}
+        url={prUrl}
+        status={prStatus}
+        onOpenList={() => useRightPanelStore.getState().open(threadRef, "pull-requests")}
+        onOpenPullRequest={(event, targetUrl = prUrl) => {
+          if (targetUrl) openPrLink(event, targetUrl);
+        }}
+      />
+      {linkedIssues.length > 0 ? (
+        <ThreadLinkedIssueBadgeControl
+          render={<ComposerControl size="xs" className="min-w-0 max-w-28 shrink" />}
+          environmentId={environmentId}
+          threadRef={threadRef}
+          issues={linkedIssues}
+          onOpenList={() => useRightPanelStore.getState().open(threadRef, "pull-requests")}
+        />
+      ) : null}
+    </>
+  );
+
   return (
     <BranchPicker
       items={branchPickerItems}
@@ -961,33 +990,9 @@ export function BranchToolbarBranchSelector({
           className,
         )}
       >
-        {displayMode === "toolbar" ? (
-          <ThreadPullRequestBadgeControl
-            render={<ComposerControl size="xs" />}
-            badge={prBadge}
-            environmentId={environmentId}
-            projectId={serverThread?.projectId ?? null}
-            pullRequests={serverThread?.pullRequests ?? []}
-            number={prNumber}
-            url={prUrl}
-            status={prStatus}
-            onOpenList={() => useRightPanelStore.getState().open(threadRef, "pull-requests")}
-            onOpenPullRequest={(event, targetUrl = prUrl) => {
-              if (targetUrl) openPrLink(event, targetUrl);
-            }}
-          />
-        ) : null}
-        {displayMode === "toolbar" && linkedIssues.length > 0 ? (
-          <ThreadLinkedIssueBadgeControl
-            render={<ComposerControl size="xs" className="min-w-0 max-w-28 shrink" />}
-            environmentId={environmentId}
-            threadRef={threadRef}
-            issues={linkedIssues}
-            onOpenList={() => useRightPanelStore.getState().open(threadRef, "pull-requests")}
-          />
-        ) : null}
+        {displayMode === "toolbar" ? linkedBadges : null}
         <span
-          className="flex min-w-0"
+          className={cn("flex min-w-0", displayMode === "header" && "max-w-32")}
           onMouseDownCapture={(event) => {
             if (event.button !== 0 || event.ctrlKey) {
               event.stopPropagation();
@@ -1024,6 +1029,14 @@ export function BranchToolbarBranchSelector({
             </ComposerContextLabel>
           </ComboboxTrigger>
         </span>
+        {displayMode === "header" &&
+        (prBadge?.kind === "stack" ||
+          (prNumber !== undefined && prUrl !== undefined) ||
+          linkedIssues.length > 0) ? (
+          <ThreadHeaderVisible className="items-center gap-1 @min-[29rem]/thread-header:flex">
+            {linkedBadges}
+          </ThreadHeaderVisible>
+        ) : null}
         {displayMode === "panel" ? (
           <ThreadDetailsThreadPrRows
             threadRef={threadRef}

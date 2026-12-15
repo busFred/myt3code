@@ -407,6 +407,7 @@ import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel, useThreadDetailsTaskFolder } from "./chat/ThreadDetailsPanel";
 import { ThreadDetailsContext } from "./chat/ThreadDetailsUsage";
 import { ThreadHeaderMachineLoad } from "./chat/ThreadDetailsMachineLoad";
+import { ThreadHeaderVisible } from "./chat/ThreadHeaderVisible";
 import { ThreadHeaderChanges } from "./GitActionsControl";
 import {
   BranchToolbarBranchSelector,
@@ -4330,7 +4331,7 @@ export default function ChatView(props: ChatViewProps) {
                     onContextMenu={(event) => event.stopPropagation()}
                   >
                     {headerGitControls ? (
-                      <div className="min-w-0 max-w-32">
+                      <div className="min-w-0">
                         <BranchToolbarBranchSelector
                           displayMode="header"
                           ref={headerBranchSelectorRef}
@@ -4356,14 +4357,14 @@ export default function ChatView(props: ChatViewProps) {
                       </div>
                     ) : null}
                     {headerGitControls && gitCwd && activeThreadRef ? (
-                      <div className="hidden shrink-0 @min-[23rem]/thread-header:block">
+                      <ThreadHeaderVisible className="@min-[23rem]/thread-header:block">
                         <ThreadHeaderChanges
                           threadRef={activeThreadRef}
                           gitCwd={gitCwd}
                           workspaceMutationId={workspaceRevision.revision}
                           onOpenChanges={openChangesFromThreadPanelStable}
                         />
-                      </div>
+                      </ThreadHeaderVisible>
                     ) : null}
                     <ThreadHeaderMachineLoad environmentId={detailsEnvironmentId} />
                     {showOpenInPicker ? (
