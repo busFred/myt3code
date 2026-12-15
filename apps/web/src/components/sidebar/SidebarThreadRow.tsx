@@ -1403,7 +1403,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const showPin =
     props.isPinned && (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
   const pinIndicator = showPin ? (
-    props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
+    props.pinningSupported && canOperateThread && !sortable?.isDragging && !props.sessionRow ? (
       <SharedTooltipTrigger
         render={
           <button
@@ -2018,7 +2018,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <span
                   className={cn(
                     "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
-                    !isWoke && "group-any-hover/sidebar-row:opacity-0",
+                    !isWoke && !props.sessionRow && "group-any-hover/sidebar-row:opacity-0",
                     // Snooze and Settle are wider than the time, so they take its place instead of
                     // covering the title. Hidden, it must not take their clicks.
                     ((variantAction === "settle" && showSnoozeButton) || outline) &&
@@ -2085,7 +2085,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     </span>
                   )}
                 </span>
-                {variantAction === "unsnooze" ? (
+                {/* Session rows keep pin, snooze and settle in the context menu only, so a stray click can't fire them. */}
+                {props.sessionRow ? null : variantAction === "unsnooze" ? (
                   !props.snoozeSupported ? null : (
                     <button
                       type="button"
