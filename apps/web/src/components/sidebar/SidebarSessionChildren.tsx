@@ -9,15 +9,8 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import * as Option from "effect/Option";
-import { useGT, useMessages } from "gt-react";
-import {
-  BotIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ListTreeIcon,
-  MessageSquareIcon,
-} from "lucide-react";
-import { useState } from "react";
+import { useMessages } from "gt-react";
+import { BotIcon, ListTreeIcon, MessageSquareIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 import { environmentThreadShells, threadFamilies } from "~/state/threads";
@@ -58,81 +51,64 @@ export type SidebarSessionChildrenProps = {
   sessionKey: string;
   threads: readonly EnvironmentThreadShell[];
   activeChildKey: string | null;
-  defaultExpanded: boolean;
+  // The open session's family is already mounted; any other session mounts it while expanded.
+  familyMounted: boolean;
   providerEntries: ReadonlyMap<string, ReadonlyMap<string, SidebarProviderEntry>>;
   onNavigate: (ref: ScopedThreadRef) => void;
 };
 
 export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
-  const gt = useGT();
   const messages = useMessages();
-  const [expanded, setExpanded] = useState(props.defaultExpanded);
-  useSidebarSessionFamily(expanded && !props.defaultExpanded ? props.sessionKey : null);
-  const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
-  const disclosureKey = `session-children:${props.sessionKey}`;
+  useSidebarSessionFamily(props.familyMounted ? null : props.sessionKey);
   return (
     <div className="ms-9 min-w-0 border-s border-sidebar-border ps-1 text-xs text-sidebar-muted-foreground">
-      <button
-        type="button"
-        aria-expanded={expanded}
-        data-sidebar-row={disclosureKey}
-        data-sidebar-parent={props.sessionKey}
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={() => setExpanded(!expanded)}
-        className="flex h-6 w-full cursor-pointer items-center gap-1 rounded-md px-1.5 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-      >
-        <Chevron aria-hidden className="size-3.5" />
-        {gt`Chats (${{ count: props.threads.length }})`}
-      </button>
-      {expanded ? (
-        <ul>
-          {props.threads.map((thread) => {
-            const ref = scopeThreadRef(thread.environmentId, thread.id);
-            const key = scopedThreadKey(ref);
-            const active = props.activeChildKey === key;
-            const Icon = thread.lineage.workflowStep
-              ? ListTreeIcon
-              : thread.lineage.sideChat
-                ? MessageSquareIcon
-                : BotIcon;
-            const provider =
-              props.providerEntries.get(thread.environmentId)?.get(thread.providerInstanceId)
-                ?.displayName ??
-              thread.runtime?.providerName ??
-              thread.providerInstanceId;
-            const pill = resolveThreadStatusPill({ thread });
-            const status = pill
-              ? messages(pill.label)
-              : threadRelationshipStatusLabel(
-                  thread.source.activityRunStatus ?? thread.source.status ?? "idle",
-                  messages,
-                );
-            return (
-              <li key={key}>
-                <button
-                  type="button"
-                  aria-current={active ? "page" : undefined}
-                  data-sidebar-row={key}
-                  data-sidebar-parent={disclosureKey}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={() => props.onNavigate(ref)}
-                  className={cn(
-                    "flex h-6 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                    active && "bg-sidebar-row-selected text-sidebar-foreground",
-                  )}
-                >
-                  <SharedTooltipTrigger render={<span className="shrink-0" />} label={provider}>
-                    <Icon aria-hidden className="size-3.5" />
-                    <span className="sr-only">{provider}</span>
-                  </SharedTooltipTrigger>
-                  <span className="min-w-0 flex-1 truncate">{thread.title}</span>
-                  <span className={cn("max-w-[33%] truncate", pill?.colorClass)}>{status}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
+      <ul>
+        {props.threads.map((thread) => {
+          const ref = scopeThreadRef(thread.environmentId, thread.id);
+          const key = scopedThreadKey(ref);
+          const active = props.activeChildKey === key;
+          const Icon = thread.lineage.workflowStep
+            ? ListTreeIcon
+            : thread.lineage.sideChat
+              ? MessageSquareIcon
+              : BotIcon;
+          const provider =
+            props.providerEntries.get(thread.environmentId)?.get(thread.providerInstanceId)
+              ?.displayName ??
+            thread.runtime?.providerName ??
+            thread.providerInstanceId;
+          const pill = resolveThreadStatusPill({ thread });
+          const status = pill
+            ? messages(pill.label)
+            : threadRelationshipStatusLabel(
+                thread.source.activityRunStatus ?? thread.source.status ?? "idle",
+                messages,
+              );
+          return (
+            <li key={key}>
+              <button
+                type="button"
+                aria-current={active ? "page" : undefined}
+                data-sidebar-row={key}
+                data-sidebar-parent={props.sessionKey}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => props.onNavigate(ref)}
+                className={cn(
+                  "flex h-5.5 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  active && "bg-sidebar-row-selected text-sidebar-foreground",
+                )}
+              >
+                <SharedTooltipTrigger render={<span className="shrink-0" />} label={provider}>
+                  <Icon aria-hidden className="size-3.5" />
+                  <span className="sr-only">{provider}</span>
+                </SharedTooltipTrigger>
+                <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+                <span className={cn("max-w-[33%] truncate", pill?.colorClass)}>{status}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
