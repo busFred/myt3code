@@ -1274,10 +1274,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     onSnooze(threadRef, preset);
   };
   const [snoozeMenuOpenRaw, setSnoozeMenuOpen] = useState(false);
-  // Nested chats follow the open session until toggled; the toggle holds only while openness is unchanged.
-  const [chatsToggle, setChatsToggle] = useState<{ active: boolean; expanded: boolean } | null>(
-    null,
-  );
+  // Nested chats open only from the chevron; opening the session itself leaves them as they were.
+  const [chatsExpanded, setChatsExpanded] = useState(false);
   const [collapsedChildGroups, setCollapsedChildGroups] = useState<ReadonlySet<string>>(new Set());
   // If the turn isn't queued even at zero message age, no clock reading
   // could make it queued. Skip the clock reset and its extra render as the
@@ -1912,10 +1910,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
   const nestedCount = (props.sessionChildren?.length ?? 0) + (props.sessionTasks?.length ?? 0);
   const hasNestedChats = Boolean(nestedCount && props.sessionChildActions);
-  const chatsExpanded =
-    chatsToggle !== null && chatsToggle.active === props.isActive
-      ? chatsToggle.expanded
-      : props.isActive;
   const nestedChats =
     hasNestedChats && chatsExpanded && props.sessionChildActions ? (
       <SidebarSessionChildren
@@ -1950,7 +1944,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();
-            setChatsToggle({ active: props.isActive, expanded: !chatsExpanded });
+            setChatsExpanded(!chatsExpanded);
           }}
           className="absolute start-2.5 top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         />
