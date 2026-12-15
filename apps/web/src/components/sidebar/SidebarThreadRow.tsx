@@ -1821,7 +1821,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             event.stopPropagation();
             setChatsToggle({ active: props.isActive, expanded: !chatsExpanded });
           }}
-          className="absolute start-4 top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="absolute start-0.5 top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         />
       }
       label={chatsLabel}
@@ -1919,7 +1919,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   ? cn("flex flex-col justify-center px-2.5", props.sessionRow ? "py-px" : "py-1.5")
                   : cn("flex items-center gap-2.5 px-2.5", props.sessionRow ? "h-7" : "h-9"),
                 // Lines titles up with the folder name, past its chevron and icon.
-                outline ? "ps-3" : inFolder && "ps-9",
+                // Session rows step in just past their chats chevron, under the project icon.
+                outline ? "ps-3" : props.sessionRow ? "ps-4.5" : inFolder && "ps-9",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
