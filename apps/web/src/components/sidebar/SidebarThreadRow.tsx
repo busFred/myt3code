@@ -1147,6 +1147,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const [chatsToggle, setChatsToggle] = useState<{ active: boolean; expanded: boolean } | null>(
     null,
   );
+  const [collapsedChildGroups, setCollapsedChildGroups] = useState<ReadonlySet<string>>(new Set());
   // The React Compiler caches render results on their inputs, so a clock read
   // here would stay frozen until `thread` changes and a queued-turn gate would
   // never reopen. The gate's clock is state, reset with the thread.
@@ -1802,6 +1803,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         threads={props.sessionChildren}
         activeChildKey={props.sessionActiveChildKey ?? null}
         familyMounted={props.isActive}
+        collapsedGroups={collapsedChildGroups}
+        onToggleGroup={(group) =>
+          setCollapsedChildGroups((previous) => {
+            const next = new Set(previous);
+            if (next.has(group)) next.delete(group);
+            else next.add(group);
+            return next;
+          })
+        }
         {...props.sessionChildActions}
       />
     ) : null;
