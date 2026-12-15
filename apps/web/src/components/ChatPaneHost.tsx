@@ -61,6 +61,14 @@ function usePaneTabTitle(target: ThreadRouteTarget) {
   return title ?? (target.kind === "draft" ? gt`New thread` : gt`Thread`);
 }
 
+// Attached only while a tab is active. The strip often has no width yet when the pane mounts, so
+// the active tab is scrolled back into view whenever the strip resizes too.
+function scrollTabIntoView(node: HTMLDivElement | null) {
+  const strip = node?.closest<HTMLElement>("[data-chat-pane-tabs]");
+  if (!node || !strip) return;
+  return observeResize(strip, () => node.scrollIntoView({ block: "nearest", inline: "nearest" }));
+}
+
 function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) {
   const gt = useGT();
   const router = useRouter();
@@ -97,6 +105,7 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
   }[status];
   return (
     <div
+      ref={selected ? scrollTabIntoView : undefined}
       data-chat-pane-tab=""
       className={cn(
         "relative before:pointer-events-none before:absolute before:inset-y-0 before:z-10 before:w-0.5 before:bg-primary data-[chat-pane-insert=before]:before:start-0 data-[chat-pane-insert=after]:before:end-0 [&:not([data-chat-pane-insert])]:before:hidden",
