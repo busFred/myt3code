@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import { keepChatPaneTab } from "../chatPaneActions";
 import { PlusIcon } from "lucide-react";
 import { ChatPaneSlots, ChatPaneTitleBarSlot } from "./ChatPaneTitleBar";
 import { Button } from "./ui/button";
@@ -3516,6 +3517,14 @@ export default function ChatView(props: ChatViewProps) {
     setThreadError,
   });
   const { onSend, captureDetachedSend } = useComposerSend({
+    onDispatchMessage: paneSlots
+      ? () =>
+          keepChatPaneTab(
+            draftId === null
+              ? { kind: "server", threadRef: routeThreadRef }
+              : { kind: "draft", draftId },
+          )
+      : undefined,
     environmentId,
     workspaceMissing: missingWorkspace !== null,
     routeThreadKey,
@@ -4790,7 +4799,7 @@ export default function ChatView(props: ChatViewProps) {
               sheet={shouldUsePlanSidebarSheet}
               docked={paneSlots !== null}
               workspaceLayoutElement={paneSlots?.row ?? workspaceLayoutElement}
-              siblingColumns={paneSlots?.columns}
+              siblingMinWidth={paneSlots?.chatMinWidth}
               widthStorageKey={`t3code:preview-panel-width:${activeThreadKey}`}
               sheetAnimationDurationMs={panelAnimationsActive ? panelAnimationDurationMs : 0}
               onCloseSheet={closePreviewPanelStable}

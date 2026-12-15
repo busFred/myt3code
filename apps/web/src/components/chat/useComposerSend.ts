@@ -288,6 +288,7 @@ interface ComposerSendInput {
   readonly activePendingUserInput: PendingThreadRequests["activePendingUserInput"];
   readonly onAdvanceActivePendingUserInput: PendingThreadRequests["onAdvanceActivePendingUserInput"];
   readonly onRespondToApproval: PendingThreadRequests["onRespondToApproval"];
+  readonly onDispatchMessage?: (() => void) | undefined;
   readonly beginLocalDispatch: LocalDispatchState["beginLocalDispatch"];
   readonly resetLocalDispatch: LocalDispatchState["resetLocalDispatch"];
   readonly beginWorktreeSetup: ReturnType<typeof useWorktreeSetup>["begin"];
@@ -387,6 +388,7 @@ export function useComposerSend(input: ComposerSendInput) {
     activePendingUserInput,
     onAdvanceActivePendingUserInput,
     onRespondToApproval: onRespondToApprovalStable,
+    onDispatchMessage,
     beginLocalDispatch,
     resetLocalDispatch,
     beginWorktreeSetup,
@@ -697,6 +699,7 @@ export function useComposerSend(input: ComposerSendInput) {
         setThreadError(activeThread.id, capabilities.fileBlockReason);
         return;
       }
+      if (hasSendableContent) onDispatchMessage?.();
       const sendsDraft = hasSendableContent && !sendCtx.answeringPendingUserInput;
       sendInFlightRef.current = true;
       if (capabilities.supportsAttachmentUploads) startDraftAttachmentUploads(snapshot.attachments);
@@ -1012,6 +1015,7 @@ export function useComposerSend(input: ComposerSendInput) {
       );
       return;
     }
+    onDispatchMessage?.();
     const threadIdForSend = activeThread.id;
     const sendSnapshot = snapshotComposerSend({
       prompt: promptForSend,

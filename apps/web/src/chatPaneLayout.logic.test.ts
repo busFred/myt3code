@@ -3,15 +3,20 @@ import { describe, expect, it } from "vite-plus/test";
 import { DraftId } from "./composerDraftStore";
 import {
   activeChatTab,
-  addChatPane,
+  canAddChatPane,
+  chatPaneGeometry,
+  chatPanes,
   chatTabKey,
   EMPTY_CHAT_PANE_LAYOUT,
+  focusedChatPane,
+  migrateChatPaneLayout,
+  moveChatTab,
   normalizeChatPaneLayout,
+  openChatTab,
+  pinChatTab,
   reconcilePromotedChatPanes,
-  removeChatPane,
   removeChatTab,
-  resizeChatPanes,
-  syncChatPaneRoute,
+  splitChatPane,
 } from "./chatPaneLayout.logic";
 import type { ThreadRouteTarget } from "./threadRoutes";
 
@@ -22,129 +27,139 @@ const server = (
   kind: "server",
   threadRef: { environmentId: EnvironmentId.make(environment), threadId: ThreadId.make(id) },
 });
+const a = server("a");
+const b = server("b");
+const c = server("c", "second");
+const d = server("d");
+const size = { width: 2000, height: 1200 };
+const initial = openChatTab(EMPTY_CHAT_PANE_LAYOUT, a, "pinned");
 
 describe("chat pane layout", () => {
-  it("routes a child into its existing session pane, preserving other panes and deduplicating tabs", () => {
-    const root = server("root");
-    const child = server("child");
-    const other = server("root", "second");
-    const initial = syncChatPaneRoute(EMPTY_CHAT_PANE_LAYOUT, root, root);
-    const split = syncChatPaneRoute(addChatPane(initial, other, other), other, other);
-    const opened = syncChatPaneRoute(split, child, root);
-    expect(opened.panes[0]?.tabs).toEqual([root, child]);
-    expect(opened.panes[1]).toBe(split.panes[1]);
+  it("replaces the preview in place and keeps a pinned tab across previews", () => {
+    const preview = openChatTab(initial, b, "preview");
+    const appended = openChatTab(preview, d, "pinned");
+    const replaced = openChatTab(appended, c, "preview");
+    expect(focusedChatPane(replaced)).toMatchObject({
+      tabs: [a, c, d],
+      activeTabKey: chatTabKey(c),
+      previewTabKey: chatTabKey(c),
+    });
+    const pinned = pinChatTab(replaced, c);
+    expect(focusedChatPane(pinned)?.previewTabKey).toBeNull();
+    expect(focusedChatPane(openChatTab(pinned, b, "preview"))?.tabs).toEqual([a, c, d, b]);
+  });
+
+  it("focuses an already open chat across groups without duplicating or unpinning it", () => {
+    const split = splitChatPane(initial, initial.focusedPaneId, b, "right", size);
+    const opened = openChatTab(split, a, "preview");
     expect(opened.focusedPaneId).toBe(initial.focusedPaneId);
-    expect(syncChatPaneRoute(opened, child, root)).toBe(opened);
-    expect(syncChatPaneRoute(opened, child, child)).toBe(opened);
-    const rootActive = syncChatPaneRoute(opened, root, root);
-    const unfocused = syncChatPaneRoute(rootActive, other, other);
-    const childAsSession = syncChatPaneRoute(unfocused, child, child);
-    expect(childAsSession.panes[0]?.tabs).toEqual([root, child]);
-    expect(activeChatTab(childAsSession.panes[0]!)).toEqual(child);
-    expect(childAsSession.focusedPaneId).toBe(initial.focusedPaneId);
-    expect(syncChatPaneRoute(childAsSession, child, child)).toBe(childAsSession);
-    const switched = syncChatPaneRoute(opened, other, other);
-    expect(switched.panes[0]).toBe(opened.panes[0]);
-    const replacement = server("new");
-    expect(syncChatPaneRoute(switched, replacement, replacement).panes).toEqual([
-      switched.panes[0],
+    expect(focusedChatPane(opened)).toEqual(initial.root);
+    expect(chatPanes(opened.root).flatMap((pane) => pane.tabs)).toEqual([a, b]);
+    expect(openChatTab(opened, a, "route")).toBe(opened);
+    const preview = openChatTab(opened, c, "preview");
+    expect(focusedChatPane(openChatTab(preview, c, "pinned"))?.previewTabKey).toBeNull();
+  });
+
+  it.each([
+    ["left", "horizontal", [b, a]],
+    ["right", "horizontal", [a, b]],
+    ["up", "vertical", [b, a]],
+    ["down", "vertical", [a, b]],
+  ] as const)(
+    "splits %s in reading order and collapses when the last tab closes",
+    (direction, axis, order) => {
+      const split = splitChatPane(initial, initial.focusedPaneId, b, direction, size);
+      expect(split.root).toMatchObject({ direction: axis, sizes: [0.5, 0.5] });
+      expect(
+        chatPaneGeometry(split.root!, size).groups.map(({ pane }) => activeChatTab(pane)),
+      ).toEqual(order);
+      const closed = removeChatTab(split, split.focusedPaneId!, chatTabKey(b));
+      expect(closed).toEqual(initial);
+      expect(removeChatTab(closed, closed.focusedPaneId!, chatTabKey(a))).toBe(
+        EMPTY_CHAT_PANE_LAYOUT,
+      );
+    },
+  );
+
+  it("enforces group minimum dimensions and the four-group limit", () => {
+    expect(
+      canAddChatPane(initial, initial.focusedPaneId, "right", { width: 725, height: 240 }),
+    ).toBe(false);
+    expect(
+      canAddChatPane(initial, initial.focusedPaneId, "right", { width: 726, height: 240 }),
+    ).toBe(true);
+    expect(
+      canAddChatPane(initial, initial.focusedPaneId, "down", { width: 360, height: 485 }),
+    ).toBe(false);
+    expect(
+      canAddChatPane(initial, initial.focusedPaneId, "down", { width: 360, height: 486 }),
+    ).toBe(true);
+    const split = splitChatPane(initial, initial.focusedPaneId, b, "right", size);
+    const third = splitChatPane(split, split.focusedPaneId, c, "down", size);
+    const fourth = splitChatPane(third, third.focusedPaneId, d, "left", size);
+    expect(chatPanes(fourth.root)).toHaveLength(4);
+    expect(splitChatPane(fourth, fourth.focusedPaneId, server("e"), "up", size)).toBe(fourth);
+  });
+
+  it("moves a preview into another group as a normal tab and inserts it at the drop slot", () => {
+    const split = splitChatPane(
+      openChatTab(EMPTY_CHAT_PANE_LAYOUT, a, "preview"),
+      1,
+      b,
+      "right",
+      size,
+    );
+    const moved = moveChatTab(split, a, split.focusedPaneId!, 0);
+    expect(chatPanes(moved.root)).toEqual([
       {
-        ...switched.panes[1],
-        session: replacement,
-        tabs: [replacement],
-        activeTabKey: chatTabKey(replacement),
+        id: split.focusedPaneId,
+        tabs: [a, b],
+        activeTabKey: chatTabKey(a),
+        previewTabKey: null,
       },
     ]);
   });
 
-  it("retains the pane through draft promotion and keeps the root when a child tab closes", () => {
-    const draftId = DraftId.make("draft");
-    const draft = { kind: "draft", draftId } as const;
-    const root = server("root");
-    const child = server("child");
-    const initial = syncChatPaneRoute(EMPTY_CHAT_PANE_LAYOUT, draft, draft);
-    const promoted = reconcilePromotedChatPanes(initial, () => root.threadRef);
-    const pane = promoted.panes[0]!;
-    expect(pane.id).toBe(initial.panes[0]?.id);
-    expect(promoted.sizes).toBe(initial.sizes);
-    expect(pane.tabs).toEqual([root]);
-    const opened = syncChatPaneRoute(promoted, child, root);
-    expect(removeChatTab(opened, pane.id, chatTabKey(root))).toBe(opened);
-    const closed = removeChatTab(opened, pane.id, chatTabKey(child));
-    expect(activeChatTab(closed.panes[0]!)).toEqual(root);
-  });
-
-  it("reconciles an unfocused draft before its server thread can open in a second pane", () => {
-    const front = server("front");
-    const promoted = server("promoted");
+  it("retains a draft's group through promotion and deduplicates it against an open server tab", () => {
     const draft = { kind: "draft", draftId: DraftId.make("draft") } as const;
-    const layout = addChatPane(addChatPane(EMPTY_CHAT_PANE_LAYOUT, front, front), draft, draft);
-    const resolve = () => promoted.threadRef;
-    const reconciled = reconcilePromotedChatPanes(layout, resolve);
-    expect(reconciled.panes[1]).toMatchObject({
-      id: layout.panes[1]?.id,
-      session: promoted,
-      tabs: [promoted],
-      activeTabKey: chatTabKey(promoted),
-    });
-    expect(reconciled.focusedPaneId).toBe(layout.focusedPaneId);
-    expect(addChatPane(reconciled, promoted, promoted)).toBe(reconciled);
-    expect(reconcilePromotedChatPanes(reconciled, resolve)).toBe(reconciled);
-    const duplicate = addChatPane(layout, promoted, promoted);
-    expect(reconcilePromotedChatPanes(duplicate, resolve).panes).toEqual([
-      duplicate.panes[0],
-      duplicate.panes[2],
-    ]);
-    const frontAndPromoted = syncChatPaneRoute(EMPTY_CHAT_PANE_LAYOUT, promoted, front);
-    const duplicateTab = syncChatPaneRoute(frontAndPromoted, draft, front);
-    expect(reconcilePromotedChatPanes(duplicateTab, resolve).panes).toEqual(frontAndPromoted.panes);
+    const split = splitChatPane(initial, initial.focusedPaneId, draft, "right", size);
+    const promoted = reconcilePromotedChatPanes(split, () => b.threadRef);
+    expect(focusedChatPane(promoted)).toMatchObject({ id: split.focusedPaneId, tabs: [b] });
+    expect(reconcilePromotedChatPanes(split, () => a.threadRef)).toEqual(initial);
   });
 
-  it("falls back to an empty layout when persisted state breaks the pane invariants", () => {
-    const a = server("a");
-    const b = server("b");
-    const layout = addChatPane(addChatPane(EMPTY_CHAT_PANE_LAYOUT, a, a), b, b);
-    const [first, second] = layout.panes;
-    expect(normalizeChatPaneLayout(layout)).toEqual(layout);
+  it("decodes groups strictly and rejects broken invariants and legacy values in v2", () => {
+    const split = splitChatPane(initial, initial.focusedPaneId, b, "right", size);
+    const [first, second] = chatPanes(split.root);
+    expect(normalizeChatPaneLayout(split)).toEqual(split);
     for (const invalid of [
+      undefined,
       {},
-      { ...layout, focusedPaneId: 99 },
-      { ...layout, sizes: [1] },
-      { ...layout, sizes: [0, 1] },
-      { ...layout, sizes: [Infinity, 1] },
-      { ...layout, sizes: [0.6, 0.6] },
-      { ...layout, panes: [first, { ...second, id: first?.id }] },
-      { ...layout, panes: [first, { ...first, id: second?.id }] },
-      { ...layout, panes: [first, { ...second, tabs: [{ kind: "server", threadRef: {} }] }] },
+      { ...split, focusedPaneId: 99 },
+      { ...split, root: { ...split.root, sizes: [0.6, 0.6] } },
+      { ...split, root: { ...split.root, sizes: [0, 1] } },
+      { ...split, root: { ...split.root, children: [first, { ...second, id: first!.id }] } },
+      { ...split, root: { ...split.root, children: [first, { ...first, id: second!.id }] } },
+      { ...initial, root: { ...initial.root, previewTabKey: "missing" } },
+      { ...initial, root: { ...initial.root, tabs: [{ kind: "server", threadRef: {} }] } },
+      { ...initial, root: { ...initial.root, id: 0 } },
+      { ...initial, root: { ...initial.root, session: a } },
+      { panes: [{ ...first, session: a }], sizes: [1], focusedPaneId: 1, maximized: false },
     ]) {
       expect(normalizeChatPaneLayout(invalid)).toBe(EMPTY_CHAT_PANE_LAYOUT);
     }
   });
 
-  it("reconciles a previously unlisted child once its ancestry arrives", () => {
-    const child = server("child");
-    const root = server("root");
-    const layout = addChatPane(syncChatPaneRoute(EMPTY_CHAT_PANE_LAYOUT, child, null), root, root);
-    const resolved = syncChatPaneRoute(layout, child, root);
-    expect(resolved.panes).toEqual([
-      { ...layout.panes[1], tabs: [root, child], activeTabKey: chatTabKey(child) },
-    ]);
-    expect(resolved.sizes).toEqual([1]);
-  });
-
-  it("caps the split count and keeps widths normalized after resizing and closing", () => {
-    const panes = [server("a"), server("b"), server("c"), server("d")];
-    const layout = panes.reduce(
-      (state, target) => addChatPane(state, target, target),
+  it("migrates valid legacy layouts and discards malformed legacy storage", () => {
+    const legacy = {
+      panes: [{ id: 1, tabs: [a], activeTabKey: chatTabKey(a), session: a }],
+      sizes: [1],
+      focusedPaneId: 1,
+      maximized: false,
+    };
+    expect(migrateChatPaneLayout(legacy)).toEqual(initial);
+    expect(migrateChatPaneLayout({ ...legacy, panes: [{ ...legacy.panes[0], session: b }] })).toBe(
       EMPTY_CHAT_PANE_LAYOUT,
     );
-    expect(addChatPane(layout, server("e"), server("e"))).toBe(layout);
-    expect(addChatPane(layout, panes[0]!, panes[0]!)).toBe(layout);
-    const sizes = resizeChatPanes(layout.sizes, 0, 1);
-    expect(sizes[0]).toBeCloseTo(0.4);
-    expect(sizes[1]).toBeCloseTo(0.1);
-    const closed = removeChatPane({ ...layout, sizes }, layout.panes[0]!.id);
-    expect(closed.focusedPaneId).toBe(layout.panes[1]!.id);
-    expect(closed.sizes.reduce((sum, size) => sum + size, 0)).toBeCloseTo(1);
   });
 });
