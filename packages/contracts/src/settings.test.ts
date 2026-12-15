@@ -37,6 +37,45 @@ const encodeServerSettings = Schema.encodeSync(ServerSettings);
 const encodeServerSettingsPatch = Schema.encodeSync(ServerSettingsPatch);
 const decodeClaudeSettings = Schema.decodeUnknownSync(ClaudeSettings);
 
+describe("shared device settings", () => {
+  const setAt = "2026-12-01T12:00:00.000Z";
+
+  it("accepts a null value as a stop-sharing publication", () => {
+    const sharedDeviceSettings = { wordWrap: { value: null, setAt } };
+    expect(decodeServerSettingsPatch({ sharedDeviceSettings })).toEqual({ sharedDeviceSettings });
+  });
+
+  it("limits theme, other entries, and the whole map in UTF-8 bytes", () => {
+    const theme = { value: "é".repeat(32_767), setAt };
+    const preference = { value: "é".repeat(2_047), setAt };
+    const entries = Object.fromEntries(
+      Array.from({ length: 15 }, (_, index) => [`key${index}`, preference]),
+    );
+    expect(
+      decodeServerSettingsPatch({ sharedDeviceSettings: { theme, ...entries } }),
+    ).toBeDefined();
+    for (const sharedDeviceSettings of [
+      { theme: { ...theme, value: theme.value + "é" } },
+      { wordWrap: { ...preference, value: preference.value + "é" } },
+      { theme, ...entries, extra: preference },
+    ]) {
+      expect(() => decodeServerSettingsPatch({ sharedDeviceSettings })).toThrow();
+    }
+  });
+
+  it("preserves smaller shares when loading a settings file with an oversized legacy theme", () => {
+    const wordWrap = { value: true, setAt };
+    expect(
+      decodeServerSettings({
+        sharedDeviceSettings: {
+          wordWrap,
+          theme: { value: "é".repeat(32_768), setAt },
+        },
+      }).sharedDeviceSettings,
+    ).toEqual({ wordWrap });
+  });
+});
+
 describe("storage cleanup settings", () => {
   it("keeps cleanup disabled for existing installations", () => {
     expect(decodeServerSettings({}).worktreeCleanup).toBeNull();
