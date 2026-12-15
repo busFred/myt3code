@@ -119,12 +119,13 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                 className="flex h-5 w-full cursor-pointer items-center gap-1 rounded-md px-1 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
                 <ChevronRightIcon aria-hidden className={cn("size-3", expanded && "rotate-90")} />
-                <span>
-                  {group.label} ({count})
+                <span>{group.label}</span>
+                <span className="text-2xs tabular-nums text-sidebar-muted-foreground/70">
+                  {count}
                 </span>
               </button>
               {expanded ? (
-                <ul className="ps-2">
+                <ul className="ms-2.5 border-s border-sidebar-border ps-1">
                   {group.threads.map((thread) => {
                     const ref = scopeThreadRef(thread.environmentId, thread.id);
                     const key = scopedThreadKey(ref);
