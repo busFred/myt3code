@@ -177,7 +177,10 @@ function SettingsContentLayout() {
   );
 
   return (
-    <AppRouteModal label={gt`Settings`}>
+    <AppRouteModal
+      label={gt`Settings`}
+      presentation={layoutMode === "vscode" ? "workspace" : "dialog"}
+    >
       {layoutMode === "vscode" ? (
         <div className="flex min-h-0 flex-1 flex-col">
           {header}

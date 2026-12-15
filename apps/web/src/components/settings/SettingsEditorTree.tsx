@@ -72,11 +72,17 @@ export function SettingsEditorTree({
     function readSections() {
       if (disposed) return;
       const nextRoot = panel?.querySelector<HTMLElement>("[data-settings-page-scroll]") ?? null;
+      const titles = new Map<Element, string>();
       const next = Array.from(
         nextRoot?.querySelectorAll<HTMLElement>(SECTION_MARKER) ?? [],
       ).flatMap((target) => {
-        const title = target.querySelector("[data-settings-tree-label]")?.textContent?.trim();
-        return title ? [{ target, title }] : [];
+        const label = target.querySelector("[data-settings-tree-label]")?.textContent?.trim();
+        if (!label) return [];
+        const parent = target.parentElement?.closest(SECTION_MARKER);
+        const prefix = parent ? titles.get(parent) : undefined;
+        const title = prefix ? `${prefix} › ${label}` : label;
+        titles.set(target, title);
+        return [{ target, title }];
       });
       if (root !== nextRoot) {
         stopResize?.();
@@ -170,7 +176,7 @@ export function SettingsEditorTree({
   }
 
   const rowClass =
-    "flex min-h-8 w-full items-center gap-1.5 px-2 text-start text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-selected:bg-accent";
+    "flex h-[22px] w-full items-center gap-1 pe-2 text-start text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-selected:bg-accent";
 
   return (
     <div role="tree" aria-label={label} onKeyDown={handleKeyDown}>
@@ -190,7 +196,7 @@ export function SettingsEditorTree({
               tabIndex={tabStop === path ? 0 : -1}
               aria-expanded={hasChildren ? showChildren : undefined}
               aria-selected={current && activeSectionIndex < 0}
-              className={rowClass}
+              className={cn(rowClass, "ps-2")}
               onFocus={() => {
                 setFocusedItem(path);
                 preload(path);
@@ -212,12 +218,12 @@ export function SettingsEditorTree({
                 <ChevronRightIcon
                   aria-hidden
                   data-settings-disclosure
-                  className={cn("size-4 shrink-0", showChildren && "rotate-90")}
+                  className={cn("size-3.5 shrink-0", showChildren && "rotate-90")}
                 />
               ) : (
-                <span className="w-4 shrink-0" />
+                <span className="w-3.5 shrink-0" />
               )}
-              <span>{m(SETTINGS_NAV_LABELS[path])}</span>
+              <span className="truncate">{m(SETTINGS_NAV_LABELS[path])}</span>
             </button>
             {showChildren
               ? sections.map(({ target, title }, index) => {
@@ -233,11 +239,12 @@ export function SettingsEditorTree({
                       data-settings-section={key}
                       tabIndex={tabStop === key ? 0 : -1}
                       aria-selected={activeSectionIndex === index}
-                      className={cn(rowClass, "ps-8")}
+                      className={cn(rowClass, "ps-4")}
                       onClick={() => jumpToSection(target)}
                       onFocus={() => setFocusedItem(key)}
                     >
-                      {title}
+                      <span className="w-3.5 shrink-0" />
+                      <span className="truncate">{title}</span>
                     </button>
                   );
                 })
