@@ -269,9 +269,12 @@ function subscriptionUsageProps(
           ),
         );
         const fresh = Number.isFinite(expiresAt) && expiresAt > now;
-        const sortedWindows = [...pool.windows].sort(
-          (a, b) => a.remainingPercent - b.remainingPercent,
-        );
+        const sortedWindows = pool.windows
+          .filter(
+            (window): window is LimitPoolWindow & { remainingPercent: number } =>
+              window.remainingPercent !== null,
+          )
+          .sort((a, b) => a.remainingPercent - b.remainingPercent);
         const selectedWindows = [
           ...new Set([
             sortedWindows.find((window) => window.kind === "session"),
@@ -299,7 +302,7 @@ function subscriptionUsageProps(
                 )
               : resolve(msg("Subscription remaining")),
           expiresAt: fresh ? expiresAt : 0,
-          totalWindows: fresh ? pool.windows.length : 0,
+          totalWindows: fresh ? sortedWindows.length : 0,
           windows: fresh
             ? selectedWindows.map((window) => ({
                 kind: window.kind,

@@ -257,6 +257,47 @@ describe("pools", () => {
   };
   const laptop = { entry: { target: { label: "Laptop" } } };
 
+  it("merges legacy Antigravity fingerprints with Google logins while keeping unknown accounts separate", () => {
+    const legacy = provider({
+      driver: ProviderDriverKind.make("antigravity"),
+      usageLimits: {
+        checkedAt,
+        credentialFingerprint: "93c57d6d31529a9466cba03af75f2a8819a7f6ae955ed0468ec03584d6850b06",
+        windows: [window],
+      },
+    });
+    const current = provider({
+      driver: legacy.driver,
+      auth: { status: "authenticated", email: " Same@Example.com " },
+      usageLimits: {
+        checkedAt: "2026-09-03T11:30:00.000Z",
+        windows: [{ ...window, usedPercent: 17 }],
+      },
+    });
+    const other = provider({
+      ...current,
+      auth: { status: "authenticated", email: "other@example.com" },
+    });
+    const anonymous = provider({ driver: legacy.driver, usageLimits: current.usageLimits });
+    for (const reports of [
+      [legacy, current],
+      [current, legacy],
+    ]) {
+      const accounts = collectLimitAccounts(
+        new Map(
+          [...reports, other, anonymous, anonymous].map((report, i) => [
+            EnvironmentId.make(`env-${i}`),
+            { ...laptop, serverConfig: { providers: [report] } },
+          ]),
+        ),
+      );
+      expect(accounts).toHaveLength(4);
+      expect(accounts[0]?.environments).toHaveLength(2);
+      expect(accounts[0]?.email).toBe(current.auth.email);
+      expect(accounts[0]?.limits).toEqual(current.usageLimits);
+    }
+  });
+
   it("uses one shared ACP registry name and icon for its limits pool", () => {
     const acp = ProviderDriverKind.make("acpRegistry");
     const copilot = (instanceId: string, displayName: string, iconUrl?: string) =>
@@ -1087,6 +1128,38 @@ describe("pooled account columns", () => {
     sourceLabel: "Hub",
     redeem: null,
     limits: { checkedAt: "2026-09-03T11:00:00.000Z", windows },
+  });
+
+  it("keeps expired columns waiting without counting them in totals, pace or refills", () => {
+    const expired = { ...window, usedPercent: 93, resetsAt: "2026-09-03T12:00:00.000Z" };
+    const [pool] = collectLimitPools(
+      [
+        account("a", [expired, weekly]),
+        account("b", [window, { ...weekly, usedPercent: 100, resetsAt: expired.resetsAt }]),
+      ],
+      now,
+    );
+    const [session, week] = pool!.windows;
+    expect(session).toMatchObject({
+      remainingPercent: 60,
+      usedPercent: 40,
+      pace: paceOf(window, now),
+      resets: [{ restoresPercent: 40 }],
+    });
+    expect(session?.columns.find((column) => column.account.key === "a")).toMatchObject({
+      window: null,
+      expired: true,
+    });
+    expect(week?.remainingPercent).toBe(60);
+    const [waiting] = collectLimitPools([account("a", [expired])], now);
+    expect(waiting?.windows[0]).toMatchObject({
+      members: [],
+      remainingPercent: null,
+      usedPercent: null,
+      resets: [],
+      pace: null,
+      columns: [{ window: null, expired: true }],
+    });
   });
 
   // regression: #20349 sessions stay visible while the weekly quota is exhausted

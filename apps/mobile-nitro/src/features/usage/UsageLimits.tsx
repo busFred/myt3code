@@ -210,9 +210,11 @@ function PoolWindowRow(props: {
             </Text>
           ) : null)}
         <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
-          {showUsed
-            ? m(msg`${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`)
-            : m(msg`${{ remaining: pool.remainingPercent }}% left`)}
+          {pool.remainingPercent === null
+            ? m(msg("Waiting to refresh"))
+            : showUsed
+              ? m(msg`${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`)
+              : m(msg`${{ remaining: pool.remainingPercent }}% left`)}
         </Text>
         {single ? <Icon name="chevron.right" size={12} color={theme.tertiary} /> : null}
       </View>
@@ -223,6 +225,19 @@ function PoolWindowRow(props: {
       ) : null}
       <View layout={{ flexDirection: "row", gap: 4 }}>
         {pool.columns.map((member, index) => {
+          if (!member.window && member.expired) {
+            return pool.remainingPercent === null ? null : (
+              <Text
+                key={member.account.key}
+                layout={{ flex: 1 }}
+                fontSize={12}
+                color={theme.secondary}
+                numberOfLines={0}
+              >
+                {m(msg("Waiting to refresh"))}
+              </Text>
+            );
+          }
           if (!member.window) {
             return <View key={member.account.key} layout={{ flex: 1, height: 28 }} />;
           }

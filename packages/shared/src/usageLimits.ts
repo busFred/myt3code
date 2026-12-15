@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils";
 import {
   type EnvironmentId,
   type ModelSelection,
@@ -287,6 +289,10 @@ function accountKey(
   limits?: ServerProviderUsageLimits,
 ): string | null {
   const normalizedEmail = email?.trim().toLowerCase();
+  // Older Antigravity servers only publish the SHA-256 fingerprint of the Google login.
+  if (driver === "antigravity" && normalizedEmail) {
+    return `${driver}:credential:${bytesToHex(sha256(utf8ToBytes(`google\n${normalizedEmail}`)))}`;
+  }
   if (normalizedEmail) return `${driver}:${normalizedEmail}`;
   return limits?.credentialFingerprint
     ? `${driver}:credential:${limits.credentialFingerprint}`
@@ -470,6 +476,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     const displayName = previous.displayName ?? next.displayName;
     accounts.set(key, {
       ...previous,
+      email: previous.email ?? next.email,
       displayName:
         hubEmail &&
         displayName?.toLowerCase() === PROVIDER_DISPLAY_NAMES[previous.driver]?.toLowerCase()
@@ -598,10 +605,11 @@ export interface LimitPoolWindow {
   readonly label: string;
   readonly members: readonly LimitPoolMember[];
   readonly columns: ReadonlyArray<
-    LimitPoolMember | { readonly account: LimitAccount; readonly window: null }
+    | LimitPoolMember
+    | { readonly account: LimitAccount; readonly window: null; readonly expired?: boolean }
   >;
-  readonly remainingPercent: number;
-  readonly usedPercent: number;
+  readonly remainingPercent: number | null;
+  readonly usedPercent: number | null;
   readonly pace: LimitPace | null;
   readonly paceRemainingPercent: number | null;
   readonly resets: ReadonlyArray<{
@@ -804,12 +812,18 @@ function poolKey(driver: ServerProvider["driver"], window: ServerProviderUsageWi
     : `${window.kind}:${window.id}`;
 }
 
+function expired(window: ServerProviderUsageWindow, now: number) {
+  const reset = resetMillis(window);
+  return reset !== null && reset <= now;
+}
+
 function poolMember(account: LimitAccount, reported: ServerProviderUsageWindow, now: number) {
   const spentWeekly =
-    reported.kind === "session"
+    reported.kind === "session" && !expired(reported, now)
       ? account.limits.windows.find(
           (window) =>
             window.usedPercent >= 100 &&
+            !expired(window, now) &&
             (account.driver === "claudeAgent"
               ? window.id === "seven_day"
               : account.driver === "codex" && window.kind === "weekly"),
@@ -875,10 +889,11 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       else byKey.set(key, [member]);
     }
   }
-  const pools = [...byKey].map(([key, members]): LimitPoolWindow => {
-    const memberByAccount = new Map(members.map((member) => [member.account.key, member]));
-    const first = members[0]!.window;
-    const id = members[0]!.account.driver === "codex" ? key : first.id;
+  const pools = [...byKey].map(([key, reports]): LimitPoolWindow => {
+    const memberByAccount = new Map(reports.map((member) => [member.account.key, member]));
+    const members = reports.filter((member) => !expired(member.window, now));
+    const first = reports[0]!.window;
+    const id = reports[0]!.account.driver === "codex" ? key : first.id;
     // One unknown plan makes the pool incomparable by plan, so every member then counts once.
     const capacities = members.map((m) => planCapacity(m.account, first.kind));
     const weights = capacities.every((capacity) => capacity !== undefined)
@@ -888,9 +903,11 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
     const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
     // Sum in value order so reset order cannot change the rounded result.
     const usedPercent =
-      compensatedSum(
-        members.map((m) => m.window.usedPercent * weightOf.get(m)!).sort((a, b) => a - b),
-      ) / totalWeight;
+      totalWeight === 0
+        ? null
+        : compensatedSum(
+            members.map((m) => m.window.usedPercent * weightOf.get(m)!).sort((a, b) => a - b),
+          ) / totalWeight;
     // Judge pace only for windows with reset clocks; others add spend without elapsed time.
     const timed = members.flatMap((m) => {
       const share = elapsedShare(m.window, now);
@@ -920,17 +937,19 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
             ];
       })
       .sort((left, right) => left.at - right.at);
-    const clampedUsed = Math.max(0, Math.min(100, usedPercent));
+    const clampedUsed = usedPercent === null ? null : Math.max(0, Math.min(100, usedPercent));
     return {
       id,
       kind: first.kind,
       label: first.label,
       members,
-      columns: accounts.map(
-        (account) => memberByAccount.get(account.key) ?? { account, window: null },
-      ),
-      usedPercent: Math.round(clampedUsed),
-      remainingPercent: Math.round(100 - clampedUsed),
+      columns: accounts.map((account) => {
+        const member = memberByAccount.get(account.key);
+        if (!member) return { account, window: null };
+        return expired(member.window, now) ? { account, window: null, expired: true } : member;
+      }),
+      usedPercent: clampedUsed === null ? null : Math.round(clampedUsed),
+      remainingPercent: clampedUsed === null ? null : Math.round(100 - clampedUsed),
       pace: meanElapsed === null ? null : paceOfShares(timedUsed, meanElapsed),
       paceRemainingPercent: meanElapsed === null ? null : Math.round((1 - meanElapsed) * 100),
       resets,

@@ -560,6 +560,10 @@ export function UsagePage() {
                 selectedEnvironmentIds={selectedEnvironmentIds}
                 hiddenProviders={hiddenProviders}
                 now={limitsNow}
+                onReset={() => {
+                  setLimitsNow(Date.now());
+                  void refreshLimits(true);
+                }}
               />
             ) : shown === null ? (
               <UsageSkeleton />
