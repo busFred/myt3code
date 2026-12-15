@@ -1,3 +1,4 @@
+import { chatPanes } from "./chatPaneLayout.logic";
 import { useChatPaneStore } from "./chatPaneStore";
 import {
   composerFileAttachmentMimeType,
@@ -2555,8 +2556,7 @@ export function partializeComposerDraftStoreState(
   const mappedDraftKeys = new Set(
     Object.values(state.logicalProjectDraftThreadKeyByLogicalProjectKey),
   );
-  const panes = useChatPaneStore.getState().layout?.panes;
-  for (const { tabs } of Array.isArray(panes) ? panes : []) {
+  for (const { tabs } of chatPanes(useChatPaneStore.getState().layout.root)) {
     for (const tab of tabs) {
       if (tab.kind === "draft") mappedDraftKeys.add(tab.draftId);
     }

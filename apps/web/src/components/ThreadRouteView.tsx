@@ -8,12 +8,13 @@ import {
 } from "@t3tools/client-runtime/state/threads";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
-import { Link, Navigate, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { T, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 
-import { chatTabKey, findChatPane, removeChatPane, removeChatTab } from "../chatPaneLayout.logic";
-import { updateChatPaneLayout } from "../chatPaneStore";
+import { closeChatTab } from "../chatPaneActions";
+import { chatTabKey, findChatPane, removeChatTab } from "../chatPaneLayout.logic";
+import { updateChatPaneLayout, useChatPaneStore } from "../chatPaneStore";
 import ChatView from "./ChatView";
 import { PoppedOutThreadState } from "./ThreadPopoutHost";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
@@ -100,6 +101,7 @@ export function ThreadRouteView({
   promotedDraftId?: DraftId;
 }) {
   const navigate = useNavigate();
+  const router = useRouter();
   const quiet = background || unfocused;
   // Matches still name the thread being left while a navigation away from it loads.
   const navigating = useRouterState({ select: (state) => state.isLoading });
@@ -206,16 +208,25 @@ export function ThreadRouteView({
         updateChatPaneLayout((layout) => {
           const owner = findChatPane(layout, target);
           if (!owner || owner.id === layout.focusedPaneId) return layout;
-          const key = chatTabKey(target);
-          return key === chatTabKey(owner.session)
-            ? removeChatPane(layout, owner.id)
-            : removeChatTab(layout, owner.id, key);
+          return removeChatTab(layout, owner.id, chatTabKey(target));
         });
       } else if (!quiet && !navigating) {
-        void navigate({ to: "/", replace: true });
+        const owner = pane ? findChatPane(useChatPaneStore.getState().layout, target) : undefined;
+        if (owner) void closeChatTab(router, owner, target);
+        else void navigate({ to: "/", replace: true });
       }
     }
-  }, [bootstrapComplete, navigate, navigating, pane, quiet, renderState, target, unfocused]);
+  }, [
+    bootstrapComplete,
+    navigate,
+    navigating,
+    pane,
+    quiet,
+    renderState,
+    router,
+    target,
+    unfocused,
+  ]);
 
   let view: React.ReactNode = null;
   let redirect: React.ReactNode = null;

@@ -1,6 +1,10 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
+import { dropChatPaneTab, keepChatPaneTab, type ChatPaneDrop } from "../../chatPaneActions";
+import { chatTabKey } from "../../chatPaneLayout.logic";
+import type { ThreadRouteTarget } from "../../threadRoutes";
+import { SidebarPointerSensor } from "../Sidebar.pointer";
 import type { ThreadContextDropRef } from "./threadContextDrop.logic";
 
 export const THREAD_CONTEXT_DROP_EVENT = "t3-thread-context-drop";
@@ -62,43 +66,162 @@ export function useThreadContextDragGhost(): ThreadContextDragGhost | null {
   );
 }
 
-let overTarget: HTMLElement | null = null;
+type Point = { x: number; y: number };
+type DropMarker = { element: HTMLElement; attribute: string; value: string };
+type DropTarget =
+  | { marker: DropMarker; pane: ChatPaneDrop }
+  | { marker: DropMarker; composer: HTMLElement };
 
-function findDropTarget(point: { x: number; y: number }): HTMLElement | null {
-  return (
-    document
-      .elementFromPoint(point.x, point.y)
-      ?.closest<HTMLElement>(`[${DROP_TARGET_ATTRIBUTE}]`) ?? null
-  );
+let over: DropMarker | null = null;
+
+function setDropMarker(next: DropMarker | null) {
+  if (
+    next?.element === over?.element &&
+    next?.attribute === over?.attribute &&
+    next?.value === over?.value
+  )
+    return;
+  over?.element.removeAttribute(over.attribute);
+  next?.element.setAttribute(next.attribute, next.value);
+  over = next;
 }
 
-export function moveThreadContextDrag(
-  point: { x: number; y: number },
-  label: { title: string; count: number },
-) {
-  const target = findDropTarget(point);
-  if (target !== overTarget) {
-    overTarget?.removeAttribute(DROP_OVER_ATTRIBUTE);
-    target?.setAttribute(DROP_OVER_ATTRIBUTE, "true");
-    overTarget = target;
+function findDropTarget(point: Point, onPane: boolean, onComposer: boolean): DropTarget | null {
+  const element = document.elementFromPoint(point.x, point.y);
+  const composer = onComposer ? element?.closest<HTMLElement>(`[${DROP_TARGET_ATTRIBUTE}]`) : null;
+  if (composer) {
+    return {
+      composer,
+      marker: { element: composer, attribute: DROP_OVER_ATTRIBUTE, value: "true" },
+    };
   }
+  if (!onPane) return null;
+  const pane = element?.closest<HTMLElement>("[data-chat-pane]");
+  if (!pane || pane.closest("[inert]")) return null;
+  const paneId = Number(pane.dataset.chatPane);
+  const tablist = element?.closest("[data-chat-pane-tabs]");
+  if (tablist) {
+    const tabs = Array.from(tablist.querySelectorAll<HTMLElement>("[data-chat-pane-tab]"));
+    const rtl = getComputedStyle(tablist).direction === "rtl";
+    const index = tabs.findIndex((tab) => {
+      const { left, width } = tab.getBoundingClientRect();
+      return rtl ? point.x > left + width / 2 : point.x < left + width / 2;
+    });
+    const tab = index === -1 ? tabs.at(-1) : tabs[index];
+    if (tab) {
+      return {
+        pane: { paneId, index: index === -1 ? tabs.length : index },
+        marker: {
+          element: tab,
+          attribute: "data-chat-pane-insert",
+          value: index === -1 ? "after" : "before",
+        },
+      };
+    }
+  }
+  const rect = pane.getBoundingClientRect();
+  const x = (point.x - rect.left) / rect.width;
+  const y = (point.y - rect.top) / rect.height;
+  const distances = { left: x, right: 1 - x, up: y, down: 1 - y };
+  const direction = (["left", "right", "up", "down"] as const).reduce((nearest, edge) =>
+    distances[edge] < distances[nearest] ? edge : nearest,
+  );
+  const edge = distances[direction] < 0.25 ? direction : null;
+  return {
+    pane: edge === null ? { paneId } : { paneId, direction: edge },
+    marker: { element: pane, attribute: "data-chat-pane-drop", value: edge ?? "center" },
+  };
+}
+
+function moveDrag(
+  point: Point,
+  label: { title: string; count: number },
+  onPane: boolean,
+  onComposer: boolean,
+) {
+  setDropMarker(findDropTarget(point, onPane, onComposer)?.marker ?? null);
   setGhost({ x: point.x, y: point.y, ...label });
 }
 
+export function moveThreadContextDrag(
+  point: Point,
+  label: { title: string; count: number },
+  onPane = false,
+) {
+  moveDrag(point, label, onPane, true);
+}
+
 export function endThreadContextDrag() {
-  overTarget?.removeAttribute(DROP_OVER_ATTRIBUTE);
-  overTarget = null;
+  setDropMarker(null);
   setGhost(null);
 }
 
 export function dropThreadContext(
-  point: { x: number; y: number },
+  point: Point,
   threads: ReadonlyArray<ThreadContextDropRef>,
+  onPane = false,
 ): boolean {
-  const target = findDropTarget(point);
-  if (!target || threads.length === 0) return false;
-  target.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: threads }));
+  const threadRef = threads[0];
+  if (!threadRef) return false;
+  const target = findDropTarget(point, onPane && threads.length === 1, true);
+  if (!target) return false;
+  if ("composer" in target) {
+    target.composer.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: threads }));
+  } else {
+    dropChatPaneTab({ kind: "server", threadRef }, target.pane);
+  }
   return true;
+}
+
+function startTabDrag(
+  event: PointerEvent,
+  target: ThreadRouteTarget,
+  title: string,
+  fromSidebar: boolean,
+) {
+  if (!event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
+  return new SidebarPointerSensor({
+    event,
+    active: chatTabKey(target),
+    options: {
+      distance: 6,
+      onAttach: () => {},
+      onFinish: endThreadContextDrag,
+      onDrop: (point) => {
+        if (fromSidebar && target.kind === "server") {
+          return dropThreadContext(point, [target.threadRef], true);
+        }
+        const drop = findDropTarget(point, true, false);
+        if (!drop || !("pane" in drop)) return false;
+        dropChatPaneTab(target, drop.pane);
+        return true;
+      },
+    },
+    onStart: () => {
+      if (!fromSidebar) keepChatPaneTab(target);
+    },
+    onMove: (point) => moveDrag(point, { title, count: 1 }, true, fromSidebar),
+    onPending: () => {},
+    onAbort: () => {},
+    onCancel: () => {},
+    onEnd: () => {},
+  });
+}
+
+export function startChatPaneTabDrag(
+  event: PointerEvent,
+  target: ThreadRouteTarget,
+  title: string,
+) {
+  startTabDrag(event, target, title, false);
+}
+
+export function startSidebarChatDrag(
+  event: PointerEvent,
+  threadRef: ScopedThreadRef,
+  title: string,
+) {
+  startTabDrag(event, { kind: "server", threadRef }, title, true);
 }
 
 export function threadContextDropTargetProps() {

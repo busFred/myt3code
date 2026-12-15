@@ -8,7 +8,7 @@ export interface ResizeBounds {
 
 interface ResizeSession {
   width: number;
-  edge: "left" | "right";
+  edge: "left" | "right" | "bottom";
   /** The first `resize` argument is clamped; the second retains pointer intent. */
   bounds: ResizeBounds;
   resize: (width: number, rawWidth: number) => number;
@@ -26,8 +26,8 @@ interface ActiveDrag<T extends HTMLElement> {
   target: T;
   pointerId: number;
   pointerType: string;
-  startX: number;
-  pendingX: number;
+  start: number;
+  pending: number;
   width: number;
   moved: boolean;
   frame: number | null;
@@ -40,7 +40,7 @@ function createResizeDrag<T extends HTMLElement>() {
   const flush = () => {
     const active = drag;
     if (!active) return;
-    const delta = (active.pendingX - active.startX) * (active.session.edge === "left" ? -1 : 1);
+    const delta = (active.pending - active.start) * (active.session.edge === "left" ? -1 : 1);
     if (Math.abs(delta) > 2) active.moved = true;
     const rawWidth = active.session.width + delta;
     active.width = active.session.resize(clampToBounds(rawWidth, active.session.bounds), rawWidth);
@@ -71,7 +71,8 @@ function createResizeDrag<T extends HTMLElement>() {
     const active = drag;
     if (!active || active.pointerId !== event.pointerId) return;
     event.preventDefault();
-    if (usePosition) active.pendingX = event.clientX;
+    if (usePosition)
+      active.pending = active.session.edge === "bottom" ? event.clientY : event.clientX;
     finish(usePosition || !active.session.cancelOnInterrupt);
   };
 
@@ -98,27 +99,28 @@ function createResizeDrag<T extends HTMLElement>() {
       const onBlur = () => finish(!session.cancelOnInterrupt);
       const doc = event.currentTarget.ownerDocument;
       doc.defaultView?.addEventListener("blur", onBlur);
+      const position = session.edge === "bottom" ? event.clientY : event.clientX;
       drag = {
         session,
         target: event.currentTarget,
         pointerId: event.pointerId,
         pointerType: event.pointerType,
-        startX: event.clientX,
-        pendingX: event.clientX,
+        start: position,
+        pending: position,
         width: session.width,
         moved: false,
         frame: null,
         onBlur,
       };
-      doc.body.style.cursor = "col-resize";
+      doc.body.style.cursor = session.edge === "bottom" ? "row-resize" : "col-resize";
       doc.body.style.userSelect = "none";
     },
     onPointerMove(event: PointerEvent<T>) {
       const active = drag;
       if (!active || !isPressMove(active, event)) return;
       event.preventDefault();
-      active.pendingX = event.clientX;
-      if (Math.abs(event.clientX - active.startX) > 2) active.moved = true;
+      active.pending = active.session.edge === "bottom" ? event.clientY : event.clientX;
+      if (Math.abs(active.pending - active.start) > 2) active.moved = true;
       if (active.frame !== null) return;
       active.frame = requestAnimationFrame(() => {
         active.frame = null;

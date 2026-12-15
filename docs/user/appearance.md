@@ -14,9 +14,11 @@ To replace the desktop interface with your own build or try live edits, see [Cus
 
 ## Layout
 
-On web and desktop, choose **Settings → Appearance → Layout → VS Code-like** to switch to a sessions list with nested chats. Each session has its own tabs for the main chat, side chats, and subagents. Open sessions side by side and use the shared side pane for the focused session's files, changes, and other tools. Choose **VS Code Modern** in the theme picker to match VS Code's colors in light or dark mode.
+On web and desktop, choose **Settings → Appearance → Layout → VS Code-like** to switch to a sessions list with nested chats. Each group can hold tabs from any session. The shared side pane follows the focused chat. Choose **VS Code Modern** in the theme picker to match VS Code's colors in light or dark mode.
 
-Alt-click a session (Option-click on macOS), or choose **Open to the side** from its menu, to open it in another pane. Open a side chat or subagent from its session to see it as a tab.
+Click a chat to preview it. The next preview replaces the italic tab. Double-click the row or tab, or send a message, to keep it. Ctrl-click (Command-click on macOS) or middle-click to open a tab and keep it immediately.
+
+Drag a chat or tab into another group’s tab bar or center to open it there. Drop it on an edge to split the group in that direction. Alt-click (Option-click on macOS) or choose **Open to the side** to split to the right.
 
 The **Chat Pane** keyboard commands use `mod+Alt+Shift`. Add `U` for **New Side Chat**, `O` for **Open to the Side** (starts a new session), `Right` or `Left` for **Focus Next** or **Focus Previous**, `W` for **Close**, and `M` for **Maximize or Restore**. See [Keybindings](./keybindings.md#chat-panes) for command IDs and platform keys.
 

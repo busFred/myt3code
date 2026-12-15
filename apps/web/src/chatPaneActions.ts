@@ -1,31 +1,35 @@
 import type { AnyRouter } from "@tanstack/react-router";
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
-import {
-  isShownUnderParent,
-  resolveListedAncestorThreadRef,
-} from "@t3tools/client-runtime/state/threads";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { msg } from "gt-react";
 import {
   activeChatTab,
-  addChatPane,
+  canAddChatPane,
+  CHAT_PANE_GAP,
+  chatPanes,
   chatTabKey,
   findChatPane,
-  MAX_CHAT_PANES,
+  focusedChatPane,
+  moveChatTab,
+  openChatTab,
+  pinChatTab,
   reconcilePromotedChatPanes,
   removeChatPane,
   removeChatTab,
   resolvePromotedChatTarget,
+  splitChatPane,
   type ChatPane,
+  type ChatPaneDirection,
   type ChatPaneLayout,
 } from "./chatPaneLayout.logic";
 import { updateChatPaneLayout, useChatPaneStore } from "./chatPaneStore";
+import { toastManager } from "./components/ui/toast";
 import { useComposerDraftStore } from "./composerDraftStore";
 import { createNewThreadHandler } from "./hooks/useHandleNewThread";
 import { getClientSettings } from "./hooks/useSettings";
+import { m } from "./i18n/messages";
 import { appAtomRegistry } from "./rpc/atomRegistry";
-import { readDelegatedUnderParent, readThreadShell, readThreadShells } from "./state/entities";
+import { readThreadShell } from "./state/entities";
 import { environmentThreadShells } from "./state/threads";
 import {
   buildDraftThreadRouteParams,
@@ -49,72 +53,72 @@ export function chatPaneRoute(target: ThreadRouteTarget) {
       };
 }
 
-export function resolveChatPaneSession(
-  target: ThreadRouteTarget,
-  shell: Pick<EnvironmentThreadShell, "lineage" | "delegatedFrom" | "archivedAt"> | null,
-): ThreadRouteTarget {
-  if (target.kind !== "server" || shell === null) return target;
-  const ref = target.threadRef;
-  if (!isShownUnderParent(ref, shell.lineage, readDelegatedUnderParent())) return target;
-  const listed = resolveListedAncestorThreadRef(ref, [
-    { ...shell, id: ref.threadId, environmentId: ref.environmentId },
-    ...readThreadShells(),
-  ]);
-  const root =
-    chatTabKey({ kind: "server", threadRef: listed }) === chatTabKey(target)
-      ? scopeThreadRef(ref.environmentId, shell.lineage.rootThreadId)
-      : listed;
-  return { kind: "server", threadRef: root };
-}
-
-export function canAddChatPane(layout: ChatPaneLayout, width: number): boolean {
-  const count = layout.panes.length + 1;
-  return (
-    count <= MAX_CHAT_PANES &&
-    (count === 1 ||
-      (width - 6 * (count - 1)) *
-        Math.min(1 / count, ...layout.sizes.map((size) => size * (1 - 1 / count))) >=
-        360)
-  );
-}
-
-function chatPaneGridWidth() {
-  // A hidden grid (maximized side pane, no chat route) measures 0; the window bounds it instead.
-  return (
-    document.querySelector<HTMLElement>("[data-chat-pane-grid]")?.clientWidth || window.innerWidth
-  );
-}
-
-function resolveSidePane(target: ThreadRouteTarget) {
-  const { getPromotedDraftRedirect } = useComposerDraftStore.getState();
-  const layout = reconcilePromotedChatPanes(
+function currentChatPaneLayout() {
+  return reconcilePromotedChatPanes(
     useChatPaneStore.getState().layout,
-    getPromotedDraftRedirect,
+    useComposerDraftStore.getState().getPromotedDraftRedirect,
   );
-  const resolved = resolvePromotedChatTarget(target, getPromotedDraftRedirect);
-  const session = resolveChatPaneSession(
-    resolved,
-    resolved.kind === "server" ? readThreadShell(resolved.threadRef) : null,
+}
+
+function resolvedChatTarget(target: ThreadRouteTarget) {
+  return resolvePromotedChatTarget(
+    target,
+    useComposerDraftStore.getState().getPromotedDraftRedirect,
   );
-  const existing = findChatPane(layout, resolved) ?? findChatPane(layout, session);
-  return { layout, target: resolved, session, existing };
+}
+
+function chatPaneGridSize() {
+  const grid = document.querySelector<HTMLElement>("[data-chat-pane-grid]");
+  if (grid) return { width: grid.clientWidth, height: grid.clientHeight };
+  const workspace = document.querySelector<HTMLElement>('[data-slot="sidebar-inset"]');
+  return {
+    width: Math.max(0, (workspace?.clientWidth ?? 0) - CHAT_PANE_GAP),
+    height: Math.max(0, (workspace?.clientHeight ?? 0) - 2 * CHAT_PANE_GAP),
+  };
+}
+
+function reportSplitUnavailable() {
+  toastManager.add({ type: "warning", title: m(msg("No room for another chat group")) });
 }
 
 export function canOpenThreadToSide(target: ThreadRouteTarget): boolean {
-  const { layout, existing } = resolveSidePane(target);
-  return existing !== undefined || canAddChatPane(layout, chatPaneGridWidth());
+  const layout = currentChatPaneLayout();
+  return (
+    findChatPane(layout, resolvedChatTarget(target)) !== undefined ||
+    canAddChatPane(layout, layout.focusedPaneId, "right", chatPaneGridSize())
+  );
 }
 
-export function openThreadToSide(target: ThreadRouteTarget): boolean {
-  if (!mainRouter || getClientSettings().layoutMode !== "vscode") return false;
-  return addPaneAndNavigate(mainRouter, target) !== undefined;
+export function keepChatPaneTab(target: ThreadRouteTarget) {
+  updateChatPaneLayout(() => pinChatTab(currentChatPaneLayout(), resolvedChatTarget(target)));
 }
 
-function addPaneAndNavigate(router: AnyRouter, requested: ThreadRouteTarget) {
-  const { layout, target, session, existing } = resolveSidePane(requested);
-  if (!existing && !canAddChatPane(layout, chatPaneGridWidth())) return;
-  updateChatPaneLayout(() => (existing ? layout : addChatPane(layout, session, target)));
+export function openThreadInChatPane(
+  router: AnyRouter,
+  requested: ThreadRouteTarget,
+  mode: "preview" | "pinned",
+) {
+  const target = resolvedChatTarget(requested);
+  updateChatPaneLayout(() => openChatTab(currentChatPaneLayout(), target, mode));
   return router.navigate(chatPaneRoute(target));
+}
+
+export function openThreadToSide(requested: ThreadRouteTarget): boolean {
+  if (!mainRouter || getClientSettings().layoutMode !== "vscode") return false;
+  const layout = currentChatPaneLayout();
+  const target = resolvedChatTarget(requested);
+  if (findChatPane(layout, target)) {
+    void openThreadInChatPane(mainRouter, target, "pinned");
+    return true;
+  }
+  const next = splitChatPane(layout, layout.focusedPaneId, target, "right", chatPaneGridSize());
+  if (next === layout) {
+    reportSplitUnavailable();
+    return false;
+  }
+  updateChatPaneLayout(() => next);
+  void mainRouter.navigate(chatPaneRoute(target));
+  return true;
 }
 
 export function chatPaneProject(target: ThreadRouteTarget) {
@@ -125,39 +129,70 @@ export function chatPaneProject(target: ThreadRouteTarget) {
   return owner ? scopeProjectRef(owner.environmentId, owner.projectId) : null;
 }
 
-export function openDraftToSide(router: AnyRouter, session: ThreadRouteTarget) {
-  if (!canAddChatPane(useChatPaneStore.getState().layout, chatPaneGridWidth())) return false;
-  const project = chatPaneProject(session);
+export function openDraftToSide(router: AnyRouter, pane: ChatPane) {
+  if (!canAddChatPane(currentChatPaneLayout(), pane.id, "right", chatPaneGridSize())) {
+    reportSplitUnavailable();
+    return false;
+  }
+  const project = chatPaneProject(activeChatTab(pane));
   if (!project) return false;
   void createNewThreadHandler(router)(project, {
-    openInPane: (draftId) => addPaneAndNavigate(router, { kind: "draft", draftId }),
+    openInPane: (draftId) => {
+      const layout = currentChatPaneLayout();
+      const target = { kind: "draft", draftId } as const;
+      const next = splitChatPane(layout, pane.id, target, "right", chatPaneGridSize());
+      if (next === layout) {
+        reportSplitUnavailable();
+        return;
+      }
+      updateChatPaneLayout(() => next);
+      // Draft persistence now includes the independent draft referenced by the new tab.
+      useComposerDraftStore.setState({});
+      return router.navigate(chatPaneRoute(target));
+    },
   });
   return true;
 }
 
-async function navigateBeforeClosing(router: AnyRouter, target: ThreadRouteTarget) {
-  await router.navigate(chatPaneRoute(target));
-  const route = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
-  return route !== null && chatTabKey(route) === chatTabKey(target);
+export type ChatPaneDrop = {
+  paneId: number;
+  direction?: ChatPaneDirection;
+  index?: number;
+};
+
+export function dropChatPaneTab(target: ThreadRouteTarget, drop: ChatPaneDrop) {
+  if (!mainRouter || getClientSettings().layoutMode !== "vscode") return;
+  const layout = currentChatPaneLayout();
+  const resolved = resolvedChatTarget(target);
+  const next = drop.direction
+    ? splitChatPane(layout, drop.paneId, resolved, drop.direction, chatPaneGridSize())
+    : moveChatTab(layout, resolved, drop.paneId, drop.index);
+  if (next === layout && drop.direction) {
+    const owner = findChatPane(layout, resolved);
+    if (owner?.id !== drop.paneId || owner.tabs.length > 1) {
+      reportSplitUnavailable();
+      return;
+    }
+  }
+  updateChatPaneLayout(() => next);
+  void mainRouter.navigate(chatPaneRoute(resolved));
 }
 
-export async function closeChatPane(router: AnyRouter, pane: ChatPane) {
-  const { layout } = useChatPaneStore.getState();
-  const next = removeChatPane(layout, pane.id);
-  if (next === layout) return;
-  if (pane.id === layout.focusedPaneId) {
-    const index = next.panes.findIndex((candidate) => candidate.id === next.focusedPaneId);
-    const fallbacks = [...next.panes.slice(index), ...next.panes.slice(0, index)].flatMap(
-      (candidate) => [
-        activeChatTab(candidate),
-        ...candidate.tabs.filter((tab) => chatTabKey(tab) !== candidate.activeTabKey),
-      ],
-    );
-    const drafts = useComposerDraftStore.getState();
-    const hidden = appAtomRegistry.get(environmentThreadShells.hiddenThreadKeysAtom);
-    let navigated = false;
-    for (const fallback of fallbacks) {
-      const target = resolvePromotedChatTarget(fallback, drafts.getPromotedDraftRedirect);
+async function navigateAfterClose(
+  router: AnyRouter,
+  next: ChatPaneLayout,
+  closedKeys: ReadonlySet<string>,
+) {
+  const focused = focusedChatPane(next);
+  const panes = chatPanes(next.root);
+  const drafts = useComposerDraftStore.getState();
+  const hidden = appAtomRegistry.get(environmentThreadShells.hiddenThreadKeysAtom);
+  for (const pane of focused ? [focused, ...panes.filter((pane) => pane !== focused)] : panes) {
+    for (const tab of [
+      activeChatTab(pane),
+      ...pane.tabs.filter((tab) => chatTabKey(tab) !== pane.activeTabKey),
+    ]) {
+      const target = resolvePromotedChatTarget(tab, drafts.getPromotedDraftRedirect);
       if (
         target.kind === "draft"
           ? drafts.getDraftSession(target.draftId) === null
@@ -167,35 +202,36 @@ export async function closeChatPane(router: AnyRouter, pane: ChatPane) {
         continue;
       await router.navigate(chatPaneRoute(target));
       const route = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
-      if (route && !pane.tabs.some((tab) => chatTabKey(tab) === chatTabKey(route))) {
-        navigated = true;
-        break;
-      }
+      if (route && !closedKeys.has(chatTabKey(route))) return true;
     }
-    if (!navigated) await router.navigate({ to: "/" });
   }
+  await router.navigate({ to: "/" });
+  const route = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
+  return route === null || !closedKeys.has(chatTabKey(route));
+}
+
+export async function closeChatPane(router: AnyRouter, pane: ChatPane) {
+  const layout = currentChatPaneLayout();
+  const next = removeChatPane(layout, pane.id);
+  if (next === layout) return;
+  if (
+    pane.id === layout.focusedPaneId &&
+    !(await navigateAfterClose(router, next, new Set(pane.tabs.map(chatTabKey))))
+  )
+    return;
   updateChatPaneLayout((current) => removeChatPane(current, pane.id));
 }
 
-export async function closeChatTab(
-  router: AnyRouter,
-  pane: ChatPane,
-  target: ThreadRouteTarget,
-  discardSideChat: (ref: ScopedThreadRef) => Promise<boolean>,
-) {
+export async function closeChatTab(router: AnyRouter, pane: ChatPane, target: ThreadRouteTarget) {
   const key = chatTabKey(target);
-  if (key === chatTabKey(pane.session)) return;
-  const { layout } = useChatPaneStore.getState();
+  const layout = currentChatPaneLayout();
+  const next = removeChatTab(layout, pane.id, key);
+  if (next === layout) return;
   if (
     key === pane.activeTabKey &&
     pane.id === layout.focusedPaneId &&
-    !(await navigateBeforeClosing(router, pane.session))
-  ) {
+    !(await navigateAfterClose(router, next, new Set([key])))
+  )
     return;
-  }
-  const current = useChatPaneStore.getState().layout;
-  const next = removeChatTab(current, pane.id, key);
-  if (next === current) return;
-  updateChatPaneLayout(() => next);
-  if (target.kind === "server") void discardSideChat(target.threadRef);
+  updateChatPaneLayout((current) => removeChatTab(current, pane.id, key));
 }
