@@ -1,9 +1,10 @@
 import { SettingsGroup } from "./SettingsGroup";
 import { ChevronRightIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { SettingsEditorCategory } from "./SettingsEditorContext";
 import { useSettingsSearchTarget, useSettingsSearchTargetId } from "./settingsLayout";
 
 export function FoldedSettingsSection({
@@ -21,6 +22,7 @@ export function FoldedSettingsSection({
   readonly headerPlacement?: "inside" | "outside";
   readonly children: ReactNode;
 }) {
+  const editor = useContext(SettingsEditorCategory) !== null;
   const [open, setOpen] = useState(false);
   const searchTargetId = useSettingsSearchTargetId();
   const targetRef = useSettingsSearchTarget<HTMLElement>(id);
@@ -33,7 +35,13 @@ export function FoldedSettingsSection({
 
   if (headerPlacement === "outside") {
     return (
-      <section id={id} ref={targetRef} tabIndex={-1} className="outline-none">
+      <section
+        data-settings-tree-section={editor ? "" : undefined}
+        id={id}
+        ref={targetRef}
+        tabIndex={-1}
+        className="outline-none"
+      >
         <Collapsible open={open} onOpenChange={setOpen}>
           <div className="space-y-2.5">
             <div
@@ -42,7 +50,7 @@ export function FoldedSettingsSection({
             >
               <h2>
                 <CollapsibleTrigger className="flex min-h-7 items-center gap-2 rounded-md text-sm font-normal text-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                  {title}
+                  <span data-settings-tree-label={editor ? "" : undefined}>{title}</span>
                   <ChevronRightIcon
                     aria-hidden
                     className={cn(
@@ -64,7 +72,13 @@ export function FoldedSettingsSection({
   }
 
   return (
-    <section id={id} ref={targetRef} tabIndex={-1} className="outline-none">
+    <section
+      data-settings-tree-section={editor ? "" : undefined}
+      id={id}
+      ref={targetRef}
+      tabIndex={-1}
+      className="outline-none"
+    >
       <Collapsible open={open} onOpenChange={setOpen} render={<SettingsGroup divided={false} />}>
         {/* Controls drop below the title once it and 2.5rem of summary no longer fit beside them. */}
         <div className="flex flex-wrap items-center gap-x-4 px-3 sm:px-4">
@@ -76,7 +90,9 @@ export function FoldedSettingsSection({
                 open && "rotate-90",
               )}
             />
-            <span className="shrink-0 text-sm font-medium">{title}</span>
+            <span className="shrink-0 text-sm font-medium">
+              <span data-settings-tree-label={editor ? "" : undefined}>{title}</span>
+            </span>
             {summary ? (
               <span className="min-w-10 grow truncate text-xs text-muted-foreground contain-inline-size">
                 {summary}
@@ -88,7 +104,13 @@ export function FoldedSettingsSection({
           ) : null}
         </div>
         <CollapsiblePanel>
-          <div className="border-t border-border/50 *:not-first:border-t *:not-first:border-border/50">
+          <div
+            className={
+              editor
+                ? undefined
+                : "border-t border-border/50 *:not-first:border-t *:not-first:border-border/50"
+            }
+          >
             {children}
           </div>
         </CollapsiblePanel>
