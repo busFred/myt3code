@@ -2998,22 +2998,27 @@ code {
   [data-chat-pane-title-bar] button,
   [data-slot="menu-popup"],
   [data-slot="popover-popup"],
+  [data-slot="preview-card-popup"],
   [data-slot="menu-popup"]::before,
-  [data-slot="popover-popup"]::before {
+  [data-slot="popover-popup"]::before,
+  [data-slot="preview-card-popup"]::before {
     box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 
   [data-slot="menu-popup"],
-  [data-slot="popover-popup"] {
+  [data-slot="popover-popup"],
+  [data-slot="preview-card-popup"] {
     background-color: var(--popover);
   }
 
   [data-slot="menu-popup"],
   [data-slot="popover-popup"],
+  [data-slot="preview-card-popup"],
   [data-slot="menu-popup"]::before,
   [data-slot="popover-popup"]::before,
+  [data-slot="preview-card-popup"]::before,
   [data-slot="menu-item"],
   [data-slot="menu-checkbox-item"],
   [data-slot="menu-radio-item"],
