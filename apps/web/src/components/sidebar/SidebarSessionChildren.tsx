@@ -21,9 +21,11 @@ import {
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
+import type { MouseEvent } from "react";
 
 import { cn } from "~/lib/utils";
 import { environmentThreadShells, threadFamilies } from "~/state/threads";
+import { startSidebarChatDrag } from "../chat/threadContextDrag";
 import { threadRelationshipStatusLabel } from "../chat/ThreadRelationshipIcon";
 import { resolveThreadStatusPill } from "../Sidebar.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -64,7 +66,7 @@ export type SidebarSessionChildrenProps = {
   // The open session's family is already mounted; any other session mounts it while expanded.
   familyMounted: boolean;
   providerEntries: ReadonlyMap<string, ReadonlyMap<string, SidebarProviderEntry>>;
-  onNavigate: (ref: ScopedThreadRef) => void;
+  onNavigate: (event: MouseEvent, ref: ScopedThreadRef) => void;
   collapsedGroups: ReadonlySet<string>;
   onToggleGroup: (group: string) => void;
 };
@@ -155,8 +157,13 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                           aria-current={active ? "page" : undefined}
                           data-sidebar-row={key}
                           data-sidebar-parent={groupKey}
-                          onPointerDown={(event) => event.stopPropagation()}
-                          onClick={() => props.onNavigate(ref)}
+                          onPointerDown={(event) => {
+                            event.stopPropagation();
+                            startSidebarChatDrag(event.nativeEvent, ref, thread.title);
+                          }}
+                          onClick={(event) => props.onNavigate(event, ref)}
+                          onDoubleClick={(event) => props.onNavigate(event, ref)}
+                          onAuxClick={(event) => props.onNavigate(event, ref)}
                           className={cn(
                             "flex h-5.5 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                             active && "bg-sidebar-row-selected text-sidebar-foreground",

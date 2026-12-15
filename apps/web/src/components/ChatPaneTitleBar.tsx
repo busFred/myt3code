@@ -25,7 +25,7 @@ export const ChatPaneSlots = createContext<{
   rightPanel: HTMLDivElement | null;
   newTab: HTMLDivElement | null;
   row: HTMLDivElement | null;
-  columns: number;
+  chatMinWidth: number;
 } | null>(null);
 
 function useCommandBarTitle(target: ThreadRouteTarget | null) {

@@ -1215,6 +1215,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     onThreadActivate(threadRef);
   };
   const handleDoubleClick = (event: ReactMouseEvent) => {
+    if (props.sessionRow) {
+      if (!isRenaming && !(event.target as HTMLElement).closest("button, a, input"))
+        onThreadClick(event, threadRef);
+      return;
+    }
     if (
       !readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope) ||
       isRenaming ||
@@ -2069,6 +2074,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 outline ? "ps-3" : props.sessionRow ? "ps-6.5" : inFolder && "ps-9",
               )}
               onClick={handleClick}
+              onAuxClick={props.sessionRow ? handleClick : undefined}
               onPointerEnter={intentPrefetch.onPointerEnter}
               onPointerLeave={intentPrefetch.onPointerLeave}
               onPointerDown={intentPrefetch.onPointerDown}
@@ -2306,6 +2312,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-busy={isRegeneratingTitle || undefined}
             className={rowSurfaceClassName}
             onClick={handleClick}
+            onAuxClick={props.sessionRow ? handleClick : undefined}
             onPointerEnter={intentPrefetch.onPointerEnter}
             onPointerLeave={intentPrefetch.onPointerLeave}
             onPointerDown={intentPrefetch.onPointerDown}

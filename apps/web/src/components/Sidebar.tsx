@@ -144,7 +144,7 @@ import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
-import { canOpenThreadToSide, openThreadToSide } from "../chatPaneActions";
+import { canOpenThreadToSide, openThreadInChatPane, openThreadToSide } from "../chatPaneActions";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { useClientSettings, useLayoutMode } from "../hooks/useSettings";
@@ -1696,11 +1696,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ...(state ? { state } : {}),
     });
   };
-  const navigateToSessionChild = useStableCallback(navigateToThread);
-  const sessionChildActions = {
-    providerEntries: providerEntriesByEnvironment,
-    onNavigate: navigateToSessionChild,
-  };
 
   const navigateToDraft = (draftId: DraftId, state?: HistoryState) => {
     clearSelection();
@@ -1851,6 +1846,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       routeRowThreadKey !== null && orderedThreadKeysRef.current.includes(routeRowThreadKey)
         ? routeRowThreadKey
         : null;
+    if (event.type === "auxclick" && event.button !== 1) return;
+    if (vscodeLayout && !event.shiftKey) {
+      event.preventDefault();
+      clearSelection();
+      if (isMobile) setOpenMobile(false);
+      const target = { kind: "server", threadRef } as const;
+      if (event.altKey) openThreadToSide(target);
+      else
+        void openThreadInChatPane(
+          router,
+          target,
+          event.metaKey || event.ctrlKey || event.button === 1 || event.type === "dblclick"
+            ? "pinned"
+            : "preview",
+        );
+      return;
+    }
     if (isModClick) {
       event.preventDefault();
       toggleThreadSelection(threadKey, openThreadKey);
@@ -1872,11 +1884,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
         if (!terminalOpen) composerRef?.current?.focusAtEnd();
       }
-    }
-    if (vscodeLayout && event.altKey) {
-      event.preventDefault();
-      openThreadToSide({ kind: "server", threadRef });
-      return;
     }
     navigateToThread(threadRef);
     if (routeThreadKey !== threadKey) return;
@@ -1901,6 +1908,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     doc.addEventListener("pointerdown", disarm, true);
   };
   const handleThreadClickStable = useStableCallback(handleThreadClick);
+  const sessionChildActions = {
+    providerEntries: providerEntriesByEnvironment,
+    onNavigate: handleThreadClickStable,
+  };
 
   // Snapshot navigation before partition mutation; background parks use a null plan.
   const planForwardNavigation = (
@@ -2211,7 +2222,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       groupDragThreads(dragKey)[0]?.group?.name ||
       (threadRef && readThreadShell(threadRef)?.title.trim()) ||
       gt`Thread`;
-    moveThreadContextDragGhost(point, { title, count: threads.length });
+    moveThreadContextDragGhost(
+      point,
+      { title, count: threads.length },
+      vscodeLayout && threadRef !== null && threads.length === 1,
+    );
     return true;
   };
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
@@ -2227,7 +2242,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     if (!pointerOutsideThreadList(point)) return false;
     restoreDragScroll();
-    dropThreadContext(point, contextDragThreads());
+    const key = contextDragKeyRef.current;
+    dropThreadContext(
+      point,
+      contextDragThreads(),
+      vscodeLayout && key !== null && parseScopedThreadKey(key) !== null,
+    );
     return true;
   };
   // useSensor memoizes options identity; fresh options rebuild DndContext and every sortable row.
