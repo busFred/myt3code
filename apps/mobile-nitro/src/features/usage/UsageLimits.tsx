@@ -199,8 +199,8 @@ function PoolWindowRow(props: {
 
   const single = pool.columns.length === 1 ? pool.members[0] : undefined;
   const resetDetail = refill ?? (single && resetLabels(single.window, now, m)?.full);
-  const summary = (
-    <View layout={{ gap: 6 }}>
+  const header = (
+    <>
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         {props.heading ??
           (props.label !== null ? (
@@ -222,10 +222,16 @@ function PoolWindowRow(props: {
           {props.description}
         </Text>
       ) : null}
+    </>
+  );
+  if (pool.remainingPercent === null) return <View layout={{ gap: 6 }}>{header}</View>;
+  const summary = (
+    <View layout={{ gap: 6 }}>
+      {header}
       <View layout={{ flexDirection: "row", gap: 4 }}>
         {pool.columns.map((member, index) => {
           if (!member.window && member.expired) {
-            return pool.remainingPercent === null ? null : (
+            return (
               <Text
                 key={member.account.key}
                 layout={{ flex: 1 }}
