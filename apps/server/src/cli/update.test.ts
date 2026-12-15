@@ -22,6 +22,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as BootService from "../cloud/bootService.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "../cloud/serviceProtocol.ts";
+import { serviceChildProgram } from "../serviceLauncher.ts";
 import { encodeAsar } from "../testUtils/asar.ts";
 import {
   pinnedRuntimePaths,
@@ -977,6 +978,7 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
       readonly platform?: NodeJS.Platform;
       readonly executablePath?: string;
       readonly service?: BootService.BootServiceStatus;
+      readonly install?: () => Effect.Effect<BootService.BootServicePlan>;
       /** The release's BUILD asset; absent like on releases from before it. */
       readonly build?: string;
       /** The release's app installer for this machine. */
@@ -1003,6 +1005,7 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
       };
       const service = Layer.mock(BootService.BootService, {
         status: Effect.succeed(status),
+        ...(options.install === undefined ? {} : { install: options.install }),
         withStopped: (operation) => operation,
       });
       vi.spyOn(BootService, "layer").mockReturnValue(service);
@@ -1295,6 +1298,49 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
         assert.isFalse(requests.some((url) => url.endsWith(".zip") || url.endsWith(".exe")));
         assert.equal(yield* fs.readFileString(currentEntry), "old\n");
       }),
+  );
+
+  it.effect("migrates an existing Windows service once even when its version is current", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { baseDir } = yield* fixture({ launcherVersion: version });
+      const runtime = pinnedRuntimePaths(yield* Path.Path, baseDir, version, "win32");
+      yield* fs.writeFileString(runtime.entryPath, "server");
+      const unitPath = `${baseDir}/t3code-task.xml`;
+      const plan = {
+        baseDir,
+        unitPath,
+        logPath: unitPath,
+        program: [runtime.entryPath, "__service-launcher"],
+      };
+      yield* fs.writeFileString(
+        unitPath,
+        BootService.renderBootServiceTask(plan, {
+          userId: "PC\theo",
+          homeDir: baseDir,
+          conhostPath: "conhost.exe",
+        }),
+      );
+      const options = {
+        platform: "win32" as const,
+        service: {
+          supported: true,
+          installed: true,
+          current: true,
+          installedVersion: version,
+          installedBaseDir: baseDir,
+          unitPath,
+          logPath: unitPath,
+        },
+        install: () =>
+          Effect.promise(() => serviceChildProgram(baseDir, version, "win32")).pipe(
+            Effect.as(plan),
+          ),
+      };
+      assert.include(yield* update(baseDir, options), "firewall access");
+      assert.equal(yield* fs.readFileString(`${baseDir}/runtime/current/t3.exe`), "server");
+      assert.notInclude(yield* update(baseDir, options), "firewall access");
+    }),
   );
 
   it.effect("from the app's t3 launcher on Windows, hands the app installer off last", () =>
