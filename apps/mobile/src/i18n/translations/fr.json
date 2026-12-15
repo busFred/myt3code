@@ -14218,5 +14218,6 @@
   "ab95754868c76804": "Never expires",
   "d3bcfa2153d13bf0": "Queue",
   "0c297fd660112275": "Batch queued messages from other threads",
-  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn."
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
+  "3e0463c7ca4866b9": "En attente d’actualisation"
 }
