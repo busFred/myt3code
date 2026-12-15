@@ -55,6 +55,8 @@ const slowRm = vi.hoisted(() => ({
   wait: undefined as Promise<void> | undefined,
 }));
 
+vi.mock("node:fs", async (importOriginal) => ({ ...(await importOriginal<typeof NodeFS>()) }));
+
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFSP>();
   const rm: typeof actual.rm = async (path, options) => {
@@ -150,6 +152,8 @@ const fakeServiceUnit = (
 it.layer(NodeServices.layer)("service state persistence", (it) => {
   it.effect.each([
     "startup",
+    "Windows copy budget",
+    "Windows copy full",
     "log write fails",
     "home probe error",
     "database probe error",
@@ -163,6 +167,7 @@ it.layer(NodeServices.layer)("service state persistence", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-disk-" });
+      const windows = scenario === "Windows copy budget" || scenario === "Windows copy full";
       const statePath = path.join(root, "runtime", "service-state.json");
       const databasePath = path.join(root, "userdata", "statev2.sqlite");
       let backupPath = path.join(root, "runtime", "db-backup", "disk-update");
@@ -205,12 +210,13 @@ if (context.update?.status === "pending") {
 setInterval(() => {}, 1_000);
 `;
       for (const version of ["1.0.0", "1.1.0"]) {
-        yield* writeFakeRuntime(
+        const entry = yield* writeFakeRuntime(
           fs,
           path,
           path.join(root, "runtime", "versions", version),
           childSource,
         );
+        if (windows) yield* fs.rename(entry, entry + ".exe");
       }
       yield* Effect.promise(() =>
         writeServiceState(statePath, {
@@ -218,6 +224,8 @@ setInterval(() => {}, 1_000);
           activeVersion: "1.0.0",
           ...([
             "startup",
+            "Windows copy budget",
+            "Windows copy full",
             "log write fails",
             "home probe error",
             "database probe error",
@@ -261,6 +269,9 @@ setInterval(() => {}, 1_000);
             }
             if (scenario === "failed trial start" && !recovered && NodeFS.existsSync(backupPath))
               low = true;
+            if (scenario === "Windows copy budget" && !recovered) {
+              return { ...stats, bavail: 64 * 1024 ** 2, bsize: 1 };
+            }
             return { ...stats, bavail: low ? 0 : 1024 ** 4, bsize: 1 };
           });
           const log = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
@@ -280,10 +291,15 @@ setInterval(() => {}, 1_000);
                 child.send("exit");
               }
             });
-          return { capacity, log };
+          const copy = vi.spyOn(NodeFSP, "cp");
+          if (scenario === "Windows copy full") {
+            copy.mockRejectedValueOnce(Object.assign(new Error("disk full"), { code: "ENOSPC" }));
+          }
+          return { capacity, log, copy };
         }),
-        ({ capacity, log }) =>
+        ({ capacity, log, copy }) =>
           Effect.sync(() => {
+            copy.mockRestore();
             capacity.mockRestore();
             log.mockRestore();
             spawnHook.current = undefined;
@@ -291,7 +307,11 @@ setInterval(() => {}, 1_000);
           }),
       );
       const beforeSpawns = spawnedChildren.length;
-      const launcher = new Launcher(root, yield* Effect.promise(() => readServiceState(statePath)));
+      const launcher = new Launcher(
+        root,
+        yield* Effect.promise(() => readServiceState(statePath)),
+        windows ? { platform: "win32", stopChildOverIpc: false } : {},
+      );
       const running = launcher.run();
       yield* Effect.addFinalizer(() =>
         Effect.promise(async () => {
@@ -342,6 +362,8 @@ setInterval(() => {}, 1_000);
         state.update?.status,
         {
           startup: undefined,
+          "Windows copy budget": undefined,
+          "Windows copy full": undefined,
           "log write fails": undefined,
           "home probe error": undefined,
           "database probe error": undefined,
@@ -429,13 +451,32 @@ setInterval(() => {}, 1_000);
         }
         assert.isFalse(yield* fs.exists(current));
         assert.equal(yield* activate("1.0.0"), program);
+        const streams = vi.spyOn(NodeFS, "createReadStream");
+        try {
+          assert.equal(yield* activate("1.0.0"), program);
+          assert.equal(streams.mock.calls.length, 0);
+          yield* fs.utimes(program, 0, 0);
+          yield* activate("1.0.0");
+          yield* activate("1.0.0");
+          assert.equal(streams.mock.calls.length, 2);
+        } finally {
+          streams.mockRestore();
+        }
+        const remove = vi
+          .spyOn(NodeFSP, "rm")
+          .mockRejectedValueOnce(Object.assign(new Error("locked"), { code: "EPERM" }));
         const rename = vi
           .spyOn(NodeFSP, "rename")
           .mockRejectedValueOnce(Object.assign(new Error("locked"), { code: "EBUSY" }));
         try {
           assert.equal(yield* activate("1.1.0"), program);
           assert.equal(rename.mock.calls.length, 3);
+          assert.deepEqual(
+            remove.mock.calls.slice(0, 2).map(([dir]) => dir),
+            [current + ".next", current + ".next"],
+          );
         } finally {
+          remove.mockRestore();
           rename.mockRestore();
         }
         assert.equal(yield* fs.readFileString(program), "1.1.0");
@@ -448,6 +489,7 @@ setInterval(() => {}, 1_000);
         assert.equal(yield* activate("1.0.0"), program);
         assert.isFalse(yield* fs.exists(path.join(current, "client")));
         yield* fs.writeFileString(program, "wrong");
+        yield* fs.utimes(program, 0, 0);
         yield* activate("1.0.0");
         assert.equal(yield* fs.readFileString(program), "1.0.0");
       }),
