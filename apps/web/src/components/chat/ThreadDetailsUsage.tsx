@@ -368,6 +368,7 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const left = window.remainingPercent;
+  if (left === null) return null;
   const displayed = usageLimitDisplayPercent(left, showUsed);
   const accounts = window.members.length;
   const from = poolSources(window);

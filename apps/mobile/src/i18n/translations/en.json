@@ -13950,5 +13950,6 @@
     ]
   ],
   "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
-  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn."
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
+  "3e0463c7ca4866b9": "Waiting to refresh"
 }

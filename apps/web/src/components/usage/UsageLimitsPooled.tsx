@@ -24,11 +24,14 @@ import {
   type ReactNode,
   type RefObject,
   use,
+  useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 
+import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { ensureLocalApi } from "../../localApi";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
@@ -620,7 +623,7 @@ function PoolBar({
               index={position + 1}
               showAccountName={pool.columns.length > 1}
             />
-          ) : pool.kind === "monthly" && member.account.limits.zeroSpendCap ? (
+          ) : member.expired || (pool.kind === "monthly" && member.account.limits.zeroSpendCap) ? (
             <div
               key={member.account.key}
               style={{ gridColumn: position + 1, gridRow: 1 }}
@@ -630,7 +633,7 @@ function PoolBar({
                 account={member.account}
                 className="hidden min-w-0 truncate @2xl/pool:inline-flex"
               />
-              {gt`$0 cap`}
+              {member.expired ? gt`Waiting to refresh` : gt`$0 cap`}
             </div>
           ) : null,
         )}
@@ -661,21 +664,23 @@ function PoolWindowCard({
         {label !== null ? (
           <span className="text-sm font-medium text-foreground">{label ?? pool.label}</span>
         ) : null}
-        <span className="flex items-baseline gap-2">
-          <span className="text-3xl font-semibold text-foreground tabular-nums">
-            {usageLimitDisplayPercent(pool.remainingPercent, showUsed)}%
-          </span>
-          <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-            <span>
-              {showUsed ? (
-                <T context="consumed usage percentage">used</T>
-              ) : (
-                <T context="remaining usage percentage">left</T>
-              )}
+        {pool.remainingPercent !== null ? (
+          <span className="flex items-baseline gap-2">
+            <span className="text-3xl font-semibold text-foreground tabular-nums">
+              {usageLimitDisplayPercent(pool.remainingPercent, showUsed)}%
             </span>
-            {pool.pace ? <PaceIcon pace={pool.pace} /> : null}
+            <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+              <span>
+                {showUsed ? (
+                  <T context="consumed usage percentage">used</T>
+                ) : (
+                  <T context="remaining usage percentage">left</T>
+                )}
+              </span>
+              {pool.pace ? <PaceIcon pace={pool.pace} /> : null}
+            </span>
           </span>
-        </span>
+        ) : null}
         {nextRefill && pool.columns.length > 1 ? (
           <span className="text-xs text-muted-foreground tabular-nums">
             <T context="usage limit refill">
@@ -809,7 +814,9 @@ function PoolSection({
 export function UsageLimitsPooled({
   presentations,
   now,
+  onReset,
 }: {
+  readonly onReset: () => void;
   readonly presentations: Parameters<typeof collectLimitAccounts>[0];
   readonly now: number;
 }) {
@@ -819,6 +826,15 @@ export function UsageLimitsPooled({
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+  const nextReset = Math.min(
+    ...pools.flatMap((pool) => pool.windows.map((window) => window.resets[0]?.at ?? Infinity)),
+  );
+  const resetPassed = useDeadlinePassed(nextReset);
+  const refreshAtReset = useEffectEvent(onReset);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- advance the displayed clock once at the next quota boundary
+  useEffect(() => {
+    if (resetPassed) refreshAtReset();
+  }, [resetPassed]);
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
