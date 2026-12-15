@@ -1944,7 +1944,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             event.stopPropagation();
             setChatsToggle({ active: props.isActive, expanded: !chatsExpanded });
           }}
-          className="absolute start-0.5 top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="absolute start-2.5 top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         />
       }
       label={chatsLabel}
@@ -1999,7 +1999,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
           (props.dragInGroup ?? outline) && "ps-5",
-          outline && "relative",
+          (outline || props.sessionRow) && "relative",
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
             props.groupTint &&
@@ -2011,6 +2011,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ),
         )}
       >
+        {props.sessionRow && props.navigationParent?.startsWith("folder:") ? (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 start-2 w-px bg-sidebar-border"
+          />
+        ) : null}
         {outline && props.dragInGroup !== false ? (
           // One opacity group: the rail and the branch share pixels where they meet, and two
           // translucent lines add up there. It ends at the row surface.
@@ -2057,7 +2063,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   : cn("flex items-center gap-2.5 px-2.5", props.sessionRow ? "h-7" : "h-9"),
                 // Lines titles up with the folder name, past its chevron and icon.
                 // Session rows step in just past their chats chevron, under the project icon.
-                outline ? "ps-3" : props.sessionRow ? "ps-4.5" : inFolder && "ps-9",
+                outline ? "ps-3" : props.sessionRow ? "ps-6.5" : inFolder && "ps-9",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
