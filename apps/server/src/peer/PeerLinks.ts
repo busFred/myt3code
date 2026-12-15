@@ -1,4 +1,6 @@
 import {
+  type AuthLinkPeerInput,
+  type AuthPeerLinkPreference,
   AuthMcpClientAccess,
   AuthMcpRegistrationError,
   AuthMcpTokenError,
@@ -40,7 +42,11 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
-import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
+import {
+  carriesCredentialsSafely,
+  isLocalLoopbackHost,
+  isTailnetHost,
+} from "@t3tools/shared/hostClassification";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -125,8 +131,11 @@ export class PeerLinks extends Context.Service<
      * left as it is, with its pairing code unused.
      */
     readonly linkUnlessLinked: (
-      input: PeerLinkCreateInput,
+      input: AuthLinkPeerInput,
     ) => Effect.Effect<{ readonly link: PeerLink; readonly alreadyLinked: boolean }, PeerLinkError>;
+    readonly setAutoLinkPreference: (
+      input: AuthPeerLinkPreference,
+    ) => Effect.Effect<void, PeerLinkError>;
     readonly list: Effect.Effect<ReadonlyArray<PeerLinkSummary>, PeerLinkError>;
     /** The unexpired links' names, from what is stored, without asking any peer. */
     readonly names: Effect.Effect<ReadonlyArray<PeerLinkName>, PeerLinkError>;
@@ -574,14 +583,39 @@ const make = Effect.gen(function* () {
     return { primary, peer: yield* probe(primary), origins };
   });
 
+  const setAutoLinkPreference: PeerLinks["Service"]["setAutoLinkPreference"] = Effect.fn(
+    "PeerLinks.setAutoLinkPreference",
+  )(function* ({ environmentId, enabled }) {
+    yield* (
+      enabled
+        ? sql`DELETE FROM peer_link_opt_outs WHERE environment_id = ${environmentId}`
+        : sql`INSERT OR IGNORE INTO peer_link_opt_outs (environment_id) VALUES (${environmentId})`
+    ).pipe(Effect.catch(failStorage));
+  });
+
+  const autoLinkDenied = () =>
+    new PeerLinkError({
+      reason: "pairing_rejected",
+      message: "Automatic linking is not allowed for this machine.",
+    });
+
   const linkWith = Effect.fn("PeerLinks.link")(function* (
-    input: PeerLinkCreateInput,
+    input: AuthLinkPeerInput,
     keepLinked: boolean,
   ) {
     if (disabled !== undefined) {
       return yield* new PeerLinkError({ reason: "disabled", message: disabled });
     }
     const urls = [input.url, ...(input.alternateUrls ?? [])];
+    if (input.automatic) {
+      const id = input.expectedEnvironmentId;
+      if (!id || !urls.every(carriesCredentialsSafely)) return yield* autoLinkDenied();
+      const blocked =
+        yield* sql`SELECT 1 FROM peer_link_opt_outs WHERE environment_id = ${id}`.pipe(
+          Effect.catch(failStorage),
+        );
+      if (blocked.length) return yield* autoLinkDenied();
+    }
     // The user picked a machine: link through the addresses that answer as
     // it, so one that now answers as another never receives the pairing code.
     const { primary, peer, origins } =
@@ -598,7 +632,11 @@ const make = Effect.gen(function* () {
       stored !== undefined && DateTime.isGreaterThan(stored.expiresAt, yield* DateTime.now)
         ? stored
         : undefined;
-    if (keepLinked && current !== undefined) return { link: current, alreadyLinked: true };
+    if (input.automatic && stored) return { link: stored, alreadyLinked: true };
+    if (keepLinked && current !== undefined) {
+      yield* setAutoLinkPreference({ environmentId: peer.environmentId, enabled: true });
+      return { link: current, alreadyLinked: true };
+    }
     // Anything can answer as a linked machine, so an address alone renews its
     // link only where the link already reaches it, and never moves it.
     if (
@@ -645,7 +683,7 @@ const make = Effect.gen(function* () {
       .set(secretName, new TextEncoder().encode(issued.access_token))
       .pipe(Effect.catch(failStorage));
     // A token no row names could never be removed.
-    const { previous, written } = yield* Effect.gen(function* () {
+    const { previous, written, urlsJson } = yield* Effect.gen(function* () {
       const urlsJson = yield* encodeUrls(origins).pipe(Effect.catch(failStorage));
       const nowIso = DateTime.formatIso(now);
       const previous = yield* readRow(peer.environmentId);
@@ -655,10 +693,12 @@ const make = Effect.gen(function* () {
         INSERT INTO peer_environment_links (
           environment_id, secret_name, label, urls_json, access, linked_at, expires_at,
           last_reached_at, last_error, fenced
-        ) VALUES (
+        ) SELECT
           ${linked.environmentId}, ${secretName}, ${linked.label}, ${urlsJson}, ${linked.access},
           ${DateTime.formatIso(linked.linkedAt)}, ${DateTime.formatIso(linked.expiresAt)},
           ${nowIso}, NULL, 1
+        WHERE ${input.automatic ? 1 : 0} = 0 OR NOT EXISTS (
+          SELECT 1 FROM peer_link_opt_outs WHERE environment_id = ${linked.environmentId}
         )
         ON CONFLICT (environment_id) DO UPDATE SET
           secret_name = excluded.secret_name,
@@ -671,16 +711,24 @@ const make = Effect.gen(function* () {
           last_reached_at = excluded.last_reached_at,
           last_error = NULL
         WHERE ${keepLinked ? 1 : 0} = 0
-          OR peer_environment_links.fenced <> 1
-          OR peer_environment_links.expires_at <= ${nowIso}
+          OR (${input.automatic ? 1 : 0} = 0 AND (peer_environment_links.fenced <> 1
+          OR peer_environment_links.expires_at <= ${nowIso}))
         RETURNING secret_name
       `.pipe(Effect.catch(failStorage));
-      return { previous, written: written.length > 0 };
-    }).pipe(Effect.onError(() => secrets.remove(secretName).pipe(Effect.ignore)));
+      if (!input.automatic && written.length)
+        yield* setAutoLinkPreference({ environmentId: linked.environmentId, enabled: true });
+      return { previous, written: written.length > 0, urlsJson };
+    }).pipe(
+      sql.withTransaction,
+      Effect.catchTags({ SqlError: failStorage }),
+      Effect.onError(() => secrets.remove(secretName).pipe(Effect.ignore)),
+    );
     if (!written) {
       yield* secrets.remove(secretName).pipe(Effect.ignore);
+      if (input.automatic) yield* revokeAtPeer(linked.environmentId, urlsJson, issued.access_token);
       const winner = yield* readRow(peer.environmentId);
       if (Option.isNone(winner)) {
+        if (input.automatic) return yield* autoLinkDenied();
         return yield* new PeerLinkError({
           reason: "storage",
           message: `${peer.label} was linked and unlinked meanwhile. Link it again.`,
@@ -818,10 +866,17 @@ const make = Effect.gen(function* () {
 
   const unlink: PeerLinks["Service"]["unlink"] = Effect.fn("PeerLinks.unlink")(
     function* (environmentId) {
-      const deleted = yield* sql<{ secret_name: string; urls_json: string }>`
-        DELETE FROM peer_environment_links WHERE environment_id = ${environmentId}
-        RETURNING secret_name, urls_json
-      `.pipe(Effect.catch(failStorage));
+      const deleted = yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            yield* setAutoLinkPreference({ environmentId, enabled: false });
+            return yield* sql<{ secret_name: string; urls_json: string }>`
+              DELETE FROM peer_environment_links WHERE environment_id = ${environmentId}
+              RETURNING secret_name, urls_json
+            `;
+          }),
+        )
+        .pipe(Effect.catchTags({ SqlError: failStorage }));
       let endedThere = false;
       for (const row of deleted) {
         // Unreadable only skips the revocation; the secret is still removed below.
@@ -1027,6 +1082,7 @@ const make = Effect.gen(function* () {
     disabled,
     link,
     linkUnlessLinked,
+    setAutoLinkPreference,
     list,
     names,
     get,

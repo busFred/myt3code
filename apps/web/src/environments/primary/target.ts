@@ -147,6 +147,15 @@ export function isLoopbackHostname(hostname: string): boolean {
   return LOOPBACK_HOSTNAMES.has(normalizeHostname(hostname));
 }
 
+export function isLocalPrimaryOrigin(httpBaseUrl: string): boolean {
+  const target = URL.parse(httpBaseUrl);
+  return (
+    target !== null &&
+    isLoopbackHostname(target.hostname) &&
+    (window.desktopBridge !== undefined || isLoopbackHostname(window.location.hostname))
+  );
+}
+
 function resolveHttpRequestBaseUrl(primaryTarget: PrimaryEnvironmentTarget): string {
   const httpBaseUrl = primaryTarget.target.httpBaseUrl;
   const configuredDevServerUrl = import.meta.env.VITE_DEV_SERVER_URL?.trim();

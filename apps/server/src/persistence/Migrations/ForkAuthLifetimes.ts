@@ -12,6 +12,7 @@ const missingParts = Effect.gen(function* () {
     readonly pairingLifetime: number;
     readonly sessionWindow: number;
     readonly appInvites: number;
+    readonly optOuts: number;
   }>`
     SELECT
       (SELECT COUNT(*) FROM pragma_table_info('auth_pairing_links')
@@ -19,22 +20,31 @@ const missingParts = Effect.gen(function* () {
       (SELECT COUNT(*) FROM pragma_table_info('auth_sessions')
         WHERE name = 'renewal_window_json') AS "sessionWindow",
       (SELECT COUNT(*) FROM sqlite_master
-        WHERE type = 'table' AND name = 'auth_app_invites') AS "appInvites"
+        WHERE type = 'table' AND name = 'auth_app_invites') AS "appInvites",
+      (SELECT COUNT(*) FROM sqlite_master
+        WHERE type = 'table' AND name = 'peer_link_opt_outs') AS "optOuts"
   `;
   return {
     pairingLifetime: row?.pairingLifetime === 0,
     sessionWindow: row?.sessionWindow === 0,
     appInvites: row?.appInvites === 0,
+    optOuts: row?.optOuts === 0,
   };
 });
 
 export const forkSchemaPending = missingParts.pipe(
-  Effect.map((missing) => missing.pairingLifetime || missing.sessionWindow || missing.appInvites),
+  Effect.map(
+    (missing) =>
+      missing.pairingLifetime || missing.sessionWindow || missing.appInvites || missing.optOuts,
+  ),
 );
 
 export const applyForkSchema = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const missing = yield* missingParts;
+  if (missing.optOuts) {
+    yield* sql`CREATE TABLE peer_link_opt_outs (environment_id TEXT PRIMARY KEY)`;
+  }
   if (missing.pairingLifetime) {
     yield* sql`ALTER TABLE auth_pairing_links ADD COLUMN session_lifetime_json TEXT`;
   }

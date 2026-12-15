@@ -1,4 +1,12 @@
-import type { EnvironmentId, PeerLinkName, PeerLinkSummary } from "@t3tools/contracts";
+import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
+import * as Result from "effect/Result";
+import { linkWithMintedCode } from "./linkBatch.ts";
+import type {
+  PeerLinkCreateInput,
+  EnvironmentId,
+  PeerLinkName,
+  PeerLinkSummary,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import type { ConnectionCatalogEntry } from "./connection/catalog.ts";
@@ -173,6 +181,30 @@ type PairedMachine = {
   readonly capable: boolean;
   readonly writable: boolean;
 };
+
+export async function linkPairedMachine(input: {
+  readonly machine: Pick<PairedMachine, "environmentId" | "label" | "urls">;
+  readonly connectionUrl: string | undefined;
+  readonly mint: () => Promise<{ readonly credential: string; readonly id: string } | null>;
+  readonly link: (request: PeerLinkCreateInput) => Promise<boolean>;
+  readonly revoke: (id: string) => Promise<unknown>;
+}) {
+  if (!input.connectionUrl || !carriesCredentialsSafely(input.connectionUrl)) return false;
+  const urls = input.machine.urls.filter(carriesCredentialsSafely);
+  if (!urls.length) return false;
+  const minted = await input.mint();
+  if (!minted) return false;
+  const outcome = await linkWithMintedCode({
+    machine: { ...input.machine, urls },
+    access: "full-access",
+    mint: async () => Result.succeed(minted.credential),
+    link: async (request) =>
+      (await input.link(request)) ? Result.succeed(undefined) : Result.fail(undefined),
+  });
+  if (outcome.kind === "linked") return true;
+  await input.revoke(minted.id).catch(() => undefined);
+  return false;
+}
 
 export function createPairedMachineLinker(
   link: (source: EnvironmentId, machine: PairedMachine, wanted: () => boolean) => Promise<boolean>,
