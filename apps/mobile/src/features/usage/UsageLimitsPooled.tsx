@@ -251,9 +251,12 @@ function PoolWindowRow({
     : null;
   const reset = refill ?? (single && resetLabels(single.window, now, m)?.full);
   const timeLeft = single ? paceRemainingPercent(single.window, now) : null;
-  const quotaLabel = showUsed
-    ? gt`${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`
-    : gt`${{ remaining: pool.remainingPercent }}% left`;
+  const quotaLabel =
+    pool.remainingPercent === null
+      ? gt`Waiting to refresh`
+      : showUsed
+        ? gt`${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`
+        : gt`${{ remaining: pool.remainingPercent }}% left`;
   const summary = (
     <View className="gap-1.5">
       <View className="flex-row items-center gap-2">
@@ -273,7 +276,7 @@ function PoolWindowRow({
         ) : null}
       </View>
       {description ? <Text className="text-sm text-foreground-muted">{description}</Text> : null}
-      {single ? (
+      {single && pool.remainingPercent !== null ? (
         <View className="h-2.5">
           <PaceGap
             timeLeft={timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed)}
@@ -324,12 +327,21 @@ function PoolWindowRow({
       </Pressable>
     );
   }
+  if (pool.remainingPercent === null) return summary;
   const bar = (
     <View
       className="flex-row gap-1"
       onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
     >
       {pool.columns.map((member, index) => {
+        if (!member.window && member.expired) {
+          return (
+            <Text
+              key={member.account.key}
+              className="min-w-0 flex-1 text-xs text-foreground-tertiary"
+            >{gt`Waiting to refresh`}</Text>
+          );
+        }
         if (!member.window)
           return (
             <View
