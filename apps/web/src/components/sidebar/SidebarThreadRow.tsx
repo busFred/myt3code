@@ -2000,6 +2000,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           // A dragged row sits at the depth the drop gives it.
           (props.dragInGroup ?? outline) && "ps-5",
           (outline || props.sessionRow) && "relative",
+          // Rows paint only inside their own box, so the list's 1px gap moves inside the row and
+          // the project guide runs unbroken from row to row.
+          props.sessionRow && "-mb-px pb-px",
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
             props.groupTint &&
