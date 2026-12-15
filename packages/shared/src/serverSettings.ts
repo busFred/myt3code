@@ -1,4 +1,8 @@
-import { MAX_SHARED_DEVICE_SETTINGS, type ModelPreferences } from "@t3tools/contracts/settings";
+import {
+  fitSharedDeviceSettings,
+  isSharedDeviceSettingTimeAllowed,
+  type ModelPreferences,
+} from "@t3tools/contracts/settings";
 import {
   DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_TEXT_GENERATION_MODEL,
@@ -25,6 +29,7 @@ import {
   withIdleCompaction,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import * as DateTime from "effect/DateTime";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { deepMerge } from "./Struct.ts";
@@ -507,15 +512,21 @@ export function applyServerSettingsPatch(
   const next = deepMerge(current, patchForMerge);
   let sharedDeviceSettings = current.sharedDeviceSettings;
   if (sharedDeviceSettingsPatch !== undefined) {
-    const latest = new Map(Object.entries(sharedDeviceSettings));
-    for (const [key, entry] of Object.entries(sharedDeviceSettingsPatch)) {
-      if (entry.setAt > (latest.get(key)?.setAt ?? "")) latest.set(key, entry);
-    }
-    sharedDeviceSettings = Object.fromEntries(
-      [...latest]
-        .sort(([, left], [, right]) => right.setAt.localeCompare(left.setAt))
-        .slice(0, MAX_SHARED_DEVICE_SETTINGS),
+    const now = DateTime.toEpochMillis(DateTime.nowUnsafe());
+    const latest = new Map(
+      Object.entries(sharedDeviceSettings).filter(([, entry]) =>
+        isSharedDeviceSettingTimeAllowed(entry.setAt, now),
+      ),
     );
+    for (const [key, entry] of Object.entries(sharedDeviceSettingsPatch)) {
+      if (
+        isSharedDeviceSettingTimeAllowed(entry.setAt, now) &&
+        entry.setAt > (latest.get(key)?.setAt ?? "")
+      ) {
+        latest.set(key, entry);
+      }
+    }
+    sharedDeviceSettings = fitSharedDeviceSettings(Object.fromEntries(latest));
   }
   const nextWithReplacementsBase = {
     ...next,

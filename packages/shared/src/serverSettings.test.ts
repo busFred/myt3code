@@ -11,7 +11,7 @@ import {
 } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { resolveServerBackgroundActivitySettings } from "./backgroundActivitySettings.ts";
 import { createModelSelection } from "./model.ts";
 import { resolveProjectScripts } from "./projectScripts.ts";
@@ -78,6 +78,48 @@ describe("fallbackTextGenerationModelSelection", () => {
 });
 
 describe("serverSettings helpers", () => {
+  it("keeps a newer stop-sharing entry and rejects publications over 24 hours ahead", () => {
+    const now = Date.parse("2026-12-01T12:00:00.000Z");
+    using _clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const shared = { value: true, setAt: "2026-12-01T11:00:00.000Z" };
+    const cleared = { value: null, setAt: "2026-12-01T12:00:00.000Z" };
+    const future = { value: false, setAt: "2026-12-02T12:00:00.001Z" };
+    const saved = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      sharedDeviceSettings: { wordWrap: shared },
+    });
+    const stopped = applyServerSettingsPatch(saved, {
+      sharedDeviceSettings: { wordWrap: cleared },
+    });
+    for (const entry of [shared, future]) {
+      expect(
+        applyServerSettingsPatch(stopped, {
+          sharedDeviceSettings: { wordWrap: entry },
+        }).sharedDeviceSettings.wordWrap,
+      ).toEqual(cleared);
+    }
+    expect(
+      applyServerSettingsPatch(
+        { ...saved, sharedDeviceSettings: { wordWrap: future } },
+        {
+          sharedDeviceSettings: { wordWrap: cleared },
+        },
+      ).sharedDeviceSettings.wordWrap,
+    ).toEqual(cleared);
+  });
+
+  it("keeps newer entries when merging shares would exceed the map byte limit", () => {
+    const theme = { value: "é".repeat(32_767), setAt: "2026-12-01T11:00:00.000Z" };
+    const preference = { value: "é".repeat(2_047), setAt: "2026-12-01T12:00:00.000Z" };
+    const sharedDeviceSettings = Object.fromEntries(
+      Array.from({ length: 16 }, (_, index) => [`key${index}`, preference]),
+    );
+    const next = applyServerSettingsPatch(
+      { ...DEFAULT_SERVER_SETTINGS, sharedDeviceSettings: { theme } },
+      { sharedDeviceSettings },
+    );
+    expect(next.sharedDeviceSettings).toEqual(sharedDeviceSettings);
+  });
+
   it("translates a shipped client's idle compaction switch into a mode", () => {
     const off = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, { idleCompaction: "off" });
     expect([off.idleCompaction, off.compactIdleThreads]).toEqual(["off", false]);

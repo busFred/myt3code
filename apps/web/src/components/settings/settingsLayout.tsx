@@ -31,6 +31,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
 import { Button } from "../ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -850,23 +851,32 @@ function SettingsCopyButton({
   hazard?: boolean;
   disabled?: boolean;
 }) {
+  const button = (
+    <Button
+      size="icon-micro"
+      variant="ghost-muted"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {hazard ? (
+        <TriangleAlertIcon className="size-3 text-destructive" />
+      ) : (
+        <MonitorSmartphoneIcon className="size-3" />
+      )}
+    </Button>
+  );
   return (
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button
-            size="icon-micro"
-            variant="ghost-muted"
-            aria-label={label}
-            aria-disabled={disabled || undefined}
-            onClick={disabled ? undefined : onClick}
-          >
-            {hazard ? (
-              <TriangleAlertIcon className="size-3 text-destructive" />
-            ) : (
-              <MonitorSmartphoneIcon className="size-3" />
-            )}
-          </Button>
+          disabled ? (
+            <span className="inline-flex" tabIndex={0}>
+              {button}
+            </span>
+          ) : (
+            button
+          )
         }
       />
       <TooltipPopup side="top">{tooltip}</TooltipPopup>
@@ -889,7 +899,14 @@ export function UseOnAllDevicesButton({
   const supported = environments.filter(supportsSharing);
   const writable = useEnvironmentsWithScope(supported, AuthSettingsWriteScope);
   const persist = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
-  const share = async () => {
+  const keys = typeof settingKeys === "string" ? [settingKeys] : settingKeys;
+  const isShared = supported.some((environment) =>
+    keys.some((key) => {
+      const entry = environment.serverConfig?.settings.sharedDeviceSettings[key];
+      return entry !== undefined && entry.value !== null;
+    }),
+  );
+  const share = async (clear: boolean) => {
     try {
       const targets = readEnvironments().filter(
         (environment) =>
@@ -897,19 +914,24 @@ export function UseOnAllDevicesButton({
           readEnvironmentScope(environment.environmentId, AuthSettingsWriteScope),
       );
       if (targets.length === 0) return;
-      const { patch, settle } = await prepareDeviceSettingsShare(
-        typeof settingKeys === "string" ? [settingKeys] : settingKeys,
-      );
+      const { patch, settle } = await prepareDeviceSettingsShare(keys, clear);
       const outcomes = await Promise.allSettled(
         targets.map(async ({ environmentId }) => persist({ environmentId, input: { patch } })),
       );
       const failed = targets.filter((_, index) => {
         const outcome = outcomes[index];
-        return outcome?.status !== "fulfilled" || outcome.value._tag !== "Success";
+        if (outcome?.status !== "fulfilled" || outcome.value._tag !== "Success") return true;
+        const saved = outcome.value.value.sharedDeviceSettings;
+        return Object.entries(patch.sharedDeviceSettings).some(
+          ([key, entry]) => saved[key]?.setAt !== entry.setAt,
+        );
       });
       settle(failed.length < targets.length);
       if (failed.length === 0) {
-        toastManager.add({ type: "success", title: m(msg("Setting shared with your devices")) });
+        toastManager.add({
+          type: "success",
+          title: clear ? m(msg("Sharing stopped")) : m(msg("Setting shared with your devices")),
+        });
       } else {
         toastManager.add({
           type: "error",
@@ -930,6 +952,23 @@ export function UseOnAllDevicesButton({
       });
     }
   };
+  if (isShared && writable.size > 0) {
+    return (
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button size="icon-micro" variant="ghost-muted" aria-label={gt`Sharing ${{ label }}`} />
+          }
+        >
+          <MonitorSmartphoneIcon className="size-3" />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem onClick={() => void share(false)}>{gt`Share again`}</MenuItem>
+          <MenuItem onClick={() => void share(true)}>{gt`Stop sharing`}</MenuItem>
+        </MenuPopup>
+      </Menu>
+    );
+  }
   return (
     <SettingsCopyButton
       label={gt`Use ${{ label }} on all my devices`}
@@ -941,7 +980,7 @@ export function UseOnAllDevicesButton({
             : gt`Use on all my devices`
       }
       disabled={writable.size === 0}
-      onClick={() => void share()}
+      onClick={() => void share(false)}
     />
   );
 }
