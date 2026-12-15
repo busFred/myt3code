@@ -89,17 +89,13 @@ function setDropMarker(next: DropMarker | null) {
 function findDropTarget(point: Point, onPane: boolean, onComposer: boolean): DropTarget | null {
   const element = document.elementFromPoint(point.x, point.y);
   const composer = onComposer ? element?.closest<HTMLElement>(`[${DROP_TARGET_ATTRIBUTE}]`) : null;
-  if (composer) {
-    return {
-      composer,
-      marker: { element: composer, attribute: DROP_OVER_ATTRIBUTE, value: "true" },
-    };
-  }
-  if (!onPane) return null;
-  const pane = element?.closest<HTMLElement>("[data-chat-pane]");
-  if (!pane || pane.closest("[inert]")) return null;
+  const composerDrop = composer
+    ? { composer, marker: { element: composer, attribute: DROP_OVER_ATTRIBUTE, value: "true" } }
+    : null;
+  const pane = onPane ? element?.closest<HTMLElement>("[data-chat-pane]") : null;
+  if (!pane || pane.closest("[inert]")) return composerDrop;
   const paneId = Number(pane.dataset.chatPane);
-  const tablist = element?.closest("[data-chat-pane-tabs]");
+  const tablist = composer ? null : element?.closest("[data-chat-pane-tabs]");
   if (tablist) {
     const tabs = Array.from(tablist.querySelectorAll<HTMLElement>("[data-chat-pane-tab]"));
     const rtl = getComputedStyle(tablist).direction === "rtl";
@@ -123,12 +119,16 @@ function findDropTarget(point: Point, onPane: boolean, onComposer: boolean): Dro
   const x = (point.x - rect.left) / rect.width;
   const y = (point.y - rect.top) / rect.height;
   const distances = { left: x, right: 1 - x, up: y, down: 1 - y };
-  const direction = (["left", "right", "up", "down"] as const).reduce((nearest, edge) =>
-    distances[edge] < distances[nearest] ? edge : nearest,
-  );
-  const edge = distances[direction] < 0.25 ? direction : null;
+  const [edge] = (["left", "right", "up", "down"] as const)
+    .filter((direction) => {
+      const span = direction === "left" || direction === "right" ? rect.width : rect.height;
+      const threshold = composer ? Math.max(0.1, 24 / span) : 0.25;
+      return distances[direction] < threshold;
+    })
+    .sort((a, b) => distances[a] - distances[b]);
+  if (edge === undefined && composerDrop) return composerDrop;
   return {
-    pane: edge === null ? { paneId } : { paneId, direction: edge },
+    pane: edge === undefined ? { paneId } : { paneId, direction: edge },
     marker: { element: pane, attribute: "data-chat-pane-drop", value: edge ?? "center" },
   };
 }

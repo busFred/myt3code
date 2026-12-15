@@ -1,10 +1,19 @@
 import { memo, useRef } from "react";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-
+import { createPortal } from "react-dom";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import type { AnyRouter } from "@tanstack/react-router";
 import { act, render } from "../../../test/render";
-import { THREAD_CONTEXT_DROP_EVENT, useThreadContextDrop } from "./threadContextDrag";
+import {
+  dropThreadContext,
+  endThreadContextDrag,
+  moveThreadContextDrag,
+  THREAD_CONTEXT_DROP_EVENT,
+  threadContextDropTargetProps,
+  useThreadContextDrop,
+} from "./threadContextDrag";
 
 const ENVIRONMENT_ID = "environment-local" as EnvironmentId;
 
@@ -47,5 +56,39 @@ describe("useThreadContextDrop", () => {
 
     expect(drafts.get("thread-b")).toEqual(["thread-dropped"]);
     expect(drafts.get("thread-a")).toEqual([]);
+  });
+
+  it("reserves the bottom edge for splitting even over the composer", async () => {
+    await using screen = await render(
+      <div
+        data-chat-pane="1"
+        style={{ position: "fixed", left: 32, top: 32, width: 400, height: 200 }}
+      >
+        <div {...threadContextDropTargetProps()} style={{ position: "absolute", inset: 0 }} />
+      </div>,
+    );
+    using _drag = { [Symbol.dispose]: endThreadContextDrag };
+    const pane = screen.container.querySelector("[data-chat-pane]")!;
+    const composer = pane.querySelector("[data-thread-context-drop]")!;
+    const onDrop = vi.fn();
+    composer.addEventListener(THREAD_CONTEXT_DROP_EVENT, onDrop);
+    const refs: ScopedThreadRef[] = [
+      { environmentId: ENVIRONMENT_ID, threadId: "thread-dropped" as ThreadId },
+    ];
+    const rect = pane.getBoundingClientRect();
+    const edge = { x: rect.left + rect.width / 2, y: rect.bottom - 22 };
+    const inside = { ...edge, y: rect.bottom - 26 };
+    const label = { title: "Thread", count: 1 };
+
+    moveThreadContextDrag(edge, label, true);
+    expect(pane.getAttribute("data-chat-pane-drop")).toBe("down");
+    expect(dropThreadContext(edge, refs, true)).toBe(true);
+    expect(onDrop).not.toHaveBeenCalled();
+
+    moveThreadContextDrag(inside, label, true);
+    expect(pane.hasAttribute("data-chat-pane-drop")).toBe(false);
+    expect(composer.hasAttribute("data-thread-context-over")).toBe(true);
+    expect(dropThreadContext(inside, refs, true)).toBe(true);
+    expect(onDrop).toHaveBeenCalledOnce();
   });
 });
