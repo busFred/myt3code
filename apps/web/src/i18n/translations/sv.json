@@ -7514,6 +7514,8 @@
       }
     ]
   ],
+  "146071603333e173": ["Maskiner länkade till den här datorn: ", ["count"]],
+  "1c1929d5704758d3": "Länkade miljöer",
   "2a4f4579de5fe8cc": [
     "Den här miljön hanteras av ",
     {
@@ -16097,7 +16099,6 @@
   "3b10ff2dab001152": [["environment"], " kan nu nås via SSH ", ["host"], "."],
   "21dd63edce4ce9e5": [["host"], " är redo via en SSH-hanterad tunnel."],
   "1ccb63be368ad475": [["environment"], " har nu ytterligare ett sätt att ansluta."],
-  "bc66e8759588f5da": "Miljön är ansluten, men kunde inte länkas till den här datorns server.",
   "51b74d20061e5f02": "PARKOPPLINGSKOD",
   "4a3e39e3a6861334": "Kunde inte lägga till rutten.",
   "151bdbc3fd1566aa": "Lägg till miljö",
@@ -16133,7 +16134,6 @@
   "c062521c475d6cf9": "Lägg till miljö",
   "a96d122e30d02f58": "Länka också till den här datorns server med Full åtkomst",
   "b26a223073d5377f": "Agents here get full access to it. Your other T3 apps can add it automatically.",
-  "8563ee5d42c41b10": "Kontrollerar om den här maskinen kan länkas…",
   "1b623443ebf74d30": "Leverantör",
   "f52bb55b43d2db0c": "Identitet",
   "13b83d289879b6f2": "Konfiguration",
@@ -18232,6 +18232,8 @@
     " för att avsluta sessionen där också."
   ],
   "135dc50eb50cd920": "Kunde inte glömma länken",
+  "fd3cb7a0fb085662": "Ge agenter här full åtkomst till nya och tidigare parkopplade maskiner. Befintliga länkar finns kvar om du stänger av detta.",
+  "29c12c9ad19db6b7": "Länka parkopplade maskiner till den här datorn",
   "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "57fbbfc0863639e6": "Lägg till länkade datorer på den här enheten",
   "130e51beb6cf5aad": "Länka en miljö",
@@ -22113,7 +22115,6 @@
   "918229b38ab2c831": "Förhandsgranskningstunnel",
   "f3ad6fb1c4a347e5": "localhost loopback portvidarebefordran öppna på den här enheten webbläsarflikar strömma säkerhet port forwarding",
   "c9830652a255727f": "anslutningar server backend lokal fjärråtkomst administrativa behörigheter omfång parkopplingslänkar qr-kod auktoriserade klienter sessioner återkalla slutpunkt",
-  "1c1929d5704758d3": "Länkade miljöer",
   "7a08bf5ecf7df3eb": "länka peer annan dator vps agenter arbetar där överlämning parkopplingskod",
   "efd5ff4453982317": "automatiskt anslut parkoppla sidofält länkade datorer full åtkomst synkronisera",
   "e20f0878193be8ee": "lägg till parkoppla backend värd kod ssh-konfiguration agent tunnel sparad t3 connect",

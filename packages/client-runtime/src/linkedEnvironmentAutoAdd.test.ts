@@ -4,7 +4,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { BearerConnectionProfile, type ConnectionCatalogEntry } from "./connection/catalog.ts";
 import { BearerConnectionTarget } from "./connection/model.ts";
-import { createLinkedEnvironmentAutoAdder } from "./linkedEnvironmentAutoAdd.ts";
+import {
+  createLinkedEnvironmentAutoAdder,
+  createPairedMachineLinker,
+} from "./linkedEnvironmentAutoAdd.ts";
 
 const id = (name: string) => EnvironmentId.make(`environment-${name}`);
 const link = (name: string, access: PeerLinkSummary["access"] = "full-access") => ({
@@ -290,5 +293,78 @@ describe("a burst of link updates", () => {
     expect(await paired).toBe("new");
     open();
     await Promise.all([slow, next]);
+  });
+});
+
+describe("createPairedMachineLinker", () => {
+  const machine = (label: string) => ({
+    environmentId: id(label),
+    label,
+    urls: ["https://example.com"],
+    entry: entry(label),
+    capable: true,
+    writable: true,
+    connected: true,
+  });
+  it("links manual pairings once, leaving existing links and user exclusions alone", async () => {
+    const calls: string[] = [];
+    const counts: number[] = [];
+    const sync = createPairedMachineLinker(
+      async (_, target) => {
+        calls.push(target.label);
+        return true;
+      },
+      (_, count) => counts.push(count),
+    );
+    const input = {
+      source: id("home"),
+      enabled: true,
+      machines: [
+        machine("home"),
+        machine("new"),
+        machine("restricted"),
+        machine("full"),
+        machine("removed"),
+        machine("forgotten"),
+        machine("saved"),
+        { ...machine("automatic"), entry: entry("automatic", id("other")) },
+        { ...machine("old"), capable: false },
+        { ...machine("limited"), writable: false },
+      ],
+      links: [link("restricted", "read-only"), link("full")],
+      excluded: (target: EnvironmentId) => [id("removed"), id("forgotten")].includes(target),
+    };
+    await sync({ ...input, enabled: false });
+    await sync({ ...input, links: null });
+    expect(calls).toEqual([]);
+    await Promise.all([sync(input), sync(input)]);
+    await sync(input);
+    expect(calls).toEqual(["new", "saved"]);
+    expect(counts).toEqual([2]);
+  });
+
+  it("retries failures only on reconnect and stops queued work when disabled", async () => {
+    const calls: string[] = [];
+    const input = {
+      source: id("home"),
+      enabled: true,
+      machines: [machine("other")],
+      links: [],
+      excluded: () => false,
+    };
+    const sync = createPairedMachineLinker(
+      async (_, target) => {
+        calls.push(target.label);
+        if (calls.length === 2) void sync({ ...input, enabled: false });
+        return false;
+      },
+      () => {},
+    );
+    await sync(input);
+    await sync(input);
+    expect(calls).toEqual(["other"]);
+    await sync({ ...input, machines: [{ ...machine("other"), connected: false }] });
+    await sync({ ...input, machines: [machine("other"), machine("later")] });
+    expect(calls).toEqual(["other", "other"]);
   });
 });

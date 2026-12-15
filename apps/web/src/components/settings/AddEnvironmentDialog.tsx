@@ -5,8 +5,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import {
-  AuthAccessWriteScope,
-  type EnvironmentId,
   type DesktopDiscoveredSshHost,
   type DesktopSshEnvironmentTarget,
 } from "@t3tools/contracts";
@@ -19,12 +17,11 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Option from "effect/Option";
-import * as Result from "effect/Result";
-import { linkWithMintedCode } from "@t3tools/client-runtime/link-batch";
-import { linkableMachines, offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
-import { mintPairingCodeOn } from "~/state/peerPairingCode";
-import { peerLinkEnvironment } from "~/state/peerLinks";
-import { useEnvironmentScope, useEnvironmentScopeDenied } from "~/state/session";
+import {
+  autoLinkSourceAtom,
+  pairWithoutLink,
+  useLinkPairedMachines,
+} from "~/state/pairedMachineLinks";
 import { Checkbox } from "../ui/checkbox";
 
 import { cn } from "../../lib/utils";
@@ -61,7 +58,6 @@ import { useEnvironmentQuery } from "~/state/query";
 import { desktopSshHostsStateAtom, filterDiscoveredSshHosts } from "~/state/desktopSshHosts";
 import {
   type EnvironmentPresentation,
-  useEnvironment,
   usePrimaryEnvironment,
   useRelayEnvironmentDiscovery,
 } from "~/state/environments";
@@ -136,48 +132,13 @@ export function AddEnvironmentDialog({
     }
     return keys;
   })();
-  const [addedEnvironmentId, setAddedEnvironmentId] = useState<EnvironmentId | null>(null);
+  const [autoLink] = useLinkPairedMachines();
   const [alsoLink, setAlsoLink] = useState(true);
   const primary = usePrimaryEnvironment();
   const primaryId = primary?.environmentId ?? null;
-  const sourceWritable = useEnvironmentScope(primaryId, AuthAccessWriteScope);
-  const added = useEnvironment(addedEnvironmentId);
-  const targetWritable = useEnvironmentScope(addedEnvironmentId, AuthAccessWriteScope);
-  const targetDenied = useEnvironmentScopeDenied(addedEnvironmentId, AuthAccessWriteScope);
-  const link = useAtomCommand(peerLinkEnvironment.link, {
-    reportFailure: false,
-    reportDefect: false,
-  });
-  const offerAfterPairing =
-    desktopBridge !== undefined &&
-    routeTarget === null &&
-    primary?.connection.phase === "connected" &&
-    sourceWritable &&
-    offersLinkedEnvironments(primary.serverConfig);
-  const machine =
-    added === null
-      ? undefined
-      : linkableMachines({
-          environments: [added],
-          threadEnvironmentId: primaryId,
-          links: [],
-          connect: relayDiscoveryState.environments,
-        })[0];
-  const offerPending =
-    offerAfterPairing &&
-    !targetDenied &&
-    (added === null ||
-      added.connection.phase === "connecting" ||
-      added.connection.phase === "reconnecting" ||
-      added.connection.phase === "available" ||
-      (added.connection.phase === "connected" && (!targetWritable || added.serverConfig === null)));
-  const canLinkAdded =
-    offerAfterPairing &&
-    added?.connection.phase === "connected" &&
-    targetWritable &&
-    offersLinkedEnvironments(added.serverConfig) &&
-    machine !== undefined &&
-    machine.urls.length > 0;
+  const linkSource = useAtomValue(autoLinkSourceAtom);
+  const offerLink = autoLink && routeTarget === null && linkSource !== undefined;
+  const excludeFromLinking = !alsoLink ? primaryId : null;
 
   const [savedBackendMode, setSavedBackendMode] = useState<"remote" | "ssh">("remote");
   const [savedBackendHost, setSavedBackendHost] = useState(prefill?.host ?? "");
@@ -221,7 +182,6 @@ export function AddEnvironmentDialog({
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
       savedBackendSessionRef.current += 1;
-      setAddedEnvironmentId(null);
       setAlsoLink(true);
       setSavedBackendMode("remote");
       setSavedBackendHost(prefill?.host ?? "");
@@ -237,11 +197,13 @@ export function AddEnvironmentDialog({
     setIsAddingSavedBackend(true);
     onErrorChange(null);
     const expected = routeTarget ?? prefill;
-    const result = await connectSshEnvironment({
-      target,
-      label: "",
-      ...(expected ? { expectedEnvironmentId: expected.environmentId } : {}),
-    });
+    const result = await pairWithoutLink(excludeFromLinking, () =>
+      connectSshEnvironment({
+        target,
+        label: "",
+        ...(expected ? { expectedEnvironmentId: expected.environmentId } : {}),
+      }),
+    );
     if (result._tag === "Failure") {
       if (session === savedBackendSessionRef.current && !isAtomCommandInterrupted(result)) {
         onErrorChange(formatDesktopSshConnectionError(squashAtomCommandFailure(result), m));
@@ -251,11 +213,6 @@ export function AddEnvironmentDialog({
     }
 
     if (session !== savedBackendSessionRef.current) {
-      setIsAddingSavedBackend(false);
-      return;
-    }
-    if (offerAfterPairing && result.value !== primaryId) {
-      setAddedEnvironmentId(result.value);
       setIsAddingSavedBackend(false);
       return;
     }
@@ -321,10 +278,12 @@ export function AddEnvironmentDialog({
     }
 
     const expected = routeTarget ?? prefill;
-    const result = await connectPairing({
-      ...remotePairingInput,
-      ...(expected ? { expectedEnvironmentId: expected.environmentId } : {}),
-    });
+    const result = await pairWithoutLink(excludeFromLinking, () =>
+      connectPairing({
+        ...remotePairingInput,
+        ...(expected ? { expectedEnvironmentId: expected.environmentId } : {}),
+      }),
+    );
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
@@ -349,11 +308,6 @@ export function AddEnvironmentDialog({
       setIsAddingSavedBackend(false);
       return;
     }
-    if (offerAfterPairing && result.value !== primaryId) {
-      setAddedEnvironmentId(result.value);
-      setIsAddingSavedBackend(false);
-      return;
-    }
     handleOpenChange(false);
     toastManager.add(
       routeTarget
@@ -369,34 +323,6 @@ export function AddEnvironmentDialog({
           },
     );
     setIsAddingSavedBackend(false);
-  };
-
-  const finishAdding = async () => {
-    if (alsoLink && canLinkAdded && primaryId !== null && machine !== undefined) {
-      const session = savedBackendSessionRef.current;
-      setIsAddingSavedBackend(true);
-      onErrorChange(null);
-      const outcome = await linkWithMintedCode({
-        machine,
-        access: "full-access",
-        mint: mintPairingCodeOn,
-        link: async (input) => {
-          const result = await link({ environmentId: primaryId, input });
-          return result._tag === "Success"
-            ? Result.succeed(result.value)
-            : Result.fail(squashAtomCommandFailure(result));
-        },
-      });
-      setIsAddingSavedBackend(false);
-      if (session !== savedBackendSessionRef.current) return;
-      if (outcome.kind !== "linked") {
-        onErrorChange(
-          gt`The environment is connected, but could not be linked to this computer's server.`,
-        );
-        return;
-      }
-    }
-    handleOpenChange(false);
   };
 
   const handleSavedBackendSshFieldKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -786,84 +712,62 @@ export function AddEnvironmentDialog({
       <DialogPopup className="max-h-[80dvh] sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>
-            {addedEnvironmentId !== null
-              ? gt`Environment connected`
-              : routeTarget
-                ? gt`Add a route to ${{ environment: routeTarget.label }}`
-                : prefill
-                  ? gt`Connect to ${{ environment: prefill.label }}`
-                  : gt`Add Environment`}
+            {routeTarget
+              ? gt`Add a route to ${{ environment: routeTarget.label }}`
+              : prefill
+                ? gt`Connect to ${{ environment: prefill.label }}`
+                : gt`Add Environment`}
           </DialogTitle>
           <DialogDescription>
-            {addedEnvironmentId !== null
-              ? gt`The environment is saved and will reconnect on app startup.`
-              : routeTarget
-                ? gt`Pair this machine again over another address, such as its Tailscale name. It joins the existing routes instead of adding a second machine.`
-                : prefill
-                  ? gt`Create a pairing code on ${{ environment: prefill.label }}, in its Settings → Sharing & access or with \`t3 auth pairing create\`, and enter it here.`
-                  : gt`Pair another environment to this client.`}
+            {routeTarget
+              ? gt`Pair this machine again over another address, such as its Tailscale name. It joins the existing routes instead of adding a second machine.`
+              : prefill
+                ? gt`Create a pairing code on ${{ environment: prefill.label }}, in its Settings → Sharing & access or with \`t3 auth pairing create\`, and enter it here.`
+                : gt`Pair another environment to this client.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
-          {addedEnvironmentId !== null ? (
-            <div className="space-y-4">
-              {canLinkAdded || offerPending ? (
-                <label className="flex items-start gap-3 rounded-lg border p-4">
-                  <Checkbox
-                    checked={alsoLink}
-                    onCheckedChange={setAlsoLink}
-                    disabled={isAddingSavedBackend}
-                  />
-                  <span className="space-y-1">
-                    <span className="block text-sm font-medium">
-                      <T>Also link to this computer's server with Full access</T>
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      <T>
-                        Agents here get full access to it. Your other T3 apps can add it
-                        automatically.
-                      </T>
-                    </span>
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {renderConnectionModeCard({
+                mode: "remote",
+                title: gt`Remote link`,
+                description: gt`Enter a backend host and pairing code.`,
+                icon: <ChevronsLeftRightEllipsisIcon aria-hidden className="size-4" />,
+              })}
+              {desktopBridge
+                ? renderConnectionModeCard({
+                    mode: "ssh",
+                    title: SSH_PROTOCOL_NAME,
+                    description: gt`Use local SSH config, agent, and tunnels for the backend.`,
+                    icon: <TerminalIcon aria-hidden className="size-4" />,
+                  })
+                : null}
+            </div>
+            {offerLink ? (
+              <label className="flex items-start gap-3 rounded-lg border p-4">
+                <Checkbox
+                  checked={alsoLink}
+                  onCheckedChange={setAlsoLink}
+                  disabled={isAddingSavedBackend}
+                />
+                <span className="space-y-1">
+                  <span className="block text-sm font-medium">
+                    <T>Also link to this computer's server with Full access</T>
                   </span>
-                </label>
-              ) : null}
-              {offerPending && alsoLink ? (
-                <p className="text-xs text-muted-foreground">
-                  <T>Checking whether this machine can be linked…</T>
-                </p>
-              ) : null}
-              {error ? <p className="text-xs text-destructive">{error}</p> : null}
-              <Button
-                className="w-full"
-                disabled={isAddingSavedBackend || (offerPending && alsoLink)}
-                onClick={() => void finishAdding()}
-              >
-                {isAddingSavedBackend ? gt`Linking…` : gt`Done`}
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                {renderConnectionModeCard({
-                  mode: "remote",
-                  title: gt`Remote link`,
-                  description: gt`Enter a backend host and pairing code.`,
-                  icon: <ChevronsLeftRightEllipsisIcon aria-hidden className="size-4" />,
-                })}
-                {desktopBridge
-                  ? renderConnectionModeCard({
-                      mode: "ssh",
-                      title: SSH_PROTOCOL_NAME,
-                      description: gt`Use local SSH config, agent, and tunnels for the backend.`,
-                      icon: <TerminalIcon aria-hidden className="size-4" />,
-                    })
-                  : null}
-              </div>
-              <AnimatedHeight>
-                {savedBackendMode === "ssh" ? renderSshFields() : renderRemoteModeBody()}
-              </AnimatedHeight>
-            </div>
-          )}
+                  <span className="block text-xs text-muted-foreground">
+                    <T>
+                      Agents here get full access to it. Your other T3 apps can add it
+                      automatically.
+                    </T>
+                  </span>
+                </span>
+              </label>
+            ) : null}
+            <AnimatedHeight>
+              {savedBackendMode === "ssh" ? renderSshFields() : renderRemoteModeBody()}
+            </AnimatedHeight>
+          </div>
         </DialogPanel>
       </DialogPopup>
     </Dialog>

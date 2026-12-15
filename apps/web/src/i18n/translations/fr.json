@@ -7626,6 +7626,8 @@
       }
     ]
   ],
+  "146071603333e173": ["Machines liées à cet ordinateur : ", ["count"]],
+  "1c1929d5704758d3": "Environnements associés",
   "2a4f4579de5fe8cc": [
     "Cet environnement est géré par ",
     {
@@ -16252,7 +16254,6 @@
   "3b10ff2dab001152": [["environment"], " est maintenant joignable via SSH ", ["host"], "."],
   "21dd63edce4ce9e5": [["host"], " est prêt via un tunnel géré par SSH."],
   "1ccb63be368ad475": [["environment"], " dispose maintenant d’un autre moyen de connexion."],
-  "bc66e8759588f5da": "L’environnement est connecté, mais n’a pas pu être lié au serveur de cet ordinateur.",
   "51b74d20061e5f02": "CODEAPPAIRAGE",
   "4a3e39e3a6861334": "Impossible d’ajouter la route.",
   "151bdbc3fd1566aa": "Ajouter un environnement",
@@ -16288,7 +16289,6 @@
   "c062521c475d6cf9": "Ajouter un environnement",
   "a96d122e30d02f58": "Lier aussi au serveur de cet ordinateur avec Accès complet",
   "b26a223073d5377f": "Agents here get full access to it. Your other T3 apps can add it automatically.",
-  "8563ee5d42c41b10": "Vérification de la possibilité de lier cette machine…",
   "1b623443ebf74d30": "Fournisseur",
   "f52bb55b43d2db0c": "Identité",
   "13b83d289879b6f2": "Configuration",
@@ -18426,6 +18426,8 @@
     " pour y fermer aussi la session."
   ],
   "135dc50eb50cd920": "Impossible d’oublier l’association",
+  "fd3cb7a0fb085662": "Accorder aux agents locaux un accès complet aux machines déjà jumelées et aux prochaines. La désactivation conserve les liens existants.",
+  "29c12c9ad19db6b7": "Lier les machines jumelées à cet ordinateur",
   "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "57fbbfc0863639e6": "Ajouter les machines liées à cet appareil",
   "130e51beb6cf5aad": "Associer un environnement",
@@ -22362,7 +22364,6 @@
   "918229b38ab2c831": "Tunnel d’aperçu",
   "f3ad6fb1c4a347e5": "localhost loopback redirection de ports ouvrir sur cet appareil onglets navigateur diffusion sécurité port forwarding",
   "c9830652a255727f": "connexions serveur backend local accès distant autorisations administratives portée liens d’appairage code qr clients autorisés sessions révoquer point de terminaison",
-  "1c1929d5704758d3": "Environnements associés",
   "7a08bf5ecf7df3eb": "associer pair autre machine vps agents y travaillent transfert code d’appairage",
   "efd5ff4453982317": "automatique connecter associer barre latérale machines liées accès complet synchroniser",
   "e20f0878193be8ee": "ajouter appairer backend hôte code ssh config agent tunnel enregistré t3 connect",
