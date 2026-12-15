@@ -101,6 +101,17 @@ interface ThreadDetailsPanelProps extends Pick<
   taskList: TaskListPlan | null;
 }
 
+export function useThreadDetailsTaskFolder(
+  environmentId: EnvironmentId,
+  worktreePath: string | null,
+) {
+  return useEnvironmentQuery(
+    worktreePath !== null
+      ? filesystemEnvironment.taskFolder({ environmentId, input: { worktreePath } })
+      : null,
+  );
+}
+
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const visible = useClientSettings(resolveThreadDetailsVisibility);
   const order = useClientSettings(resolveThreadDetailsOrder);
@@ -114,14 +125,9 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const serverConfig = useServerConfigs().get(props.environmentId);
   const tracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
   // A worktree thread reaches tracked repositories only through its own task folder.
-  const taskFolderQuery = useEnvironmentQuery(
-    // Asked whatever the project tracks now: a thread keeps its task folder when that changes.
-    props.isServerThread && props.worktreePath !== null
-      ? filesystemEnvironment.taskFolder({
-          environmentId: props.environmentId,
-          input: { worktreePath: props.worktreePath },
-        })
-      : null,
+  const taskFolderQuery = useThreadDetailsTaskFolder(
+    props.environmentId,
+    props.isServerThread ? props.worktreePath : null,
   );
   const taskFolder = taskFolderQuery.data?.taskFolder ?? null;
   // A task folder's plain project directory can sit inside someone else's repository.

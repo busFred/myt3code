@@ -16,6 +16,8 @@ To replace the desktop interface with your own build or try live edits, see [Cus
 
 On web and desktop, choose **Settings → Appearance → Layout → VS Code-like** to switch to a sessions list with nested chats. Each group can hold tabs from any session. The shared side pane follows the focused chat. Choose **VS Code Modern** in the theme picker to match VS Code's colors in light or dark mode.
 
+The chat header shows the branch, changes, and machine load. Check context use in the composer or hover over **Usage** in the sidebar to see subscription limits.
+
 Click a chat to preview it. The next preview replaces the italic tab. Double-click the row or tab, or send a message, to keep it. Ctrl-click (Command-click on macOS) or middle-click to open a tab and keep it immediately.
 
 Drag a chat or tab into another group’s tab bar or center to open it there. Drop it on an edge to split the group in that direction. Alt-click (Option-click on macOS) or choose **Open to the side** to split to the right.
