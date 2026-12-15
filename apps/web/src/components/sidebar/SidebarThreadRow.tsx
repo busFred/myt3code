@@ -1882,6 +1882,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           // A dragged row sits at the depth the drop gives it.
           (props.dragInGroup ?? outline) && "ps-5",
           (outline || props.sessionRow) && "relative",
+          // Rows paint only inside their own box, so the list's 1px gap moves inside the row and
+          // the project guide runs unbroken from row to row.
+          props.sessionRow && "-mb-px pb-px",
         )}
       >
         {props.sessionRow && props.navigationParent?.startsWith("folder:") ? (
