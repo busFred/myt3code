@@ -986,9 +986,15 @@ function isShareableLocalSetting(key: string): key is keyof typeof shareableLoca
 
 const appliedDeviceSettingStorageKey = (key: SharedDeviceSettingKey) =>
   `t3code:shared-device-setting-applied:v1:${key}`;
+const appliedDeviceSettings = new Map<SharedDeviceSettingKey, string>();
 
 function readAppliedDeviceSetting(key: SharedDeviceSettingKey) {
-  return window.localStorage.getItem(appliedDeviceSettingStorageKey(key)) ?? "";
+  const applied = appliedDeviceSettings.get(key) ?? "";
+  try {
+    const stored = window.localStorage.getItem(appliedDeviceSettingStorageKey(key)) ?? "";
+    if (stored > applied && isSharedDeviceSettingTimeAllowed(stored, Date.now())) return stored;
+  } catch {}
+  return applied;
 }
 
 function readDeviceSettingReceipt(key: SharedDeviceSettingKey) {
@@ -999,24 +1005,36 @@ function readDeviceSettingReceipt(key: SharedDeviceSettingKey) {
 }
 
 function recordAppliedDeviceSetting(key: SharedDeviceSettingKey, setAt: string) {
-  if (setAt > readAppliedDeviceSetting(key)) {
+  if (setAt <= readAppliedDeviceSetting(key)) return;
+  appliedDeviceSettings.set(key, setAt);
+  try {
     window.localStorage.setItem(appliedDeviceSettingStorageKey(key), setAt);
-  }
+  } catch {}
 }
 
-export function sharedDeviceSettingsToApply(
+export function newestSharedDeviceSettings(
   publications: readonly SharedDeviceSettings[],
   readApplied: (key: SharedDeviceSettingKey) => string,
+  invalid = new Set<string>(),
+  now = Date.now(),
 ) {
   const newest = new Map<SharedDeviceSettingKey, SharedDeviceSettingEntry>();
   for (const publication of publications) {
     for (const [key, entry] of Object.entries(publication)) {
       if (!isShareableClientSetting(key) && !isShareableLocalSetting(key)) continue;
+      if (!isSharedDeviceSettingTimeAllowed(entry.setAt, now)) continue;
       if (entry.setAt <= (newest.get(key)?.setAt ?? readApplied(key))) continue;
+      const publicationKey = `${key}@${entry.setAt}`;
+      if (invalid.has(publicationKey)) continue;
       const isValid = isShareableClientSetting(key)
         ? sharedClientValueChecks.get(key)
         : shareableLocalSettings[key].isValid;
-      if (isValid?.(entry.value)) newest.set(key, entry);
+      if (entry.value === null || isValid?.(entry.value)) {
+        newest.set(key, entry);
+      } else {
+        if (invalid.size >= 256) invalid.delete(invalid.values().next().value!);
+        invalid.add(publicationKey);
+      }
     }
   }
   return newest;
@@ -1036,31 +1054,39 @@ const sharedDevicePublicationsAtom = Atom.make((get) => {
     : next;
 }).pipe(Atom.withLabel("web-shared-device-publications"));
 
-export async function prepareDeviceSettingsShare(keys: readonly SharedDeviceSettingKey[]) {
-  if (keys.some(isShareableClientSetting)) await ensureClientSettingsHydrated();
+export async function prepareDeviceSettingsShare(
+  keys: readonly SharedDeviceSettingKey[],
+  clear: boolean,
+) {
+  if (!clear && keys.some(isShareableClientSetting)) await ensureClientSettingsHydrated();
   const publications = appAtomRegistry.get(sharedDevicePublicationsAtom);
+  const now = Date.now();
   const latest = Math.max(
-    ...keys.map((key) =>
-      Math.max(
-        Date.parse(readDeviceSettingReceipt(key)) || 0,
-        ...publications.map((publication) => Date.parse(publication[key]?.setAt ?? "") || 0),
-      ),
-    ),
+    now,
+    ...keys
+      .flatMap((key) => [
+        readDeviceSettingReceipt(key),
+        ...publications.map((publication) => publication[key]?.setAt ?? ""),
+      ])
+      .filter((setAt) => isSharedDeviceSettingTimeAllowed(setAt, now))
+      .map((setAt) => Date.parse(setAt) + 1),
   );
-  const setAt = new Date(Math.max(Date.now(), latest + 1)).toISOString();
+  const setAt = new Date(latest).toISOString();
   const sharedDeviceSettings = Object.fromEntries(
     keys.map((key) => [
       key,
       {
-        value: isShareableClientSetting(key)
-          ? getClientSettings()[key]
-          : shareableLocalSettings[key].read(),
+        value: clear
+          ? null
+          : isShareableClientSetting(key)
+            ? getClientSettings()[key]
+            : shareableLocalSettings[key].read(),
         setAt,
       },
     ]),
   );
   if (!isSharedDeviceSettings(sharedDeviceSettings)) {
-    throw new Error(m(msg("This setting is too large to share.")));
+    throw new Error(m(msg("Too large to share")));
   }
   // The publishing device already has the values, even if its config stream echoes them before the save returns.
   appAtomRegistry.update(pendingDeviceSettingsSharesAtom, (pending) => [
@@ -1084,53 +1110,57 @@ export async function prepareDeviceSettingsShare(keys: readonly SharedDeviceSett
 }
 
 export function startSharedDeviceSettingsAdoption() {
+  const invalid = new Set<string>();
+  const reportFailure = (error: unknown) => {
+    console.error(`${CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE} shared settings adoption failed`, {
+      ...safeErrorLogAttributes(error),
+    });
+  };
   let pending = false;
   let running = false;
   const adopt = async () => {
     while (pending) {
       pending = false;
-      try {
-        const entries = sharedDeviceSettingsToApply(
-          appAtomRegistry.get(sharedDevicePublicationsAtom),
-          readDeviceSettingReceipt,
-        );
-        const clientEntries = [...entries].filter(([key]) => isShareableClientSetting(key));
-        if (clientEntries.length > 0) {
-          await enqueueClientSettingsPersistence(async () => {
-            await ensureClientSettingsHydrated();
-            const unapplied = clientEntries.filter(
-              ([key, entry]) => entry.setAt > readDeviceSettingReceipt(key),
-            );
-            if (unapplied.length === 0) return;
-            const patch = Object.fromEntries(unapplied.map(([key, entry]) => [key, entry.value]));
-            const previous = snapshotKeys(Object.keys(patch));
-            const next = { ...getClientSettingsSnapshot(), ...patch };
-            replaceClientSettingsSnapshot(next);
-            try {
-              await defaultClientSettingsPersistence(next);
-            } catch (error) {
-              revertFailedClientSettingsPatch(patch, previous);
-              throw error;
-            }
-            for (const [key, entry] of unapplied) recordAppliedDeviceSetting(key, entry.setAt);
-          });
-        }
-        for (const [key, entry] of entries) {
-          if (
-            isShareableLocalSetting(key) &&
-            entry.setAt > readDeviceSettingReceipt(key) &&
-            shareableLocalSettings[key].apply(entry.value)
-          ) {
+      const entries = newestSharedDeviceSettings(
+        appAtomRegistry.get(sharedDevicePublicationsAtom),
+        readDeviceSettingReceipt,
+        invalid,
+      );
+      const clientEntries: Array<[SharedDeviceSettingKey, SharedDeviceSettingEntry]> = [];
+      for (const [key, entry] of entries) {
+        try {
+          if (entry.setAt <= readDeviceSettingReceipt(key)) continue;
+          if (entry.value === null) {
             recordAppliedDeviceSetting(key, entry.setAt);
+          } else if (isShareableLocalSetting(key)) {
+            if (shareableLocalSettings[key].apply(entry.value))
+              recordAppliedDeviceSetting(key, entry.setAt);
+          } else {
+            clientEntries.push([key, entry]);
           }
+        } catch (error) {
+          reportFailure(error);
         }
-      } catch (error) {
-        console.error(
-          `${CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE} shared settings adoption failed`,
-          {
-            ...safeErrorLogAttributes(error),
-          },
-        );
+      }
+      if (clientEntries.length > 0) {
+        await enqueueClientSettingsPersistence(async () => {
+          await ensureClientSettingsHydrated();
+          const unapplied = clientEntries.filter(
+            ([key, entry]) => entry.setAt > readDeviceSettingReceipt(key),
+          );
+          if (unapplied.length === 0) return;
+          const patch = Object.fromEntries(unapplied.map(([key, entry]) => [key, entry.value]));
+          const previous = snapshotKeys(Object.keys(patch));
+          const next = { ...getClientSettingsSnapshot(), ...patch };
+          replaceClientSettingsSnapshot(next);
+          try {
+            await defaultClientSettingsPersistence(next);
+          } catch (error) {
+            revertFailedClientSettingsPatch(patch, previous);
+            throw error;
+          }
+          for (const [key, entry] of unapplied) recordAppliedDeviceSetting(key, entry.setAt);
+        }).catch(reportFailure);
       }
     }
     running = false;
@@ -1147,6 +1177,7 @@ export function startSharedDeviceSettingsAdoption() {
 }
 
 export function __resetClientSettingsPersistenceForTests(): void {
+  appliedDeviceSettings.clear();
   clientSettingsHydrationGeneration += 1;
   clientSettingsSnapshot = DEFAULT_CLIENT_SETTINGS;
   clientSettingsHydrationStatus = "pending";

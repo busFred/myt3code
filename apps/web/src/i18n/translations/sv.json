@@ -15555,6 +15555,7 @@
     ],
     "."
   ],
+  "6771111f6af1a93e": "Delningen har stoppats",
   "0163a9ede6d37dea": "Inställningen delades med dina enheter",
   "1da0e7f158cef1d9": ["Det gick inte att spara på ", ["environments"], "."],
   "bb07d11abf370eed": "Detaljer om bakgrundspolicy",
@@ -15603,6 +15604,9 @@
   ],
   "f70aba25a73791bd": "Kopiera den sparade nyckeln till alla datorer",
   "cf63fa281bd01eac": "Använd på alla datorer",
+  "eaa90f16deeb9907": ["Delar ", ["label"]],
+  "cd95cea031e0937f": "Dela igen",
+  "cf022fee5e77cd2f": "Sluta dela",
   "2d4af15cab663d55": ["Använd ", ["label"], " på alla mina enheter"],
   "4a883fe96eb130cc": "Uppdatera dina maskiner för att dela inställningar.",
   "b5550427288c7e1b": "Den här anslutningen saknar behörighet att ändra de här inställningarna.",

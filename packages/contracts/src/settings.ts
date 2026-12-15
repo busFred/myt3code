@@ -1582,11 +1582,18 @@ export function codexMcpToolApprovalKey(approval: CodexMcpToolApproval): string 
   return JSON.stringify([approval.projectId, approval.instanceId, approval.server, approval.tool]);
 }
 
-export const MAX_SHARED_DEVICE_SETTINGS = 64;
+const MAX_SHARED_DEVICE_SETTINGS = 64;
+const MAX_SHARED_DEVICE_SETTINGS_BYTES = 128 * 1024;
+const sharedSettingsEncoder = new TextEncoder();
+const sharedSettingsBytes = (value: unknown) =>
+  sharedSettingsEncoder.encode(JSON.stringify(value)).length;
+const sharedSettingValueFits = (key: string, value: Schema.Json) =>
+  sharedSettingsBytes(value) <= (key === "theme" ? 64 : 4) * 1024;
 
-export const SharedDeviceSettings = Schema.Record(
+const SharedDeviceSettingsEntries = Schema.Record(
   Schema.String.check(Schema.isPattern(/^[a-z][a-zA-Z0-9]{0,63}$/)),
   Schema.Struct({
+    /** null stops sharing and prevents older publications from being applied. */
     value: Schema.Json,
     setAt: Schema.String.check(
       Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
@@ -1596,15 +1603,51 @@ export const SharedDeviceSettings = Schema.Record(
       }),
     ),
   }),
-).check(
+);
+export const SharedDeviceSettings = SharedDeviceSettingsEntries.check(
   Schema.isMaxProperties(MAX_SHARED_DEVICE_SETTINGS),
-  Schema.makeFilter((entries) =>
-    Object.entries(entries).every(
-      ([key, { value }]) => JSON.stringify(value).length <= (key === "theme" ? 512_000 : 4_096),
-    ),
+  Schema.makeFilter(
+    (entries) =>
+      Object.entries(entries).every(([key, { value }]) => sharedSettingValueFits(key, value)) &&
+      sharedSettingsBytes(entries) <= MAX_SHARED_DEVICE_SETTINGS_BYTES,
   ),
 );
 export type SharedDeviceSettings = typeof SharedDeviceSettings.Type;
+const isSharedDeviceSettings: (entries: SharedDeviceSettings) => boolean =
+  Schema.is(SharedDeviceSettings);
+
+export function fitSharedDeviceSettings(entries: SharedDeviceSettings): SharedDeviceSettings {
+  if (isSharedDeviceSettings(entries)) return entries;
+  const latest = Object.entries(entries).sort(([, left], [, right]) =>
+    right.setAt.localeCompare(left.setAt),
+  );
+  const retained: typeof latest = [];
+  let bytes = 2;
+  for (const [key, entry] of latest) {
+    if (retained.length === MAX_SHARED_DEVICE_SETTINGS) break;
+    if (!sharedSettingValueFits(key, entry.value)) continue;
+    const additionalBytes = sharedSettingsBytes({ [key]: entry }) - (retained.length === 0 ? 2 : 1);
+    if (bytes + additionalBytes > MAX_SHARED_DEVICE_SETTINGS_BYTES) continue;
+    retained.push([key, entry]);
+    bytes += additionalBytes;
+  }
+  return Object.fromEntries(retained);
+}
+
+export function isSharedDeviceSettingTimeAllowed(setAt: string, now: number) {
+  return Date.parse(setAt) <= now + 24 * 60 * 60 * 1000;
+}
+
+// Older settings files and config snapshots may contain larger shares. Keep the entries that fit.
+const ReadableSharedDeviceSettings = SharedDeviceSettingsEntries.pipe(
+  Schema.decodeTo(
+    SharedDeviceSettings,
+    SchemaTransformation.transform({
+      decode: fitSharedDeviceSettings,
+      encode: (entries) => entries,
+    }),
+  ),
+);
 
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
@@ -1804,7 +1847,9 @@ export const ServerSettings = Schema.Struct({
   defaultSidebarRowLayoutSetAt: Schema.String.check(Schema.isMaxLength(64)).pipe(
     Schema.withDecodingDefault(Effect.succeed("")),
   ),
-  sharedDeviceSettings: SharedDeviceSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  sharedDeviceSettings: ReadableSharedDeviceSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
   environmentIcon: ForwardCompatibleNullable(EnvironmentMachineKind).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
