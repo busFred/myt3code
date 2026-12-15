@@ -1,5 +1,6 @@
 import { ChevronRightIcon } from "lucide-react";
 import { Fragment, useEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { useMessages } from "gt-react";
 
 import { observeResize } from "../../lib/observeResize";
@@ -9,6 +10,21 @@ import { SETTINGS_NAV_LABELS, type SettingsPath } from "./settingsSearch";
 
 type Section = { target: HTMLElement; title: string };
 const SECTION_MARKER = "[data-settings-tree-section]";
+const LABEL_MARKER = "[data-settings-tree-label]";
+const PAGE_MARKER = "[data-settings-page-scroll]";
+const TREE_MARKERS = `${SECTION_MARKER}, ${LABEL_MARKER}, ${PAGE_MARKER}`;
+
+function changesSettingsHeadings(record: MutationRecord): boolean {
+  return (
+    record.type === "attributes" ||
+    (record.target instanceof Element && record.target.closest(LABEL_MARKER) !== null) ||
+    [...record.addedNodes, ...record.removedNodes].some(
+      (node) =>
+        node instanceof Element &&
+        (node.matches(TREE_MARKERS) || node.querySelector(TREE_MARKERS) !== null),
+    )
+  );
+}
 
 export function SettingsEditorTree({
   activePath,
@@ -71,12 +87,12 @@ export function SettingsEditorTree({
 
     function readSections() {
       if (disposed) return;
-      const nextRoot = panel?.querySelector<HTMLElement>("[data-settings-page-scroll]") ?? null;
+      const nextRoot = panel?.querySelector<HTMLElement>(PAGE_MARKER) ?? null;
       const titles = new Map<Element, string>();
       const next = Array.from(
         nextRoot?.querySelectorAll<HTMLElement>(SECTION_MARKER) ?? [],
       ).flatMap((target) => {
-        const label = target.querySelector("[data-settings-tree-label]")?.textContent?.trim();
+        const label = target.querySelector(LABEL_MARKER)?.textContent?.trim();
         if (!label) return [];
         const parent = target.parentElement?.closest(SECTION_MARKER);
         const prefix = parent ? titles.get(parent) : undefined;
@@ -102,8 +118,19 @@ export function SettingsEditorTree({
       trackScroll();
     }
 
-    const mutations = new MutationObserver(readSections);
-    mutations.observe(panel, { childList: true, subtree: true, characterData: true });
+    const mutations = new MutationObserver((records) => {
+      if (records.some(changesSettingsHeadings)) readSections();
+    });
+    mutations.observe(panel, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: [
+        "data-settings-tree-section",
+        "data-settings-tree-label",
+        "data-settings-page-scroll",
+      ],
+    });
     queueMicrotask(readSections);
     return () => {
       disposed = true;
@@ -130,12 +157,30 @@ export function SettingsEditorTree({
     if (path !== displayedPath || searching) {
       select(path);
     } else {
-      pane.current?.querySelector("[data-settings-page-scroll]")?.scrollTo({ top: 0 });
+      pane.current?.querySelector(PAGE_MARKER)?.scrollTo({ top: 0 });
       setActiveSection(undefined);
     }
   }
 
   function jumpToSection(target: HTMLElement) {
+    const closedTriggers: HTMLElement[] = [];
+    for (
+      let section: Element | null = target;
+      section;
+      section = section.parentElement?.closest(SECTION_MARKER) ?? null
+    ) {
+      const label: Element | null = section.querySelector(LABEL_MARKER);
+      if (label?.closest(SECTION_MARKER) !== section) continue;
+      const trigger = label.closest<HTMLElement>(
+        '[data-slot="collapsible-trigger"][aria-expanded="false"]',
+      );
+      if (trigger) closedTriggers.unshift(trigger);
+    }
+    if (closedTriggers.length > 0) {
+      flushSync(() => {
+        for (const trigger of closedTriggers) trigger.click();
+      });
+    }
     target.scrollIntoView({ block: "start" });
     setActiveSection(target);
   }
