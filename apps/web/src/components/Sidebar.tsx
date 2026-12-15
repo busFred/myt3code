@@ -276,6 +276,7 @@ import {
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import {
   useSidebarSessionChildren,
+  useSidebarSessionTasks,
   useSidebarSessionFamily,
 } from "./sidebar/SidebarSessionChildren";
 import { SidebarSessionShortcuts } from "./sidebar/SidebarSessionShortcuts";
@@ -1116,6 +1117,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const vscodeLayout = useLayoutMode() === "vscode";
   const sessionChildren = useSidebarSessionChildren(vscodeLayout);
+  const sessionTasks = useSidebarSessionTasks(vscodeLayout);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const groupTintEnabled = useClientSettings((settings) => settings.sidebarThreadGroupTint);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
@@ -4223,10 +4225,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           isActive={active}
                           sessionRow={vscodeLayout}
                           sessionChildren={children}
+                          sessionTasks={sessionTasks?.get(threadKey)}
                           sessionActiveChildKey={
                             vscodeLayout && routeRowThreadKey === threadKey ? routeThreadKey : null
                           }
-                          sessionChildActions={children ? sessionChildActions : undefined}
+                          sessionChildActions={vscodeLayout ? sessionChildActions : undefined}
                           revealRef={routeRowThreadKey === threadKey ? revealActiveRow : undefined}
                           isRouteThread={routeThreadKey === threadKey}
                           readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}

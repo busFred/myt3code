@@ -913,6 +913,7 @@ type SidebarThreadRowProps = {
   wokeAt: string | null;
   isActive: boolean;
   sessionChildren?: SidebarSessionChildrenProps["threads"] | undefined;
+  sessionTasks?: SidebarSessionChildrenProps["tasks"] | undefined;
   sessionActiveChildKey?: string | null | undefined;
   sessionChildActions?:
     | Pick<SidebarSessionChildrenProps, "providerEntries" | "onNavigate">
@@ -1916,16 +1917,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
-  const hasNestedChats = Boolean(props.sessionChildren?.length && props.sessionChildActions);
+  const nestedCount = (props.sessionChildren?.length ?? 0) + (props.sessionTasks?.length ?? 0);
+  const hasNestedChats = Boolean(nestedCount && props.sessionChildActions);
   const chatsExpanded =
     chatsToggle !== null && chatsToggle.active === props.isActive
       ? chatsToggle.expanded
       : props.isActive;
   const nestedChats =
-    hasNestedChats && chatsExpanded && props.sessionChildren && props.sessionChildActions ? (
+    hasNestedChats && chatsExpanded && props.sessionChildActions ? (
       <SidebarSessionChildren
         sessionKey={threadKey}
-        threads={props.sessionChildren}
+        threads={props.sessionChildren ?? []}
+        tasks={props.sessionTasks ?? []}
         activeChildKey={props.sessionActiveChildKey ?? null}
         familyMounted={props.isActive}
         collapsedGroups={collapsedChildGroups}
@@ -1941,8 +1944,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       />
     ) : null;
   const chatsLabel = chatsExpanded
-    ? gt`Hide chats (${{ count: props.sessionChildren?.length ?? 0 }})`
-    : gt`Show chats (${{ count: props.sessionChildren?.length ?? 0 }})`;
+    ? gt`Hide items (${{ count: nestedCount }})`
+    : gt`Show items (${{ count: nestedCount }})`;
   const chatsChevron = hasNestedChats ? (
     <SharedTooltipTrigger
       render={
