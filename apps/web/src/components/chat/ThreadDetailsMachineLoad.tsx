@@ -14,6 +14,10 @@ import * as Atom from "effect/reactivity/Atom";
 import { useGT, plural, part } from "gt-react";
 import { use, useState, useSyncExternalStore } from "react";
 
+import { observeResize } from "../../lib/observeResize";
+import { cn } from "../../lib/utils";
+import { useEnvironment } from "../../state/environments";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { formatBytes } from "../../lib/formatBytes";
 import { environmentHostPressureAtom, environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
@@ -152,8 +156,10 @@ function DiskTooltip({
 /** CPU, memory and disk on the machine the thread runs on, colored by whether work there stalls. */
 export function ThreadDetailsMachineLoad({
   environmentId,
+  compact = false,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly compact?: boolean;
 }) {
   const gt = useGT();
   const hiddenThread = use(HiddenThreadContext);
@@ -187,6 +193,39 @@ export function ThreadDetailsMachineLoad({
   const cpuTone = toneOf(pressure?.cpu);
   const ioTone = toneOf(pressure?.io);
   const ioDetail = gt`Some tasks are waiting for disk reads or writes.`;
+  const cpuFill = snapshot.cpuUtilization === null ? null : percentOf(snapshot.cpuUtilization);
+  const cpu = {
+    label: gt({ context: "machine load row label" })`CPU`,
+    fill: cpuFill,
+    value: cpuFill === null ? gt`Unavailable` : `${cpuFill}%`,
+    tone: cpuTone,
+  };
+  const memory = {
+    label: gt({ context: "machine load row label" })`Memory`,
+    fill: snapshot.totalMemoryBytes > 0 ? percentOf(usedMemory / snapshot.totalMemoryBytes) : null,
+    value: `${formatBytes(usedMemory)} / ${formatBytes(snapshot.totalMemoryBytes)}`,
+    tone: toneOf(pressure?.memory),
+  };
+  const disk = {
+    label: gt({ context: "machine load row label" })`Disk`,
+    fill: storage?.primary.usedPercent ?? null,
+    value: storage
+      ? `${formatBytes(storage.primary.usedBytes)} / ${formatBytes(storage.primary.totalBytes)}`
+      : gt`Unavailable`,
+    tone: toneOf(pressure?.disk),
+  };
+  if (compact) {
+    return (
+      <HeaderMachineLoad
+        environmentId={environmentId}
+        meters={[
+          cpu,
+          { ...memory, shortLabel: gt({ context: "abbreviated machine memory label" })`Mem` },
+          disk,
+        ]}
+      />
+    );
+  }
   return (
     <ThreadDetailsSection
       headingId="thread-details-machine-load-heading"
@@ -196,15 +235,8 @@ export function ThreadDetailsMachineLoad({
     >
       <div className="grid grid-cols-[auto_minmax(1.5rem,1fr)_auto] gap-x-3 text-xs">
         <UsageRow
-          label={gt({ context: "machine load row label" })`CPU`}
-          fill={snapshot.cpuUtilization === null ? null : percentOf(snapshot.cpuUtilization)}
-          tone={cpuTone}
+          {...cpu}
           muted
-          value={
-            snapshot.cpuUtilization === null
-              ? gt`Unavailable`
-              : `${percentOf(snapshot.cpuUtilization)}%`
-          }
           tooltip={
             <span className="text-foreground">
               {cpuTone === null
@@ -220,13 +252,8 @@ export function ThreadDetailsMachineLoad({
           }
         />
         <UsageRow
-          label={gt({ context: "machine load row label" })`Memory`}
-          fill={
-            snapshot.totalMemoryBytes > 0 ? percentOf(usedMemory / snapshot.totalMemoryBytes) : null
-          }
-          tone={toneOf(pressure?.memory)}
+          {...memory}
           muted
-          value={`${formatBytes(usedMemory)} / ${formatBytes(snapshot.totalMemoryBytes)}`}
           tooltip={
             <span className="text-foreground">
               {pressure?.memory === undefined || pressure.memory === "none"
@@ -237,11 +264,8 @@ export function ThreadDetailsMachineLoad({
         />
         {storage !== null ? (
           <UsageRow
-            label={gt({ context: "machine load row label" })`Disk`}
-            fill={storage.primary.usedPercent}
-            tone={toneOf(pressure?.disk)}
+            {...disk}
             muted
-            value={`${formatBytes(storage.primary.usedBytes)} / ${formatBytes(storage.primary.totalBytes)}`}
             ariaValue={gt`${{ used: formatBytes(storage.primary.usedBytes) }} of ${{ total: formatBytes(storage.primary.totalBytes) }} used, ${{ free: formatBytes(storage.primary.freeBytes) }} free`}
             tooltip={
               <DiskTooltip
@@ -268,5 +292,74 @@ export function ThreadDetailsMachineLoad({
         ) : null}
       </div>
     </ThreadDetailsSection>
+  );
+}
+
+export function ThreadHeaderMachineLoad({ environmentId }: { environmentId: EnvironmentId }) {
+  const [visible, setVisible] = useState(false);
+  const observe = (element: HTMLDivElement) =>
+    observeResize(element, ([entry]) => setVisible((entry?.contentRect.width ?? 0) > 0));
+  return (
+    <div ref={observe} className="hidden min-w-px shrink-0 @min-[36rem]/thread-header:flex">
+      {visible ? <ThreadDetailsMachineLoad environmentId={environmentId} compact /> : null}
+    </div>
+  );
+}
+
+function HeaderMachineLoad({
+  environmentId,
+  meters,
+}: {
+  environmentId: EnvironmentId;
+  meters: readonly {
+    label: string;
+    shortLabel?: string;
+    fill: number | null;
+    value: string;
+    tone: UsageTone;
+  }[];
+}) {
+  const gt = useGT();
+  const machineName = useEnvironment(environmentId)?.label;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            role="img"
+            tabIndex={0}
+            className="flex items-center gap-2 text-xs text-muted-foreground"
+          />
+        }
+        aria-label={gt`Machine load`}
+      >
+        {meters.map(({ label, shortLabel, fill, tone }) => (
+          <span key={label} className="flex items-center gap-1 whitespace-nowrap" aria-hidden>
+            {shortLabel ?? label}
+            <span className="h-1 w-6 bg-muted-foreground/25">
+              <span
+                className={cn(
+                  "block h-full",
+                  tone === "error"
+                    ? "bg-error"
+                    : tone === "warning"
+                      ? "bg-warning"
+                      : "bg-muted-foreground",
+                )}
+                style={{ width: `${fill ?? 0}%` }}
+              />
+            </span>
+          </span>
+        ))}
+      </TooltipTrigger>
+      <TooltipPopup side="bottom">
+        <div className="flex flex-col gap-0.5">
+          {machineName ? <span className="font-medium">{machineName}</span> : null}
+          {meters.map(({ label, value }) => (
+            <span key={label}>{gt`${{ label }}: ${{ value }}`}</span>
+          ))}
+        </div>
+      </TooltipPopup>
+    </Tooltip>
   );
 }

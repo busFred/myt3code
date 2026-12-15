@@ -6077,6 +6077,7 @@
     ]
   ],
   "08a0961d90770ea1": "Choose editor",
+  "4a2bad8c7cc9ecbd": "Open folder",
   "a034c6eed75c3256": "No installed editors found",
   "88c91fd12cf0f7d7": "Choose editor",
   "cdda050d769e26c1": "Toggle thread details panel",
@@ -16064,6 +16065,7 @@
   "59e6cdf357f52c19": "The line is where even spending would be.",
   "82f94ffdb2c10992": "Use a reset credit?",
   "2ddc8e12899a5f25": "Use credit",
+  "809a44f7d19a7a67": "Manage usage",
   "41f3328940bf1211": ["Account ", ["initials"]],
   "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Via",
@@ -16080,7 +16082,6 @@
   "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], "% left"],
   "a8a79aa2f38c0d46": "Segment",
   "6bbf019322d4310a": "$0 cap",
-  "809a44f7d19a7a67": "Manage usage",
   "8df7cab528d61531": "used",
   "a00e74aaa421c524": "left",
   "79dc57b3b1a40f91": [{ "t": "span", "i": 1, "c": ["↻ +", { "i": 2, "v": "v" }, "%"] }, " ", "in ", { "i": 3, "v": "v" }],

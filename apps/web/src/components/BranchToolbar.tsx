@@ -152,6 +152,7 @@ interface BranchToolbarProps {
   showGitControls: boolean;
   /** False when the project folder has no branch of its own to pick. Defaults to `showGitControls`. */
   showBranchControls?: boolean;
+  branchInHeader?: boolean;
   draftId?: DraftId;
   onEnvModeChange: (mode: EnvMode) => void;
   envMode: EnvMode;
@@ -749,6 +750,7 @@ export const BranchToolbar = memo(function BranchToolbar({
   isServerThread,
   showGitControls,
   showBranchControls = showGitControls,
+  branchInHeader = false,
   draftId,
   onEnvModeChange,
   envMode,
@@ -990,7 +992,7 @@ export const BranchToolbar = memo(function BranchToolbar({
                 )}
           </span>
         ) : null
-      ) : (
+      ) : branchInHeader ? null : (
         <BranchToolbarBranchSelector
           forceNewWorktree={forceNewWorktree}
           ref={branchSelectorRef}

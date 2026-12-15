@@ -6213,6 +6213,7 @@
     ]
   ],
   "08a0961d90770ea1": "Välj redigerare",
+  "4a2bad8c7cc9ecbd": "Öppna mapp",
   "a034c6eed75c3256": "Inga installerade redigerare hittades",
   "88c91fd12cf0f7d7": "Välj redigerare",
   "cdda050d769e26c1": "Växla panelen med tråddetaljer",
@@ -16220,6 +16221,7 @@
   "59e6cdf357f52c19": "Linjen visar var jämn förbrukning skulle ligga.",
   "82f94ffdb2c10992": "Använda en återställningskredit?",
   "2ddc8e12899a5f25": "Använd kredit",
+  "809a44f7d19a7a67": "Hantera användning",
   "41f3328940bf1211": ["Konto ", ["initials"]],
   "21fbd82ecb2862c7": "Abonnemang",
   "542b6cc324265cb6": "Via",
@@ -16236,7 +16238,6 @@
   "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], " % kvar"],
   "a8a79aa2f38c0d46": "Segment",
   "6bbf019322d4310a": "Tak på 0 $",
-  "809a44f7d19a7a67": "Hantera användning",
   "8df7cab528d61531": "använt",
   "a00e74aaa421c524": "kvar",
   "79dc57b3b1a40f91": [{ "t": "span", "i": 1, "c": ["↻ +", { "i": 2, "v": "v" }, "%"] }, " ", "om ", { "i": 3, "v": "v" }],

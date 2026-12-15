@@ -11,7 +11,8 @@ import { memo } from "react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
-import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
+import { useEnvironmentIdentificationMode, useLayoutMode } from "../../hooks/useSettings";
+import { UsageLimitsHover } from "../usage/UsageLimitsHover";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { isHomeDraftOpen } from "../../homeDraft";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -247,6 +248,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
   const gt = useGT();
+  const vscodeLayout = useLayoutMode() === "vscode";
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const isOnUtilityPage = useLocation({
     select: (location) => isSidebarUtilityPage(location.pathname),
@@ -337,13 +339,23 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               onClick={handleIssuesClick}
             />
           ) : null}
-          {!hiddenEntries.includes("usage") ? (
+          {hiddenEntries.includes("usage") ? null : vscodeLayout ? (
+            <SidebarMenuItem className="shrink-0">
+              <UsageLimitsHover
+                trigger={
+                  <SidebarMenuButton aria-label={gt`Usage`} onClick={handleUsageClick} size="icon">
+                    <ChartNoAxesColumnIcon />
+                  </SidebarMenuButton>
+                }
+              />
+            </SidebarMenuItem>
+          ) : (
             <SidebarUtilityItem
               icon={<ChartNoAxesColumnIcon />}
               label={gt`Usage`}
               onClick={handleUsageClick}
             />
-          ) : null}
+          )}
           <SidebarUtilityItem
             icon={
               <>

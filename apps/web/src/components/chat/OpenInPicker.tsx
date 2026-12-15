@@ -18,8 +18,9 @@ import {
   useRemoteOpenState,
 } from "../../remoteOpen";
 import { environmentCatalog } from "../../connection/catalog";
-import { ChevronDownIcon, SquareArrowOutUpRightIcon } from "lucide-react";
+import { ChevronDownIcon, FolderOpenIcon, SquareArrowOutUpRightIcon } from "lucide-react";
 
+import { Button } from "../ui/button";
 import { Group, GroupSeparator } from "../ui/group";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuShortcut, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -76,7 +77,7 @@ export const OpenInPicker = memo(function OpenInPicker({
   openInCwdIsFile?: boolean;
   compact?: boolean;
   enableShortcut?: boolean;
-  displayMode?: "toolbar" | "panel";
+  displayMode?: "toolbar" | "panel" | "header";
   fileManagerAction?: FileManagerAction;
 }) {
   const gt = useGT();
@@ -102,7 +103,10 @@ export const OpenInPicker = memo(function OpenInPicker({
   const isEditorUnavailable = (editor: EditorId | null) =>
     editor === "file-manager" && fileManagerAction === "unavailable";
 
-  const openInEditor = async (editorId: EditorId | null): Promise<boolean> => {
+  const openInEditor = async (
+    editorId: EditorId | null,
+    rememberEditor = true,
+  ): Promise<boolean> => {
     if (!openInCwd) return false;
     const editor = editorId ?? preferredEditor;
     if (!editor || isEditorUnavailable(editor)) return false;
@@ -120,7 +124,7 @@ export const OpenInPicker = memo(function OpenInPicker({
       const opened = await openRemoteEditorUrl(url);
       if (!opened) return false;
       markRemoteHintSeen();
-      setPreferredEditor(editor);
+      if (rememberEditor) setPreferredEditor(editor);
       return true;
     }
     if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
@@ -133,18 +137,19 @@ export const OpenInPicker = memo(function OpenInPicker({
         ...(fileManagerAction === "reveal" && editor === "file-manager" ? { reveal: true } : {}),
       },
     });
-    setPreferredEditor(editor);
+    if (rememberEditor) setPreferredEditor(editor);
     return (await result)._tag === "Success";
   };
 
   const backgroundThread = use(BackgroundThreadContext);
   const options = resolveOpenInOptions(navigator.platform, effectiveEditors, messages);
   const primaryOption = options.find(({ value }) => value === preferredEditor) ?? null;
-  const primaryLabel = isPanel
-    ? primaryOption
-      ? gt`Open in ${{ editor: primaryOption.label }}`
-      : gt`Open in editor`
-    : gt({ context: "verb, opens the project in the preferred editor" })`Open`;
+  const primaryLabel =
+    displayMode !== "toolbar"
+      ? primaryOption
+        ? gt`Open in ${{ editor: primaryOption.label }}`
+        : gt`Open in editor`
+      : gt({ context: "verb, opens the project in the preferred editor" })`Open`;
 
   const unavailableReason =
     remote.mode === "remote-unavailable"
@@ -193,14 +198,15 @@ export const OpenInPicker = memo(function OpenInPicker({
     </>
   );
 
-  const primaryControlLabel = compact ? gt`Open file in preferred editor` : primaryLabel;
+  const primaryControlLabel =
+    compact && displayMode === "toolbar" ? gt`Open file in preferred editor` : primaryLabel;
   const primaryControl = (
     <ThreadDetailsControl
       aria-label={primaryControlLabel}
       // Tooltip replaces the button data-slot, so toolbar theming needs a separate hook.
       data-toolbar-control=""
-      size={isPanel ? "sm" : "xs"}
-      variant={isPanel ? "ghost" : "outline"}
+      size={isPanel ? "sm" : displayMode === "header" ? "icon-xs" : "xs"}
+      variant={displayMode === "toolbar" ? "outline" : "ghost"}
       part="primary"
       panel={isPanel}
       disabled={
@@ -250,10 +256,23 @@ export const OpenInPicker = memo(function OpenInPicker({
         ? { className: THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS, ref: panelAnchorRef }
         : {})}
     >
-      <SharedTooltipTrigger render={primaryControl} label={primaryControlLabel} />
+      <SharedTooltipTrigger
+        render={primaryControl}
+        label={
+          displayMode === "header" && openInCwd ? (
+            <>
+              {primaryControlLabel}
+              <br />
+              {openInCwd}
+            </>
+          ) : (
+            primaryControlLabel
+          )
+        }
+      />
       {isPanel ? (
         <span aria-hidden="true" className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} />
-      ) : (
+      ) : displayMode === "header" ? null : (
         <GroupSeparator {...(!compact ? { className: "hidden @3xl/header-actions:block" } : {})} />
       )}
       <Menu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -266,7 +285,7 @@ export const OpenInPicker = memo(function OpenInPicker({
                   aria-label={gt`Choose editor`}
                   data-toolbar-control=""
                   size={isPanel ? "sm" : "icon-xs"}
-                  variant={isPanel ? "ghost" : "outline"}
+                  variant={displayMode === "toolbar" ? "outline" : "ghost"}
                   part="secondary"
                   panel={isPanel}
                 />
@@ -292,6 +311,25 @@ export const OpenInPicker = memo(function OpenInPicker({
           {editorItems}
         </MenuPopup>
       </Menu>
+      {displayMode === "header" &&
+      preferredEditor !== "file-manager" &&
+      openInCwd &&
+      canOpenEditor &&
+      effectiveEditors.includes("file-manager") ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              aria-label={gt`Open folder`}
+              variant="ghost"
+              size="icon-xs"
+              onClick={() => void openInEditor("file-manager", false)}
+            />
+          }
+          label={gt`Open folder`}
+        >
+          <FolderOpenIcon aria-hidden />
+        </SharedTooltipTrigger>
+      ) : null}
     </ActionGroup>
   );
 });
