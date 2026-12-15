@@ -80,10 +80,10 @@ interface ManagedChild {
   readonly process: NodeChildProcess.ChildProcess;
 }
 
-const runtimePaths = (baseDir: string, version: string) => {
+// oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
+const runtimePaths = (baseDir: string, version: string, platform = process.platform) => {
   const versionDir = NodePath.join(baseDir, "runtime", "versions", version);
-  // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
-  const executableName = process.platform === "win32" ? "t3.exe" : "t3";
+  const executableName = platform === "win32" ? "t3.exe" : "t3";
   return {
     versionDir,
     entryPath: NodePath.join(versionDir, executableName),
@@ -91,10 +91,74 @@ const runtimePaths = (baseDir: string, version: string) => {
   };
 };
 
-const runtimeSpawnArguments = (paths: ReturnType<typeof runtimePaths>) => ({
-  command: paths.entryPath,
-  args: ["serve"],
-});
+async function executableHash(file: string) {
+  const hash = NodeCrypto.createHash("sha256");
+  for await (const chunk of NodeFS.createReadStream(file)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
+async function renameRuntime(from: string, to: string) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await NodeFSP.rename(from, to);
+      return;
+    } catch (cause) {
+      const code = (cause as NodeJS.ErrnoException).code;
+      if (attempt >= 20 || (code !== "EPERM" && code !== "EACCES" && code !== "EBUSY")) throw cause;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+}
+
+// Task Scheduler must keep the versioned launcher: it stays running while replacing the
+// listening child. The SEA loads native packages and the web client beside its executable.
+export async function serviceChildProgram(
+  baseDir: string,
+  version: string,
+  platform: NodeJS.Platform,
+) {
+  const { versionDir, entryPath } = runtimePaths(baseDir, version, platform);
+  if (platform !== "win32") return entryPath;
+  const current = NodePath.join(baseDir, "runtime", "current");
+  const program = NodePath.join(current, "t3.exe");
+  const staging = current + ".next";
+  const previous = current + ".old";
+  // A reinstall can change only sibling files. Each immutable publication has a new directory.
+  const stat = await NodeFSP.stat(versionDir, { bigint: true });
+  const publication = `${version}:${stat.ino}:${stat.birthtimeNs}`;
+  const marker = ".service-publication";
+  const hash = await executableHash(entryPath);
+  if (
+    (await NodeFSP.readFile(NodePath.join(current, marker), "utf8").catch(() => undefined)) ===
+      publication &&
+    (await executableHash(program).catch(() => undefined)) === hash
+  )
+    return program;
+
+  // Only the launcher holding the home lock publishes. Rebuild interrupted swaps from versions/.
+  await NodeFSP.rm(staging, { recursive: true, force: true });
+  await NodeFSP.rm(previous, { recursive: true, force: true });
+  try {
+    await NodeFSP.cp(versionDir, staging, { recursive: true });
+    if ((await executableHash(NodePath.join(staging, "t3.exe"))) !== hash) {
+      throw new Error("The staged Windows service executable failed verification.");
+    }
+    await NodeFSP.writeFile(NodePath.join(staging, marker), publication);
+    const replacing = NodeFS.existsSync(current);
+    if (replacing) await renameRuntime(current, previous);
+    try {
+      await renameRuntime(staging, current);
+    } catch (cause) {
+      if (replacing) await renameRuntime(previous, current);
+      throw cause;
+    }
+    if (replacing)
+      await NodeFSP.rm(previous, { recursive: true, force: true }).catch(() => undefined);
+    return program;
+  } finally {
+    await NodeFSP.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
 
 function isRegularFile(fd: number): boolean {
   try {
@@ -1899,17 +1963,18 @@ export class Launcher {
       throw new Error(`Selected t3@${version} runtime is missing or incomplete.`);
     }
     if (this.#stopping) return;
-    const paths = runtimePaths(this.#baseDir, version);
+    // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
+    const program = await serviceChildProgram(this.#baseDir, version, process.platform);
+    if (this.#stopRequested) return;
     const context: ServiceLauncherContext = {
       protocol: SERVICE_LAUNCHER_PROTOCOL,
       childVersion: version,
       ...(update === undefined ? {} : { update }),
       waitsForMigrations: true,
     };
-    const spawnArguments = runtimeSpawnArguments(paths);
     const appendStdout = this.#output === undefined && isRegularFile(1);
     const appendStderr = this.#output === undefined && isRegularFile(2);
-    const child = NodeChildProcess.spawn(spawnArguments.command, spawnArguments.args, {
+    const child = NodeChildProcess.spawn(program, ["serve"], {
       env: { ...this.#environment, [SERVICE_LAUNCHER_CONTEXT_ENV]: JSON.stringify(context) },
       stdio:
         this.#output === undefined

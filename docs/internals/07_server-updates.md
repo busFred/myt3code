@@ -25,7 +25,10 @@ inherited. T3 terminals and most agents set the thread id, which covers those; a
 does not can still be refused, so the message says to use a terminal outside T3 Code.
 
 Installations use exact versions and stage/preflight before publishing an immutable runtime so
-restarts never depend on npm cache eviction or a moving tag.
+restarts never depend on npm cache eviction or a moving tag. On Windows the task retains the
+versioned launcher so it can replace the listening child during remote updates. Before each child
+starts, including trials and rollbacks, the launcher verifies or refreshes a copy of the selected
+runtime at `runtime/current` so Windows Firewall sees a stable executable path.
 
 ## Version order
 
