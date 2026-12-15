@@ -36,6 +36,7 @@ import {
   publishServiceLauncher,
   restoreMarkerPath,
   serviceLauncherDir,
+  removeWindowsServiceRuntime,
   serviceLauncherIsRunning,
   serviceLauncherLockPath,
   serviceTaskName,
@@ -1720,6 +1721,12 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     )
       return false;
     yield* runSteps(manager.deactivate);
+    if (manager.kind === "schtasks") {
+      yield* Effect.tryPromise({
+        try: () => removeWindowsServiceRuntime(input.baseDir),
+        catch: (cause) => new BootServiceInstallError({ cause }),
+      });
+    }
     yield* fs.remove(unitPath).pipe(
       Effect.andThen(
         manager.launcherDir === undefined

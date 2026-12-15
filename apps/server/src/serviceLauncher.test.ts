@@ -389,13 +389,32 @@ setInterval(() => {}, 1_000);
         }
         assert.isFalse(yield* fs.exists(current));
         assert.equal(yield* activate("1.0.0"), program);
+        const streams = vi.spyOn(NodeFS, "createReadStream");
+        try {
+          assert.equal(yield* activate("1.0.0"), program);
+          assert.equal(streams.mock.calls.length, 0);
+          yield* fs.utimes(program, 0, 0);
+          yield* activate("1.0.0");
+          yield* activate("1.0.0");
+          assert.equal(streams.mock.calls.length, 2);
+        } finally {
+          streams.mockRestore();
+        }
+        const remove = vi
+          .spyOn(NodeFSP, "rm")
+          .mockRejectedValueOnce(Object.assign(new Error("locked"), { code: "EPERM" }));
         const rename = vi
           .spyOn(NodeFSP, "rename")
           .mockRejectedValueOnce(Object.assign(new Error("locked"), { code: "EBUSY" }));
         try {
           assert.equal(yield* activate("1.1.0"), program);
           assert.equal(rename.mock.calls.length, 3);
+          assert.deepEqual(
+            remove.mock.calls.slice(0, 2).map(([dir]) => dir),
+            [current + ".next", current + ".next"],
+          );
         } finally {
+          remove.mockRestore();
           rename.mockRestore();
         }
         assert.equal(yield* fs.readFileString(program), "1.1.0");
@@ -408,6 +427,7 @@ setInterval(() => {}, 1_000);
         assert.equal(yield* activate("1.0.0"), program);
         assert.isFalse(yield* fs.exists(path.join(current, "client")));
         yield* fs.writeFileString(program, "wrong");
+        yield* fs.utimes(program, 0, 0);
         yield* activate("1.0.0");
         assert.equal(yield* fs.readFileString(program), "1.0.0");
       }),

@@ -96,16 +96,48 @@ async function executableHash(file: string) {
   return hash.digest("hex");
 }
 
-async function renameRuntime(from: string, to: string) {
+async function retryRuntimeChange(change: () => Promise<void>) {
   for (let attempt = 0; ; attempt++) {
     try {
-      await NodeFSP.rename(from, to);
+      await change();
       return;
     } catch (cause) {
       const code = (cause as NodeJS.ErrnoException).code;
       if (attempt >= 20 || (code !== "EPERM" && code !== "EACCES" && code !== "EBUSY")) throw cause;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
+  }
+}
+
+const renameRuntime = (from: string, to: string) =>
+  retryRuntimeChange(() => NodeFSP.rename(from, to));
+
+const removeRuntime = (directory: string) =>
+  retryRuntimeChange(() => NodeFSP.rm(directory, { recursive: true, force: true }));
+
+export async function removeWindowsServiceRuntime(baseDir: string) {
+  for (const name of ["current", "current.old", "current.next"]) {
+    await removeRuntime(NodePath.join(baseDir, "runtime", name));
+  }
+}
+
+async function checkRuntimeCopySpace(versionDir: string, destination: string) {
+  const free = await filesystemBackupSpaceProbe
+    .readFreeBytes(NodePath.dirname(destination))
+    .catch(() => undefined);
+  if (free === undefined) return;
+  let required = MIN_SERVICE_START_FREE_BYTES;
+  for (const file of await NodeFSP.readdir(versionDir, { recursive: true, withFileTypes: true })) {
+    if (file.isFile())
+      required += (await NodeFSP.stat(NodePath.join(file.parentPath, file.name))).size;
+  }
+  if (free < required) {
+    throw Object.assign(
+      new Error(
+        `The Windows service runtime needs ${required} bytes free; ${free} bytes available.`,
+      ),
+      { code: "ENOSPC" },
+    );
   }
 }
 
@@ -126,19 +158,30 @@ export async function serviceChildProgram(
   const stat = await NodeFSP.stat(versionDir, { bigint: true });
   const publication = `${version}:${stat.ino}:${stat.birthtimeNs}`;
   const marker = ".service-publication";
-  const hash = await executableHash(entryPath);
+  let hash: string | undefined;
   if (
     (await NodeFSP.readFile(NodePath.join(current, marker), "utf8").catch(() => undefined)) ===
-      publication &&
-    (await executableHash(program).catch(() => undefined)) === hash
-  )
-    return program;
+    publication
+  ) {
+    const source = await NodeFSP.stat(entryPath);
+    const copy = await NodeFSP.stat(program).catch(() => undefined);
+    if (copy?.size === source.size && copy.mtime.getTime() === source.mtime.getTime())
+      return program;
+    hash = await executableHash(entryPath);
+    if ((await executableHash(program).catch(() => undefined)) === hash) {
+      // Older copies did not preserve the timestamp. Bring them onto the fast path too.
+      await NodeFSP.utimes(program, source.atime, source.mtime).catch(() => undefined);
+      return program;
+    }
+  }
 
   // Only the launcher holding the home lock publishes. Rebuild interrupted swaps from versions/.
-  await NodeFSP.rm(staging, { recursive: true, force: true });
-  await NodeFSP.rm(previous, { recursive: true, force: true });
+  await removeRuntime(staging);
+  await removeRuntime(previous);
+  await checkRuntimeCopySpace(versionDir, staging);
+  hash ??= await executableHash(entryPath);
   try {
-    await NodeFSP.cp(versionDir, staging, { recursive: true });
+    await NodeFSP.cp(versionDir, staging, { recursive: true, preserveTimestamps: true });
     if ((await executableHash(NodePath.join(staging, "t3.exe"))) !== hash) {
       throw new Error("The staged Windows service executable failed verification.");
     }
@@ -1246,8 +1289,12 @@ async function recoverServiceState(
   }
 }
 
-async function runtimeExists(baseDir: string, version: string): Promise<boolean> {
-  const paths = runtimePaths(baseDir, version);
+async function runtimeExists(
+  baseDir: string,
+  version: string,
+  platform?: NodeJS.Platform,
+): Promise<boolean> {
+  const paths = runtimePaths(baseDir, version, platform);
   try {
     const [entry, sentinel] = await Promise.all([
       NodeFSP.stat(paths.entryPath),
@@ -1474,6 +1521,7 @@ export class Launcher {
   readonly #lockPath: string | undefined;
   #servingLock: { readonly close: () => void } | undefined;
   readonly #stopChildOverIpc: boolean;
+  readonly #platform: NodeJS.Platform;
 
   constructor(
     baseDir: string,
@@ -1493,6 +1541,7 @@ export class Launcher {
       readonly lockPath?: string;
       /** Windows `kill()` is TerminateProcess, which skips the server's shutdown finalizers. */
       readonly stopChildOverIpc?: boolean;
+      readonly platform?: NodeJS.Platform;
     } = {},
   ) {
     this.#baseDir = baseDir;
@@ -1507,7 +1556,8 @@ export class Launcher {
     this.#removeBackupStaging = options.removeBackupStaging;
     this.#lockPath = options.lockPath;
     // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
-    this.#stopChildOverIpc = options.stopChildOverIpc ?? process.platform === "win32";
+    this.#platform = options.platform ?? process.platform;
+    this.#stopChildOverIpc = options.stopChildOverIpc ?? this.#platform === "win32";
     this.#statePath = NodePath.join(baseDir, "runtime", SERVICE_STATE_FILE);
     this.#state = state;
   }
@@ -1660,8 +1710,8 @@ export class Launcher {
       : undefined;
   }
 
-  async #deferForDiskSpace(retry: () => Promise<void>): Promise<boolean> {
-    const reason = await this.#serviceStartDiskSpaceBlocker();
+  async #deferForDiskSpace(retry: () => Promise<void>, failure?: string): Promise<boolean> {
+    const reason = failure ?? (await this.#serviceStartDiskSpaceBlocker());
     if (reason === undefined) return false;
     // A stop during the probe must not arm a retry that outlives it.
     if (this.#stopRequested) return true;
@@ -1774,7 +1824,7 @@ export class Launcher {
       await this.#returnToPrevious(update, "failed", "rollback-interrupted");
       return;
     }
-    if (!(await runtimeExists(this.#baseDir, update.targetVersion))) {
+    if (!(await runtimeExists(this.#baseDir, update.targetVersion, this.#platform))) {
       await this.#returnToPrevious(update, "failed", "target-runtime-missing");
       return;
     }
@@ -1804,20 +1854,24 @@ export class Launcher {
 
   async #startChild(version: string, role: ChildRole, update?: ServiceUpdateRecord): Promise<void> {
     if (this.#stopping) return;
-    if (
-      await this.#deferForDiskSpace(() =>
-        role === "trial" && update?.status === "pending"
-          ? this.#startTrial(update)
-          : this.#startChild(version, role, update),
-      )
-    )
-      return;
-    if (!(await runtimeExists(this.#baseDir, version))) {
+    const retry = () =>
+      role === "trial" && update?.status === "pending"
+        ? this.#startTrial(update)
+        : this.#startChild(version, role, update);
+    if (await this.#deferForDiskSpace(retry)) return;
+    if (!(await runtimeExists(this.#baseDir, version, this.#platform))) {
       throw new Error(`Selected t3@${version} runtime is missing or incomplete.`);
     }
     if (this.#stopping) return;
-    // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
-    const program = await serviceChildProgram(this.#baseDir, version, process.platform);
+    let program: string;
+    try {
+      program = await serviceChildProgram(this.#baseDir, version, this.#platform);
+    } catch (cause) {
+      if (this.#platform !== "win32" || (cause as NodeJS.ErrnoException).code !== "ENOSPC")
+        throw cause;
+      await this.#deferForDiskSpace(retry, String(cause));
+      return;
+    }
     if (this.#stopRequested) return;
     const context: ServiceLauncherContext = {
       protocol: SERVICE_LAUNCHER_PROTOCOL,
@@ -1922,7 +1976,7 @@ export class Launcher {
       await reject("The requested database path is not absolute.");
       return;
     }
-    if (!(await runtimeExists(this.#baseDir, message.targetVersion))) {
+    if (!(await runtimeExists(this.#baseDir, message.targetVersion, this.#platform))) {
       await reject("The requested target runtime is missing or incomplete.");
       return;
     }
