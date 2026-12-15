@@ -6,7 +6,7 @@ import type { DraftId } from "./composerDraftStore";
 import type { ThreadRouteTarget } from "./threadRoutes";
 
 const MAX_CHAT_PANES = 4;
-export const CHAT_PANE_GAP = 6;
+export const CHAT_PANE_GAP = 1;
 const MIN_WIDTH = 360;
 const MIN_HEIGHT = 240;
 

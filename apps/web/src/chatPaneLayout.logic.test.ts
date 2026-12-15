@@ -83,16 +83,16 @@ describe("chat pane layout", () => {
 
   it("enforces group minimum dimensions and the four-group limit", () => {
     expect(
-      canAddChatPane(initial, initial.focusedPaneId, "right", { width: 725, height: 240 }),
+      canAddChatPane(initial, initial.focusedPaneId, "right", { width: 720, height: 240 }),
     ).toBe(false);
     expect(
-      canAddChatPane(initial, initial.focusedPaneId, "right", { width: 726, height: 240 }),
+      canAddChatPane(initial, initial.focusedPaneId, "right", { width: 721, height: 240 }),
     ).toBe(true);
     expect(
-      canAddChatPane(initial, initial.focusedPaneId, "down", { width: 360, height: 485 }),
+      canAddChatPane(initial, initial.focusedPaneId, "down", { width: 360, height: 480 }),
     ).toBe(false);
     expect(
-      canAddChatPane(initial, initial.focusedPaneId, "down", { width: 360, height: 486 }),
+      canAddChatPane(initial, initial.focusedPaneId, "down", { width: 360, height: 481 }),
     ).toBe(true);
     const split = splitChatPane(initial, initial.focusedPaneId, b, "right", size);
     const third = splitChatPane(split, split.focusedPaneId, c, "down", size);

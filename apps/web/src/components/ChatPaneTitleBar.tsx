@@ -72,7 +72,10 @@ export function ChatPaneTitleBar({
   const canGoForward = useCanNavigateHistory("forward", router.history);
 
   return (
-    <header className="drag-region z-20 grid h-[calc(var(--workspace-topbar-height)+var(--workspace-controls-top))] shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,2fr)_minmax(max-content,1fr)] items-center bg-(--app-chrome-background) pt-(--workspace-controls-top)">
+    <header
+      data-chat-pane-title-bar=""
+      className="drag-region z-20 grid h-[calc(var(--workspace-topbar-height)+var(--workspace-controls-top))] shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,2fr)_minmax(max-content,1fr)] items-center bg-(--app-chrome-background) pt-(--workspace-controls-top)"
+    >
       <div className="flex items-center pl-(--workspace-controls-left)">
         <SidebarTrigger variant="ghost" aria-label={gt`Toggle main sidebar`} />
         <div className="flex [-webkit-app-region:no-drag]">
