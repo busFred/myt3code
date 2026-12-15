@@ -6,8 +6,8 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { ScopedThreadRef } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { ScheduledTask, ScopedThreadRef } from "@t3tools/contracts";
+import { AsyncResult, Atom } from "effect/reactivity";
 import * as Option from "effect/Option";
 import { T, useGT, useMessages } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
@@ -18,8 +18,8 @@ import {
   ListTreeIcon,
   MessageSquareIcon,
 } from "lucide-react";
-import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
+import { environmentSummaries } from "~/state/presentation";
 import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
 import type { MouseEvent } from "react";
 
@@ -44,7 +44,32 @@ const sessionChildrenAtom = Atom.make((get) => {
   }
   return next;
 });
+const sessionTasksAtom = Atom.make((get) => {
+  const previous = Option.getOrUndefined(get.self<ReadonlyMap<string, readonly ScheduledTask[]>>());
+  const tasksBySession = new Map<string, ScheduledTask[]>();
+  for (const environmentId of get(environmentSummaries.connectedEnvironmentIdsAtom)) {
+    const result = get(serverEnvironment.scheduledTasksLive({ environmentId, input: {} }));
+    const data = AsyncResult.getOrElse(result, () => null);
+    for (const task of data?.tasks ?? []) {
+      if (task.threadId === null) continue;
+      const key = scopedThreadKey(scopeThreadRef(environmentId, task.threadId));
+      const tasks = tasksBySession.get(key);
+      if (tasks) tasks.push(task);
+      else tasksBySession.set(key, [task]);
+    }
+  }
+  const stableTasks = new Map<string, readonly ScheduledTask[]>();
+  for (const [key, tasks] of tasksBySession) {
+    const prior = previous?.get(key);
+    stableTasks.set(key, prior && arrayElementsEqual(prior, tasks) ? prior : tasks);
+  }
+  return stableTasks;
+});
 const disabledSessionChildrenAtom = Atom.make(null);
+
+export function useSidebarSessionTasks(enabled: boolean) {
+  return useAtomValue(enabled ? sessionTasksAtom : disabledSessionChildrenAtom);
+}
 
 export function useSidebarSessionChildren(enabled: boolean) {
   return useAtomValue(enabled ? sessionChildrenAtom : disabledSessionChildrenAtom);
@@ -62,6 +87,7 @@ export function useSidebarSessionFamily(sessionKey: string | null) {
 export type SidebarSessionChildrenProps = {
   sessionKey: string;
   threads: readonly EnvironmentThreadShell[];
+  tasks: readonly ScheduledTask[];
   activeChildKey: string | null;
   // The open session's family is already mounted; any other session mounts it while expanded.
   familyMounted: boolean;
@@ -77,15 +103,6 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
   const gt = useGT();
   const navigate = useNavigate();
   const session = parseScopedThreadKey(props.sessionKey);
-  const tasksQuery = useEnvironmentQuery(
-    session
-      ? serverEnvironment.scheduledTasksLive({ environmentId: session.environmentId, input: {} })
-      : null,
-    messages,
-  );
-  const tasks = (tasksQuery.data?.tasks ?? []).filter(
-    (task) => task.threadId === session?.threadId,
-  );
   const groups = [
     {
       id: "side-chats",
@@ -99,7 +116,7 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
       threads: props.threads.filter((thread) => !thread.lineage.sideChat),
       tasks: [],
     },
-    { id: "automations", label: gt`Automations`, threads: [], tasks },
+    { id: "automations", label: gt`Automations`, threads: [], tasks: props.tasks },
   ];
   return (
     <div className="ms-4.5 min-w-0 border-s border-sidebar-border ps-1 text-xs text-sidebar-muted-foreground">
