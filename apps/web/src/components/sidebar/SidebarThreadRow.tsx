@@ -1270,6 +1270,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const [chatsToggle, setChatsToggle] = useState<{ active: boolean; expanded: boolean } | null>(
     null,
   );
+  const [collapsedChildGroups, setCollapsedChildGroups] = useState<ReadonlySet<string>>(new Set());
   // If the turn isn't queued even at zero message age, no clock reading
   // could make it queued. Skip the clock reset and its extra render as the
   // thread streams. Otherwise keep the clock in state so the compiler can't freeze it.
@@ -1922,6 +1923,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         threads={props.sessionChildren}
         activeChildKey={props.sessionActiveChildKey ?? null}
         familyMounted={props.isActive}
+        collapsedGroups={collapsedChildGroups}
+        onToggleGroup={(group) =>
+          setCollapsedChildGroups((previous) => {
+            const next = new Set(previous);
+            if (next.has(group)) next.delete(group);
+            else next.add(group);
+            return next;
+          })
+        }
         {...props.sessionChildActions}
       />
     ) : null;

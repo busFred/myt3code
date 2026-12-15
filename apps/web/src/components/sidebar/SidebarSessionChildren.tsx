@@ -9,8 +9,18 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import * as Option from "effect/Option";
-import { useMessages } from "gt-react";
-import { BotIcon, ListTreeIcon, MessageSquareIcon } from "lucide-react";
+import { T, useGT, useMessages } from "gt-react";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  BotIcon,
+  CalendarClockIcon,
+  ChevronRightIcon,
+  ListTreeIcon,
+  MessageSquareIcon,
+} from "lucide-react";
+import { useEnvironmentQuery } from "~/state/query";
+import { serverEnvironment } from "~/state/server";
+import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
 
 import { cn } from "~/lib/utils";
 import { environmentThreadShells, threadFamilies } from "~/state/threads";
@@ -55,56 +65,150 @@ export type SidebarSessionChildrenProps = {
   familyMounted: boolean;
   providerEntries: ReadonlyMap<string, ReadonlyMap<string, SidebarProviderEntry>>;
   onNavigate: (ref: ScopedThreadRef) => void;
+  collapsedGroups: ReadonlySet<string>;
+  onToggleGroup: (group: string) => void;
 };
 
 export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
   const messages = useMessages();
   useSidebarSessionFamily(props.familyMounted ? null : props.sessionKey);
+  const gt = useGT();
+  const navigate = useNavigate();
+  const session = parseScopedThreadKey(props.sessionKey);
+  const tasksQuery = useEnvironmentQuery(
+    session
+      ? serverEnvironment.scheduledTasksLive({ environmentId: session.environmentId, input: {} })
+      : null,
+    messages,
+  );
+  const tasks = (tasksQuery.data?.tasks ?? []).filter(
+    (task) => task.threadId === session?.threadId,
+  );
+  const groups = [
+    {
+      id: "side-chats",
+      label: gt`Side chats`,
+      threads: props.threads.filter((thread) => thread.lineage.sideChat),
+      tasks: [],
+    },
+    {
+      id: "subagents",
+      label: gt`Subagents`,
+      threads: props.threads.filter((thread) => !thread.lineage.sideChat),
+      tasks: [],
+    },
+    { id: "automations", label: gt`Automations`, threads: [], tasks },
+  ];
   return (
     <div className="ms-4.5 min-w-0 border-s border-sidebar-border ps-1 text-xs text-sidebar-muted-foreground">
       <ul>
-        {props.threads.map((thread) => {
-          const ref = scopeThreadRef(thread.environmentId, thread.id);
-          const key = scopedThreadKey(ref);
-          const active = props.activeChildKey === key;
-          const Icon = thread.lineage.workflowStep
-            ? ListTreeIcon
-            : thread.lineage.sideChat
-              ? MessageSquareIcon
-              : BotIcon;
-          const provider =
-            props.providerEntries.get(thread.environmentId)?.get(thread.providerInstanceId)
-              ?.displayName ??
-            thread.runtime?.providerName ??
-            thread.providerInstanceId;
-          const pill = resolveThreadStatusPill({ thread });
-          const status = pill
-            ? messages(pill.label)
-            : threadRelationshipStatusLabel(
-                thread.source.activityRunStatus ?? thread.source.status ?? "idle",
-                messages,
-              );
+        {groups.map((group) => {
+          const count = group.threads.length + group.tasks.length;
+          if (!count) return null;
+          const groupKey = `${props.sessionKey}:group:${group.id}`;
+          const expanded = !props.collapsedGroups.has(group.id);
           return (
-            <li key={key}>
+            <li key={group.id}>
               <button
                 type="button"
-                aria-current={active ? "page" : undefined}
-                data-sidebar-row={key}
+                data-sidebar-row={groupKey}
                 data-sidebar-parent={props.sessionKey}
+                aria-expanded={expanded}
                 onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => props.onNavigate(ref)}
-                className={cn(
-                  "flex h-5.5 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-                  active && "bg-sidebar-row-selected text-sidebar-foreground",
-                )}
+                onClick={() => props.onToggleGroup(group.id)}
+                className="flex h-5 w-full cursor-pointer items-center gap-1 rounded-md px-1 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               >
-                <SharedTooltipTrigger render={<span className="shrink-0" />} label={provider}>
-                  <Icon aria-hidden className="size-3.5" />
-                  <span className="sr-only">{provider}</span>
-                </SharedTooltipTrigger>
-                <span className="min-w-0 flex-1 truncate">{thread.title}</span>
-                <span className={cn("max-w-[33%] truncate", pill?.colorClass)}>{status}</span>
+                <ChevronRightIcon aria-hidden className={cn("size-3", expanded && "rotate-90")} />
+                <span>
+                  {group.label} ({count})
+                </span>
               </button>
+              {expanded ? (
+                <ul className="ps-2">
+                  {group.threads.map((thread) => {
+                    const ref = scopeThreadRef(thread.environmentId, thread.id);
+                    const key = scopedThreadKey(ref);
+                    const active = props.activeChildKey === key;
+                    const Icon = thread.lineage.workflowStep
+                      ? ListTreeIcon
+                      : thread.lineage.sideChat
+                        ? MessageSquareIcon
+                        : BotIcon;
+                    const provider =
+                      props.providerEntries
+                        .get(thread.environmentId)
+                        ?.get(thread.providerInstanceId)?.displayName ??
+                      thread.runtime?.providerName ??
+                      thread.providerInstanceId;
+                    const pill = resolveThreadStatusPill({ thread });
+                    const status = pill
+                      ? messages(pill.label)
+                      : threadRelationshipStatusLabel(
+                          thread.source.activityRunStatus ?? thread.source.status ?? "idle",
+                          messages,
+                        );
+                    return (
+                      <li key={key}>
+                        <button
+                          type="button"
+                          aria-current={active ? "page" : undefined}
+                          data-sidebar-row={key}
+                          data-sidebar-parent={groupKey}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={() => props.onNavigate(ref)}
+                          className={cn(
+                            "flex h-5.5 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                            active && "bg-sidebar-row-selected text-sidebar-foreground",
+                          )}
+                        >
+                          <SharedTooltipTrigger
+                            render={<span className="shrink-0" />}
+                            label={provider}
+                          >
+                            <Icon aria-hidden className="size-3.5" />
+                            <span className="sr-only">{provider}</span>
+                          </SharedTooltipTrigger>
+                          <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+                          <span className={cn("max-w-[33%] truncate", pill?.colorClass)}>
+                            {status}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {group.tasks.map((task) => (
+                    <li key={task.id}>
+                      <button
+                        type="button"
+                        data-sidebar-row={`${groupKey}:task:${task.id}`}
+                        data-sidebar-parent={groupKey}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={() =>
+                          session &&
+                          void navigate({
+                            to: "/settings/scheduled-tasks",
+                            search: { environmentId: session.environmentId, taskId: task.id },
+                          })
+                        }
+                        className="flex h-5.5 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      >
+                        <CalendarClockIcon aria-hidden className="size-3.5 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">{task.title}</span>
+                        <span className="max-w-[40%] truncate">
+                          {task.blockedByPolicy ??
+                            (task.enabled ? (
+                              task.nextRunAt ? (
+                                <ScheduledRelativeLabel value={task.nextRunAt} />
+                              ) : null
+                            ) : (
+                              <T context="automation state">paused</T>
+                            ))}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </li>
           );
         })}
