@@ -255,7 +255,10 @@ function PaneGroup({
         singleGroup && !focused ? "hidden" : "flex flex-col",
       )}
     >
-      <div className="flex h-[2.1875rem] min-w-0 shrink-0 items-center gap-0.5 border-b border-border px-1.5">
+      <div
+        data-chat-pane-tab-bar=""
+        className="flex h-[2.1875rem] min-w-0 shrink-0 items-center gap-0.5 border-b border-border px-1.5"
+      >
         <div
           role="tablist"
           aria-label={gt`Open chats`}
@@ -364,6 +367,7 @@ function PaneSplitter({
     <div
       {...handlers}
       role="separator"
+      data-chat-pane-splitter={horizontal ? "vertical" : "horizontal"}
       aria-label={gt`Resize chat panes`}
       aria-orientation={horizontal ? "vertical" : "horizontal"}
       aria-valuenow={Math.round((current / space) * 100)}
@@ -487,6 +491,7 @@ export function ChatPaneHost({
     <SidebarInset className="min-h-0 overflow-hidden overscroll-y-none" inert={background}>
       <div
         ref={setRow}
+        data-chat-pane-workspace=""
         className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-(--app-chrome-background) p-1.5 ps-0 [&:has(>[data-chat-pane-right]>[data-preview-panel-maximized=true])>[data-chat-pane-grid]]:hidden"
       >
         <div ref={setGrid} data-chat-pane-grid="" className="relative min-h-0 min-w-0 flex-1">

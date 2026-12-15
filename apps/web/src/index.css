@@ -2916,3 +2916,108 @@ code {
 .messages-timeline-scroll:focus-visible {
   outline: none;
 }
+
+/* The editor-style workspace uses flat, edge-to-edge chrome. */
+:root[data-layout-mode="vscode"] {
+  [data-chat-pane-workspace] {
+    padding: 0;
+    background: var(--border);
+  }
+
+  [data-chat-pane] {
+    border: 0;
+    border-radius: 0;
+  }
+
+  [data-chat-pane] > .rounded-b-lg,
+  [data-chat-pane-right] > *,
+  [data-chat-pane-title-bar] button,
+  [data-chat-pane-tab-bar] button,
+  [data-sidebar-row],
+  [data-sidebar-row] > button,
+  [data-sidebar="menu-button"],
+  [data-sidebar="menu-sub-button"],
+  [data-slot="composer-host"],
+  [data-chat-composer-main-surface],
+  [data-chat-composer-main-surface]::after,
+  [data-chat-composer-surface],
+  [data-slot="composer-shell"]::before,
+  [data-slot="composer-host"]::before,
+  [data-slot="composer-host"]::after {
+    border-radius: 0;
+  }
+
+  [data-chat-pane-right] > * {
+    margin-inline-start: 0;
+    border-radius: 0;
+    border-block: 0;
+    border-inline-end: 0;
+  }
+
+  [data-chat-pane-tab-bar] {
+    gap: 0;
+    padding-inline: 0;
+  }
+
+  [data-chat-pane-tabs] {
+    align-self: stretch;
+    gap: 0;
+  }
+
+  [data-chat-pane-tab] {
+    border-radius: 0;
+    border-inline-end: 1px solid var(--border);
+  }
+
+  [data-chat-pane-tab] > [role="tab"] {
+    height: 100%;
+    border-radius: 0;
+  }
+
+  [data-chat-pane-tab]:has([aria-selected="true"]) {
+    box-shadow: inset 0 1px var(--primary);
+  }
+
+  [data-chat-pane-splitter="vertical"] {
+    width: 7px !important;
+    transform: translateX(-3px);
+  }
+
+  [data-chat-pane-splitter="horizontal"] {
+    height: 7px !important;
+    transform: translateY(-3px);
+  }
+
+  [data-slot="composer-host"],
+  [data-chat-composer-main-surface],
+  [data-chat-composer-main-surface]::after,
+  [data-chat-composer-surface],
+  [data-slot="composer-shell"]::before,
+  [data-slot="composer-host"]::before,
+  [data-slot="composer-host"]::after,
+  [data-chat-pane-title-bar] button,
+  [data-slot="menu-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="menu-popup"]::before,
+  [data-slot="popover-popup"]::before {
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  [data-slot="menu-popup"],
+  [data-slot="popover-popup"] {
+    background-color: var(--popover);
+  }
+
+  [data-slot="menu-popup"],
+  [data-slot="popover-popup"],
+  [data-slot="menu-popup"]::before,
+  [data-slot="popover-popup"]::before,
+  [data-slot="menu-item"],
+  [data-slot="menu-checkbox-item"],
+  [data-slot="menu-radio-item"],
+  [data-slot="menu-sub-trigger"] {
+    border-radius: 0;
+  }
+}
