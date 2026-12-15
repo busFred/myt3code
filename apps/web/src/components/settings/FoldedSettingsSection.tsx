@@ -1,4 +1,5 @@
 import { SettingsGroup } from "./SettingsGroup";
+import { useLocale } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { type ReactNode, useContext, useState } from "react";
 
@@ -23,6 +24,8 @@ export function FoldedSettingsSection({
   readonly children: ReactNode;
 }) {
   const editor = useContext(SettingsEditorCategory) !== null;
+  const locale = useLocale();
+  const treeLabel = editor ? (typeof title === "string" ? title : locale) : undefined;
   const [open, setOpen] = useState(false);
   const searchTargetId = useSettingsSearchTargetId();
   const targetRef = useSettingsSearchTarget<HTMLElement>(id);
@@ -50,7 +53,7 @@ export function FoldedSettingsSection({
             >
               <h2>
                 <CollapsibleTrigger className="flex min-h-7 items-center gap-2 rounded-md text-sm font-normal text-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                  <span data-settings-tree-label={editor ? "" : undefined}>{title}</span>
+                  <span data-settings-tree-label={treeLabel}>{title}</span>
                   <ChevronRightIcon
                     aria-hidden
                     className={cn(
@@ -91,7 +94,7 @@ export function FoldedSettingsSection({
               )}
             />
             <span className="shrink-0 text-sm font-medium">
-              <span data-settings-tree-label={editor ? "" : undefined}>{title}</span>
+              <span data-settings-tree-label={treeLabel}>{title}</span>
             </span>
             {summary ? (
               <span className="min-w-10 grow truncate text-xs text-muted-foreground contain-inline-size">
