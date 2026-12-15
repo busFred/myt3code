@@ -1,4 +1,4 @@
-import { T } from "gt-react";
+import { T, useLocale } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { createContext, type ReactNode, use, useState } from "react";
 
@@ -26,6 +26,7 @@ export function AdvancedSettings({
   readonly children: ReactNode;
 }) {
   const editor = use(SettingsEditorCategory) !== null;
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState(false);
   if (open && !opened) setOpened(true);
@@ -47,7 +48,7 @@ export function AdvancedSettings({
           aria-hidden
           className="size-3.5 shrink-0 transition-transform duration-150 group-data-panel-open:rotate-90 motion-reduce:transition-none"
         />
-        <span data-settings-tree-label={editor ? "" : undefined}>
+        <span data-settings-tree-label={editor ? locale : undefined}>
           <T>Advanced</T>
         </span>
       </CollapsibleTrigger>
