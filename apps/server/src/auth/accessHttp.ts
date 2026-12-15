@@ -87,6 +87,14 @@ export const layer = HttpApiBuilder.group(
         }),
       )
       .handle(
+        "setPeerLinkPreference",
+        Effect.fn("environment.access.setPeerLinkPreference")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.name);
+          yield* requireEnvironmentScope(AuthAccessWriteScope);
+          yield* peerLinks.setAutoLinkPreference(args.payload).pipe(Effect.catch(linkFailed));
+        }),
+      )
+      .handle(
         "linkPeer",
         Effect.fn("environment.access.linkPeer")(
           function* (args) {

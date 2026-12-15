@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { isLocalPrimaryOrigin } from "./target";
 import { resolvePrimaryEnvironmentHttpUrl } from ".";
 
 function installTestBrowser(url: string) {
@@ -23,6 +24,14 @@ describe("environmentBootstrap", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("limits automatic linking to a local browser and local primary", () => {
+    expect(isLocalPrimaryOrigin("http://127.0.0.1:3773")).toBe(true);
+    expect(isLocalPrimaryOrigin("https://remote.example.com")).toBe(false);
+    installTestBrowser("https://remote.example.com");
+    expect(isLocalPrimaryOrigin("https://remote.example.com")).toBe(false);
+    expect(isLocalPrimaryOrigin("http://localhost:3773")).toBe(false);
   });
 
   it("uses https descriptor urls when the primary environment uses wss", () => {
