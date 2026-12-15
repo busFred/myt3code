@@ -181,7 +181,18 @@ it.effect("links with a pairing code, and the peer holds its agents to the limit
       // An address that now answers as another environment never receives the token.
       const other = yield* serveApart(descriptorOf("environment-other", "Other"));
       const relink = yield* b.auth.issuePairingCredential({ access: "auto", purpose: "peer-link" });
+      const automatic = {
+        url: b.url,
+        pairingCode: relink.credential,
+        access: "auto",
+        automatic: true,
+        expectedEnvironmentId: box.environmentId,
+      } as const;
+      expect(yield* a.links.linkUnlessLinked(automatic).pipe(Effect.flip)).toMatchObject({
+        reason: "pairing_rejected",
+      });
       yield* a.links.link({ url: b.url, pairingCode: relink.credential, access: "auto" });
+      expect((yield* a.links.linkUnlessLinked(automatic)).alreadyLinked).toBe(true);
       yield* a.sql`UPDATE peer_environment_links SET urls_json = ${JSON.stringify([other.url])}`;
       expect(yield* a.links.unlink(box.environmentId)).toEqual({
         removed: true,
@@ -209,6 +220,51 @@ it.effect("the peer names a linked environment by its current name after it is r
 
       renamable.label = "Desk";
       expect((yield* probe(a)).caller).toBe("T3 Code · Desk");
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("an opt-out during automatic sign-in wins and ends the unused session", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const b = yield* serveB(box);
+      const signedIn = yield* Deferred.make<void>();
+      const resume = yield* Deferred.make<void>();
+      const barrier = Layer.effect(
+        ServerSecretStore.ServerSecretStore,
+        Effect.map(ServerSecretStore.make, (store) =>
+          ServerSecretStore.ServerSecretStore.of({
+            ...store,
+            set: (name, value) =>
+              Deferred.succeed(signedIn, undefined).pipe(
+                Effect.andThen(Deferred.await(resume)),
+                Effect.andThen(store.set(name, value)),
+              ),
+          }),
+        ),
+      );
+      const a = yield* makeA(laptop, barrier);
+      const pairing = yield* b.auth.issuePairingCredential();
+      const input = {
+        url: b.url,
+        pairingCode: pairing.credential,
+        expectedEnvironmentId: box.environmentId,
+        automatic: true,
+        access: "full-access",
+      } as const;
+      const attempt = yield* a.links.linkUnlessLinked(input).pipe(Effect.flip, Effect.forkChild);
+      yield* Deferred.await(signedIn);
+      yield* a.links.setAutoLinkPreference({ environmentId: box.environmentId, enabled: false });
+      yield* Deferred.succeed(resume, undefined);
+      expect((yield* Fiber.join(attempt)).reason).toBe("pairing_rejected");
+      expect(yield* a.links.names).toEqual([]);
+      expect(yield* linkedSessions(b)).toEqual([]);
+      yield* a.links.setAutoLinkPreference({ environmentId: box.environmentId, enabled: true });
+      const again = yield* b.auth.issuePairingCredential();
+      expect(
+        (yield* a.links.linkUnlessLinked({ ...input, pairingCode: again.credential }))
+          .alreadyLinked,
+      ).toBe(false);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

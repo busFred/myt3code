@@ -212,6 +212,7 @@ it.live("guards invites and links by access, and lets only the desktop app take 
         Layer.provide(AuthHttp.layerAuthenticatedAuth),
         Layer.provide(
           Layer.mock(PeerLinks.PeerLinks)({
+            setAutoLinkPreference: () => Effect.void,
             linkUnlessLinked: (input) =>
               DateTime.now.pipe(
                 Effect.map((now) => ({
@@ -320,6 +321,13 @@ it.live("guards invites and links by access, and lets only the desktop app take 
             access: "auto",
             expectedEnvironmentId: otherEnvironment,
           };
+          const preference = { environmentId: otherEnvironment, enabled: false };
+          expect(
+            (yield* send(post("/api/peer-links/preference", reader.token, preference))).status,
+          ).toBe(403);
+          expect(
+            (yield* send(post("/api/peer-links/preference", accessOnly.token, preference))).ok,
+          ).toBe(true);
           const turnOn = { ...linkInput, enableLinkedEnvironments: true };
           expect((yield* send(post("/api/peer-links/link", reader.token, linkInput))).status).toBe(
             403,

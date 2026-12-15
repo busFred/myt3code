@@ -5,7 +5,7 @@ import {
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { connectPairing } from "../../connection/onboarding";
-import { pairWithoutLink } from "../../state/pairedMachineLinks";
+import { pairWithLinkChoice } from "../../state/pairedMachineLinks";
 import { authEnvironment } from "../../state/auth";
 import { readEnvironment, usePrimaryEnvironment } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
@@ -83,7 +83,7 @@ export function AppInvitePickupCoordinator() {
         );
       },
       pair: async (input) => {
-        const result = await pairWithoutLink(environmentId, () =>
+        const result = await pairWithLinkChoice(environmentId, () =>
           pairEnvironment({ ...input, refuseRedirects: true }),
         );
         if (result._tag === "Success") return { ok: true };

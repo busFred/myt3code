@@ -33,8 +33,12 @@ import { textDirection } from "../../textDirection";
 import { requestConfirmDialog } from "~/confirmDialog";
 import { addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
 import { connectLinkedMachine, forgetRemovedEnvironment } from "../LinkedEnvironmentAutoAdd";
-import { rememberPeerLinks, useLinkPairedMachines } from "~/state/pairedMachineLinks";
-import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
+import {
+  autoLinkSourceAtom,
+  skipPairedMachine,
+  useLinkPairedMachines,
+} from "~/state/pairedMachineLinks";
+import { useEnvironment } from "~/state/environments";
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
 import { inviteDesktopAppTo } from "~/state/peerLinkSessions";
 import {
@@ -994,7 +998,7 @@ export function useForgetPeerLink(environmentId: EnvironmentId, link: PeerLinkSu
     const result = await unlink({ environmentId, input: { environmentId: link.environmentId } });
     setBusy(false);
     if (result._tag === "Success") {
-      rememberPeerLinks(environmentId, [link.environmentId]);
+      skipPairedMachine(environmentId, link.environmentId);
       if (result.value.removed && result.value.endedThere !== true) {
         toastManager.add({
           type: "warning",
@@ -1018,11 +1022,11 @@ export function AutoAddLinkedEnvironmentsSetting() {
   const gt = useGT();
   const enabled = useClientSettings((settings) => settings.autoAddLinkedEnvironments);
   const hydrated = useClientSettingsHydrated();
-  const primary = usePrimaryEnvironmentId();
+  const primary = useAtomValue(autoLinkSourceAtom);
   const [autoLink, setAutoLink] = useLinkPairedMachines();
   return (
     <SettingsSection title={gt`This device`}>
-      {primary !== null ? (
+      {primary !== undefined ? (
         <SettingsRow
           {...searchableSetting("link-paired-machines")}
           devicePreference

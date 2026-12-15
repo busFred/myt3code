@@ -219,6 +219,19 @@ export function createAuthEnvironmentAtoms<R, E>(
           request: ({ client, headers }) => client.takePendingAppInvites({ headers }),
         }),
     }),
+    setPeerLinkPreference: createEnvironmentCommand(runtime, {
+      label: "environment-data:server:access-set-peer-link-preference",
+      execute: (input: AuthPeerLinkPreference) =>
+        executeConnectedEnvironmentHttpRequest({
+          group: "access",
+          method: "POST",
+          url: (urls) => urls.setPeerLinkPreference(),
+          timeoutMs: ACCESS_REQUEST_TIMEOUT_MS,
+          requestInit: NO_REDIRECTS,
+          request: ({ client, headers }) =>
+            client.setPeerLinkPreference({ headers, payload: input }),
+        }),
+    }),
     // Unlike the interactive link RPC, this endpoint atomically keeps a concurrent link and its access level.
     linkUnlessLinked: createEnvironmentCommand(runtime, {
       label: "environment-data:server:access-link-unless-linked",

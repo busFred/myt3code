@@ -7,6 +7,7 @@ import { BearerConnectionTarget } from "./connection/model.ts";
 import {
   createLinkedEnvironmentAutoAdder,
   createPairedMachineLinker,
+  linkPairedMachine,
 } from "./linkedEnvironmentAutoAdd.ts";
 
 const id = (name: string) => EnvironmentId.make(`environment-${name}`);
@@ -306,6 +307,34 @@ describe("createPairedMachineLinker", () => {
     writable: true,
     connected: true,
   });
+  it("requires safe active and destination URLs and revokes unused codes", async () => {
+    const unsafe = "http://192.168.1.5:3773";
+    const safe = "https://target.example.com";
+    const calls: string[] = [];
+    const input = {
+      machine: { ...machine("target"), urls: [unsafe, safe] },
+      connectionUrl: safe,
+      mint: async () => {
+        calls.push("mint");
+        return { id: "code-id", credential: "code" };
+      },
+      link: async ({ url, alternateUrls }: { url: string; alternateUrls?: readonly string[] }) => {
+        calls.push(url, ...(alternateUrls ?? []));
+        return false;
+      },
+      revoke: async (id: string) => calls.push(id),
+    };
+    expect(await linkPairedMachine({ ...input, connectionUrl: unsafe })).toBe(false);
+    expect(
+      await linkPairedMachine({ ...input, machine: { ...input.machine, urls: [unsafe] } }),
+    ).toBe(false);
+    expect(calls).toEqual([]);
+    expect(await linkPairedMachine(input)).toBe(false);
+    expect(calls).toEqual(["mint", safe, "code-id"]);
+    expect(await linkPairedMachine({ ...input, link: async () => true })).toBe(true);
+    expect(calls).toEqual(["mint", safe, "code-id", "mint"]);
+  });
+
   it("links manual pairings once, leaving existing links and user exclusions alone", async () => {
     const calls: string[] = [];
     const counts: number[] = [];

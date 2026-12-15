@@ -14,7 +14,7 @@ import * as Result from "effect/Result";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 
-const mintPairingCode = createPeerLinkCodeCommand(connectionAtomRuntime);
+export const mintPairingCode = createPeerLinkCodeCommand(connectionAtomRuntime);
 const mintMcpApprovalCode = createMcpApprovalCodeCommand(connectionAtomRuntime);
 
 /**
