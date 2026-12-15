@@ -178,6 +178,7 @@ export function AppearanceSettingsPanel() {
       <SettingsSection id="appearance-interface" title={gt`Interface`}>
         <SettingsRow
           {...searchableSetting("setting-appearance-contrast")}
+          shareDeviceSettings="appearanceContrast"
           description={gt`Adjust the contrast of colors and borders across the interface.`}
           resetAction={
             settings.appearanceContrast !== DEFAULT_UNIFIED_SETTINGS.appearanceContrast ? (
@@ -226,6 +227,7 @@ export function AppearanceSettingsPanel() {
 
         <SettingsRow
           {...searchableSetting("setting-glass-opacity")}
+          shareDeviceSettings="glassOpacity"
           description={gt`Higher values make menus, dialogs, and the composer more solid.`}
           resetAction={
             settings.glassOpacity !== DEFAULT_UNIFIED_SETTINGS.glassOpacity ? (
@@ -272,6 +274,7 @@ export function AppearanceSettingsPanel() {
 
         <SettingsRow
           {...searchableSetting("layout-mode")}
+          shareDeviceSettings="layoutMode"
           description={gt`VS Code-like arranges sessions, side-by-side chats and the side pane like VS Code's Agents window. Pair it with a VS Code Modern theme.`}
           resetAction={
             settings.layoutMode !== DEFAULT_UNIFIED_SETTINGS.layoutMode ? (
@@ -305,6 +308,7 @@ export function AppearanceSettingsPanel() {
         />
         <SettingsRow
           {...searchableSetting("chat-width")}
+          shareDeviceSettings="chatWidth"
           description={gt`Set how wide messages and the composer can grow on large screens.`}
           resetAction={
             settings.chatWidth !== DEFAULT_UNIFIED_SETTINGS.chatWidth ? (
@@ -337,6 +341,7 @@ export function AppearanceSettingsPanel() {
         />
         <SettingsRow
           {...searchableSetting("html-preview-width")}
+          shareDeviceSettings="htmlPreviewWidth"
           description={gt`Let HTML previews in a chat grow wider than its messages, which stay centered.`}
           resetAction={
             settings.htmlPreviewWidth !== DEFAULT_UNIFIED_SETTINGS.htmlPreviewWidth ? (
@@ -379,6 +384,7 @@ export function AppearanceSettingsPanel() {
         <SidebarRowLayoutRow />
         <SettingsRow
           {...searchableSetting("effort-display")}
+          shareDeviceSettings="effortDisplay"
           description={gt`Show reasoning effort in the composer as its name, such as High, or as bars.`}
           resetAction={
             settings.effortDisplay !== DEFAULT_UNIFIED_SETTINGS.effortDisplay ? (
@@ -412,6 +418,7 @@ export function AppearanceSettingsPanel() {
         />
         <SettingsRow
           {...searchableSetting("math-rendering")}
+          shareDeviceSettings="mathRenderingEnabled"
           description={gt`Typeset LaTeX math, such as $x^2$ or \\[x^2\\], in messages and Markdown previews. The composer keeps TeX source editable.`}
           resetAction={
             settings.mathRenderingEnabled !== DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled ? (
@@ -444,6 +451,7 @@ export function AppearanceSettingsPanel() {
         >
           <SettingsRow
             {...searchableSetting("panel-animations")}
+            shareDeviceSettings="panelAnimationDurationMs"
             description={gt`Set how fast panels open and close.`}
             control={
               <div className="grid w-full grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 sm:w-auto sm:grid-cols-[7rem_13rem] sm:gap-4">
@@ -495,6 +503,7 @@ export function AppearanceSettingsPanel() {
           />
           <SettingsRow
             {...searchableSetting("environment-identification")}
+            shareDeviceSettings="environmentIdentificationMode"
             description={environmentIdentificationDescription}
             resetAction={
               settings.environmentIdentificationMode !== DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE ? (
@@ -537,6 +546,7 @@ export function AppearanceSettingsPanel() {
           />
           <SettingsRow
             {...searchableSetting("composer-context")}
+            shareDeviceSettings="persistComposerContextStrip"
             description={gt`Keep branch and worktree controls below the composer after a thread starts.`}
             resetAction={
               settings.persistComposerContextStrip !==

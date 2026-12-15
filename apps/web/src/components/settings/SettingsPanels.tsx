@@ -945,6 +945,7 @@ export function GeneralSettingsPanel() {
         <NotificationSettings />
         <SettingsRow
           {...setting("in-app-notifications")}
+          shareDeviceSettings="inAppNotificationsEnabled"
           description={
             <T>
               Show a toast when another thread finishes, fails, or needs input or approval while
@@ -965,6 +966,7 @@ export function GeneralSettingsPanel() {
         <SidebarNavigationSettings />
         <SettingsRow
           {...setting("project-grouping")}
+          shareDeviceSettings="sidebarProjectGroupingMode"
           description={<T>Combine matching repositories across environments.</T>}
           resetAction={
             settings.sidebarProjectGroupingMode !==
@@ -1000,6 +1002,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("project-order")}
+          shareDeviceSettings="sidebarProjectSortOrder"
           description={<T>Order of projects in the sidebar project picker and command palette.</T>}
           resetAction={
             settings.sidebarProjectSortOrder !==
@@ -1040,6 +1043,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("working-shelf")}
+          shareDeviceSettings="sidebarWorkingShelfEnabled"
           description={
             <T>
               Fold working and monitoring threads into a Working section. They return to the top of
@@ -1074,6 +1078,7 @@ export function GeneralSettingsPanel() {
       <SettingsSection id="confirmations" title={gt`Confirmations`}>
         <SettingsRow
           {...setting("unpin-confirmation")}
+          shareDeviceSettings="confirmThreadUnpin"
           description={<T>Ask before unpinning a thread from the pinned section.</T>}
           resetAction={
             settings.confirmThreadUnpin !== DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin ? (
@@ -1099,6 +1104,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("archive-confirmation")}
+          shareDeviceSettings="confirmThreadArchive"
           description={
             <T>Require a second click on the inline archive action before a thread is archived.</T>
           }
@@ -1126,6 +1132,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("delete-confirmation")}
+          shareDeviceSettings="confirmThreadDelete"
           description={<T>Ask before deleting a thread and its chat history.</T>}
           resetAction={
             settings.confirmThreadDelete !== DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete ? (
@@ -1151,6 +1158,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("terminal-close-confirmation")}
+          shareDeviceSettings="confirmTerminalClose"
           description={<T>Ask before closing terminals and stopping their running processes.</T>}
           resetAction={
             settings.confirmTerminalClose !== DEFAULT_UNIFIED_SETTINGS.confirmTerminalClose ? (
@@ -1177,6 +1185,7 @@ export function GeneralSettingsPanel() {
         {isElectron ? (
           <SettingsRow
             {...setting("quit-confirmation")}
+            shareDeviceSettings="confirmQuit"
             description={<T>Hold mode also quits on two quick presses.</T>}
             resetAction={
               settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit ? (
@@ -1222,6 +1231,7 @@ export function GeneralSettingsPanel() {
       <SettingsSection id="display" title={gt`Display`}>
         <SettingsRow
           {...setting("usage-limits-show-used")}
+          shareDeviceSettings="usageLimitsShowUsed"
           description={
             <T>
               Fill usage limit bars from 0% to 100% used instead of draining the remaining
@@ -1252,6 +1262,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("time-format")}
+          shareDeviceSettings="timestampFormat"
           description={<T>System default follows your browser or OS clock preference.</T>}
           resetAction={
             settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat ? (
@@ -1318,6 +1329,7 @@ export function ChatSettingsPanel() {
       <SettingsSection id="composer" title={gt`Composer`}>
         <SettingsRow
           {...setting("composer-rich-text")}
+          shareDeviceSettings="composerRichTextEnabled"
           description={gt`Show formatted Markdown as you type.`}
           resetAction={
             settings.composerRichTextEnabled !==
@@ -1344,6 +1356,7 @@ export function ChatSettingsPanel() {
         />
         <SettingsRow
           {...setting("send-shortcut")}
+          shareDeviceSettings="sendShortcut"
           description={gt`Choose when Enter sends a prompt or inserts a new line`}
           resetAction={
             settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? (
@@ -1391,6 +1404,7 @@ export function ChatSettingsPanel() {
         <AdvancedSettings targetIds={[setting("skills-in-slash-menu").id]}>
           <SettingsRow
             {...setting("skills-in-slash-menu")}
+            shareDeviceSettings="showSkillsInSlashMenu"
             description={gt`Also include skills in the / command menu. Skills always appear when you type $.`}
             resetAction={
               settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu ? (
@@ -1420,6 +1434,7 @@ export function ChatSettingsPanel() {
       <SettingsSection id="follow-ups" title={gt`Follow-ups`}>
         <SettingsRow
           {...setting("follow-up-behavior")}
+          shareDeviceSettings="followUpBehavior"
           description={
             settings.sendShortcut === "mod-enter-multiline"
               ? gt`Queue follow-ups while the agent runs or steer the current run. Press ${{ modifier: modifierLabel }} + Enter for single-line prompts or ${{ modifier: modifierLabel }} + Shift + Enter for multiline prompts to do the opposite for one message.`
@@ -1473,6 +1488,7 @@ export function ChatSettingsPanel() {
       <SettingsSection id="side-threads" title={gt`Subagents and side chats`}>
         <SettingsRow
           {...setting("side-thread-open-target")}
+          shareDeviceSettings="sideThreadOpenTarget"
           description={
             settings.sideThreadOpenTarget === "panel"
               ? gt`Where a click opens a subagent, a side chat, or a thread on a linked environment. ${{ modifier: modifierLabel }}-click or middle-click opens it in the main view instead.`
@@ -1551,6 +1567,7 @@ function ToolCallVisibilityRow() {
   return (
     <SettingsRow
       {...setting("tool-call-visibility")}
+      shareDeviceSettings="toolCallVisibility"
       description={gt`Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.`}
       resetAction={
         settings.toolCallVisibility !== DEFAULT_UNIFIED_SETTINGS.toolCallVisibility ? (
@@ -1604,6 +1621,7 @@ function ScreenReaderAnnouncementsRow() {
   return (
     <SettingsRow
       {...setting("screen-reader-announcements")}
+      shareDeviceSettings="screenReaderAnnouncements"
       description={gt`What a screen reader hears from the open thread: a turn starting, needing you, and ending. Status and messages adds what the agent writes before its last message. Everything adds each step.`}
       resetAction={
         settings.screenReaderAnnouncements !==
@@ -1657,6 +1675,7 @@ function ScreenReaderWindowTitleRow() {
   return (
     <SettingsRow
       {...setting("screen-reader-window-title")}
+      shareDeviceSettings="screenReaderWindowTitle"
       description={gt`Start the window title with the thread's status, like Needs approval, and its name, so screen readers read them first when you switch apps. Taskbars, shared screens, and time trackers see it too.`}
       resetAction={
         settings.screenReaderWindowTitle !== DEFAULT_UNIFIED_SETTINGS.screenReaderWindowTitle ? (

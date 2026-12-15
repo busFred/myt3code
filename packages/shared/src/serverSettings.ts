@@ -1,4 +1,4 @@
-import type { ModelPreferences } from "@t3tools/contracts/settings";
+import { MAX_SHARED_DEVICE_SETTINGS, type ModelPreferences } from "@t3tools/contracts/settings";
 import {
   DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_TEXT_GENERATION_MODEL,
@@ -414,6 +414,7 @@ export function applyServerSettingsPatch(
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
     projectAutoPullOverrides: _legacyAutoPull,
     projectScriptOverrides: _legacyScripts,
+    sharedDeviceSettings: sharedDeviceSettingsPatch,
     ...patchForMerge
   } = patch;
   const currentBackgroundActivity = normalizeServerBackgroundActivitySettings(current);
@@ -504,8 +505,21 @@ export function applyServerSettingsPatch(
     };
   }
   const next = deepMerge(current, patchForMerge);
+  let sharedDeviceSettings = current.sharedDeviceSettings;
+  if (sharedDeviceSettingsPatch !== undefined) {
+    const latest = new Map(Object.entries(sharedDeviceSettings));
+    for (const [key, entry] of Object.entries(sharedDeviceSettingsPatch)) {
+      if (entry.setAt > (latest.get(key)?.setAt ?? "")) latest.set(key, entry);
+    }
+    sharedDeviceSettings = Object.fromEntries(
+      [...latest]
+        .sort(([, left], [, right]) => right.setAt.localeCompare(left.setAt))
+        .slice(0, MAX_SHARED_DEVICE_SETTINGS),
+    );
+  }
   const nextWithReplacementsBase = {
     ...next,
+    sharedDeviceSettings,
     favorites,
     providerModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined
