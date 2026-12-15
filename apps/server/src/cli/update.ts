@@ -655,9 +655,14 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   }
   let replace = reinstall || rebuilt;
 
+  const firstWindowsActivation =
+    platform === "win32" &&
+    serviceInstalled &&
+    !(yield* fs.exists(path.join(input.baseDir, "runtime", "current", "t3.exe")));
   const isServiceCurrent = () =>
     !serviceInstalled ||
     (!replace &&
+      (!firstWindowsActivation || rebuildHeldBack) &&
       serviceVersion === targetVersion &&
       (executableCurrent ? status.current : (status.problems ?? []).length === 0));
   let serviceCurrent = isServiceCurrent();
@@ -955,6 +960,11 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
         ? "Restarting the background service..."
         : "Updating the background service...",
     );
+    if (firstWindowsActivation && restartService) {
+      yield* Console.log(
+        "  Windows may ask once more for firewall access when the service starts.",
+      );
+    }
     servicePlan = yield* BootService.BootService.pipe(
       Effect.flatMap((target) =>
         target.install({ allowDowngrade: input.allowDowngrade, start: restartService }),
