@@ -141,7 +141,7 @@ import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
-import { canOpenThreadToSide, openThreadToSide } from "../chatPaneActions";
+import { canOpenThreadToSide, openThreadInChatPane, openThreadToSide } from "../chatPaneActions";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { useClientSettings, useLayoutMode } from "../hooks/useSettings";
@@ -1588,11 +1588,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ...(state ? { state } : {}),
     });
   };
-  const navigateToSessionChild = useStableCallback(navigateToThread);
-  const sessionChildActions = {
-    providerEntries: providerEntriesByEnvironment,
-    onNavigate: navigateToSessionChild,
-  };
 
   const handleThreadFileDrop = async (threadRef: ScopedThreadRef, files: File[]) => {
     const landedBefore =
@@ -1727,6 +1722,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       routeRowThreadKey !== null && orderedThreadKeysRef.current.includes(routeRowThreadKey)
         ? routeRowThreadKey
         : null;
+    if (event.type === "auxclick" && event.button !== 1) return;
+    if (vscodeLayout && !event.shiftKey) {
+      event.preventDefault();
+      clearSelection();
+      if (isMobile) setOpenMobile(false);
+      const target = { kind: "server", threadRef } as const;
+      if (event.altKey) openThreadToSide(target);
+      else
+        void openThreadInChatPane(
+          router,
+          target,
+          event.metaKey || event.ctrlKey || event.button === 1 || event.type === "dblclick"
+            ? "pinned"
+            : "preview",
+        );
+      return;
+    }
     if (isModClick) {
       event.preventDefault();
       toggleThreadSelection(threadKey, openThreadKey);
@@ -1741,14 +1753,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (isTrailingDoubleClick(event.detail) && routeThreadKey === threadKey) {
       return;
     }
-    if (vscodeLayout && event.altKey) {
-      event.preventDefault();
-      openThreadToSide({ kind: "server", threadRef });
-      return;
-    }
     navigateToThread(threadRef);
   };
   const handleThreadClickStable = useStableCallback(handleThreadClick);
+  const sessionChildActions = {
+    providerEntries: providerEntriesByEnvironment,
+    onNavigate: handleThreadClickStable,
+  };
 
   // Snapshot navigation before partition mutation; background parks use a null plan.
   const planForwardNavigation = (
@@ -2055,7 +2066,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       groupDragThreads(dragKey)[0]?.group?.name ||
       (threadRef && readThreadShell(threadRef)?.title.trim()) ||
       gt`Thread`;
-    moveThreadContextDragGhost(point, { title, count: threads.length });
+    moveThreadContextDragGhost(
+      point,
+      { title, count: threads.length },
+      vscodeLayout && threadRef !== null && threads.length === 1,
+    );
     return true;
   };
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
@@ -2071,7 +2086,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     if (!pointerOutsideThreadList(point)) return false;
     restoreDragScroll();
-    dropThreadContext(point, contextDragThreads());
+    const key = contextDragKeyRef.current;
+    dropThreadContext(
+      point,
+      contextDragThreads(),
+      vscodeLayout && key !== null && parseScopedThreadKey(key) !== null,
+    );
     return true;
   };
   // useSensor memoizes options identity; fresh options rebuild DndContext and every sortable row.
