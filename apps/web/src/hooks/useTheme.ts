@@ -1,6 +1,7 @@
 import { pipe } from "effect/Function";
 import type { DesktopBridge } from "@t3tools/contracts";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
 import {
@@ -8,19 +9,26 @@ import {
   CUSTOM_THEMES_STORAGE_KEY,
   invalidateCustomThemes,
   canonicalThemePreference,
+  getCustomThemes,
+  getThemeColorsForMode,
+  getThemeDefinition,
+  installCustomTheme,
   isKnownThemePreference,
   getThemePreferenceMode,
   getThemePreviewAppearance,
   parseThemeHalves,
+  parseThemeFile,
   resolveDesktopTheme,
   resolveThemeAppearance,
   resolveThemeHalf,
+  serializeThemeFile,
   subscribeToThemePreview,
   THEME_PREVIEW_ID,
   THEME_APPEARANCE_MODE_STORAGE_KEY,
   THEME_FOLLOW_SYSTEM_STORAGE_KEY,
   THEME_HALVES_STORAGE_KEY,
   ThemePreference,
+  updateCustomTheme,
   type ThemeAppearance,
   type ThemeHalves,
   type ThemePreferenceMode,
@@ -48,6 +56,70 @@ const DEFAULT_THEME_SNAPSHOT: ThemeSnapshot = {
   appearanceMode: "system",
   themeHalves: null,
 };
+
+const SharedTheme = Schema.Struct({
+  theme: Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/)),
+  halves: Schema.Struct({
+    light: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/))),
+    dark: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/))),
+  }),
+  customThemes: Schema.Array(Schema.Json).check(Schema.isMaxLength(3)),
+});
+const isSharedThemeValue = Schema.is(SharedTheme);
+
+export function readSharedTheme() {
+  const theme = getThemeSnapshot().theme;
+  const halves = readThemeHalvesRaw();
+  const selected = new Set([theme, halves.light, halves.dark]);
+  return {
+    theme,
+    halves,
+    customThemes: getCustomThemes()
+      .filter((definition) => selected.has(definition.id))
+      .map((definition) => JSON.parse(serializeThemeFile(definition)) as Schema.Json),
+  };
+}
+
+function decodeSharedTheme(value: unknown) {
+  if (!isSharedThemeValue(value)) return null;
+  try {
+    const { theme, halves } = value;
+    const selected = new Set([theme, halves.light, halves.dark]);
+    const customThemes = value.customThemes.map(parseThemeFile);
+    if (
+      customThemes.some((definition) => !selected.has(definition.id)) ||
+      new Set(customThemes.map((definition) => definition.id)).size !== customThemes.length
+    ) {
+      return null;
+    }
+    return { theme, halves, customThemes };
+  } catch {
+    return null;
+  }
+}
+
+export const isSharedTheme = (value: unknown) => decodeSharedTheme(value) !== null;
+
+export function applySharedTheme(value: unknown): boolean {
+  const decoded = decodeSharedTheme(value);
+  if (decoded === null) return false;
+  const { theme, halves, customThemes } = decoded;
+  if (!isKnownThemePreference(theme) && !customThemes.some(({ id }) => id === theme)) {
+    return false;
+  }
+  for (const appearance of ["light", "dark"] as const) {
+    const id = halves[appearance];
+    if (id === undefined) continue;
+    const definition = customThemes.find((entry) => entry.id === id) ?? getThemeDefinition(id);
+    if (definition === null || getThemeColorsForMode(definition, appearance) === null) return false;
+  }
+  for (const definition of customThemes) {
+    const existing = getCustomThemes().find(({ id }) => id === definition.id);
+    if (existing === undefined) installCustomTheme(definition);
+    else if (!Equal.equals(existing, definition)) updateCustomTheme(definition);
+  }
+  return setTheme(theme, halves);
+}
 
 export function readThemeHalves(): ThemeHalves | null {
   return readStoredThemeHalves();
@@ -524,22 +596,28 @@ export function useRenderedAppearance() {
   return previewAppearance ?? resolvedTheme;
 }
 
-export function setTheme(next: Theme): boolean {
+export function setTheme(next: Theme, halves?: ThemeHalves): boolean {
   if (typeof window === "undefined") return false;
   try {
     // Save the current mode first; inferring it from the new theme can switch dark to light.
     pipe(getStored(), readAppearanceModePreference, writeAppearanceModePreference);
     // A whole theme replaces the mix; retain it to restore on a failed preference write.
     const previousHalvesRaw = window.localStorage.getItem(THEME_HALVES_STORAGE_KEY);
-    window.localStorage.removeItem(THEME_HALVES_STORAGE_KEY);
+    if (halves?.light === undefined && halves?.dark === undefined) {
+      window.localStorage.removeItem(THEME_HALVES_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(THEME_HALVES_STORAGE_KEY, JSON.stringify(halves));
+    }
     try {
       writeThemePreference(next);
     } catch (cause) {
-      if (previousHalvesRaw !== null) {
-        try {
+      try {
+        if (previousHalvesRaw !== null) {
           window.localStorage.setItem(THEME_HALVES_STORAGE_KEY, previousHalvesRaw);
-        } catch {}
-      }
+        } else {
+          window.localStorage.removeItem(THEME_HALVES_STORAGE_KEY);
+        }
+      } catch {}
       throw cause;
     }
   } catch (cause) {

@@ -9,6 +9,7 @@ import {
 } from "./auth.ts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
@@ -1516,6 +1517,30 @@ export function codexMcpToolApprovalKey(approval: CodexMcpToolApproval): string 
   return JSON.stringify([approval.projectId, approval.instanceId, approval.server, approval.tool]);
 }
 
+export const MAX_SHARED_DEVICE_SETTINGS = 64;
+
+export const SharedDeviceSettings = Schema.Record(
+  Schema.String.check(Schema.isPattern(/^[a-z][a-zA-Z0-9]{0,63}$/)),
+  Schema.Struct({
+    value: Schema.Json,
+    setAt: Schema.String.check(
+      Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+      Schema.makeFilter((value) => {
+        const time = DateTime.make(value);
+        return Option.isSome(time) && DateTime.formatIso(time.value) === value;
+      }),
+    ),
+  }),
+).check(
+  Schema.isMaxProperties(MAX_SHARED_DEVICE_SETTINGS),
+  Schema.makeFilter((entries) =>
+    Object.entries(entries).every(
+      ([key, { value }]) => JSON.stringify(value).length <= (key === "theme" ? 512_000 : 4_096),
+    ),
+  ),
+);
+export type SharedDeviceSettings = typeof SharedDeviceSettings.Type;
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1709,6 +1734,7 @@ export const ServerSettings = Schema.Struct({
   defaultSidebarRowLayoutSetAt: Schema.String.check(Schema.isMaxLength(64)).pipe(
     Schema.withDecodingDefault(Effect.succeed("")),
   ),
+  sharedDeviceSettings: SharedDeviceSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   environmentIcon: ForwardCompatibleNullable(EnvironmentMachineKind).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -2459,6 +2485,7 @@ export const ServerSettingsPatch = Schema.Struct({
     Schema.Record(Schema.String, Schema.Array(Schema.String)),
   ),
   defaultSidebarRowLayoutSetAt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
+  sharedDeviceSettings: Schema.optionalKey(SharedDeviceSettings),
   environmentIcon: Schema.optionalKey(Schema.NullOr(EnvironmentMachineKind)),
   environmentName: Schema.optionalKey(EnvironmentName),
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(ThreadEnvMode)),

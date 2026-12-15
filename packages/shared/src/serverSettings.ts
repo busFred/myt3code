@@ -1,4 +1,4 @@
-import type { ModelPreferences } from "@t3tools/contracts/settings";
+import { MAX_SHARED_DEVICE_SETTINGS, type ModelPreferences } from "@t3tools/contracts/settings";
 import {
   codexMcpToolApprovalKey,
   DEFAULT_MODEL_BY_PROVIDER,
@@ -445,6 +445,7 @@ export function applyServerSettingsPatch(
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
     projectAutoPullOverrides: _legacyAutoPull,
     projectScriptOverrides: _legacyScripts,
+    sharedDeviceSettings: sharedDeviceSettingsPatch,
     ...patchForMerge
   } = patch;
   let codexMcpToolApprovals = current.codexMcpToolApprovals;
@@ -548,6 +549,18 @@ export function applyServerSettingsPatch(
     };
   }
   const next = deepMerge(current, patchForMerge);
+  let sharedDeviceSettings = current.sharedDeviceSettings;
+  if (sharedDeviceSettingsPatch !== undefined) {
+    const latest = new Map(Object.entries(sharedDeviceSettings));
+    for (const [key, entry] of Object.entries(sharedDeviceSettingsPatch)) {
+      if (entry.setAt > (latest.get(key)?.setAt ?? "")) latest.set(key, entry);
+    }
+    sharedDeviceSettings = Object.fromEntries(
+      [...latest]
+        .sort(([, left], [, right]) => right.setAt.localeCompare(left.setAt))
+        .slice(0, MAX_SHARED_DEVICE_SETTINGS),
+    );
+  }
   const disabled = next.disabledAgentMcpServers;
   const nextWithReplacementsBase = {
     ...next,
@@ -558,6 +571,7 @@ export function applyServerSettingsPatch(
         : setAgentMcpServerOff.off
           ? [...disabled, setAgentMcpServerOff.name]
           : disabled.filter((name) => name !== setAgentMcpServerOff.name),
+    sharedDeviceSettings,
     favorites,
     providerModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined

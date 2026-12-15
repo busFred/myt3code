@@ -44,6 +44,7 @@ import {
   isClientSettingsHydrated,
   subscribeClientSettingsHydration,
   startModelPreferencesMigration,
+  startSharedDeviceSettingsAdoption,
   subscribeClientSettings,
 } from "./hooks/useSettings";
 import { syncBrowserChromeTheme } from "./hooks/useTheme";
@@ -304,6 +305,7 @@ export function startAppServices(): AppRouter {
   startThemeBackground();
   startBrowserChromeThemeSync(router);
   startDefaultThemeAdoption();
+  startSharedDeviceSettingsAdoption();
   startModelPreferencesMigration();
   startGitHubStarPromptSync();
   startAgentOpenedPreviews();

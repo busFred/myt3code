@@ -1,12 +1,21 @@
 import { SettingsGroup } from "./SettingsGroup";
 import { textDirection } from "../../textDirection";
 import { AuthSettingsWriteScope } from "@t3tools/contracts";
-import { usePrimaryEnvironmentId, usePrimaryEnvironment } from "../../state/environments";
-import { useEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
+import {
+  readEnvironments,
+  useEnvironments,
+  usePrimaryEnvironmentId,
+  usePrimaryEnvironment,
+} from "../../state/environments";
+import {
+  readEnvironmentScope,
+  useEnvironmentScope,
+  useEnvironmentsWithScope,
+} from "../../state/session";
 import { useServerConfigs } from "../../state/entities";
 import { InfoIcon, MonitorSmartphoneIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
 import { isManagedSettingPath, type ServerSettings } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { msg, useGT } from "gt-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
   createContext,
@@ -18,16 +27,23 @@ import {
 
 import {
   PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE,
+  prepareDeviceSettingsShare,
+  type SharedDeviceSettingKey,
   usePrimarySettingsAvailable,
 } from "../../hooks/useSettings";
+import { m } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
+import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import { SettingsScopeSentence } from "./SettingsScopeSentence";
 import {
+  isConnectedWithConfig,
   isProjectScopedSettingKey,
   listProjectOverrides,
   overrideChangesField,
@@ -345,6 +361,7 @@ export function SettingsRow({
   mixed: mixedOverride,
   managed,
   acrossMachines,
+  shareDeviceSettings,
   children,
   className,
   ...rowProps
@@ -368,6 +385,7 @@ export function SettingsRow({
   managed?: string | undefined;
   /** Gives the other machines this row's value; offered only where the row's own control is. */
   acrossMachines?: ({ readonly label: string } & AcrossMachinesAction) | undefined;
+  shareDeviceSettings?: SharedDeviceSettingKey | readonly SharedDeviceSettingKey[];
   children?: ReactNode;
 }) {
   const gt = useGT();
@@ -448,14 +466,15 @@ export function SettingsRow({
   ) : (
     resetAction
   );
-  const renderedCopy =
-    acrossMachines === undefined || !writable ? null : (
-      <UseOnAllMachinesButton
-        label={acrossMachines.label}
-        onClick={acrossMachines.onCopy}
-        hazard={acrossMachines.hazard}
-      />
-    );
+  const renderedCopy = !writable ? null : acrossMachines ? (
+    <UseOnAllMachinesButton
+      label={acrossMachines.label}
+      onClick={acrossMachines.onCopy}
+      hazard={acrossMachines.hazard}
+    />
+  ) : shareDeviceSettings !== undefined && typeof title === "string" ? (
+    <UseOnAllDevicesButton label={title} settingKeys={shareDeviceSettings} />
+  ) : null;
   const renderedControl =
     inertReason !== undefined && control ? (
       <SettingsInertControl
@@ -795,18 +814,42 @@ export function UseOnAllMachinesButton({
 }: { label: string; onClick: () => void } & Pick<AcrossMachinesAction, "hazard">) {
   const gt = useGT();
   return (
+    <SettingsCopyButton
+      onClick={onClick}
+      hazard={hazard}
+      label={
+        hazard
+          ? gt`Copy the saved key for ${{ label }} to all machines`
+          : gt`Use ${{ label }} on all machines`
+      }
+      tooltip={hazard ? gt`Copy the saved key to all machines` : gt`Use on all machines`}
+    />
+  );
+}
+
+function SettingsCopyButton({
+  label,
+  tooltip,
+  onClick,
+  hazard = false,
+  disabled = false,
+}: {
+  label: string;
+  tooltip: string;
+  onClick: () => void;
+  hazard?: boolean;
+  disabled?: boolean;
+}) {
+  return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Button
             size="icon-micro"
             variant="ghost-muted"
-            aria-label={
-              hazard
-                ? gt`Copy the saved key for ${{ label }} to all machines`
-                : gt`Use ${{ label }} on all machines`
-            }
-            onClick={onClick}
+            aria-label={label}
+            aria-disabled={disabled || undefined}
+            onClick={disabled ? undefined : onClick}
           >
             {hazard ? (
               <TriangleAlertIcon className="size-3 text-destructive" />
@@ -816,10 +859,80 @@ export function UseOnAllMachinesButton({
           </Button>
         }
       />
-      <TooltipPopup side="top">
-        {hazard ? gt`Copy the saved key to all machines` : gt`Use on all machines`}
-      </TooltipPopup>
+      <TooltipPopup side="top">{tooltip}</TooltipPopup>
     </Tooltip>
+  );
+}
+
+export function UseOnAllDevicesButton({
+  label,
+  settingKeys,
+}: {
+  label: string;
+  settingKeys: SharedDeviceSettingKey | readonly SharedDeviceSettingKey[];
+}) {
+  const gt = useGT();
+  const { environments } = useEnvironments();
+  const supportsSharing = (environment: (typeof environments)[number]) =>
+    isConnectedWithConfig(environment) &&
+    environment.serverConfig?.environment.capabilities.sharedDeviceSettings === true;
+  const supported = environments.filter(supportsSharing);
+  const writable = useEnvironmentsWithScope(supported, AuthSettingsWriteScope);
+  const persist = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
+  const share = async () => {
+    try {
+      const targets = readEnvironments().filter(
+        (environment) =>
+          supportsSharing(environment) &&
+          readEnvironmentScope(environment.environmentId, AuthSettingsWriteScope),
+      );
+      if (targets.length === 0) return;
+      const { patch, settle } = await prepareDeviceSettingsShare(
+        typeof settingKeys === "string" ? [settingKeys] : settingKeys,
+      );
+      const outcomes = await Promise.allSettled(
+        targets.map(async ({ environmentId }) => persist({ environmentId, input: { patch } })),
+      );
+      const failed = targets.filter((_, index) => {
+        const outcome = outcomes[index];
+        return outcome?.status !== "fulfilled" || outcome.value._tag !== "Success";
+      });
+      settle(failed.length < targets.length);
+      if (failed.length === 0) {
+        toastManager.add({ type: "success", title: m(msg("Setting shared with your devices")) });
+      } else {
+        toastManager.add({
+          type: "error",
+          title:
+            failed.length === targets.length
+              ? m(msg("Setting not saved"))
+              : m(msg("Setting saved on some environments")),
+          description: m(
+            msg`Could not save on ${{ environments: failed.map((target) => target.label).join(", ") }}.`,
+          ),
+        });
+      }
+    } catch (error) {
+      toastManager.add({
+        type: "error",
+        title: m(msg("Setting not saved")),
+        description: error instanceof Error ? error.message : m(msg("The save failed. Try again.")),
+      });
+    }
+  };
+  return (
+    <SettingsCopyButton
+      label={gt`Use ${{ label }} on all my devices`}
+      tooltip={
+        supported.length === 0
+          ? gt`Update your machines to share settings.`
+          : writable.size === 0
+            ? gt`This connection lacks permission to change these settings.`
+            : gt`Use on all my devices`
+      }
+      disabled={writable.size === 0}
+      onClick={() => void share()}
+    />
   );
 }
 
