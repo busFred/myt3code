@@ -61,7 +61,7 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
   const messages = useMessages();
   useSidebarSessionFamily(props.familyMounted ? null : props.sessionKey);
   return (
-    <div className="ms-9 min-w-0 border-s border-sidebar-border ps-1 text-xs text-sidebar-muted-foreground">
+    <div className="ms-4.5 min-w-0 border-s border-sidebar-border ps-1 text-xs text-sidebar-muted-foreground">
       <ul>
         {props.threads.map((thread) => {
           const ref = scopeThreadRef(thread.environmentId, thread.id);
