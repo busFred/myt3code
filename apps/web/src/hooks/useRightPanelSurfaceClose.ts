@@ -30,7 +30,7 @@ import { useAtomCommand } from "../state/use-atom-command";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useStableCallback } from "./useStableCallback";
 
-export function useDiscardUnusedSideChat() {
+function useDiscardUnusedSideChat() {
   const deleteThread = useAtomCommand(threadEnvironment.delete, "side chat delete");
   return useStableCallback(async (ref: ScopedThreadRef) => {
     if (

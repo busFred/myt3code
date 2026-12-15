@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import type { DraftId } from "./composerDraftStore";
 import type { ThreadRouteTarget } from "./threadRoutes";
 
-export const MAX_CHAT_PANES = 4;
+const MAX_CHAT_PANES = 4;
 export const CHAT_PANE_GAP = 6;
 const MIN_WIDTH = 360;
 const MIN_HEIGHT = 240;
