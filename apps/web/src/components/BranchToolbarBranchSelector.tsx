@@ -95,7 +95,7 @@ interface BranchToolbarBranchSelectorProps {
   forceNewWorktree?: boolean;
   ref?: Ref<BranchToolbarBranchSelectorHandle>;
   className?: string;
-  displayMode?: "toolbar" | "panel";
+  displayMode?: "toolbar" | "panel" | "header";
   environmentId: EnvironmentId;
   threadId: ThreadId;
   draftId?: DraftId;
@@ -948,8 +948,8 @@ export function BranchToolbarBranchSelector({
           : undefined
       }
       popupProps={{
-        align: displayMode === "panel" ? "start" : "end",
-        side: displayMode === "panel" ? "bottom" : "top",
+        align: displayMode === "toolbar" ? "end" : "start",
+        side: displayMode === "toolbar" ? "top" : "bottom",
         className: cn("flex flex-col", displayMode === "panel" ? "w-(--anchor-width)" : "w-80"),
         ...(displayMode === "toolbar" ? composerFloatingLayerProps : {}),
       }}
@@ -961,7 +961,7 @@ export function BranchToolbarBranchSelector({
           className,
         )}
       >
-        {displayMode !== "panel" ? (
+        {displayMode === "toolbar" ? (
           <ThreadPullRequestBadgeControl
             render={<ComposerControl size="xs" />}
             badge={prBadge}
@@ -977,7 +977,7 @@ export function BranchToolbarBranchSelector({
             }}
           />
         ) : null}
-        {displayMode !== "panel" && linkedIssues.length > 0 ? (
+        {displayMode === "toolbar" && linkedIssues.length > 0 ? (
           <ThreadLinkedIssueBadgeControl
             render={<ComposerControl size="xs" className="min-w-0 max-w-28 shrink" />}
             environmentId={environmentId}
@@ -1014,7 +1014,7 @@ export function BranchToolbarBranchSelector({
                 displayMode === "panel" && THREAD_DETAILS_PANEL_ICON_CLASS,
               )}
             />
-            <ComposerContextLabel displayMode={displayMode}>
+            <ComposerContextLabel displayMode={displayMode === "panel" ? "panel" : "toolbar"}>
               <MiddleTruncate
                 value={triggerLabel}
                 variant="cap-aligned"

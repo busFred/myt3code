@@ -529,6 +529,7 @@ export interface ChatComposerProps {
   scrollToEndShown?: boolean;
   /** The thread's queued messages, attached above the composer. */
   queuedRuns?: ReactNode;
+  contextMeter?: ReactNode;
   resumeCompactionTokens: number | null;
   keepFullHistory: boolean;
   onToggleKeepFullHistory: () => void;
@@ -5319,6 +5320,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   >
                     {composerControls}
                   </div>
+                  {props.contextMeter}
                   <ComposerFooterPrimaryActions
                     // Stop state belongs to one thread; the composer stays mounted across threads.
                     key={`${environmentId}:${activeThreadId ?? "new"}`}

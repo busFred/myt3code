@@ -10,6 +10,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
   SourceControlProviderKind,
+  type EnvironmentId,
   type ProjectId,
   type ScopedThreadRef,
   type ThreadId,
@@ -1002,6 +1003,116 @@ export const GitActionsControl = memo(function GitActionsControl(props: GitActio
   return <CheckoutGitActionsControl key={checkoutKey} {...props} />;
 });
 
+function useCheckoutChanges({
+  enabled,
+  activeEnvironmentId,
+  gitCwd,
+  gitStatus,
+  changesBaseRef,
+  workspaceMutationId,
+}: {
+  enabled: boolean;
+  activeEnvironmentId: EnvironmentId | null;
+  gitCwd: string | null;
+  gitStatus: Parameters<typeof resolveChangesTotals>[0];
+  changesBaseRef: string | null;
+  workspaceMutationId: string | null;
+}) {
+  const messages = useMessages();
+  const ignoreWhitespaceSetting = useClientSettings((settings) => settings.diffIgnoreWhitespace);
+  const ignoreWhitespace =
+    useDiffPanelSessionStore((state) => state.ignoreWhitespace) ?? ignoreWhitespaceSetting;
+  const { canReadFiles } = useFilesystemReadAccess(activeEnvironmentId, messages);
+  // Same input and workspace revision as the Diff panel's branch query, so both read one
+  // cached result, under the same status detail.
+  const changesStatusRevision = branchChangesStatusRevision(gitStatus) ?? null;
+  const changesPreview = useEnvironmentQuery(
+    enabled &&
+      canReadFiles &&
+      changesStatusRevision !== null &&
+      activeEnvironmentId !== null &&
+      gitCwd !== null
+      ? revisionedQuery(
+          reviewEnvironment.diffPreview({
+            environmentId: activeEnvironmentId,
+            input: {
+              cwd: gitCwd,
+              ...(changesBaseRef ? { baseRef: changesBaseRef } : {}),
+              ignoreWhitespace,
+              metadataOnly: true,
+              sourceKind: "branch-range",
+            },
+          }),
+          workspaceMutationId,
+          { detail: changesStatusRevision },
+        )
+      : null,
+  );
+  return resolveChangesTotals(
+    gitStatus,
+    changesPreview.data?.sources.find((source) => source.kind === "branch-range"),
+  );
+}
+
+export function ThreadHeaderChanges({
+  threadRef,
+  gitCwd,
+  workspaceMutationId,
+  onOpenChanges,
+}: {
+  threadRef: ScopedThreadRef;
+  gitCwd: string;
+  workspaceMutationId: string | null;
+  onOpenChanges: () => void;
+}) {
+  const gt = useGT();
+  const activeEnvironmentId = threadRef.environmentId;
+  const changesBaseRef = useDiffPanelStore((state) => selectThreadBranchBaseRef(state, threadRef));
+  const { data: gitStatus } = useEnvironmentQuery(
+    vcsEnvironment.status({ environmentId: activeEnvironmentId, input: { cwd: gitCwd } }),
+  );
+  const totals = useCheckoutChanges({
+    enabled: gitStatus?.isRepo === true,
+    activeEnvironmentId,
+    gitCwd,
+    gitStatus,
+    changesBaseRef,
+    workspaceMutationId,
+  });
+  if (gitStatus?.isRepo !== true) return null;
+  const { insertions = 0, deletions = 0, baseRef = null } = totals ?? {};
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<Button variant="ghost" size="xs" onClick={onOpenChanges} />}
+        aria-label={gt`${{ additions: insertions }} additions, ${{ deletions }} deletions`}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "font-mono tabular-nums",
+            insertions ? "text-diff-addition-foreground" : "text-muted-foreground",
+          )}
+        >
+          +{formatDiffCount(insertions)}
+        </span>
+        <span
+          aria-hidden
+          className={cn(
+            "font-mono tabular-nums",
+            deletions ? "text-diff-deletion-foreground" : "text-muted-foreground",
+          )}
+        >
+          −{formatDiffCount(deletions)}
+        </span>
+      </TooltipTrigger>
+      <TooltipPopup side="bottom">
+        {baseRef ? gt`Changes vs ${{ ref: baseRef }}` : gt`Changes`}
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
 function CheckoutGitActionsControl({
   target,
   threadRef: activeThreadRef,
@@ -1074,40 +1185,14 @@ function CheckoutGitActionsControl({
   const isRepo = gitStatus?.isRepo ?? true;
   const hasPrimaryRemote = gitStatus?.hasPrimaryRemote ?? false;
   const gitStatusForActions = gitStatus;
-  const ignoreWhitespaceSetting = useClientSettings((settings) => settings.diffIgnoreWhitespace);
-  const ignoreWhitespace =
-    useDiffPanelSessionStore((state) => state.ignoreWhitespace) ?? ignoreWhitespaceSetting;
-  const { canReadFiles } = useFilesystemReadAccess(activeEnvironmentId, messages);
-  // Same input and workspace revision as the Diff panel's branch query, so both read one
-  // cached result, under the same status detail.
-  const changesStatusRevision = branchChangesStatusRevision(gitStatusForActions) ?? null;
-  const changesPreview = useEnvironmentQuery(
-    showChanges &&
-      isRepo &&
-      canReadFiles &&
-      changesStatusRevision !== null &&
-      activeEnvironmentId !== null &&
-      gitCwd !== null
-      ? revisionedQuery(
-          reviewEnvironment.diffPreview({
-            environmentId: activeEnvironmentId,
-            input: {
-              cwd: gitCwd,
-              ...(changesBaseRef ? { baseRef: changesBaseRef } : {}),
-              ignoreWhitespace,
-              metadataOnly: true,
-              sourceKind: "branch-range",
-            },
-          }),
-          workspaceMutationId,
-          { detail: changesStatusRevision },
-        )
-      : null,
-  );
-  const resolvedChangesTotals = resolveChangesTotals(
-    gitStatusForActions,
-    changesPreview.data?.sources.find((source) => source.kind === "branch-range"),
-  );
+  const resolvedChangesTotals = useCheckoutChanges({
+    enabled: showChanges && isRepo,
+    activeEnvironmentId,
+    gitCwd,
+    gitStatus: gitStatusForActions,
+    changesBaseRef,
+    workspaceMutationId,
+  });
   const changesTotals = resolvedChangesTotals ?? { insertions: 0, deletions: 0 };
   const changesBreakdown = resolvedChangesTotals?.breakdown ?? null;
   const changesBaseLabel = resolvedChangesTotals

@@ -346,7 +346,13 @@ function UsageAccessRow({
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+export function ThreadDetailsContext({
+  usage,
+  ring = false,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly ring?: boolean;
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -362,6 +368,82 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
   const m = useMessages();
   const locale = useFormattingLocale();
   const usedTokens = formatContextWindowTokens(usage.usedTokens, locale);
+  const tooltip = (
+    <>
+      <span className="text-foreground">
+        {used !== null
+          ? gt`Context: ${{ used }}% used`
+          : gt`Context: ${{ usedTokens }} tokens used`}
+      </span>
+      {maxTokens !== null ? (
+        <span className="text-muted-foreground">
+          {gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: maxTokens.toLocaleString(locale) }} tokens`}
+        </span>
+      ) : null}
+      {inputTokens !== null ? (
+        <span className="text-muted-foreground">
+          {cachedInputTokens !== null && cachedInputTokens > 0
+            ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached`
+            : gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}`}
+        </span>
+      ) : null}
+      {outputTokens !== null ? (
+        <span className="text-muted-foreground">
+          {gt`Output: ${{ tokens: outputTokens.toLocaleString(locale) }}`}
+        </span>
+      ) : null}
+      {threshold !== null && threshold > 0 ? (
+        <span className="text-muted-foreground">
+          {formatContextWindowCompactionMessage(threshold, m, locale)}
+        </span>
+      ) : null}
+    </>
+  );
+  if (ring) {
+    if (used === null) return null;
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={<span role="img" tabIndex={0} />}
+          className={cn(
+            "flex shrink-0 items-center gap-1 text-xs tabular-nums",
+            used >= 90
+              ? "text-error-foreground"
+              : used >= 80
+                ? "text-warning-foreground"
+                : "text-muted-foreground",
+          )}
+          aria-label={gt`Context: ${{ used }}% used`}
+        >
+          <svg viewBox="0 0 20 20" className="size-4 -rotate-90" aria-hidden>
+            <circle
+              cx="10"
+              cy="10"
+              r="8"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              opacity="0.25"
+            />
+            <circle
+              cx="10"
+              cy="10"
+              r="8"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              pathLength="100"
+              strokeDasharray={`${used} 100`}
+            />
+          </svg>
+          <span aria-hidden>{used}%</span>
+        </TooltipTrigger>
+        <TooltipPopup side="top">
+          <div className="flex flex-col gap-0.5">{tooltip}</div>
+        </TooltipPopup>
+      </Tooltip>
+    );
+  }
   return (
     <ThreadDetailsSection
       headingId="thread-details-context-heading"
@@ -382,37 +464,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
               : usedTokens
           }
           ariaValue={used !== null ? gt`${{ used }}% used` : gt`${{ usedTokens }} tokens used`}
-          tooltip={
-            <>
-              <span className="text-foreground">
-                {used !== null
-                  ? gt`Context: ${{ used }}% used`
-                  : gt`Context: ${{ usedTokens }} tokens used`}
-              </span>
-              {maxTokens !== null ? (
-                <span className="text-muted-foreground">
-                  {gt`${{ used: usage.usedTokens.toLocaleString(locale) }} of ${{ max: maxTokens.toLocaleString(locale) }} tokens`}
-                </span>
-              ) : null}
-              {inputTokens !== null ? (
-                <span className="text-muted-foreground">
-                  {cachedInputTokens !== null && cachedInputTokens > 0
-                    ? gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}, ${{ cached: cachedInputTokens.toLocaleString(locale) }} cached`
-                    : gt`Input: ${{ tokens: inputTokens.toLocaleString(locale) }}`}
-                </span>
-              ) : null}
-              {outputTokens !== null ? (
-                <span className="text-muted-foreground">
-                  {gt`Output: ${{ tokens: outputTokens.toLocaleString(locale) }}`}
-                </span>
-              ) : null}
-              {threshold !== null && threshold > 0 ? (
-                <span className="text-muted-foreground">
-                  {formatContextWindowCompactionMessage(threshold, m, locale)}
-                </span>
-              ) : null}
-            </>
-          }
+          tooltip={tooltip}
         />
       </div>
     </ThreadDetailsSection>
