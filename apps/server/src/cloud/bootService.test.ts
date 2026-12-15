@@ -1099,6 +1099,13 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         problems: ["service-stopped"],
       });
 
+      const copies = ["current", "current.old", "current.next"].map((name) =>
+        path.join(plan.baseDir, "runtime", name),
+      );
+      for (const directory of copies) {
+        yield* fs.makeDirectory(directory);
+        yield* fs.writeFileString(path.join(directory, "t3.exe"), "copy");
+      }
       // A task that Task Scheduler refuses to delete stays installed, so a retry finds it.
       control.failCommand = `${SCHTASKS} /Delete /TN t3code-PC-theo /F`;
       expect((yield* service.uninstall.pipe(Effect.flip))._tag).toBe("BootServiceCommandError");
@@ -1107,6 +1114,8 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
 
       commands.length = 0;
       expect(yield* service.uninstall).toBe(true);
+      for (const directory of copies) expect(yield* fs.exists(directory)).toBe(false);
+      expect(yield* fs.exists(runtime.entryPath)).toBe(true);
       expect(commands).toEqual([
         `${SCHTASKS} /Change /TN t3code-PC-theo /DISABLE`,
         `${SCHTASKS} /End /TN t3code-PC-theo`,
