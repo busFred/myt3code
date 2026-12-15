@@ -28,6 +28,7 @@ import {
   TYPOGRAPHY_ADVANCED_STORAGE_KEY,
 } from "../../appearanceFonts";
 import { AdvancedSettings } from "./AdvancedSettings";
+import type { SharedDeviceSettingKey } from "../../hooks/useSettings";
 import { CodeFontPreview, PromptFontPreview, TerminalFontPreview } from "./SettingsFontPreviews";
 import { discoverInstalledFonts, FontFamilyPicker, useFontEnumeration } from "./FontFamilyPicker";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -77,6 +78,7 @@ function InterfaceFontRow({ preview }: { preview?: ReactNode }) {
   return (
     <FontFamilySettingsRow
       {...searchableSetting("interface-font")}
+      shareDeviceSettings={["fontFamilySans", "fontSizeInterface"]}
       resetLabel={gt`Reset interface font to default`}
       description={gt`Everything outside code blocks and the terminal.`}
       defaultFamily={defaults.sans}
@@ -111,6 +113,7 @@ function PromptFontRow() {
   return (
     <FontFamilySettingsRow
       {...searchableSetting("prompt-font")}
+      shareDeviceSettings={["fontFamilyComposer", "fontSizePrompt"]}
       resetLabel={gt`Reset prompt font to default`}
       description={gt`Only the box you write prompts in. Mono works well here.`}
       defaultFamily={defaults.interfaceFamily}
@@ -155,6 +158,7 @@ function CodeFontRow({
   return (
     <FontFamilySettingsRow
       {...searchableSetting("code-font")}
+      shareDeviceSettings={["fontFamilyCode", "fontSizeCode"]}
       {...(title !== undefined ? { title } : {})}
       resetLabel={resetLabel ?? gt`Reset code font to default`}
       description={description ?? gt`Code blocks, diffs, and file previews.`}
@@ -191,6 +195,7 @@ function TerminalFontRow() {
   return (
     <FontFamilySettingsRow
       {...searchableSetting("terminal-font")}
+      shareDeviceSettings={["fontFamilyTerminal", "fontSizeTerminal"]}
       resetLabel={gt`Reset terminal font to default`}
       description={gt`Terminal output, independent from code blocks and diffs.`}
       defaultFamily={defaults.code}
@@ -235,6 +240,7 @@ function FontSmoothingRow() {
   return (
     <SettingsRow
       {...searchableSetting("font-smoothing")}
+      shareDeviceSettings="fontSmoothing"
       description={gt`Use thinner grayscale text smoothing instead of the macOS default.`}
       resetAction={
         settings.fontSmoothing !== DEFAULT_UNIFIED_SETTINGS.fontSmoothing ? (
@@ -265,6 +271,7 @@ function WordWrapRow() {
   return (
     <SettingsRow
       {...searchableSetting("word-wrap")}
+      shareDeviceSettings="wordWrap"
       description={gt`Wrap long lines in code blocks, diffs, and file previews by default.`}
       resetAction={
         settings.wordWrap !== DEFAULT_UNIFIED_SETTINGS.wordWrap ? (
@@ -308,6 +315,7 @@ function SeparateFontsRow({
   return (
     <SettingsRow
       {...searchableSetting("separate-fonts")}
+      shareDeviceSettings="typographyAdvanced"
       description={gt`Set the prompt, code, and terminal fonts separately instead of one monospace font.`}
       control={
         <Switch
@@ -387,6 +395,7 @@ export function TypographySection() {
 function FontFamilySettingsRow({
   id,
   title,
+  shareDeviceSettings,
   resetLabel,
   description,
   defaultFamily,
@@ -400,6 +409,7 @@ function FontFamilySettingsRow({
 }: {
   id?: string;
   title: string;
+  shareDeviceSettings: readonly SharedDeviceSettingKey[];
   resetLabel: string;
   description: string;
   defaultFamily: string;
@@ -569,6 +579,7 @@ function FontFamilySettingsRow({
     <SettingsRow
       {...(id !== undefined ? { id } : {})}
       title={title}
+      shareDeviceSettings={shareDeviceSettings}
       description={description}
       resetAction={resetAction}
       control={control}

@@ -29,6 +29,7 @@ export function SidebarNavigationSettings() {
   return (
     <SettingsRow
       {...setting("navigation-entries")}
+      shareDeviceSettings="hiddenNavigationEntries"
       devicePreference
       description={
         <T>
