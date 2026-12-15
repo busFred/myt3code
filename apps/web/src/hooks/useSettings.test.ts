@@ -21,7 +21,7 @@ import {
   persistClientSettingsPatch,
   persistClientSettingsUpdate,
   prepareModelPreferencesPatch,
-  sharedDeviceSettingsToApply,
+  newestSharedDeviceSettings,
 } from "./useSettings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 
@@ -43,17 +43,34 @@ it("applies only the newest valid share for each key, once", () => {
     { wordWrap: first, timestampFormat: { ...first, value: "24-hour" } },
     { wordWrap: { value: "wrong", setAt: "2026-12-01T12:00:00.000Z" } },
   ];
-  const applied = sharedDeviceSettingsToApply(publications, () => "");
+  const invalid = new Set<string>();
+  const applied = newestSharedDeviceSettings(publications, () => "", invalid);
   expect(Object.fromEntries(applied)).toEqual({
     wordWrap: second,
     timestampFormat: { ...first, value: "24-hour" },
   });
   const readApplied = (key: Parameters<typeof applied.get>[0]) => applied.get(key)?.setAt ?? "";
-  expect(sharedDeviceSettingsToApply(publications, readApplied).size).toBe(0);
+  expect(invalid).toEqual(new Set(["wordWrap@2026-12-01T12:00:00.000Z"]));
+  expect(newestSharedDeviceSettings(publications, readApplied, invalid).size).toBe(0);
   const repeat = { ...second, setAt: "2026-12-01T13:00:00.000Z" };
-  expect(sharedDeviceSettingsToApply([{ wordWrap: repeat }], readApplied).get("wordWrap")).toEqual(
+  expect(newestSharedDeviceSettings([{ wordWrap: repeat }], readApplied).get("wordWrap")).toEqual(
     repeat,
   );
+});
+
+it("lets a stop-sharing receipt suppress stale shares and skips times over 24 hours ahead", () => {
+  const shared = { value: true, setAt: "2026-12-01T11:00:00.000Z" };
+  const cleared = { value: null, setAt: "2026-12-01T12:00:00.000Z" };
+  const future = { value: false, setAt: "2026-12-02T12:00:00.001Z" };
+  const now = Date.parse(cleared.setAt);
+  const latest = newestSharedDeviceSettings(
+    [{ wordWrap: cleared }, { wordWrap: future }, { wordWrap: shared }],
+    () => "",
+    new Set(),
+    now,
+  );
+  expect(latest.get("wordWrap")).toEqual(cleared);
+  expect(newestSharedDeviceSettings([{ wordWrap: shared }], () => cleared.setAt).size).toBe(0);
 });
 
 describe("client settings hydration", () => {

@@ -76,7 +76,9 @@ export function readSharedTheme() {
     halves,
     customThemes: getCustomThemes()
       .filter((definition) => selected.has(definition.id))
-      .map((definition) => JSON.parse(serializeThemeFile(definition)) as Schema.Json),
+      .map(
+        ({ css: _css, ...definition }) => JSON.parse(serializeThemeFile(definition)) as Schema.Json,
+      ),
   };
 }
 
@@ -85,7 +87,11 @@ function decodeSharedTheme(value: unknown) {
   try {
     const { theme, halves } = value;
     const selected = new Set([theme, halves.light, halves.dark]);
-    const customThemes = value.customThemes.map(parseThemeFile);
+    const customThemes = value.customThemes.map((file) =>
+      parseThemeFile(
+        typeof file === "object" && file !== null ? { ...file, css: undefined } : file,
+      ),
+    );
     if (
       customThemes.some((definition) => !selected.has(definition.id)) ||
       new Set(customThemes.map((definition) => definition.id)).size !== customThemes.length
@@ -115,8 +121,10 @@ export function applySharedTheme(value: unknown): boolean {
   }
   for (const definition of customThemes) {
     const existing = getCustomThemes().find(({ id }) => id === definition.id);
+    if (Equal.equals(existing, definition)) continue;
     if (existing === undefined) installCustomTheme(definition);
-    else if (!Equal.equals(existing, definition)) updateCustomTheme(definition);
+    else updateCustomTheme(definition);
+    lastAppliedTheme = null;
   }
   return setTheme(theme, halves);
 }

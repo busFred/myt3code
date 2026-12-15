@@ -22,6 +22,9 @@ describe("SidebarNavigationSettings", () => {
     await page.viewport(900, 600);
     await using screen = await render(<SidebarNavigationSettings />);
 
+    await expect
+      .element(screen.getByRole("button", { name: "Use Navigation entries on all my devices" }))
+      .toBeDisabled();
     const trigger = screen.getByRole("button", { name: "Navigation entries: 3 of 3 on" });
     await expect.element(trigger).toBeVisible();
     await userEvent.click(trigger);

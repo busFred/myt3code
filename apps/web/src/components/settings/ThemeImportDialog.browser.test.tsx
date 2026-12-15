@@ -4,9 +4,19 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import { __resetClientSettingsPersistenceForTests } from "../../hooks/useSettings";
 import {
+  applySharedTheme,
+  getThemeSnapshot,
+  readSharedTheme,
+  setAppearanceMode,
+  setTheme,
+} from "../../hooks/useTheme";
+import {
   CUSTOM_THEMES_STORAGE_KEY,
   getCustomThemes,
+  installCustomTheme,
   invalidateCustomThemes,
+  parseThemeFile,
+  THEME_FILE_VERSION,
   themeColorToHex,
 } from "../../themePalette";
 import { ThemeImportDialog } from "./ThemeImportDialog";
@@ -82,4 +92,38 @@ describe("ThemeImportDialog JSONC imports", () => {
     expect(getCustomThemes().map((theme) => theme.label)).toEqual(["JSONC Night"]);
     expect(themeColorToHex(getCustomThemes()[0]!.colors.canvas)).toBe("#002b36");
   });
+});
+
+it("omits CSS in both directions and repaints an active theme after sharing", () => {
+  using _themes = isolateThemes();
+  const previous = getThemeSnapshot();
+  const theme = {
+    version: THEME_FILE_VERSION,
+    id: "shared-theme",
+    name: "Shared theme",
+    appearance: "dark",
+    colors: { canvas: "#111111" },
+    css: ":root { --shared-theme-test: local; }",
+  };
+  const readCanvas = () =>
+    themeColorToHex(document.documentElement.style.getPropertyValue("--app-theme-canvas"));
+  try {
+    installCustomTheme(parseThemeFile(theme));
+    expect(setAppearanceMode("dark")).toBe(true);
+    expect(setTheme(theme.id)).toBe(true);
+    expect(readCanvas()).toBe("#111111");
+    const shared = readSharedTheme();
+    expect(shared.customThemes[0]).not.toHaveProperty("css");
+    expect(
+      applySharedTheme({
+        ...shared,
+        customThemes: [{ ...theme, colors: { canvas: "#222222" } }],
+      }),
+    ).toBe(true);
+    expect(getCustomThemes()[0]).not.toHaveProperty("css");
+    expect(readCanvas()).toBe("#222222");
+  } finally {
+    setTheme(previous.theme, previous.themeHalves ?? undefined);
+    setAppearanceMode(previous.appearanceMode);
+  }
 });

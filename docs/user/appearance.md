@@ -44,7 +44,7 @@ On web and desktop, choose **Create theme** in **Settings → Appearance** to ed
 
 ### Custom CSS
 
-Open **Custom CSS** in the theme editor for styling beyond palette colors. Custom CSS is saved with the theme and included in exports.
+Open **Custom CSS** in the theme editor for styling beyond palette colors. Custom CSS is saved with the theme and included in exports. **Use on all my devices** shares the theme's palette and syntax colors. Custom CSS stays on this device.
 
 - Use `.dark` or `:root:not(.dark)` to target one appearance.
 - Target `data-slot` and other `data-` attributes (such as `[data-chat-header]` or `[data-slot="button"]`) rather than class names, which change between releases.
