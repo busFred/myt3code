@@ -658,10 +658,17 @@ export type AuthOtherClientSessionsRevokeResult = typeof AuthOtherClientSessions
 /** Links this environment to another, as `peerLinks.link` does, for clients without its socket. */
 export const AuthLinkPeerInput = Schema.Struct({
   ...PeerLinkCreateInput.fields,
+  automatic: Schema.optionalKey(Schema.Literal(true)),
   /** Turns on Linked environments here first when it is off; that also needs settings access. */
   enableLinkedEnvironments: Schema.optionalKey(Schema.Boolean),
 });
 export type AuthLinkPeerInput = typeof AuthLinkPeerInput.Type;
+
+export const AuthPeerLinkPreference = Schema.Struct({
+  environmentId: EnvironmentId,
+  enabled: Schema.Boolean,
+});
+export type AuthPeerLinkPreference = typeof AuthPeerLinkPreference.Type;
 
 export const AuthLinkPeerResult = Schema.Struct({
   link: PeerLink,
@@ -819,6 +826,14 @@ class EnvironmentAccessHttpApi extends HttpApiGroup.make("access")
       headers: OptionalBearerHeaders,
       success: AuthTakePendingAppInvitesResult,
       error: [EnvironmentOperationForbiddenError, EnvironmentInternalError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("setPeerLinkPreference", "/api/peer-links/preference", {
+      headers: OptionalBearerHeaders,
+      payload: AuthPeerLinkPreference,
+      success: Schema.Void,
+      error: [EnvironmentPeerLinkFailedError, ...EnvironmentScopedOperationErrors],
     }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
