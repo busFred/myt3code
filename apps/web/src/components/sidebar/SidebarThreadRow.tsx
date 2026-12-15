@@ -1539,7 +1539,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const showPin =
     props.isPinned && (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
   const pinIndicator = showPin ? (
-    props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
+    props.pinningSupported && canOperateThread && !sortable?.isDragging && !props.sessionRow ? (
       <SharedTooltipTrigger
         render={
           <button
@@ -1994,10 +1994,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     // the traits at the end of the line.
     const controlsTakeRoom = outline && "group-any-hover/sidebar-row:static";
     // The label only steps aside for a control that takes its place.
+    // Session rows keep pin, snooze and settle in the context menu only, so a stray click can't fire them.
     const hoverControlRenders =
-      variantAction === "unsnooze"
+      !props.sessionRow &&
+      (variantAction === "unsnooze"
         ? props.snoozeSupported
-        : props.settlementSupported || (variantAction !== "unsettle" && showSnoozeButton);
+        : props.settlementSupported || (variantAction !== "unsettle" && showSnoozeButton));
     return (
       <li
         data-thread-item={threadKey}
