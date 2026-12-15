@@ -68,11 +68,13 @@ function resolvedChatTarget(target: ThreadRouteTarget) {
 
 function chatPaneGridSize() {
   const grid = document.querySelector<HTMLElement>("[data-chat-pane-grid]");
-  if (grid) return { width: grid.clientWidth, height: grid.clientHeight };
+  if (grid && grid.clientWidth > 0 && grid.clientHeight > 0) {
+    return { width: grid.clientWidth, height: grid.clientHeight };
+  }
   const workspace = document.querySelector<HTMLElement>('[data-slot="sidebar-inset"]');
   return {
-    width: workspace?.clientWidth ?? 0,
-    height: workspace?.clientHeight ?? 0,
+    width: workspace?.clientWidth || window.innerWidth,
+    height: workspace?.clientHeight || window.innerHeight,
   };
 }
 
@@ -222,15 +224,19 @@ export async function closeChatPane(router: AnyRouter, pane: ChatPane) {
 }
 
 export async function closeChatTab(router: AnyRouter, pane: ChatPane, target: ThreadRouteTarget) {
-  const key = chatTabKey(target);
+  const resolved = resolvedChatTarget(target);
+  const key = chatTabKey(resolved);
   const layout = currentChatPaneLayout();
+  const owner = findChatPane(layout, resolved);
+  if (owner?.id !== pane.id) return;
   const next = removeChatTab(layout, pane.id, key);
-  if (next === layout) return;
   if (
-    key === pane.activeTabKey &&
+    key === owner.activeTabKey &&
     pane.id === layout.focusedPaneId &&
     !(await navigateAfterClose(router, next, new Set([key])))
   )
     return;
-  updateChatPaneLayout((current) => removeChatTab(current, pane.id, key));
+  updateChatPaneLayout(() =>
+    removeChatTab(currentChatPaneLayout(), pane.id, chatTabKey(resolvedChatTarget(target))),
+  );
 }

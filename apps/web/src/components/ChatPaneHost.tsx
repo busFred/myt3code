@@ -25,7 +25,7 @@ import {
   resolvePromotedChatTarget,
   openChatTab,
   type ChatPane,
-  type ChatPaneSplit,
+  type ChatPaneLayout,
 } from "../chatPaneLayout.logic";
 import { updateChatPaneLayout, useChatPaneStore } from "../chatPaneStore";
 import {
@@ -322,12 +322,37 @@ function PaneGroup({
 
 type PaneDivider = ReturnType<typeof chatPaneGeometry>["dividers"][number];
 
+function paneRectStyle({ x, y, width, height }: PaneDivider["rect"]): CSSProperties {
+  return {
+    left: `var(--chat-pane-drag-left, ${x}px)`,
+    top: `var(--chat-pane-drag-top, ${y}px)`,
+    width: `var(--chat-pane-drag-width, ${width}px)`,
+    height: `var(--chat-pane-drag-height, ${height}px)`,
+  };
+}
+
+function setPaneDragRect(element: HTMLElement | undefined, rect?: PaneDivider["rect"]) {
+  if (!element) return;
+  for (const [property, value] of Object.entries({
+    left: rect?.x,
+    top: rect?.y,
+    width: rect?.width,
+    height: rect?.height,
+  })) {
+    const name = `--chat-pane-drag-${property}`;
+    if (value === undefined) element.style.removeProperty(name);
+    else element.style.setProperty(name, `${value}px`);
+  }
+}
+
 function PaneSplitter({
   divider,
-  preview,
+  layout,
+  size,
 }: {
   divider: PaneDivider;
-  preview: (value: { split: ChatPaneSplit; sizes: readonly number[] } | null) => void;
+  layout: ChatPaneLayout;
+  size: Parameters<typeof chatPaneGeometry>[1];
 }) {
   const gt = useGT();
   const { split, index, rect, space, lengths, minima } = divider;
@@ -343,38 +368,61 @@ function PaneSplitter({
   const resize = (pixels: number) =>
     updateChatPaneLayout((layout) => resizeChatPanes(layout, split, sizesFor(pixels)));
   const {
-    cancel: _cancel,
+    cancel,
     refresh: _refresh,
     ...handlers
-  } = useResizeDrag<HTMLDivElement>(() => {
-    if (space <= 0 || min >= max) return null;
+  } = useResizeDrag<HTMLDivElement>((event) => {
+    const grid = event.currentTarget.parentElement;
+    if (!grid || space <= 0 || min >= max) return null;
+    const elements = new Map(
+      Array.from(
+        grid.querySelectorAll<HTMLElement>(
+          ":scope > [data-chat-pane], :scope > [data-chat-pane-divider]",
+        ),
+        (element) =>
+          [element.dataset.chatPane ?? element.dataset.chatPaneDivider, element] as const,
+      ),
+    );
     return {
       width: current,
       edge: horizontal ? "right" : "bottom",
       bounds: { min, max },
       resize: (pixels) => {
-        preview({ split, sizes: sizesFor(pixels) });
+        const root = resizeChatPanes(layout, split, sizesFor(pixels)).root!;
+        const { groups, dividers } = chatPaneGeometry(root, size);
+        for (const { pane, rect } of groups) setPaneDragRect(elements.get(String(pane.id)), rect);
+        for (const { path, index, rect } of dividers) {
+          setPaneDragRect(elements.get(`${path}:${index}`), rect);
+        }
         return pixels;
       },
-      cleanup: () => preview(null),
+      cleanup: () => {
+        for (const element of elements.values()) setPaneDragRect(element);
+      },
       finish: (pixels, moved) => {
         if (moved) resize(pixels);
       },
       cancelOnInterrupt: true,
     };
   });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the pointer and preview when the captured geometry changes
+  useLayoutEffect(() => {
+    if (layout.root && size.width > 0 && size.height > 0) return cancel;
+    return undefined;
+  }, [cancel, layout.root, size]);
   return (
     <div
       {...handlers}
       role="separator"
       data-chat-pane-splitter={horizontal ? "vertical" : "horizontal"}
+      data-chat-pane-divider={`${divider.path}:${index}`}
       aria-label={gt`Resize chat panes`}
       aria-orientation={horizontal ? "vertical" : "horizontal"}
       aria-valuenow={Math.round((current / space) * 100)}
       aria-valuemin={Math.round((min / space) * 100)}
       aria-valuemax={Math.round((max / space) * 100)}
       tabIndex={min < max ? 0 : -1}
-      style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
+      style={paneRectStyle(rect)}
       className={cn(
         "absolute z-30 touch-none select-none rounded-sm hover:bg-border focus-visible:bg-primary/60 active:bg-primary/60",
         horizontal ? "cursor-col-resize" : "cursor-row-resize",
@@ -402,9 +450,6 @@ export function ChatPaneHost({
   const [grid, setGrid] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [rightPanel, setRightPanel] = useState<HTMLDivElement | null>(null);
-  const [resize, setResize] = useState<{ split: ChatPaneSplit; sizes: readonly number[] } | null>(
-    null,
-  );
   const stored = useChatPaneStore((state) => state.layout);
   const redirects = useComposerDraftStore((state) => state.promotedDraftRedirects);
   const resolvePromotion = (draftId: DraftId) =>
@@ -444,8 +489,7 @@ export function ChatPaneHost({
   const minimum = chatPaneMinimum(root);
   const singleGroup =
     layout.maximized || size.width < minimum.width || size.height < minimum.height;
-  const resizedRoot = resize ? resizeChatPanes(layout, resize.split, resize.sizes).root! : root;
-  const { groups, dividers } = chatPaneGeometry(resizedRoot, size);
+  const { groups, dividers } = chatPaneGeometry(root, size);
   const panes = groups.map(({ pane }) => pane);
   const focusedPane = focusedChatPane(layout);
   const runCommand = useStableCallback(
@@ -524,11 +568,7 @@ export function ChatPaneHost({
                   focused && target.kind === "draft" && chatTabKey(tab) === routeKey ? target : tab
                 }
                 promotedDraftId={promotedDraftId}
-                style={
-                  singleGroup
-                    ? { inset: 0 }
-                    : { left: rect.x, top: rect.y, width: rect.width, height: rect.height }
-                }
+                style={singleGroup ? { inset: 0 } : paneRectStyle(rect)}
               />
             );
           })}
@@ -538,7 +578,8 @@ export function ChatPaneHost({
                 <PaneSplitter
                   key={`${divider.path}:${divider.index}`}
                   divider={divider}
-                  preview={setResize}
+                  layout={layout}
+                  size={size}
                 />
               ))}
         </div>
