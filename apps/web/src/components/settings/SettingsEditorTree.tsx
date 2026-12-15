@@ -1,0 +1,250 @@
+import { ChevronRightIcon } from "lucide-react";
+import { Fragment, useEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import { useMessages } from "gt-react";
+
+import { observeResize } from "../../lib/observeResize";
+import { cn } from "../../lib/utils";
+import { handleSettingsSectionKeyDown } from "./settingsSectionNavigation";
+import { SETTINGS_NAV_LABELS, type SettingsPath } from "./settingsSearch";
+
+type Section = { target: HTMLElement; title: string };
+const SECTION_MARKER = "[data-settings-tree-section]";
+
+export function SettingsEditorTree({
+  activePath,
+  displayedPath,
+  paths,
+  pane,
+  searching,
+  select,
+  preload,
+  label,
+}: {
+  activePath: string;
+  displayedPath: string;
+  paths: readonly SettingsPath[];
+  pane: RefObject<HTMLDivElement | null>;
+  searching: boolean;
+  select: (path: SettingsPath) => void;
+  preload: (path: SettingsPath) => void;
+  label: string;
+}) {
+  const m = useMessages();
+  const [snapshot, setSnapshot] = useState<{ path: string; sections: Section[] }>();
+  const [activeSection, setActiveSection] = useState<HTMLElement>();
+  const [collapsedPath, setCollapsedPath] = useState<string>();
+  const [focusedItem, setFocusedItem] = useState<string>();
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes the committed panel's headings and scroll position
+  useEffect(() => {
+    const panel = pane.current;
+    if (!panel || searching) return;
+    let disposed = false;
+    let stopResize: (() => void) | undefined;
+    let intersection: IntersectionObserver | undefined;
+    let root: HTMLElement | null = null;
+    let sections: Section[] = [];
+
+    function trackScroll() {
+      intersection?.disconnect();
+      if (!root || sections.length === 0) return;
+      const scrollRoot = root;
+      const band = Math.min(40, Math.floor(scrollRoot.clientHeight / 4));
+      intersection = new IntersectionObserver(
+        ([entry]) => {
+          const line = entry?.rootBounds?.bottom;
+          if (line === undefined) return;
+          setActiveSection(
+            sections.findLast(
+              ({ target }) =>
+                target.getClientRects().length > 0 && target.getBoundingClientRect().top <= line,
+            )?.target,
+          );
+        },
+        {
+          root: scrollRoot,
+          rootMargin: `-${band}px 0px -${Math.max(0, scrollRoot.clientHeight - band - 2)}px 0px`,
+        },
+      );
+      for (const { target } of sections) intersection.observe(target);
+    }
+
+    function readSections() {
+      if (disposed) return;
+      const nextRoot = panel?.querySelector<HTMLElement>("[data-settings-page-scroll]") ?? null;
+      const next = Array.from(
+        nextRoot?.querySelectorAll<HTMLElement>(SECTION_MARKER) ?? [],
+      ).flatMap((target) => {
+        const title = target.querySelector("[data-settings-tree-label]")?.textContent?.trim();
+        return title ? [{ target, title }] : [];
+      });
+      if (root !== nextRoot) {
+        stopResize?.();
+        root = nextRoot;
+        stopResize = root ? observeResize(root, trackScroll) : undefined;
+      } else if (
+        next.length === sections.length &&
+        next.every(({ target, title }, index) => {
+          const previous = sections[index];
+          return previous?.target === target && previous.title === title;
+        })
+      ) {
+        return;
+      }
+      sections = next;
+      setSnapshot({ path: activePath, sections });
+      trackScroll();
+    }
+
+    const mutations = new MutationObserver(readSections);
+    mutations.observe(panel, { childList: true, subtree: true, characterData: true });
+    queueMicrotask(readSections);
+    return () => {
+      disposed = true;
+      mutations.disconnect();
+      stopResize?.();
+      intersection?.disconnect();
+    };
+  }, [activePath, pane, searching]);
+
+  const sections = !searching && snapshot?.path === activePath ? snapshot.sections : [];
+  const expanded = sections.length > 0 && collapsedPath !== activePath;
+  const activeSectionIndex = expanded
+    ? sections.findIndex(({ target }) => target === activeSection)
+    : -1;
+  const defaultFocus = paths.find((path) => path === activePath) ?? paths[0];
+  const tabStop =
+    paths.some((path) => path === focusedItem) ||
+    (expanded && sections.some((_, index) => focusedItem === `${activePath}:${index}`))
+      ? focusedItem
+      : defaultFocus;
+
+  function activateCategory(path: SettingsPath) {
+    setCollapsedPath(undefined);
+    if (path !== displayedPath || searching) {
+      select(path);
+    } else {
+      pane.current?.querySelector("[data-settings-page-scroll]")?.scrollTo({ top: 0 });
+      setActiveSection(undefined);
+    }
+  }
+
+  function jumpToSection(target: HTMLElement) {
+    target.scrollIntoView({ block: "start" });
+    setActiveSection(target);
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const row = event.target;
+    if (
+      !(row instanceof HTMLElement) ||
+      !row.matches("[data-settings-section]") ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    const path = paths.find((candidate) => candidate === row.dataset.settingsSection);
+    const category = path ?? defaultFocus;
+    if (!searching && event.key === "ArrowRight" && path) {
+      event.preventDefault();
+      if (path === activePath) {
+        if (expanded && row.nextElementSibling instanceof HTMLElement)
+          row.nextElementSibling.focus();
+        else setCollapsedPath(undefined);
+      } else {
+        activateCategory(path);
+      }
+    } else if (!searching && event.key === "ArrowLeft" && category) {
+      event.preventDefault();
+      if (path === activePath) setCollapsedPath(path);
+      else if (!path) {
+        event.currentTarget
+          .querySelector<HTMLElement>(`[data-settings-section="${category}"]`)
+          ?.focus();
+      }
+    } else {
+      handleSettingsSectionKeyDown(event);
+    }
+  }
+
+  const rowClass =
+    "flex min-h-8 w-full items-center gap-1.5 px-2 text-start text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-selected:bg-accent";
+
+  return (
+    <div role="tree" aria-label={label} onKeyDown={handleKeyDown}>
+      {paths.map((path, categoryIndex) => {
+        const current = path === activePath;
+        const hasChildren = !searching && (!current || sections.length > 0);
+        const showChildren = current && expanded;
+        return (
+          <Fragment key={path}>
+            <button
+              type="button"
+              role="treeitem"
+              aria-level={1}
+              aria-posinset={categoryIndex + 1}
+              aria-setsize={paths.length}
+              data-settings-section={path}
+              tabIndex={tabStop === path ? 0 : -1}
+              aria-expanded={hasChildren ? showChildren : undefined}
+              aria-selected={current && activeSectionIndex < 0}
+              className={rowClass}
+              onFocus={() => {
+                setFocusedItem(path);
+                preload(path);
+              }}
+              onPointerEnter={() => preload(path)}
+              onClick={(event) => {
+                if (
+                  current &&
+                  event.target instanceof Element &&
+                  event.target.closest("[data-settings-disclosure]")
+                ) {
+                  setCollapsedPath(showChildren ? path : undefined);
+                } else {
+                  activateCategory(path);
+                }
+              }}
+            >
+              {hasChildren ? (
+                <ChevronRightIcon
+                  aria-hidden
+                  data-settings-disclosure
+                  className={cn("size-4 shrink-0", showChildren && "rotate-90")}
+                />
+              ) : (
+                <span className="w-4 shrink-0" />
+              )}
+              <span>{m(SETTINGS_NAV_LABELS[path])}</span>
+            </button>
+            {showChildren
+              ? sections.map(({ target, title }, index) => {
+                  const key = `${path}:${index}`;
+                  return (
+                    <button
+                      type="button"
+                      role="treeitem"
+                      key={target.id || key}
+                      aria-level={2}
+                      aria-posinset={index + 1}
+                      aria-setsize={sections.length}
+                      data-settings-section={key}
+                      tabIndex={tabStop === key ? 0 : -1}
+                      aria-selected={activeSectionIndex === index}
+                      className={cn(rowClass, "ps-8")}
+                      onClick={() => jumpToSection(target)}
+                      onFocus={() => setFocusedItem(key)}
+                    >
+                      {title}
+                    </button>
+                  );
+                })
+              : null}
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
