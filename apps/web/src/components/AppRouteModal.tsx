@@ -12,6 +12,8 @@ import {
 } from "react";
 
 import { getCommandPaletteOpener } from "../commandPaletteStore";
+import { isElectron } from "../env";
+import { cn } from "../lib/utils";
 import { useNativeTitlebarHeight } from "../lib/windowControlsOverlay";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../lib/workspaceFocus";
 import { useCloseAppModal } from "./sidebar/mainAppLocation";
@@ -28,10 +30,12 @@ import { SharedTooltipTrigger } from "./ui/shared-tooltip";
  */
 export function AppRouteModal({
   label,
+  presentation = "dialog",
   actionsRef,
   children,
 }: {
   label: string;
+  presentation?: "dialog" | "workspace";
   actionsRef?: RefObject<DialogPrimitive.Root.Actions | null>;
   children: ReactNode;
 }) {
@@ -53,6 +57,7 @@ export function AppRouteModal({
   // buttons). Below sm the modal fills the window and leaves that strip empty; up to lg its
   // 1.5rem inset is shorter than the strip.
   const nativeTitlebarHeight = useNativeTitlebarHeight();
+  const workspace = presentation === "workspace";
   const router = useRouter();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- popups opened before a keyboard shortcut opened the modal would stay drawn above it
   useEffect(closeOpenPopups, []);
@@ -105,18 +110,24 @@ export function AppRouteModal({
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogBackdrop />
+        {workspace ? null : <DialogBackdrop />}
         <DialogPrimitive.Viewport
           style={
             {
               "--app-modal-titlebar-height": `${nativeTitlebarHeight}px`,
               "--app-modal-top-inset": `max(env(safe-area-inset-top), ${nativeTitlebarHeight}px)`,
               "--app-modal-sm-top": `max(1.5rem, ${nativeTitlebarHeight}px)`,
+              "--app-modal-workspace-top": `calc(${isElectron ? "var(--workspace-topbar-height)" : "2.5rem"} + var(--workspace-controls-top))`,
             } as CSSProperties
           }
           // Electron hit-tests drag regions under the backdrop regardless of z-index; without
           // this, presses above the modal move the window instead of dismissing it.
-          className="fixed inset-0 z-50 flex items-center justify-center [-webkit-app-region:no-drag] sm:p-6 sm:pt-(--app-modal-sm-top) lg:p-10"
+          className={cn(
+            "fixed inset-0 z-50 flex items-center justify-center [-webkit-app-region:no-drag]",
+            workspace
+              ? "top-[max(var(--app-modal-top-inset),var(--app-modal-workspace-top))]"
+              : "sm:p-6 sm:pt-(--app-modal-sm-top) lg:p-10",
+          )}
           onPointerDown={(event) => {
             backdropPressRef.current = event.target === event.currentTarget;
           }}
@@ -152,13 +163,20 @@ export function AppRouteModal({
             aria-label={label}
             data-slot="dialog-popup"
             data-app-modal=""
-            className="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-background max-sm:pt-(--app-modal-top-inset) max-sm:pb-safe text-foreground outline-none transition-[opacity,scale] duration-150 ease-out [-webkit-app-region:no-drag] data-ending-style:scale-[0.985] data-ending-style:opacity-0 data-starting-style:scale-[0.985] data-starting-style:opacity-0 sm:max-h-[60rem] sm:max-w-[80rem] sm:rounded-2xl sm:border sm:shadow-2xl/40"
+            className={cn(
+              "relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-background text-foreground outline-none [-webkit-app-region:no-drag]",
+              workspace
+                ? "pb-safe"
+                : "max-sm:pt-(--app-modal-top-inset) max-sm:pb-safe transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-[0.985] data-ending-style:opacity-0 data-starting-style:scale-[0.985] data-starting-style:opacity-0 sm:max-h-[60rem] sm:max-w-[80rem] sm:rounded-2xl sm:border sm:shadow-2xl/40",
+            )}
           >
             {/* The emptied strip still moves the window, as the titlebar it replaces does. */}
-            <div
-              aria-hidden
-              className="absolute inset-x-0 top-0 hidden h-(--app-modal-titlebar-height) [-webkit-app-region:drag] max-sm:block"
-            />
+            {workspace ? null : (
+              <div
+                aria-hidden
+                className="absolute inset-x-0 top-0 hidden h-(--app-modal-titlebar-height) [-webkit-app-region:drag] max-sm:block"
+              />
+            )}
             {children}
             <GlobalVoiceInputIndicator />
           </DialogPrimitive.Popup>
