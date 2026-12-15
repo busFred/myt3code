@@ -66,7 +66,14 @@ function usePaneTabTitle(target: ThreadRouteTarget) {
 function scrollTabIntoView(node: HTMLDivElement | null) {
   const strip = node?.closest<HTMLElement>("[data-chat-pane-tabs]");
   if (!node || !strip) return;
-  return observeResize(strip, () => node.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  return observeResize(strip, () => {
+    // Splitter drags resize the strip every frame; only scroll when the tab is actually cut off.
+    const tab = node.getBoundingClientRect();
+    const view = strip.getBoundingClientRect();
+    if (tab.left < view.left || tab.right > view.right) {
+      node.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  });
 }
 
 function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) {
