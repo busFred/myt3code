@@ -34,6 +34,7 @@ import {
 import { ensureLocalApi } from "~/localApi";
 import { subscribeBrowserClientSettingsWrites } from "~/clientPersistenceStorage";
 import {
+  environmentThemeDefinitionsAtom,
   getThemeDefinition,
   getThemePreviewSidebarArtwork,
   resolveThemeHalf,
@@ -46,6 +47,7 @@ import {
 } from "@t3tools/shared/serverSettings";
 import * as Cause from "effect/Cause";
 import * as Equal from "effect/Equal";
+import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -62,10 +64,28 @@ import {
   usePrimaryEnvironment,
 } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { useTheme } from "./useTheme";
+import {
+  applySharedTheme,
+  getThemeSnapshot,
+  isSharedTheme,
+  readSharedTheme,
+  setAppearanceMode,
+  useTheme,
+} from "./useTheme";
 import { type M, useMessages, msg } from "gt-react";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { environmentSummaries } from "~/state/presentation";
+import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "~/appearanceFonts";
+import {
+  HIDDEN_NAVIGATION_ENTRIES_STORAGE_KEY,
+  HiddenNavigationEntries,
+} from "./useHiddenNavigationEntries";
+import {
+  getLocalStorageItem,
+  readLocalStorageValue,
+  writeLocalStorageValue,
+} from "./useLocalStorage";
 
 const CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE = "[CLIENT_SETTINGS]";
 
@@ -869,6 +889,261 @@ export function useUpdatePrimarySettings() {
 
 export function updateClientSettings(patch: ClientSettingsPatch): Promise<void> {
   return persistClientSettingsPatch(patch);
+}
+
+const shareableClientSettings = Struct.pick(ClientSettingsFields.fields, [
+  "appearanceContrast",
+  "chatWidth",
+  "composerRichTextEnabled",
+  "confirmQuit",
+  "confirmTerminalClose",
+  "confirmThreadArchive",
+  "confirmThreadDelete",
+  "confirmThreadUnpin",
+  "effortDisplay",
+  "environmentIdentificationMode",
+  "followUpBehavior",
+  "fontFamilyCode",
+  "fontFamilyComposer",
+  "fontFamilySans",
+  "fontFamilyTerminal",
+  "fontSizeCode",
+  "fontSizeInterface",
+  "fontSizePrompt",
+  "fontSizeTerminal",
+  "fontSmoothing",
+  "glassOpacity",
+  "htmlPreviewWidth",
+  "inAppNotificationsEnabled",
+  "layoutMode",
+  "mathRenderingEnabled",
+  "notificationMode",
+  "panelAnimationDurationMs",
+  "persistComposerContextStrip",
+  "screenReaderAnnouncements",
+  "screenReaderWindowTitle",
+  "sendShortcut",
+  "showSkillsInSlashMenu",
+  "sidebarProjectGroupingMode",
+  "sidebarProjectSortOrder",
+  "sidebarRowLayout",
+  "sidebarWorkingShelfEnabled",
+  "sideThreadOpenTarget",
+  "threadDetailsItems",
+  "threadDetailsOrder",
+  "threadDetailsUsageEnabled",
+  "timestampFormat",
+  "toolCallVisibility",
+  "usageLimitsShowUsed",
+  "wordWrap",
+]);
+const sharedClientValueChecks = new Map(
+  Object.entries(shareableClientSettings).map(([key, schema]) => [key, Schema.is(schema)]),
+);
+const isSharedDeviceSettings = Schema.is(SharedDeviceSettings);
+
+function sharedStorageSetting<T>(key: string, fallback: T, schema: Schema.Codec<T, T>) {
+  const isValid = Schema.is(schema);
+  return {
+    isValid,
+    read: () => readLocalStorageValue(key, fallback, schema),
+    apply: (value: unknown) => {
+      if (!isValid(value)) return false;
+      writeLocalStorageValue(key, value, fallback, schema);
+      return Equal.equals(getLocalStorageItem(key, schema), value);
+    },
+  };
+}
+
+const isAppearanceMode = Schema.is(Schema.Literals(["light", "dark", "system"]));
+const shareableLocalSettings = {
+  appearanceMode: {
+    isValid: isAppearanceMode,
+    read: () => getThemeSnapshot().appearanceMode,
+    apply: (value: unknown) => isAppearanceMode(value) && setAppearanceMode(value),
+  },
+  hiddenNavigationEntries: sharedStorageSetting(
+    HIDDEN_NAVIGATION_ENTRIES_STORAGE_KEY,
+    [],
+    HiddenNavigationEntries,
+  ),
+  theme: { isValid: isSharedTheme, read: readSharedTheme, apply: applySharedTheme },
+  typographyAdvanced: sharedStorageSetting(TYPOGRAPHY_ADVANCED_STORAGE_KEY, false, Schema.Boolean),
+};
+
+type ShareableClientSetting = keyof typeof shareableClientSettings;
+export type SharedDeviceSettingKey = ShareableClientSetting | keyof typeof shareableLocalSettings;
+type SharedDeviceSettingEntry = SharedDeviceSettings[string];
+const pendingDeviceSettingsSharesAtom = Atom.make<readonly SharedDeviceSettings[]>([]);
+
+function isShareableClientSetting(key: string): key is ShareableClientSetting {
+  return Object.hasOwn(shareableClientSettings, key);
+}
+
+function isShareableLocalSetting(key: string): key is keyof typeof shareableLocalSettings {
+  return Object.hasOwn(shareableLocalSettings, key);
+}
+
+const appliedDeviceSettingStorageKey = (key: SharedDeviceSettingKey) =>
+  `t3code:shared-device-setting-applied:v1:${key}`;
+
+function readAppliedDeviceSetting(key: SharedDeviceSettingKey) {
+  return window.localStorage.getItem(appliedDeviceSettingStorageKey(key)) ?? "";
+}
+
+function readDeviceSettingReceipt(key: SharedDeviceSettingKey) {
+  return appAtomRegistry.get(pendingDeviceSettingsSharesAtom).reduce((latest, publication) => {
+    const setAt = publication[key]?.setAt ?? "";
+    return setAt > latest ? setAt : latest;
+  }, readAppliedDeviceSetting(key));
+}
+
+function recordAppliedDeviceSetting(key: SharedDeviceSettingKey, setAt: string) {
+  if (setAt > readAppliedDeviceSetting(key)) {
+    window.localStorage.setItem(appliedDeviceSettingStorageKey(key), setAt);
+  }
+}
+
+export function sharedDeviceSettingsToApply(
+  publications: readonly SharedDeviceSettings[],
+  readApplied: (key: SharedDeviceSettingKey) => string,
+) {
+  const newest = new Map<SharedDeviceSettingKey, SharedDeviceSettingEntry>();
+  for (const publication of publications) {
+    for (const [key, entry] of Object.entries(publication)) {
+      if (!isShareableClientSetting(key) && !isShareableLocalSetting(key)) continue;
+      if (entry.setAt <= (newest.get(key)?.setAt ?? readApplied(key))) continue;
+      const isValid = isShareableClientSetting(key)
+        ? sharedClientValueChecks.get(key)
+        : shareableLocalSettings[key].isValid;
+      if (isValid?.(entry.value)) newest.set(key, entry);
+    }
+  }
+  return newest;
+}
+
+const sharedDevicePublicationsAtom = Atom.make((get) => {
+  const next = get(environmentSummaries.connectedEnvironmentIdsAtom).flatMap((environmentId) => {
+    const entries = get(serverEnvironment.configValueAtom(environmentId))?.settings
+      .sharedDeviceSettings;
+    return entries === undefined || Object.keys(entries).length === 0 ? [] : [entries];
+  });
+  const previous = Option.getOrNull(get.self<readonly SharedDeviceSettings[]>());
+  return previous !== null &&
+    previous.length === next.length &&
+    previous.every((entry, index) => entry === next[index])
+    ? previous
+    : next;
+}).pipe(Atom.withLabel("web-shared-device-publications"));
+
+export async function prepareDeviceSettingsShare(keys: readonly SharedDeviceSettingKey[]) {
+  if (keys.some(isShareableClientSetting)) await ensureClientSettingsHydrated();
+  const publications = appAtomRegistry.get(sharedDevicePublicationsAtom);
+  const latest = Math.max(
+    ...keys.map((key) =>
+      Math.max(
+        Date.parse(readDeviceSettingReceipt(key)) || 0,
+        ...publications.map((publication) => Date.parse(publication[key]?.setAt ?? "") || 0),
+      ),
+    ),
+  );
+  const setAt = new Date(Math.max(Date.now(), latest + 1)).toISOString();
+  const sharedDeviceSettings = Object.fromEntries(
+    keys.map((key) => [
+      key,
+      {
+        value: isShareableClientSetting(key)
+          ? getClientSettings()[key]
+          : shareableLocalSettings[key].read(),
+        setAt,
+      },
+    ]),
+  );
+  if (!isSharedDeviceSettings(sharedDeviceSettings)) {
+    throw new Error(m(msg("This setting is too large to share.")));
+  }
+  // The publishing device already has the values, even if its config stream echoes them before the save returns.
+  appAtomRegistry.update(pendingDeviceSettingsSharesAtom, (pending) => [
+    ...pending,
+    sharedDeviceSettings,
+  ]);
+  return {
+    patch: { sharedDeviceSettings },
+    settle: (published: boolean) => {
+      try {
+        if (published) {
+          for (const key of keys) recordAppliedDeviceSetting(key, setAt);
+        }
+      } finally {
+        appAtomRegistry.update(pendingDeviceSettingsSharesAtom, (pending) =>
+          pending.filter((entry) => entry !== sharedDeviceSettings),
+        );
+      }
+    },
+  };
+}
+
+export function startSharedDeviceSettingsAdoption() {
+  let pending = false;
+  let running = false;
+  const adopt = async () => {
+    while (pending) {
+      pending = false;
+      try {
+        const entries = sharedDeviceSettingsToApply(
+          appAtomRegistry.get(sharedDevicePublicationsAtom),
+          readDeviceSettingReceipt,
+        );
+        const clientEntries = [...entries].filter(([key]) => isShareableClientSetting(key));
+        if (clientEntries.length > 0) {
+          await enqueueClientSettingsPersistence(async () => {
+            await ensureClientSettingsHydrated();
+            const unapplied = clientEntries.filter(
+              ([key, entry]) => entry.setAt > readDeviceSettingReceipt(key),
+            );
+            if (unapplied.length === 0) return;
+            const patch = Object.fromEntries(unapplied.map(([key, entry]) => [key, entry.value]));
+            const previous = snapshotKeys(Object.keys(patch));
+            const next = { ...getClientSettingsSnapshot(), ...patch };
+            replaceClientSettingsSnapshot(next);
+            try {
+              await defaultClientSettingsPersistence(next);
+            } catch (error) {
+              revertFailedClientSettingsPatch(patch, previous);
+              throw error;
+            }
+            for (const [key, entry] of unapplied) recordAppliedDeviceSetting(key, entry.setAt);
+          });
+        }
+        for (const [key, entry] of entries) {
+          if (
+            isShareableLocalSetting(key) &&
+            entry.setAt > readDeviceSettingReceipt(key) &&
+            shareableLocalSettings[key].apply(entry.value)
+          ) {
+            recordAppliedDeviceSetting(key, entry.setAt);
+          }
+        }
+      } catch (error) {
+        console.error(
+          `${CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE} shared settings adoption failed`,
+          {
+            ...safeErrorLogAttributes(error),
+          },
+        );
+      }
+    }
+    running = false;
+  };
+  const schedule = () => {
+    pending = true;
+    if (running) return;
+    running = true;
+    queueMicrotask(() => void adopt());
+  };
+  appAtomRegistry.subscribe(sharedDevicePublicationsAtom, schedule, { immediate: true });
+  appAtomRegistry.subscribe(pendingDeviceSettingsSharesAtom, schedule);
+  appAtomRegistry.subscribe(environmentThemeDefinitionsAtom, schedule);
 }
 
 export function __resetClientSettingsPersistenceForTests(): void {

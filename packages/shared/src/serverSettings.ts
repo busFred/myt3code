@@ -465,6 +465,7 @@ export function applyServerSettingsPatch(
     projectAgentBrowserAccessOverrides: _legacyBrowserAccess,
     projectAutoPullOverrides: _legacyAutoPull,
     projectScriptOverrides: _legacyScripts,
+    sharedDeviceSettings: sharedDeviceSettingsPatch,
     ...patchForMerge
   } = patch;
   let codexMcpToolApprovals = current.codexMcpToolApprovals;
@@ -567,7 +568,28 @@ export function applyServerSettingsPatch(
       },
     };
   }
-  const next = deepMerge(current, patchForMerge);
+  const next = deepMerge(current, {
+    ...patchForMerge,
+    ...(patch.ownMachines ? { ownMachines: [...new Set(patch.ownMachines)] } : {}),
+  });
+  let sharedDeviceSettings = current.sharedDeviceSettings;
+  if (sharedDeviceSettingsPatch !== undefined) {
+    const now = DateTime.toEpochMillis(DateTime.nowUnsafe());
+    const latest = new Map(
+      Object.entries(sharedDeviceSettings).filter(([, entry]) =>
+        isSharedDeviceSettingTimeAllowed(entry.setAt, now),
+      ),
+    );
+    for (const [key, entry] of Object.entries(sharedDeviceSettingsPatch)) {
+      if (
+        isSharedDeviceSettingTimeAllowed(entry.setAt, now) &&
+        entry.setAt > (latest.get(key)?.setAt ?? "")
+      ) {
+        latest.set(key, entry);
+      }
+    }
+    sharedDeviceSettings = fitSharedDeviceSettings(Object.fromEntries(latest));
+  }
   const nextWithReplacementsBase = {
     ...next,
     disabledAgentMcpServers: setAgentMcpServerOff
@@ -580,6 +602,7 @@ export function applyServerSettingsPatch(
     eagerMcpServers: setMcpServerEager
       ? setMembership(next.eagerMcpServers, setMcpServerEager.name, setMcpServerEager.eager)
       : next.eagerMcpServers,
+    sharedDeviceSettings,
     favorites,
     providerModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined

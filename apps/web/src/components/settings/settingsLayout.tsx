@@ -20,17 +20,24 @@ import {
 
 import {
   PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE,
+  prepareDeviceSettingsShare,
+  type SharedDeviceSettingKey,
   usePrimarySettingsAvailable,
 } from "../../hooks/useSettings";
+import { m } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
+import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import { SettingsScopeSentence } from "./SettingsScopeSentence";
 import {
+  isConnectedWithConfig,
   isProjectScopedSettingKey,
   listProjectOverrides,
   overrideChangesField,
@@ -348,6 +355,7 @@ export function SettingsRow({
   mixed: mixedOverride,
   managed,
   acrossMachines,
+  shareDeviceSettings,
   children,
   className,
   ...rowProps
@@ -371,6 +379,7 @@ export function SettingsRow({
   managed?: string | undefined;
   /** Gives the other machines this row's value; offered only where the row's own control is. */
   acrossMachines?: ({ readonly label: string } & AcrossMachinesAction) | undefined;
+  shareDeviceSettings?: SharedDeviceSettingKey | readonly SharedDeviceSettingKey[];
   children?: ReactNode;
 }) {
   const gt = useGT();
@@ -451,14 +460,15 @@ export function SettingsRow({
   ) : (
     resetAction
   );
-  const renderedCopy =
-    acrossMachines === undefined || !writable ? null : (
-      <UseOnAllMachinesButton
-        label={acrossMachines.label}
-        onClick={acrossMachines.onCopy}
-        hazard={acrossMachines.hazard}
-      />
-    );
+  const renderedCopy = !writable ? null : acrossMachines ? (
+    <UseOnAllMachinesButton
+      label={acrossMachines.label}
+      onClick={acrossMachines.onCopy}
+      hazard={acrossMachines.hazard}
+    />
+  ) : shareDeviceSettings !== undefined && typeof title === "string" ? (
+    <UseOnAllDevicesButton label={title} settingKeys={shareDeviceSettings} />
+  ) : null;
   const renderedControl =
     inertReason !== undefined && control ? (
       <SettingsInertControl

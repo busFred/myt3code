@@ -25,6 +25,7 @@ import {
   persistClientSettingsPatch,
   persistClientSettingsUpdate,
   prepareModelPreferencesPatch,
+  sharedDeviceSettingsToApply,
 } from "./useSettings";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 
@@ -36,6 +37,27 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+it("applies only the newest valid share for each key, once", () => {
+  const first = { value: false, setAt: "2026-12-01T10:00:00.000Z" };
+  const second = { value: true, setAt: "2026-12-01T11:00:00.000Z" };
+  const publications = [
+    { wordWrap: second, unknownSetting: second },
+    { wordWrap: first, timestampFormat: { ...first, value: "24-hour" } },
+    { wordWrap: { value: "wrong", setAt: "2026-12-01T12:00:00.000Z" } },
+  ];
+  const applied = sharedDeviceSettingsToApply(publications, () => "");
+  expect(Object.fromEntries(applied)).toEqual({
+    wordWrap: second,
+    timestampFormat: { ...first, value: "24-hour" },
+  });
+  const readApplied = (key: Parameters<typeof applied.get>[0]) => applied.get(key)?.setAt ?? "";
+  expect(sharedDeviceSettingsToApply(publications, readApplied).size).toBe(0);
+  const repeat = { ...second, setAt: "2026-12-01T13:00:00.000Z" };
+  expect(sharedDeviceSettingsToApply([{ wordWrap: repeat }], readApplied).get("wordWrap")).toEqual(
+    repeat,
+  );
 });
 
 describe("client settings hydration", () => {

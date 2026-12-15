@@ -15555,6 +15555,8 @@
     ],
     "."
   ],
+  "0163a9ede6d37dea": "Inställningen delades med dina enheter",
+  "1da0e7f158cef1d9": ["Det gick inte att spara på ", ["environments"], "."],
   "bb07d11abf370eed": "Detaljer om bakgrundspolicy",
   "0a8e9faa011e7f80": [
     "Återställ ",
@@ -15601,6 +15603,10 @@
   ],
   "f70aba25a73791bd": "Kopiera den sparade nyckeln till alla datorer",
   "cf63fa281bd01eac": "Använd på alla datorer",
+  "2d4af15cab663d55": ["Använd ", ["label"], " på alla mina enheter"],
+  "4a883fe96eb130cc": "Uppdatera dina maskiner för att dela inställningar.",
+  "b5550427288c7e1b": "Den här anslutningen saknar behörighet att ändra de här inställningarna.",
+  "952c2a1793a5d3f6": "Använd på alla mina enheter",
   "2275c11955885196": "Välj ett projekt för att välja en av dess utcheckningar.",
   "ccc2752d7196d198": "Miljön är inte längre tillgänglig.",
   "5145e5f0cbd6a98b": "Utcheckningen är inte längre tillgänglig i det valda projektet och den valda miljön.",

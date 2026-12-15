@@ -17353,6 +17353,8 @@
     ],
     "."
   ],
+  "0163a9ede6d37dea": "Udostępniono ustawienie Twoim urządzeniom",
+  "1da0e7f158cef1d9": ["Nie udało się zapisać w środowiskach: ", ["environments"], "."],
   "bb07d11abf370eed": "Szczegóły zasad w tle",
   "0a8e9faa011e7f80": [
     "Zresetuj ",
@@ -17399,6 +17401,10 @@
   ],
   "f70aba25a73791bd": "Kopiuj zapisany klucz na wszystkie maszyny",
   "cf63fa281bd01eac": "Użyj na wszystkich komputerach",
+  "2d4af15cab663d55": ["Użyj ustawienia „", ["label"], "” na wszystkich moich urządzeniach"],
+  "4a883fe96eb130cc": "Zaktualizuj maszyny, aby udostępniać ustawienia.",
+  "b5550427288c7e1b": "To połączenie nie ma uprawnień do zmiany tych ustawień.",
+  "952c2a1793a5d3f6": "Użyj na wszystkich moich urządzeniach",
   "2275c11955885196": "Wybierz projekt, aby wybrać jeden z jego checkoutów.",
   "ccc2752d7196d198": "To środowisko nie jest już dostępne.",
   "5145e5f0cbd6a98b": "Ten checkout nie jest już dostępny w wybranym projekcie i środowisku.",
