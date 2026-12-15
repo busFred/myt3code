@@ -5,7 +5,6 @@ import { msg } from "gt-react";
 import {
   activeChatTab,
   canAddChatPane,
-  CHAT_PANE_GAP,
   chatPanes,
   chatTabKey,
   findChatPane,
@@ -72,8 +71,8 @@ function chatPaneGridSize() {
   if (grid) return { width: grid.clientWidth, height: grid.clientHeight };
   const workspace = document.querySelector<HTMLElement>('[data-slot="sidebar-inset"]');
   return {
-    width: Math.max(0, (workspace?.clientWidth ?? 0) - CHAT_PANE_GAP),
-    height: Math.max(0, (workspace?.clientHeight ?? 0) - 2 * CHAT_PANE_GAP),
+    width: workspace?.clientWidth ?? 0,
+    height: workspace?.clientHeight ?? 0,
   };
 }
 
