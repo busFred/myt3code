@@ -5,6 +5,7 @@ import {
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { connectPairing } from "../../connection/onboarding";
+import { pairWithoutLink } from "../../state/pairedMachineLinks";
 import { authEnvironment } from "../../state/auth";
 import { readEnvironment, usePrimaryEnvironment } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
@@ -82,7 +83,9 @@ export function AppInvitePickupCoordinator() {
         );
       },
       pair: async (input) => {
-        const result = await pairEnvironment({ ...input, refuseRedirects: true });
+        const result = await pairWithoutLink(environmentId, () =>
+          pairEnvironment({ ...input, refuseRedirects: true }),
+        );
         if (result._tag === "Success") return { ok: true };
         return { ok: false, error: squashAtomCommandFailure(result) };
       },
