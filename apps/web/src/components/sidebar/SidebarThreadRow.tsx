@@ -45,6 +45,7 @@ import {
   ArrowRightLeftIcon,
   BotIcon,
   CheckIcon,
+  ChevronRightIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -1265,6 +1266,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     onSnooze(threadRef, preset);
   };
   const [snoozeMenuOpenRaw, setSnoozeMenuOpen] = useState(false);
+  // Nested chats follow the open session until toggled; the toggle holds only while openness is unchanged.
+  const [chatsToggle, setChatsToggle] = useState<{ active: boolean; expanded: boolean } | null>(
+    null,
+  );
   // If the turn isn't queued even at zero message age, no clock reading
   // could make it queued. Skip the clock reset and its extra render as the
   // thread streams. Otherwise keep the clock in state so the compiler can't freeze it.
@@ -1413,7 +1418,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <span
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
       className={cn(
-        "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
+        "min-w-0 text-start transition-opacity motion-reduce:transition-none",
+        props.sessionRow ? "text-sm leading-4.5" : "text-sm",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
         shouldRecede ? "font-normal" : "font-medium",
         isRegeneratingTitle
@@ -1863,21 +1869,35 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
   // The pin sits after a leading project icon, where it sat before the line could be arranged.
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
-  const metaLine = bottomFolds ? null : (
-    <div
-      className={cn(
-        // A kept line holds its height with nothing on it.
-        "mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
-        // Clipped across only: the line can be shorter than the badge's reach below the icon.
-        LINE_BADGE_ROOM_CLASS_NAME,
-        titleLine === "bottom" &&
-          !inFolderVariant &&
-          (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
-      )}
-    >
-      {renderLine("bottom", tokensFor("bottom"))}
-    </div>
-  );
+  // Session rows show the status on their second line, like the VS Code extension's list.
+  const sessionStatus =
+    props.sessionRow && topStatus && !isWokeStatus ? (
+      <span
+        className={cn("inline-flex shrink-0 items-center gap-1 font-medium", topStatus.className)}
+      >
+        <TopStatusIcon icon={topStatus.icon} className="size-3" />
+        {topStatus.label}
+      </span>
+    ) : null;
+  const metaLine =
+    bottomFolds && !props.sessionRow ? null : (
+      <div
+        className={cn(
+          // A kept line holds its height with nothing on it. Session rows always keep it, so every
+          // row in the list has the same height.
+          "flex min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
+          props.sessionRow ? "h-4" : "mt-0.5 min-h-4",
+          // Clipped across only: the line can be shorter than the badge's reach below the icon.
+          LINE_BADGE_ROOM_CLASS_NAME,
+          titleLine === "bottom" &&
+            !inFolderVariant &&
+            (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
+        )}
+      >
+        {sessionStatus}
+        {renderLine("bottom", tokensFor("bottom"))}
+      </div>
+    );
   const titleLineItems = renderLine("middle", tokensFor("middle"));
   // Matches the rendered height so content-visibility reserves the right space before a row paints.
   // A growing title is hinted at one line: a card that has not painted yet can be one line short.
@@ -1890,24 +1910,53 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
+  const hasNestedChats = Boolean(props.sessionChildren?.length && props.sessionChildActions);
+  const chatsExpanded =
+    chatsToggle !== null && chatsToggle.active === props.isActive
+      ? chatsToggle.expanded
+      : props.isActive;
   const nestedChats =
-    props.sessionChildren && props.sessionChildActions ? (
+    hasNestedChats && chatsExpanded && props.sessionChildren && props.sessionChildActions ? (
       <SidebarSessionChildren
-        key={props.isActive ? "active" : "inactive"}
         sessionKey={threadKey}
         threads={props.sessionChildren}
         activeChildKey={props.sessionActiveChildKey ?? null}
-        defaultExpanded={props.isActive}
+        familyMounted={props.isActive}
         {...props.sessionChildActions}
       />
     ) : null;
+  const chatsLabel = chatsExpanded
+    ? gt`Hide chats (${{ count: props.sessionChildren?.length ?? 0 }})`
+    : gt`Show chats (${{ count: props.sessionChildren?.length ?? 0 }})`;
+  const chatsChevron = hasNestedChats ? (
+    <SharedTooltipTrigger
+      render={
+        <button
+          type="button"
+          aria-expanded={chatsExpanded}
+          aria-label={chatsLabel}
+          data-sidebar-action-for={threadKey}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            setChatsToggle({ active: props.isActive, expanded: !chatsExpanded });
+          }}
+          className="absolute start-4 top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        />
+      }
+      label={chatsLabel}
+    >
+      <ChevronRightIcon
+        aria-hidden
+        className={cn("size-3.5 transition-transform", chatsExpanded && "rotate-90")}
+      />
+    </SharedTooltipTrigger>
+  ) : null;
 
   if (variant !== "card") {
     const outline = variant === "outline";
     const multiline =
-      variant === "folder-multiline" ||
-      outline ||
-      (variant === "folder" && props.sessionRow && props.isActive);
+      variant === "folder-multiline" || outline || (variant === "folder" && props.sessionRow);
     const inFolder = variant === "folder" || multiline;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
@@ -1918,7 +1967,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         ? outline
           ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
           : props.sessionRow
-            ? "[contain-intrinsic-size:auto_--spacing(11.5)]"
+            ? "[contain-intrinsic-size:auto_--spacing(8.5)]"
             : "[contain-intrinsic-size:auto_--spacing(13.5)]"
         : outline
           ? "[contain-intrinsic-size:auto_--spacing(6)]"
@@ -1998,10 +2047,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 rowSurfaceClassName,
                 outline && skipOffscreenClassName,
                 multiline
-                  ? cn(
-                      "flex flex-col justify-center px-2.5",
-                      props.sessionRow ? "py-0.5" : "py-1.5",
-                    )
+                  ? cn("flex flex-col justify-center px-2.5", props.sessionRow ? "py-px" : "py-1.5")
                   : cn("flex items-center gap-2.5 px-2.5", props.sessionRow ? "h-7" : "h-9"),
                 // Lines titles up with the folder name, past its chevron and icon.
                 outline ? "ps-3" : inFolder && "ps-9",
@@ -2017,7 +2063,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           }
         >
           {/* `contents` keeps one-line rows a single flex row. */}
-          <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+          <div
+            className={
+              multiline
+                ? cn(
+                    "flex min-w-0",
+                    props.sessionRow ? "items-start gap-2" : "h-6 items-center gap-2.5",
+                  )
+                : "contents"
+            }
+          >
             {inFolder || !shows("projectIcon") ? null : (
               <span
                 className={cn(
@@ -2060,7 +2115,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : (
               <span
                 className={cn(
-                  "relative flex h-6 shrink-0 items-center justify-end",
+                  "relative flex shrink-0 items-center justify-end",
+                  props.sessionRow && multiline ? "h-4.5" : "h-6",
                   outline ? "-ml-2.5 *:not-empty:ml-2.5" : "ml-auto min-w-8",
                   props.sweepAction !== null && "hidden",
                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
@@ -2089,7 +2145,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <AlarmClockIcon aria-hidden className="size-3" />
                       <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
                     </span>
-                  ) : (inFolder || isWokeStatus || props.sessionRow) && topStatus ? (
+                  ) : ((inFolder && !props.sessionRow) || isWokeStatus) && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.
                     // Outline rows keep the room for the title and show the icon alone.
                     <span

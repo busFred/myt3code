@@ -97,7 +97,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       data-testid="sidebar-project-folder"
       className={cn(
         "group/project-folder relative list-none first:mt-0",
-        props.sessionCount === undefined ? "mt-2" : "mt-1",
+        props.sessionCount === undefined ? "mt-2" : "mt-0.5",
       )}
     >
       <button
@@ -144,7 +144,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         }}
         className={cn(
           "flex w-full cursor-pointer [&[draggable=true]]:cursor-grab items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70",
-          props.sessionCount === undefined ? "h-8" : "h-7",
+          props.sessionCount === undefined ? "h-8" : "h-6",
         )}
       >
         <ProjectFavicon
