@@ -155,7 +155,10 @@ export function ThreadDetailsUsage({
     ]);
   }
   const collapsed = collapsedGroups(saved);
-  if (!resolved && quotas.length === 0) return null;
+  const emptyPool =
+    resolved?.kind === "pool" &&
+    resolved.windows.every((window) => window.remainingPercent === null);
+  if ((!resolved || emptyPool) && quotas.length === 0) return null;
 
   return (
     <ThreadDetailsSection

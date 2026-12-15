@@ -878,11 +878,15 @@ export function UsageLimitsPooled({
     ...pools.flatMap((pool) => pool.windows.map((window) => window.resets[0]?.at ?? Infinity)),
   );
   const resetPassed = useDeadlinePassed(nextReset);
+  const expiredPool = pools.some(
+    (pool) =>
+      pool.windows.length > 0 && pool.windows.every((window) => window.remainingPercent === null),
+  );
   const refreshAtReset = useEffectEvent(onReset);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- advance the displayed clock once at the next quota boundary
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refresh when an expired pool appears or the next quota boundary passes
   useEffect(() => {
-    if (resetPassed) refreshAtReset();
-  }, [resetPassed]);
+    if (resetPassed || expiredPool) refreshAtReset();
+  }, [resetPassed, expiredPool]);
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);

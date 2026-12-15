@@ -370,7 +370,7 @@ export function UsagePage() {
       .map(([environmentId]) => environmentId),
   );
   const autoRefreshLimits = useEffectEvent(() => {
-    void refreshLimits(true);
+    void refreshLimits(true).catch(() => undefined);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes provider limits from the server when the connected environment set changes
   useEffect(() => {
@@ -567,7 +567,7 @@ export function UsagePage() {
                 now={limitsNow}
                 onReset={() => {
                   setLimitsNow(Date.now());
-                  void refreshLimits(true);
+                  void refreshLimits(true).catch(() => undefined);
                 }}
               />
             ) : shown === null ? (
