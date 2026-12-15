@@ -75,7 +75,10 @@ export function ThreadDetailsUsage({
   const now = Date.parse(`${nowMinute}:00Z`);
   const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
   const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
-  if (!resolved && quotas.length === 0) return null;
+  const emptyPool =
+    resolved?.kind === "pool" &&
+    resolved.windows.every((window) => window.remainingPercent === null);
+  if ((!resolved || emptyPool) && quotas.length === 0) return null;
 
   return (
     <ThreadDetailsSection
