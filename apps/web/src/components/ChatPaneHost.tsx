@@ -10,6 +10,7 @@ import {
   closeChatPane,
   closeChatTab,
   openDraftToSide,
+  openChatPaneTarget,
   keepChatPaneTab,
 } from "../chatPaneActions";
 import {
@@ -477,7 +478,11 @@ export function ChatPaneHost({
   const syncedRoute = useRef<string | null>(null);
   const syncRoute = useStableCallback(() => {
     updateChatPaneLayout((current) =>
-      openChatTab(reconcilePromotedChatPanes(current, resolvePromotion), routeTarget, "route"),
+      openChatPaneTarget(
+        reconcilePromotedChatPanes(current, resolvePromotion),
+        routeTarget,
+        "route",
+      ),
     );
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records route changes while pane actions can stage a layout for the pending navigation

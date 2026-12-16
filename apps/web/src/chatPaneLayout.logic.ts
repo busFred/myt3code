@@ -483,6 +483,28 @@ export function splitChatPane(
   return focusPane(split, pane.id);
 }
 
+export function openSideChatTab(
+  layout: ChatPaneLayout,
+  parent: ThreadRouteTarget,
+  target: ThreadRouteTarget,
+  size: Size,
+  mode: "preview" | "pinned" | "route",
+): ChatPaneLayout {
+  if (findChatPane(layout, target)) return openChatTab(layout, target, mode);
+  const base = openChatTab(layout, parent, "route");
+  const { groups } = chatPaneGeometry(base.root!, size);
+  const { rect } = groups.find(({ pane }) => pane.id === base.focusedPaneId)!;
+  const right = groups.find(
+    ({ rect: other }) =>
+      Math.abs(other.x - (rect.x + rect.width + CHAT_PANE_GAP)) < 0.01 &&
+      other.y < rect.y + rect.height &&
+      other.y + other.height > rect.y,
+  );
+  if (right) return moveChatTab(base, target, right.pane.id);
+  const split = splitChatPane(base, base.focusedPaneId, target, "right", size);
+  return split === base ? openChatTab(layout, target, mode) : split;
+}
+
 export function resizeChatPanes(
   layout: ChatPaneLayout,
   split: ChatPaneSplit,
