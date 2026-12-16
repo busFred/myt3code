@@ -1,8 +1,8 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
-import { dropChatPaneTab, keepChatPaneTab, type ChatPaneDrop } from "../../chatPaneActions";
-import { chatTabKey } from "../../chatPaneLayout.logic";
+import type { ChatPaneDrop } from "../../chatPaneActions";
+import { loadedVscodeLayout } from "../../vscodeLayout";
 import type { ThreadRouteTarget } from "../../threadRoutes";
 import { SidebarPointerSensor } from "../Sidebar.pointer";
 import type { ThreadContextDropRef } from "./threadContextDrop.logic";
@@ -168,7 +168,7 @@ export function dropThreadContext(
   if ("composer" in target) {
     target.composer.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: threads }));
   } else {
-    dropChatPaneTab({ kind: "server", threadRef }, target.pane);
+    loadedVscodeLayout()?.dropChatPaneTab({ kind: "server", threadRef }, target.pane);
   }
   return true;
 }
@@ -182,7 +182,7 @@ function startTabDrag(
   if (!event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
   return new SidebarPointerSensor({
     event,
-    active: chatTabKey(target),
+    active: target.kind === "draft" ? target.draftId : target.threadRef.threadId,
     options: {
       distance: 6,
       onAttach: () => {},
@@ -193,12 +193,12 @@ function startTabDrag(
         }
         const drop = findDropTarget(point, true, false);
         if (!drop || !("pane" in drop)) return false;
-        dropChatPaneTab(target, drop.pane);
+        loadedVscodeLayout()?.dropChatPaneTab(target, drop.pane);
         return true;
       },
     },
     onStart: () => {
-      if (!fromSidebar) keepChatPaneTab(target);
+      if (!fromSidebar) loadedVscodeLayout()?.keepChatPaneTab(target);
     },
     onMove: (point) => moveDrag(point, { title, count: 1 }, true, fromSidebar),
     onPending: () => {},

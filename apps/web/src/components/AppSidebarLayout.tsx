@@ -44,7 +44,7 @@ import {
   usePanelAnimationSettings,
   usePanelNavigationSuppression,
 } from "../panelAnimations";
-import { ChatPaneTitleBar, ChatPaneTitleBarSlot } from "./ChatPaneTitleBar";
+import { useVscodeLayout } from "../vscodeLayout";
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
@@ -447,6 +447,7 @@ export function AppSidebarLayout({
 }) {
   const gt = useGT();
   const titleBar = useLayoutMode() === "vscode" && showSidebar;
+  const layout = useVscodeLayout(titleBar);
   const [titleBarSlot, setTitleBarSlot] = useState<HTMLDivElement | null>(null);
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
@@ -540,12 +541,14 @@ export function AppSidebarLayout({
         storageKey="chat_thread_sidebar_open"
         style={sidebarProviderStyle}
       >
-        {titleBar ? (
+        {layout ? (
           <>
-            <ChatPaneTitleBar controlsRef={setTitleBarSlot} />
+            <layout.ChatPaneTitleBar controlsRef={setTitleBarSlot} />
             <div className="relative flex min-h-0 flex-1 overflow-hidden bg-(--app-chrome-background) [&>[data-slot=sidebar-inset]]:h-auto">
               {sidebar}
-              <ChatPaneTitleBarSlot value={titleBarSlot}>{children}</ChatPaneTitleBarSlot>
+              <layout.ChatPaneTitleBarSlot value={titleBarSlot}>
+                {children}
+              </layout.ChatPaneTitleBarSlot>
             </div>
           </>
         ) : (

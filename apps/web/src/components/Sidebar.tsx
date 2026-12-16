@@ -148,7 +148,7 @@ import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
-import { canOpenThreadToSide, openThreadInChatPane, openThreadToSide } from "../chatPaneActions";
+import { useVscodeLayout } from "../vscodeLayout";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
@@ -274,12 +274,6 @@ import {
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
-import {
-  useSidebarSessionChildren,
-  useSidebarSessionTasks,
-  useSidebarSessionFamily,
-} from "./sidebar/SidebarSessionChildren";
-import { SidebarSessionShortcuts } from "./sidebar/SidebarSessionShortcuts";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
@@ -515,6 +509,7 @@ function threadShellKey(thread: Pick<SidebarThreadSummary, "environmentId" | "id
   return scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 }
 
+const NO_SESSION_DATA = Atom.make(null);
 const NO_SORTABLE_ITEMS: readonly SidebarListItem[] = [];
 const NO_DRAGGED_ORDER: readonly string[] = [];
 function resolveDraggedSettledOrder(
@@ -1116,9 +1111,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const manualProjectOrder = useClientSettings(
     (settings) => settings.sidebarProjectSortOrder === "manual",
   );
-  const vscodeLayout = useLayoutMode() === "vscode";
-  const sessionChildren = useSidebarSessionChildren(vscodeLayout);
-  const sessionTasks = useSidebarSessionTasks(vscodeLayout);
+  const layout = useVscodeLayout(useLayoutMode() === "vscode");
+  const vscodeLayout = layout !== null;
+  const sessionChildren = useAtomValue(layout?.sessionChildrenAtom ?? NO_SESSION_DATA);
+  const sessionTasks = useAtomValue(layout?.sessionTasksAtom ?? NO_SESSION_DATA);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const groupTintEnabled = useClientSettings((settings) => settings.sidebarThreadGroupTint);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
@@ -1269,7 +1265,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? null
       : (sessionChildren?.sessionByChild.get(scopedThreadKey(routeThreadRef)) ??
         scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads)));
-  useSidebarSessionFamily(vscodeLayout ? routeRowThreadKey : null);
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
   const routeKeyInPlace = routeDraftThread?.promotedTo != null;
@@ -1899,9 +1894,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       clearSelection();
       if (isMobile) setOpenMobile(false);
       const target = { kind: "server", threadRef } as const;
-      if (event.altKey) openThreadToSide(target);
+      if (event.altKey) layout.openThreadToSide(target);
       else
-        void openThreadInChatPane(
+        void layout.openThreadInChatPane(
           router,
           target,
           event.metaKey || event.ctrlKey || event.button === 1 || event.type === "dblclick"
@@ -1955,10 +1950,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     doc.addEventListener("pointerdown", disarm, true);
   };
   const handleThreadClickStable = useStableCallback(handleThreadClick);
-  const sessionChildActions = {
-    providerEntries: providerEntriesByEnvironment,
-    onNavigate: handleThreadClickStable,
-  };
+  const sessionChildActions = layout
+    ? {
+        Controls: layout.SidebarSessionControls,
+        providerEntries: providerEntriesByEnvironment,
+        onNavigate: handleThreadClickStable,
+      }
+    : undefined;
 
   // Snapshot navigation before partition mutation; background parks use a null plan.
   const planForwardNavigation = (
@@ -3495,7 +3493,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 ),
                 canTriage: threadTriagePermitted(threadRef.environmentId),
                 ...(vscodeLayout
-                  ? { canOpenToSide: canOpenThreadToSide({ kind: "server", threadRef }) }
+                  ? { canOpenToSide: layout.canOpenThreadToSide({ kind: "server", threadRef }) }
                   : {}),
                 ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
                   ? { grouped: !!thread.group }
@@ -3561,7 +3559,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
         switch (clicked.value) {
           case "open-to-side":
-            openThreadToSide({ kind: "server", threadRef });
+            layout?.openThreadToSide({ kind: "server", threadRef });
             return;
           case "group":
             openThreadGroupDialog({ kind: "add", threads: [thread] });
@@ -3850,6 +3848,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
     <SidebarFolderDrop>
+      {layout ? <layout.SidebarSessionFamily sessionKey={routeRowThreadKey} /> : null}
       {vscodeLayout ? null : <SidebarChromeHeader isElectron={isElectron} />}
       <SidebarContent
         ref={sidebarContentRef}
@@ -3879,7 +3878,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }}
           >
             {vscodeLayout ? (
-              <SidebarSessionShortcuts
+              <layout.SidebarSessionShortcuts
                 onNewSession={handleNewThreadClick}
                 newSessionDisabled={projects.length === 0}
                 shortcut={shortcutLabelForCommand(keybindings, "chat.new")}
@@ -4166,6 +4165,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             ? "card"
                             : "slim";
                       const children = sessionChildren?.childrenBySession.get(threadKey);
+                      const tasks = sessionTasks?.get(threadKey);
                       return (
                         <MemoSortableThreadRow
                           key={threadKey}
@@ -4231,11 +4231,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           isActive={active}
                           sessionRow={vscodeLayout}
                           sessionChildren={children}
-                          sessionTasks={sessionTasks?.get(threadKey)}
+                          sessionTasks={tasks}
                           sessionActiveChildKey={
                             vscodeLayout && routeRowThreadKey === threadKey ? routeThreadKey : null
                           }
-                          sessionChildActions={vscodeLayout ? sessionChildActions : undefined}
+                          sessionChildActions={
+                            children?.length || tasks?.length ? sessionChildActions : undefined
+                          }
                           revealRef={routeRowThreadKey === threadKey ? revealActiveRow : undefined}
                           isRouteThread={routeThreadKey === threadKey}
                           readOpensPullRequestsInRightPanel={readOpensPullRequestsInRightPanel}
