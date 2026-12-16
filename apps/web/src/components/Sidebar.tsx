@@ -1063,10 +1063,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const vscodeLayout = useLayoutMode() === "vscode";
-  const pinnedExpanded = useUiStateStore(
-    (state) => state.projectExpandedById["vscode:pinned"] ?? true,
-  );
-  const setProjectExpanded = useUiStateStore((state) => state.setProjectExpanded);
   const sessionChildren = useSidebarSessionChildren(vscodeLayout);
   const sessionTasks = useSidebarSessionTasks(vscodeLayout);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
@@ -2387,7 +2383,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
     const pinnedRows = rowsOf(pinnedThreads, "pinned");
-    if (!vscodeLayout || pinnedExpanded) items.push(...pinnedRows);
+    items.push(...pinnedRows);
     items.push({ kind: "marker", marker: "pinned-divider" });
     const activeRows = folderRows?.flat() ?? rowsOf(activeThreads, "active");
     items.push({ kind: "marker", marker: "active-placeholder" });
@@ -4057,9 +4053,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             renderThreadRow(
                               threadByKey.get(item.key)!,
                               item.section,
-                              vscodeLayout && item.section === "pinned"
-                                ? "folder:pinned"
-                                : undefined,
+                              // Two-line rows at the root: "pinned" is not a folder row, so no guide.
+                              vscodeLayout && item.section === "pinned" ? "pinned" : undefined,
                             ),
                           );
                         continue;
@@ -4138,30 +4133,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         case "pinned-header":
                           if (vscodeLayout && pinnedThreads.length > 0)
                             items.push(
-                              <li key="pinned-group" className="list-none">
-                                <button
-                                  type="button"
-                                  data-sidebar-row="folder:pinned"
-                                  aria-expanded={pinnedExpanded}
-                                  onClick={() =>
-                                    setProjectExpanded("vscode:pinned", !pinnedExpanded)
-                                  }
-                                  className="flex h-6 w-full cursor-pointer items-center gap-1 rounded-md px-0.5 text-left hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                                >
-                                  <ChevronDownIcon
-                                    aria-hidden
-                                    className={cn(
-                                      "size-3 shrink-0 text-sidebar-muted-foreground",
-                                      !pinnedExpanded && "-rotate-90",
-                                    )}
-                                  />
-                                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-foreground/90">{gt(
-                                    { context: "sidebar section" },
-                                  )`Pinned`}</span>
-                                  <span className="text-xs tabular-nums text-sidebar-muted-foreground">
-                                    {pinnedThreads.length}
-                                  </span>
-                                </button>
+                              <li
+                                key="pinned-group"
+                                className="flex h-6 list-none items-center ps-5 pe-1.5 text-xs font-medium text-sidebar-foreground/90"
+                              >
+                                <span className="min-w-0 flex-1 truncate">{gt({
+                                  context: "sidebar section",
+                                })`Pinned`}</span>
+                                <span className="tabular-nums text-sidebar-muted-foreground">
+                                  {pinnedThreads.length}
+                                </span>
                               </li>,
                             );
                           items.push(
