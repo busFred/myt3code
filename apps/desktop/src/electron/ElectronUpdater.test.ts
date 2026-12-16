@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { AppUpdater, autoUpdater } from "electron-updater";
@@ -181,7 +182,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
           "7",
           `relaunched AppImage inherited the updating process's fd 7 (open fds: ${descriptors.join(" ")})`,
         );
-      }).pipe(Effect.provide([ElectronUpdater.layer, NodeServices.layer])),
+      }).pipe(Effect.provide(ElectronUpdater.layer.pipe(Layer.provideMerge(NodeServices.layer)))),
     );
   },
 );
@@ -289,11 +290,14 @@ describe("desktop updater version order", () => {
 
       assert.strictEqual(yield* decide("0.1.14-rev.1"), false);
       // The flag is module-wide, so it is cleared even when the assertion fails.
-      yield* ElectronUpdater.make.setAcceptSameVersion(true).pipe(
-        Effect.andThen(decide("0.1.14-rev.1")),
-        Effect.tap((accepted) => Effect.sync(() => assert.strictEqual(accepted, true))),
-        Effect.ensuring(ElectronUpdater.make.setAcceptSameVersion(false)),
-      );
+      yield* Effect.gen(function* () {
+        const service = yield* ElectronUpdater.ElectronUpdater;
+        yield* service.setAcceptSameVersion(true).pipe(
+          Effect.andThen(decide("0.1.14-rev.1")),
+          Effect.tap((accepted) => Effect.sync(() => assert.strictEqual(accepted, true))),
+          Effect.ensuring(service.setAcceptSameVersion(false)),
+        );
+      }).pipe(Effect.provide(ElectronUpdater.layer.pipe(Layer.provideMerge(NodeServices.layer))));
 
       assert.strictEqual(yield* decide("0.1.14"), false);
       updater.allowDowngrade = true;

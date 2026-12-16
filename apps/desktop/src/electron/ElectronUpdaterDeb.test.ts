@@ -122,30 +122,34 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
           });
           const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
           let prompts = 0;
-          const install = electronUpdater
+          // The layer captures its install services, so the mocks go in when the service is made.
+          const services = yield* Effect.context<
+            FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+          >().pipe(
+            Effect.provideService(FileSystem.FileSystem, localFs),
+            Effect.provideService(
+              ChildProcessSpawner.ChildProcessSpawner,
+              ChildProcessSpawner.make((command) => {
+                if (command._tag !== "StandardCommand") return Effect.die("unexpected pipeline");
+                assert.equal(command.command, "/usr/bin/pkexec");
+                assert.include(command.args.join(" "), "/usr/bin/dpkg -r t3code");
+                assert.include(command.args.join(" "), `"${image}" flags=(unconfined)`);
+                return spawner.spawn(
+                  ChildProcess.make("/bin/sh", ["-c", ++prompts === 1 ? "exit 126" : "exit 0"]),
+                );
+              }),
+            ),
+          );
+          const install = ElectronUpdater.make(services)
             .quitAndInstall({ isSilent: true, isForceRunAfter: true })
             .pipe(
               Effect.provideService(HostProcess.HomeDirectory, dir),
               Effect.provideService(HostProcess.Environment, {}),
-              Effect.provideService(FileSystem.FileSystem, localFs),
-              Effect.provideService(
-                ChildProcessSpawner.ChildProcessSpawner,
-                ChildProcessSpawner.make((command) => {
-                  if (command._tag !== "StandardCommand") return Effect.die("unexpected pipeline");
-                  assert.equal(command.command, "/usr/bin/pkexec");
-                  assert.include(command.args.join(" "), "/usr/bin/dpkg -r t3code");
-                  assert.include(command.args.join(" "), `"${image}" flags=(unconfined)`);
-                  return spawner.spawn(
-                    ChildProcess.make("/bin/sh", ["-c", ++prompts === 1 ? "exit 126" : "exit 0"]),
-                  );
-                }),
-              ),
             );
           yield* Effect.flip(install);
           assert.isFalse(yield* fs.exists(image));
           assert.isFalse(yield* fs.exists(launcher));
           assert.isFalse(yield* Deferred.isDone(quit));
-          yield* electronUpdater.downloadUpdate;
           yield* install;
           yield* Deferred.await(quit);
           assert.equal(prompts, 2);
