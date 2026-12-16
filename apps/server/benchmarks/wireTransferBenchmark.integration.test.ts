@@ -1276,6 +1276,36 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
           totals: diffWebSocketTransferTotals(afterSettingsEdit, afterProviderRefresh),
         }),
       );
+      for (const [id, key, value] of [
+        ["settings-share-layout", "layoutMode", "vscode"],
+        ["settings-share-theme", "theme", "x".repeat(32 * 1024 - 2)],
+      ] as const) {
+        const before = wsConfig.recorder.totals();
+        const updated = yield* wsConfig.client[WS_METHODS.serverUpdateSettings]({
+          patch: { sharedDeviceSettings: { [key]: { value, setAt: FIXED_ISO } } },
+          sparseResult: true,
+          settingsDefaultsDigest: SERVER_SETTINGS_DEFAULTS_DIGEST,
+        }).pipe(Effect.orDie);
+        assert.equal(updated.sharedDeviceSettings[key]?.value, value);
+        yield* collectUntil(
+          configQueue,
+          (event) =>
+            event.type === "settingsPatched" &&
+            event.payload.set.sharedDeviceSettings !== undefined,
+        );
+        yield* wsConfig.recorder.awaitFlushed;
+        scenarios.push(
+          wsScenarioInput({
+            bucket: "cold-connect-config",
+            id,
+            label:
+              key === "theme"
+                ? "WS share 32 KiB theme and broadcast"
+                : "WS share layout and broadcast",
+            totals: diffWebSocketTransferTotals(wsConfig.recorder.totals(), before),
+          }),
+        );
+      }
       yield* wsConfig.close;
 
       // Server lifecycle bootstrap stream (welcome + ready).

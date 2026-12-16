@@ -34,6 +34,8 @@ const WIRE_SCENARIO_IDS = [
   "config-late-discovery",
   "config-provider-refresh",
   "settings-single-field-edit",
+  "settings-share-layout",
+  "settings-share-theme",
   "server-lifecycle-subscribe",
   "shell-snapshot-cold",
   "shell-snapshot-conditional",
@@ -141,6 +143,9 @@ const SCENARIO_CEILINGS: Readonly<
     "config-late-discovery": { totalWireBytes: 15_200, totalDecodedBytes: 122_000 },
     "config-provider-refresh": { totalWireBytes: 300, totalDecodedBytes: 1_600 },
     "settings-single-field-edit": { totalWireBytes: 350, totalDecodedBytes: 7_900 },
+    "settings-share-layout": { totalWireBytes: 500, totalDecodedBytes: 1_100 },
+    // The theme crosses the socket in the request, sparse result and subscribed patch.
+    "settings-share-theme": { totalWireBytes: 1500, totalDecodedBytes: 101_000 },
     "server-lifecycle-subscribe": { totalWireBytes: 650, totalDecodedBytes: 1_100 },
     "shell-snapshot-cold": { totalWireBytes: 2_900, totalDecodedBytes: 50_500 },
     "shell-snapshot-conditional": { totalWireBytes: 2_900, totalDecodedBytes: 50_500 },
@@ -170,6 +175,9 @@ const SCENARIO_CEILINGS: Readonly<
     "config-late-discovery": { totalWireBytes: 122_000, totalDecodedBytes: 122_000 },
     "config-provider-refresh": { totalWireBytes: 1_600, totalDecodedBytes: 1_600 },
     "settings-single-field-edit": { totalWireBytes: 7_900, totalDecodedBytes: 7_900 },
+    "settings-share-layout": { totalWireBytes: 1_100, totalDecodedBytes: 1_100 },
+    // The theme crosses the socket in the request, sparse result and subscribed patch.
+    "settings-share-theme": { totalWireBytes: 101_000, totalDecodedBytes: 101_000 },
     "server-lifecycle-subscribe": { totalWireBytes: 1_150, totalDecodedBytes: 1_100 },
     "shell-snapshot-cold": { totalWireBytes: 51_000, totalDecodedBytes: 50_500 },
     "shell-snapshot-conditional": { totalWireBytes: 51_000, totalDecodedBytes: 50_500 },
