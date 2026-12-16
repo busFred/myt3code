@@ -143,6 +143,22 @@ export function expectsPrimaryEnvironment(): boolean {
   return !isHostedStaticApp() && !isLocalEnvironmentDisabled();
 }
 
+/** Whether an environment's connection may still answer soon: not yet settled offline or blocked. */
+export const environmentConnectionSettlingAtom = Atom.family(
+  (environmentId: EnvironmentId | null) =>
+    Atom.make((get) => {
+      if (environmentId === null) return false;
+      const state = AsyncResult.value(get(environmentCatalog.stateAtom(environmentId)));
+      if (Option.isNone(state)) return true;
+      const connection = state.value;
+      return (
+        connection.phase === "available" ||
+        connection.phase === "connecting" ||
+        (connection.phase === "backoff" && connection.attempt <= 2)
+      );
+    }).pipe(Atom.withLabel("web-environment-connection-settling")),
+);
+
 export const allReachableShellsLiveAtom = Atom.make((get) => {
   const catalog = get(environmentCatalog.catalogValueAtom);
   if (!catalogIsComplete(catalog, expectsPrimaryEnvironment())) return false;
