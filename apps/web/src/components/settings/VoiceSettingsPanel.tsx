@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { ReadAloudSettingsSection } from "./ReadAloudSettingsSection";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -1087,12 +1088,21 @@ function SpeechModelSummaryRow({
 
 /** A titled run of rows inside Advanced; `id` keeps an older section anchor working. */
 function AdvancedGroup(props: { title: string; id?: string; children: ReactNode }) {
+  const compact = useSettingsEditor();
   return (
     <SettingsSearchTarget id={props.id} role="group" aria-label={props.title}>
-      <h3 className="px-3 pt-4 pb-1 text-xs font-semibold text-muted-foreground sm:px-4">
+      <h3
+        className={
+          compact
+            ? "px-3 pt-2 text-sm font-semibold sm:px-4"
+            : "px-3 pt-4 pb-1 text-xs font-semibold text-muted-foreground sm:px-4"
+        }
+      >
         {props.title}
       </h3>
-      <div className="*:not-first:border-t *:not-first:border-border/50">{props.children}</div>
+      <div className={compact ? "space-y-1" : "*:not-first:border-t *:not-first:border-border/50"}>
+        {props.children}
+      </div>
     </SettingsSearchTarget>
   );
 }

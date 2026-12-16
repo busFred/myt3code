@@ -24,6 +24,7 @@ export function ThreadDetailsItemsRow() {
   return (
     <SettingsRow
       {...searchableSetting("thread-details-items")}
+      onlyLayout="native"
       shareDeviceSettings={[
         "threadDetailsItems",
         "threadDetailsOrder",

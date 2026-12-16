@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import {
   CheckIcon,
   CopyIcon,
@@ -554,6 +555,7 @@ export function ThemeLibrary({
   setThemeHalf: (appearance: ThemeAppearance, themeId: string | null) => boolean;
 }) {
   const setting = useSearchableSetting();
+  const compact = useSettingsEditor();
   const gt = useGT();
   const openThemeEditor = useThemeEditorStore((store) => store.openThemeEditor);
   const environmentThemes = useEnvironmentThemeDefinitions();
@@ -868,12 +870,25 @@ export function ThemeLibrary({
   return (
     <div className="space-y-3">
       <div className="flex min-h-7 items-center justify-between px-3 sm:px-4">
-        <h3 className="text-base font-semibold text-foreground">{setting("color-scheme").title}</h3>
+        <h3
+          className={compact ? "text-sm font-semibold" : "text-base font-semibold text-foreground"}
+        >
+          {setting("color-scheme").title}
+        </h3>
         <UseOnAllDevicesButton label={setting("color-scheme").title} settingKeys="appearanceMode" />
       </div>
       {renderModeTiles()}
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-3 px-3 pt-5 sm:px-4">
-        <h3 className="text-base font-semibold text-foreground">{setting("theme").title}</h3>
+      <div
+        className={cn(
+          "flex min-h-8 flex-wrap items-center justify-between gap-3 px-3 sm:px-4",
+          !compact && "pt-5",
+        )}
+      >
+        <h3
+          className={compact ? "text-sm font-semibold" : "text-base font-semibold text-foreground"}
+        >
+          {setting("theme").title}
+        </h3>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <UseOnAllDevicesButton
             label={setting("theme").title}

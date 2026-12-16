@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
@@ -498,6 +499,7 @@ function ManagedCodexSetup({
                 ? gt`Using your installed Codex.`
                 : gt`Managed by T3 Code.`
             : (installation?.message ?? gt`T3 Code downloads and manages Codex for you.`);
+  const compact = useSettingsEditor();
   const accountDescription = finishingSignIn ? (
     gt`Finishing sign-in...`
   ) : installActive ? (
@@ -685,11 +687,15 @@ function ManagedCodexSetup({
     auth?.phase === "idle" && auth.message?.startsWith("Signed out locally.") ? auth.message : null;
 
   return (
-    <section aria-label={gt`Codex setup`} className="divide-y divide-border/50">
+    <section
+      aria-label={gt`Codex setup`}
+      className={compact ? "space-y-1" : "divide-y divide-border/50"}
+    >
       {accountPicker}
       <SettingsRow
         title={gt`ChatGPT account`}
-        description={accountDescription}
+        description={compact ? undefined : accountDescription}
+        status={compact ? accountDescription : undefined}
         control={
           <div className="flex max-w-88 flex-wrap items-center justify-end gap-2">
             {authActive ? (

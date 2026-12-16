@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
@@ -604,6 +605,7 @@ function ScheduledTaskEnvironmentList({
   readonly onUseTemplate: ((template: Partial<DraftState>) => void) | undefined;
 }) {
   const messages = useMessages();
+  const compact = useSettingsEditor();
   const gt = useGT();
   const { scope, environments } = useSettingsScope();
   const connectedIds = environments.flatMap((environment) =>
@@ -664,7 +666,10 @@ function ScheduledTaskEnvironmentList({
         {populated.map(({ environment, tasks, timeZone }) => {
           const { primary, secondary } = settingsScopeEnvironmentLabels(environment, environments);
           return (
-            <div key={environment.environmentId} className="divide-y divide-border/50">
+            <div
+              key={environment.environmentId}
+              className={compact ? "space-y-1" : "divide-y divide-border/50"}
+            >
               <EnvironmentRow
                 kind={resolveEnvironmentMachineKind(environment.serverConfig)}
                 label={primary}
@@ -955,6 +960,7 @@ function ScheduledTaskRow({
 }) {
   const messages = useMessages();
   const locale = useLocale();
+  const compact = useSettingsEditor();
   const gt = useGT();
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
@@ -1003,7 +1009,7 @@ function ScheduledTaskRow({
   return (
     <SettingsRow
       title={<span dir={textDirection(task.title)}>{task.title}</span>}
-      description={<span className="line-clamp-2">{task.prompt}</span>}
+      description={compact ? task.prompt : <span className="line-clamp-2">{task.prompt}</span>}
       status={
         <div className="flex flex-wrap items-center gap-2">
           <span>

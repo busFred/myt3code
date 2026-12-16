@@ -55,6 +55,7 @@ export function ProjectActionsList({
             ) : null}
           </span>
         }
+        descriptionAsTooltip
         description={<code className="block max-w-full truncate font-mono">{script.command}</code>}
         control={
           <>

@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import {
   type ConnectionTarget,
   connectionRouteId,
@@ -94,10 +95,12 @@ export function EnvironmentRow({
   readonly className?: string;
   readonly children?: ReactNode;
 }) {
+  const compact = useSettingsEditor();
   return (
     <div
       className={cn(
-        "group/env-row grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-2.5 sm:px-4",
+        "group/env-row grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3 sm:px-4",
+        compact ? "min-h-7 py-0.5" : "py-2.5",
         className,
       )}
     >
@@ -107,9 +110,19 @@ export function EnvironmentRow({
         kind={kind}
         className={cn("size-4 text-muted-foreground", dimmed && "opacity-60")}
       />
-      <div className={cn("min-w-0", dimmed && "opacity-60")}>
+      <div
+        className={cn(
+          "min-w-0",
+          compact && "flex flex-wrap items-center gap-x-2",
+          dimmed && "opacity-60",
+        )}
+      >
         <p
-          className="truncate text-left text-sm font-medium text-foreground"
+          className={
+            compact
+              ? "truncate text-(length:--settings-row-text-size) font-semibold"
+              : "truncate text-left text-sm font-medium text-foreground"
+          }
           dir={textDirection(label)}
         >
           {label}

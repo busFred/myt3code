@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useEnvironmentScope } from "../../state/session";
@@ -101,7 +102,12 @@ import {
   whenNodeRemoveLabel,
 } from "./KeybindingsSettings.logic";
 import { SettingsGroup } from "./SettingsGroup";
-import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
+import {
+  SettingsPageContainer,
+  SettingsRow,
+  SettingsSection,
+  useSettingsSearchTarget,
+} from "./settingsLayout";
 import { keybindingSearchAnchorId, useSearchableSetting } from "./settingsSearch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -890,6 +896,7 @@ function KeybindingKeyControl({
   } = editor;
   const gt = useGT();
   const m = useMessages();
+  const compact = useSettingsEditor();
   const showPill = !isRecording && !isDirty;
 
   return (
@@ -936,7 +943,7 @@ function KeybindingKeyControl({
           placeholder={isRecording ? gt`Press shortcut` : gt`Unassigned`}
           size="sm"
           font="mono"
-          className="w-44"
+          className={compact ? "min-w-0 flex-1" : "w-44"}
           onFocus={() => setDraft({ isRecording: true })}
           onBlur={() => setDraft({ isRecording: false })}
           onChange={(event) => setKeyDraft(event.currentTarget.value)}
@@ -1085,11 +1092,14 @@ function KeybindingRowWhen({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const compact = useSettingsEditor();
   return (
     <span className="flex h-6 items-center gap-1.5">
-      <span className="text-xs leading-none text-muted-foreground/70">
-        {gt({ context: "heading for keybinding conditions" })`When`}
-      </span>
+      {compact ? null : (
+        <span className="text-xs leading-none text-muted-foreground/70">
+          {gt({ context: "heading for keybinding conditions" })`When`}
+        </span>
+      )}
       <WhenClauseControl
         editLabel={gt`Edit when clause for ${{ command: commandLabel(row.command, m) }}`}
         expression={editor.whenDraftExpression}
@@ -1121,6 +1131,60 @@ const KeybindingSettingsRow = memo(function KeybindingSettingsRow(props: Keybind
     props;
   const editor = useKeybindingRowEditor({ row, allRows, onSave });
 
+  const compact = useSettingsEditor();
+  const m = useMessages();
+  const targetRef = useSettingsSearchTarget<HTMLTableRowElement>(compact ? anchorId : undefined);
+  const warning = <KeybindingConflictWarning labels={editor.conflictLabels} />;
+  const menu = (
+    <KeybindingHoverRowMenu
+      row={row}
+      isSaving={isSaving}
+      onReset={onReset}
+      onUnassign={onUnassign}
+      onRemove={onRemove}
+    />
+  );
+  if (compact) {
+    const label = commandLabel(row.command, m);
+    return (
+      <tr
+        id={anchorId}
+        ref={targetRef}
+        tabIndex={-1}
+        className="group/row hover:bg-muted/40 focus-within:bg-muted/40"
+      >
+        <th
+          scope="row"
+          className="ps-3 pe-2 text-start text-(length:--settings-row-text-size) font-semibold sm:ps-4"
+        >
+          <SharedTooltipTrigger
+            label={label + " · " + row.command}
+            render={<span className="block truncate" />}
+          >
+            {label}
+          </SharedTooltipTrigger>
+        </th>
+        <td>
+          <div className="flex min-w-0 items-center gap-1">
+            {warning}
+            <KeybindingKeyControl
+              row={row}
+              editor={editor}
+              isSaving={isSaving}
+              pillClassName="max-w-full overflow-hidden"
+            />
+          </div>
+        </td>
+        <td>
+          <KeybindingRowWhen row={row} editor={editor} variables={variables} />
+        </td>
+        <td className="text-muted-foreground">
+          {row.source === "Default" ? <T>Default</T> : m(KEYBINDING_SOURCE_LABELS[row.source])}
+        </td>
+        <td>{menu}</td>
+      </tr>
+    );
+  }
   return (
     <SettingsRow
       id={anchorId}
@@ -1136,14 +1200,8 @@ const KeybindingSettingsRow = memo(function KeybindingSettingsRow(props: Keybind
       }
       control={
         <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <KeybindingConflictWarning labels={editor.conflictLabels} />
-          <KeybindingHoverRowMenu
-            row={row}
-            isSaving={isSaving}
-            onReset={onReset}
-            onUnassign={onUnassign}
-            onRemove={onRemove}
-          />
+          {warning}
+          {menu}
           <KeybindingKeyControl
             row={row}
             editor={editor}
@@ -1403,20 +1461,22 @@ function NewKeybindingCancelIcon({
 function NewKeybindingSettingsRow(props: NewKeybindingProps) {
   const { commandOptions, allRows, variables, isSaving, onSave, onCancel } = props;
   const draft = useNewKeybindingDraft({ allRows, onSave });
+  const compact = useSettingsEditor();
   const gt = useGT();
 
   return (
     <SettingsRow
       className="bg-muted/15"
-      blockControl
       title={gt`New keybinding`}
       description={
-        <span className="flex h-6 items-center gap-1.5">
-          <span className="text-xs leading-none text-muted-foreground/70">
-            {gt({ context: "heading for keybinding conditions" })`When`}
+        compact ? null : (
+          <span className="flex h-6 items-center gap-1.5">
+            <span className="text-xs leading-none text-muted-foreground/70">
+              {gt({ context: "heading for keybinding conditions" })`When`}
+            </span>
+            <NewKeybindingWhen draft={draft} variables={variables} />
           </span>
-          <NewKeybindingWhen draft={draft} variables={variables} />
-        </span>
+        )
       }
       control={
         <div className="flex flex-wrap items-center gap-2">
@@ -1424,10 +1484,11 @@ function NewKeybindingSettingsRow(props: NewKeybindingProps) {
             draft={draft}
             commandOptions={commandOptions}
             allRows={allRows}
-            className="w-56"
+            className={compact ? "w-44" : "w-56"}
           />
           <KeybindingConflictWarning labels={draft.conflictLabels} />
-          <NewKeybindingKeyInput draft={draft} className="w-44" />
+          <NewKeybindingKeyInput draft={draft} className={compact ? "w-32" : "w-44"} />
+          {compact ? <NewKeybindingWhen draft={draft} variables={variables} /> : null}
           <Button size="sm" disabled={isSaving || !draft.canSave} onClick={draft.save}>
             {isSaving ? gt`Saving` : gt({ context: "verb" })`Save`}
           </Button>
@@ -1447,19 +1508,55 @@ function KeybindingsGroups(props: KeybindingsGroupsProps) {
   const { groups, savingCommand, ...rowActions } = props;
   const m = useMessages();
   const anchorIds = keybindingAnchorIds(groups.flatMap((group) => group.rows));
-  return groups.map((group) => (
-    <SettingsSection key={group.id} id={`keybindings-${group.id}`} title={m(group.title)}>
-      {group.rows.map((row) => (
-        <KeybindingSettingsRow
-          key={row.id}
-          row={row}
-          anchorId={anchorIds.get(row.id)}
-          isSaving={savingCommand === row.command}
-          {...rowActions}
-        />
-      ))}
-    </SettingsSection>
-  ));
+  const compact = useSettingsEditor();
+  return groups.map((group) => {
+    const rows = group.rows.map((row) => (
+      <KeybindingSettingsRow
+        key={row.id}
+        row={row}
+        anchorId={anchorIds.get(row.id)}
+        isSaving={savingCommand === row.command}
+        {...rowActions}
+      />
+    ));
+    return (
+      <SettingsSection key={group.id} id={`keybindings-${group.id}`} title={m(group.title)}>
+        {compact ? (
+          <div className="overflow-x-auto">
+            <table
+              aria-label={m(group.title)}
+              className="w-full min-w-[36rem] table-fixed text-start text-xs"
+            >
+              <thead className="bg-muted/30 text-muted-foreground">
+                <tr className="h-7 *:text-start *:font-medium">
+                  <th scope="col" className="ps-3 sm:ps-4">
+                    <T>Command</T>
+                  </th>
+                  <th scope="col" className="w-[27%] ps-1.5">
+                    <T>Keybinding</T>
+                  </th>
+                  <th scope="col" className="w-[24%] ps-1.5">
+                    <T context="heading for keybinding conditions">When</T>
+                  </th>
+                  <th scope="col" className="w-16">
+                    <T>Source</T>
+                  </th>
+                  <th scope="col" className="w-10">
+                    <span className="sr-only">
+                      <T>Actions</T>
+                    </span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>{rows}</tbody>
+            </table>
+          </div>
+        ) : (
+          rows
+        )}
+      </SettingsSection>
+    );
+  });
 }
 
 function KeybindingsGroupsSkeleton() {
@@ -1521,6 +1618,7 @@ function useKeybindingCatalog() {
 }
 
 export function KeybindingsSettingsPanel() {
+  const compact = useSettingsEditor();
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
@@ -1707,7 +1805,7 @@ export function KeybindingsSettingsPanel() {
         {...searchableSetting("keybindings")}
         headerAction={!isElectron ? <BrowserKeybindingNotice /> : null}
       >
-        <div className="flex flex-wrap items-center gap-2 px-3 py-3 sm:px-4">
+        <div className={cn("flex flex-wrap items-center gap-2 px-3 sm:px-4", !compact && "py-3")}>
           <KeybindingsSearchInput query={query} onChange={setQuery} inputRef={searchInputRef} />
           <Button
             type="button"
@@ -1751,7 +1849,7 @@ export function KeybindingsSettingsPanel() {
               : gt`This connection can view keybindings but cannot change them.`}
         </p>
       ) : null}
-      <div inert={!canWriteSettings} className="flex flex-col gap-8">
+      <div inert={!canWriteSettings} className={cn("flex flex-col", compact ? "gap-4" : "gap-8")}>
         {isAddingBinding ? (
           <SettingsGroup>
             <NewKeybindingSettingsRow

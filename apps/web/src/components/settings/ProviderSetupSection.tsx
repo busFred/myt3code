@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import {
@@ -57,19 +58,33 @@ export function readAntigravityAuthMethod(config: unknown): AntigravityAuthMetho
 /** Install and sign-in for a provider that reports it can install itself, as Antigravity does. */
 export function ProviderSetupSection(props: ProviderSetupSectionProps) {
   const gt = useGT();
+  const compact = useSettingsEditor();
   const name = props.displayName;
   return (
     <section
       aria-label={gt`${{ name }} setup`}
-      className="@container/setup divide-y divide-border/50 text-xs [&_[data-slot=settings-row]]:rounded-none"
+      className={
+        compact
+          ? "space-y-1 text-xs"
+          : "@container/setup divide-y divide-border/50 text-xs [&_[data-slot=settings-row]]:rounded-none"
+      }
     >
       <SettingsRow
-        blockControl
-        className="@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
+        className={
+          compact
+            ? undefined
+            : "@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
+        }
         title={gt`Environment`}
         description={gt`Device that runs this provider.`}
         control={
-          <div className="flex min-w-0 flex-col gap-2 sm:items-end">
+          <div
+            className={
+              compact
+                ? "flex min-w-0 items-center gap-2"
+                : "flex min-w-0 flex-col gap-2 sm:items-end"
+            }
+          >
             <span
               className="text-muted-foreground [overflow-wrap:anywhere]"
               dir={textDirection(props.environmentLabel)}
@@ -222,20 +237,30 @@ function ProviderSetupActions({
     }
   }
 
+  const compact = useSettingsEditor();
+  const installationStatus = (
+    <p role="status" className="min-h-4 text-muted-foreground tabular-nums">
+      {installationStatusMessage}
+    </p>
+  );
   return (
-    <div className="divide-y divide-border/50">
+    <div className={compact ? "space-y-1" : "divide-y divide-border/50"}>
       {/* Keep the live region first so sibling divider rules do not add a divider after the last visible
        * row. */}
       <p className="sr-only" role="status">
         {pendingLabel ? `${pendingLabel}.` : null}
       </p>
       <SettingsRow
-        title={gt`Runtime`}
-        blockControl
-        className="@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
+        title={compact ? gt`Installation` : gt`Runtime`}
+        className={
+          compact
+            ? undefined
+            : "@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
+        }
         description={gt`Install and manage ${{ name }}.`}
         status={
           <div className="space-y-2">
+            {compact ? installationStatus : null}
             {usesCustomBinary ? (
               <p className="text-muted-foreground">
                 <T>Uses the custom binary path below. Installation keeps that path.</T>
@@ -251,11 +276,15 @@ function ProviderSetupActions({
           </div>
         }
         control={
-          <div className="flex w-full min-w-0 flex-col gap-2 @min-[32rem]/settings-row:w-56 @min-[32rem]/settings-row:text-right">
-            <p role="status" className="min-h-4 text-muted-foreground tabular-nums">
-              {installationStatusMessage}
-            </p>
-            <div className="h-1">
+          <div
+            className={
+              compact
+                ? "flex min-w-0 flex-col gap-1"
+                : "flex w-full min-w-0 flex-col gap-2 @min-[32rem]/settings-row:w-56 @min-[32rem]/settings-row:text-right"
+            }
+          >
+            {compact ? null : installationStatus}
+            <div className={compact ? "empty:hidden" : "h-1"}>
               {installation?.phase === "downloading" &&
               installation.totalBytes !== null &&
               installation.totalBytes > 0 ? (
