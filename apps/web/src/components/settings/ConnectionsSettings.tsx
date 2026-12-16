@@ -7,7 +7,7 @@ import { isMissingEndpointFailure } from "./sessionLifetime.logic";
 import { useSearch } from "@tanstack/react-router";
 import { ChevronRightIcon, EllipsisIcon, PencilIcon, PinIcon, PinOffIcon } from "lucide-react";
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useContext, useState } from "react";
 import { T, useGT, useMessages, Var, plural, part } from "gt-react";
 import {
   AuthAccessReadScope,
@@ -33,6 +33,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
+import * as Schema from "effect/Schema";
 
 import { isPinnedSectionBoundary } from "../../hooks/useEnvironmentPin";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
@@ -47,6 +48,8 @@ import {
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 import { useAccessEnvironment } from "./useAccessEnvironment";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
+import { SettingsEditorCategory } from "./SettingsEditorContext";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { ManagedByOrganization } from "../ManagedPolicy";
 import { LocalEnvironmentSetting } from "./LocalEnvironmentSetting";
 import { useSearchableSetting } from "./settingsSearch";
@@ -171,6 +174,7 @@ import {
 
 // Sessions T3 Connect minted for a device signed in to the linked account.
 const CLOUD_CONNECT_SESSION_SUBJECT = "cloud-connect";
+const EnvironmentsView = Schema.Literals(["map", "list"]);
 const DEFAULT_TAILSCALE_SERVE_PORT = 443;
 const EMPTY_ADVERTISED_ENDPOINTS: ReadonlyArray<AdvertisedEndpoint> = [];
 
@@ -410,10 +414,15 @@ function ConnectionsSettingsContent({
     setSavedBackendError(null);
     setAddPrefill(target);
   };
-  // The map is the page's main view where there is room; the list is its equivalent everywhere.
   const roomForMap = useMediaQuery("md");
-  const [pickedEnvironmentsView, setPickedEnvironmentsView] = useState<"map" | "list" | null>(null);
-  const environmentsView = roomForMap ? (pickedEnvironmentsView ?? "map") : "list";
+  const editor = useContext(SettingsEditorCategory) !== null;
+  const [nativeView, setNativeView] = useState<"map" | "list">("map");
+  const [editorView, setEditorView] = useLocalStorage(
+    "t3code:vscode-environments-view",
+    "list",
+    EnvironmentsView,
+  );
+  const environmentsView = roomForMap ? (editor ? editorView : nativeView) : "list";
   const [removingSavedEnvironmentId, setRemovingSavedEnvironmentId] =
     useState<EnvironmentId | null>(null);
   const [isUpdatingDesktopServerExposure, setIsUpdatingDesktopServerExposure] = useState(false);
@@ -2007,7 +2016,10 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
               value={[environmentsView]}
               onValueChange={(next) => {
                 const value = next[0];
-                if (value === "map" || value === "list") setPickedEnvironmentsView(value);
+                if (value === "map" || value === "list") {
+                  if (editor) setEditorView(value);
+                  else setNativeView(value);
+                }
               }}
             >
               <Toggle value="map">

@@ -9345,6 +9345,8 @@
     " is not available for the selected target. Choose its owning scope to continue."
   ],
   "5ac1024352ce36a5": "Settings content",
+  "d3099bdf8cc03611": "Restore window",
+  "81d8530121a8304a": "Maximize window",
   "dc06ede61ff5d1cc": "Restore device defaults",
   "dc82afec0b71a847": [
     "Reconnect ",
@@ -21741,6 +21743,7 @@
   "84fa83b8efce4497": ["Inherited from ", ["environment"]],
   "c57cf74f4032f4ac": "Set on the environment",
   "ddc3377ea8cd893d": "Built-in default",
+  "00eb883d7a6f01f7": "Setting description",
   "ee3a7b625ec7399d": "This connection lacks permission to change settings on the primary environment.",
   "68449937bfdab97c": "Reconnect the selected environment to change this setting.",
   "2e31de228d8d4aa6": "Environment-wide setting. Select an environment to change it.",
@@ -22777,7 +22780,6 @@
   "aaece382549a115a": [["name"], ": ", ["used"], "% used"],
   "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], "% left"],
   "a8a79aa2f38c0d46": "Segment",
-  "3e0463c7ca4866b9": "Waiting to refresh",
   "6bbf019322d4310a": "$0 cap",
   "8df7cab528d61531": "used",
   "a00e74aaa421c524": "left",

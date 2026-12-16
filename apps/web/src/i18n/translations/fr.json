@@ -9531,6 +9531,8 @@
     " n’est pas disponible pour la cible sélectionnée. Choisissez sa portée d’origine pour continuer."
   ],
   "5ac1024352ce36a5": "Contenu des paramètres",
+  "d3099bdf8cc03611": "Restaurer la fenêtre",
+  "81d8530121a8304a": "Agrandir la fenêtre",
   "dc06ede61ff5d1cc": "Rétablir les valeurs par défaut de l’appareil",
   "dc82afec0b71a847": [
     "Reconnectez ",
@@ -22124,6 +22126,7 @@
   "84fa83b8efce4497": ["Hérité de ", ["environment"]],
   "c57cf74f4032f4ac": "Défini sur l’environnement",
   "ddc3377ea8cd893d": "Valeur intégrée par défaut",
+  "00eb883d7a6f01f7": "Description du paramètre",
   "ee3a7b625ec7399d": "Cette connexion n’est pas autorisée à modifier les paramètres de l’environnement principal.",
   "68449937bfdab97c": "Reconnectez l’environnement sélectionné pour modifier ce paramètre.",
   "2e31de228d8d4aa6": "Paramètre propre à l’environnement. Sélectionnez un environnement pour le modifier.",
@@ -23151,7 +23154,14 @@
   "390748e8566a60db": [
     ["provider"],
     " · ",
-    ["count", "plural", { "one": [["count"], " compte"], "other": [["count"], " comptes"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " compte"],
+        "other": [["count"], " comptes"]
+      }
+    ]
   ],
   "3a0af7b3f1d8818a": [["label"], " · En attente d’actualisation"],
   "03dcfe3fc4f779c7": [["label"], " · ", ["used"], " % utilisé"],
@@ -23171,7 +23181,6 @@
   "aaece382549a115a": [["name"], " : ", ["used"], " % utilisé"],
   "06ec0d8964fa64d8": [["name"], " : ", ["remaining"], " % restant"],
   "a8a79aa2f38c0d46": "Segment",
-  "3e0463c7ca4866b9": "En attente d’actualisation",
   "6bbf019322d4310a": "Plafond de 0 $",
   "8df7cab528d61531": "utilisés",
   "a00e74aaa421c524": "restant",

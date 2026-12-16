@@ -1124,6 +1124,7 @@ const KeybindingSettingsRow = memo(function KeybindingSettingsRow(props: Keybind
   return (
     <SettingsRow
       id={anchorId}
+      blockControl
       className="group/row rounded-none"
       title={<KeybindingRowTitle row={row} />}
       description={
@@ -1407,6 +1408,7 @@ function NewKeybindingSettingsRow(props: NewKeybindingProps) {
   return (
     <SettingsRow
       className="bg-muted/15"
+      blockControl
       title={gt`New keybinding`}
       description={
         <span className="flex h-6 items-center gap-1.5">

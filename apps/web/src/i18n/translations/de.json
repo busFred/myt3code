@@ -9557,6 +9557,8 @@
     " ist für das ausgewählte Ziel nicht verfügbar. Wähle den zugehörigen Bereich, um fortzufahren."
   ],
   "5ac1024352ce36a5": "Inhalt der Einstellungen",
+  "d3099bdf8cc03611": "Fenster wiederherstellen",
+  "81d8530121a8304a": "Fenster maximieren",
   "dc06ede61ff5d1cc": "Gerätestandards wiederherstellen",
   "dc82afec0b71a847": [
     "Verbinde ",
@@ -22087,6 +22089,7 @@
   "84fa83b8efce4497": ["Von ", ["environment"], " übernommen"],
   "c57cf74f4032f4ac": "In der Umgebung festgelegt",
   "ddc3377ea8cd893d": "Integrierter Standard",
+  "00eb883d7a6f01f7": "Beschreibung der Einstellung",
   "ee3a7b625ec7399d": "Dieser Verbindung fehlt die Berechtigung, Einstellungen in der primären Umgebung zu ändern.",
   "68449937bfdab97c": "Verbinde die ausgewählte Umgebung erneut, um diese Einstellung zu ändern.",
   "2e31de228d8d4aa6": "Umgebungsweite Einstellung. Wähle eine Umgebung, um sie zu ändern.",
@@ -23130,7 +23133,14 @@
   "390748e8566a60db": [
     ["provider"],
     " · ",
-    ["count", "plural", { "one": [["count"], " Konto"], "other": [["count"], " Konten"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Konto"],
+        "other": [["count"], " Konten"]
+      }
+    ]
   ],
   "3a0af7b3f1d8818a": [["label"], " · Warten auf Aktualisierung"],
   "03dcfe3fc4f779c7": [["label"], " · ", ["used"], " % genutzt"],
@@ -23150,7 +23160,6 @@
   "aaece382549a115a": [["name"], ": ", ["used"], " % verbraucht"],
   "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], " % übrig"],
   "a8a79aa2f38c0d46": "Segment",
-  "3e0463c7ca4866b9": "Warten auf Aktualisierung",
   "6bbf019322d4310a": "0-$-Limit",
   "8df7cab528d61531": "verbraucht",
   "a00e74aaa421c524": "übrig",
