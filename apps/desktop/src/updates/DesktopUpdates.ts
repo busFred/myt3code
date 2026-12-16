@@ -19,7 +19,6 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import type * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -434,8 +433,6 @@ export const make = Effect.gen(function* () {
     | ElectronWindow.ElectronWindow
     | ElectronDialog.ElectronDialog
     | ChildProcessSpawner.ChildProcessSpawner
-    | FileSystem.FileSystem
-    | Path.Path
   >();
   const fileSystem = yield* FileSystem.FileSystem;
   const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
@@ -1110,12 +1107,11 @@ export const make = Effect.gen(function* () {
             ],
             { concurrency: "unbounded" },
           );
-          yield* electronUpdater
-            .quitAndInstall({
-              isSilent: true,
-              isForceRunAfter: true,
-            })
-            .pipe(Effect.provide(serviceUpdateContext));
+          yield* electronUpdater.quitAndInstall({
+            isSilent: true,
+            isForceRunAfter: true,
+            t3Home: environment.baseDir,
+          });
           return { accepted: true, completed: false, failed: false };
         }).pipe(
           Effect.catchTags({
