@@ -4,6 +4,7 @@ import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { deadlineAfter } from "@t3tools/client-runtime/clock";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -32,7 +33,11 @@ import {
   usePrimaryEnvironment,
   usePrimaryEnvironmentId,
 } from "../state/environments";
-import { expectsPrimaryEnvironment, useEnvironmentShellHasSnapshot } from "../state/shell";
+import {
+  environmentConnectionSettlingAtom,
+  expectsPrimaryEnvironment,
+  useEnvironmentShellHasSnapshot,
+} from "../state/shell";
 
 const PRIMARY_STARTUP_TIMEOUT_MS = 5_000;
 
@@ -47,12 +52,6 @@ function ChatIndexRouteView() {
 
   return <IndexDraftLanding />;
 }
-
-const PENDING_CONNECTION_PHASES: ReadonlySet<string> = new Set([
-  "available",
-  "connecting",
-  "reconnecting",
-]);
 
 function IndexDraftLanding() {
   const projects = useProjects();
@@ -76,10 +75,14 @@ function IndexDraftLanding() {
   const primary = environments.find(
     (environment) => environment.environmentId === primaryEnvironmentId,
   );
-  // Cached shells can bootstrap before this machine reconnects, so wait for its own answer.
+  // Cached shells can bootstrap before this machine reconnects, so wait for its own answer;
+  // like the shell bootstrap, two failed retries count as offline and fall back.
+  const primaryConnectionSettling = useAtomValue(
+    environmentConnectionSettlingAtom(primary === undefined ? null : primary.environmentId),
+  );
   const primarySettling =
     primary !== undefined &&
-    (PENDING_CONNECTION_PHASES.has(primary.connection.phase) ||
+    (primaryConnectionSettling ||
       (primary.connection.phase === "connected" && primary.serverConfig == null));
   const waitingForNoProjectTarget =
     onOpen === "noProject" &&
