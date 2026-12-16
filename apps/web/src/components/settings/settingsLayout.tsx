@@ -28,8 +28,10 @@ import {
   createContext,
   isValidElement,
   type ComponentPropsWithoutRef,
+  type ReactElement,
   type ReactNode,
   useContext,
+  useState,
 } from "react";
 
 import {
@@ -46,6 +48,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -385,12 +388,12 @@ function LayoutNotice({ onlyLayout }: { onlyLayout: "native" | "vscode" }) {
       ? gt`Not used in the Native layout`
       : gt`Not used in the VS Code-like layout`;
   return (
-    <SharedTooltipTrigger
+    <SettingsInfoPopover
       label={label}
       render={<Button size="icon-micro" variant="ghost-muted" aria-label={label} />}
     >
       <EyeOffIcon aria-hidden className="size-3" />
-    </SharedTooltipTrigger>
+    </SettingsInfoPopover>
   );
 }
 
@@ -402,7 +405,7 @@ export function SettingsDescriptionTooltip({
   id?: string | undefined;
 }) {
   return (
-    <SharedTooltipTrigger
+    <SettingsInfoPopover
       label={description}
       render={<Button size="icon-micro" variant="ghost-muted" />}
     >
@@ -410,7 +413,33 @@ export function SettingsDescriptionTooltip({
       <span id={id} className="sr-only">
         {description}
       </span>
-    </SharedTooltipTrigger>
+    </SettingsInfoPopover>
+  );
+}
+
+function SettingsInfoPopover({
+  label,
+  render,
+  children,
+}: {
+  label: ReactNode;
+  render: ReactElement;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <SharedTooltipTrigger
+        label={label}
+        disabled={open}
+        render={<PopoverTrigger render={render} />}
+      >
+        {children}
+      </SharedTooltipTrigger>
+      <PopoverPopup side="top" width="sm" tooltipStyle>
+        {label}
+      </PopoverPopup>
+    </Popover>
   );
 }
 
