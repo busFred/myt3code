@@ -43,6 +43,7 @@ import {
   APP_VERSION,
   HOSTED_APP_CHANNEL,
   HOSTED_APP_CHANNEL_LABEL,
+  OFFERS_UPDATE_TRACK,
 } from "../../branding";
 import { AboutVersionTitle } from "./AboutVersionTitle";
 import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
@@ -431,7 +432,7 @@ function AboutVersionSection() {
           }
         />
       ) : null}
-      {hasDesktopBridge ? (
+      {!OFFERS_UPDATE_TRACK ? null : hasDesktopBridge ? (
         <SettingsRow
           {...setting("update-track")}
           description={
