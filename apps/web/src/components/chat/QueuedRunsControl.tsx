@@ -415,8 +415,9 @@ export function QueuedRunsControl({
             <T>Saving</T>
           </span>
         ) : null}
-        {/* Only the next message keeps Send now in view; the rest wait for pointer or focus. */}
-        <span className="flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover/queued:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none">
+        {/* Only the next message keeps Send now in view; the rest wait for pointer or focus.
+            The VS Code-like layout gives them no width until then, so the text runs to the edge. */}
+        <span className="flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover/queued:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none in-data-[layout-mode=vscode]:hidden in-data-[layout-mode=vscode]:group-hover/queued:flex in-data-[layout-mode=vscode]:group-focus-within/queued:flex in-data-[layout-mode=vscode]:pointer-coarse:flex">
           {item.serverIndex === 0 ? null : sendNowButton(item)}
           {props.canOperateThread && item.serverIndex !== null && queued.length > 1
             ? queuedRunMoves(queued, item.serverIndex, messages).map(
