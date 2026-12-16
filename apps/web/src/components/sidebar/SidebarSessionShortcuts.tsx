@@ -43,6 +43,7 @@ export function SidebarSessionShortcuts(props: {
         <PuzzleIcon />
         <span>{gt`Customizations`}</span>
       </SidebarMenuButton>
+      <div aria-hidden className="mx-2 mt-1.5 h-px bg-sidebar-border" />
     </div>
   );
 }
