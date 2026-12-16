@@ -1,25 +1,60 @@
-import { use } from "react";
+import { useSyncExternalStore } from "react";
 
-let loaded: typeof import("./components/VscodeLayout") | undefined;
+type VscodeModules = {
+  readonly layout: typeof import("./components/VscodeLayout");
+  readonly paneHost: typeof import("./components/ChatPaneHost");
+};
+
+let loaded: VscodeModules | undefined;
+let loading: Promise<VscodeModules> | undefined;
+const listeners = new Set<() => void>();
 
 export function loadedVscodeLayout() {
+  return loaded?.layout;
+}
+
+// Rendering never waits on these chunks: the native layout shows until they arrive, so a layout
+// switch or a synced setting cannot blank the app, and a failed chunk is retried next time.
+export function loadVscodeLayout() {
+  loading ??= Promise.all([
+    import("./components/VscodeLayout"),
+    import("./components/ChatPaneHost"),
+  ]).then(
+    ([layout, paneHost]) => {
+      loaded = { layout, paneHost };
+      for (const listener of listeners) listener();
+      return loaded;
+    },
+    (error: unknown) => {
+      loading = undefined;
+      throw error;
+    },
+  );
+  return loading;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getLoaded() {
   return loaded;
 }
 
-let layout: Promise<typeof import("./components/VscodeLayout")> | undefined;
-
-export function loadVscodeLayout() {
-  return (layout ??= import("./components/VscodeLayout").then((module) => {
-    loaded = module;
-    return module;
-  }));
+function useVscodeModules(enabled: boolean) {
+  const modules = useSyncExternalStore(subscribe, getLoaded, getLoaded);
+  // Starting the shared download is idempotent; the store re-renders once it lands.
+  if (enabled && !modules) void loadVscodeLayout().catch(() => undefined);
+  return enabled ? (modules ?? null) : null;
 }
 
 export function useVscodeLayout(enabled: boolean) {
-  return enabled ? (loaded ?? use(loadVscodeLayout())) : null;
+  return useVscodeModules(enabled)?.layout ?? null;
 }
 
-let paneHost: Promise<typeof import("./components/ChatPaneHost")> | undefined;
-export function loadPaneHost() {
-  return (paneHost ??= import("./components/ChatPaneHost"));
+export function usePaneHost(enabled: boolean) {
+  return useVscodeModules(enabled)?.paneHost ?? null;
 }

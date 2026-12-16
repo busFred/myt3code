@@ -1884,6 +1884,44 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {topStatus.label}
       </span>
     ) : null;
+  const wokeButton = (
+    <SharedTooltipTrigger
+      holdPositionOnExit
+      render={
+        <button
+          type="button"
+          aria-label={gt`Dismiss Woke notification`}
+          onClick={handleAcknowledgeWokeClick}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-warning-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <AlarmClockIcon aria-hidden className="size-3" />
+          <span role="status">
+            <T context="thread status: woke from snooze">Woke</T>
+          </span>
+        </button>
+      }
+      label={
+        <>
+          <T>Dismiss Woke notification</T>
+        </>
+      }
+    />
+  );
+  // Session rows have no time slot on the title line, so line 2 shows the wake time, Woke, or
+  // the settled time in the time's place.
+  const sessionTime =
+    variantAction === "unsnooze" && props.snoozeWakeLabelText !== null ? (
+      <span className="inline-flex items-center gap-1 text-info-foreground">
+        <AlarmClockIcon aria-hidden className="size-3" />
+        {props.snoozeWakeLabelText}
+      </span>
+    ) : isWokeStatus ? (
+      wokeButton
+    ) : variantAction === "unsettle" ? (
+      <RelativeTimeLabel timestamp={resolveSettledThreadTimestamp(thread)} />
+    ) : (
+      activityTime
+    );
   const metaLine =
     bottomFolds && !props.sessionRow ? null : (
       <div
@@ -1916,7 +1954,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             ) : null}
             <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 tabular-nums">
-              {activityTime}
+              {sessionTime}
               {subagentsBadge}
               <span aria-hidden className="pointer-events-none inline-flex items-center">
                 {providerIcon}
@@ -1949,7 +1987,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       activeChildKey={props.sessionActiveChildKey ?? null}
       familyMounted={props.isActive}
       inProjectFolder={!!inProjectFolder}
-      outline={variant === "outline"}
       providerEntries={props.sessionChildActions.providerEntries}
       onNavigate={props.sessionChildActions.onNavigate}
     />
@@ -2135,7 +2172,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : null}
             {sortable?.isDragging ? (
               dragDestination
-            ) : props.sessionRow ? null : (
+            ) : props.sessionRow ? (
+              jumpHintLabel ? (
+                <span className="ml-auto flex shrink-0 items-center">
+                  <JumpHintBadge label={jumpHintLabel} />
+                </span>
+              ) : null
+            ) : (
               <span
                 className={cn(
                   "relative flex shrink-0 items-center justify-end",

@@ -446,8 +446,8 @@ export function AppSidebarLayout({
   showSidebar?: boolean;
 }) {
   const gt = useGT();
-  const titleBar = useLayoutMode() === "vscode" && showSidebar;
-  const layout = useVscodeLayout(titleBar);
+  const layout = useVscodeLayout(useLayoutMode() === "vscode" && showSidebar);
+  const titleBar = layout !== null;
   const [titleBarSlot, setTitleBarSlot] = useState<HTMLDivElement | null>(null);
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({

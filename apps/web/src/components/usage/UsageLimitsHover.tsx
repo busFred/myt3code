@@ -82,7 +82,7 @@ function quotaHoverWindow(
   now: number,
 ): HoverWindow {
   const expired = Date.parse(window.resetsAt ?? "") <= now;
-  const used = expired ? null : Math.round(window.usedPercent);
+  const used = expired ? null : Math.min(100, Math.round(window.usedPercent));
   return {
     key: `${accountId}:${window.kind}:${window.id}`,
     label,
@@ -274,7 +274,7 @@ function UsageLimitsList({
         />
       ) : null}
       {provider.notice ? <p className="text-xs text-muted-foreground">{provider.notice}</p> : null}
-      {provider.windows.some((window) => window.used === 100) ? (
+      {provider.windows.some((window) => (window.used ?? 0) >= 100) ? (
         <p className="text-xs text-warning-foreground">{gt`Usage limit reached`}</p>
       ) : null}
       {provider.windows.map((window) => (
@@ -360,7 +360,7 @@ function UsageWindow({ window }: { window: HoverWindow }) {
                   "block h-full",
                   used >= 95 ? "bg-error" : used >= 80 ? "bg-warning" : "bg-primary",
                 )}
-                style={{ width: `${used}%` }}
+                style={{ width: `${Math.min(100, used)}%` }}
               />
             )}
           </span>

@@ -616,7 +616,7 @@ export function SettingsRow({
                   <Button
                     size="icon-micro"
                     variant="ghost-muted"
-                    aria-label={gt`Setting description`}
+                    aria-label={String(tooltipDescription)}
                   />
                 }
               >

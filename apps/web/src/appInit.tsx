@@ -104,9 +104,9 @@ function startClientAppearance(router: AppRouter): void {
       root.dataset.layoutMode = settings.layoutMode;
       if (settings.layoutMode === "vscode") {
         void loadVscodeLayout().then(
-          (layout) => layout.installChatPaneNavigation(router),
+          (modules) => modules.layout.installChatPaneNavigation(router),
           () => {
-            // Reading the same promise during render surfaces a failed chunk to the error boundary.
+            // The native layout stays on; switching the setting again retries the download.
           },
         );
       }
