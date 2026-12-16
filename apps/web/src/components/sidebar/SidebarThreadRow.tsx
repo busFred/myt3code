@@ -1873,7 +1873,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
   // Session rows show the status on their second line, like the VS Code extension's list.
   const sessionStatus =
-    props.sessionRow && topStatus && !isWokeStatus ? (
+    props.sessionRow && topStatus ? (
       <span
         className={cn("inline-flex shrink-0 items-center gap-1 font-medium", topStatus.className)}
       >
@@ -1902,8 +1902,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             <span className="truncate">{props.projectDisplayName}</span>
           </span>
         ) : null}
-        {sessionStatus}
-        {renderLine("bottom", tokensFor("bottom"))}
+        {props.sessionRow ? (
+          <>
+            {pendingSync ? <PendingSyncLabel /> : sessionStatus}
+            <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 tabular-nums">
+              {activityTime}
+              {subagentsBadge}
+              <span aria-hidden className="pointer-events-none inline-flex items-center">
+                {providerIcon}
+              </span>
+            </span>
+          </>
+        ) : (
+          renderLine("bottom", tokensFor("bottom"))
+        )}
       </div>
     );
   const titleLineItems = renderLine("middle", tokensFor("middle"));
@@ -1975,8 +1987,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   if (variant !== "card") {
     const outline = variant === "outline";
-    const multiline =
-      variant === "folder-multiline" || outline || (variant === "folder" && props.sessionRow);
+    const multiline = props.sessionRow || variant === "folder-multiline" || outline;
     const inFolder = variant === "folder" || multiline;
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
@@ -1984,10 +1995,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     const skipOffscreenClassName = cn(
       "[content-visibility:auto]",
       metaLine !== null && multiline
-        ? outline
-          ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
-          : props.sessionRow
-            ? "[contain-intrinsic-size:auto_--spacing(8.5)]"
+        ? props.sessionRow
+          ? "[contain-intrinsic-size:auto_--spacing(8.5)]"
+          : outline
+            ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
             : "[contain-intrinsic-size:auto_--spacing(13.5)]"
         : outline
           ? "[contain-intrinsic-size:auto_--spacing(6)]"
@@ -2130,10 +2141,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
-            {outline ? projectFavicon : null}
-            {draftIndicator}
+            {outline && !props.sessionRow ? projectFavicon : null}
+            {props.sessionRow ? null : draftIndicator}
             {title}
-            {outline ? (
+            {props.sessionRow ? null : outline ? (
               // The title keeps most of the line: a long machine name truncates first.
               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
                 {titleLineItems}
@@ -2142,7 +2153,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               titleLineItems
             ) : null}
             {pinIndicator}
-            {hostPressureIcon}
+            {props.sessionRow ? null : hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("issues") ? null : issueBadge}
             {isRegeneratingTitle ? (
@@ -2152,7 +2163,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : null}
             {sortable?.isDragging ? (
               dragDestination
-            ) : (
+            ) : props.sessionRow ? null : (
               <span
                 className={cn(
                   "relative ml-auto flex shrink-0 items-center justify-end",

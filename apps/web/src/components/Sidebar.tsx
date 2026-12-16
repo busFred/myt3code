@@ -3874,7 +3874,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           </SidebarGroup>
         }
       >
-        <SidebarGroup className="flex-1" role="presentation">
+        <SidebarGroup
+          className="flex-1"
+          inset={vscodeLayout ? "none" : "default"}
+          role="presentation"
+        >
           {showRecentSearches ? (
             <>
               <ul
