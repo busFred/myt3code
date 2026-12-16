@@ -3815,6 +3815,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         fixedHeader={
           <SidebarGroup
             className="z-[1]"
+            inset={vscodeLayout ? "none" : "default"}
             onBlur={(event) => {
               const next = event.relatedTarget;
               if (
