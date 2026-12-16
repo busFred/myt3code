@@ -22394,6 +22394,7 @@
   "a39800db88f2d5c6": ["Configurações do projeto ", ["project"]],
   "e2d530b6975f1016": "Dispensar aviso de atualização do provedor",
   "3cef7762c22f5fb1": "Dispensar até o status do provedor mudar",
+  "5c6c9c1200507768": ["Mostrar tudo (", ["count"], ")"],
   "91ef5e0cbc6e393f": "Customizations",
   "079c938b15263152": [
     [
@@ -23048,6 +23049,7 @@
   "aaece382549a115a": [["name"], ": ", ["used"], "% usado"],
   "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], "% restante"],
   "a8a79aa2f38c0d46": "Segmento",
+  "3e0463c7ca4866b9": "Aguardando atualização",
   "6bbf019322d4310a": "Limite de $0",
   "8df7cab528d61531": "usado",
   "a00e74aaa421c524": "restante",

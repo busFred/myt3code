@@ -22483,6 +22483,7 @@
   "a39800db88f2d5c6": ["Projekteinstellungen für ", ["project"]],
   "e2d530b6975f1016": "Hinweis zum Anbieter-Update schließen",
   "3cef7762c22f5fb1": "Ausblenden, bis sich der Anbieterstatus ändert",
+  "5c6c9c1200507768": ["Alle anzeigen (", ["count"], ")"],
   "91ef5e0cbc6e393f": "Customizations",
   "079c938b15263152": [
     [
@@ -23141,6 +23142,7 @@
   "aaece382549a115a": [["name"], ": ", ["used"], " % verbraucht"],
   "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], " % übrig"],
   "a8a79aa2f38c0d46": "Segment",
+  "3e0463c7ca4866b9": "Warten auf Aktualisierung",
   "6bbf019322d4310a": "0-$-Limit",
   "8df7cab528d61531": "verbraucht",
   "a00e74aaa421c524": "übrig",

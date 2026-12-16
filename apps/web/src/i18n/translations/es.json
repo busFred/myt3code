@@ -22382,6 +22382,7 @@
   "a39800db88f2d5c6": ["Ajustes del proyecto ", ["project"]],
   "e2d530b6975f1016": "Descartar aviso de actualización del proveedor",
   "3cef7762c22f5fb1": "Descartar hasta que cambie el estado del proveedor",
+  "5c6c9c1200507768": ["Mostrar todo (", ["count"], ")"],
   "91ef5e0cbc6e393f": "Customizations",
   "079c938b15263152": [
     [
@@ -23040,6 +23041,7 @@
   "aaece382549a115a": [["name"], ": ", ["used"], " % usado"],
   "06ec0d8964fa64d8": [["name"], ": queda un ", ["remaining"], "%"],
   "a8a79aa2f38c0d46": "Segmento",
+  "3e0463c7ca4866b9": "Pendiente de actualización",
   "6bbf019322d4310a": "Límite de 0 $",
   "8df7cab528d61531": "usado",
   "a00e74aaa421c524": "restante",
