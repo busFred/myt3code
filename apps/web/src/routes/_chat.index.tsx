@@ -53,7 +53,9 @@ function IndexDraftLanding() {
     onOpen === "noProject" && scratchEnvironmentId === primaryEnvironmentId
       ? scratchEnvironmentId
       : null;
-  const waitingForNoProjectTarget = onOpen === "noProject" && (!isReady || !bootstrapped);
+  // Starts as soon as this machine can host it; a slow remote machine only delays the fallback.
+  const waitingForNoProjectTarget =
+    onOpen === "noProject" && noProjectTarget === null && (!isReady || !bootstrapped);
   const openScratchProject = useEffectEvent((environmentId: EnvironmentId) =>
     scratch.openScratchProject(environmentId),
   );
