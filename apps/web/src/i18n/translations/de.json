@@ -22486,7 +22486,8 @@
   "a39800db88f2d5c6": ["Projekteinstellungen für ", ["project"]],
   "e2d530b6975f1016": "Hinweis zum Anbieter-Update schließen",
   "3cef7762c22f5fb1": "Ausblenden, bis sich der Anbieterstatus ändert",
-  "5c6c9c1200507768": ["Alle anzeigen (", ["count"], ")"],
+  "7e6010d8fbcad596": ["Hide items (", ["count"], ")"],
+  "0369a030ec2aff88": ["Show items (", ["count"], ")"],
   "91ef5e0cbc6e393f": "Customizations",
   "079c938b15263152": [
     [

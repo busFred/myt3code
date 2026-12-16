@@ -1,7 +1,6 @@
 import { createPortal } from "react-dom";
-import { keepChatPaneTab } from "../chatPaneActions";
+import { useVscodeLayout } from "../vscodeLayout";
 import { PlusIcon } from "lucide-react";
-import { ChatPaneSlots, ChatPaneTitleBarSlot } from "./ChatPaneTitleBar";
 import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 import {
@@ -640,8 +639,9 @@ export default function ChatView(props: ChatViewProps) {
   } = props;
   const embedded = parentPanel !== undefined;
   const vscodeLayout = useLayoutMode() === "vscode";
-  const paneSlots = use(ChatPaneSlots);
-  const titleBarSlot = use(ChatPaneTitleBarSlot);
+  const paneLayout = useVscodeLayout(vscodeLayout);
+  const paneSlots = paneLayout ? use(paneLayout.ChatPaneSlots) : null;
+  const titleBarSlot = paneLayout ? use(paneLayout.ChatPaneTitleBarSlot) : null;
   const backgroundThread = use(BackgroundThreadContext);
   const inactivePane = paneSlots !== null && backgroundThread;
   const view = useOwnerWindow();
@@ -3696,7 +3696,7 @@ export default function ChatView(props: ChatViewProps) {
   const { onSend, captureDetachedSend } = useComposerSend({
     onDispatchMessage: paneSlots
       ? () =>
-          keepChatPaneTab(
+          paneLayout?.keepChatPaneTab(
             draftId === null
               ? { kind: "server", threadRef: routeThreadRef }
               : { kind: "draft", draftId },

@@ -38,7 +38,7 @@ import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { popOutThread } from "../threadPopoutActions";
 import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
-import { canOpenThreadToSide, openThreadToSide } from "../chatPaneActions";
+import { useVscodeLayout } from "../vscodeLayout";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
@@ -115,7 +115,7 @@ export function useThreadActionMenu(input: {
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
-  const layoutMode = useClientSettings((s) => s.layoutMode);
+  const layout = useVscodeLayout(useClientSettings((s) => s.layoutMode === "vscode"));
   const threadPopoutWindowsEnabled = useClientSettings((s) => s.threadPopoutWindowsEnabled);
   const { copyToClipboard: copyPathToClipboard } = useCopyToClipboard<{ path: string }>({
     onError: (error) => failureToast(m(msg("Failed to copy path")), error, m),
@@ -184,20 +184,19 @@ export function useThreadActionMenu(input: {
       },
       m,
     );
-    const layoutItems =
-      layoutMode === "vscode"
-        ? [
-            {
-              id: "open-to-side" as const,
-              label: m(msg("Open to the side")),
-              disabled: !canOpenThreadToSide({ kind: "server", threadRef }),
-            },
-            ...items,
-          ]
-        : items;
+    const layoutItems = layout
+      ? [
+          {
+            id: "open-to-side" as const,
+            label: m(msg("Open to the side")),
+            disabled: !layout.canOpenThreadToSide({ kind: "server", threadRef }),
+          },
+          ...items,
+        ]
+      : items;
     const run = async (action: ThreadActionMenuId) => {
       if (action === "open-to-side") {
-        openThreadToSide({ kind: "server", threadRef });
+        layout?.openThreadToSide({ kind: "server", threadRef });
         return;
       }
       const api = readLocalApi();

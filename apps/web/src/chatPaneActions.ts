@@ -223,6 +223,24 @@ export async function closeChatPane(router: AnyRouter, pane: ChatPane) {
   updateChatPaneLayout((current) => removeChatPane(current, pane.id));
 }
 
+export function closeMissingChatTab(
+  router: AnyRouter,
+  target: ThreadRouteTarget,
+  unfocused: boolean,
+) {
+  const layout = useChatPaneStore.getState().layout;
+  const owner = findChatPane(layout, target);
+  if (!owner) return false;
+  if (unfocused) {
+    if (owner.id !== layout.focusedPaneId) {
+      updateChatPaneLayout(() => removeChatTab(layout, owner.id, chatTabKey(target)));
+    }
+  } else {
+    void closeChatTab(router, owner, target);
+  }
+  return true;
+}
+
 export async function closeChatTab(router: AnyRouter, pane: ChatPane, target: ThreadRouteTarget) {
   const resolved = resolvedChatTarget(target);
   const key = chatTabKey(resolved);

@@ -62,7 +62,7 @@ import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentProjects } from "./state/projects";
 import { primaryRelayTracingAllowedAtom, primaryServerConfigAtom } from "./state/server";
 import { environmentShell } from "./state/shell";
-import { installChatPaneNavigation } from "./chatPaneActions";
+import { loadVscodeLayout } from "./vscodeLayout";
 import { startWorkspaceFocus } from "./lib/workspaceFocus";
 import { startI18n, whenLocaleReady } from "./i18n/runtime";
 import { guardDomAgainstPageTranslation } from "./lib/pageTranslationGuard";
@@ -71,7 +71,7 @@ import { environmentThreadShells, threadEnvironment } from "./state/threads";
 import { resolveActiveThreadRouteRef, resolveThreadRouteTarget } from "./threadRoutes";
 
 /** Writes appearance settings onto the document, touching only the groups that changed. */
-function startClientAppearance(): void {
+function startClientAppearance(router: AppRouter): void {
   const root = document.documentElement;
   let applied: ClientSettings | null = null;
   let appliedSeparateFonts: boolean | null = null;
@@ -91,6 +91,14 @@ function startClientAppearance(): void {
     }
     if (previous?.layoutMode !== settings.layoutMode) {
       root.dataset.layoutMode = settings.layoutMode;
+      if (settings.layoutMode === "vscode") {
+        void loadVscodeLayout().then(
+          (layout) => layout.installChatPaneNavigation(router),
+          () => {
+            // Reading the same promise during render surfaces a failed chunk to the error boundary.
+          },
+        );
+      }
     }
     if (previous?.chatWidth !== settings.chatWidth) {
       root.dataset.chatWidth = settings.chatWidth;
@@ -292,7 +300,7 @@ export function startAppServices(): AppRouter {
   installDesktopPasteAsText(window.desktopBridge, window);
   guardDomAgainstPageTranslation();
 
-  startClientAppearance();
+  startClientAppearance(router);
   startI18n();
   void whenLocaleReady().then(() => startDocumentTitle(router));
   startKeybindingsUpdateToasts();
@@ -312,7 +320,6 @@ export function startAppServices(): AppRouter {
   if (isElectron) startElectronBrowserHost();
   startPreviewTitleRecording();
   startBrowserProfileReporting();
-  installChatPaneNavigation(router);
   registerOpenFavoriteEditorCommand();
   startThreadOverlayRetention(router);
   // Drafts promote as their server threads arrive, wherever the user is.

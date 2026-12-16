@@ -22385,7 +22385,8 @@
   "a39800db88f2d5c6": ["Ajustes del proyecto ", ["project"]],
   "e2d530b6975f1016": "Descartar aviso de actualización del proveedor",
   "3cef7762c22f5fb1": "Descartar hasta que cambie el estado del proveedor",
-  "5c6c9c1200507768": ["Mostrar todo (", ["count"], ")"],
+  "7e6010d8fbcad596": ["Hide items (", ["count"], ")"],
+  "0369a030ec2aff88": ["Show items (", ["count"], ")"],
   "91ef5e0cbc6e393f": "Customizations",
   "079c938b15263152": [
     [

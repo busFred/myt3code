@@ -12,9 +12,7 @@ import { Link, Navigate, useNavigate, useRouter, useRouterState } from "@tanstac
 import { T, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 
-import { closeChatTab } from "../chatPaneActions";
-import { chatTabKey, findChatPane, removeChatTab } from "../chatPaneLayout.logic";
-import { updateChatPaneLayout, useChatPaneStore } from "../chatPaneStore";
+import { useVscodeLayout } from "../vscodeLayout";
 import ChatView from "./ChatView";
 import { PoppedOutThreadState } from "./ThreadPopoutHost";
 import { BackgroundThreadContext, HiddenThreadContext } from "./chat/backgroundThread";
@@ -100,6 +98,7 @@ export function ThreadRouteView({
 }) {
   const navigate = useNavigate();
   const router = useRouter();
+  const paneLayout = useVscodeLayout(pane);
   const quiet = background || unfocused;
   // Matches still name the thread being left while a navigation away from it loads.
   const navigating = useRouterState({ select: (state) => state.isLoading });
@@ -202,23 +201,17 @@ export function ThreadRouteView({
       const { clearPendingFileDropsForThread } = useSidebarPendingFileDropStore.getState();
       clearPendingFileDropsForThread(target.threadRef);
       // A navigation under way, such as archive opening the project's draft, is not replaced.
-      if (pane && unfocused) {
-        updateChatPaneLayout((layout) => {
-          const owner = findChatPane(layout, target);
-          if (!owner || owner.id === layout.focusedPaneId) return layout;
-          return removeChatTab(layout, owner.id, chatTabKey(target));
-        });
-      } else if (!quiet && !navigating) {
-        const owner = pane ? findChatPane(useChatPaneStore.getState().layout, target) : undefined;
-        if (owner) void closeChatTab(router, owner, target);
-        else void navigate({ to: "/", replace: true });
+      if (paneLayout && unfocused) {
+        paneLayout.closeMissingChatTab(router, target, true);
+      } else if (!quiet && !navigating && !paneLayout?.closeMissingChatTab(router, target, false)) {
+        void navigate({ to: "/", replace: true });
       }
     }
   }, [
     bootstrapComplete,
     navigate,
     navigating,
-    pane,
+    paneLayout,
     quiet,
     renderState,
     router,
