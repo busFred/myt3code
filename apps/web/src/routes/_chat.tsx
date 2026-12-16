@@ -1,8 +1,7 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 
-import { use } from "react";
 import { getClientSettings, useLayoutMode } from "../hooks/useSettings";
-import { loadPaneHost, loadVscodeLayout } from "../vscodeLayout";
+import { loadVscodeLayout, usePaneHost } from "../vscodeLayout";
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
@@ -16,7 +15,7 @@ function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
   const layoutMode = useLayoutMode();
-  const panes = layoutMode === "vscode" && shownTarget ? use(loadPaneHost()) : null;
+  const panes = usePaneHost(layoutMode === "vscode" && shownTarget !== null);
   return (
     <>
       {shownTarget?.kind === "server" && !modalOpen ? (
@@ -48,7 +47,8 @@ export const Route = createFileRoute("/_chat")({
       throw redirect({ to: "/pair", replace: true });
     }
     if (getClientSettings().layoutMode === "vscode") {
-      await Promise.all([loadVscodeLayout(), loadPaneHost()]);
+      // A failed chunk keeps the native layout instead of failing the route.
+      await loadVscodeLayout().catch(() => undefined);
     }
     return { appModalPage: isAppModalPage(location.pathname) };
   },

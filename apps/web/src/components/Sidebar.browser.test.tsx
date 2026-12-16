@@ -39,6 +39,7 @@ import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
+import { loadVscodeLayout } from "../vscodeLayout";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
 import {
@@ -236,6 +237,8 @@ describe("sidebar render isolation", () => {
     const previous = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previous));
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, layoutMode: "vscode" });
+    // The app loads the layout before its first VS Code-like paint; until then rows render natively.
+    await loadVscodeLayout();
     const projects = [project("first"), project("second")];
     vi.mocked(useProjects).mockReturnValue(projects);
     vi.mocked(useQuietThreadShells).mockReturnValue(
