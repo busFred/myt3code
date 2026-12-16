@@ -1950,6 +1950,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const chatsLabel = chatsExpanded
     ? gt`Hide items (${{ count: nestedCount }})`
     : gt`Show items (${{ count: nestedCount }})`;
+  // Rows inside a project folder step in past the folder's chevron; root rows (Pinned) do not.
+  const inProjectFolder = props.navigationParent?.startsWith("folder:") === true;
   const chatsChevron = hasNestedChats ? (
     <SharedTooltipTrigger
       render={
@@ -1963,7 +1965,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             event.stopPropagation();
             setChatsExpanded(!chatsExpanded);
           }}
-          className="absolute start-2.5 top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className={cn(
+            "absolute top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            inProjectFolder ? "start-2.5" : "start-0.5",
+          )}
         />
       }
       label={chatsLabel}
@@ -2087,7 +2092,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   : cn("flex items-center gap-2.5 px-2.5", props.sessionRow ? "h-7" : "h-9"),
                 // Lines titles up with the folder name, past its chevron and icon.
                 // Session rows step in just past their chats chevron, under the project icon.
-                outline ? "ps-3" : props.sessionRow ? "ps-6.5" : inFolder && "ps-9",
+                outline
+                  ? "ps-3"
+                  : props.sessionRow
+                    ? inProjectFolder
+                      ? "ps-6.5"
+                      : "ps-5"
+                    : inFolder && "ps-9",
               )}
               onClick={handleClick}
               onAuxClick={props.sessionRow ? handleClick : undefined}
