@@ -49,6 +49,7 @@ import { ThreadRouteView } from "./ThreadRouteView";
 import { startChatPaneTabDrag } from "./chat/threadContextDrag";
 import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
+import { Popover, PopoverPopup } from "./ui/popover";
 import { SidebarInset } from "./ui/sidebar";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 
@@ -77,12 +78,7 @@ function scrollTabIntoView(node: HTMLDivElement | null) {
   });
 }
 
-function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) {
-  const gt = useGT();
-  const router = useRouter();
-  const title = usePaneTabTitle(tab);
-  const key = chatTabKey(tab);
-  const selected = pane.activeTabKey === key;
+function PaneTabIcon({ tab }: { tab: ThreadRouteTarget }) {
   const ref = tab.kind === "server" ? tab.threadRef : null;
   const lineage = useAtomValue(
     ref ? environmentThreadShells.quietThreadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
@@ -93,6 +89,155 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
     : lineage?.relationshipToParent === "subagent"
       ? BotIcon
       : MessagesSquareIcon;
+  return <Icon aria-hidden className="size-3.5 shrink-0" />;
+}
+
+function RecentTabOption({
+  tab,
+  selected,
+  onSelect,
+}: {
+  tab: ThreadRouteTarget;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const title = usePaneTabTitle(tab);
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={selected}
+      ref={selected ? (node) => node?.scrollIntoView({ block: "nearest" }) : undefined}
+      onClick={onSelect}
+      className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted aria-selected:bg-accent aria-selected:text-accent-foreground"
+    >
+      <PaneTabIcon tab={tab} />
+      <span className="truncate">{title}</span>
+    </button>
+  );
+}
+
+function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boolean }) {
+  const gt = useGT();
+  const router = useRouter();
+  const anchor = useRef<HTMLSpanElement>(null);
+  const history = useRef<ThreadRouteTarget[]>([]);
+  const [picker, setPicker] = useState<{ tabs: ThreadRouteTarget[]; index: number } | null>(null);
+  // Keyup can arrive before React commits the first picker render.
+  const pending = useRef<ThreadRouteTarget | null>(null);
+  const finish = useStableCallback((tab: ThreadRouteTarget | null) => {
+    if (pending.current) {
+      pending.current = null;
+      setPicker(null);
+    }
+    if (tab) void router.navigate(chatPaneRoute(tab));
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks pane activations and owns the focused pane's keyboard scope until focus or tabs change
+  useLayoutEffect(() => {
+    const remaining = new Map(pane.tabs.map((tab) => [chatTabKey(tab), tab]));
+    const recent = [activeChatTab(pane)];
+    remaining.delete(pane.activeTabKey);
+    for (const tab of history.current) {
+      const key = chatTabKey(tab);
+      const current = remaining.get(key);
+      if (current) recent.push(current);
+      remaining.delete(key);
+    }
+    recent.push(...remaining.values());
+    history.current = recent;
+    if (!enabled || pane.tabs.length < 2) return;
+    const cycle = (mru: boolean, direction: 1 | -1) => (event: KeyboardEvent) => {
+      if (isCommandPaletteOpen()) return false;
+      event.preventDefault();
+      event.stopPropagation();
+      const tabs = mru ? recent : pane.tabs;
+      const current = mru ? (pending.current ?? recent[0]!) : activeChatTab(pane);
+      const index = (tabs.indexOf(current) + direction + tabs.length) % tabs.length;
+      const tab = tabs[index]!;
+      if (!mru || !event.ctrlKey) finish(tab);
+      else {
+        pending.current = tab;
+        setPicker({ tabs: recent, index });
+      }
+    };
+    const unregister = registerCommands(
+      {
+        "chatPane.nextRecentTab": cycle(true, 1),
+        "chatPane.previousRecentTab": cycle(true, -1),
+        "chatPane.nextTab": cycle(false, 1),
+        "chatPane.previousTab": cycle(false, -1),
+      },
+      {
+        capture: true,
+        context: () => ({ vscodeLayout: true }),
+        onKeyDown: (event) => {
+          if (!pending.current || event.key !== "Escape") return false;
+          event.preventDefault();
+          event.stopPropagation();
+          finish(null);
+        },
+      },
+    );
+    const release = (event: KeyboardEvent) => {
+      if (event.key === "Control" && !event.ctrlKey && pending.current) finish(pending.current);
+    };
+    const cancel = () => finish(null);
+    window.addEventListener("keyup", release, true);
+    window.addEventListener("blur", cancel);
+    return () => {
+      unregister();
+      window.removeEventListener("keyup", release, true);
+      window.removeEventListener("blur", cancel);
+      cancel();
+    };
+  }, [enabled, finish, pane]);
+
+  return (
+    <>
+      <span ref={anchor} className="absolute start-1/2 top-9 size-px" />
+      {picker ? (
+        <Popover
+          open
+          onOpenChange={(open) => {
+            if (!open) finish(null);
+          }}
+        >
+          <PopoverPopup
+            anchor={anchor}
+            width="md"
+            padding="none"
+            initialFocus={false}
+            finalFocus={false}
+          >
+            <div
+              role="listbox"
+              aria-label={gt`Recent chat tabs`}
+              className="max-h-72 overflow-y-auto p-1"
+            >
+              {picker.tabs.map((tab, index) => (
+                <RecentTabOption
+                  key={chatTabKey(tab)}
+                  tab={tab}
+                  selected={picker.index === index}
+                  onSelect={() => finish(tab)}
+                />
+              ))}
+            </div>
+          </PopoverPopup>
+        </Popover>
+      ) : null}
+    </>
+  );
+}
+
+function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) {
+  const gt = useGT();
+  const router = useRouter();
+  const title = usePaneTabTitle(tab);
+  const key = chatTabKey(tab);
+  const selected = pane.activeTabKey === key;
+  const ref = tab.kind === "server" ? tab.threadRef : null;
   const status = useAtomValue(
     ref ? environmentThreadShells.threadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
     (shell) => (shell ? resolveThreadListRowStatus(shell) : "ready"),
@@ -131,7 +276,7 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
         onPointerDown={(event) => startChatPaneTabDrag(event.nativeEvent, tab, title)}
         className="flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-t-md px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
       >
-        <Icon aria-hidden className="size-3.5 shrink-0" />
+        <PaneTabIcon tab={tab} />
         {status !== "ready" ? (
           <span
             role="img"
@@ -272,6 +417,7 @@ function PaneGroup({
         singleGroup && !focused ? "hidden" : "flex flex-col",
       )}
     >
+      <ChatPaneTabSwitcher pane={pane} enabled={focused && !background} />
       <div
         data-chat-pane-tab-bar=""
         className="flex h-[2.1875rem] min-w-0 shrink-0 items-center gap-0.5 border-b border-border px-1.5"
