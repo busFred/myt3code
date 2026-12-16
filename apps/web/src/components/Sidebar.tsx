@@ -1149,7 +1149,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
   const clearSearchHistoryRef = useRef<HTMLButtonElement>(null);
   const [searchFocused, setSearchFocused] = useState(false);
-  const [threadSearchQuery, setThreadSearchQuery] = useState("");
+  const [nativeThreadSearchQuery, setThreadSearchQuery] = useState("");
+  // The VS Code-like layout has no search box, so a query typed before switching must not filter it.
+  const threadSearchQuery = vscodeLayout ? "" : nativeThreadSearchQuery;
   const recentSearches = useSearchQueryHistoryStore((state) => state.queries);
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const [scrollActiveSearchResult, setScrollActiveSearchResult] = useState(true);

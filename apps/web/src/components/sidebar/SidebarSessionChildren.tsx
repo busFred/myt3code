@@ -97,7 +97,6 @@ export function SidebarSessionFamily({ sessionKey }: { sessionKey: string | null
 export function SidebarSessionControls(
   props: Omit<SidebarSessionChildrenProps, "collapsedGroups" | "onToggleGroup"> & {
     inProjectFolder: boolean;
-    outline: boolean;
   },
 ) {
   const gt = useGT();
@@ -126,7 +125,7 @@ export function SidebarSessionControls(
             }}
             className={cn(
               "absolute top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              props.outline ? "start-5.5" : props.inProjectFolder ? "start-2.5" : "start-0.5",
+              props.inProjectFolder ? "start-2.5" : "start-0.5",
             )}
           />
         }
@@ -299,7 +298,10 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                     <li>
                       <button
                         type="button"
-                        className="flex h-5.5 w-full cursor-pointer items-center rounded-md px-2 text-start hover:bg-sidebar-row-hover"
+                        data-sidebar-row={`${groupKey}:more`}
+                        data-sidebar-parent={groupKey}
+                        onPointerDown={(event) => event.stopPropagation()}
+                        className="flex h-5.5 w-full cursor-pointer items-center rounded-md px-2 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                         onClick={() =>
                           setLimits((previous) => ({ ...previous, [group.id]: limit + PAGE_SIZE }))
                         }
