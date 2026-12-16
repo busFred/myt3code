@@ -17,7 +17,7 @@ export function SidebarSessionShortcuts(props: {
     <div className="flex flex-col gap-px">
       <SidebarMenuButton
         type="button"
-        size="sm"
+        size="flush"
         disabled={props.newSessionDisabled}
         onClick={props.onNewSession}
       >
@@ -30,20 +30,20 @@ export function SidebarSessionShortcuts(props: {
         ) : null}
       </SidebarMenuButton>
       <SidebarMenuButton
-        size="sm"
+        size="flush"
         render={<Link to="/settings/scheduled-tasks" onClick={props.onOpenSettings} />}
       >
         <CalendarClockIcon />
         <span>{gt`Scheduled tasks`}</span>
       </SidebarMenuButton>
       <SidebarMenuButton
-        size="sm"
+        size="flush"
         render={<Link to="/settings/tools" onClick={props.onOpenSettings} />}
       >
         <PuzzleIcon />
         <span>{gt`Customizations`}</span>
       </SidebarMenuButton>
-      <div aria-hidden className="mx-2 mt-1.5 h-px bg-sidebar-border" />
+      <div aria-hidden className="mt-1.5 h-px bg-sidebar-border" />
     </div>
   );
 }
