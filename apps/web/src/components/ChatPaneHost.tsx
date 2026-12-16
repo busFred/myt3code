@@ -433,6 +433,16 @@ function PaneSplitter({
       role="separator"
       data-chat-pane-splitter={horizontal ? "vertical" : "horizontal"}
       data-chat-pane-divider={`${divider.path}:${index}`}
+      onDoubleClick={() => {
+        cancel();
+        updateChatPaneLayout((current) =>
+          resizeChatPanes(
+            current,
+            split,
+            split.children.map(() => 1 / split.children.length),
+          ),
+        );
+      }}
       aria-label={gt`Resize chat panes`}
       aria-orientation={horizontal ? "vertical" : "horizontal"}
       aria-valuenow={Math.round((current / space) * 100)}
