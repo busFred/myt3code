@@ -1,7 +1,8 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 
-import { ChatPaneHost } from "../components/ChatPaneHost";
-import { useLayoutMode } from "../hooks/useSettings";
+import { use } from "react";
+import { getClientSettings, useLayoutMode } from "../hooks/useSettings";
+import { loadPaneHost, loadVscodeLayout } from "../vscodeLayout";
 import { ThreadRouteView } from "../components/ThreadRouteView";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { isAppModalPage } from "../components/sidebar/mainAppLocation";
@@ -15,14 +16,15 @@ function ChatRouteLayout() {
   // Render both routes here so draft promotion keeps the same ChatView mounted.
   const { shownTarget, modalOpen } = useShownThreadRouteTarget();
   const layoutMode = useLayoutMode();
+  const panes = layoutMode === "vscode" && shownTarget ? use(loadPaneHost()) : null;
   return (
     <>
       {shownTarget?.kind === "server" && !modalOpen ? (
         <ThreadLinkPrompt threadRef={shownTarget.threadRef} />
       ) : null}
       {shownTarget ? (
-        layoutMode === "vscode" ? (
-          <ChatPaneHost target={shownTarget} background={modalOpen} />
+        panes ? (
+          <panes.ChatPaneHost target={shownTarget} background={modalOpen} />
         ) : (
           <ThreadRouteView target={shownTarget} background={modalOpen} />
         )
@@ -44,6 +46,9 @@ export const Route = createFileRoute("/_chat")({
       context.authGateState.status !== "hosted-static"
     ) {
       throw redirect({ to: "/pair", replace: true });
+    }
+    if (getClientSettings().layoutMode === "vscode") {
+      await Promise.all([loadVscodeLayout(), loadPaneHost()]);
     }
     return { appModalPage: isAppModalPage(location.pathname) };
   },

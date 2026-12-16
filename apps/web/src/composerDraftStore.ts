@@ -1,5 +1,4 @@
-import { chatPanes } from "./chatPaneLayout.logic";
-import { useChatPaneStore } from "./chatPaneStore";
+import { paneDraftIds } from "./paneDrafts";
 import {
   composerFileAttachmentMimeType,
   composerImageDedupKey,
@@ -2484,16 +2483,13 @@ export function partializeComposerDraftStoreState(
   const mappedDraftKeys = new Set(
     Object.values(state.logicalProjectDraftThreadKeyByLogicalProjectKey),
   );
-  for (const { tabs } of chatPanes(useChatPaneStore.getState().layout.root)) {
-    for (const tab of tabs) {
-      if (tab.kind === "draft") mappedDraftKeys.add(tab.draftId);
-    }
-  }
+  const paneDrafts = paneDraftIds();
   const keptSessionKeys = new Set(
     Object.entries(state.draftThreadsByThreadKey)
       .filter(
         ([threadKey, draftThread]) =>
           mappedDraftKeys.has(threadKey) ||
+          paneDrafts.has(threadKey) ||
           isDraftThreadPromoting(draftThread) ||
           composerDraftHasUserContent(state.draftsByThreadKey[threadKey]) ||
           draftThreadHasOpenPreview(draftThread),

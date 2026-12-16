@@ -1,4 +1,4 @@
-import { useAtomMount, useAtomValue } from "@effect/atom-react";
+import { useAtomMount } from "@effect/atom-react";
 import {
   parseScopedThreadKey,
   scopeThreadRef,
@@ -32,7 +32,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import type { SidebarProviderEntry } from "./SidebarThreadRow";
 import { deriveSidebarSessionChildren } from "./sidebarSessionChildren.logic";
 
-const sessionChildrenAtom = Atom.make((get) => {
+export const sessionChildrenAtom = Atom.make((get) => {
   const next = deriveSidebarSessionChildren(
     get(environmentThreadShells.quietThreadShellsAtom),
     get(environmentThreadShells.delegatedUnderParentAtom),
@@ -44,7 +44,7 @@ const sessionChildrenAtom = Atom.make((get) => {
   }
   return next;
 });
-const sessionTasksAtom = Atom.make((get) => {
+export const sessionTasksAtom = Atom.make((get) => {
   const previous = Option.getOrUndefined(get.self<ReadonlyMap<string, readonly ScheduledTask[]>>());
   const tasksBySession = new Map<string, ScheduledTask[]>();
   for (const environmentId of get(environmentSummaries.connectedEnvironmentIdsAtom)) {
@@ -67,15 +67,7 @@ const sessionTasksAtom = Atom.make((get) => {
 });
 const disabledSessionChildrenAtom = Atom.make(null);
 
-export function useSidebarSessionTasks(enabled: boolean) {
-  return useAtomValue(enabled ? sessionTasksAtom : disabledSessionChildrenAtom);
-}
-
-export function useSidebarSessionChildren(enabled: boolean) {
-  return useAtomValue(enabled ? sessionChildrenAtom : disabledSessionChildrenAtom);
-}
-
-export function useSidebarSessionFamily(sessionKey: string | null) {
+function useSidebarSessionFamily(sessionKey: string | null) {
   const ref = sessionKey === null ? null : parseScopedThreadKey(sessionKey);
   useAtomMount(
     ref === null
@@ -97,8 +89,76 @@ export type SidebarSessionChildrenProps = {
   onToggleGroup: (group: string) => void;
 };
 
-export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
-  const [showAll, setShowAll] = useState<ReadonlySet<string>>(new Set());
+export function SidebarSessionFamily({ sessionKey }: { sessionKey: string | null }) {
+  useSidebarSessionFamily(sessionKey);
+  return null;
+}
+
+export function SidebarSessionControls(
+  props: Omit<SidebarSessionChildrenProps, "collapsedGroups" | "onToggleGroup"> & {
+    inProjectFolder: boolean;
+    outline: boolean;
+  },
+) {
+  const gt = useGT();
+  const nestedCount = props.threads.length + props.tasks.length;
+  // Nested chats open only from the chevron; opening the session itself leaves them as they were.
+  const [chatsExpanded, setChatsExpanded] = useState(false);
+  const [collapsedChildGroups, setCollapsedChildGroups] = useState<ReadonlySet<string>>(
+    new Set(["side-chats", "subagents", "automations"]),
+  );
+  const chatsLabel = chatsExpanded
+    ? gt`Hide items (${{ count: nestedCount }})`
+    : gt`Show items (${{ count: nestedCount }})`;
+  return (
+    <>
+      <SharedTooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-expanded={chatsExpanded}
+            aria-label={chatsLabel}
+            data-sidebar-action-for={props.sessionKey}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              setChatsExpanded(!chatsExpanded);
+            }}
+            className={cn(
+              "absolute top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              props.outline ? "start-5.5" : props.inProjectFolder ? "start-2.5" : "start-0.5",
+            )}
+          />
+        }
+        label={chatsLabel}
+      >
+        <ChevronRightIcon
+          aria-hidden
+          className={cn("size-3.5 transition-transform", chatsExpanded && "rotate-90")}
+        />
+      </SharedTooltipTrigger>
+      {chatsExpanded ? (
+        <SidebarSessionChildren
+          {...props}
+          collapsedGroups={collapsedChildGroups}
+          onToggleGroup={(group) =>
+            setCollapsedChildGroups((previous) => {
+              const next = new Set(previous);
+              if (next.has(group)) next.delete(group);
+              else next.add(group);
+              return next;
+            })
+          }
+        />
+      ) : null}
+    </>
+  );
+}
+
+const PAGE_SIZE = 50;
+
+function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
+  const [limits, setLimits] = useState<Readonly<Record<string, number>>>({});
   const messages = useMessages();
   useSidebarSessionFamily(props.familyMounted ? null : props.sessionKey);
   const gt = useGT();
@@ -125,6 +185,8 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
         {groups.map((group) => {
           const count = group.threads.length + group.tasks.length;
           if (!count) return null;
+          const limit = limits[group.id] ?? PAGE_SIZE;
+          const more = Math.min(PAGE_SIZE, count - limit);
           const groupKey = `${props.sessionKey}:group:${group.id}`;
           const expanded = !props.collapsedGroups.has(group.id);
           return (
@@ -146,7 +208,7 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
               </button>
               {expanded ? (
                 <ul className="ms-2.5 border-s border-sidebar-border ps-1">
-                  {group.threads.slice(0, showAll.has(group.id) ? undefined : 50).map((thread) => {
+                  {group.threads.slice(0, limit).map((thread) => {
                     const ref = scopeThreadRef(thread.environmentId, thread.id);
                     const key = scopedThreadKey(ref);
                     const active = props.activeChildKey === key;
@@ -202,7 +264,7 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                       </li>
                     );
                   })}
-                  {group.tasks.slice(0, showAll.has(group.id) ? undefined : 50).map((task) => (
+                  {group.tasks.slice(0, limit).map((task) => (
                     <li key={task.id}>
                       <button
                         type="button"
@@ -233,13 +295,15 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                       </button>
                     </li>
                   ))}
-                  {count > 50 && !showAll.has(group.id) ? (
+                  {more > 0 ? (
                     <li>
                       <button
                         type="button"
                         className="flex h-5.5 w-full cursor-pointer items-center rounded-md px-2 text-start hover:bg-sidebar-row-hover"
-                        onClick={() => setShowAll((previous) => new Set(previous).add(group.id))}
-                      >{gt`Show all (${{ count }})`}</button>
+                        onClick={() =>
+                          setLimits((previous) => ({ ...previous, [group.id]: limit + PAGE_SIZE }))
+                        }
+                      >{gt`Show ${{ count: more }} more`}</button>
                     </li>
                   ) : null}
                 </ul>

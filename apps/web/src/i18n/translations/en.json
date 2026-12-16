@@ -21922,7 +21922,8 @@
   "a39800db88f2d5c6": ["Project settings for ", ["project"]],
   "e2d530b6975f1016": "Dismiss provider update notice",
   "3cef7762c22f5fb1": "Dismiss until provider status changes",
-  "5c6c9c1200507768": ["Show all (", ["count"], ")"],
+  "7e6010d8fbcad596": ["Hide items (", ["count"], ")"],
+  "0369a030ec2aff88": ["Show items (", ["count"], ")"],
   "91ef5e0cbc6e393f": "Customizations",
   "079c938b15263152": [
     [
@@ -21994,8 +21995,6 @@
     ]
   ],
   "4eee0e126aaba815": "Dismiss Woke notification",
-  "7e6010d8fbcad596": ["Hide items (", ["count"], ")"],
-  "0369a030ec2aff88": ["Show items (", ["count"], ")"],
   "2e39e8c8279662d7": "Wake thread now",
   "a8f30f631e2b010e": "Waiting to sync with its environment",
   "374dac09151d4578": "Pending",

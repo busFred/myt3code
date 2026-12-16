@@ -22084,7 +22084,8 @@
   "a39800db88f2d5c6": ["Projektinställningar för ", ["project"]],
   "e2d530b6975f1016": "Stäng meddelandet om leverantörsuppdatering",
   "3cef7762c22f5fb1": "Stäng tills leverantörsstatusen ändras",
-  "5c6c9c1200507768": ["Visa alla (", ["count"], ")"],
+  "7e6010d8fbcad596": ["Hide items (", ["count"], ")"],
+  "0369a030ec2aff88": ["Show items (", ["count"], ")"],
   "91ef5e0cbc6e393f": "Customizations",
   "079c938b15263152": [
     [
@@ -22156,8 +22157,6 @@
     ]
   ],
   "4eee0e126aaba815": "Stäng aviseringen Väckt",
-  "7e6010d8fbcad596": ["Hide items (", ["count"], ")"],
-  "0369a030ec2aff88": ["Show items (", ["count"], ")"],
   "2e39e8c8279662d7": "Väck tråden nu",
   "a8f30f631e2b010e": "Väntar på synkronisering med sin miljö",
   "374dac09151d4578": "Väntar",

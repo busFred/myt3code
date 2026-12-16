@@ -46,7 +46,6 @@ import {
   ArrowRightLeftIcon,
   BotIcon,
   CheckIcon,
-  ChevronRightIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -159,7 +158,7 @@ import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
-import { SidebarSessionChildren, type SidebarSessionChildrenProps } from "./SidebarSessionChildren";
+import type { SidebarSessionControls, SidebarSessionChildrenProps } from "./SidebarSessionChildren";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -713,7 +712,9 @@ type SidebarThreadRowProps = {
   sessionTasks?: SidebarSessionChildrenProps["tasks"] | undefined;
   sessionActiveChildKey?: string | null | undefined;
   sessionChildActions?:
-    | Pick<SidebarSessionChildrenProps, "providerEntries" | "onNavigate">
+    | (Pick<SidebarSessionChildrenProps, "providerEntries" | "onNavigate"> & {
+        Controls: typeof SidebarSessionControls;
+      })
     | undefined;
   // Set on the active row only; scrolls it into view when a reveal is owed.
   revealRef?: ((row: HTMLElement, threadKey: string) => (() => void) | undefined) | undefined;
@@ -1149,11 +1150,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     onSnooze(threadRef, preset);
   };
   const [snoozeMenuOpenRaw, setSnoozeMenuOpen] = useState(false);
-  // Nested chats open only from the chevron; opening the session itself leaves them as they were.
-  const [chatsExpanded, setChatsExpanded] = useState(false);
-  const [collapsedChildGroups, setCollapsedChildGroups] = useState<ReadonlySet<string>>(
-    new Set(["side-chats", "subagents", "automations"]),
-  );
   // The React Compiler caches render results on their inputs, so a clock read
   // here would stay frozen until `thread` changes and a queued-turn gate would
   // never reopen. The gate's clock is state, reset with the thread.
@@ -1824,59 +1820,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
-  const nestedCount = (props.sessionChildren?.length ?? 0) + (props.sessionTasks?.length ?? 0);
-  const hasNestedChats = Boolean(nestedCount && props.sessionChildActions);
-  const nestedChats =
-    hasNestedChats && chatsExpanded && props.sessionChildActions ? (
-      <SidebarSessionChildren
-        sessionKey={threadKey}
-        threads={props.sessionChildren ?? []}
-        tasks={props.sessionTasks ?? []}
-        activeChildKey={props.sessionActiveChildKey ?? null}
-        familyMounted={props.isActive}
-        collapsedGroups={collapsedChildGroups}
-        onToggleGroup={(group) =>
-          setCollapsedChildGroups((previous) => {
-            const next = new Set(previous);
-            if (next.has(group)) next.delete(group);
-            else next.add(group);
-            return next;
-          })
-        }
-        {...props.sessionChildActions}
-      />
-    ) : null;
-  const chatsLabel = chatsExpanded
-    ? gt`Hide items (${{ count: nestedCount }})`
-    : gt`Show items (${{ count: nestedCount }})`;
-  // Rows inside a project folder step in past the folder's chevron; root rows (Pinned) do not.
-  const inProjectFolder = props.navigationParent?.startsWith("folder:") === true;
-  const chatsChevron = hasNestedChats ? (
-    <SharedTooltipTrigger
-      render={
-        <button
-          type="button"
-          aria-expanded={chatsExpanded}
-          aria-label={chatsLabel}
-          data-sidebar-action-for={threadKey}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation();
-            setChatsExpanded(!chatsExpanded);
-          }}
-          className={cn(
-            "absolute top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-            inProjectFolder ? "start-2.5" : "start-0.5",
-          )}
-        />
-      }
-      label={chatsLabel}
-    >
-      <ChevronRightIcon
-        aria-hidden
-        className={cn("size-3.5 transition-transform", chatsExpanded && "rotate-90")}
-      />
-    </SharedTooltipTrigger>
+  const inProjectFolder = props.sessionRow && props.navigationParent?.startsWith("folder:");
+  const nestedChats = props.sessionChildActions ? (
+    <props.sessionChildActions.Controls
+      sessionKey={threadKey}
+      threads={props.sessionChildren ?? []}
+      tasks={props.sessionTasks ?? []}
+      activeChildKey={props.sessionActiveChildKey ?? null}
+      familyMounted={props.isActive}
+      inProjectFolder={!!inProjectFolder}
+      outline={variant === "outline"}
+      providerEntries={props.sessionChildActions.providerEntries}
+      onNavigate={props.sessionChildActions.onNavigate}
+    />
   ) : null;
 
   if (variant !== "card") {
@@ -1922,7 +1878,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           props.sessionRow && "-mb-px pb-px",
         )}
       >
-        {props.sessionRow && props.navigationParent?.startsWith("folder:") ? (
+        {inProjectFolder ? (
           <span
             aria-hidden
             className="pointer-events-none absolute inset-y-0 start-2 w-px bg-sidebar-border"
@@ -2001,7 +1957,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 : "contents"
             }
           >
-            {chatsChevron}
             {inFolder ? null : (
               <span
                 className={cn(
