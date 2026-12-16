@@ -47,6 +47,12 @@ function ChatIndexRouteView() {
   return <IndexDraftLanding />;
 }
 
+const PENDING_CONNECTION_PHASES: ReadonlySet<string> = new Set([
+  "available",
+  "connecting",
+  "reconnecting",
+]);
+
 function IndexDraftLanding() {
   const projects = useProjects();
   const threads = useVisibleThreadShells();
@@ -57,7 +63,7 @@ function IndexDraftLanding() {
   const handleNewThread = useNewThreadHandler();
   const router = useRouter();
   const onOpen = useClientSettings((settings) => settings.onOpen);
-  const { isReady } = useEnvironments();
+  const { environments, isReady } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const scratch = useScratchProject();
   const scratchEnvironmentId = scratch.scratchEnvironmentId(null);
@@ -66,9 +72,18 @@ function IndexDraftLanding() {
     onOpen === "noProject" && scratchEnvironmentId === primaryEnvironmentId
       ? scratchEnvironmentId
       : null;
-  // Starts as soon as this machine can host it; a slow remote machine only delays the fallback.
+  const primary = environments.find(
+    (environment) => environment.environmentId === primaryEnvironmentId,
+  );
+  // Cached shells can bootstrap before this machine reconnects, so wait for its own answer.
+  const primarySettling =
+    primary !== undefined &&
+    (PENDING_CONNECTION_PHASES.has(primary.connection.phase) ||
+      (primary.connection.phase === "connected" && primary.serverConfig == null));
   const waitingForNoProjectTarget =
-    onOpen === "noProject" && noProjectTarget === null && (!isReady || !bootstrapped);
+    onOpen === "noProject" &&
+    noProjectTarget === null &&
+    (!isReady || primarySettling || (primary === undefined && !bootstrapped));
   const openScratchProject = useEffectEvent((environmentId: EnvironmentId) =>
     scratch.openScratchProject(environmentId),
   );
