@@ -7,6 +7,7 @@ type VscodeModules = {
 
 let loaded: VscodeModules | undefined;
 let loading: Promise<VscodeModules> | undefined;
+let failed = false;
 const listeners = new Set<() => void>();
 
 export function loadedVscodeLayout() {
@@ -16,6 +17,7 @@ export function loadedVscodeLayout() {
 // Rendering never waits on these chunks: the native layout shows until they arrive, so a layout
 // switch or a synced setting cannot blank the app, and a failed chunk is retried next time.
 export function loadVscodeLayout() {
+  failed = false;
   loading ??= Promise.all([
     import("./components/VscodeLayout"),
     import("./components/ChatPaneHost"),
@@ -27,6 +29,7 @@ export function loadVscodeLayout() {
     },
     (error: unknown) => {
       loading = undefined;
+      failed = true;
       throw error;
     },
   );
@@ -46,8 +49,9 @@ function getLoaded() {
 
 function useVscodeModules(enabled: boolean) {
   const modules = useSyncExternalStore(subscribe, getLoaded, getLoaded);
-  // Starting the shared download is idempotent; the store re-renders once it lands.
-  if (enabled && !modules) void loadVscodeLayout().catch(() => undefined);
+  // Starting the shared download is idempotent; the store re-renders once it lands. After a
+  // failure only a navigation or a setting change retries, so renders cannot loop on it.
+  if (enabled && !modules && !failed) void loadVscodeLayout().catch(() => undefined);
   return enabled ? (modules ?? null) : null;
 }
 
