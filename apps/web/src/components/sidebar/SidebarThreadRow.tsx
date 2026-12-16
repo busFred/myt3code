@@ -1151,7 +1151,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const [snoozeMenuOpenRaw, setSnoozeMenuOpen] = useState(false);
   // Nested chats open only from the chevron; opening the session itself leaves them as they were.
   const [chatsExpanded, setChatsExpanded] = useState(false);
-  const [collapsedChildGroups, setCollapsedChildGroups] = useState<ReadonlySet<string>>(new Set());
+  const [collapsedChildGroups, setCollapsedChildGroups] = useState<ReadonlySet<string>>(
+    new Set(["side-chats", "subagents", "automations"]),
+  );
   // The React Compiler caches render results on their inputs, so a clock read
   // here would stay frozen until `thread` changes and a queued-turn gate would
   // never reopen. The gate's clock is state, reset with the thread.
@@ -1400,7 +1402,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     </SharedTooltipTrigger>
   ) : null;
   const showPin =
-    props.isPinned && (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
+    !props.sessionRow &&
+    props.isPinned &&
+    (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
   const pinIndicator = showPin ? (
     props.pinningSupported && canOperateThread && !sortable?.isDragging && !props.sessionRow ? (
       <SharedTooltipTrigger
@@ -1779,6 +1783,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
         )}
       >
+        {props.sessionRow && props.section === "pinned" && props.project ? (
+          <span className="inline-flex min-w-0 shrink items-center gap-1 truncate">
+            {projectFavicon}
+            <span className="truncate">{props.projectDisplayName}</span>
+          </span>
+        ) : null}
         {sessionStatus}
         {renderLine("bottom", tokensFor("bottom"))}
       </div>

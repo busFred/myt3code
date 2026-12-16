@@ -21919,6 +21919,7 @@
   "a39800db88f2d5c6": ["Project settings for ", ["project"]],
   "e2d530b6975f1016": "Dismiss provider update notice",
   "3cef7762c22f5fb1": "Dismiss until provider status changes",
+  "5c6c9c1200507768": ["Show all (", ["count"], ")"],
   "91ef5e0cbc6e393f": "Customizations",
   "079c938b15263152": [
     [
@@ -22563,6 +22564,7 @@
   "aaece382549a115a": [["name"], ": ", ["used"], "% used"],
   "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], "% left"],
   "a8a79aa2f38c0d46": "Segment",
+  "3e0463c7ca4866b9": "Waiting to refresh",
   "6bbf019322d4310a": "$0 cap",
   "8df7cab528d61531": "used",
   "a00e74aaa421c524": "left",
@@ -23407,6 +23409,5 @@
   "8a7fde7c3ead39fc": "Review guide ready",
   "6d7f7e9d1c304fbf": "Review guide failed",
   "3c0251c48f1b09b1": "Open guide",
-  "f105ebba00bd4f07": "Could not start a review guide",
-  "3e0463c7ca4866b9": "Waiting to refresh"
+  "f105ebba00bd4f07": "Could not start a review guide"
 }

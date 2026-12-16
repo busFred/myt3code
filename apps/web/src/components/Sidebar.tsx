@@ -1063,6 +1063,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const vscodeLayout = useLayoutMode() === "vscode";
+  const pinnedExpanded = useUiStateStore(
+    (state) => state.projectExpandedById["vscode:pinned"] ?? true,
+  );
+  const setProjectExpanded = useUiStateStore((state) => state.setProjectExpanded);
   const sessionChildren = useSidebarSessionChildren(vscodeLayout);
   const sessionTasks = useSidebarSessionTasks(vscodeLayout);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
@@ -2383,7 +2387,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
     const pinnedRows = rowsOf(pinnedThreads, "pinned");
-    items.push(...pinnedRows);
+    if (!vscodeLayout || pinnedExpanded) items.push(...pinnedRows);
     items.push({ kind: "marker", marker: "pinned-divider" });
     const activeRows = folderRows?.flat() ?? rowsOf(activeThreads, "active");
     items.push({ kind: "marker", marker: "active-placeholder" });
@@ -3815,7 +3819,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const rowVariant = outline
                         ? "outline"
                         : folderRow
-                          ? folderRowsMultiline
+                          ? folderRowsMultiline || vscodeLayout
                             ? "folder-multiline"
                             : "folder"
                           : isCard && !vscodeLayout
@@ -4049,7 +4053,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         // Folders draw active rows in their own place below.
                         if (projectFolders !== null && item.section === "active") continue;
                         if (!item.hidden)
-                          items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
+                          items.push(
+                            renderThreadRow(
+                              threadByKey.get(item.key)!,
+                              item.section,
+                              vscodeLayout && item.section === "pinned"
+                                ? "folder:pinned"
+                                : undefined,
+                            ),
+                          );
                         continue;
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
@@ -4124,6 +4136,34 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }
                       switch (item.marker) {
                         case "pinned-header":
+                          if (vscodeLayout && pinnedThreads.length > 0)
+                            items.push(
+                              <li key="pinned-group" className="list-none">
+                                <button
+                                  type="button"
+                                  data-sidebar-row="folder:pinned"
+                                  aria-expanded={pinnedExpanded}
+                                  onClick={() =>
+                                    setProjectExpanded("vscode:pinned", !pinnedExpanded)
+                                  }
+                                  className="flex h-6 w-full cursor-pointer items-center gap-1 rounded-md px-0.5 text-left hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                                >
+                                  <ChevronDownIcon
+                                    aria-hidden
+                                    className={cn(
+                                      "size-3 shrink-0 text-sidebar-muted-foreground",
+                                      !pinnedExpanded && "-rotate-90",
+                                    )}
+                                  />
+                                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-foreground/90">{gt(
+                                    { context: "sidebar section" },
+                                  )`Pinned`}</span>
+                                  <span className="text-xs tabular-nums text-sidebar-muted-foreground">
+                                    {pinnedThreads.length}
+                                  </span>
+                                </button>
+                              </li>,
+                            );
                           items.push(
                             <SidebarDragBoundary
                               key="pinned-header"
@@ -4135,6 +4175,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "pinned-divider":
+                          if (vscodeLayout && pinnedThreads.length > 0)
+                            items.push(
+                              <li
+                                key="pinned-separator"
+                                aria-hidden
+                                className="my-1 h-px list-none bg-sidebar-border"
+                              />,
+                            );
                           items.push(
                             <SidebarDragBoundary
                               key="pinned-divider"

@@ -21,7 +21,7 @@ import {
 import { serverEnvironment } from "~/state/server";
 import { environmentSummaries } from "~/state/presentation";
 import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
-import type { MouseEvent } from "react";
+import { useState, type MouseEvent } from "react";
 
 import { cn } from "~/lib/utils";
 import { environmentThreadShells, threadFamilies } from "~/state/threads";
@@ -98,6 +98,7 @@ export type SidebarSessionChildrenProps = {
 };
 
 export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
+  const [showAll, setShowAll] = useState<ReadonlySet<string>>(new Set());
   const messages = useMessages();
   useSidebarSessionFamily(props.familyMounted ? null : props.sessionKey);
   const gt = useGT();
@@ -145,7 +146,7 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
               </button>
               {expanded ? (
                 <ul className="ms-2.5 border-s border-sidebar-border ps-1">
-                  {group.threads.map((thread) => {
+                  {group.threads.slice(0, showAll.has(group.id) ? undefined : 50).map((thread) => {
                     const ref = scopeThreadRef(thread.environmentId, thread.id);
                     const key = scopedThreadKey(ref);
                     const active = props.activeChildKey === key;
@@ -201,7 +202,7 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                       </li>
                     );
                   })}
-                  {group.tasks.map((task) => (
+                  {group.tasks.slice(0, showAll.has(group.id) ? undefined : 50).map((task) => (
                     <li key={task.id}>
                       <button
                         type="button"
@@ -232,6 +233,15 @@ export function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                       </button>
                     </li>
                   ))}
+                  {count > 50 && !showAll.has(group.id) ? (
+                    <li>
+                      <button
+                        type="button"
+                        className="flex h-5.5 w-full cursor-pointer items-center rounded-md px-2 text-start hover:bg-sidebar-row-hover"
+                        onClick={() => setShowAll((previous) => new Set(previous).add(group.id))}
+                      >{gt`Show all (${{ count }})`}</button>
+                    </li>
+                  ) : null}
                 </ul>
               ) : null}
             </li>
