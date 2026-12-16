@@ -1213,8 +1213,8 @@ function AgentMcpServerRows({
                 "grid min-h-10.5 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2 transition-colors last:rounded-b-xl hover:bg-muted/25 @min-[42rem]/tools-table:py-1.5",
                 SUBGRID_ROW,
                 compact && "min-h-7 py-0.5 @min-[42rem]/tools-table:py-0.5",
-                index > 0 && !compact
-                  ? "border-t border-border/50"
+                index > 0
+                  ? !compact && "border-t border-border/50"
                   : "@max-[42rem]/tools-table:rounded-t-xl",
               )}
             >
@@ -1303,8 +1303,8 @@ function AgentMcpServerRows({
               "grid min-h-10.5 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 last:rounded-b-xl @min-[42rem]/tools-table:py-1.5",
               SUBGRID_ROW,
               compact && "min-h-7 py-0.5 @min-[42rem]/tools-table:py-0.5",
-              servers.length + index > 0 && !compact
-                ? "border-t border-border/50"
+              servers.length + index > 0
+                ? !compact && "border-t border-border/50"
                 : "@max-[42rem]/tools-table:rounded-t-xl",
             )}
           >
