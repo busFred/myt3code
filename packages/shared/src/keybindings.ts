@@ -152,6 +152,14 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
     command: "chatPane.focusPrevious",
     when: "vscodeLayout && !terminalFocus",
   },
+  { key: "ctrl+tab", command: "chatPane.nextRecentTab", when: "vscodeLayout && !terminalFocus" },
+  {
+    key: "ctrl+shift+tab",
+    command: "chatPane.previousRecentTab",
+    when: "vscodeLayout && !terminalFocus",
+  },
+  { key: "ctrl+pagedown", command: "chatPane.nextTab", when: "vscodeLayout && !terminalFocus" },
+  { key: "ctrl+pageup", command: "chatPane.previousTab", when: "vscodeLayout && !terminalFocus" },
   { key: "mod+alt+shift+w", command: "chatPane.close", when: "vscodeLayout && !terminalFocus" },
   {
     key: "mod+alt+shift+m",
