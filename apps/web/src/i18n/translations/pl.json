@@ -24784,6 +24784,23 @@
   "82f94ffdb2c10992": "Wykorzystać kredyt resetu?",
   "2ddc8e12899a5f25": "Wykorzystaj kredyt",
   "809a44f7d19a7a67": "Zarządzaj użyciem",
+  "390748e8566a60db": [
+    ["provider"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " konto"],
+        "few": [["count"], " konta"],
+        "many": [["count"], " kont"],
+        "other": [["count"], " konta"]
+      }
+    ]
+  ],
+  "3a0af7b3f1d8818a": [["label"], " · Oczekiwanie na odświeżenie"],
+  "03dcfe3fc4f779c7": [["label"], " · ", ["used"], "% w użyciu"],
+  "3e0463c7ca4866b9": "Oczekiwanie na odświeżenie",
   "41f3328940bf1211": ["Konto ", ["initials"]],
   "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Przez",
