@@ -500,9 +500,13 @@ export function openSideChatTab(
       other.y < rect.y + rect.height &&
       other.y + other.height > rect.y,
   );
-  if (right) return moveChatTab(base, target, right.pane.id);
+  if (right) return openChatTab(focusPane(base, right.pane.id), target, mode);
   const split = splitChatPane(base, base.focusedPaneId, target, "right", size);
-  return split === base ? openChatTab(layout, target, mode) : split;
+  if (split === base) return openChatTab(layout, target, mode);
+  const pane = findChatPane(split, target)!;
+  return mode === "preview"
+    ? putPane(split, { ...pane, previewTabKey: chatTabKey(target) })
+    : split;
 }
 
 export function resizeChatPanes(
