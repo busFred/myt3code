@@ -22952,6 +22952,14 @@
   "82f94ffdb2c10992": "Utiliser un crédit de réinitialisation ?",
   "2ddc8e12899a5f25": "Utiliser le crédit",
   "809a44f7d19a7a67": "Gérer l’utilisation",
+  "390748e8566a60db": [
+    ["provider"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " compte"], "other": [["count"], " comptes"] }]
+  ],
+  "3a0af7b3f1d8818a": [["label"], " · En attente d’actualisation"],
+  "03dcfe3fc4f779c7": [["label"], " · ", ["used"], " % utilisé"],
+  "3e0463c7ca4866b9": "En attente d’actualisation",
   "41f3328940bf1211": ["Compte ", ["initials"]],
   "21fbd82ecb2862c7": "Forfait",
   "542b6cc324265cb6": "Via",
