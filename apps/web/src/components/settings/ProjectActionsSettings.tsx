@@ -1,3 +1,4 @@
+import { SelectButton } from "../ui/select";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useScopedSettingsWriteAllowed } from "./useScopedSettings";
@@ -9,7 +10,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
-import { ChevronDownIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useMessages, T, useGT } from "gt-react";
 import { useState } from "react";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
@@ -134,17 +135,16 @@ export function ProjectActionsSettings() {
       <Menu>
         <MenuTrigger
           render={
-            <Button
+            <SelectButton
+              className="w-auto min-w-0"
               id="import-scripts"
               size="xs"
-              variant="ghost"
               disabled={saving || !canWriteSettings}
               type="button"
             />
           }
         >
           <T>Import scripts</T>
-          <ChevronDownIcon className="size-3.5" />
         </MenuTrigger>
         <MenuPopup align="end">
           <MenuGroup>

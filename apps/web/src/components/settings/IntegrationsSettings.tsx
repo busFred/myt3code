@@ -91,6 +91,7 @@ import { DraftInput } from "../ui/draft-input";
 import { NumberField, NumberFieldGroup, NumberFieldInput } from "../ui/number-field";
 import {
   Select,
+  SelectButton,
   SelectGroup,
   SelectGroupLabel,
   SelectItem,
@@ -1385,15 +1386,17 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
         <Menu onOpenChange={(open) => open && loadSources()}>
           <MenuTrigger
             render={
-              <Button
+              <SelectButton
+                className="w-auto min-w-0"
                 size="sm"
-                variant="outline"
                 disabled={profileWritesDisabled || importInFlight}
               />
             }
           >
-            <PlusIcon />
-            <T>Add profile</T>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <PlusIcon />
+              <T>Add profile</T>
+            </span>
           </MenuTrigger>
           <MenuPopup align="end">
             <MenuItem
