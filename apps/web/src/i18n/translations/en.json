@@ -16066,6 +16066,21 @@
   "82f94ffdb2c10992": "Use a reset credit?",
   "2ddc8e12899a5f25": "Use credit",
   "809a44f7d19a7a67": "Manage usage",
+  "390748e8566a60db": [
+    ["provider"],
+    " · ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " account"],
+        "other": [["count"], " accounts"]
+      }
+    ]
+  ],
+  "3a0af7b3f1d8818a": [["label"], " · Waiting to refresh"],
+  "03dcfe3fc4f779c7": [["label"], " · ", ["used"], "% used"],
+  "3e0463c7ca4866b9": "Waiting to refresh",
   "41f3328940bf1211": ["Account ", ["initials"]],
   "21fbd82ecb2862c7": "Plan",
   "542b6cc324265cb6": "Via",
