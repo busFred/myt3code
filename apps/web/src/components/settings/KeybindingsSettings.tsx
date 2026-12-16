@@ -1162,7 +1162,10 @@ const KeybindingSettingsRow = memo(function KeybindingSettingsRow(props: Keybind
             label={label + " · " + row.command}
             render={<span className="block truncate" />}
           >
-            {label}
+            <span className="block truncate">{label}</span>
+            <span className="block truncate font-mono text-xs font-normal text-muted-foreground">
+              {row.command}
+            </span>
           </SharedTooltipTrigger>
         </th>
         <td>

@@ -117,6 +117,11 @@ function RecentTabOption({
   );
 }
 
+function RecentTabAnnouncement({ tab }: { tab: ThreadRouteTarget }) {
+  const title = usePaneTabTitle(tab);
+  return <>{title}</>;
+}
+
 function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boolean }) {
   const gt = useGT();
   const router = useRouter();
@@ -196,6 +201,9 @@ function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boole
   return (
     <>
       <span ref={anchor} className="absolute start-1/2 top-9 size-px" />
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {picker ? <RecentTabAnnouncement tab={picker.tabs[picker.index]!} /> : null}
+      </span>
       {picker ? (
         <Popover
           open
