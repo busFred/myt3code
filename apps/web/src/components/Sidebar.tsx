@@ -515,6 +515,7 @@ function threadShellKey(thread: Pick<SidebarThreadSummary, "environmentId" | "id
   return scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 }
 
+const NO_SORTABLE_ITEMS: readonly SidebarListItem[] = [];
 const NO_DRAGGED_ORDER: readonly string[] = [];
 function resolveDraggedSettledOrder(
   drag: { readonly activeKey: string; readonly occurredAt: string },
@@ -4104,7 +4105,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               onDragEnd={handleThreadDragEnd}
             >
               <SidebarSortableContext
-                items={sidebarListItems}
+                // Folders use the pointer sensor for context drops, never the sortable order.
+                items={projectFolders === null ? sidebarListItems : NO_SORTABLE_ITEMS}
                 dragging={dragState !== null}
                 enabled={!isContextDrag}
                 settledOrder={draggedSettledOrder}

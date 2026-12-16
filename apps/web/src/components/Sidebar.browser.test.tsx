@@ -356,6 +356,46 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
 }
 
 describe("sidebar render isolation", () => {
+  it("only mounts the revealed session rows when a VS Code project folder toggles", async () => {
+    using stack = new DisposableStack();
+    const previous = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previous));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, layoutMode: "vscode" });
+    const projects = [project("first"), project("second")];
+    vi.mocked(useProjects).mockReturnValue(projects);
+    vi.mocked(useQuietThreadShells).mockReturnValue(
+      projects.flatMap((item, index) =>
+        Array.from({ length: 6 }, (_, i) => threadShell(item.id, index * 6 + i)),
+      ),
+    );
+    vi.mocked(useNowMinute).mockReturnValue("2026-01-01T00:00");
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: { environmentId: projects[0]!.environmentId, projectId: projects[0]!.id },
+      defaultProjectFallbackReady: true,
+      handleNewThread: vi.fn().mockResolvedValue(null),
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+    await expect.element(screen.getByText("Thread 0")).toBeInTheDocument();
+    const folder = screen.getByRole("button", { name: /first/i }).first();
+    const rows = vi.mocked(SortableThreadRow);
+    rows.mockClear();
+    await userEvent.click(folder);
+    await expect.element(screen.getByText("Thread 0")).not.toBeInTheDocument();
+    expect(rows).not.toHaveBeenCalled();
+    await userEvent.click(folder);
+    await expect.element(screen.getByText("Thread 0")).toBeInTheDocument();
+    expect(rows).toHaveBeenCalledTimes(6);
+  });
+
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
   it("does not re-render thread rows when a quick Mod shortcut opens and focuses the terminal", async () => {
     using stack = new DisposableStack();
