@@ -58,7 +58,8 @@ Download from [GitHub Releases](https://github.com/pingdotgg/t3code/releases) or
 
 If you haven't added the Extras bucket, run `scoop bucket add extras` before installing with Scoop.
 
-- **Linux AppImage**: `chmod +x ./T3-Code-*.AppImage && ./T3-Code-*.AppImage` (x86_64 and ARM64). `.deb` self-updates with a password prompt; update AUR packages via your AUR helper (`yay -Syu`).
+- **Linux AppImage**: `chmod +x ./T3-Code-*.AppImage && ./T3-Code-*.AppImage` (x86_64 and ARM64). Update AUR packages with your AUR helper (`yay -Syu`).
+- **Debian and Ubuntu** updates ask for your password one last time to remove the system-wide `.deb` and install `~/Applications/T3-Code.AppImage` for your account. Open T3 Code from the applications menu. If AppArmor blocks the sandbox, run `t3 desktop setup` to reload the rule. For an AppImage elsewhere, pass its path to the command.
 - **NixOS / Home Manager**: Add `pkgs.t3code` to `environment.systemPackages` or `home.packages` (`t3code-desktop` launches the app; `t3` is included). Update via Nix rather than the in-app updater.
 
 ### The `t3` command

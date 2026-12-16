@@ -1,3 +1,6 @@
+import { appImagePath, setupAppImage, switchToAppImage } from "@t3tools/shared/linuxAppImage";
+import * as Console from "effect/Console";
+import { Argument, Command } from "effect/cli";
 import { compareT3Versions } from "@t3tools/shared/semver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
@@ -257,7 +260,11 @@ export function decideDesktopAppUpdate(input: {
       note: `The desktop app is on ${current.version}, newer than ${targetVersion}, so it was left as is.`,
     };
   }
-  if (order === 0 && (publishedBuild === undefined || current.build === publishedBuild)) {
+  if (
+    input.kind !== "deb" &&
+    order === 0 &&
+    (publishedBuild === undefined || current.build === publishedBuild)
+  ) {
     return { action: "current" };
   }
   if (publishedBuild === undefined) {
@@ -332,7 +339,13 @@ export const planDesktopAppUpdate = Effect.fn("cli.desktop_app.plan")(function* 
     return undefined;
   }
   const fileName =
-    app.kind === "other" ? undefined : desktopAppAssetFileName(input.targetVersion, app.kind, arch);
+    app.kind === "other"
+      ? undefined
+      : desktopAppAssetFileName(
+          input.targetVersion,
+          app.kind === "deb" ? "appimage" : app.kind,
+          arch,
+        );
   const checksum =
     fileName === undefined
       ? undefined
@@ -443,11 +456,18 @@ export const readDesktopAppHandoffFailures = Effect.fn("cli.desktop_app.read_han
 
 const failed = (reason: string) => (cause: unknown) => new DesktopAppUpdateError({ reason, cause });
 
-/**
- * Installs verified installer bytes over the app. Returns the command still to run when a .deb
- * needs a password and there is no terminal to ask for it. A handoff starts the Windows installer
- * detached and returns while it runs, since it closes every process in the app's folder.
- */
+export const canSwitchDebPackage = Effect.gen(function* () {
+  if (process.stdin.isTTY && process.stdout.isTTY) return true;
+  const runner = yield* ProcessRunner.ProcessRunner;
+  return yield* runner
+    .run({ command: "sudo", args: ["-n", "true"], timeout: Duration.seconds(10) })
+    .pipe(
+      Effect.map((result) => result.code === 0),
+      Effect.orElseSucceed(() => false),
+    );
+});
+
+/** A Windows handoff returns immediately because the installer closes every process in the app's folder. */
 export const installDesktopApp = Effect.fn("cli.desktop_app.install")(function* (input: {
   readonly install: Exclude<DesktopAppInstall, { readonly kind: "other" }>;
   readonly installer: Uint8Array;
@@ -460,6 +480,21 @@ export const installDesktopApp = Effect.fn("cli.desktop_app.install")(function* 
   const path = yield* Path.Path;
   const runner = yield* ProcessRunner.ProcessRunner;
   const { install } = input;
+  if (install.kind === "deb") {
+    yield* switchToAppImage(input.installer, "sudo", input.baseDir).pipe(
+      Effect.mapError(
+        (cause) =>
+          new DesktopAppUpdateError({
+            reason:
+              cause._tag === "AppImageSetupError"
+                ? cause.reason
+                : "Could not switch the Debian package to AppImage.",
+            cause,
+          }),
+      ),
+    );
+    return;
+  }
   if (install.kind === "appimage") {
     const staging = `${install.appImage}.${process.pid}.download`;
     yield* fs.writeFile(staging, input.installer, { mode: 0o755 }).pipe(
@@ -468,12 +503,11 @@ export const installDesktopApp = Effect.fn("cli.desktop_app.install")(function* 
       Effect.tapError(() => fs.remove(staging, { force: true }).pipe(Effect.ignore)),
       Effect.mapError(failed(`Could not replace ${install.appImage}.`)),
     );
-    return undefined;
+    return;
   }
   // Its own folder per run, so concurrent updates never run each other's installer.
   const parent = path.join(input.baseDir, "runtime", "desktop");
-  // A handed-off installer outlives its run, and another update's may not have started yet. An
-  // `install-` folder holds a .deb kept for a printed command, which nothing else removes.
+  // A handed-off installer outlives its run, and another update's may not have started yet.
   const settledBefore = (yield* Clock.currentTimeMillis) - Duration.toMillis(HANDOFF_GRACE);
   for (const entry of yield* fs.readDirectory(parent).pipe(Effect.orElseSucceed(() => []))) {
     if (!entry.startsWith(HANDOFF_PREFIX) && !entry.startsWith(INSTALL_PREFIX)) continue;
@@ -489,7 +523,7 @@ export const installDesktopApp = Effect.fn("cli.desktop_app.install")(function* 
     Effect.andThen(
       fs.makeTempDirectory({
         directory: parent,
-        prefix: input.handoff && install.kind === "nsis" ? HANDOFF_PREFIX : INSTALL_PREFIX,
+        prefix: input.handoff ? HANDOFF_PREFIX : INSTALL_PREFIX,
       }),
     ),
     Effect.mapError(failed(`Could not prepare ${parent}.`)),
@@ -513,21 +547,9 @@ export const installDesktopApp = Effect.fn("cli.desktop_app.install")(function* 
           }),
       ),
     );
-  const passwordless =
-    install.kind === "deb" &&
-    (yield* runner
-      .run({ command: "sudo", args: ["-n", "true"], timeout: Duration.seconds(10) })
-      .pipe(
-        Effect.map((result) => result.code === 0),
-        Effect.orElseSucceed(() => false),
-      ));
-  if (install.kind === "deb" && !passwordless && !(process.stdin.isTTY && process.stdout.isTTY)) {
-    // Kept for the command printed below.
-    return `sudo dpkg -i '${file.replaceAll("'", `'"'"'`)}'`;
-  }
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const args = ["/S", ...(input.reopen ? ["--force-run"] : [])];
-  if (install.kind === "nsis" && input.handoff) {
+  if (input.handoff) {
     // Run from its own folder, so no path needs cmd quoting; the next `t3 update` reads the result.
     yield* fs
       .writeFileString(
@@ -565,30 +587,32 @@ export const installDesktopApp = Effect.fn("cli.desktop_app.install")(function* 
       Effect.mapError(failed(`Could not start ${file}.`)),
       Effect.tapError(() => removeDirectory),
     );
-    return undefined;
+    return;
   }
-  yield* Effect.gen(function* () {
-    if (install.kind === "nsis") {
-      // The installer closes the app processes under its folder; `--force-run` reopens it.
-      return yield* run(file, args);
-    }
-    if (passwordless) return yield* run("sudo", ["-n", "dpkg", "-i", file]);
-    // Effect detaches POSIX children by default; sudo then cannot ask for a password.
-    const exitCode = yield* spawner
-      .exitCode(
-        ChildProcess.make("sudo", ["dpkg", "-i", file], {
-          detached: false,
-          stdin: "inherit",
-          stdout: "inherit",
-          stderr: "inherit",
-        }),
-      )
-      .pipe(Effect.mapError(failed("Could not run sudo dpkg -i.")));
-    if (exitCode !== 0) {
-      return yield* new DesktopAppUpdateError({
-        reason: `sudo dpkg -i exited with code ${exitCode}.`,
-      });
-    }
-  }).pipe(Effect.ensuring(removeDirectory));
-  return undefined;
+  yield* run(file, args).pipe(Effect.ensuring(removeDirectory));
 });
+
+const setupCommand = Command.make("setup", {
+  image: Argument.String("appimage").pipe(Argument.optional),
+}).pipe(
+  Command.withDescription("Allow the Linux AppImage to use its sandbox on AppArmor hosts."),
+  Command.withHandler(({ image }) =>
+    Effect.gen(function* () {
+      if ((yield* HostProcess.Platform) !== "linux") {
+        return yield* Console.log("Desktop sandbox setup applies only to Linux.");
+      }
+      const file = Option.getOrUndefined(image) ?? (yield* appImagePath);
+      const loaded = yield* setupAppImage(file, "setup");
+      yield* Console.log(
+        loaded
+          ? `Loaded the AppArmor profile for ${file}. Reopen T3 Code.`
+          : "This host does not restrict user namespaces with AppArmor.",
+      );
+    }),
+  ),
+);
+
+export const desktopCommand = Command.make("desktop").pipe(
+  Command.withDescription("Set up the desktop app on this host."),
+  Command.withSubcommands([setupCommand]),
+);

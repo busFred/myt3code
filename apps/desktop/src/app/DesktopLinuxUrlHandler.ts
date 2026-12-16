@@ -1,3 +1,7 @@
+import {
+  escapeDesktopEntryExecArgument,
+  escapeDesktopEntryString,
+} from "@t3tools/shared/linuxAppImage";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -50,23 +54,7 @@ export class DesktopLinuxUrlHandlerCacheRefreshError extends Schema.TaggedError<
 
 const isCacheRefreshError = Schema.is(DesktopLinuxUrlHandlerCacheRefreshError);
 
-const escapeDesktopEntryString = (value: string): string =>
-  value
-    .replaceAll("\\", "\\\\")
-    .replaceAll("\n", "\\n")
-    .replaceAll("\r", "\\r")
-    .replaceAll("\t", "\\t");
-
-// Exec values undergo general unescaping then Exec unquoting; escape in reverse order.
-export function escapeDesktopEntryExecArgument(value: string): string {
-  const quoted = value
-    .replaceAll("\\", () => "\\\\")
-    .replaceAll("`", () => "\\`")
-    .replaceAll("$", () => "\\$")
-    .replaceAll('"', () => '\\"')
-    .replaceAll("%", () => "%%");
-  return escapeDesktopEntryString(`"${quoted}"`);
-}
+export { escapeDesktopEntryExecArgument };
 
 // Legacy xdg-open looks up the first Exec word without unquoting it.
 const escapeUrlHandlerExecTarget = (value: string): string =>

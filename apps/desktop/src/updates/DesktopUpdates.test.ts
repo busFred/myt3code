@@ -63,6 +63,23 @@ describe("DesktopUpdates", () => {
     }),
   );
 
+  it.effect("keeps the Debian install running when the AppImage switch is declined", () => {
+    const harness = makeHarness({ platform: "linux", packageType: "deb", dialogResponses: [1] });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        const desktopState = yield* DesktopState.DesktopState;
+        yield* updates.configure;
+        yield* nextPublishedState(() => harness.emit("update-downloaded", { version: "1.2.4" }));
+        const result = yield* updates.install;
+        assert.isFalse(result.accepted);
+        assert.isFalse(yield* Ref.get(desktopState.quitting));
+        assert.deepStrictEqual(harness.installSteps, []);
+        assert.equal(result.state.downloadedVersion, "1.2.4");
+      }),
+    ).pipe(Effect.provide(harness.layer));
+  });
+
   it.effect("re-checks an offered update without announcing it again", () => {
     const harness = makeHarness();
 
