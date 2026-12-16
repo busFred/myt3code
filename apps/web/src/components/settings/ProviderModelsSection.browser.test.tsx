@@ -72,3 +72,28 @@ it("keeps custom model drafts until they save, so a failed save can be retried",
   await act(() => saves[4]!(true));
   await expect.element(displayName).not.toBeInTheDocument();
 });
+
+it("reorders visible models with the keyboard without moving hidden models or favorites", async () => {
+  const onModelOrderChange = vi.fn();
+  await using screen = await render(
+    section({
+      models: ["a", "b", "c", "d"].map((slug) => ({
+        slug,
+        name: slug,
+        isCustom: false,
+        capabilities: null,
+      })),
+      favoriteModels: ["a"],
+      hiddenModels: ["d"],
+      onModelOrderChange,
+    }),
+  );
+  const handle = screen.getByRole("button", { name: /Reorder b\./ });
+  await userEvent.click(handle);
+  await userEvent.keyboard("[Space]");
+  await expect.element(handle).toHaveAttribute("aria-pressed", "true");
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(screen.getByText(/moved over droppable area c/)).toBeInTheDocument();
+  await userEvent.keyboard("[Space]");
+  expect(onModelOrderChange).toHaveBeenCalledWith(["a", "c", "b", "d"]);
+});
