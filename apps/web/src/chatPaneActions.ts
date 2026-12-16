@@ -11,6 +11,7 @@ import {
   focusedChatPane,
   moveChatTab,
   openChatTab,
+  openSideChatTab,
   pinChatTab,
   reconcilePromotedChatPanes,
   removeChatPane,
@@ -94,13 +95,34 @@ export function keepChatPaneTab(target: ThreadRouteTarget) {
   updateChatPaneLayout(() => pinChatTab(currentChatPaneLayout(), resolvedChatTarget(target)));
 }
 
+function sideChatParent(target: ThreadRouteTarget): ThreadRouteTarget | null {
+  if (target.kind !== "server") return null;
+  const lineage = readThreadShell(target.threadRef)?.lineage;
+  if (!lineage?.sideChat || !lineage.parentThreadId) return null;
+  return {
+    kind: "server",
+    threadRef: { environmentId: target.threadRef.environmentId, threadId: lineage.parentThreadId },
+  };
+}
+
+export function openChatPaneTarget(
+  layout: ChatPaneLayout,
+  target: ThreadRouteTarget,
+  mode: "preview" | "pinned" | "route",
+) {
+  const parent = sideChatParent(target);
+  return parent && !findChatPane(layout, target)
+    ? openSideChatTab(layout, parent, target, chatPaneGridSize(), mode)
+    : openChatTab(layout, target, mode);
+}
+
 export function openThreadInChatPane(
   router: AnyRouter,
   requested: ThreadRouteTarget,
   mode: "preview" | "pinned",
 ) {
   const target = resolvedChatTarget(requested);
-  updateChatPaneLayout(() => openChatTab(currentChatPaneLayout(), target, mode));
+  updateChatPaneLayout(() => openChatPaneTarget(currentChatPaneLayout(), target, mode));
   return router.navigate(chatPaneRoute(target));
 }
 
@@ -108,7 +130,7 @@ export function openThreadToSide(requested: ThreadRouteTarget): boolean {
   if (!mainRouter || getClientSettings().layoutMode !== "vscode") return false;
   const layout = currentChatPaneLayout();
   const target = resolvedChatTarget(requested);
-  if (findChatPane(layout, target)) {
+  if (findChatPane(layout, target) || sideChatParent(target)) {
     void openThreadInChatPane(mainRouter, target, "pinned");
     return true;
   }

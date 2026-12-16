@@ -13,6 +13,7 @@ import {
   moveChatTab,
   normalizeChatPaneLayout,
   openChatTab,
+  openSideChatTab,
   pinChatTab,
   reconcilePromotedChatPanes,
   removeChatTab,
@@ -58,6 +59,17 @@ describe("chat pane layout", () => {
     expect(openChatTab(opened, a, "route")).toBe(opened);
     const preview = openChatTab(opened, c, "preview");
     expect(focusedChatPane(openChatTab(preview, c, "pinned"))?.previewTabKey).toBeNull();
+  });
+
+  it("reuses the pane right of a side chat’s parent even when another group has focus", () => {
+    const split = openSideChatTab(initial, a, b, size, "route");
+    const below = splitChatPane(split, initial.focusedPaneId, c, "down", size);
+    const next = openSideChatTab(below, a, d, size, "preview");
+    expect(focusedChatPane(next)?.tabs).toEqual([b, d]);
+    expect(chatPanes(next.root)).toHaveLength(3);
+    expect(openSideChatTab(initial, a, b, { ...size, width: 600 }, "route")).toEqual(
+      openChatTab(initial, b, "route"),
+    );
   });
 
   it.each([
