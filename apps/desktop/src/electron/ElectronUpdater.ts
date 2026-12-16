@@ -207,9 +207,9 @@ export const useT3VersionOrder = (updater: object) => {
   };
 };
 
-/** @public */
 type InstallServices = FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner;
 
+/** @public */
 export const make = (services: Context.Context<InstallServices>) =>
   ElectronUpdater.of({
     setFeedURL: Effect.fn("ElectronUpdater.setFeedURL")(function (options) {
