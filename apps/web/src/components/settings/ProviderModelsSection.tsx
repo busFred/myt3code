@@ -1,6 +1,24 @@
-import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, StarIcon, XIcon } from "lucide-react";
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS as DndCSS } from "@dnd-kit/utilities";
+import { GripVerticalIcon, PencilIcon, PlusIcon, StarIcon, XIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
-import { memo, useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ProviderDriverKind,
   type ProviderInstanceId,
@@ -295,15 +313,17 @@ export function ProviderModelsSection({
       : !model.isCustom && placedHiddenSet.has(model.slug)
         ? "hidden"
         : "visible";
-  const handleMove = (slug: string, direction: -1 | 1) => {
-    if (!canWritePreferences) return;
-    const index = displayModels.findIndex((model) => model.slug === slug);
-    const nextIndex = index + direction;
-    if (index < 0 || nextIndex < 0 || nextIndex >= displayModels.length) return;
-    if (groupOf(displayModels[index]!) !== groupOf(displayModels[nextIndex]!)) return;
-    const next = displayModels.map((model) => model.slug);
-    [next[index], next[nextIndex]] = [next[nextIndex]!, next[index]!];
-    onModelOrderChange(next);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!canWritePreferences || isFiltering || !over || active.id === over.id) return;
+    const slugs = displayModels.map((model) => model.slug);
+    const from = slugs.indexOf(String(active.id));
+    const to = slugs.indexOf(String(over.id));
+    if (from < 0 || to < 0) return;
+    onModelOrderChange(arrayMove(slugs, from, to));
   };
 
   const handleToggleEdit = useStableCallback((slug: string) => {
@@ -313,32 +333,9 @@ export function ProviderModelsSection({
   });
   const rowHandlers = {
     onToggleFavorite: useStableCallback(handleToggleFavorite),
-    onMove: useStableCallback(handleMove),
     onSetHidden: useStableCallback(setHidden),
     onToggleEdit: handleToggleEdit,
     onRemove: useStableCallback(handleRemove),
-  };
-
-  const renderRow = (model: (typeof displayModels)[number]) => {
-    const group = groupOf(model);
-    const index = displayModels.indexOf(model);
-    const previousModel = displayModels[index - 1];
-    const nextModel = displayModels[index + 1];
-    return (
-      <ProviderModelRow
-        key={`${instanceId}:${model.slug}`}
-        model={model}
-        isHidden={!model.isCustom && hiddenModelSet.has(model.slug)}
-        isFavorite={group === "favorite"}
-        canMoveUp={!isFiltering && previousModel !== undefined && groupOf(previousModel) === group}
-        canMoveDown={!isFiltering && nextModel !== undefined && groupOf(nextModel) === group}
-        isFiltering={isFiltering}
-        flagMissingReasoning={flagMissingReasoning}
-        canWritePreferences={canWritePreferences}
-        canManageCustomModels={canManageCustomModels}
-        {...rowHandlers}
-      />
-    );
   };
 
   const groupLabel = (label: string, isFirst: boolean) => (
@@ -436,43 +433,81 @@ export function ProviderModelsSection({
             {isFiltering ? gt`No models match.` : gt`No models reported for this provider yet.`}
           </p>
         ) : null}
-        {visibleModels.map((model, index) => {
-          const group = groupOf(model);
-          const previous = visibleModels[index - 1];
-          const startsGroup = previous === undefined || groupOf(previous) !== group;
-          const editingEntry =
-            canManageCustomModels && model.isCustom && editingSlug === model.slug
-              ? customModels.find((entry) => entry.slug === model.slug)
-              : undefined;
+        {(["favorite", "visible", "hidden"] as const).map((group) => {
+          const rows = visibleModels.filter((model) => groupOf(model) === group);
+          if (rows.length === 0) return null;
+          const first = rows[0] === visibleModels[0];
+          const sortable =
+            canWritePreferences && !isFiltering && group !== "hidden"
+              ? rows
+                  .filter((model) => model.isCustom || !hiddenModelSet.has(model.slug))
+                  .map((model) => model.slug)
+              : [];
+          const contents = rows.map((model) => {
+            const editingEntry =
+              canManageCustomModels && model.isCustom && editingSlug === model.slug
+                ? customModels.find((entry) => entry.slug === model.slug)
+                : undefined;
+            const row = (
+              <ProviderModelRow
+                model={model}
+                isHidden={!model.isCustom && hiddenModelSet.has(model.slug)}
+                isFavorite={group === "favorite"}
+                flagMissingReasoning={flagMissingReasoning}
+                canWritePreferences={canWritePreferences}
+                canManageCustomModels={canManageCustomModels}
+                {...rowHandlers}
+              />
+            );
+            return (
+              <div key={model.slug}>
+                {sortable.length > 1 && (model.isCustom || !hiddenModelSet.has(model.slug)) ? (
+                  <SortableModelRow model={model}>{row}</SortableModelRow>
+                ) : (
+                  <div className="ps-6">{row}</div>
+                )}
+                {editingEntry ? (
+                  <CustomModelEditor
+                    key={`${instanceId}:${model.slug}:editor`}
+                    instanceId={instanceId}
+                    driverKind={driverKind}
+                    entry={editingEntry}
+                    builtInModels={builtInModels}
+                    onSave={(next) => void handleSaveEdit(next)}
+                    onDraftChange={() => {
+                      editAttemptRef.current += 1;
+                    }}
+                    onCancel={() => {
+                      editAttemptRef.current += 1;
+                      setEditingSlug(null);
+                    }}
+                  />
+                ) : null}
+              </div>
+            );
+          });
+
           return (
-            <div key={`${instanceId}:${model.slug}:group`}>
-              {startsGroup && favoriteCount > 0 && group === "favorite"
-                ? groupLabel(gt`Favorites`, index === 0)
+            <div key={group}>
+              {group === "favorite" ? groupLabel(gt`Favorites`, first) : null}
+              {group === "visible" && favoriteCount > 0
+                ? groupLabel(gt({ context: "group of all visible models" })`All`, first)
                 : null}
-              {startsGroup && favoriteCount > 0 && group === "visible"
-                ? groupLabel(gt({ context: "group of all visible models" })`All`, index === 0)
-                : null}
-              {startsGroup && group === "hidden"
-                ? groupLabel(gt`Hidden from picker`, index === 0)
-                : null}
-              {renderRow(model)}
-              {editingEntry ? (
-                <CustomModelEditor
-                  key={`${instanceId}:${model.slug}:editor`}
-                  instanceId={instanceId}
-                  driverKind={driverKind}
-                  entry={editingEntry}
-                  builtInModels={builtInModels}
-                  onSave={(next) => void handleSaveEdit(next)}
-                  onDraftChange={() => {
-                    editAttemptRef.current += 1;
-                  }}
-                  onCancel={() => {
-                    editAttemptRef.current += 1;
-                    setEditingSlug(null);
-                  }}
-                />
-              ) : null}
+              {group === "hidden" ? groupLabel(gt`Hidden from picker`, first) : null}
+              {sortable.length > 1 ? (
+                <DndContext
+                  sensors={sensors}
+                  modifiers={[restrictToVerticalAxis]}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleDragEnd}
+                >
+                  <SortableContext items={sortable} strategy={verticalListSortingStrategy}>
+                    {contents}
+                  </SortableContext>
+                </DndContext>
+              ) : (
+                contents
+              )}
             </div>
           );
         })}
@@ -528,18 +563,57 @@ export function ProviderModelsSection({
   );
 }
 
+function SortableModelRow({
+  model,
+  children,
+}: {
+  model: ServerProviderModel;
+  children: ReactNode;
+}) {
+  const gt = useGT();
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: model.slug });
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: DndCSS.Translate.toString(transform), transition }}
+      className={cn(
+        "group/model relative ps-6",
+        isDragging && "z-10 rounded-md bg-background shadow-sm",
+      )}
+    >
+      <span className="absolute inset-y-0 start-1 flex touch-none items-center pointer-fine:opacity-0 group-hover/model:opacity-100 focus-within:opacity-100">
+        <Button
+          ref={setActivatorNodeRef}
+          size="icon-micro"
+          variant="ghost-muted"
+          {...attributes}
+          {...listeners}
+          aria-label={gt`Reorder ${{ name: model.name }}. Press Space, use arrow keys, then press Space to drop.`}
+        >
+          <GripVerticalIcon aria-hidden />
+        </Button>
+      </span>
+      {children}
+    </div>
+  );
+}
+
 const ProviderModelRow = memo(function ProviderModelRow({
   model,
   isHidden,
   isFavorite,
-  canMoveUp,
-  canMoveDown,
-  isFiltering,
   flagMissingReasoning,
   canWritePreferences,
   canManageCustomModels,
   onToggleFavorite,
-  onMove,
   onSetHidden,
   onToggleEdit,
   onRemove,
@@ -547,14 +621,10 @@ const ProviderModelRow = memo(function ProviderModelRow({
   readonly model: ServerProviderModel;
   readonly isHidden: boolean;
   readonly isFavorite: boolean;
-  readonly canMoveUp: boolean;
-  readonly canMoveDown: boolean;
-  readonly isFiltering: boolean;
   readonly flagMissingReasoning: boolean;
   readonly canWritePreferences: boolean;
   readonly canManageCustomModels: boolean;
   readonly onToggleFavorite: (slug: string) => void;
-  readonly onMove: (slug: string, direction: -1 | 1) => void;
   readonly onSetHidden: (slug: string, hidden: boolean) => void;
   readonly onToggleEdit: (slug: string) => void;
   readonly onRemove: (slug: string) => void;
@@ -631,46 +701,6 @@ const ProviderModelRow = memo(function ProviderModelRow({
         ) : null}
       </span>
       <span className="flex shrink-0 items-center justify-end gap-0.5">
-        {!isHidden && !isFiltering ? (
-          <>
-            <SharedTooltipTrigger
-              render={
-                <Button
-                  size="icon-micro"
-                  variant="ghost-muted"
-                  disabled={!canWritePreferences || !canMoveUp}
-                  onClick={() => onMove(model.slug, -1)}
-                  aria-label={gt`Move ${{ name: model.name }} up`}
-                />
-              }
-              label={
-                <>
-                  <T>Move up</T>
-                </>
-              }
-            >
-              <ArrowUpIcon className="size-3" />
-            </SharedTooltipTrigger>
-            <SharedTooltipTrigger
-              render={
-                <Button
-                  size="icon-micro"
-                  variant="ghost-muted"
-                  disabled={!canWritePreferences || !canMoveDown}
-                  onClick={() => onMove(model.slug, 1)}
-                  aria-label={gt`Move ${{ name: model.name }} down`}
-                />
-              }
-              label={
-                <>
-                  <T>Move down</T>
-                </>
-              }
-            >
-              <ArrowDownIcon className="size-3" />
-            </SharedTooltipTrigger>
-          </>
-        ) : null}
         {model.isCustom ? (
           <>
             <SharedTooltipTrigger
