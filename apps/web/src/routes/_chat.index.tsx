@@ -3,6 +3,7 @@ import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { deadlineAfter } from "@t3tools/client-runtime/clock";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -16,6 +17,8 @@ import { SidebarInset } from "../components/ui/sidebar";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { pickHomeProject } from "../homeDraft";
 import { useDeadlinePassed } from "../hooks/useDeadline";
+import { useScratchProject } from "../hooks/useScratchProject";
+import { useClientSettings } from "../hooks/useSettings";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import {
   readProject,
@@ -27,6 +30,7 @@ import {
   useConnectedEnvironmentIds,
   useEnvironments,
   usePrimaryEnvironment,
+  usePrimaryEnvironmentId,
 } from "../state/environments";
 import { expectsPrimaryEnvironment, useEnvironmentShellHasSnapshot } from "../state/shell";
 
@@ -53,6 +57,20 @@ function IndexDraftLanding() {
   const connected = useConnectedEnvironmentIds();
   const handleNewThread = useNewThreadHandler();
   const router = useRouter();
+  const onOpen = useClientSettings((settings) => settings.onOpen);
+  const { isReady } = useEnvironments();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const scratch = useScratchProject();
+  const scratchEnvironmentId = scratch.scratchEnvironmentId(null);
+  // Only this machine's scratch chat counts; otherwise the last project opens as before.
+  const noProjectTarget =
+    onOpen === "noProject" && scratchEnvironmentId === primaryEnvironmentId
+      ? scratchEnvironmentId
+      : null;
+  const waitingForNoProjectTarget = onOpen === "noProject" && (!isReady || !bootstrapped);
+  const openScratchProject = useEffectEvent((environmentId: EnvironmentId) =>
+    scratch.openScratchProject(environmentId),
+  );
   // Read at effect time; this page can stay mounted while the router is already navigating away.
   const isStillOnIndex = useEffectEvent(() => router.state.location.pathname === "/");
   const startedAttemptRef = useRef<number | null>(null);
@@ -82,15 +100,36 @@ function IndexDraftLanding() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index
   useEffect(() => {
     // Starting a draft after the user has left would replace the page they picked.
-    if (mostRecentProject === null || startedAttemptRef.current === attempt || !isStillOnIndex()) {
+    if (startedAttemptRef.current === attempt || waitingForNoProjectTarget || !isStillOnIndex()) {
       return;
     }
-    const projectRef = scopeProjectRef(mostRecentProject.environmentId, mostRecentProject.id);
-    if (readProject(projectRef) === null) {
-      return;
+    let start: () => Promise<Awaited<ReturnType<typeof handleNewThread>> | undefined>;
+    if (noProjectTarget === null) {
+      if (mostRecentProject === null) return;
+      const projectRef = scopeProjectRef(mostRecentProject.environmentId, mostRecentProject.id);
+      if (readProject(projectRef) === null) return;
+      start = () => handleNewThread(projectRef, { replace: true });
+    } else {
+      const environmentId = noProjectTarget;
+      start = async () => {
+        const project = await openScratchProject(environmentId);
+        // openScratchProject already reported the failure.
+        if (project === null) throw new Error("No scratch project");
+        // Treated like a cancelled start: no retry once the user has left.
+        if (!isStillOnIndex()) return undefined;
+        return handleNewThread(scopeProjectRef(project.environmentId, project.id), {
+          replace: true,
+        });
+      };
     }
     startedAttemptRef.current = attempt;
-    void handleNewThread(readNewThreadProjectRef(projectRef), { replace: true })
+    void resumeSavedTab()
+      .catch(() => false)
+      .then((resumed) =>
+        resumed || !isStillOnIndex()
+          ? undefined
+          : handleNewThread(readNewThreadProjectRef(projectRef), { replace: true }),
+      )
       .then((opened) => {
         if (opened === null) {
           setStartState((state) => ({ ...state, retryRequest: state.retryRequest + 1 }));
@@ -99,11 +138,12 @@ function IndexDraftLanding() {
       .catch(() => {
         setStartState((state) => ({ ...state, failed: true }));
       });
-  }, [attempt, handleNewThread, mostRecentProject]);
+  }, [attempt, handleNewThread, mostRecentProject, noProjectTarget, waitingForNoProjectTarget]);
 
-  if (mostRecentProject !== null) {
+  if (mostRecentProject !== null || noProjectTarget !== null || waitingForNoProjectTarget) {
     return startState.failed ? (
       <DraftStartError
+        noProject={noProjectTarget !== null}
         onRetry={() => {
           setStartState((state) => ({
             failed: false,
@@ -117,7 +157,13 @@ function IndexDraftLanding() {
   return bootstrapped ? <NoProjectsHero /> : null;
 }
 
-function DraftStartError({ onRetry }: { readonly onRetry: () => void }) {
+function DraftStartError({
+  onRetry,
+  noProject,
+}: {
+  readonly onRetry: () => void;
+  readonly noProject: boolean;
+}) {
   const gt = useGT();
   const contentArea = workspaceAreaProps("home", 1, gt({ context: "the home screen" })`Home`);
   return (
@@ -133,7 +179,11 @@ function DraftStartError({ onRetry }: { readonly onRetry: () => void }) {
             <T>Couldn’t start a new thread</T>
           </EmptyTitle>
           <EmptyDescription>
-            <T>The project is still available. Try opening the draft again.</T>
+            {noProject ? (
+              <T>Try opening the draft again.</T>
+            ) : (
+              <T>The project is still available. Try opening the draft again.</T>
+            )}
           </EmptyDescription>
           <div className="mt-5 flex justify-center">
             <Button size="sm" onClick={onRetry}>

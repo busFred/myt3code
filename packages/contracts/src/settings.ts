@@ -371,6 +371,8 @@ export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
 export const LayoutMode = Schema.Literals(["native", "vscode"]);
 export type LayoutMode = typeof LayoutMode.Type;
 
+export const OnOpen = Schema.Literals(["lastProject", "noProject"]);
+
 export const ChatWidth = Schema.Literals(["comfortable", "wide", "full"]);
 export type ChatWidth = typeof ChatWidth.Type;
 
@@ -483,6 +485,7 @@ export const ClientSettingsFields = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed("red-green" as const)),
   ),
   layoutMode: LayoutMode.pipe(Schema.withDecodingDefault(Effect.succeed("native" as const))),
+  onOpen: OnOpen.pipe(Schema.withDecodingDefault(Effect.succeed("lastProject" as const))),
   chatWidth: ChatWidth.pipe(Schema.withDecodingDefault(Effect.succeed("comfortable" as const))),
   htmlPreviewWidth: HtmlPreviewWidth.pipe(
     Schema.withDecodingDefault(Effect.succeed("chat" as const)),

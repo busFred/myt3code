@@ -942,6 +942,37 @@ export function GeneralSettingsPanel() {
 
   return (
     <SettingsPageContainer>
+      <SettingsSection id="startup" title={gt`Startup`}>
+        <SettingsRow
+          {...setting("on-open")}
+          shareDeviceSettings="onOpen"
+          control={
+            <Select
+              value={settings.onOpen}
+              onValueChange={(value) => {
+                if (value === "lastProject" || value === "noProject")
+                  updateSettings({ onOpen: value });
+              }}
+            >
+              <SelectTrigger size="sm" className="w-full sm:w-64" aria-label={gt`On open`}>
+                <SelectValue>
+                  {settings.onOpen === "lastProject"
+                    ? gt`New chat in the last project`
+                    : gt`New chat with no project`}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem hideIndicator value="lastProject">
+                  <T>New chat in the last project</T>
+                </SelectItem>
+                <SelectItem hideIndicator value="noProject">
+                  <T>New chat with no project</T>
+                </SelectItem>
+              </SelectPopup>
+            </Select>
+          }
+        />
+      </SettingsSection>
       <SettingsSection id="notifications" title={gt`Notifications`}>
         <NotificationSettings />
         <SettingsRow
