@@ -22718,6 +22718,14 @@
   "82f94ffdb2c10992": "Använda en återställningskredit?",
   "2ddc8e12899a5f25": "Använd kredit",
   "809a44f7d19a7a67": "Hantera användning",
+  "390748e8566a60db": [
+    ["provider"],
+    " · ",
+    ["count", "plural", { "one": [["count"], " konto"], "other": [["count"], " konton"] }]
+  ],
+  "3a0af7b3f1d8818a": [["label"], " · Väntar på uppdatering"],
+  "03dcfe3fc4f779c7": [["label"], " · ", ["used"], " % använt"],
+  "3e0463c7ca4866b9": "Väntar på uppdatering",
   "41f3328940bf1211": ["Konto ", ["initials"]],
   "21fbd82ecb2862c7": "Abonnemang",
   "542b6cc324265cb6": "Via",
@@ -23560,6 +23568,5 @@
   "8a7fde7c3ead39fc": "Granskningsguiden är klar",
   "6d7f7e9d1c304fbf": "Granskningsguiden misslyckades",
   "3c0251c48f1b09b1": "Öppna guiden",
-  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide",
-  "3e0463c7ca4866b9": "Väntar på uppdatering"
+  "f105ebba00bd4f07": "Kunde inte starta en granskningsguide"
 }
