@@ -10,7 +10,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-
 import * as Electron from "electron";
 import {
   AppImageUpdater,
@@ -70,6 +69,7 @@ const installAppImage = Effect.fn("ElectronUpdater.installAppImage")(function* (
   updater: DebUpdater,
   isSilent: boolean,
   isForceRunAfter: boolean,
+  t3Home: string | undefined,
 ) {
   const download = updater["downloadedUpdateHelper"];
   if (!download?.file || !download.downloadedFileInfo?.sha512) {
@@ -78,8 +78,10 @@ const installAppImage = Effect.fn("ElectronUpdater.installAppImage")(function* (
     });
   }
   const fs = yield* FileSystem.FileSystem;
-  const image = yield* switchToAppImage(download.file, "pkexec").pipe(
-    Effect.ensuring(fs.remove(download.file, { force: true }).pipe(Effect.ignore)),
+  const file = download.file;
+  // A cancelled password prompt keeps the verified download for the retry.
+  const image = yield* switchToAppImage(file, "pkexec", t3Home).pipe(
+    Effect.tap(() => fs.remove(file, { force: true }).pipe(Effect.ignore)),
   );
   if (isForceRunAfter) {
     // Wait for the old app to release its single-instance lock. Its relaunch helper
@@ -171,17 +173,43 @@ export class ElectronUpdater extends Context.Service<
     readonly quitAndInstall: (options: {
       readonly isSilent: boolean;
       readonly isForceRunAfter: boolean;
-    }) => Effect.Effect<
-      void,
-      ElectronUpdaterQuitAndInstallError,
-      FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
-    >;
+      /** The T3 home whose `bin/t3` follows a .deb install to its AppImage. */
+      readonly t3Home?: string;
+    }) => Effect.Effect<void, ElectronUpdaterQuitAndInstallError>;
     readonly on: <Args extends ReadonlyArray<unknown>>(
       eventName: string,
       listener: (...args: Args) => void,
     ) => Effect.Effect<void, never, Scope.Scope>;
   }
 >()("@t3tools/desktop/electron/ElectronUpdater") {}
+
+type IsUpdateAvailable = (
+  this: UpdateDecider,
+  info: { readonly version: string },
+) => Promise<boolean>;
+type UpdateDecider = {
+  readonly currentVersion: { readonly version: string };
+  readonly allowDowngrade: boolean;
+  isUpdateAvailable: IsUpdateAvailable;
+};
+let acceptSameVersion = false;
+
+/**
+ * electron-updater decides direction with plain semver, which ranks a fork's `X.Y.Z-rev.N` below
+ * `X.Y.Z`. Its own check still rejects an equal, unsupported or out-of-rollout release; only the
+ * direction comes from T3's order.
+ */
+export const useT3VersionOrder = (updater: object) => {
+  const decider = updater as UpdateDecider;
+  const semverDecision = (AppUpdater.prototype as unknown as UpdateDecider).isUpdateAvailable;
+  decider.isUpdateAvailable = async function (info) {
+    if (acceptSameVersion && info.version === this.currentVersion.version) return true;
+    const eitherDirection = Object.create(this, { allowDowngrade: { value: true } });
+    if (!(await semverDecision.call(eitherDirection, info))) return false;
+    const order = compareT3Versions(info.version, this.currentVersion.version);
+    return order > 0 || (order < 0 && this.allowDowngrade);
+  };
+};
 
 const prepareInstall = (() => {
   type Preparation = Deferred.Deferred<void, ElectronUpdaterQuitAndInstallError>;
@@ -247,169 +275,146 @@ const prepareInstall = (() => {
   );
 })();
 
-type IsUpdateAvailable = (
-  this: UpdateDecider,
-  info: { readonly version: string },
-) => Promise<boolean>;
-type UpdateDecider = {
-  readonly currentVersion: { readonly version: string };
-  readonly allowDowngrade: boolean;
-  isUpdateAvailable: IsUpdateAvailable;
-};
-let acceptSameVersion = false;
-
-/**
- * electron-updater decides direction with plain semver, which ranks a fork's `X.Y.Z-rev.N` below
- * `X.Y.Z`. Its own check still rejects an equal, unsupported or out-of-rollout release; only the
- * direction comes from T3's order.
- */
-export const useT3VersionOrder = (updater: object) => {
-  const decider = updater as UpdateDecider;
-  const semverDecision = (AppUpdater.prototype as unknown as UpdateDecider).isUpdateAvailable;
-  decider.isUpdateAvailable = async function (info) {
-    if (acceptSameVersion && info.version === this.currentVersion.version) return true;
-    const eitherDirection = Object.create(this, { allowDowngrade: { value: true } });
-    if (!(await semverDecision.call(eitherDirection, info))) return false;
-    const order = compareT3Versions(info.version, this.currentVersion.version);
-    return order > 0 || (order < 0 && this.allowDowngrade);
-  };
-};
-
 /** @public */
-export const make = ElectronUpdater.of({
-  setFeedURL: Effect.fn("ElectronUpdater.setFeedURL")(function (options) {
-    return Effect.suspend(() => {
-      autoUpdater.setFeedURL(options);
-      return Effect.void;
-    });
-  }),
-  setAutoDownload: Effect.fn("ElectronUpdater.setAutoDownload")(function (value) {
-    return Effect.suspend(() => {
-      autoUpdater.autoDownload = value;
-      return Effect.void;
-    });
-  }),
-  setAutoInstallOnAppQuit: Effect.fn("ElectronUpdater.setAutoInstallOnAppQuit")(function (value) {
-    return Effect.suspend(() => {
-      autoUpdater.autoInstallOnAppQuit = value;
-      return Effect.void;
-    });
-  }),
-  setChannel: Effect.fn("ElectronUpdater.setChannel")(function (channel) {
-    return Effect.suspend(() => {
-      autoUpdater.channel = channel;
-      return Effect.void;
-    });
-  }),
-  setAllowPrerelease: Effect.fn("ElectronUpdater.setAllowPrerelease")(function (value) {
-    return Effect.suspend(() => {
-      autoUpdater.allowPrerelease = value;
-      return Effect.void;
-    });
-  }),
-  allowDowngrade: Effect.sync(() => autoUpdater.allowDowngrade),
-  setAllowDowngrade: Effect.fn("ElectronUpdater.setAllowDowngrade")(function (value) {
-    return Effect.suspend(() => {
-      autoUpdater.allowDowngrade = value;
-      return Effect.void;
-    });
-  }),
-  setAcceptSameVersion: Effect.fn("ElectronUpdater.setAcceptSameVersion")(function (value) {
-    return Effect.sync(() => {
-      acceptSameVersion = value;
-    });
-  }),
-  setFullChangelog: Effect.fn("ElectronUpdater.setFullChangelog")(function (value) {
-    return Effect.suspend(() => {
-      autoUpdater.fullChangelog = value;
-      return Effect.void;
-    });
-  }),
-  setDisableDifferentialDownload: Effect.fn("ElectronUpdater.setDisableDifferentialDownload")(
-    function (value) {
+type InstallServices = FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner;
+
+export const make = (services: Context.Context<InstallServices>) =>
+  ElectronUpdater.of({
+    setFeedURL: Effect.fn("ElectronUpdater.setFeedURL")(function (options) {
       return Effect.suspend(() => {
-        autoUpdater.disableDifferentialDownload = value;
+        autoUpdater.setFeedURL(options);
         return Effect.void;
       });
-    },
-  ),
-  checkForUpdates: Effect.fn("ElectronUpdater.checkForUpdates")(function (manualInstall) {
-    const channel = autoUpdater.channel;
-    return Effect.tryPromise({
-      try: () => {
-        if (!manualInstall || !(autoUpdater instanceof AppImageUpdater))
-          return autoUpdater.checkForUpdates();
-        // AppImageUpdater skips even metadata without APPIMAGE. The activation check is
-        // synchronous. Packaged apps still read resources/app-update.yml.
-        const previous = autoUpdater.forceDevUpdateConfig;
-        try {
-          autoUpdater.forceDevUpdateConfig = true;
-          return autoUpdater.checkForUpdates();
-        } finally {
-          autoUpdater.forceDevUpdateConfig = previous;
-        }
-      },
-      catch: (cause) => new ElectronUpdaterCheckForUpdatesError({ channel, cause }),
-    }).pipe(Effect.asVoid);
-  }),
-  downloadUpdate: Effect.callback<void, ElectronUpdaterDownloadUpdateError>((resume) => {
-    const channel = autoUpdater.channel;
-    const token = new CancellationToken();
-    const settled = Promise.try(() => autoUpdater.downloadUpdate(token)).then(
-      () => resume(Effect.void),
-      (cause) => resume(Effect.fail(new ElectronUpdaterDownloadUpdateError({ channel, cause }))),
-    );
-    // electron-updater reuses the same promise across channels until cancellation cleanup finishes.
-    return Effect.promise(() => {
-      token.cancel();
-      return settled;
-    });
-  }),
-  prepareInstall: prepareInstall(),
-  quitAndInstall: Effect.fn("ElectronUpdater.quitAndInstall")(function ({
-    isSilent,
-    isForceRunAfter,
-  }) {
-    return Effect.suspend(() => {
-      const channel = autoUpdater.channel;
-      if (autoUpdater instanceof AppImageUpdater) relaunchWithoutInheritedDescriptors(autoUpdater);
-      if (autoUpdater instanceof DebUpdater) {
-        return installAppImage(autoUpdater, isSilent, isForceRunAfter).pipe(
-          Effect.mapError(
-            (cause) =>
-              new ElectronUpdaterQuitAndInstallError({ channel, isSilent, isForceRunAfter, cause }),
-          ),
-        );
-      }
-      return Effect.try({
-        try: () => autoUpdater.quitAndInstall(isSilent, isForceRunAfter),
-        catch: (cause) =>
-          new ElectronUpdaterQuitAndInstallError({
-            channel,
-            isSilent,
-            isForceRunAfter,
-            cause,
-          }),
+    }),
+    setAutoDownload: Effect.fn("ElectronUpdater.setAutoDownload")(function (value) {
+      return Effect.suspend(() => {
+        autoUpdater.autoDownload = value;
+        return Effect.void;
       });
-    });
-  }),
-  on: Effect.fn("ElectronUpdater.on")(function (eventName, listener) {
-    const eventTarget = autoUpdater as unknown as {
-      on: (eventName: string, listener: (...args: Array<unknown>) => void) => void;
-      removeListener: (eventName: string, listener: (...args: Array<unknown>) => void) => void;
-    };
-    const untypedListener = listener as unknown as (...args: Array<unknown>) => void;
-    return Effect.acquireRelease(
-      Effect.sync(() => {
-        eventTarget.on(eventName, untypedListener);
-      }),
-      () =>
+    }),
+    setAutoInstallOnAppQuit: Effect.fn("ElectronUpdater.setAutoInstallOnAppQuit")(function (value) {
+      return Effect.suspend(() => {
+        autoUpdater.autoInstallOnAppQuit = value;
+        return Effect.void;
+      });
+    }),
+    setChannel: Effect.fn("ElectronUpdater.setChannel")(function (channel) {
+      return Effect.suspend(() => {
+        autoUpdater.channel = channel;
+        return Effect.void;
+      });
+    }),
+    setAllowPrerelease: Effect.fn("ElectronUpdater.setAllowPrerelease")(function (value) {
+      return Effect.suspend(() => {
+        autoUpdater.allowPrerelease = value;
+        return Effect.void;
+      });
+    }),
+    allowDowngrade: Effect.sync(() => autoUpdater.allowDowngrade),
+    setAllowDowngrade: Effect.fn("ElectronUpdater.setAllowDowngrade")(function (value) {
+      return Effect.suspend(() => {
+        autoUpdater.allowDowngrade = value;
+        return Effect.void;
+      });
+    }),
+    setAcceptSameVersion: Effect.fn("ElectronUpdater.setAcceptSameVersion")(function (value) {
+      return Effect.sync(() => {
+        acceptSameVersion = value;
+      });
+    }),
+    setFullChangelog: Effect.fn("ElectronUpdater.setFullChangelog")(function (value) {
+      return Effect.suspend(() => {
+        autoUpdater.fullChangelog = value;
+        return Effect.void;
+      });
+    }),
+    setDisableDifferentialDownload: Effect.fn("ElectronUpdater.setDisableDifferentialDownload")(
+      function (value) {
+        return Effect.suspend(() => {
+          autoUpdater.disableDifferentialDownload = value;
+          return Effect.void;
+        });
+      },
+    ),
+    checkForUpdates: Effect.fn("ElectronUpdater.checkForUpdates")(function (manualInstall) {
+      const channel = autoUpdater.channel;
+      return Effect.tryPromise({
+        try: () => {
+          if (!manualInstall || !(autoUpdater instanceof AppImageUpdater))
+            return autoUpdater.checkForUpdates();
+          // AppImageUpdater skips even metadata without APPIMAGE. The activation check is
+          // synchronous. Packaged apps still read resources/app-update.yml.
+          const previous = autoUpdater.forceDevUpdateConfig;
+          try {
+            autoUpdater.forceDevUpdateConfig = true;
+            return autoUpdater.checkForUpdates();
+          } finally {
+            autoUpdater.forceDevUpdateConfig = previous;
+          }
+        },
+        catch: (cause) => new ElectronUpdaterCheckForUpdatesError({ channel, cause }),
+      }).pipe(Effect.asVoid);
+    }),
+    downloadUpdate: Effect.suspend(() => {
+      const channel = autoUpdater.channel;
+      return Effect.tryPromise({
+        try: () => autoUpdater.downloadUpdate(),
+        catch: (cause) => new ElectronUpdaterDownloadUpdateError({ channel, cause }),
+      }).pipe(Effect.asVoid);
+    }),
+    prepareInstall: prepareInstall(),
+    quitAndInstall: Effect.fn("ElectronUpdater.quitAndInstall")(function ({
+      isSilent,
+      isForceRunAfter,
+      t3Home,
+    }) {
+      return Effect.suspend(() => {
+        const channel = autoUpdater.channel;
+        if (autoUpdater instanceof AppImageUpdater)
+          relaunchWithoutInheritedDescriptors(autoUpdater);
+        if (autoUpdater instanceof DebUpdater) {
+          return installAppImage(autoUpdater, isSilent, isForceRunAfter, t3Home).pipe(
+            Effect.provide(services),
+            Effect.mapError(
+              (cause) =>
+                new ElectronUpdaterQuitAndInstallError({
+                  channel,
+                  isSilent,
+                  isForceRunAfter,
+                  cause,
+                }),
+            ),
+          );
+        }
+        return Effect.try({
+          try: () => autoUpdater.quitAndInstall(isSilent, isForceRunAfter),
+          catch: (cause) =>
+            new ElectronUpdaterQuitAndInstallError({
+              channel,
+              isSilent,
+              isForceRunAfter,
+              cause,
+            }),
+        });
+      });
+    }),
+    on: Effect.fn("ElectronUpdater.on")(function (eventName, listener) {
+      const eventTarget = autoUpdater as unknown as {
+        on: (eventName: string, listener: (...args: Array<unknown>) => void) => void;
+        removeListener: (eventName: string, listener: (...args: Array<unknown>) => void) => void;
+      };
+      const untypedListener = listener as unknown as (...args: Array<unknown>) => void;
+      return Effect.acquireRelease(
         Effect.sync(() => {
-          eventTarget.removeListener(eventName, untypedListener);
+          eventTarget.on(eventName, untypedListener);
         }),
-    ).pipe(Effect.asVoid);
-  }),
-});
+        () =>
+          Effect.sync(() => {
+            eventTarget.removeListener(eventName, untypedListener);
+          }),
+      ).pipe(Effect.asVoid);
+    }),
+  });
 
 export const layer = Layer.effect(
   ElectronUpdater,
@@ -417,6 +422,6 @@ export const layer = Layer.effect(
     useT3VersionOrder(autoUpdater);
     if (autoUpdater instanceof DebUpdater)
       downloadAppImage(autoUpdater, yield* HostProcess.Architecture);
-    return make;
+    return make(yield* Effect.context<InstallServices>());
   }),
 );

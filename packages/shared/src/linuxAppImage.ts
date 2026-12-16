@@ -45,9 +45,14 @@ PATH=/usr/sbin:/usr/bin:/sbin:/bin
 profile=/etc/apparmor.d/"$1"
 tmp=$(mktemp /etc/apparmor.d/.t3code-XXXXXX)
 trap 'rm -f "$tmp"' EXIT
+trap 'exit 1' INT TERM HUP
 printf '%s\\n' "$2" > "$tmp"
 chmod 644 "$tmp"
 apparmor_parser -r "$tmp"
+if [ "$3" = remove-deb ] && ! /usr/bin/dpkg -r t3code; then
+  if [ -f "$profile" ]; then apparmor_parser -r "$profile" || true; else apparmor_parser -R "$tmp" || true; fi
+  exit 1
+fi
 mv -f "$tmp" "$profile"`;
 
 export const setupAppImage = Effect.fn("linuxAppImage.setup")(function* (
@@ -63,7 +68,7 @@ export const setupAppImage = Effect.fn("linuxAppImage.setup")(function* (
     const resolved = yield* fs.realPath(image);
     // AppArmor expands patterns even in quoted attachment paths.
     if (
-      !/^\/[\p{L}\p{N}_./ ()+-]+\.AppImage$/iu.test(resolved) ||
+      !/^\/[^\0-\x1f\x7f*?[\]{}^\\"]+\.AppImage$/iu.test(resolved) ||
       (yield* fs.stat(resolved)).type !== "File"
     ) {
       return yield* new AppImageSetupError({
@@ -80,16 +85,17 @@ profile "${name}" "${resolved}" flags=(unconfined) {
     args.push(
       "/bin/sh",
       "-ec",
-      loadProfile + (action === "setup" ? "" : "\n/usr/bin/dpkg -r t3code"),
+      loadProfile,
       "t3",
       name,
       profile,
+      action === "setup" ? "keep-deb" : "remove-deb",
     );
   } else {
     args.push("/usr/bin/dpkg", "-r", "t3code");
   }
   if (action === "pkexec") args.unshift("--disable-internal-agent");
-  if (action === "sudo" && !(process.stdin.isTTY && process.stdout.isTTY)) args.unshift("-n");
+  if (action !== "pkexec" && !(process.stdin.isTTY && process.stdout.isTTY)) args.unshift("-n");
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const code = yield* spawner.exitCode(
     ChildProcess.make(action === "pkexec" ? "/usr/bin/pkexec" : "sudo", args, {
