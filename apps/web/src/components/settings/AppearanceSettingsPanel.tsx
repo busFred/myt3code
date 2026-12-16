@@ -451,6 +451,7 @@ export function AppearanceSettingsPanel() {
         >
           <SettingsRow
             {...searchableSetting("panel-animations")}
+            blockControl
             shareDeviceSettings="panelAnimationDurationMs"
             description={gt`Set how fast panels open and close.`}
             control={

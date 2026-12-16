@@ -15,9 +15,16 @@ import {
 import { useServerConfigs } from "../../state/entities";
 import { InfoIcon, MonitorSmartphoneIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
 import { isManagedSettingPath, type ServerSettings } from "@t3tools/contracts";
-import { msg, useGT } from "gt-react";
+import { msg, T, useGT } from "gt-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { createContext, type ComponentPropsWithoutRef, type ReactNode, useContext } from "react";
+import {
+  Children,
+  createContext,
+  isValidElement,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+  useContext,
+} from "react";
 
 import {
   PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE,
@@ -263,7 +270,7 @@ export function SettingsSection({
       ref={targetRef}
       data-settings-tree-section={editor ? "" : undefined}
       tabIndex={sectionProps.id ? -1 : sectionProps.tabIndex}
-      className={cn((editor || !hideTitle) && "space-y-2.5", className)}
+      className={cn(editor ? "space-y-1" : !hideTitle && "space-y-2.5", className)}
     >
       {hideTitle && !editor ? (
         <h2 className="sr-only">{title}</h2>
@@ -275,7 +282,10 @@ export function SettingsSection({
           <div className="flex min-w-0 items-center gap-1">
             <h2
               data-settings-tree-label={editor ? title : undefined}
-              className="flex min-h-7 items-center gap-2 text-base font-semibold text-foreground"
+              className={cn(
+                "flex min-h-7 items-center gap-2 font-semibold text-foreground",
+                editor ? "text-sm" : "text-base",
+              )}
             >
               {icon}
               {title}
@@ -347,6 +357,15 @@ function projectOverrides(
   });
 }
 
+function isPlainDescription(description: ReactNode): boolean {
+  return (
+    typeof description === "string" ||
+    (isValidElement<{ children?: ReactNode }>(description) &&
+      description.type === T &&
+      Children.toArray(description.props.children).every((child) => typeof child === "string"))
+  );
+}
+
 export function SettingsRow({
   title,
   description,
@@ -354,6 +373,7 @@ export function SettingsRow({
   resetAction,
   onResetOverride,
   control,
+  blockControl = false,
   serverScoped = false,
   devicePreference = false,
   settingKeys = EMPTY_SETTING_KEYS,
@@ -373,6 +393,7 @@ export function SettingsRow({
   resetAction?: ReactNode;
   onResetOverride?: () => void;
   control?: ReactNode;
+  blockControl?: boolean;
   serverScoped?: boolean;
   /** Saved on this device, so a project cannot override it and the row is read-only there. */
   devicePreference?: boolean;
@@ -392,6 +413,8 @@ export function SettingsRow({
   const gt = useGT();
   const targetRef = useSettingsSearchTarget<HTMLDivElement>(rowProps.id);
   const editor = useContext(SettingsEditorCategory) !== null;
+  const inlineControl = editor && !blockControl;
+  const tooltipDescription = editor && isPlainDescription(description) ? description : undefined;
   const {
     reason: inertReason,
     unavailable,
@@ -539,7 +562,16 @@ export function SettingsRow({
             })}
       />
     ) : null;
-  const renderedStatus = status;
+  const details = (
+    <>
+      {description && tooltipDescription === undefined ? (
+        <p className="max-w-2xl text-pretty text-xs leading-normal text-muted-foreground">
+          {description}
+        </p>
+      ) : null}
+      {status ? <div className="pt-0.5 text-xs text-muted-foreground">{status}</div> : null}
+    </>
+  );
 
   return (
     <div
@@ -549,28 +581,47 @@ export function SettingsRow({
       data-slot="settings-row"
       className={cn(
         "group/settings-row @container/settings-row px-3 sm:px-4 aria-disabled:opacity-64 aria-disabled:[&_*]:text-muted-foreground",
-        !editor && "rounded-xl",
-        children ? "pt-3 pb-1" : "py-3",
+        editor
+          ? cn("[--settings-row-text-size:13px]", children && "pb-1")
+          : cn("rounded-xl", children ? "pt-3 pb-1" : "py-3"),
         className,
       )}
     >
       <div
         className={cn(
-          "flex flex-col gap-3",
-          !editor &&
-            "@min-[32rem]/settings-row:grid @min-[32rem]/settings-row:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/settings-row:items-center @min-[32rem]/settings-row:gap-8",
+          editor
+            ? inlineControl
+              ? "flex flex-wrap items-center gap-x-3"
+              : "flex flex-col gap-1"
+            : "flex flex-col gap-3 @min-[32rem]/settings-row:grid @min-[32rem]/settings-row:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/settings-row:items-center @min-[32rem]/settings-row:gap-8",
         )}
       >
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex min-h-5 items-center gap-1.5">
+        <div className={cn("min-w-0 flex-1", inlineControl ? "basis-28" : "space-y-1")}>
+          <div className={cn("flex items-center gap-1.5", editor ? "min-h-7" : "min-h-5")}>
             <h3
               className={cn(
-                "min-w-0 text-sm text-foreground",
-                editor ? "font-semibold" : "font-medium",
+                "min-w-0 text-foreground",
+                editor
+                  ? "truncate text-(length:--settings-row-text-size) font-semibold"
+                  : "text-sm font-medium",
               )}
             >
               {title}
             </h3>
+            {tooltipDescription ? (
+              <SharedTooltipTrigger
+                label={tooltipDescription}
+                render={
+                  <Button
+                    size="icon-micro"
+                    variant="ghost-muted"
+                    aria-label={gt`Setting description`}
+                  />
+                }
+              >
+                <InfoIcon className="size-3" />
+              </SharedTooltipTrigger>
+            ) : null}
             {renderedReset ? (
               <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
                 {renderedReset}
@@ -595,19 +646,13 @@ export function SettingsRow({
               </span>
             ) : null}
           </div>
-          {description ? (
-            <p className="max-w-2xl text-pretty text-xs leading-normal text-muted-foreground">
-              {description}
-            </p>
-          ) : null}
-          {renderedStatus ? (
-            <div className="pt-0.5 text-xs text-muted-foreground">{renderedStatus}</div>
-          ) : null}
+          {inlineControl ? null : details}
         </div>
         {renderedControl ? (
           <div
             className={cn(
-              "flex w-full min-w-0 shrink-0 items-center gap-2 @min-[32rem]/settings-row:[&_[data-slot=select-trigger]]:min-w-40",
+              "flex min-w-0 items-center gap-2 @min-[32rem]/settings-row:[&_[data-slot=select-trigger]]:min-w-40",
+              inlineControl ? "ms-auto max-w-full justify-end" : "w-full shrink-0",
               !editor && "@min-[32rem]/settings-row:w-auto @min-[32rem]/settings-row:justify-end",
             )}
           >
@@ -615,6 +660,7 @@ export function SettingsRow({
           </div>
         ) : null}
       </div>
+      {inlineControl ? details : null}
       {unavailable && children ? (
         <div inert className="opacity-50">
           {children}
@@ -1023,7 +1069,10 @@ export function SettingsPageContainer({
         className="topbar-scroll-fade scrollbar-gutter-both flex-1 overflow-y-auto"
         data-settings-page-scroll
       >
-        <WorkspacePageContainer width={width} className={cn("gap-8", className)}>
+        <WorkspacePageContainer
+          width={width}
+          className={cn(category === null ? "gap-8" : "gap-4 pt-4", className)}
+        >
           {category === null ? null : (
             <h1 className="px-3 text-2xl font-semibold sm:px-4">{category}</h1>
           )}
