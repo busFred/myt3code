@@ -53,6 +53,8 @@ function ChatIndexRouteView() {
   return <IndexDraftLanding />;
 }
 
+const SCRATCH_ROOT_WAIT_MS = 3000;
+
 function IndexDraftLanding() {
   const projects = useProjects();
   const threads = useVisibleThreadShells();
@@ -84,10 +86,26 @@ function IndexDraftLanding() {
     primary !== undefined &&
     (primaryConnectionSettling ||
       (primary.connection.phase === "connected" && primary.serverConfig == null));
+  // A Git check that timed out on a busy machine sends the scratch root after the config.
+  const scratchRootMayArrive =
+    onOpen === "noProject" &&
+    primary?.connection.phase === "connected" &&
+    primary.serverConfig != null &&
+    primary.serverConfig.scratchWorkspaceRoot == null;
+  const [scratchRootWaitOver, setScratchRootWaitOver] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- bounds the wait for a late scratch root before falling back to the last project
+  useEffect(() => {
+    if (!scratchRootMayArrive) return;
+    const timer = window.setTimeout(() => setScratchRootWaitOver(true), SCRATCH_ROOT_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [scratchRootMayArrive]);
   const waitingForNoProjectTarget =
     onOpen === "noProject" &&
     noProjectTarget === null &&
-    (!isReady || primarySettling || (primary === undefined && !bootstrapped));
+    (!isReady ||
+      primarySettling ||
+      (scratchRootMayArrive && !scratchRootWaitOver) ||
+      (primary === undefined && !bootstrapped));
   const openScratchProject = useEffectEvent((environmentId: EnvironmentId) =>
     scratch.openScratchProject(environmentId),
   );
