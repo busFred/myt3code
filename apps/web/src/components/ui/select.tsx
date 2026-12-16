@@ -77,7 +77,11 @@ function SelectButton({
   ...props
 }: useRender.ComponentProps<"button"> & Pick<VariantProps<typeof selectTriggerVariants>, "size">) {
   const defaultProps = {
-    className: cn(selectTriggerVariants({ size }), className),
+    className: cn(
+      selectTriggerVariants({ size }),
+      "disabled:pointer-events-none disabled:opacity-64",
+      className,
+    ),
     "data-slot": "select-trigger",
     type: render ? undefined : ("button" as const),
   };
