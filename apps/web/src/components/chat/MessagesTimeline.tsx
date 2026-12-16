@@ -182,7 +182,7 @@ import {
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
-import { useClientSettings } from "../../hooks/useSettings";
+import { useClientSettings, useLayoutMode } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
 
@@ -217,6 +217,7 @@ function TimelineListFooter({
   readonly status: ReactNode;
   readonly children?: ReactNode;
 }) {
+  const vscodeLayout = useLayoutMode() === "vscode";
   const contentRef = useRef<HTMLDivElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reports growth of the footer's content, which the list does not follow
   useLayoutEffect(() => {
@@ -232,12 +233,16 @@ function TimelineListFooter({
   return (
     <div>
       <div ref={contentRef}>{children}</div>
-      <div className="relative min-h-4 overflow-clip">
+      <div className={cn("relative overflow-clip", !vscodeLayout && "min-h-4")}>
         {status === null ? null : (
           <div className="pointer-events-none absolute inset-x-0 top-0">{status}</div>
         )}
         <div aria-hidden style={{ height: composerInset }} />
-        <div aria-hidden className="h-3 sm:h-4" />
+        {vscodeLayout ? (
+          status !== null && <div aria-hidden className="h-4" />
+        ) : (
+          <div aria-hidden className="h-3 sm:h-4" />
+        )}
       </div>
     </div>
   );
