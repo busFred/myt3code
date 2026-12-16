@@ -9,7 +9,6 @@ import {
 } from "@dnd-kit/core";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import {
-  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
@@ -319,10 +318,15 @@ export function ProviderModelsSection({
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
     if (!canWritePreferences || isFiltering || !over || active.id === over.id) return;
     const slugs = displayModels.map((model) => model.slug);
-    const from = slugs.indexOf(String(active.id));
-    const to = slugs.indexOf(String(over.id));
+    const activeSlug = String(active.id);
+    const overSlug = String(over.id);
+    const from = slugs.indexOf(activeSlug);
+    const to = slugs.indexOf(overSlug);
     if (from < 0 || to < 0) return;
-    onModelOrderChange(arrayMove(slugs, from, to));
+    const order = [...new Set([...modelOrder, ...slugs])].filter((slug) => slug !== activeSlug);
+    const target = order.indexOf(overSlug);
+    order.splice(target + (from < to ? 1 : 0), 0, activeSlug);
+    onModelOrderChange(order);
   };
 
   const handleToggleEdit = useStableCallback((slug: string) => {
