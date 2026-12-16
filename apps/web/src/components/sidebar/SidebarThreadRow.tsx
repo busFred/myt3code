@@ -1905,6 +1905,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {props.sessionRow ? (
           <>
             {pendingSync ? <PendingSyncLabel /> : sessionStatus}
+            {/* Project folders already name the project, so their rows name the machine instead. */}
+            {props.section !== "pinned" && props.environmentLabel !== null ? (
+              <span className="inline-flex min-w-0 shrink items-center gap-1 truncate">
+                {environmentIcon}
+                <span className="truncate">{props.environmentLabel}</span>
+              </span>
+            ) : null}
             <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 tabular-nums">
               {activityTime}
               {subagentsBadge}
