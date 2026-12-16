@@ -5720,6 +5720,8 @@
   "395a9cf785f4556b": [["title"], " requiere un entorno compatible. Conecta o actualiza un entorno para continuar."],
   "2adef13c472c02c9": [["title"], " no está disponible para el destino seleccionado. Elige el ámbito al que pertenece para continuar."],
   "5ac1024352ce36a5": "Contenido de los ajustes",
+  "d3099bdf8cc03611": "Restaurar ventana",
+  "81d8530121a8304a": "Maximizar ventana",
   "dc06ede61ff5d1cc": "Restaurar los valores predeterminados del dispositivo",
   "dc82afec0b71a847": ["Vuelve a conectar ", { "i": 1, "v": "v" }, " para cambiar sus ajustes."],
   "886648d451e3a22e": "La vista previa solo está en el escritorio",
@@ -16684,7 +16686,14 @@
   "390748e8566a60db": [
     ["provider"],
     " · ",
-    ["count", "plural", { "one": [["count"], " cuenta"], "other": [["count"], " cuentas"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " cuenta"],
+        "other": [["count"], " cuentas"]
+      }
+    ]
   ],
   "3a0af7b3f1d8818a": [["label"], " · Pendiente de actualización"],
   "03dcfe3fc4f779c7": [["label"], " · ", ["used"], " % usado"],
@@ -16704,7 +16713,6 @@
   "aaece382549a115a": [["name"], ": ", ["used"], " % usado"],
   "06ec0d8964fa64d8": [["name"], ": queda un ", ["remaining"], "%"],
   "a8a79aa2f38c0d46": "Segmento",
-  "3e0463c7ca4866b9": "Pendiente de actualización",
   "6bbf019322d4310a": "Límite de 0 $",
   "8df7cab528d61531": "usado",
   "a00e74aaa421c524": "restante",

@@ -5890,6 +5890,8 @@
   "395a9cf785f4556b": [["title"], " exige um ambiente compatível. Conecte ou atualize um ambiente para continuar."],
   "2adef13c472c02c9": [["title"], " não está disponível para o destino selecionado. Escolha o escopo correspondente para continuar."],
   "5ac1024352ce36a5": "Conteúdo das configurações",
+  "d3099bdf8cc03611": "Restaurar janela",
+  "81d8530121a8304a": "Maximizar janela",
   "dc06ede61ff5d1cc": "Restaurar padrões do dispositivo",
   "dc82afec0b71a847": ["Reconecte ", { "i": 1, "v": "v" }, " para alterar as configurações."],
   "886648d451e3a22e": "A pré-visualização é exclusiva do desktop",
@@ -17027,7 +17029,6 @@
     "% restante"
   ],
   "a8a79aa2f38c0d46": "Segmento",
-  "3e0463c7ca4866b9": "Aguardando atualização",
   "6bbf019322d4310a": "Limite de $0",
   "809a44f7d19a7a67": "Gerenciar uso",
   "a00e74aaa421c524": "restante",

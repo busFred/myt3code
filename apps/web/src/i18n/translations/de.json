@@ -6006,6 +6006,8 @@
   "395a9cf785f4556b": [["title"], " braucht eine passende Umgebung. Verbinde oder aktualisiere eine Umgebung, um fortzufahren."],
   "2adef13c472c02c9": [["title"], " ist für das ausgewählte Ziel nicht verfügbar. Wähle den zugehörigen Bereich, um fortzufahren."],
   "5ac1024352ce36a5": "Inhalt der Einstellungen",
+  "d3099bdf8cc03611": "Fenster wiederherstellen",
+  "81d8530121a8304a": "Fenster maximieren",
   "dc06ede61ff5d1cc": "Gerätestandards wiederherstellen",
   "dc82afec0b71a847": ["Verbinde ", { "i": 1, "v": "v" }, " neu, um die Einstellungen zu ändern."],
   "886648d451e3a22e": "Vorschau nur auf dem Desktop",
@@ -17219,7 +17221,6 @@
     " % übrig"
   ],
   "a8a79aa2f38c0d46": "Segment",
-  "3e0463c7ca4866b9": "Warten auf Aktualisierung",
   "6bbf019322d4310a": "0-$-Limit",
   "809a44f7d19a7a67": "Nutzung verwalten",
   "a00e74aaa421c524": "übrig",

@@ -5918,6 +5918,8 @@
   "395a9cf785f4556b": [["title"], " nécessite un environnement compatible. Connectez ou mettez à jour un environnement pour continuer."],
   "2adef13c472c02c9": [["title"], " n’est pas disponible pour la cible sélectionnée. Choisissez sa portée d’origine pour continuer."],
   "5ac1024352ce36a5": "Contenu des paramètres",
+  "d3099bdf8cc03611": "Restaurer la fenêtre",
+  "81d8530121a8304a": "Agrandir la fenêtre",
   "dc06ede61ff5d1cc": "Rétablir les valeurs par défaut de l’appareil",
   "dc82afec0b71a847": ["Reconnectez ", { "i": 1, "v": "v" }, " pour modifier ses paramètres."],
   "886648d451e3a22e": "L’aperçu est réservé à l’app desktop",
@@ -17024,7 +17026,6 @@
     " % restant"
   ],
   "a8a79aa2f38c0d46": "Segment",
-  "3e0463c7ca4866b9": "En attente d’actualisation",
   "6bbf019322d4310a": "Plafond de 0 $",
   "809a44f7d19a7a67": "Gérer l’utilisation",
   "a00e74aaa421c524": "restant",
