@@ -1,3 +1,4 @@
+import { SelectButton } from "../ui/select";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
@@ -19,8 +20,8 @@ import type {
 } from "@t3tools/contracts/device";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
-import { ChevronDownIcon, MoreVertical, PlusIcon } from "lucide-react";
-
+import { MoreVertical, PlusIcon } from "lucide-react";
+import type { MessageResolver } from "../../i18n/messages";
 import { cn, randomUUID } from "../../lib/utils";
 import { deviceEnvironment } from "../../state/device";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
@@ -583,10 +584,17 @@ export function DeviceSourcesSettings(props: {
   const addMenu = (
     <Menu>
       <MenuTrigger
-        render={<Button size="sm" variant="outline" disabled={disabled || editing !== null} />}
+        render={
+          <SelectButton
+            className="w-auto min-w-0"
+            size="sm"
+            disabled={disabled || editing !== null}
+          />
+        }
       >
-        <PlusIcon className="size-3.5" /> <T>Add source</T>
-        <ChevronDownIcon className="size-3.5" />
+        <span className="flex min-w-0 items-center gap-1.5">
+          <PlusIcon className="size-3.5" /> <T>Add source</T>
+        </span>
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuItem

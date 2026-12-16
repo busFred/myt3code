@@ -10,7 +10,6 @@ import {
   AlarmClockIcon,
   ArrowRightIcon,
   CalendarClockIcon,
-  ChevronDownIcon,
   Clock3Icon,
   CopyIcon,
   FlaskConicalIcon,
@@ -186,7 +185,14 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import {
+  Select,
+  SelectButton,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -1643,14 +1649,14 @@ function ScheduledTaskDestination({
             }
             aria-label={onThreadModeChange ? gt`Destination thread` : undefined}
             disabled={disabled}
-            render={<Button variant="outline" size="sm" />}
-            className="w-full justify-between"
+            render={<SelectButton size="sm" />}
           >
-            <MessageSquareIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-left" dir={textDirection(currentLabel)}>
-              {currentLabel}
+            <span className="flex min-w-0 items-center gap-1.5">
+              <MessageSquareIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate text-left" dir={textDirection(currentLabel)}>
+                {currentLabel}
+              </span>
             </span>
-            <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
           </ComboboxTrigger>
           <ComboboxPopup align="start" side="bottom" className="w-80">
             <ComboboxSearchInput

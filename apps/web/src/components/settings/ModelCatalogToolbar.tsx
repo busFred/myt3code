@@ -4,7 +4,6 @@ import { foldSearchText } from "@t3tools/shared/path";
 import { ArrowDownUpIcon, LanguagesIcon, SearchIcon } from "lucide-react";
 import { T, useGT, useLocale } from "gt-react";
 import { useState } from "react";
-import { Button } from "../ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import {
   Menu,
@@ -85,12 +84,14 @@ export function ModelCatalogToolbar<Sort extends string>(props: {
       <MenuPrimitive.FilterProvider filter={null}>
         <Menu onOpenChange={(open) => (open ? undefined : setLanguageSearch(""))}>
           <MenuTrigger
-            render={<Button variant="outline" className="max-w-56" />}
+            render={<SelectButton className="w-auto min-w-0 max-w-56" />}
             aria-label={gt`Filter by language: ${{ languagesLabel }}`}
           >
-            <LanguagesIcon />
-            <span className="hidden truncate @min-[34rem]/voice-models:inline">
-              {languagesLabel}
+            <span className="flex min-w-0 items-center gap-1.5">
+              <LanguagesIcon />
+              <span className="hidden truncate @min-[34rem]/voice-models:inline">
+                {languagesLabel}
+              </span>
             </span>
           </MenuTrigger>
           <MenuPopup align="end">
@@ -143,15 +144,17 @@ export function ModelCatalogToolbar<Sort extends string>(props: {
       </MenuPrimitive.FilterProvider>
       <Menu>
         <MenuTrigger
-          render={<Button variant="outline" />}
+          render={<SelectButton className="w-auto min-w-0" />}
           aria-label={
             props.downloadedOnly
               ? gt`Sort and filter models: ${{ sort: sortLabels[sort] }}, downloaded only`
               : gt`Sort and filter models: ${{ sort: sortLabels[sort] }}`
           }
         >
-          <ArrowDownUpIcon />
-          <span className="hidden @min-[34rem]/voice-models:inline">{sortLabels[sort]}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <ArrowDownUpIcon />
+            <span className="hidden @min-[34rem]/voice-models:inline">{sortLabels[sort]}</span>
+          </span>
         </MenuTrigger>
         <MenuPopup align="end">
           <MenuGroup>
