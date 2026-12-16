@@ -854,11 +854,18 @@ function SidebarContent({
   );
 }
 
-function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
+function SidebarGroup({
+  className,
+  inset = "default",
+  ...props
+}: React.ComponentProps<"div"> & {
+  inset?: "default" | "none";
+}) {
   return (
     <div
       className={cn(
         "relative flex w-full min-w-0 flex-col p-[var(--sidebar-content-inset)]",
+        inset === "none" && "px-0",
         className,
       )}
       data-sidebar="group"
