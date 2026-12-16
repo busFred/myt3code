@@ -611,15 +611,10 @@ export function SettingsRow({
             {tooltipDescription ? (
               <SharedTooltipTrigger
                 label={tooltipDescription}
-                render={
-                  <Button
-                    size="icon-micro"
-                    variant="ghost-muted"
-                    aria-label={String(tooltipDescription)}
-                  />
-                }
+                render={<Button size="icon-micro" variant="ghost-muted" />}
               >
-                <InfoIcon className="size-3" />
+                <InfoIcon aria-hidden className="size-3" />
+                <span className="sr-only">{tooltipDescription}</span>
               </SharedTooltipTrigger>
             ) : null}
             {renderedReset ? (
