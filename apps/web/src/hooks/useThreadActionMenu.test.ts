@@ -51,6 +51,7 @@ vi.mock("../components/ThreadGroupDialog", () => ({
 vi.mock("react", () => ({
   useCallback: (callback: unknown) => callback,
   useMemo: (factory: () => unknown) => factory(),
+  useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
 }));
 vi.mock("../chatPaneActions", () => ({ openThreadToSide: vi.fn() }));
 vi.mock("../threadPopoutActions", () => ({ popOutThread: vi.fn() }));
