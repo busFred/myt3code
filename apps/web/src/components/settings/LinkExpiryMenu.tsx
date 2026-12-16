@@ -13,9 +13,15 @@ import { useNowMinute } from "~/hooks/useNowMinute";
 import { useEnvironment } from "~/state/environments";
 import { setPeerLinkExpiry } from "~/state/peerLinkSessions";
 import { useEnvironmentScope } from "~/state/session";
-import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import {
+  Select,
+  SelectButton,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { describeLifetime, RENEW_LIFETIMES, type RenewLifetimeId } from "./sessionLifetime.logic";
 
@@ -131,7 +137,9 @@ export function LinkExpiryMenu({
   };
   return (
     <Menu>
-      <MenuTrigger render={<Button size="xs" variant="outline" disabled={disabled || busy} />}>
+      <MenuTrigger
+        render={<SelectButton className="w-auto min-w-0" size="xs" disabled={disabled || busy} />}
+      >
         {busy ? gt`Updating…` : gt`Expiry`}
       </MenuTrigger>
       <MenuPopup align="end">

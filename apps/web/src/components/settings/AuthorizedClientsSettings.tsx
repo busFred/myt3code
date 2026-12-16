@@ -58,7 +58,14 @@ import { QRCodeSvg } from "../ui/qr-code";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import {
+  Select,
+  SelectButton,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
 import {
   DEFAULT_LIFETIME_CHOICE,
   type LifetimeChoice,
@@ -267,7 +274,9 @@ function RenewMenu({
   const labels = RENEW_LABELS(gt, renewsItself);
   return (
     <Menu>
-      <MenuTrigger render={<Button size="xs" variant="outline" disabled={disabled} />}>
+      <MenuTrigger
+        render={<SelectButton className="w-auto min-w-0" size="xs" disabled={disabled} />}
+      >
         {gt({ context: "verb, gives a device a new lifetime" })`Renew`}
       </MenuTrigger>
       <MenuPopup align="end">

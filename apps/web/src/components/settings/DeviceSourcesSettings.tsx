@@ -1,3 +1,4 @@
+import { SelectButton } from "../ui/select";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { Fragment, useState, type ReactNode } from "react";
@@ -17,7 +18,7 @@ import {
   type SimlockDeviceHostConfig,
   type SshDeviceHostConfig,
 } from "@t3tools/contracts";
-import { ChevronDownIcon, MoreVertical, PlusIcon } from "lucide-react";
+import { MoreVertical, PlusIcon } from "lucide-react";
 
 import { cn, randomUUID } from "../../lib/utils";
 import { deviceEnvironment } from "../../state/device";
@@ -570,10 +571,17 @@ export function DeviceSourcesSettings(props: {
   const addMenu = (
     <Menu>
       <MenuTrigger
-        render={<Button size="sm" variant="outline" disabled={disabled || editing !== null} />}
+        render={
+          <SelectButton
+            className="w-auto min-w-0"
+            size="sm"
+            disabled={disabled || editing !== null}
+          />
+        }
       >
-        <PlusIcon className="size-3.5" /> <T>Add source</T>
-        <ChevronDownIcon className="size-3.5" />
+        <span className="flex min-w-0 items-center gap-1.5">
+          <PlusIcon className="size-3.5" /> <T>Add source</T>
+        </span>
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuItem

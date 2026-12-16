@@ -1,3 +1,4 @@
+import { SelectButton } from "../ui/select";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   type ConnectionRouteKind,
@@ -969,9 +970,9 @@ function FleetCanvas({
                 render={
                   <MenuTrigger
                     render={
-                      <Button size="xs" variant="outline">
+                      <SelectButton size="xs" className="w-auto min-w-0">
                         {gt`Link several…`}
-                      </Button>
+                      </SelectButton>
                     }
                   />
                 }
@@ -1279,9 +1280,9 @@ function CodeOnlyNotice({
       <Menu>
         <MenuTrigger
           render={
-            <Button size="xs" variant="outline">
+            <SelectButton size="xs" className="w-auto min-w-0">
               {gt`Link one with a code…`}
-            </Button>
+            </SelectButton>
           }
         />
         <MenuPopup align="end">
