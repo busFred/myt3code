@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { ContextMenuSource } from "@t3tools/contracts";
 import { contextMenuSourceOf } from "../../contextMenuSource";
@@ -58,6 +59,7 @@ function ArchivedThreadChunk(props: {
   readonly initiallyMounted: boolean;
   readonly renderRows: () => ReactNode;
 }) {
+  const compact = useSettingsEditor();
   const { rowCount } = props;
   const [view, setView] = useState({
     near: props.initiallyMounted,
@@ -77,7 +79,7 @@ function ArchivedThreadChunk(props: {
           { root: node.closest("[data-settings-page-scroll]"), rootMargin: "1200px 0px" },
         );
       }}
-      className="*:not-first:border-t *:not-first:border-border/50"
+      className={compact ? "space-y-1" : "*:not-first:border-t *:not-first:border-border/50"}
       style={view.near ? undefined : { height: view.rowHeight * rowCount }}
     >
       {view.near ? props.renderRows() : null}
@@ -277,6 +279,7 @@ export function ArchivedThreadsPanel() {
           );
         }}
         title={thread.title}
+        descriptionAsTooltip
         description={
           <span className={hasMultipleEnvironments ? "block truncate" : undefined}>
             {hasMultipleEnvironments ? `${thread.environmentLabel} · ` : null}

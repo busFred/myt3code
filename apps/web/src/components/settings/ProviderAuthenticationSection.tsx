@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import {
@@ -176,33 +177,39 @@ export function ProviderAuthenticationSection({
     setDraft({ id: draftId, values: { ...values, [name]: value } });
   }
 
+  const compact = useSettingsEditor();
+  const account =
+    signedIn && !active && provider.auth.email?.trim() ? (
+      <span>
+        <T>
+          Signed in as{" "}
+          <RedactedSensitiveText
+            key={provider.auth.email}
+            value={provider.auth.email}
+            ariaLabel={gt`Toggle account email visibility`}
+            revealTooltip={gt`Click to reveal email`}
+            hideTooltip={gt`Click to hide email`}
+            className="max-w-full truncate"
+          />
+        </T>
+      </span>
+    ) : (
+      <span role="status">{accountDescription}</span>
+    );
   return (
     <SettingsRow
       title={gt`Account`}
-      description={
-        signedIn && !active && provider.auth.email?.trim() ? (
-          <span>
-            <T>
-              Signed in as{" "}
-              <RedactedSensitiveText
-                key={provider.auth.email}
-                value={provider.auth.email}
-                ariaLabel={gt`Toggle account email visibility`}
-                revealTooltip={gt`Click to reveal email`}
-                hideTooltip={gt`Click to hide email`}
-                className="max-w-full truncate"
-              />
-            </T>
-          </span>
-        ) : (
-          <span role="status">{accountDescription}</span>
-        )
-      }
+      description={compact ? undefined : account}
       status={
-        statusMessage ? (
-          <p role="status" className="[overflow-wrap:anywhere]">
-            {statusMessage}
-          </p>
+        compact || statusMessage ? (
+          <>
+            {compact ? account : null}
+            {statusMessage ? (
+              <p role="status" className="[overflow-wrap:anywhere]">
+                {statusMessage}
+              </p>
+            ) : null}
+          </>
         ) : undefined
       }
       control={

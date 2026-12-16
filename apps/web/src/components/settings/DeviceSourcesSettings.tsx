@@ -1,4 +1,5 @@
 import { SelectButton } from "../ui/select";
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { Fragment, useState, type ReactNode } from "react";
@@ -48,7 +49,7 @@ import {
   updateEasDeviceHosts,
 } from "./easDeviceHostsSettings.logic";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { SettingsSection } from "./settingsLayout";
+import { SettingsDescriptionTooltip, SettingsSection } from "./settingsLayout";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 import { SimlockDeviceHostEditor } from "./SimlockDeviceHostEditor";
 import {
@@ -835,6 +836,7 @@ function PlatformIcon(props: {
 }
 
 function DeviceSourceRow(props: { row: SourceRow }) {
+  const compact = useSettingsEditor();
   const { row } = props;
   const several = row.environments.length > 1;
   const issues = row.environments.filter(
@@ -844,17 +846,35 @@ function DeviceSourceRow(props: { row: SourceRow }) {
   const problems = issues.filter((environment) => environment.status.tone !== "pending");
   const pending = issues.find((environment) => environment.status.tone === "pending");
   return (
-    <div className="flex items-center gap-3 border-t border-border/60 px-3 py-3 first:border-t-0 sm:px-4">
+    <div
+      className={cn(
+        "flex items-center gap-3 px-3 sm:px-4",
+        compact ? "min-h-7" : "border-t border-border/60 py-3 first:border-t-0",
+      )}
+    >
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <p className="truncate text-sm font-medium">{row.title}</p>
+          <p
+            className={
+              compact
+                ? "truncate text-(length:--settings-row-text-size) font-semibold"
+                : "truncate text-sm font-medium"
+            }
+          >
+            {row.title}
+          </p>
+          {compact && row.description ? (
+            <SettingsDescriptionTooltip description={row.description} />
+          ) : null}
           {row.kind ? (
             <span className="shrink-0 rounded border border-border px-1 text-3xs uppercase tracking-wide text-muted-foreground">
               {row.kind}
             </span>
           ) : null}
         </div>
-        <p className="truncate text-xs text-muted-foreground">{row.description}</p>
+        {compact ? null : (
+          <p className="truncate text-xs text-muted-foreground">{row.description}</p>
+        )}
         {problems.map((environment) => (
           <p
             key={environment.environmentId}

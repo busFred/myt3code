@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { SettingsGroup } from "./SettingsGroup";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import {
@@ -591,6 +592,7 @@ export function EnvironmentProviderSettings({
   readonly allMachines?: boolean;
 }) {
   const searchableSetting = useSearchableSetting();
+  const compact = useSettingsEditor();
   const gt = useGT();
   const registry = useContext(RegistryContext);
   const settings = useEnvironmentSettings(environmentId);
@@ -1189,7 +1191,10 @@ export function EnvironmentProviderSettings({
           divided={false}
           className={cn(
             providerCardHeightClassName,
-            "overflow-hidden @min-[48rem]/providers:grid @min-[48rem]/providers:grid-cols-[17rem_minmax(0,1fr)]",
+            "overflow-hidden @min-[48rem]/providers:grid",
+            compact
+              ? "space-y-0 @min-[48rem]/providers:grid-cols-[14rem_minmax(0,1fr)]"
+              : "@min-[48rem]/providers:grid-cols-[17rem_minmax(0,1fr)]",
           )}
         >
           <div className="border-b border-border/60 bg-muted/10 @min-[48rem]/providers:flex @min-[48rem]/providers:min-h-0 @min-[48rem]/providers:flex-col @min-[48rem]/providers:border-r @min-[48rem]/providers:border-b-0">
@@ -1198,7 +1203,7 @@ export function EnvironmentProviderSettings({
               chainVerticalScroll
               className="@min-[48rem]/providers:min-h-0 @min-[48rem]/providers:flex-1"
             >
-              <div className="divide-y divide-border/50">
+              <div className={compact ? undefined : "divide-y divide-border/50"}>
                 {rows.map((row) => renderProviderInstance(row, "list"))}
                 {canAddProvider ? (
                   <button
@@ -1218,7 +1223,7 @@ export function EnvironmentProviderSettings({
             {selectedRow ? (
               <ScrollArea scrollFade chainVerticalScroll className="@min-[48rem]/providers:h-full">
                 {/* Flat sections run dividers edge to edge and inset text like the list beside them. */}
-                <div className="space-y-6 py-4">
+                <div className={compact ? "space-y-3 py-2" : "space-y-6 py-4"}>
                   {renderProviderInstance(selectedRow, "editor")}
                 </div>
               </ScrollArea>

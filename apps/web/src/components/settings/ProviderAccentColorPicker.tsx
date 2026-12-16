@@ -1,5 +1,6 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { T, useGT } from "gt-react";
-import { PlusIcon, XIcon } from "lucide-react";
+import { PaletteIcon, PlusIcon, XIcon } from "lucide-react";
 import { useRef, useState, type PointerEvent } from "react";
 
 import { hexToHsv, hsvToHex, type HsvColor } from "../../lib/color";
@@ -114,6 +115,7 @@ function ProviderCustomColorPicker(props: {
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const compact = useSettingsEditor();
   const normalized = normalizeProviderAccentColor(props.value);
   return (
     <Popover
@@ -145,6 +147,8 @@ function ProviderCustomColorPicker(props: {
                   style={{ backgroundColor: normalized }}
                 />
               </>
+            ) : compact ? (
+              <PaletteIcon aria-hidden />
             ) : (
               <PlusIcon aria-hidden />
             )}

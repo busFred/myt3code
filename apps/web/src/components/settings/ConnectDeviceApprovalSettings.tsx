@@ -20,7 +20,7 @@ import {
   describeConnectDeviceClient,
   formatAccessTimestamp,
 } from "./ConnectionsSettings.logic";
-import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
+import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME, useItemRowClasses } from "./itemRows";
 import { SettingsSection } from "./settingsLayout";
 
 function reportFailure(title: string, result: Parameters<typeof isAtomCommandInterrupted>[0]) {
@@ -52,6 +52,7 @@ export function ConnectDeviceApprovalSettings({
   /** Revokes now, or first asks to turn approval on when it is off. */
   readonly requestRevoke: (title: string, revoke: () => Promise<void>) => void;
 }) {
+  const rowClasses = useItemRowClasses();
   const gt = useGT();
   const resolve = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -73,10 +74,10 @@ export function ConnectDeviceApprovalSettings({
         if (!connectRequest) return null;
         const busy = busyId === request.id;
         return (
-          <div key={request.id} className={ITEM_ROW_CLASSNAME}>
+          <div key={request.id} className={rowClasses.container}>
             <div className={ITEM_ROW_INNER_CLASSNAME}>
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-sm font-medium text-foreground">
+              <div className={rowClasses.identity}>
+                <p className={rowClasses.title}>
                   <T>
                     Waiting for approval ·{" "}
                     <span className="font-mono tabular-nums">
@@ -129,12 +130,10 @@ export function ConnectDeviceApprovalSettings({
       {devices.map((device) => {
         const busy = busyId === device.proofKeyThumbprint;
         return (
-          <div key={device.proofKeyThumbprint} className={ITEM_ROW_CLASSNAME}>
+          <div key={device.proofKeyThumbprint} className={rowClasses.container}>
             <div className={ITEM_ROW_INNER_CLASSNAME}>
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-sm font-medium text-foreground">
-                  {describeConnectDeviceClient(device, resolve)}
-                </p>
+              <div className={rowClasses.identity}>
+                <p className={rowClasses.title}>{describeConnectDeviceClient(device, resolve)}</p>
                 <p className="text-xs text-muted-foreground">
                   <span className="font-mono tabular-nums">{device.verificationCode}</span>
                   <span aria-hidden> · </span>

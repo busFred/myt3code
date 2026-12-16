@@ -13,7 +13,13 @@ import {
   useEnvironmentsWithScope,
 } from "../../state/session";
 import { useServerConfigs } from "../../state/entities";
-import { InfoIcon, MonitorSmartphoneIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react";
+import {
+  EyeOffIcon,
+  InfoIcon,
+  MonitorSmartphoneIcon,
+  TriangleAlertIcon,
+  Undo2Icon,
+} from "lucide-react";
 import { isManagedSettingPath, type ServerSettings } from "@t3tools/contracts";
 import { msg, T, useGT } from "gt-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -31,6 +37,7 @@ import {
   prepareDeviceSettingsShare,
   type SharedDeviceSettingKey,
   usePrimarySettingsAvailable,
+  useLayoutMode,
 } from "../../hooks/useSettings";
 import { m } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
@@ -290,12 +297,15 @@ export function SettingsSection({
               {icon}
               {title}
             </h2>
+            {editor && description && isPlainDescription(description) ? (
+              <SettingsDescriptionTooltip description={description} />
+            ) : null}
             {titleAction}
           </div>
           {headerAction ? (
             <div className="flex min-h-7 min-w-7 items-center justify-end">{headerAction}</div>
           ) : null}
-          {description ? (
+          {description && !(editor && isPlainDescription(description)) ? (
             <p className="w-full text-xs text-muted-foreground">{description}</p>
           ) : null}
         </div>
@@ -366,7 +376,48 @@ function isPlainDescription(description: ReactNode): boolean {
   );
 }
 
+function LayoutNotice({ onlyLayout }: { onlyLayout: "native" | "vscode" }) {
+  const layout = useLayoutMode();
+  const gt = useGT();
+  if (layout === onlyLayout) return null;
+  const label =
+    layout === "native"
+      ? gt`Not used in the Native layout`
+      : gt`Not used in the VS Code-like layout`;
+  return (
+    <SharedTooltipTrigger
+      label={label}
+      render={<Button size="icon-micro" variant="ghost-muted" aria-label={label} />}
+    >
+      <EyeOffIcon aria-hidden className="size-3" />
+    </SharedTooltipTrigger>
+  );
+}
+
+export function SettingsDescriptionTooltip({
+  description,
+  id,
+}: {
+  description: ReactNode;
+  id?: string | undefined;
+}) {
+  return (
+    <SharedTooltipTrigger
+      label={description}
+      render={<Button size="icon-micro" variant="ghost-muted" />}
+    >
+      <InfoIcon aria-hidden className="size-3" />
+      <span id={id} className="sr-only">
+        {description}
+      </span>
+    </SharedTooltipTrigger>
+  );
+}
+
 export function SettingsRow({
+  onlyLayout,
+  descriptionAsTooltip = false,
+  descriptionId,
   title,
   description,
   status,
@@ -387,6 +438,9 @@ export function SettingsRow({
   className,
   ...rowProps
 }: Omit<ComponentPropsWithoutRef<"div">, "title"> & {
+  onlyLayout?: "native" | "vscode";
+  descriptionAsTooltip?: boolean;
+  descriptionId?: string | undefined;
   title: ReactNode;
   description?: ReactNode;
   status?: ReactNode;
@@ -414,7 +468,8 @@ export function SettingsRow({
   const targetRef = useSettingsSearchTarget<HTMLDivElement>(rowProps.id);
   const editor = useContext(SettingsEditorCategory) !== null;
   const inlineControl = editor && !blockControl;
-  const tooltipDescription = editor && isPlainDescription(description) ? description : undefined;
+  const tooltipDescription =
+    editor && (descriptionAsTooltip || isPlainDescription(description)) ? description : undefined;
   const {
     reason: inertReason,
     unavailable,
@@ -565,11 +620,16 @@ export function SettingsRow({
   const details = (
     <>
       {description && tooltipDescription === undefined ? (
-        <p className="max-w-2xl text-pretty text-xs leading-normal text-muted-foreground">
+        <p
+          id={descriptionId}
+          className="max-w-2xl text-pretty text-xs leading-normal text-muted-foreground"
+        >
           {description}
         </p>
       ) : null}
-      {status ? <div className="pt-0.5 text-xs text-muted-foreground">{status}</div> : null}
+      {status && !inlineControl ? (
+        <div className="pt-0.5 text-xs text-muted-foreground">{status}</div>
+      ) : null}
     </>
   );
 
@@ -596,8 +656,18 @@ export function SettingsRow({
             : "flex flex-col gap-3 @min-[32rem]/settings-row:grid @min-[32rem]/settings-row:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/settings-row:items-center @min-[32rem]/settings-row:gap-8",
         )}
       >
-        <div className={cn("min-w-0 flex-1", inlineControl ? "basis-28" : "space-y-1")}>
-          <div className={cn("flex items-center gap-1.5", editor ? "min-h-7" : "min-h-5")}>
+        <div
+          className={cn(
+            "min-w-0 flex-1",
+            inlineControl ? "flex basis-28 flex-wrap items-center gap-x-2" : "space-y-1",
+          )}
+        >
+          <div
+            className={cn(
+              "flex items-center gap-1.5",
+              editor ? "min-h-7 min-w-0 max-w-full" : "min-h-5",
+            )}
+          >
             <h3
               className={cn(
                 "min-w-0 text-foreground",
@@ -608,14 +678,9 @@ export function SettingsRow({
             >
               {title}
             </h3>
+            {onlyLayout ? <LayoutNotice onlyLayout={onlyLayout} /> : null}
             {tooltipDescription ? (
-              <SharedTooltipTrigger
-                label={tooltipDescription}
-                render={<Button size="icon-micro" variant="ghost-muted" />}
-              >
-                <InfoIcon aria-hidden className="size-3" />
-                <span className="sr-only">{tooltipDescription}</span>
-              </SharedTooltipTrigger>
+              <SettingsDescriptionTooltip id={descriptionId} description={tooltipDescription} />
             ) : null}
             {renderedReset ? (
               <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
@@ -641,6 +706,11 @@ export function SettingsRow({
               </span>
             ) : null}
           </div>
+          {inlineControl && status ? (
+            <div className="min-w-0 text-left text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              {status}
+            </div>
+          ) : null}
           {inlineControl ? null : details}
         </div>
         {renderedControl ? (
@@ -1066,7 +1136,11 @@ export function SettingsPageContainer({
       >
         <WorkspacePageContainer
           width={width}
-          className={cn(category === null ? "gap-8" : "gap-4 pt-4", className)}
+          className={cn(
+            "gap-8",
+            className,
+            category !== null && "gap-4 pt-4 [--settings-row-text-size:13px]",
+          )}
         >
           {category === null ? null : (
             <h1 className="px-3 text-2xl font-semibold sm:px-4">{category}</h1>

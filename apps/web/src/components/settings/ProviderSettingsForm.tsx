@@ -900,9 +900,8 @@ function ProviderSettingsFieldRow({
         title={
           field.control === "switch" ? field.label : <label htmlFor={inputId}>{field.label}</label>
         }
-        description={
-          field.description ? <span id={descriptionId}>{field.description}</span> : undefined
-        }
+        description={field.description}
+        descriptionId={descriptionId}
         control={control}
         managed={managedReason}
         acrossMachines={savedKeyCopyAction(field.label, acrossMachines)}

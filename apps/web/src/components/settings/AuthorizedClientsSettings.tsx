@@ -91,7 +91,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { ManagedControl } from "../ManagedPolicy";
 import { openUseInAnotherApp } from "../mcp/useInAnotherAppDialogStore";
 import { ConnectionStatusDot } from "../ConnectionStatusDot";
-import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
+import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME, useItemRowClasses } from "./itemRows";
 import {
   formatAccessTimestamp,
   selectPairingEndpoint,
@@ -323,6 +323,7 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
   onRevoke,
   canRevoke,
 }: PairingLinkListRowProps) {
+  const rowClasses = useItemRowClasses();
   const gt = useGT();
   const m = useMessages();
   const nowMs = useNowSecond();
@@ -443,15 +444,15 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
   }
 
   return (
-    <div className={ITEM_ROW_CLASSNAME}>
+    <div className={rowClasses.container}>
       <div className={ITEM_ROW_INNER_CLASSNAME}>
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className={rowClasses.identity}>
           <div className="flex min-h-5 items-center gap-1.5">
             <ConnectionStatusDot
               tooltipText={gt`Link created at ${{ time: formatAccessTimestamp(pairingLink.createdAt, timestampFormat) }}`}
               dotClassName="bg-warning"
             />
-            <h3 className="text-sm font-medium text-foreground">{primaryLabel}</h3>
+            <h3 className={rowClasses.title}>{primaryLabel}</h3>
           </div>
           <p className="text-xs text-muted-foreground">
             <SharedTooltipTrigger render={<span />} label={expiresAbsolute}>
@@ -700,6 +701,7 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
   onRenewSession,
   canRevoke,
 }: ConnectedClientListRowProps) {
+  const rowClasses = useItemRowClasses();
   const gt = useGT();
   const m = useMessages();
   const nowMs = useNowSecond();
@@ -726,16 +728,16 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
       clientSession.subject);
 
   return (
-    <div className={ITEM_ROW_CLASSNAME}>
+    <div className={rowClasses.container}>
       <div className={ITEM_ROW_INNER_CLASSNAME}>
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className={rowClasses.identity}>
           <div className="flex min-h-5 items-center gap-1.5">
             <ConnectionStatusDot
               tooltipText={statusTooltip}
               dotClassName={isLive ? "bg-success" : "bg-muted-foreground/30"}
               pingClassName={isLive ? "bg-success/60 duration-2000" : null}
             />
-            <h3 className="text-sm font-medium text-foreground">{primaryLabel}</h3>
+            <h3 className={rowClasses.title}>{primaryLabel}</h3>
             {clientSession.current ? (
               <span className="text-3xs text-muted-foreground/80 rounded-md border border-border/50 bg-muted/50 px-1 py-0.5">
                 <T>This device</T>
@@ -1190,6 +1192,7 @@ const AppInviteListRow = memo(function AppInviteListRow({
   onRevoke: (invite: AuthAppInvite) => void;
   canRevoke: boolean;
 }) {
+  const rowClasses = useItemRowClasses();
   const gt = useGT();
   const m = useMessages();
   const nowMs = useNowSecond();
@@ -1198,13 +1201,11 @@ const AppInviteListRow = memo(function AppInviteListRow({
   // The server drops an expired invite only on its next change.
   if (invite.expiresAt.epochMilliseconds <= nowMs) return null;
   return (
-    <div className={ITEM_ROW_CLASSNAME}>
+    <div className={rowClasses.container}>
       <div className={ITEM_ROW_INNER_CLASSNAME}>
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className={rowClasses.identity}>
           <div className="flex min-h-5 items-center gap-1.5">
-            <h3 className="text-sm font-medium text-foreground">
-              {gt`App invite: ${{ label: invite.label }}`}
-            </h3>
+            <h3 className={rowClasses.title}>{gt`App invite: ${{ label: invite.label }}`}</h3>
           </div>
           <p className="text-xs text-muted-foreground">
             <SharedTooltipTrigger

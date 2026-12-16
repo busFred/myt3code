@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   linkBackBlockLabel,
@@ -80,7 +81,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
+import { ITEM_ROW_INNER_CLASSNAME, useItemRowClasses } from "./itemRows";
 import { LinkAccessPicker } from "./LinkAccessPicker";
 import { LinkExpiryMenu, LinkExpiryPicker } from "./LinkExpiryMenu";
 import { LinkAddressWarning, LinkMachineSelect, LinkPairingWait } from "./LinkMachineSelect";
@@ -201,11 +202,13 @@ function LinkedEnvironmentRow({
   const canUnlink = useAtomValue(peerLinkEnvironment.unlink.permissionAtom(environmentId));
   const { busy, forget } = useForgetPeerLink(environmentId, link);
   const status = peerLinkStatusText(health, gt, isNeverExpiring(link.expiresAt));
+  const compact = useSettingsEditor();
+  const rowClasses = useItemRowClasses();
   const connect = useConnectLinkedMachine(environmentId, link);
   return (
-    <div className={ITEM_ROW_CLASSNAME}>
+    <div className={rowClasses.container}>
       <div className={ITEM_ROW_INNER_CLASSNAME}>
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className={rowClasses.identity}>
           <div className="flex min-h-5 items-center gap-1.5">
             <ConnectionStatusDot
               tooltipText={status}
@@ -220,12 +223,20 @@ function LinkedEnvironmentRow({
               }
               pingClassName={null}
             />
-            <h3 className="text-sm font-medium text-foreground">{link.label}</h3>
+            <h3 className={rowClasses.title}>{link.label}</h3>
           </div>
           <p className="text-xs text-muted-foreground">
             {m(accessConfig[link.access].label)} · {status}
           </p>
-          <p className="truncate text-xs text-muted-foreground/80">{link.urls.join(", ")}</p>
+          <p
+            className={
+              compact
+                ? "min-w-16 flex-1 truncate text-xs text-muted-foreground"
+                : "truncate text-xs text-muted-foreground/80"
+            }
+          >
+            {link.urls.join(", ")}
+          </p>
         </div>
         {canUnlink || connect.shown ? (
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">

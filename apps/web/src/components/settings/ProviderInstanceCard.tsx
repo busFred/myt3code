@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { Spinner } from "~/components/ui/spinner";
 
 import {
@@ -911,6 +912,7 @@ export function ProviderInstanceCard({
   projectOverride,
   acrossMachines,
 }: ProviderInstanceCardProps) {
+  const compact = useSettingsEditor();
   const gt = useGT();
   const m = useMessages();
   const mixedLabel = useMixedLabel();
@@ -1304,7 +1306,8 @@ export function ProviderInstanceCard({
       <div
         data-slot="settings-row"
         className={cn(
-          "group relative flex min-h-18 items-center gap-3 px-3 py-3 transition-colors sm:px-4",
+          "group relative flex items-center gap-3 px-3 transition-colors sm:px-4",
+          compact ? "py-1.5" : "min-h-18 py-3",
           selected
             ? "bg-foreground/[0.06] forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
             : "hover:bg-muted/25",
@@ -1326,7 +1329,15 @@ export function ProviderInstanceCard({
           {titleIconNode}
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-sm font-medium text-foreground">{displayName}</span>
+              <span
+                className={
+                  compact
+                    ? "truncate text-(length:--settings-row-text-size) font-semibold"
+                    : "truncate text-sm font-medium text-foreground"
+                }
+              >
+                {displayName}
+              </span>
               {versionLabel ? (
                 <code className="max-w-24 shrink-0 truncate text-xs text-muted-foreground">
                   {versionLabel}
@@ -1548,6 +1559,7 @@ export function ProviderInstanceCard({
         {readsUsage ? (
           <SettingsRow
             title={gt`Usage access`}
+            descriptionAsTooltip
             description={<UsageAccessReads driver={instance.driver} />}
             control={
               <Switch
