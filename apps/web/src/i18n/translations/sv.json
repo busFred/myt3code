@@ -9372,6 +9372,8 @@
     " är inte tillgängligt för det valda målet. Välj dess ägande omfång för att fortsätta."
   ],
   "5ac1024352ce36a5": "Inställningsinnehåll",
+  "d3099bdf8cc03611": "Återställ fönster",
+  "81d8530121a8304a": "Maximera fönster",
   "dc06ede61ff5d1cc": "Återställ enhetens standardvärden",
   "dc82afec0b71a847": [
     "Återanslut ",
@@ -21702,6 +21704,7 @@
   "84fa83b8efce4497": ["Ärvt från ", ["environment"]],
   "c57cf74f4032f4ac": "Angivet i miljön",
   "ddc3377ea8cd893d": "Inbyggd standard",
+  "00eb883d7a6f01f7": "Inställningsbeskrivning",
   "ee3a7b625ec7399d": "Den här anslutningen saknar behörighet att ändra inställningar i den primära miljön.",
   "68449937bfdab97c": "Återanslut den valda miljön för att ändra inställningen.",
   "2e31de228d8d4aa6": "Inställning för hela miljön. Välj en miljö för att ändra den.",
@@ -22722,7 +22725,14 @@
   "390748e8566a60db": [
     ["provider"],
     " · ",
-    ["count", "plural", { "one": [["count"], " konto"], "other": [["count"], " konton"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " konto"],
+        "other": [["count"], " konton"]
+      }
+    ]
   ],
   "3a0af7b3f1d8818a": [["label"], " · Väntar på uppdatering"],
   "03dcfe3fc4f779c7": [["label"], " · ", ["used"], " % använt"],
@@ -22742,7 +22752,6 @@
   "aaece382549a115a": [["name"], ": ", ["used"], " % använt"],
   "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], " % kvar"],
   "a8a79aa2f38c0d46": "Segment",
-  "3e0463c7ca4866b9": "Väntar på uppdatering",
   "6bbf019322d4310a": "Tak på 0 $",
   "8df7cab528d61531": "använt",
   "a00e74aaa421c524": "kvar",

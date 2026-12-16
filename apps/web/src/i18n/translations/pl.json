@@ -10373,6 +10373,8 @@
     " nie jest dostępne dla wybranego celu. Wybierz zakres, do którego należy, aby kontynuować."
   ],
   "5ac1024352ce36a5": "Treść ustawień",
+  "d3099bdf8cc03611": "Przywróć okno",
+  "81d8530121a8304a": "Maksymalizuj okno",
   "dc06ede61ff5d1cc": "Przywróć ustawienia domyślne urządzenia",
   "dc82afec0b71a847": [
     "Połącz ponownie ",
@@ -23322,6 +23324,7 @@
   "84fa83b8efce4497": ["Dziedziczone z ", ["environment"]],
   "c57cf74f4032f4ac": "Ustawione w środowisku",
   "ddc3377ea8cd893d": "Wbudowane domyślne",
+  "00eb883d7a6f01f7": "Opis ustawienia",
   "ee3a7b625ec7399d": "To połączenie nie ma uprawnień do zmiany ustawień w głównym środowisku.",
   "68449937bfdab97c": "Połącz ponownie wybrane środowisko, aby zmienić to ustawienie.",
   "2e31de228d8d4aa6": "Ustawienie dla całego środowiska. Wybierz środowisko, aby je zmienić.",
@@ -24514,7 +24517,6 @@
   "aaece382549a115a": [["name"], ": wykorzystano ", ["used"], "%"],
   "06ec0d8964fa64d8": [["name"], ": zostało ", ["remaining"], "%"],
   "a8a79aa2f38c0d46": "Segment",
-  "3e0463c7ca4866b9": "Oczekiwanie na odświeżenie",
   "6bbf019322d4310a": "Limit $0",
   "8df7cab528d61531": "wykorzystano",
   "a00e74aaa421c524": "zostało",

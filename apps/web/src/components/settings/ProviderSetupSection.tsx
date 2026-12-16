@@ -62,6 +62,7 @@ export function ProviderSetupSection(props: ProviderSetupSectionProps) {
       className="@container/setup divide-y divide-border/50 text-xs [&_[data-slot=settings-row]]:rounded-none"
     >
       <SettingsRow
+        blockControl
         className="@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
         title={gt`Environment`}
         description={gt`Device that runs this provider.`}
@@ -220,6 +221,7 @@ function ProviderSetupActions({
       </p>
       <SettingsRow
         title={gt`Runtime`}
+        blockControl
         className="@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
         description={gt`Install and manage ${{ name }}.`}
         status={

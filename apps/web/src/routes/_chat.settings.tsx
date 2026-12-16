@@ -2,8 +2,9 @@ import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { Outlet, createFileRoute, useLocation, useRouter } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { RotateCcwIcon } from "lucide-react";
+import { Maximize2Icon, Minimize2Icon, RotateCcwIcon } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { useLayoutMode } from "../hooks/useSettings";
 import { useSettingsRestore } from "../components/settings/SettingsPanels";
 
@@ -156,6 +157,8 @@ function SettingsContentLayout() {
       ? environment?.environmentId
       : JSON.stringify(search);
   const [restoreSignal, setRestoreSignal] = useState(0);
+  const [maximized, setMaximized] = useState(false);
+  const windowSizeLabel = maximized ? gt`Restore window` : gt`Maximize window`;
 
   const header = (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b ps-5 pe-2">
@@ -163,6 +166,21 @@ function SettingsContentLayout() {
       <div className="ms-auto flex shrink-0 items-center gap-1">
         {pathname === "/settings/general" ? (
           <RestoreDeviceDefaultsButton onRestored={() => setRestoreSignal((value) => value + 1)} />
+        ) : null}
+        {layoutMode === "vscode" ? (
+          <SharedTooltipTrigger
+            label={windowSizeLabel}
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={windowSizeLabel}
+                onClick={() => setMaximized((value) => !value)}
+              />
+            }
+          >
+            {maximized ? <Minimize2Icon /> : <Maximize2Icon />}
+          </SharedTooltipTrigger>
         ) : null}
         <AppRouteModalClose />
       </div>
@@ -179,7 +197,9 @@ function SettingsContentLayout() {
   return (
     <AppRouteModal
       label={gt`Settings`}
-      presentation={layoutMode === "vscode" ? "workspace" : "dialog"}
+      presentation={
+        layoutMode === "vscode" ? (maximized ? "workspace" : "floating-workspace") : "dialog"
+      }
     >
       {layoutMode === "vscode" ? (
         <div className="flex min-h-0 flex-1 flex-col">

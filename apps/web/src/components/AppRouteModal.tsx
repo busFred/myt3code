@@ -35,7 +35,7 @@ export function AppRouteModal({
   children,
 }: {
   label: string;
-  presentation?: "dialog" | "workspace";
+  presentation?: "dialog" | "floating-workspace" | "workspace";
   actionsRef?: RefObject<DialogPrimitive.Root.Actions | null>;
   children: ReactNode;
 }) {
@@ -57,7 +57,8 @@ export function AppRouteModal({
   // buttons). Below sm the modal fills the window and leaves that strip empty; up to lg its
   // 1.5rem inset is shorter than the strip.
   const nativeTitlebarHeight = useNativeTitlebarHeight();
-  const workspace = presentation === "workspace";
+  const workspace = presentation !== "dialog";
+  const floating = presentation === "floating-workspace";
   const router = useRouter();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- popups opened before a keyboard shortcut opened the modal would stay drawn above it
   useEffect(closeOpenPopups, []);
@@ -110,14 +111,18 @@ export function AppRouteModal({
       }}
     >
       <DialogPrimitive.Portal>
-        {workspace ? null : <DialogBackdrop />}
+        {floating ? (
+          <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/40" />
+        ) : workspace ? null : (
+          <DialogBackdrop />
+        )}
         <DialogPrimitive.Viewport
           style={
             {
               "--app-modal-titlebar-height": `${nativeTitlebarHeight}px`,
               "--app-modal-top-inset": `max(env(safe-area-inset-top), ${nativeTitlebarHeight}px)`,
               "--app-modal-sm-top": `max(1.5rem, ${nativeTitlebarHeight}px)`,
-              "--app-modal-workspace-top": `calc(${isElectron ? "var(--workspace-topbar-height)" : "2.5rem"} + var(--workspace-controls-top))`,
+              "--app-modal-workspace-top": `max(var(--app-modal-top-inset), calc(${isElectron ? "var(--workspace-topbar-height)" : "2.5rem"} + var(--workspace-controls-top)))`,
             } as CSSProperties
           }
           // Electron hit-tests drag regions under the backdrop regardless of z-index; without
@@ -125,7 +130,9 @@ export function AppRouteModal({
           className={cn(
             "fixed inset-0 z-50 flex items-center justify-center [-webkit-app-region:no-drag]",
             workspace
-              ? "top-[max(var(--app-modal-top-inset),var(--app-modal-workspace-top))]"
+              ? floating
+                ? "pt-(--app-modal-workspace-top)"
+                : "top-(--app-modal-workspace-top)"
               : "sm:p-6 sm:pt-(--app-modal-sm-top) lg:p-10",
           )}
           onPointerDown={(event) => {
@@ -136,7 +143,10 @@ export function AppRouteModal({
             if (event.target !== event.currentTarget) backdropPressRef.current = false;
           }}
           onClick={(event) => {
-            if (backdropPressRef.current && event.target === event.currentTarget) setOpen(false);
+            if (backdropPressRef.current && event.target === event.currentTarget) {
+              if (workspace) blurFocusedWithin(popupRef.current);
+              setOpen(false);
+            }
             backdropPressRef.current = false;
           }}
         >
@@ -166,7 +176,11 @@ export function AppRouteModal({
             className={cn(
               "relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-background text-foreground outline-none [-webkit-app-region:no-drag]",
               workspace
-                ? "pb-safe"
+                ? cn(
+                    "pb-safe",
+                    floating &&
+                      "size-4/5 min-h-[min(30rem,100%)] min-w-[min(40rem,100%)] border border-border",
+                  )
                 : "max-sm:pt-(--app-modal-top-inset) max-sm:pb-safe transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-[0.985] data-ending-style:opacity-0 data-starting-style:scale-[0.985] data-starting-style:opacity-0 sm:max-h-[60rem] sm:max-w-[80rem] sm:rounded-2xl sm:border sm:shadow-2xl/40",
             )}
           >
