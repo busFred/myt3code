@@ -67,6 +67,14 @@ describe("chat pane layout", () => {
     const next = openSideChatTab(below, a, d, size, "preview");
     expect(focusedChatPane(next)?.tabs).toEqual([b, d]);
     expect(chatPanes(next.root)).toHaveLength(3);
+    const e = server("e");
+    expect(focusedChatPane(openSideChatTab(next, a, e, size, "preview"))).toMatchObject({
+      tabs: [b, e],
+      previewTabKey: chatTabKey(e),
+    });
+    expect(focusedChatPane(openSideChatTab(initial, a, b, size, "preview"))?.previewTabKey).toBe(
+      chatTabKey(b),
+    );
     expect(openSideChatTab(initial, a, b, { ...size, width: 600 }, "route")).toEqual(
       openChatTab(initial, b, "route"),
     );
