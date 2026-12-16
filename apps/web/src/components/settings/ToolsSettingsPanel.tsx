@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import {
   mcpServerTransportSummary,
   suggestMcpServerName,
@@ -427,6 +428,7 @@ function McpServerRows({
 }) {
   const m = useMessages();
   const projectId = project?.id;
+  const compact = useSettingsEditor();
   const query = useEnvironmentQuery(
     serverEnvironment.mcpGatewayServers({
       environmentId,
@@ -541,7 +543,7 @@ function McpServerRows({
                     key={`group:${group}`}
                     className={cn(
                       "px-4 pt-2.5 pb-1 text-xs font-medium text-muted-foreground @min-[42rem]/tools-table:col-span-full",
-                      groupIndex > 0 && "border-t border-border/50",
+                      !compact && groupIndex > 0 && "border-t border-border/50",
                     )}
                   >
                     {m(MCP_SERVER_GROUP_LABELS[group])}
@@ -701,6 +703,7 @@ function McpGatewayServerRow({
   readonly onSignInNextHandled: (() => void) | undefined;
   readonly onRecheck: () => void;
 }) {
+  const compact = useSettingsEditor();
   const gt = useGT();
   const m = useMessages();
   const start = useAtomCommand(serverEnvironment.mcpGatewaySignInStart, { reportFailure: false });
@@ -868,7 +871,8 @@ function McpGatewayServerRow({
           "grid min-h-10.5 items-center gap-y-0.5 px-4 py-2 transition-colors last:rounded-b-xl hover:bg-muted/25 @min-[42rem]/tools-table:py-1.5",
           canManage ? "grid-cols-[minmax(0,1fr)_auto] gap-x-3" : "grid-cols-1",
           SUBGRID_ROW,
-          divided && "border-t border-border/50",
+          compact && "min-h-7 py-0.5 @min-[42rem]/tools-table:py-0.5",
+          divided && !compact && "border-t border-border/50",
           topRoundedOnNarrow && "@max-[42rem]/tools-table:rounded-t-xl",
         )}
       >
@@ -1036,6 +1040,7 @@ function AgentMcpServerRows({
   readonly editDisabledReason: string | undefined;
   readonly onImport: (server: AgentMcpServer, name: string) => void;
 }) {
+  const compact = useSettingsEditor();
   const gt = useGT();
   const query = useEnvironmentQuery(
     serverEnvironment.agentMcpServers({ environmentId, input: {} }),
@@ -1207,7 +1212,10 @@ function AgentMcpServerRows({
               className={cn(
                 "grid min-h-10.5 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-2 transition-colors last:rounded-b-xl hover:bg-muted/25 @min-[42rem]/tools-table:py-1.5",
                 SUBGRID_ROW,
-                index > 0 ? "border-t border-border/50" : "@max-[42rem]/tools-table:rounded-t-xl",
+                compact && "min-h-7 py-0.5 @min-[42rem]/tools-table:py-0.5",
+                index > 0 && !compact
+                  ? "border-t border-border/50"
+                  : "@max-[42rem]/tools-table:rounded-t-xl",
               )}
             >
               <div className="min-w-0">
@@ -1294,7 +1302,8 @@ function AgentMcpServerRows({
             className={cn(
               "grid min-h-10.5 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-2 last:rounded-b-xl @min-[42rem]/tools-table:py-1.5",
               SUBGRID_ROW,
-              servers.length + index > 0
+              compact && "min-h-7 py-0.5 @min-[42rem]/tools-table:py-0.5",
+              servers.length + index > 0 && !compact
                 ? "border-t border-border/50"
                 : "@max-[42rem]/tools-table:rounded-t-xl",
             )}
@@ -1325,6 +1334,7 @@ function McpServerTitle({
   readonly command: boolean;
   readonly dimmed?: boolean;
 }) {
+  const compact = useSettingsEditor();
   return (
     <span className="flex min-w-0 items-center gap-2">
       <McpServerIcon
@@ -1336,7 +1346,9 @@ function McpServerTitle({
         render={
           <span
             className={cn(
-              "min-w-0 truncate text-sm leading-5 font-medium",
+              compact
+                ? "min-w-0 truncate text-(length:--settings-row-text-size) font-semibold"
+                : "min-w-0 truncate text-sm leading-5 font-medium",
               dimmed ? "text-muted-foreground" : "text-foreground",
             )}
           />

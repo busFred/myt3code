@@ -46,13 +46,18 @@ export function FoldedSettingsSection({
         className="outline-none"
       >
         <Collapsible open={open} onOpenChange={setOpen}>
-          <div className="space-y-2.5">
+          <div className={editor ? "space-y-1" : "space-y-2.5"}>
             <div
               data-settings-scroll-target
               className="flex min-h-7 items-start justify-between gap-4 px-3 sm:px-4"
             >
               <h2>
-                <CollapsibleTrigger className="flex min-h-7 items-center gap-2 rounded-md text-sm font-normal text-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                <CollapsibleTrigger
+                  className={cn(
+                    "flex min-h-7 items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    editor ? "font-semibold text-foreground" : "font-normal text-foreground/70",
+                  )}
+                >
                   <span data-settings-tree-label={treeLabel}>{title}</span>
                   <ChevronRightIcon
                     aria-hidden
@@ -85,7 +90,12 @@ export function FoldedSettingsSection({
       <Collapsible open={open} onOpenChange={setOpen} render={<SettingsGroup divided={false} />}>
         {/* Controls drop below the title once it and 2.5rem of summary no longer fit beside them. */}
         <div className="flex flex-wrap items-center gap-x-4 px-3 sm:px-4">
-          <CollapsibleTrigger className="flex min-h-11 min-w-0 flex-1 basis-auto items-center gap-2 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring rounded-md">
+          <CollapsibleTrigger
+            className={cn(
+              "flex min-w-0 flex-1 basis-auto items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring rounded-md",
+              editor ? "min-h-7" : "min-h-11 py-2",
+            )}
+          >
             <ChevronRightIcon
               aria-hidden
               className={cn(
@@ -93,7 +103,7 @@ export function FoldedSettingsSection({
                 open && "rotate-90",
               )}
             />
-            <span className="shrink-0 text-sm font-medium">
+            <span className={cn("shrink-0 text-sm", editor ? "font-semibold" : "font-medium")}>
               <span data-settings-tree-label={treeLabel}>{title}</span>
             </span>
             {summary ? (

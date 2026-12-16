@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
@@ -625,6 +626,7 @@ function ScheduledTaskEnvironmentList({
   readonly onUseTemplate: ((template: Partial<DraftState>) => void) | undefined;
 }) {
   const messages = useMessages();
+  const compact = useSettingsEditor();
   const gt = useGT();
   const { scope, environments } = useSettingsScope();
   const connectedIds = environments.flatMap((environment) =>
@@ -688,7 +690,10 @@ function ScheduledTaskEnvironmentList({
         {populated.map(({ environment, tasks, timeZone }) => {
           const { primary, secondary } = settingsScopeEnvironmentLabels(environment, environments);
           return (
-            <div key={environment.environmentId} className="divide-y divide-border/50">
+            <div
+              key={environment.environmentId}
+              className={compact ? "space-y-1" : "divide-y divide-border/50"}
+            >
               <EnvironmentRow
                 kind={resolveEnvironmentMachineKind(environment.serverConfig)}
                 label={primary}
@@ -985,6 +990,7 @@ function ScheduledTaskRow({
 }) {
   const messages = useMessages();
   const locale = useLocale();
+  const compact = useSettingsEditor();
   const gt = useGT();
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
@@ -1031,24 +1037,165 @@ function ScheduledTaskRow({
     }
   };
   return (
-    <SettingsRow
-      title={<span dir={textDirection(task.title)}>{task.title}</span>}
-      description={
-        <span dir="auto" className="line-clamp-2">
-          {task.prompt}
-        </span>
+    <SettingsListRow
+      icon={<Icon aria-hidden className="size-4" />}
+      label={task.title}
+      tone={problem ? "error" : "muted"}
+      subtitle={
+        problem ?? (
+          <>
+            {schedule} · {status}
+          </>
+        )
       }
-      status={
-        <div className="flex flex-wrap items-center gap-2">
-          <span>
-            {scheduleLabel(
-              task.schedule,
-              timestampFormat,
-              timeZone,
-              task.nextRunAt,
-              messages,
-              locale,
-            )}{" "}
+      details={{
+        tab,
+        onTabChange: setTab,
+        tabs: [
+          {
+            id: "schedule",
+            label: gt`Schedule`,
+            content: (
+              <dl className="py-1.5">
+                <SettingsDetailLine label={gt`Schedule`}>{schedule}</SettingsDetailLine>
+                <SettingsDetailLine label={gt`Status`}>{status}</SettingsDetailLine>
+                <SettingsDetailLine label={gt`Message`}>
+                  <p
+                    dir="auto"
+                    className="max-h-44 overflow-y-auto whitespace-pre-wrap select-text"
+                  >
+                    {task.prompt}
+                  </p>
+                </SettingsDetailLine>
+              </dl>
+            ),
+          },
+          {
+            id: "destination",
+            label: gt`Destination`,
+            content: <ScheduledTaskDestinationSummary environmentId={environmentId} task={task} />,
+          },
+          {
+            id: "history",
+            label: deliveries ? gt`Deliveries` : gt`Run history`,
+            content: tab === "history" && (
+              <>
+                <dl className="py-1.5">
+                  <SettingsDetailLine label={gt`Runs`}>{task.runCount}</SettingsDetailLine>
+                  <SettingsDetailLine label={gt`Last run`}>
+                    <span className="flex flex-wrap items-center gap-2">
+                      {task.lastRunAt
+                        ? formatDateTimeTimestamp(task.lastRunAt, timestampFormat)
+                        : null}
+                      <Badge
+                        variant={runStatus === "queued" ? "outline" : statusVariant(runStatus)}
+                      >
+                        {lastRun}
+                      </Badge>
+                    </span>
+                  </SettingsDetailLine>
+                </dl>
+                {task.lastRunError ? (
+                  <p className="pb-2 text-destructive">{task.lastRunError}</p>
+                ) : null}
+                {deliveries ? (
+                  <WebhookDeliveries environmentId={environmentId} task={task} />
+                ) : null}
+              </>
+            ),
+          },
+        ],
+      }}
+    >
+      {!isWebhook ? (
+        <SharedTooltipTrigger
+          label={gt`Run now`}
+          render={
+            <Button
+              size="icon-xs"
+              variant="ghost-muted"
+              disabled={busy || !canOperate}
+              aria-label={gt`Run now`}
+              onClick={() => void act("run")}
+            />
+          }
+        >
+          <PlayIcon aria-hidden />
+        </SharedTooltipTrigger>
+      ) : null}
+      <Switch
+        size="sm"
+        checked={task.enabled}
+        disabled={busy || !canOperate}
+        aria-label={gt`Enable ${{ title: task.title }}`}
+        onCheckedChange={() => void act("toggle")}
+      />
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              size="icon-xs"
+              variant="ghost-muted"
+              disabled={busy || !canOperate}
+              aria-label={gt`Actions for ${{ title: task.title }}`}
+            />
+          }
+        >
+          <MoreHorizontalIcon className="size-4" />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          <MenuItem onClick={onEdit}>
+            <PencilIcon />
+            <T>Edit</T>
+          </MenuItem>
+          {isWebhook ? (
+            <MenuItem onClick={() => setTab("history")}>
+              <InboxIcon />
+              <T>Deliveries</T>
+            </MenuItem>
+          ) : (
+            <MenuItem onClick={() => void act("run")}>
+              <PlayIcon />
+              <T>Run now</T>
+            </MenuItem>
+          )}
+          <MenuSeparator />
+          <MenuItem onClick={() => void act("delete")}>
+            <Trash2Icon />
+            <T context="verb, delete the scheduled task">Delete</T>
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
+    </SettingsListRow>
+  );
+}
+
+function ScheduledTaskDestinationSummary({
+  environmentId,
+  task,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly task: ScheduledTask;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const environment = useEnvironment(environmentId);
+  const project = useProject(scopeProjectRef(environmentId, task.projectId));
+  const mode = scheduledTaskThreadMode(task);
+  const workspace = task.workspaceStrategy;
+  return (
+    <dl className="py-1.5">
+      <SettingsDetailLine label={gt`Project`}>
+        {project?.title ?? task.projectId}
+      </SettingsDetailLine>
+      <SettingsDetailLine label={gt`Machine`}>
+        {environment?.label ?? environmentId}
+      </SettingsDetailLine>
+      <SettingsDetailLine label={gt`Session`}>
+        {messages(THREAD_MODE_LABELS[mode])}
+        {task.threadId !== null && mode !== "new_thread" ? (
+          <>
+            {" "}
             ·{" "}
             {task.blockedByPolicy !== undefined ? (
               task.blockedByPolicy

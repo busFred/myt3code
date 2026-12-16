@@ -1,3 +1,4 @@
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { T, useGT } from "gt-react";
 import { PaletteIcon, XIcon } from "lucide-react";
 import { useRef, useState, type PointerEvent } from "react";
@@ -115,6 +116,7 @@ function ProviderCustomColorPicker(props: {
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const compact = useSettingsEditor();
   const normalized = normalizeProviderAccentColor(props.value);
   return (
     <Popover
