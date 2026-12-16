@@ -1,3 +1,4 @@
+import { appImagePath } from "@t3tools/shared/linuxAppImage";
 import { compareT3Versions } from "@t3tools/shared/semver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
@@ -64,6 +65,7 @@ import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import { hostShellWord } from "./invocation.ts";
 import {
   type DesktopAppPlan,
+  canSwitchDebPackage,
   installDesktopApp,
   readDesktopAppHandoffFailures,
   isWindowsAppRunning,
@@ -790,6 +792,11 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     yield* Console.log(
       `  The desktop app is on ${describeBuild(appPlan.current)}; this release is ${targetVersion} (build ${publishedBuild}).${platform === "win32" ? " Its installer closes T3 Code while it runs." : ""}`,
     );
+    if (appPlan.install?.kind === "deb") {
+      yield* Console.log(
+        "  This removes the system-wide Debian package and installs an AppImage for your account. It needs your password one last time.",
+      );
+    }
     if (input.assumeYes) {
       updateApp = true;
     } else if (interactive) {
@@ -1028,9 +1035,13 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     );
   } else if (appOutcome?._tag === "installed") {
     if (appOutcome.after.version === targetVersion && appOutcome.after.build === publishedBuild) {
-      yield* Console.log(
-        `  Desktop app: ${describeBuild(appOutcome.after)}${platform === "win32" ? "" : ". Quit and reopen T3 Code to start it."}`,
-      );
+      const start =
+        appPlan?.install?.kind === "deb"
+          ? ". Replaced the Debian package with ~/Applications/T3-Code.AppImage. Quit T3 Code and reopen it from the applications menu."
+          : platform === "win32"
+            ? ""
+            : ". Quit and reopen T3 Code to start it.";
+      yield* Console.log(`  Desktop app: ${describeBuild(appOutcome.after)}${start}`);
     } else if (appOutcome.after.version === targetVersion && appOutcome.after.build !== undefined) {
       appFailure = `it reports build ${appOutcome.after.build}, not ${publishedBuild}: ${RELEASE_CHANGED}`;
     } else {
@@ -1120,6 +1131,15 @@ const runDesktopAppStep = Effect.fn("cli.update.desktop_app")(
         reason: "the release lists no checksum for its installer.",
       } as const;
     }
+    if (plan.install.kind === "deb" && !(yield* canSwitchDebPackage)) {
+      const downgrade =
+        plan.current.version !== undefined &&
+        compareT3Versions(plan.current.version, input.targetVersion) > 0;
+      return {
+        _tag: "pending",
+        command: `sudo -v && t3 update ${hostShellWord("linux", input.targetVersion)} --base-dir ${hostShellWord("linux", input.baseDir)} --yes${downgrade ? " --allow-downgrade" : ""}`,
+      } as const;
+    }
     const installer = yield* downloadVerifiedReleaseAsset({
       httpClient: yield* HttpClient.HttpClient,
       version: input.targetVersion,
@@ -1129,7 +1149,7 @@ const runDesktopAppStep = Effect.fn("cli.update.desktop_app")(
       label: "desktop app installer",
       onProgress: input.onProgress,
     });
-    const pending = yield* installDesktopApp({
+    yield* installDesktopApp({
       install: plan.install,
       installer,
       fileName: input.fileName,
@@ -1137,10 +1157,13 @@ const runDesktopAppStep = Effect.fn("cli.update.desktop_app")(
       reopen: input.reopen,
       handoff: plan.handoff,
     });
-    if (pending !== undefined) return { _tag: "pending", command: pending } as const;
     // The installer is still running and closes this t3 when it replaces the app.
     if (plan.handoff) return { _tag: "handedOff", reopen: input.reopen } as const;
-    const after = yield* readDesktopAppBuild(plan.install, {
+    const installed =
+      plan.install.kind === "deb"
+        ? { kind: "appimage" as const, appImage: yield* appImagePath }
+        : plan.install;
+    const after = yield* readDesktopAppBuild(installed, {
       checksum,
       targetVersion: input.targetVersion,
       publishedBuild: input.publishedBuild,

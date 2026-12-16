@@ -20,6 +20,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -29,6 +30,8 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { msg } from "gt-i18n";
+import { AppImageSetupError } from "@t3tools/shared/linuxAppImage";
+import { m } from "../i18n/messages.ts";
 
 import * as DesktopBackendManager from "../backend/DesktopBackendManager.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
@@ -120,6 +123,7 @@ const decodeDownloadAttempts = Schema.decodeUnknownOption(DownloadAttempts);
 const encodeDownloadAttempts = Schema.encodeEffect(DownloadAttempts);
 
 const decodeAppUpdateYmlConfig = Schema.decodeUnknownEffect(AppUpdateYmlConfig);
+const isAppImageSetupError = Schema.is(AppImageSetupError);
 const decodeUpdateInfo = Schema.decodeUnknownEffect(UpdateInfo);
 const decodeDownloadProgressInfo = Schema.decodeUnknownEffect(DownloadProgressInfo);
 
@@ -439,6 +443,7 @@ export const make = Effect.gen(function* () {
   const sshEnvironment = yield* DesktopSshEnvironment.DesktopSshEnvironment;
   const desktopState = yield* DesktopState.DesktopState;
   const electronUpdater = yield* ElectronUpdater.ElectronUpdater;
+  const dialog = yield* ElectronDialog.ElectronDialog;
   const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
   const electronWindow = yield* ElectronWindow.ElectronWindow;
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
@@ -447,6 +452,8 @@ export const make = Effect.gen(function* () {
     | ElectronWindow.ElectronWindow
     | ElectronDialog.ElectronDialog
     | ChildProcessSpawner.ChildProcessSpawner
+    | FileSystem.FileSystem
+    | Path.Path
   >();
   const fileSystem = yield* FileSystem.FileSystem;
   const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
@@ -514,7 +521,6 @@ export const make = Effect.gen(function* () {
       ),
     );
 
-  // electron-updater uses this marker to install .deb updates with dpkg.
   const isDebPackage =
     environment.platform === "linux" && environment.isPackaged
       ? yield* fileSystem
@@ -1149,6 +1155,26 @@ export const make = Effect.gen(function* () {
         yield* Ref.set(desktopState.quitting, true);
         yield* Ref.set(installRunningBackendsRef, []);
         return yield* Effect.gen(function* () {
+          if (isDebPackage) {
+            const { response } = yield* dialog.showMessageBox(
+              {
+                type: "question",
+                message: m(msg("Switch T3 Code to AppImage?")),
+                detail: m(
+                  msg(
+                    "This replaces the system-wide Debian package with an AppImage for your account. You’ll need your password one last time.",
+                  ),
+                ),
+                buttons: [m(msg("Switch and restart")), m(msg("Cancel"))],
+                cancelId: 1,
+              },
+              Option.getOrUndefined(yield* electronWindow.currentMainOrFirst),
+            );
+            if (response !== 0) {
+              yield* cancelInstallAction;
+              return { accepted: false, completed: false, failed: false };
+            }
+          }
           const attachment = yield* Ref.get(desktopState.localBackendAttachment);
           const { downloadedVersion } = yield* Ref.get(updateStateRef);
           if (Option.isSome(attachment) && downloadedVersion !== null) {
@@ -1210,16 +1236,28 @@ export const make = Effect.gen(function* () {
             yield* handleUpdaterError(preparation.error.value);
             return { accepted: true, completed: false, failed: true };
           }
-          yield* electronUpdater.quitAndInstall({
-            isSilent: true,
-            isForceRunAfter: true,
-          });
+          yield* electronUpdater
+            .quitAndInstall({
+              isSilent: true,
+              isForceRunAfter: true,
+            })
+            .pipe(Effect.provide(serviceUpdateContext));
           return { accepted: true, completed: false, failed: false };
         }).pipe(
           Effect.catchTags({
             ElectronUpdaterQuitAndInstallError: Effect.fn("desktop.updates.handleInstallFailure")(
               function* (error) {
-                yield* recoverFailedInstall(error.message);
+                yield* recoverFailedInstall(
+                  isAppImageSetupError(error.cause)
+                    ? error.cause.message
+                    : isDebPackage
+                      ? m(
+                          msg(
+                            "Could not install the AppImage. Check that pkexec is available and retry the update.",
+                          ),
+                        )
+                      : error.message,
+                );
                 yield* logUpdaterError(error.message, {
                   errorTag: error._tag,
                   cause: describeUpdateErrorCause(error.cause),

@@ -17,6 +17,7 @@ import type { acpMcpBridgeCommand, acpMcpCallCommand } from "./cli/acpMcpBridge.
 import type { appCommand } from "./cli/app.ts";
 import type { authCommand } from "./cli/auth.ts";
 import type { browserCommand } from "./cli/browser.ts";
+import type { desktopCommand } from "./cli/desktopApp.ts";
 import type { claudeHistoryCommand } from "./cli/claudeHistory.ts";
 import type { mcpCommand } from "./cli/connect.ts";
 import type { doctorCommand } from "./cli/doctor.ts";
@@ -122,6 +123,7 @@ type LoadedCliSubcommand =
   | typeof environmentCommand
   | typeof mcpCommand
   | typeof browserCommand
+  | typeof desktopCommand
   | typeof projectCommand
   | typeof threadCommand
   | typeof feedbackCommand
@@ -215,6 +217,11 @@ function makeSubcommandEntries(
       name: "browser",
       description: "Open pages in T3's browser and set it up on this host.",
       load: () => import("./cli/browser.ts").then((m) => m.browserCommand),
+    },
+    {
+      name: "desktop",
+      description: "Set up the desktop app on this host.",
+      load: () => import("./cli/desktopApp.ts").then((m) => m.desktopCommand),
     },
     {
       name: "project",

@@ -6,6 +6,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import {
   type CliShimTarget,
   readCliShimRuntime,
+  readCliShimTarget,
   renderCliShim,
 } from "@t3tools/shared/desktopCliShim";
 import * as Duration from "effect/Duration";
@@ -983,6 +984,7 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
       readonly build?: string;
       /** The release's app installer for this machine. */
       readonly appAsset?: { readonly name: string; readonly bytes: Uint8Array };
+      readonly deb?: "passwordless" | "prompt";
       readonly assumeYes?: boolean;
       readonly environment?: NodeJS.ProcessEnv;
       /** A GitHub release index to resolve from instead of requesting `version`; only `served` has files. */
@@ -1032,6 +1034,18 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
       ]);
       const runner = ProcessRunner.ProcessRunner.of({
         run: (input) => {
+          if (options.deb && input.command === "dpkg-query") {
+            return unrelatedLsof
+              .run(input)
+              .pipe(
+                Effect.map((result) => ({ ...result, stdout: "/opt/t3code/resources/app.asar\n" })),
+              );
+          }
+          if (options.deb === "prompt" && input.command === "sudo") {
+            return unrelatedLsof
+              .run(input)
+              .pipe(Effect.map((result) => ({ ...result, code: ChildProcessSpawner.ExitCode(1) })));
+          }
           if (input.command === "tar") {
             const staging = input.args[input.args.indexOf("-C") + 1]!;
             return fs
@@ -1102,6 +1116,7 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
       );
     }).pipe(
       Effect.provideService(HostProcess.Platform, options.platform ?? "linux"),
+      Effect.provideService(HostProcess.HomeDirectory, baseDir),
       Effect.provideService(HostProcess.Architecture, "x64"),
       Effect.provideService(HostProcess.Environment, options.environment ?? { PATH: "" }),
       Effect.provideService(HostProcess.ExecutablePath, options.executablePath ?? "/usr/bin/t3"),
@@ -1200,6 +1215,89 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
       if (inside) assert.notInclude(output, note);
       else assert.include(output, note);
     }),
+  );
+
+  it.effect.each(["passwordless", "prompt"] as const)(
+    "switches a Debian install using the release AppImage with sudo %s",
+    (deb) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { baseDir } = yield* fixture({ launcherVersion: version });
+        yield* fs.writeFileString(`${baseDir}/runtime/versions/${version}/BUILD`, "bbbbbbbbbbbb\n");
+        const asar = `${baseDir}/app.asar`;
+        yield* fs.writeFile(
+          asar,
+          encodeAsar({
+            "package.json": JSON.stringify({ version, t3codeCommitHash: "bbbbbbbbbbbb" }),
+          }),
+        );
+        yield* desktopAppFixture(baseDir, {
+          kind: "direct",
+          executable: "/opt/t3code/t3code",
+          entry: "bin.mjs",
+        });
+        const appImage = `${baseDir}/Applications/T3-Code.AppImage`;
+        const requests: string[] = [];
+        const output = yield* update(
+          baseDir,
+          {
+            build: "bbbbbbbbbbbb",
+            appAsset: {
+              name: "T3-Code-x86_64.AppImage",
+              bytes: new TextEncoder().encode("new build"),
+            },
+            deb,
+          },
+          requests,
+        ).pipe(
+          Effect.provideService(
+            FileSystem.FileSystem,
+            FileSystem.FileSystem.of({
+              ...fs,
+              open: (file, options) =>
+                fs.open(file === "/opt/t3code/resources/app.asar" ? asar : file, options),
+              exists: (file) => {
+                if (file === "/opt/t3code/t3code") return Effect.succeed(true);
+                if (file.startsWith("/proc/sys/kernel/apparmor_")) return Effect.succeed(false);
+                return fs.exists(file);
+              },
+              readFileString: (file) =>
+                file === "/usr/share/applications/t3code.desktop"
+                  ? Effect.succeed("[Desktop Entry]\nExec=/opt/t3code/t3code %U\nIcon=t3code\n")
+                  : fs.readFileString(file),
+              copyFile: (from, to) =>
+                fs.copyFile(from.startsWith("/usr/share/icons/") ? asar : from, to),
+            }),
+          ),
+          Effect.provideService(
+            ChildProcessSpawner.ChildProcessSpawner,
+            ChildProcessSpawner.ChildProcessSpawner.of({
+              ...(yield* ChildProcessSpawner.ChildProcessSpawner),
+              exitCode: (command) =>
+                Effect.sync(() => {
+                  if (command._tag !== "StandardCommand") throw new Error("unexpected pipeline");
+                  assert.equal(command.command, "sudo");
+                  assert.deepStrictEqual(command.args, ["-n", "/usr/bin/dpkg", "-r", "t3code"]);
+                  return ChildProcessSpawner.ExitCode(0);
+                }),
+            }),
+          ),
+        );
+        assert.equal(
+          requests.some((url) => url.endsWith("/T3-Code-x86_64.AppImage")),
+          deb === "passwordless",
+        );
+        const shim = readCliShimTarget(yield* fs.readFileString(`${baseDir}/bin/t3`));
+        if (deb === "prompt") {
+          assert.include(output, `sudo -v && t3 update ${version}`);
+          assert.isFalse(yield* fs.exists(appImage));
+          assert.equal(shim?.kind, "direct");
+        } else {
+          assert.include(output, `Desktop app: ${version} (build bbbbbbbbbbbb)`);
+          assert.equal(yield* fs.readFileString(appImage), "new build");
+          assert.deepStrictEqual(shim, { kind: "appimage", appImage, executableName: "t3code" });
+        }
+      }),
   );
 
   it.effect("replaces an AppImage on another build with the verified release file", () =>
