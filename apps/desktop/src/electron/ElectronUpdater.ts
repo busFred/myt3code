@@ -1,6 +1,9 @@
-// oxlint-disable effecttsgo/node-builtin-import -- Runs the same shell command electron-updater would, without blocking.
-import * as NodeChildProcess from "node:child_process";
-
+import { desktopAppAssetFileName } from "@t3tools/shared/cliRelease";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { AppImageSetupError, switchToAppImage } from "@t3tools/shared/linuxAppImage";
+import * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
+import type { ChildProcessSpawner } from "effect/process";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -37,113 +40,74 @@ const relaunchWithoutInheritedDescriptors = (updater: AppImageUpdater) => {
     return spawnLog.call(
       this,
       "bash",
-      ["-p", "-c", CLOSE_INHERITED_FDS_THEN_EXEC, cmd, cmd, ...args],
+      ["-p", "-c", `${CLOSE_INHERITED_FDS}; exec "$@"`, cmd, cmd, ...args],
       ...rest,
     );
   };
 };
 
-interface DebUpdaterInternals {
-  readonly installerPath: string | null;
-  readonly downloadedUpdateHelper: { readonly downloadedFileInfo: unknown } | null;
-  quitAndInstallCalled: boolean;
-  readonly app: { relaunch: () => void };
-  readonly _logger: {
-    info: (message: string) => void;
-    warn: (message: string) => void;
-    error: (message: string) => void;
+// AppImageUpdater requires a running AppImage for differential updates. Keep the .deb
+// provider and its checksummed download cache, selecting the full image from the same feed.
+const downloadAppImage = (updater: DebUpdater, arch: string) => {
+  updater["doDownloadUpdate"] = async (downloadUpdateOptions) => {
+    const { info, provider } = downloadUpdateOptions.updateInfoAndProvider;
+    const name = desktopAppAssetFileName(info.version, "appimage", arch);
+    const fileInfo = provider
+      .resolveFiles(info)
+      .find((file) => file.url.pathname.split("/").at(-1) === name);
+    if (!fileInfo?.info.sha512)
+      throw new Error("No AppImage with a SHA-512 checksum in the update feed.");
+    return updater["executeDownload"]({
+      fileExtension: "AppImage",
+      fileInfo,
+      downloadUpdateOptions,
+      task: (file, options) => provider["executor"].download(fileInfo.url, file, options),
+    });
   };
-  hasCommand: (cmd: string) => boolean;
-  detectPackageManager: (pms: Array<string>) => string;
-  runCommandWithSudoIfNeeded: (commandWithArgs: Array<string>) => string;
-  spawnSyncLog: (cmd: string, args?: Array<string>, env?: object) => string;
-  sanitizeEnvPath: (envPath: string) => string;
-  doInstall: (options: { readonly isForceRunAfter: boolean }) => boolean;
-}
-
-// DebUpdater runs pkexec/sudo and dpkg through spawnSync, which freezes the main thread for the
-// whole polkit prompt and install. This resolves the exact command it would run (sudo choice,
-// quoting, PATH sanitizing) and runs it asynchronously instead.
-const runWithSudoInBackground = (updater: DebUpdaterInternals, commandWithArgs: Array<string>) => {
-  let resolved: { cmd: string; args: Array<string> } | undefined;
-  updater.spawnSyncLog = function (cmd, args = [], env) {
-    if (cmd === "command") return DebUpdater.prototype["spawnSyncLog"].call(this, cmd, args, env);
-    resolved = { cmd, args };
-    return "";
-  };
-  try {
-    updater.runCommandWithSudoIfNeeded(commandWithArgs);
-  } finally {
-    delete (updater as Partial<DebUpdaterInternals>).spawnSyncLog;
-  }
-  const { cmd, args } = resolved!;
-  updater._logger.info(`Executing: ${cmd} with args: ${args}`);
-  return new Promise<void>((resolve, reject) => {
-    const child = NodeChildProcess.spawn(cmd, args, {
-      env: { ...process.env, PATH: updater.sanitizeEnvPath(process.env.PATH ?? "") },
-      shell: true,
-      stdio: ["ignore", "ignore", "pipe"],
-    });
-    let stderr = "";
-    child.stderr?.on("data", (chunk) => {
-      stderr += String(chunk);
-    });
-    child.once("error", reject);
-    child.once("close", (status) => {
-      if (status === 0) return resolve();
-      updater._logger.error(stderr);
-      reject(new Error(`Command ${cmd} exited with code ${status}`));
-    });
-  });
 };
 
-const installDebInBackground = async (
-  updater: DebUpdaterInternals,
+const installAppImage = Effect.fn("ElectronUpdater.installAppImage")(function* (
+  updater: DebUpdater,
   isSilent: boolean,
   isForceRunAfter: boolean,
-) => {
-  if (updater.quitAndInstallCalled) return;
-  const installerPath = updater.installerPath;
-  if (installerPath === null || updater.downloadedUpdateHelper?.downloadedFileInfo == null) {
-    throw new Error("No update filepath provided, can't quit and install");
-  }
-  if (!updater.hasCommand("dpkg") && !updater.hasCommand("apt")) {
-    throw new Error("Neither dpkg nor apt command found. Cannot install .deb package.");
-  }
-  // Only the first command is recorded: the runner never throws, so upstream's fallback never runs.
-  let install: Array<string> | undefined;
-  DebUpdater.installWithCommandRunner(
-    updater.detectPackageManager(["dpkg", "apt"]) as "dpkg" | "apt",
-    installerPath,
-    (commandWithArgs) => {
-      install ??= commandWithArgs;
-    },
-    updater._logger,
-  );
-  updater.quitAndInstallCalled = true;
-  try {
-    await runWithSudoInBackground(updater, install!).catch((error) => {
-      if (install![0] !== "dpkg") throw error;
-      updater._logger.warn(String(error instanceof Error ? error.message : error));
-      updater._logger.warn(
-        "dpkg installation failed, trying to fix broken dependencies with apt-get",
-      );
-      return runWithSudoInBackground(updater, ["apt-get", "install", "-f", "-y"]);
+) {
+  const download = updater["downloadedUpdateHelper"];
+  if (!download?.file || !download.downloadedFileInfo?.sha512) {
+    return yield* new AppImageSetupError({
+      reason: m(msg("No verified AppImage is ready to install.")),
     });
-  } finally {
-    updater.quitAndInstallCalled = false;
   }
-  // The package is installed; let electron-updater's own quitAndInstall relaunch and quit.
-  updater.doInstall = function ({ isForceRunAfter }) {
-    if (isForceRunAfter) this.app.relaunch();
-    return true;
-  };
-  try {
-    (updater as unknown as DebUpdater).quitAndInstall(isSilent, isForceRunAfter);
-  } finally {
-    delete (updater as Partial<DebUpdaterInternals>).doInstall;
+  const fs = yield* FileSystem.FileSystem;
+  const image = yield* switchToAppImage(download.file, "pkexec").pipe(
+    Effect.ensuring(fs.remove(download.file, { force: true }).pipe(Effect.ignore)),
+  );
+  if (isForceRunAfter) {
+    // Wait for the old app to release its single-instance lock. Its relaunch helper
+    // was removed with the package.
+    yield* Effect.tryPromise({
+      try: () =>
+        updater["spawnLog"](
+          "/bin/bash",
+          [
+            "-p",
+            "-c",
+            `${CLOSE_INHERITED_FDS}; /usr/bin/tail --pid="$1" -f /dev/null; exec "$2"`,
+            "t3",
+            String(process.pid),
+            image,
+          ],
+          { ...process.env, APPIMAGE_SILENT_INSTALL: "true" },
+        ),
+      catch: (cause) =>
+        new AppImageSetupError({
+          reason: m(msg("The AppImage was installed. Open T3 Code from the applications menu.")),
+          cause,
+        }),
+    });
   }
-};
+  updater["doInstall"] = () => true;
+  updater.quitAndInstall(isSilent, isForceRunAfter);
+});
 
 export type ElectronUpdaterFeedUrl = Parameters<AutoUpdater["setFeedURL"]>[0];
 
@@ -207,7 +171,11 @@ export class ElectronUpdater extends Context.Service<
     readonly quitAndInstall: (options: {
       readonly isSilent: boolean;
       readonly isForceRunAfter: boolean;
-    }) => Effect.Effect<void, ElectronUpdaterQuitAndInstallError>;
+    }) => Effect.Effect<
+      void,
+      ElectronUpdaterQuitAndInstallError,
+      FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+    >;
     readonly on: <Args extends ReadonlyArray<unknown>>(
       eventName: string,
       listener: (...args: Args) => void,
@@ -406,17 +374,12 @@ export const make = ElectronUpdater.of({
       const channel = autoUpdater.channel;
       if (autoUpdater instanceof AppImageUpdater) relaunchWithoutInheritedDescriptors(autoUpdater);
       if (autoUpdater instanceof DebUpdater) {
-        const updater = autoUpdater as unknown as DebUpdaterInternals;
-        return Effect.tryPromise({
-          try: () => installDebInBackground(updater, isSilent, isForceRunAfter),
-          catch: (cause) =>
-            new ElectronUpdaterQuitAndInstallError({
-              channel,
-              isSilent,
-              isForceRunAfter,
-              cause,
-            }),
-        });
+        return installAppImage(autoUpdater, isSilent, isForceRunAfter).pipe(
+          Effect.mapError(
+            (cause) =>
+              new ElectronUpdaterQuitAndInstallError({ channel, isSilent, isForceRunAfter, cause }),
+          ),
+        );
       }
       return Effect.try({
         try: () => autoUpdater.quitAndInstall(isSilent, isForceRunAfter),
@@ -448,7 +411,12 @@ export const make = ElectronUpdater.of({
   }),
 });
 
-export const layer = Layer.sync(ElectronUpdater, () => {
-  useT3VersionOrder(autoUpdater);
-  return make;
-});
+export const layer = Layer.effect(
+  ElectronUpdater,
+  Effect.gen(function* () {
+    useT3VersionOrder(autoUpdater);
+    if (autoUpdater instanceof DebUpdater)
+      downloadAppImage(autoUpdater, yield* HostProcess.Architecture);
+    return make;
+  }),
+);

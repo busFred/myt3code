@@ -1,9 +1,11 @@
-// oxlint-disable effecttsgo/node-builtin-import -- A synchronous fs watcher proves the main thread stays free.
+// oxlint-disable effecttsgo/node-builtin-import -- electron-updater writes its download through a native Promise API.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { autoUpdater, DebUpdater } from "electron-updater";
@@ -50,78 +52,116 @@ const electronApp = vi.hoisted(() => {
 
 import * as ElectronUpdater from "./ElectronUpdater.ts";
 
-const inheritedPath = process.env.PATH ?? "";
-
 describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
   "ElectronUpdater .deb install",
   () => {
-    it.live("keeps the main process responsive while dpkg installs, then quits", () =>
-      Effect.gen(function* () {
-        const fileSystem = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const dir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-deb-install-" });
-        const bin = path.join(dir, "bin");
-        const startedPath = path.join(dir, "started");
-        const releasedPath = path.join(dir, "released");
-        const installedPath = path.join(dir, "installed");
-        yield* fileSystem.makeDirectory(bin);
-        const tools = {
-          pkexec: '[ "$1" = --disable-internal-agent ] && shift\nexec "$@"',
-          // Blocks on one read of a FIFO that only the main event loop's watcher writes to. The
-          // read's bound only lets a blocked main thread (the bug) fail instead of hanging forever.
-          dpkg: `mkfifo '${releasedPath}'\nexec 3<>'${releasedPath}'\ntouch '${startedPath}'\nread -t 10 _ <&3 || exit 1\necho "$@" > '${installedPath}'`,
-          "apt-get": "exit 1",
-        };
-        for (const [name, script] of Object.entries(tools)) {
-          yield* fileSystem.writeFileString(path.join(bin, name), `#!/bin/bash\n${script}\n`);
-          yield* fileSystem.chmod(path.join(bin, name), 0o755);
-        }
-        yield* Effect.acquireRelease(
-          Effect.sync(() => vi.stubEnv("PATH", `${bin}:${inheritedPath}`)),
-          () => Effect.sync(() => vi.unstubAllEnvs()),
-        );
+    it.live(
+      "downloads the checksummed AppImage and rolls back a cancelled switch before retry",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-deb-install-" });
+          const image = path.join(dir, "Applications", "T3-Code.AppImage");
+          const launcher = path.join(dir, ".local/share/applications/t3code.desktop");
+          const icon = path.join(dir, "icon.png");
+          yield* fs.writeFileString(icon, "icon");
+          yield* Effect.acquireRelease(
+            Effect.sync(() => vi.stubEnv("XDG_CACHE_HOME", dir)),
+            () => Effect.sync(() => vi.unstubAllEnvs()),
+          );
 
-        assert.instanceOf(autoUpdater, DebUpdater);
-        autoUpdater.logger = null;
-        Object.assign(autoUpdater, {
-          downloadedUpdateHelper: {
-            file: path.join(dir, "t3-code_1.0.1_amd64.deb"),
-            downloadedFileInfo: { isAdminRightsRequired: false },
-          },
-        });
-        const quit = yield* Deferred.make<void>();
-        electronApp.onQuit = () => Deferred.doneUnsafe(quit, Effect.void);
-
-        // The watcher fires only if the main thread is free while dpkg runs.
-        yield* Effect.acquireRelease(
-          Effect.sync(() =>
-            NodeFS.watch(dir, (_event, name) => {
-              if (name !== "started") return;
-              // Non-blocking: once dpkg has given up there is no reader, and the open fails instead
-              // of wedging the main thread.
-              try {
-                const fifo = NodeFS.openSync(
-                  releasedPath,
-                  NodeFS.constants.O_WRONLY | NodeFS.constants.O_NONBLOCK,
+          assert.instanceOf(autoUpdater, DebUpdater);
+          autoUpdater.logger = null;
+          autoUpdater.updateConfigPath = path.join(dir, "app-update.yml");
+          yield* fs.writeFileString(
+            path.join(dir, "app-update.yml"),
+            "updaterCacheDirName: t3-test",
+          );
+          const files = [
+            { url: "T3-Code-1.0.1-amd64.deb", sha512: "deb" },
+            { url: "T3-Code-x86_64.AppImage", sha512: "image" },
+          ];
+          const spawn = vi.fn(() => Promise.resolve(true));
+          Object.assign(autoUpdater, {
+            spawnLog: spawn,
+            updateInfoAndProvider: {
+              info: { version: "1.0.1", files },
+              provider: {
+                resolveFiles: () =>
+                  files.map((info) => ({ info, url: new URL(info.url, "https://example.org/") })),
+                executor: {
+                  download: (url: URL, destination: string, options: { sha512: string }) => {
+                    assert.equal(url.pathname, "/T3-Code-x86_64.AppImage");
+                    assert.equal(options.sha512, "image");
+                    return NodeFS.promises.writeFile(destination, "verified image");
+                  },
+                },
+              },
+            },
+          });
+          const quit = yield* Deferred.make<void>();
+          electronApp.onQuit = () => Deferred.doneUnsafe(quit, Effect.void);
+          const electronUpdater = yield* ElectronUpdater.ElectronUpdater;
+          yield* electronUpdater.setAutoInstallOnAppQuit(false);
+          yield* electronUpdater.downloadUpdate;
+          const restriction = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+          const localFs = FileSystem.FileSystem.of({
+            ...fs,
+            exists: (file) => (file === restriction ? Effect.succeed(true) : fs.exists(file)),
+            readFileString: (file) => {
+              if (file === restriction) return Effect.succeed("1");
+              if (file === "/usr/share/applications/t3code.desktop")
+                return Effect.succeed(
+                  "[Desktop Entry]\nName=T3 Code (Beta)\nExec=/opt/t3code %U\nIcon=t3code\nStartupWMClass=com.t3tools.T3Code\nMimeType=x-scheme-handler/t3code;\n",
                 );
-                NodeFS.writeSync(fifo, "\n");
-                NodeFS.closeSync(fifo);
-              } catch {}
-            }),
-          ),
-          (watcher) => Effect.sync(() => watcher.close()),
-        );
-
-        const electronUpdater = yield* ElectronUpdater.ElectronUpdater;
-        yield* electronUpdater.quitAndInstall({ isSilent: true, isForceRunAfter: true });
-        yield* Deferred.await(quit);
-
-        assert.strictEqual(
-          (yield* fileSystem.readFileString(installedPath)).trim(),
-          `-i ${path.join(dir, "t3-code_1.0.1_amd64.deb")}`,
-        );
-        assert.strictEqual(electronApp.relaunches, 1);
-      }).pipe(Effect.provide([ElectronUpdater.layer, NodeServices.layer])),
+              return fs.readFileString(file);
+            },
+            copyFile: (from, to) =>
+              fs.copyFile(from.startsWith("/usr/share/icons/") ? icon : from, to),
+          });
+          const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+          let prompts = 0;
+          const install = electronUpdater
+            .quitAndInstall({ isSilent: true, isForceRunAfter: true })
+            .pipe(
+              Effect.provideService(HostProcess.HomeDirectory, dir),
+              Effect.provideService(HostProcess.Environment, {}),
+              Effect.provideService(FileSystem.FileSystem, localFs),
+              Effect.provideService(
+                ChildProcessSpawner.ChildProcessSpawner,
+                ChildProcessSpawner.make((command) => {
+                  if (command._tag !== "StandardCommand") return Effect.die("unexpected pipeline");
+                  assert.equal(command.command, "/usr/bin/pkexec");
+                  assert.include(command.args.join(" "), "/usr/bin/dpkg -r t3code");
+                  assert.include(command.args.join(" "), `"${image}" flags=(unconfined)`);
+                  return spawner.spawn(
+                    ChildProcess.make("/bin/sh", ["-c", ++prompts === 1 ? "exit 126" : "exit 0"]),
+                  );
+                }),
+              ),
+            );
+          yield* Effect.flip(install);
+          assert.isFalse(yield* fs.exists(image));
+          assert.isFalse(yield* fs.exists(launcher));
+          assert.isFalse(yield* Deferred.isDone(quit));
+          yield* electronUpdater.downloadUpdate;
+          yield* install;
+          yield* Deferred.await(quit);
+          assert.equal(prompts, 2);
+          assert.equal(yield* fs.readFileString(image), "verified image");
+          assert.equal((yield* fs.stat(image)).mode & 0o777, 0o755);
+          const entry = yield* fs.readFileString(launcher);
+          assert.include(entry, `Exec="${image}" %U`);
+          assert.include(entry, "StartupWMClass=com.t3tools.T3Code");
+          assert.include(entry, "MimeType=x-scheme-handler/t3code;");
+          assert.equal(electronApp.relaunches, 0);
+          assert.include(spawn.mock.calls.flat(2), image);
+        }).pipe(
+          Effect.provide(ElectronUpdater.layer),
+          Effect.provideService(HostProcess.Architecture, "x64"),
+          Effect.provide(NodeServices.layer),
+        ),
     );
   },
 );
