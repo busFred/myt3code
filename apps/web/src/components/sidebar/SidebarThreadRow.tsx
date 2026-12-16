@@ -1869,7 +1869,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
   // Session rows show the status on their second line, like the VS Code extension's list.
   const sessionStatus =
-    props.sessionRow && topStatus ? (
+    props.sessionRow && topStatus && !isWokeStatus ? (
       <span
         className={cn("inline-flex shrink-0 items-center gap-1 font-medium", topStatus.className)}
       >
