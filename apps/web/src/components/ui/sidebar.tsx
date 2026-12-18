@@ -859,7 +859,7 @@ function SidebarGroup({
     <div
       className={cn(
         "relative flex w-full min-w-0 flex-col p-[var(--sidebar-content-inset)]",
-        inset === "none" && "px-0",
+        inset === "none" && "p-0",
         className,
       )}
       data-sidebar="group"
@@ -905,8 +905,7 @@ const sidebarMenuButtonVariants = cva(
         icon: "size-8 justify-center rounded-[var(--control-radius)] p-0",
         lg: "h-12 rounded-[var(--control-radius)] px-[var(--sidebar-row-content-inset)] py-2 text-sm group-data-[collapsible=icon]:p-0!",
         sm: "h-7 rounded-[var(--control-radius)] px-[var(--sidebar-row-content-inset)] py-2 text-xs",
-        // Edge-to-edge rows whose icon lines up with the project icons below.
-        flush: "h-7 rounded-none ps-4.5 pe-2 py-2 text-xs",
+        flush: "h-7 gap-1 rounded-none ps-1.5 pe-2 py-2 text-xs",
       },
       variant: {
         default: "font-medium text-sidebar-muted-foreground/80",

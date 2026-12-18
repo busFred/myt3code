@@ -295,8 +295,10 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
           </div>
           <div
             className={cn(
-              "truncate text-start text-sm font-medium",
-              props.sessionRow ? "order-1 h-4.5 leading-4.5" : "mt-0.5 text-foreground/90",
+              "text-start text-sm font-medium",
+              props.sessionRow
+                ? "order-1 line-clamp-2 break-words leading-4.5"
+                : "mt-0.5 truncate text-foreground/90",
             )}
             dir={markdownProseDirection(preview)}
           >

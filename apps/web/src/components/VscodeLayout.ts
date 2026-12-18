@@ -1,5 +1,6 @@
+export { SidebarSessionShelves } from "./sidebar/SidebarSessionShelves";
 export { ChatPaneSlots, ChatPaneTitleBar, ChatPaneTitleBarSlot } from "./ChatPaneTitleBar";
-export { SidebarSessionShortcuts } from "./sidebar/SidebarSessionShortcuts";
+export { SidebarSessionShortcuts, SidebarShortcutsSlot } from "./sidebar/SidebarSessionShortcuts";
 export {
   sessionChildrenAtom,
   sessionTasksAtom,

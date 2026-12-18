@@ -1,7 +1,6 @@
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { SessionPermissions } from "./SessionPermissions";
 import {
-  ChevronRightIcon,
   ChevronsLeftRightEllipsisIcon,
   EllipsisIcon,
   PencilIcon,
@@ -32,7 +31,7 @@ import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m, type MessageResolver } from "../../i18n/messages";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
-import { cn } from "../../lib/utils";
+import { serverUpdateFailureText } from "@t3tools/client-runtime/state/server";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
@@ -44,11 +43,12 @@ import {
   useConnectionDiagnosis,
 } from "./ConnectionDiagnosisDetails";
 import { usePreparedConnection } from "~/state/session";
-import { EnvironmentRow, environmentTransportLabel } from "./EnvironmentRow";
+import { environmentTransportLabel } from "./EnvironmentRow";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { SettingsDetailLine, SettingsListRow } from "./SettingsListRow";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button, InlineButton } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
@@ -77,7 +77,7 @@ import { serverEnvironment } from "~/state/server";
 import {
   OutdatedServerUpdateAction,
   ServerUpdateAction,
-  ServerUpdateProgress,
+  serverUpdateStageLabel,
 } from "../ServerUpdateAction";
 import { CloudEnvironmentConnectRows } from "../cloud/CloudEnvironmentConnectList";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
@@ -171,9 +171,7 @@ export function SavedBackendListRow({
 }: SavedBackendListRowProps) {
   const messages = useMessages();
   const gt = useGT();
-  const [routesOpen, setRoutesOpen] = useState(initialRoutesOpen);
-  const [permissionsOpen, setPermissionsOpen] = useState(false);
-  const [diagnosisOpen, setDiagnosisOpen] = useState(false);
+  const [tab, setTab] = useState<string | null>(initialRoutesOpen ? "routes" : null);
   const [renameOpen, setRenameOpen] = useState(false);
   const environmentId = environment.environmentId;
   const unsupported = environment.connection.phase === "unsupported";
@@ -246,14 +244,31 @@ export function SavedBackendListRow({
       (lastDescriptor === undefined ? null : { environment: lastDescriptor }),
   );
   const routeCount = connectionRoutes(environment.entry).length;
-  const subtitleText = [
-    environmentTransportLabel(environment, connectedTarget, messages),
-    // The headline below names the failure in full.
-    diagnosis ? null : resumingServerUpdate ? gt`Restarting` : status.text,
-    enabled && versionMismatch ? serverVersion : null,
-  ]
-    .filter((value): value is string => value !== null)
-    .join(" · ");
+  const transport = environmentTransportLabel(environment, connectedTarget, messages);
+  const routes = gt`${plural(
+    { count: routeCount },
+    {
+      one: part`${{ count: routeCount }} route`,
+      other: part`${{ count: routeCount }} routes`,
+    },
+  )}`;
+  const updateFailure =
+    serverUpdateState.status === "failed"
+      ? serverUpdateFailureText(serverUpdateState, messages)
+      : null;
+  const subtitle = diagnosis ? (
+    <ConnectionDiagnosisSummary
+      diagnosis={diagnosis}
+      retryAt={connectionState.phase === "backoff" ? connectionState.retryAt : null}
+      attempt={connectionState.attempt}
+    />
+  ) : serverUpdateState.status === "running" ? (
+    serverUpdateStageLabel(serverUpdateState.stage, messages)
+  ) : (
+    [status.text, enabled && versionMismatch ? serverVersion : null, transport, routes]
+      .filter(Boolean)
+      .join(" · ")
+  );
 
   const showUpdateAction =
     enabled &&
@@ -275,131 +290,76 @@ export function SavedBackendListRow({
   }`;
 
   return (
-    <EnvironmentRow
-      kind={machineKind}
+    <SettingsListRow
+      icon={<EnvironmentMachineIcon aria-hidden kind={machineKind} className="size-4" />}
       label={environment.label}
-      dimmed={!enabled}
-      subtitle={
-        <span className="flex min-w-0 items-center gap-1">
-          <Tooltip>
-            {/* The status can change while the tooltip is open, and base-ui only
-                re-measures the popup when the trigger's payload changes. */}
-            <TooltipTrigger
-              payload={statusTooltip}
-              render={
-                <span
-                  className={cn(
-                    "min-w-0 truncate",
-                    enabled &&
-                      status.tone === "error" &&
-                      !resumingServerUpdate &&
-                      !diagnosis &&
-                      "text-destructive",
-                  )}
-                />
-              }
-            >
-              {subtitleText}
-            </TooltipTrigger>
-            <TooltipPopup side="top" className="whitespace-pre-wrap">
-              {statusTooltip}
-            </TooltipPopup>
-          </Tooltip>
-          <span aria-hidden className="shrink-0">
-            ·
-          </span>
-          <button
-            type="button"
-            aria-expanded={routesOpen}
-            onClick={() => setRoutesOpen((open) => !open)}
-            className="inline-flex shrink-0 items-center gap-0.5 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            {routeCount === 1
-              ? gt`Routes`
-              : gt`${plural(
-                  { count: routeCount },
-                  {
-                    one: part`${{ count: routeCount }} route`,
-                    other: part`${{ count: routeCount }} routes`,
-                  },
-                )}`}
-            <ChevronRightIcon
-              aria-hidden
-              className={cn(
-                "size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
-                routesOpen && "rotate-90",
-              )}
-            />
-          </button>
-          <span aria-hidden className="shrink-0">
-            ·
-          </span>
-          <button
-            type="button"
-            aria-expanded={permissionsOpen}
-            aria-controls={`remote-permissions-${environmentId}`}
-            onClick={() => setPermissionsOpen((open) => !open)}
-            className="inline-flex shrink-0 items-center gap-0.5 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            <T>Permissions</T>
-            <ChevronRightIcon
-              aria-hidden
-              className={cn(
-                "size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
-                permissionsOpen && "rotate-90",
-              )}
-            />
-          </button>
-        </span>
+      dimmed={!enabled && !unsupported}
+      tone={
+        updateFailure || diagnosis
+          ? "error"
+          : unsupported || (enabled && versionMismatch)
+            ? "warning"
+            : status.tone
       }
-      below={
-        <>
-          {diagnosis ? (
-            <ConnectionDiagnosisSummary
-              diagnosis={diagnosis}
-              retryAt={connectionState.phase === "backoff" ? connectionState.retryAt : null}
-              attempt={connectionState.attempt}
-              expanded={diagnosisOpen}
-              onToggle={() => setDiagnosisOpen((open) => !open)}
-            />
-          ) : null}
-          {serverUpdateState.status !== "idle" ? (
-            <div className="mt-1 max-w-md">
-              <ServerUpdateProgress state={serverUpdateState} />
-            </div>
-          ) : null}
-        </>
-      }
-      detail={
-        <>
-          {diagnosis && diagnosisOpen ? (
-            <ConnectionDiagnosisPanel
-              hostLabel={environment.label}
-              diagnosis={diagnosis}
-              onRetry={() => void retryNow(environmentId)}
-              onAddRoute={relayOnly ? () => onAddRoute(environment) : null}
-            />
-          ) : null}
-          {routesOpen && (
-            <EnvironmentRoutesList
-              environment={environment}
-              onAddRoute={() => onAddRoute(environment)}
-            />
-          )}
-          {permissionsOpen && (
-            <div
-              id={`remote-permissions-${environmentId}`}
-              className="mt-2 border-t border-border/50"
-            >
+      subtitle={updateFailure ? <span role="alert">{updateFailure}</span> : subtitle}
+      tooltip={updateFailure ?? diagnosis?.headline ?? statusTooltip}
+      details={{
+        tab,
+        onTabChange: setTab,
+        tabs: [
+          {
+            id: "routes",
+            label: gt`Routes`,
+            content: (
+              <EnvironmentRoutesList
+                environment={environment}
+                onAddRoute={() => onAddRoute(environment)}
+              />
+            ),
+          },
+          {
+            id: "permissions",
+            label: gt`Permissions`,
+            content: (
               <SessionPermissions
                 environmentId={environmentId}
                 connected={isConnected}
                 routeContext
               />
-            </div>
-          )}
-        </>
-      }
+            ),
+          },
+          {
+            id: "diagnostics",
+            label: gt`Diagnostics`,
+            content: (
+              <>
+                {updateFailure ? <p className="pt-2 text-destructive">{updateFailure}</p> : null}
+                {diagnosis ? (
+                  <>
+                    <p className="pt-2 text-destructive">{subtitle}</p>
+                    <ConnectionDiagnosisPanel
+                      hostLabel={environment.label}
+                      diagnosis={diagnosis}
+                      onRetry={() => void retryNow(environmentId)}
+                      onAddRoute={relayOnly ? () => onAddRoute(environment) : null}
+                    />
+                  </>
+                ) : (
+                  <dl className="py-1.5">
+                    <SettingsDetailLine label={gt`Status`}>
+                      <span className="whitespace-pre-wrap">{statusTooltip}</span>
+                    </SettingsDetailLine>
+                    <SettingsDetailLine label={gt`Connection type`}>{transport}</SettingsDetailLine>
+                    {serverVersion ? (
+                      <SettingsDetailLine label={gt`Version`}>{serverVersion}</SettingsDetailLine>
+                    ) : null}
+                  </dl>
+                )}
+              </>
+            ),
+          },
+        ],
+      }}
     >
       {unsupported &&
       environment.entry.serverUpdateRequired === true &&
@@ -507,9 +467,9 @@ export function SavedBackendListRow({
             <PencilIcon />
             <T>Rename…</T>
           </MenuItem>
-          <MenuItem onClick={() => setRoutesOpen((open) => !open)}>
+          <MenuItem onClick={() => setTab(tab === "routes" ? null : "routes")}>
             <RouteIcon />
-            {routesOpen ? gt`Hide routes` : gt`Routes`}
+            {tab === "routes" ? gt`Hide routes` : gt`Routes`}
           </MenuItem>
           {mcpUrl ? (
             <MenuItem onClick={() => copyMcpUrl(mcpUrl, { url: mcpUrl })}>
@@ -536,7 +496,7 @@ export function SavedBackendListRow({
           serverConfig: isConnected ? environment.serverConfig : null,
         }}
       />
-    </EnvironmentRow>
+    </SettingsListRow>
   );
 }
 

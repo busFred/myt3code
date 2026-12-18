@@ -62,9 +62,9 @@ export function SidebarThreadHeader({
     : gt`New thread`;
 
   return (
-    <div className={cn("isolate flex items-center gap-1", sessions && "mt-1 pe-1.5")}>
+    <div className={cn("isolate flex items-center gap-1", sessions && "h-8 ps-1.5")}>
       {sessions ? (
-        <h2 className="shrink-0 ps-4.5 text-sm font-semibold text-sidebar-foreground">{gt`Sessions`}</h2>
+        <h2 className="shrink-0 text-sm font-semibold text-sidebar-foreground">{gt`Sessions`}</h2>
       ) : null}
       {sessions ? (
         <span className="flex-1" />

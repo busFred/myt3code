@@ -53,6 +53,7 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
+  GripVerticalIcon,
   MessageCircleQuestionIcon,
   PinIcon,
   PinOffIcon,
@@ -678,6 +679,7 @@ function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: 
 
 type SidebarThreadRowProps = {
   sessionRow?: boolean;
+  onMovePin?: ((key: string, over: string | number, preview?: boolean) => boolean) | undefined;
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
   // "folder-multiline" adds the card's top and bottom line items under it.
@@ -824,6 +826,90 @@ const NO_INTENT_PREFETCH = {
   onPointerLeave: undefined,
   onPointerDown: undefined,
 } as const;
+
+function PinGrip({
+  threadKey,
+  move,
+}: {
+  threadKey: string;
+  move: NonNullable<SidebarThreadRowProps["onMovePin"]>;
+}) {
+  const gt = useGT();
+  const target = useRef<HTMLElement | null>(null);
+  const pointer = useRef<number | null>(null);
+  const clear = () => {
+    target.current?.removeAttribute("data-pin-drop");
+    target.current = null;
+  };
+  const label = gt`Reorder pinned thread`;
+  return (
+    <SharedTooltipTrigger
+      label={label}
+      side="right"
+      render={
+        <button
+          type="button"
+          data-sidebar-action-for={threadKey}
+          aria-label={label}
+          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+          className="absolute start-0.5 top-5 flex size-4 touch-none cursor-grab items-center justify-center rounded-sm text-secondary-label hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:cursor-grabbing"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && pointer.current !== null) {
+              event.currentTarget.releasePointerCapture(pointer.current);
+              clear();
+              event.preventDefault();
+              event.stopPropagation();
+              return;
+            }
+            if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+            event.preventDefault();
+            event.stopPropagation();
+            move(threadKey, event.key === "ArrowUp" ? -1 : 1);
+          }}
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            if (!event.isPrimary || event.button !== 0) return;
+            pointer.current = event.pointerId;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            const row = document
+              .elementFromPoint(event.clientX, event.clientY)
+              ?.closest<HTMLElement>('li[data-sidebar-section="pinned"][data-thread-item]');
+            if (row === target.current) return;
+            clear();
+            target.current = row ?? null;
+            if (
+              !row?.dataset.threadItem ||
+              row.dataset.threadItem === threadKey ||
+              !move(threadKey, row.dataset.threadItem, true)
+            )
+              return;
+            row.dataset.pinDrop =
+              event.currentTarget.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING
+                ? "after"
+                : "before";
+          }}
+          onPointerUp={(event) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            const over = target.current?.dataset.pinDrop
+              ? target.current.dataset.threadItem
+              : undefined;
+            clear();
+            if (over) move(threadKey, over);
+          }}
+          onLostPointerCapture={() => {
+            pointer.current = null;
+            clear();
+          }}
+        />
+      }
+    >
+      <GripVerticalIcon className="size-3.5" aria-hidden />
+    </SharedTooltipTrigger>
+  );
+}
 
 export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
   const gt = useGT();
@@ -1295,9 +1381,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         shouldRecede ? "font-normal" : "font-medium",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
-          : variant !== "slim"
+          : variant !== "slim" || props.sessionRow
             ? cn(
-                titleWraps ? "line-clamp-2 break-words whitespace-normal" : "truncate",
+                props.sessionRow || titleWraps
+                  ? "line-clamp-2 break-words whitespace-normal"
+                  : "truncate",
                 shouldRecede
                   ? "text-sidebar-foreground/75 group-hover/sidebar-row:text-sidebar-foreground group-focus-visible/sidebar-row:text-sidebar-foreground"
                   : status === "failed" && !isUnread && !isWoke
@@ -1913,6 +2001,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           // Rows paint only inside their own box, so the list's 1px gap moves inside the row and
           // the project guide runs unbroken from row to row.
           props.sessionRow && "-mb-px pb-px",
+          props.onMovePin &&
+            "after:pointer-events-none after:absolute after:inset-x-0 after:h-0.5 after:bg-primary after:hidden data-[pin-drop]:after:block data-[pin-drop=before]:after:top-0 data-[pin-drop=after]:after:bottom-0",
         )}
       >
         {inProjectFolder ? (
@@ -1927,7 +2017,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute start-3 -top-px bottom-0 w-2",
+              "pointer-events-none absolute -top-px bottom-0 w-2",
+              props.sessionRow ? "start-5" : "start-3",
               "text-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}
@@ -1990,7 +2081,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <div
             className={
               multiline
-                ? cn("flex min-w-0 items-center gap-2.5", props.sessionRow ? "h-4.5" : "h-6")
+                ? cn("flex min-w-0 items-center gap-2.5", props.sessionRow ? "min-h-4.5" : "h-6")
                 : "contents"
             }
           >
@@ -2192,6 +2283,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </div>
           {multiline ? metaLine : null}
         </ThreadHoverCardTrigger>
+        {props.onMovePin && props.isPinned && canOperateThread && !isRenaming ? (
+          <PinGrip threadKey={threadKey} move={props.onMovePin} />
+        ) : null}
         {nestedChats}
       </li>
     );
