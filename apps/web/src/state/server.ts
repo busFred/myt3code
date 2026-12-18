@@ -24,6 +24,7 @@ import * as Atom from "effect/reactivity/Atom";
 import { isConnectedWithConfig } from "../components/settings/scopedSettings";
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { currentDefaultShortcut } from "../keybindings";
 import { environmentAtomList } from "./environmentAtomList";
 import { primaryEnvironmentIdAtom, localEnvironmentIdAtom } from "./primaryEnvironment";
 import { environmentSession } from "./session";
@@ -174,7 +175,7 @@ export function createShortcutKeybindingsAtom(input: {
     return source?.serverConfig?.keybindings ?? null;
   });
   return Atom.make((get): ServerConfig["keybindings"] =>
-    mergeWithDefaultKeybindings(get(customAtom) ?? []),
+    mergeWithDefaultKeybindings(get(customAtom) ?? []).map(currentDefaultShortcut),
   );
 }
 

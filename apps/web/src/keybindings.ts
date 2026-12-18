@@ -10,6 +10,9 @@ import {
   THREAD_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts/keybindings";
 import {
+  compileResolvedKeybindingsConfig,
+  DEFAULT_RESOLVED_KEYBINDINGS,
+  sameResolvedKeybindingRule,
   createKeybindingShortcutMatcher,
   duplicateSymbolLetterKey,
   EVENT_CODE_SHORTCUT_KEYS,
@@ -28,6 +31,37 @@ import { isElectron } from "./env";
 import { isEditableFocused } from "./lib/editableFocus";
 import { projectScriptIdFromCommand } from "./projectScripts";
 import { getKeyboardLayoutMap } from "@t3tools/shared/keyboardLayout";
+
+// Older servers persisted the previous defaults as overrides. Keep remaps in place.
+const legacyShortcuts = new Map(
+  compileResolvedKeybindingsConfig([
+    {
+      key: "mod+enter",
+      command: "composer.sendBackground",
+      when: "composerFocus && draftThreadRoute",
+    },
+    {
+      key: "mod+enter",
+      command: "composer.sendAndNextThread",
+      when: "composerFocus && !draftThreadRoute && !turnRunning",
+    },
+    ...THREAD_JUMP_KEYBINDING_COMMANDS.map((command, index) => ({
+      command,
+      key: `mod+${index + 1}`,
+      when: "!modelPickerOpen && isDesktop",
+    })),
+  ]).map((rule) => [rule.command, rule]),
+);
+
+export function currentDefaultShortcut(rule: ResolvedKeybindingRule) {
+  const legacy = legacyShortcuts.get(rule.command);
+  if (!legacy || !sameResolvedKeybindingRule(rule, legacy)) return rule;
+  return (
+    DEFAULT_RESOLVED_KEYBINDINGS.find((binding) =>
+      sameResolvedKeybindingRule({ ...binding, whenAst: legacy.whenAst }, legacy),
+    ) ?? rule
+  );
+}
 
 export type { ShortcutModifierStateLike } from "@t3tools/shared/keybindings";
 export function shortcutKeyFromEvent(

@@ -371,8 +371,6 @@ export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
 export const LayoutMode = Schema.Literals(["native", "vscode"]);
 export type LayoutMode = typeof LayoutMode.Type;
 
-export const OnOpen = Schema.Literals(["lastProject", "noProject"]);
-
 export const ChatWidth = Schema.Literals(["comfortable", "wide", "full"]);
 export type ChatWidth = typeof ChatWidth.Type;
 
@@ -485,7 +483,6 @@ export const ClientSettingsFields = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed("red-green" as const)),
   ),
   layoutMode: LayoutMode.pipe(Schema.withDecodingDefault(Effect.succeed("native" as const))),
-  onOpen: OnOpen.pipe(Schema.withDecodingDefault(Effect.succeed("lastProject" as const))),
   chatWidth: ChatWidth.pipe(Schema.withDecodingDefault(Effect.succeed("comfortable" as const))),
   htmlPreviewWidth: HtmlPreviewWidth.pipe(
     Schema.withDecodingDefault(Effect.succeed("chat" as const)),
@@ -711,9 +708,7 @@ export const ClientSettingsFields = Schema.Struct({
   snapShotAnimations: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   wordWrap: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   broadcastMode: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  // Opt-in TeX typesetting in rendered Markdown. Off keeps math parsing and
-  // KaTeX out of the render path entirely.
-  mathRenderingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  mathRenderingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   /** This device's telemetry choice. Unreadable values decode as `off`, never as the default. */
   telemetryTier: SavedTelemetryTier,
   /** When the user made the choice, so a newer choice on a host is not lowered by an older one. */
@@ -722,22 +717,24 @@ export const ClientSettingsFields = Schema.Struct({
 type ClientSettingsFieldsType = typeof ClientSettingsFields.Type;
 
 // Settings are saved as one object, so anyone who ever saved one holds the old
-// contrast/glass defaults. Move exactly those old defaults to the new ones, once.
+// defaults. Apply each change once so later choices survive reloads.
 const LEGACY_APPEARANCE_CONTRAST = 100;
 const LEGACY_GLASS_OPACITY = 80;
-const APPEARANCE_DEFAULTS_VERSION = 1;
+const APPEARANCE_DEFAULTS_VERSION = 2;
 const upgradeAppearanceDefaults = (settings: ClientSettingsFieldsType): ClientSettingsFieldsType =>
   settings.appearanceDefaultsVersion >= APPEARANCE_DEFAULTS_VERSION
     ? settings
     : {
         ...settings,
         appearanceDefaultsVersion: APPEARANCE_DEFAULTS_VERSION,
+        mathRenderingEnabled: true,
         appearanceContrast:
+          settings.appearanceDefaultsVersion < 1 &&
           settings.appearanceContrast === LEGACY_APPEARANCE_CONTRAST
             ? DEFAULT_APPEARANCE_CONTRAST
             : settings.appearanceContrast,
         glassOpacity:
-          settings.glassOpacity === LEGACY_GLASS_OPACITY
+          settings.appearanceDefaultsVersion < 1 && settings.glassOpacity === LEGACY_GLASS_OPACITY
             ? DEFAULT_GLASS_OPACITY
             : settings.glassOpacity,
       };
@@ -2779,3 +2776,4 @@ export function requiredScopesForProjectMutation(
     ]),
   ];
 }
+

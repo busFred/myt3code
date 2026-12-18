@@ -531,12 +531,6 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("hide show sidebar tabs pull requests issues usage")],
   },
   {
-    id: "on-open",
-    title: msg("On open"),
-    to: "/settings/general",
-    searchTerms: [msg("startup new chat project")],
-  },
-  {
     id: "project-order",
     title: msg("Project order"),
     to: "/settings/general",

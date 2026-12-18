@@ -3514,7 +3514,20 @@ export default function ChatView(props: ChatViewProps) {
         if (!event.repeat) openSideChatStable();
       },
       "rightPanel.close": ({ event }) => {
-        if (!activeRightPanelSurface) return false;
+        if (
+          paneSlots &&
+          !rightPanelMaximized &&
+          !rightPanelControlsInPanel &&
+          !isPreviewFocused(ownerDocument) &&
+          !(event.target instanceof Node && paneSlots.rightPanel?.contains(event.target))
+        ) {
+          return false;
+        }
+        if (!activeRightPanelSurface) {
+          if (!paneSlots || !rightPanelOpen) return false;
+          if (!event.repeat) closePreviewPanelStable();
+          return;
+        }
         if (!event.repeat) closeActiveRightPanelSurfaceStable();
       },
       "thread.copyReference": ({ event }) => {

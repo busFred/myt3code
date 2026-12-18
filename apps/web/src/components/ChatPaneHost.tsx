@@ -41,10 +41,12 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import { preserveFocusOnPanePointer } from "../lib/terminalFocus";
-import { registerCommands } from "../shortcuts/dispatcher";
+import { isInsideKeybindingCapture, registerCommands } from "../shortcuts/dispatcher";
 import { environmentThreadShells } from "../state/threads";
 import type { ThreadRouteTarget } from "../threadRoutes";
 import { ChatPaneSlots, EMPTY_CHAT_PANE_ATOM } from "./ChatPaneTitleBar";
+import { isRightPanelShortcutBlockedByContextMenu } from "../shortcuts/rightPanelShortcuts";
+import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./chat/composerFocusRedirect";
 import { ThreadRouteView } from "./ThreadRouteView";
 import { startChatPaneTabDrag } from "./chat/threadContextDrag";
 import { Button } from "./ui/button";
@@ -678,10 +680,17 @@ export function ChatPaneHost({
   const panes = groups.map(({ pane }) => pane);
   const focusedPane = focusedChatPane(layout);
   const runCommand = useStableCallback(
-    (action: "open" | "next" | "previous" | "close" | "maximize") => {
+    (action: "open" | "next" | "previous" | "close" | "closeTab" | "maximize") => {
       if (background || isCommandPaletteOpen() || !focusedPane) return false;
       if (action === "open") {
         return openDraftToSide(router, focusedPane);
+      } else if (action === "closeTab") {
+        if (
+          isRightPanelShortcutBlockedByContextMenu("rightPanel.close") ||
+          document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR)
+        )
+          return false;
+        void closeChatTab(router, focusedPane, activeChatTab(focusedPane));
       } else if (action === "close") {
         void closeChatPane(router, focusedPane);
       } else if (panes.length < 2) {
@@ -700,7 +709,8 @@ export function ChatPaneHost({
   const [commandRef] = useState(() => (node: HTMLDivElement | null) => {
     if (node === null) return;
     const handle = (action: Parameters<typeof runCommand>[0]) => (event: KeyboardEvent) => {
-      if (event.repeat || !runCommand(action)) return false;
+      if (event.repeat || isInsideKeybindingCapture(event.target) || !runCommand(action))
+        return false;
       event.preventDefault();
       event.stopPropagation();
     };
@@ -710,6 +720,8 @@ export function ChatPaneHost({
         "chatPane.focusNext": handle("next"),
         "chatPane.focusPrevious": handle("previous"),
         "chatPane.close": handle("close"),
+        // A terminal or right panel gets first refusal during capture, even in a split.
+        "rightPanel.close": handle("closeTab"),
         "chatPane.toggleMaximized": handle("maximize"),
       },
       { context: () => ({ vscodeLayout: true }) },

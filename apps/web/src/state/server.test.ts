@@ -183,6 +183,45 @@ describe("createShortcutKeybindingsAtom", () => {
     expect(emptyOverrides.keybindings()).toEqual(DEFAULT_RESOLVED_KEYBINDINGS);
     expect(emptyOverrides.cmdN()).toBe("chat.new");
 
+    const legacy = makeHarness({
+      primaryEnvironmentId: PRIMARY,
+      primaryConfig: config([
+        { key: "mod+1", command: "thread.jump.1", when: "!modelPickerOpen && isDesktop" },
+        { key: "mod+2", command: "thread.jump.2", when: "false" },
+        {
+          key: "mod+enter",
+          command: "composer.sendAndNextThread",
+          when: "composerFocus && !draftThreadRoute && !turnRunning",
+        },
+        {
+          key: "mod+enter",
+          command: "composer.sendBackground",
+          when: "composerFocus && draftThreadRoute",
+        },
+      ]),
+    });
+    const jump = (key: string, vscodeLayout: boolean) =>
+      resolveShortcutCommand(
+        { key, metaKey: false, ctrlKey: true, shiftKey: false, altKey: false },
+        legacy.keybindings(),
+        { platform: "Linux", context: { isDesktop: false, vscodeLayout } },
+      );
+    expect(jump("1", true)).toBe("thread.jump.1");
+    expect(jump("1", false)).toBeNull();
+    expect(jump("2", true)).toBeNull();
+    for (const draftThreadRoute of [false, true]) {
+      expect(
+        resolveShortcutCommand(
+          { key: "Enter", metaKey: false, ctrlKey: true, shiftKey: false, altKey: false },
+          legacy.keybindings(),
+          {
+            platform: "Linux",
+            context: { composerFocus: true, vscodeLayout: true, draftThreadRoute },
+          },
+        ),
+      ).toBeNull();
+    }
+
     const unbindCmdN: KeybindingRule[] = [
       { key: "mod+n", command: "chat.new", when: "false" },
       { key: "mod+shift+o", command: "chat.new" },

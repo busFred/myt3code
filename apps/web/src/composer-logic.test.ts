@@ -77,6 +77,25 @@ describe("composerSubmissionIntentForKey", () => {
     ).toBe(expected);
   });
 
+  it.each([false, true])("sends in the current tab (draft: %s)", (isDraftThread) => {
+    const tab = { ...input, context: { vscodeLayout: true }, isDraftThread };
+    for (const prompt of ["hello", citationSource + " comment"]) {
+      expect(
+        composerSubmissionIntentForKey({
+          ...tab,
+          prompt,
+          event: { ...enter, ctrlKey: true },
+        }),
+      ).toBe("foreground");
+    }
+    expect(
+      composerSubmissionIntentForKey({
+        ...tab,
+        event: { ...enter, ctrlKey: true, altKey: true },
+      }),
+    ).toBe("background");
+  });
+
   it("lets only a key of its own always send and go to the next thread", () => {
     const keybindings = mergeWithDefaultKeybindings(
       compileResolvedKeybindingsConfig([

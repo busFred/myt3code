@@ -15,4 +15,5 @@ export {
   openThreadToSide,
   dropChatPaneTab,
   keepChatPaneTab,
+  jumpToChatTab,
 } from "../chatPaneActions";

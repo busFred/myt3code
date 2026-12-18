@@ -241,7 +241,7 @@ describe("extractKeybindingOverrides", () => {
         {
           key: "mod+enter",
           command: "composer.sendAndNextThread",
-          when: "composerFocus && !draftThreadRoute && !turnRunning",
+          when: "composerFocus && !draftThreadRoute && !turnRunning && (!vscodeLayout || composerRequiresModifier)",
         },
       ]),
     );

@@ -8,21 +8,21 @@ To free a default shortcut, choose **Unassign** from its row menu (**Reset to de
 
 ## Common composer shortcuts
 
-| Action                      | Default         | Notes                                                                                                                                    |
-| --------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Start / finish dictation    | `mod+shift+d`   | `Esc` discards. See [Voice input](./voice-input.md).                                                                                     |
-| Opposite queue/steer action | `mod+Enter`     | Uses the non-default follow-up behavior while a turn runs.                                                                               |
-| Start thread in background  | `mod+Alt+Enter` | Also `mod+Enter` in a new thread; opens a fresh draft immediately.                                                                       |
-| Send and go to next thread  | `mod+Enter`     | In an idle thread; stays for a draft begun during a turn, queued messages, or background work. Add `Shift` if sending needs `mod+Enter`. |
-| Send first queued message   | `Ctrl+Enter`    | Empty or unfocused composer on Windows/Linux, or once stopped; `mod+Shift+Enter` also works while typing. Steers, or starts a turn.      |
-| Pick model                  | `mod+shift+m`   | `mod+shift+up/down` switches providers inside the picker.                                                                                |
-| Pick host / environment     | `mod+shift+h`   | Bind **Composer: Cycle Host** to step without a menu.                                                                                    |
-| Pick effort                 | `mod+shift+e`   | Use `ctrl+shift+,` to decrease effort or `ctrl+shift+.` to increase it without opening the picker. Use Control on Mac too.               |
-| Pick permissions            | `mod+shift+a`   |                                                                                                                                          |
-| Pick workspace mode         | `mod+shift+x`   | `mod+shift+l` reuses the previous worktree directly.                                                                                     |
-| Pick Git branch             | `mod+shift+g`   |                                                                                                                                          |
+| Action                      | Default         | Notes                                                                                                                                                                    |
+| --------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Start / finish dictation    | `mod+shift+d`   | `Esc` discards. See [Voice input](./voice-input.md).                                                                                                                     |
+| Opposite queue/steer action | `mod+Enter`     | Uses the non-default follow-up behavior while a turn runs.                                                                                                               |
+| Start thread in background  | `mod+Alt+Enter` | Also `mod+Enter` in a new thread outside the VS Code-like layout.                                                                                                        |
+| Send and go to next thread  | `mod+Enter`     | In an idle thread outside the VS Code-like layout; stays for a draft begun during a turn, queued messages, or background work. Add `Shift` if sending needs `mod+Enter`. |
+| Send first queued message   | `Ctrl+Enter`    | Empty or unfocused composer on Windows/Linux, or once stopped; `mod+Shift+Enter` also works while typing. Steers, or starts a turn.                                      |
+| Pick model                  | `mod+shift+m`   | `mod+shift+up/down` switches providers inside the picker.                                                                                                                |
+| Pick host / environment     | `mod+shift+h`   | Bind **Composer: Cycle Host** to step without a menu.                                                                                                                    |
+| Pick effort                 | `mod+shift+e`   | Use `ctrl+shift+,` to decrease effort or `ctrl+shift+.` to increase it without opening the picker. Use Control on Mac too.                                               |
+| Pick permissions            | `mod+shift+a`   |                                                                                                                                                                          |
+| Pick workspace mode         | `mod+shift+x`   | `mod+shift+l` reuses the previous worktree directly.                                                                                                                     |
+| Pick Git branch             | `mod+shift+g`   |                                                                                                                                                                          |
 
-Configure whether `Enter` sends or requires `mod+Enter` in **Settings → Chat → Send shortcut** (`Shift+Enter` always inserts a newline).
+Configure whether `Enter` sends or requires `mod+Enter` in **Settings → Sessions → Sending messages → Send with** (`Shift+Enter` always inserts a newline).
 
 In the model picker, use `Left`/`Shift+Tab` to move to the provider list, `Right` to return to search or move into effort levels, and `Up`/`Down`/`Enter` to select.
 
@@ -43,6 +43,12 @@ Remap under **Copy Link or Thread** and **Copy Number** in **Settings → Keybin
 ## Chat panes
 
 These commands are available in the [VS Code-like layout](./appearance.md#layout) when the terminal is out of focus.
+
+In the VS Code-like layout, `mod+Enter` sends a message or quote in the current tab. Use `mod+Alt+Enter` to send and open a new draft.
+
+Use `mod+1` through `mod+9` to select tabs in the focused group from left to right. An empty position does nothing. Use `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through recently used tabs. Release Ctrl to switch.
+
+`mod+W` closes the active chat tab. A focused terminal or a focused or maximized right panel keeps its own close shortcut. Browsers may reserve these keys. In Settings → Keybindings, rebind `thread.jump.1` through `thread.jump.9` and `rightPanel.close` to use other keys.
 
 | Action                         | Command                    | Default               |
 | ------------------------------ | -------------------------- | --------------------- |
@@ -87,7 +93,7 @@ Combine with `!`, `&&`, `||`, and parentheses:
 { "key": "mod+j", "command": "terminal.toggle", "when": "terminalOpen && !terminalFocus" }
 ```
 
-> Tip: `mod+1`–`mod+9` default to `isDesktop` so they don't hijack browser tabs. Remove that condition in Settings if you want thread jumps on web.
+> Outside the VS Code-like layout, `mod+1`–`mod+9` jump to sidebar threads on desktop only.
 
 ## Precedence
 
