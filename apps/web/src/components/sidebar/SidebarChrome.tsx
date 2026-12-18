@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { MouseEventHandler, ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
@@ -345,11 +345,13 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   isElectron,
+  onContextMenu,
 }: {
   isElectron: boolean;
+  onContextMenu?: MouseEventHandler | undefined;
 }) {
   return (
-    <SidebarFooter className="@container">
+    <SidebarFooter className="@container" onContextMenu={onContextMenu}>
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
       <div className="-mb-1 flex flex-col gap-2 empty:hidden">
         <SidebarProviderUpdatePill />

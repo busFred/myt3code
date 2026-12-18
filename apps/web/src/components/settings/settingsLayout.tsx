@@ -1177,7 +1177,7 @@ export function SettingsPageContainer({
         data-settings-page-scroll
       >
         <WorkspacePageContainer
-          width={width}
+          width={category === null ? width : "expanded"}
           className={cn(
             "gap-8",
             className,

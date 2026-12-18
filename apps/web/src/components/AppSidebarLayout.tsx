@@ -443,6 +443,7 @@ export function AppSidebarLayout({
   const layout = useVscodeLayout(useLayoutMode() === "vscode" && showSidebar);
   const titleBar = layout !== null;
   const [titleBarSlot, setTitleBarSlot] = useState<HTMLDivElement | null>(null);
+  const [shortcutsSlot, setShortcutsSlot] = useState<HTMLDivElement | null>(null);
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
@@ -453,6 +454,7 @@ export function AppSidebarLayout({
   // The rendered route, not the location: a navigation moves the location one commit before
   // its route renders, and suppressing from there rendered the outgoing thread once more.
   const renderedPathname = useMatches({ select: (matches) => matches.at(-1)?.pathname ?? "" });
+  const settingsOpen = /^\/settings(\/|$)/.test(renderedPathname);
   const panelAnimationsSuppressed = usePanelNavigationSuppression(
     renderedPathname,
     panelAnimationsActive,
@@ -537,9 +539,15 @@ export function AppSidebarLayout({
       >
         {layout ? (
           <>
-            <layout.ChatPaneTitleBar controlsRef={setTitleBarSlot} />
+            <layout.ChatPaneTitleBar
+              controlsRef={setTitleBarSlot}
+              shortcutsRef={setShortcutsSlot}
+              settingsOpen={settingsOpen}
+            />
             <div className="relative flex min-h-0 flex-1 overflow-hidden bg-(--app-chrome-background) [&>[data-slot=sidebar-inset]]:h-auto">
-              {sidebar}
+              <layout.SidebarShortcutsSlot value={shortcutsSlot}>
+                {sidebar}
+              </layout.SidebarShortcutsSlot>
               <layout.ChatPaneTitleBarSlot value={titleBarSlot}>
                 {children}
               </layout.ChatPaneTitleBarSlot>
@@ -553,7 +561,10 @@ export function AppSidebarLayout({
         )}
         <BackgroundThreadAnnouncer />
         <RecentThreadSwitcher />
-        <SidebarControl showSidebar={showSidebar} titleBar={titleBar} />
+        <SidebarControl
+          showSidebar={showSidebar && !(titleBar && settingsOpen)}
+          titleBar={titleBar}
+        />
         {isElectron ? <HistorySwipeNavigation /> : null}
       </SidebarProvider>
     </PanelAnimationSuppressionProvider>

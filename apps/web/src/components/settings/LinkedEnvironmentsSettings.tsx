@@ -1,4 +1,3 @@
-import { useSettingsEditor } from "./SettingsEditorContext";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
   linkBackBlockLabel,
@@ -17,6 +16,7 @@ import {
   type AuthMcpClientAccess,
   type EnvironmentId,
   isNeverExpiring,
+  resolveEnvironmentMachineKind,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
 import {
@@ -30,7 +30,7 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { useNavigate } from "@tanstack/react-router";
-import { PlusIcon } from "lucide-react";
+import { Link2Icon, PlusIcon } from "lucide-react";
 import { getMessages, T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { textDirection } from "../../textDirection";
@@ -67,7 +67,8 @@ import {
 } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { accessConfig } from "../auth/ConnectAgentSurface";
-import { ConnectionStatusDot } from "../ConnectionStatusDot";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import {
@@ -83,7 +84,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { ITEM_ROW_INNER_CLASSNAME, useItemRowClasses } from "./itemRows";
+import { SettingsListRow } from "./SettingsListRow";
 import { LinkAccessPicker } from "./LinkAccessPicker";
 import { LinkExpiryMenu, LinkExpiryPicker } from "./LinkExpiryMenu";
 import { LinkAddressWarning, LinkMachineSelect, LinkPairingWait } from "./LinkMachineSelect";
@@ -214,73 +215,79 @@ function LinkedEnvironmentRow({
   const canUnlink = useAtomValue(peerLinkEnvironment.unlink.permissionAtom(environmentId));
   const { busy, forget } = useForgetPeerLink(environmentId, link);
   const status = peerLinkStatusText(health, gt, isNeverExpiring(link.expiresAt));
-  const compact = useSettingsEditor();
-  const rowClasses = useItemRowClasses();
   const connect = useConnectLinkedMachine(environmentId, link);
+  const [addressesOpen, setAddressesOpen] = useState(false);
+  const access = m(accessConfig[link.access].label);
+  const tone =
+    health.kind === "expired" || health.kind === "failing"
+      ? "error"
+      : health.kind === "reachable" && health.expiresInDays !== null
+        ? "warning"
+        : "muted";
+  const subtitle = tone === "muted" ? `${access} · ${status}` : `${status} · ${access}`;
   return (
-    <div className={rowClasses.container}>
-      <div className={ITEM_ROW_INNER_CLASSNAME}>
-        <div className={rowClasses.identity}>
-          <div className="flex min-h-5 items-center gap-1.5">
-            <ConnectionStatusDot
-              tooltipText={status}
-              dotClassName={
-                health.kind === "reachable"
-                  ? health.expiresInDays === null
-                    ? "bg-success"
-                    : "bg-warning"
-                  : health.kind === "expired" || health.kind === "failing"
-                    ? "bg-destructive"
-                    : "bg-muted-foreground/30"
-              }
-              pingClassName={null}
-            />
-            <h3 className={rowClasses.title} dir={textDirection(link.label)}>
-              {link.label}
-            </h3>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {m(accessConfig[link.access].label)} · {status}
-          </p>
-          <p
-            className={
-              compact
-                ? "min-w-16 flex-1 truncate text-xs text-muted-foreground"
-                : "truncate text-xs text-muted-foreground/80"
-            }
+    <SettingsListRow
+      icon={<EnvironmentMachineIcon aria-hidden kind={connect.machineKind} className="size-4" />}
+      label={link.label}
+      subtitle={subtitle}
+      tone={tone}
+    >
+      {link.urls.length > 0 ? (
+        <Popover open={addressesOpen} onOpenChange={setAddressesOpen}>
+          <PopoverTrigger
+            openOnHover
+            delay={150}
+            closeDelay={100}
+            onFocus={(event) => {
+              if (event.currentTarget.matches(":focus-visible")) setAddressesOpen(true);
+            }}
+            render={<Button size="icon-xs" variant="ghost-muted" aria-label={gt`Addresses`} />}
           >
-            {link.urls.join(", ")}
-          </p>
-        </div>
-        {canUnlink || connect.shown ? (
-          <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
-            {connect.shown ? (
-              <Button
-                size="xs"
-                variant="outline"
-                disabled={connect.busy}
-                onClick={() => void connect.run()}
-              >
-                {connect.busy ? gt`Connecting…` : gt`Connect`}
-              </Button>
-            ) : null}
-            {canUnlink ? (
-              <>
-                <LinkExpiryMenu environmentId={environmentId} link={link} disabled={busy} />
-                <Button
-                  size="xs"
-                  variant="destructive-outline"
-                  disabled={busy}
-                  onClick={() => void forget()}
-                >
-                  {busy ? gt`Forgetting…` : gt`Forget`}
-                </Button>
-              </>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </div>
+            <Link2Icon aria-hidden />
+          </PopoverTrigger>
+          <PopoverPopup
+            align="end"
+            padding="compact"
+            width="sm"
+            initialFocus={false}
+            finalFocus={false}
+            aria-label={gt`Addresses`}
+          >
+            <div className="space-y-1 text-xs [overflow-wrap:anywhere]">
+              <p>{subtitle}</p>
+              {link.urls.map((url) => (
+                <p key={url} className="font-mono select-text">
+                  {url}
+                </p>
+              ))}
+            </div>
+          </PopoverPopup>
+        </Popover>
+      ) : null}
+      {connect.shown ? (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={connect.busy}
+          onClick={() => void connect.run()}
+        >
+          {connect.busy ? gt`Connecting…` : gt`Connect`}
+        </Button>
+      ) : null}
+      {canUnlink ? (
+        <>
+          <LinkExpiryMenu environmentId={environmentId} link={link} disabled={busy} />
+          <Button
+            size="xs"
+            variant="ghost-destructive"
+            disabled={busy}
+            onClick={() => void forget()}
+          >
+            {busy ? gt`Forgetting…` : gt`Forget`}
+          </Button>
+        </>
+      ) : null}
+    </SettingsListRow>
   );
 }
 
@@ -972,7 +979,7 @@ function useConnectLinkedMachine(environmentId: EnvironmentId, link: PeerLinkSum
   const gt = useGT();
   const navigate = useNavigate();
   const setPrefill = useAtomSet(addEnvironmentPrefillAtom);
-  const saved = useEnvironment(link.environmentId) !== null;
+  const saved = useEnvironment(link.environmentId);
   const mayPair = useAtomValue(peerLinkEnvironment.pairClient.permissionAtom(environmentId));
   const [busy, setBusy] = useState(false);
   const run = async () => {
@@ -995,7 +1002,12 @@ function useConnectLinkedMachine(environmentId: EnvironmentId, link: PeerLinkSum
       void navigate({ to: "/settings/connections" });
     }
   };
-  return { shown: !saved && mayPair && link.access === "full-access", busy, run };
+  return {
+    shown: !saved && mayPair && link.access === "full-access",
+    machineKind: resolveEnvironmentMachineKind(saved?.serverConfig ?? null),
+    busy,
+    run,
+  };
 }
 
 /** Forgets `link` from `environmentId` after the user confirms. */
