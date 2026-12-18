@@ -30,7 +30,7 @@ Git-backed projects show branch and worktree controls below the composer before 
 
 ## Math
 
-Turn on **Settings → Appearance → Render math** to render LaTeX in agent replies and Markdown previews on web, desktop, and mobile.
+Web and desktop render LaTeX by default in agent replies and Markdown previews. Use **Settings → Appearance → Render math** to turn it off or to enable it on mobile.
 
 - Supports `$…$`, `$$…$$`, `\(…\)`, `\[…\]`, and fenced `math` blocks outside of code.
 - Currency like `$5 and $10` stays plain text; use `\$` to escape other literal dollar signs.

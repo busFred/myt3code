@@ -387,7 +387,7 @@ describe("appearance defaults upgrade", () => {
     expect(upgraded).toMatchObject({
       appearanceContrast: 200,
       glassOpacity: 100,
-      appearanceDefaultsVersion: 1,
+      appearanceDefaultsVersion: 2,
     });
     // Re-decoding the saved object keeps a later deliberate 100/80.
     expect(
@@ -399,11 +399,29 @@ describe("appearance defaults upgrade", () => {
     ).toMatchObject({ appearanceContrast: 100, glassOpacity: 80 });
   });
 
+  it("enables math once without reapplying the contrast and glass upgrade", () => {
+    const upgraded = decodeClientSettings({
+      appearanceDefaultsVersion: 1,
+      appearanceContrast: 100,
+      glassOpacity: 80,
+      mathRenderingEnabled: false,
+    });
+    expect(upgraded).toMatchObject({
+      appearanceContrast: 100,
+      glassOpacity: 80,
+      mathRenderingEnabled: true,
+    });
+    expect(
+      decodeClientSettings({ ...encodeClientSettings(upgraded), mathRenderingEnabled: false })
+        .mathRenderingEnabled,
+    ).toBe(false);
+  });
+
   it("leaves other stored values untouched", () => {
     expect(decodeClientSettings({ appearanceContrast: 150, glassOpacity: 60 })).toMatchObject({
       appearanceContrast: 150,
       glassOpacity: 60,
-      appearanceDefaultsVersion: 1,
+      appearanceDefaultsVersion: 2,
     });
   });
 });

@@ -132,6 +132,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   isActive: boolean;
   jumpLabel: string | null;
   cardHeight: string;
+  sessionRow: boolean;
   onNavigate: (draftId: DraftId) => void;
   onDiscard: (draftId: DraftId) => void;
   onContextMenu: (
@@ -210,7 +211,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     onDiscard(draftId);
   };
   return (
-    <li className="list-none py-0.5">
+    <li className={cn("list-none", props.sessionRow ? "-mb-px pb-px" : "py-0.5")}>
       <div
         role="button"
         tabIndex={0}
@@ -221,7 +222,10 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
         className={cn(
           "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left text-sidebar-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           props.isActive
-            ? "bg-sidebar-row-active forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
+            ? cn(
+                props.sessionRow ? "bg-sidebar-row-selected" : "bg-sidebar-row-active",
+                "forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
+              )
             : draftSurfaceClassName,
         )}
         onClick={handleActivate}
@@ -229,11 +233,24 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
         onKeyDown={handleKeyDown}
       >
         <div
-          className="relative z-10 h-(--sidebar-card-height) px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)"
+          className={cn(
+            "relative z-10",
+            props.sessionRow
+              ? "flex flex-col justify-center px-2.5 py-px ps-5"
+              : "h-(--sidebar-card-height) px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
+          )}
           style={{ "--sidebar-card-height": props.cardHeight } as CSSProperties}
         >
-          <div className="flex h-5 min-w-0 items-center gap-1.5">
-            <SquarePenIcon aria-hidden className={draftPenClassName} />
+          <div
+            className={cn(
+              "flex min-w-0 items-center",
+              props.sessionRow ? "order-2 h-4 gap-1" : "h-5 gap-1.5",
+            )}
+          >
+            <SquarePenIcon
+              aria-hidden
+              className={cn(draftPenClassName, props.sessionRow && "absolute start-1")}
+            />
             {props.project ? (
               <ProjectFavicon
                 project={props.project}
@@ -242,14 +259,17 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
               />
             ) : null}
             <span
-              className="min-w-0 flex-1 truncate text-xs font-medium text-secondary-label"
+              className={cn(
+                "min-w-0 flex-1 truncate text-xs text-secondary-label",
+                !props.sessionRow && "font-medium",
+              )}
               dir={props.projectDisplayName ? textDirection(props.projectDisplayName) : undefined}
             >
               {props.projectDisplayName}
             </span>
             <span
               className={cn(
-                "ml-auto flex h-5 min-w-5 shrink-0 items-center justify-end",
+                "ml-auto flex h-full min-w-5 shrink-0 items-center justify-end",
                 props.jumpLabel && JUMP_HINT_SLOT_CLASS_NAME,
               )}
             >
@@ -274,7 +294,10 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
             </span>
           </div>
           <div
-            className="mt-0.5 truncate text-start text-sm font-medium text-foreground/90"
+            className={cn(
+              "truncate text-start text-sm font-medium",
+              props.sessionRow ? "order-1 h-4.5 leading-4.5" : "mt-0.5 text-foreground/90",
+            )}
             dir={markdownProseDirection(preview)}
           >
             {preview}
@@ -349,6 +372,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
   projectDisplayNameByKey: ReadonlyMap<string, string>;
   routeDraftId: string | null;
   layout: SidebarRowLayout;
+  sessionRow?: boolean;
   onNavigateToDraft: (draftId: DraftId) => void;
   onDraftContextMenu: (
     draftId: DraftId,
@@ -394,6 +418,7 @@ export const SidebarDraftBlock = memo(function SidebarDraftBlock(props: {
             isActive={draftId === props.routeDraftId}
             jumpLabel={props.jumpLabelByDraftId?.get(draftId) ?? null}
             cardHeight={cardHeight}
+            sessionRow={props.sessionRow ?? false}
             onNavigate={props.onNavigateToDraft}
             onDiscard={discardComposerDraft}
             onContextMenu={props.onDraftContextMenu}

@@ -74,6 +74,25 @@ describe("composerSubmissionIntentForKey", () => {
     ).toBe(expected);
   });
 
+  it.each([false, true])("sends in the current tab (draft: %s)", (isDraftThread) => {
+    const tab = { ...input, context: { vscodeLayout: true }, isDraftThread };
+    for (const prompt of ["hello", citationSource + " comment"]) {
+      expect(
+        composerSubmissionIntentForKey({
+          ...tab,
+          prompt,
+          event: { ...enter, ctrlKey: true },
+        }),
+      ).toBe("foreground");
+    }
+    expect(
+      composerSubmissionIntentForKey({
+        ...tab,
+        event: { ...enter, ctrlKey: true, altKey: true },
+      }),
+    ).toBe("background");
+  });
+
   it.each([["mod-enter", "one line"]] as const)(
     "starts a new thread in the foreground on Mod+Enter with %s",
     (sendShortcut, prompt) => {

@@ -19,6 +19,7 @@ import { msg, type Msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import {
+  currentDefaultShortcut,
   formatShortcutLabel,
   shortcutConflictKey,
   shortcutForContext,
@@ -353,7 +354,7 @@ export function buildKeybindingRows(
       command: binding.command,
       key,
       when,
-      source: sourceForBinding(binding),
+      source: sourceForBinding(currentDefaultShortcut(binding)),
       isUnassigned:
         when === "false" &&
         defaultBinding !== undefined &&

@@ -126,6 +126,12 @@ export function openThreadInChatPane(
   return router.navigate(chatPaneRoute(target));
 }
 
+export function jumpToChatTab(router: AnyRouter, index: number) {
+  const pane = focusedChatPane(currentChatPaneLayout());
+  const tab = pane?.tabs[index];
+  if (tab) void router.navigate(chatPaneRoute(tab));
+}
+
 export function openThreadToSide(requested: ThreadRouteTarget): boolean {
   if (!mainRouter || getClientSettings().layoutMode !== "vscode") return false;
   const layout = currentChatPaneLayout();

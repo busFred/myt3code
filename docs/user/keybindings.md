@@ -12,8 +12,8 @@ To free a default shortcut, choose **Unassign** from its row menu (**Reset to de
 | --------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Start / finish dictation    | `mod+shift+d`   | `Esc` discards. See [Voice input](./voice-input.md).                                                                                     |
 | Opposite queue/steer action | `mod+Enter`     | Uses the non-default follow-up behavior while a turn runs.                                                                               |
-| Start thread in background  | `mod+Alt+Enter` | Also `mod+Enter` in a new thread; opens a fresh draft immediately.                                                                       |
-| Send and go to next thread  | `mod+Enter`     | In an idle thread. Add `Shift` if sending needs `mod+Enter`.                                                                             |
+| Start thread in background  | `mod+Alt+Enter` | Also `mod+Enter` in a new thread outside the VS Code-like layout.                                                                        |
+| Send and go to next thread  | `mod+Enter`     | In an idle thread outside the VS Code-like layout. Add `Shift` if sending needs `mod+Enter`.                                             |
 | Send first queued message   | `Ctrl+Enter`    | Empty or unfocused composer on Windows/Linux; `mod+Shift+Enter` also works while typing. Steers if running, or starts a turn if stopped. |
 | Pick model                  | `mod+shift+m`   | `mod+shift+up/down` switches providers inside the picker.                                                                                |
 | Pick host / environment     | `mod+shift+h`   | Bind **Composer: Cycle Host** to step without a menu.                                                                                    |
@@ -43,6 +43,12 @@ Remap under **Copy Link or Thread** and **Copy Number** in **Settings → Keybin
 ## Chat panes
 
 These commands are available in the [VS Code-like layout](./appearance.md#layout) when the terminal is out of focus.
+
+In the VS Code-like layout, `mod+Enter` sends a message or quote in the current tab. Use `mod+Alt+Enter` to send and open a new draft.
+
+Use `mod+1` through `mod+9` to select tabs in the focused group from left to right. An empty position does nothing. Use `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through recently used tabs. Release Ctrl to switch.
+
+`mod+W` closes the active chat tab. A focused terminal or a focused or maximized right panel keeps its own close shortcut. Browsers may reserve these keys. In Settings → Keybindings, rebind `thread.jump.1` through `thread.jump.9` and `rightPanel.close` to use other keys.
 
 | Action                         | Command                    | Default               |
 | ------------------------------ | -------------------------- | --------------------- |
@@ -87,7 +93,7 @@ Combine with `!`, `&&`, `||`, and parentheses:
 { "key": "mod+j", "command": "terminal.toggle", "when": "terminalOpen && !terminalFocus" }
 ```
 
-> Tip: `mod+1`–`mod+9` default to `isDesktop` so they don't hijack browser tabs. Remove that condition in Settings if you want thread jumps on web.
+> Outside the VS Code-like layout, `mod+1`–`mod+9` jump to sidebar threads on desktop only.
 
 ## Precedence
 
