@@ -187,7 +187,7 @@ export function AppRouteModal({
                 ? cn(
                     "pb-safe",
                     floating &&
-                      "size-4/5 min-h-[min(30rem,100%)] min-w-[min(40rem,100%)] border border-border",
+                      "h-[94%] w-[92%] min-h-[min(30rem,100%)] min-w-[min(40rem,100%)] border border-border",
                   )
                 : "max-sm:pt-(--app-modal-top-inset) max-sm:pb-safe transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-[0.985] data-ending-style:opacity-0 data-starting-style:scale-[0.985] data-starting-style:opacity-0 sm:max-h-[60rem] sm:max-w-[80rem] sm:rounded-2xl sm:border sm:shadow-2xl/40",
             )}

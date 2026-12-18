@@ -14,6 +14,7 @@ import {
   Clock3Icon,
   CopyIcon,
   FlaskConicalIcon,
+  GlobeIcon,
   InboxIcon,
   MessageSquareIcon,
   MoreHorizontalIcon,
@@ -88,7 +89,6 @@ import {
   useGT,
   useLocale,
   useMessages,
-  Var,
   plural,
   part,
   type Msg,
@@ -103,6 +103,8 @@ import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ScheduledRelativeLabel } from "./ScheduledRelativeLabel";
+import { SettingsDetailLine, SettingsListRow } from "./SettingsListRow";
+import { formatDateTimeTimestamp } from "../../timestampFormat";
 import {
   useEnvironment,
   useEnvironmentHttpBaseUrl,
@@ -110,6 +112,7 @@ import {
 } from "../../state/environments";
 import {
   useDestinationThreadShells,
+  useProject,
   useProjects,
   useQuietThreadShellSelector,
   useThreadModelSelection,
@@ -118,8 +121,6 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { linkedThreadRouteParams } from "../../linkedThreadSurface";
 import { useLinkedThreadOpen } from "../../state/linkedThreadView";
 import { useThreadTitle } from "../../state/threadTitles";
-import { threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { usePaginatedBranches, useThreadSearch } from "../../state/queries";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
@@ -956,12 +957,11 @@ function ScheduledTaskRowsSkeleton() {
         <div
           key={row}
           aria-hidden
-          className="flex items-center justify-between gap-3 px-3 py-3 sm:px-4"
+          className="flex items-center justify-between gap-3 px-3 py-2 sm:px-4"
         >
           <div className="min-w-0 flex-1 space-y-2">
             <Skeleton shape="pill" className="h-4 w-40" />
             <Skeleton shape="pill" className="h-3 w-full max-w-sm" />
-            <Skeleton shape="pill" className="h-3 w-48" />
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <Skeleton shape="pill" className="h-5 w-9" />
@@ -990,14 +990,13 @@ function ScheduledTaskRow({
 }) {
   const messages = useMessages();
   const locale = useLocale();
-  const compact = useSettingsEditor();
   const gt = useGT();
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
   );
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const [busy, setBusy] = useState(false);
-  const [deliveriesOpen, setDeliveriesOpen] = useState(false);
+  const [tab, setTab] = useState<string | null>(null);
   const isWebhook = task.schedule.type === "webhook";
   const runStatus = reportedScheduledRunStatus(task);
   const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
@@ -1036,6 +1035,39 @@ function ScheduledTaskRow({
       );
     }
   };
+  const schedule = scheduleLabel(
+    task.schedule,
+    timestampFormat,
+    timeZone,
+    task.nextRunAt,
+    messages,
+    locale,
+  );
+  const status =
+    task.blockedByPolicy ??
+    (!task.enabled ? (
+      gt`Paused`
+    ) : isWebhook ? (
+      gt`Listening`
+    ) : task.nextRunAt ? (
+      <T>
+        Next run <ScheduledRelativeLabel value={task.nextRunAt} />
+      </T>
+    ) : (
+      gt`Not scheduled`
+    ));
+  const lastRun =
+    runStatus === "queued"
+      ? gt({ context: "scheduled task run status" })`Queued`
+      : messages(RUN_STATUS_LABELS[runStatus]);
+  const problem =
+    task.blockedByPolicy ?? task.lastRunError ?? (runStatus === "failed" ? lastRun : null);
+  const deliveries = isWebhook && canOperate;
+  const Icon = isWebhook
+    ? GlobeIcon
+    : task.schedule.type === "interval"
+      ? Clock3Icon
+      : CalendarClockIcon;
   return (
     <SettingsListRow
       icon={<Icon aria-hidden className="size-4" />}
@@ -1197,104 +1229,25 @@ function ScheduledTaskDestinationSummary({
           <>
             {" "}
             ·{" "}
-            {task.blockedByPolicy !== undefined ? (
-              task.blockedByPolicy
-            ) : !task.enabled ? (
-              gt`Paused`
-            ) : isWebhook ? (
-              gt`Listening`
-            ) : task.nextRunAt ? (
-              <T>
-                Next run <ScheduledRelativeLabel value={task.nextRunAt} />
-              </T>
-            ) : (
-              gt`Not scheduled`
-            )}
-          </span>
-          {runStatus === "queued" ? (
-            <Badge variant="outline">{gt({ context: "scheduled task run status" })`Queued`}</Badge>
-          ) : runStatus !== "never" ? (
-            <Badge variant={statusVariant(runStatus)}>
-              {messages(RUN_STATUS_LABELS[runStatus])}
-            </Badge>
-          ) : null}
-          {task.threadId !== null && scheduledTaskThreadMode(task) !== "new_thread" ? (
             <ScheduledTaskThreadLink
               environmentId={environmentId}
               reference={{ threadId: task.threadId }}
             />
-          ) : null}
-          {task.createdFrom && task.createdFrom.threadId !== task.threadId ? (
-            <span className="inline-flex min-w-0 items-center gap-1">
-              <T>
-                Scheduled by{" "}
-                <Var>
-                  <ScheduledTaskThreadLink
-                    environmentId={environmentId}
-                    reference={task.createdFrom}
-                  />
-                </Var>
-              </T>
-            </span>
-          ) : null}
-          {task.lastRunError ? <span className="text-destructive">{task.lastRunError}</span> : null}
-        </div>
-      }
-      control={
-        <div className="flex items-center gap-2">
-          <Switch
-            checked={task.enabled}
-            disabled={busy || !canOperate}
-            aria-label={gt`Enable ${{ title: task.title }}`}
-            onCheckedChange={() => void act("toggle")}
-          />
-          <Menu>
-            <MenuTrigger
-              id={taskActionsId(environmentId, task.id)}
-              render={
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  disabled={busy || !canOperate}
-                  aria-label={gt`Actions for ${{ title: task.title }}`}
-                />
-              }
-            >
-              <MoreHorizontalIcon className="size-4" />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              <MenuItem onClick={onEdit}>
-                <PencilIcon />
-                <T>Edit</T>
-              </MenuItem>
-              {isWebhook ? (
-                <MenuItem onClick={() => setDeliveriesOpen(true)}>
-                  <InboxIcon />
-                  <T>Deliveries</T>
-                </MenuItem>
-              ) : (
-                <MenuItem onClick={() => void act("run")}>
-                  <PlayIcon />
-                  <T>Run now</T>
-                </MenuItem>
-              )}
-              <MenuSeparator />
-              <MenuItem onClick={() => void act("delete")}>
-                <Trash2Icon />
-                <T context="verb, delete the scheduled task">Delete</T>
-              </MenuItem>
-            </MenuPopup>
-          </Menu>
-          {deliveriesOpen ? (
-            <WebhookDeliveriesDialog
-              environmentId={environmentId}
-              task={task}
-              onClose={() => setDeliveriesOpen(false)}
-            />
-          ) : null}
-        </div>
-      }
-    />
+          </>
+        ) : null}
+      </SettingsDetailLine>
+      {task.threadId === null || mode === "new_thread" ? (
+        <>
+          <SettingsDetailLine label={gt`Workspace`}>
+            {workspace.type === "existing_worktree"
+              ? workspace.worktreePath
+              : messages(WORKSPACE_MODE_LABELS[workspace.type])}
+            {workspace.type === "worktree" ? ` · ${workspace.baseRef}` : null}
+          </SettingsDetailLine>
+          <SettingsDetailLine label={gt`Model`}>{task.modelSelection.model}</SettingsDetailLine>
+        </>
+      ) : null}
+    </dl>
   );
 }
 
@@ -1331,14 +1284,12 @@ function ScheduledTaskThreadLink({
   );
 }
 
-function WebhookDeliveriesDialog({
+function WebhookDeliveries({
   environmentId,
   task,
-  onClose,
 }: {
   readonly environmentId: EnvironmentId;
   readonly task: ScheduledTask;
-  readonly onClose: () => void;
 }) {
   const messages = useMessages();
   const gt = useGT();
@@ -1367,153 +1318,136 @@ function WebhookDeliveriesDialog({
   const taskTitle = <bdi dir={textDirection(task.title)}>{task.title}</bdi>;
 
   return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <DialogPopup className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>
-            <T>
-              Deliveries · <Var>{taskTitle}</Var>
-            </T>
-          </DialogTitle>
-          <DialogDescription>
-            <T>Recent requests to this task's webhook URL.</T>
-          </DialogDescription>
-        </DialogHeader>
-        <DialogPanel>
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          {selectedId !== null && selected === null && selectedQuery.error === null ? (
-            <p className="text-sm text-muted-foreground" role="status">
-              <T>Loading delivery…</T>
-            </p>
-          ) : selected ? (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <Badge
-                  variant={deliveryOutcomeVariant(
-                    selected.pendingWindow ? "coalesced" : selected.outcome,
-                  )}
-                >
-                  {webhookDeliveryLabel(selected, messages)}
-                </Badge>
-                <span>
-                  {selected.method} · <ScheduledRelativeLabel value={selected.receivedAt} />
-                </span>
-                {selected.signatureVerified ? (
-                  <span className="text-muted-foreground">
-                    <T>Signature verified</T>
-                  </span>
-                ) : null}
-              </div>
-              {selected.error ? (
-                <p
-                  className={
-                    selected.outcome === "filtered"
-                      ? "text-sm text-muted-foreground"
-                      : "text-sm text-destructive"
-                  }
-                >
-                  {selected.error}
-                </p>
-              ) : null}
-              <DeliveryBlock
-                title={selected.pendingWindow ? gt`Scheduled run` : gt`Prompt sent to the agent`}
+    <div className="space-y-2 border-t border-border/50 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-muted-foreground">
+          <T>Recent requests to this task's webhook URL.</T>
+        </p>
+        {selectedId !== null ? (
+          <Button variant="outline" size="xs" onClick={() => setSelectedId(null)}>
+            <T>Back</T>
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={deliveriesQuery.isPending}
+            onClick={deliveriesQuery.refresh}
+          >
+            <T>Refresh</T>
+          </Button>
+        )}
+      </div>
+      <div className="max-h-96 overflow-y-auto">
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {selectedId !== null && selected === null && selectedQuery.error === null ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            <T>Loading delivery…</T>
+          </p>
+        ) : selected ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <Badge
+                variant={deliveryOutcomeVariant(
+                  selected.pendingWindow ? "coalesced" : selected.outcome,
+                )}
               >
-                {selected.renderedPrompt ??
-                  (selected.pendingWindow
-                    ? gt`Run scheduled when the window closes; no run started yet.`
-                    : gt`No run was started for this request.`)}
-              </DeliveryBlock>
-              {selected.missingFields.length > 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {gt`Empty placeholders: ${{ fields: selected.missingFields.join(", ") }}`}
-                </p>
+                {webhookDeliveryLabel(selected, messages)}
+              </Badge>
+              <span>
+                {selected.method} · <ScheduledRelativeLabel value={selected.receivedAt} />
+              </span>
+              {selected.signatureVerified ? (
+                <span className="text-muted-foreground">
+                  <T>Signature verified</T>
+                </span>
               ) : null}
-              <DeliveryBlock title={gt`Headers`}>
-                {Object.entries(selected.headers)
-                  .map(([name, value]) => `${name}: ${value}`)
-                  .join("\n")}
-              </DeliveryBlock>
-              {selected.query ? (
-                <DeliveryBlock title={gt`Query`}>{selected.query}</DeliveryBlock>
-              ) : null}
-              <DeliveryBlock title={selected.bodyTruncated ? gt`Body (truncated)` : gt`Body`}>
-                {selected.body || gt`(empty)`}
-              </DeliveryBlock>
             </div>
-          ) : selectedId !== null ? null : deliveries === null ? (
-            <p className="text-sm text-muted-foreground" role="status">
-              <T>Loading deliveries…</T>
-            </p>
-          ) : deliveries.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              <T>No requests yet.</T>
-            </p>
-          ) : (
-            <ul className="divide-y divide-border">
-              {deliveries.map((delivery) => (
-                <li key={delivery.id}>
-                  <button
-                    type="button"
-                    className="flex w-full flex-wrap items-center gap-2 py-2 text-left text-sm hover:bg-accent/40"
-                    onClick={() => setSelectedId(delivery.id)}
-                  >
-                    <Badge
-                      variant={deliveryOutcomeVariant(
-                        delivery.pendingWindow ? "coalesced" : delivery.outcome,
-                      )}
-                    >
-                      {webhookDeliveryLabel(delivery, messages)}
-                    </Badge>
-                    <span>{delivery.method}</span>
-                    <span className="text-muted-foreground">
-                      <ScheduledRelativeLabel value={delivery.receivedAt} />
-                    </span>
-                    {delivery.outcome === "filtered" && delivery.error ? (
-                      <span className="text-muted-foreground">{delivery.error}</span>
-                    ) : null}
-                    {delivery.missingFields.length > 0 ? (
-                      <span className="text-muted-foreground">
-                        {gt`${plural(
-                          { count: delivery.missingFields.length },
-                          {
-                            one: part`${{ count: delivery.missingFields.length }} empty placeholder`,
-                            other: part`${{ count: delivery.missingFields.length }} empty placeholders`,
-                          },
-                        )}`}
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </DialogPanel>
-        <DialogFooter>
-          {selectedId !== null ? (
-            <Button variant="outline" size="sm" onClick={() => setSelectedId(null)}>
-              <T>Back</T>
-            </Button>
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={deliveriesQuery.isPending}
-              onClick={deliveriesQuery.refresh}
+            {selected.error ? (
+              <p
+                className={
+                  selected.outcome === "filtered"
+                    ? "text-sm text-muted-foreground"
+                    : "text-sm text-destructive"
+                }
+              >
+                {selected.error}
+              </p>
+            ) : null}
+            <DeliveryBlock
+              title={selected.pendingWindow ? gt`Scheduled run` : gt`Prompt sent to the agent`}
             >
-              <T>Refresh</T>
-            </Button>
-          )}
-          <DialogClose render={<Button size="sm" />}>
-            <T>Done</T>
-          </DialogClose>
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
+              {selected.renderedPrompt ??
+                (selected.pendingWindow
+                  ? gt`Run scheduled when the window closes; no run started yet.`
+                  : gt`No run was started for this request.`)}
+            </DeliveryBlock>
+            {selected.missingFields.length > 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {gt`Empty placeholders: ${{ fields: selected.missingFields.join(", ") }}`}
+              </p>
+            ) : null}
+            <DeliveryBlock title={gt`Headers`}>
+              {Object.entries(selected.headers)
+                .map(([name, value]) => `${name}: ${value}`)
+                .join("\n")}
+            </DeliveryBlock>
+            {selected.query ? (
+              <DeliveryBlock title={gt`Query`}>{selected.query}</DeliveryBlock>
+            ) : null}
+            <DeliveryBlock title={selected.bodyTruncated ? gt`Body (truncated)` : gt`Body`}>
+              {selected.body || gt`(empty)`}
+            </DeliveryBlock>
+          </div>
+        ) : selectedId !== null ? null : deliveries === null ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            <T>Loading deliveries…</T>
+          </p>
+        ) : deliveries.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            <T>No requests yet.</T>
+          </p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {deliveries.map((delivery) => (
+              <li key={delivery.id}>
+                <button
+                  type="button"
+                  className="flex w-full flex-wrap items-center gap-2 py-2 text-left text-sm hover:bg-accent/40"
+                  onClick={() => setSelectedId(delivery.id)}
+                >
+                  <Badge
+                    variant={deliveryOutcomeVariant(
+                      delivery.pendingWindow ? "coalesced" : delivery.outcome,
+                    )}
+                  >
+                    {webhookDeliveryLabel(delivery, messages)}
+                  </Badge>
+                  <span>{delivery.method}</span>
+                  <span className="text-muted-foreground">
+                    <ScheduledRelativeLabel value={delivery.receivedAt} />
+                  </span>
+                  {delivery.outcome === "filtered" && delivery.error ? (
+                    <span className="text-muted-foreground">{delivery.error}</span>
+                  ) : null}
+                  {delivery.missingFields.length > 0 ? (
+                    <span className="text-muted-foreground">
+                      {gt`${plural(
+                        { count: delivery.missingFields.length },
+                        {
+                          one: part`${{ count: delivery.missingFields.length }} empty placeholder`,
+                          other: part`${{ count: delivery.missingFields.length }} empty placeholders`,
+                        },
+                      )}`}
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
 
