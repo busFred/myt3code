@@ -4,7 +4,12 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadFixture } from "../../test-fixtures";
-import { deriveSidebarSessionChildren } from "./sidebarSessionChildren.logic";
+import {
+  deriveSessionServers,
+  deriveSidebarSessionChildren,
+  reuseUnchangedLists,
+  sameSessionServer,
+} from "./sidebarSessionChildren.logic";
 
 describe("deriveSidebarSessionChildren", () => {
   it("groups child kinds under the closest listed session, including linked environments", () => {
@@ -66,5 +71,56 @@ describe("deriveSidebarSessionChildren", () => {
     expect(childrenBySession.get(forkKey)).toEqual([sideChat, subagent]);
     expect(sessionByChild.get(scopedThreadKey(delegatedKey))).toBe(scopedThreadKey(sessionRef));
     expect(sessionByChild.has(forkKey)).toBe(false);
+  });
+});
+
+describe("deriveSessionServers", () => {
+  const environmentId = EnvironmentId.make("env");
+  const key = (id: string) => scopedThreadKey(scopeThreadRef(environmentId, ThreadId.make(id)));
+  const server = (port: number, terminal: string | null, agent: string | null) => ({
+    host: "127.0.0.1",
+    port,
+    url: `http://localhost:${port}/`,
+    processName: "node",
+    pid: port,
+    terminal: terminal === null ? null : { threadId: ThreadId.make(terminal), terminalId: "t1" },
+    agent: agent === null ? null : { threadId: ThreadId.make(agent) },
+  });
+
+  it("lists a server once under the session of the chat that started it", () => {
+    const sessionByChild = new Map([[key("subagent"), key("session")]]);
+    const viaBoth = server(3000, "session", "subagent");
+    const viaSubagent = server(3001, null, "subagent");
+    const elsewhere = server(3002, "other", null);
+    const servers = deriveSessionServers(
+      environmentId,
+      [viaBoth, viaSubagent, elsewhere],
+      sessionByChild,
+    );
+    expect(servers.get(key("session"))).toEqual([viaBoth, viaSubagent]);
+    expect(servers.get(key("other"))).toEqual([elsewhere]);
+  });
+
+  it("keeps unchanged lists, and the whole map when nothing changed, so rows skip renders", () => {
+    const first = new Map([
+      [key("a"), [server(3000, "a", null)]],
+      [key("b"), [server(3001, "b", null)]],
+    ]);
+    const kept = reuseUnchangedLists(undefined, first, sameSessionServer);
+    const rescanned = new Map([
+      [key("a"), [server(3000, "a", null)]],
+      [key("b"), [server(3001, "b", null)]],
+    ]);
+    expect(reuseUnchangedLists(kept, rescanned, sameSessionServer)).toBe(kept);
+    const changed = reuseUnchangedLists(
+      kept,
+      new Map([
+        [key("a"), [server(3000, "a", null)]],
+        [key("b"), [server(3005, "b", null)]],
+      ]),
+      sameSessionServer,
+    );
+    expect(changed).not.toBe(kept);
+    expect(changed.get(key("a"))).toBe(kept.get(key("a")));
   });
 });

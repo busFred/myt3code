@@ -35,6 +35,7 @@ import {
   startAgentOpenedPreviews,
   startEnvironmentDeviceWatches,
 } from "./agentOpenedPreviews";
+import { showPreviewTab } from "./showPreviewPopup";
 
 vi.mock("../../state/entities", () => ({
   readEnvironmentSupportsServerBrowser: () => true,
@@ -253,6 +254,34 @@ describe("revealServerTabs", () => {
     } finally {
       stopHosting();
     }
+  });
+});
+
+describe("showPreviewTab", () => {
+  const floatingTabId = () => {
+    const source = miniPlayerSource();
+    return source?.kind === "browser" ? source.tabId : null;
+  };
+  const panel = () => useRightPanelStore.getState().byThreadKey[threadKey];
+
+  it("brings back a closed floating preview, or shows the tab in the panel", () => {
+    setup();
+    usePreviewMiniPlayerStore.getState().open(ref, browserMiniPlayerSource("tab_a"));
+    usePreviewMiniPlayerStore.getState().close(ref);
+    showPreviewTab(ref, "tab_a", { canFloat: true });
+    expect(floatingTabId()).toBe("tab_a");
+
+    // A tab the open panel already holds is focused there instead of floating twice.
+    useRightPanelStore.getState().openBrowser(ref, "tab_b");
+    useRightPanelStore.getState().openBrowser(ref, "tab_c");
+    showPreviewTab(ref, "tab_b", { canFloat: true });
+    expect(panel()?.activeSurfaceId).toBe("browser:tab_b");
+    expect(floatingTabId()).toBe("tab_a");
+
+    useRightPanelStore.getState().close(ref);
+    showPreviewTab(ref, "tab_d", { canFloat: false });
+    expect(panel()?.isOpen).toBe(true);
+    expect(panel()?.activeSurfaceId).toBe("browser:tab_d");
   });
 });
 

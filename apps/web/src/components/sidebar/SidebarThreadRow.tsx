@@ -917,6 +917,9 @@ type SidebarThreadRowProps = {
   isActive: boolean;
   sessionChildren?: SidebarSessionChildrenProps["threads"] | undefined;
   sessionTasks?: SidebarSessionChildrenProps["tasks"] | undefined;
+  sessionBrowserTabs?: SidebarSessionChildrenProps["browserTabs"] | undefined;
+  sessionServers?: SidebarSessionChildrenProps["servers"] | undefined;
+  sessionTaskSteps?: SidebarSessionChildrenProps["taskSteps"] | undefined;
   sessionActiveChildKey?: string | null | undefined;
   sessionChildActions?:
     | (Pick<SidebarSessionChildrenProps, "providerEntries" | "onNavigate"> & {
@@ -2040,6 +2043,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       sessionKey={threadKey}
       threads={props.sessionChildren ?? []}
       tasks={props.sessionTasks ?? []}
+      browserTabs={props.sessionBrowserTabs ?? []}
+      servers={props.sessionServers ?? []}
+      taskSteps={props.sessionTaskSteps ?? []}
       activeChildKey={props.sessionActiveChildKey ?? null}
       familyMounted={props.isActive}
       inProjectFolder={!!inProjectFolder}
