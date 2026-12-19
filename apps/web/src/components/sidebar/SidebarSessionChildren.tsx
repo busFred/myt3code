@@ -1,4 +1,4 @@
-import { useAtomMount } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   parseScopedThreadKey,
   scopeThreadRef,
@@ -13,8 +13,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthPreviewOperateScope,
-  type DiscoveredLocalServer,
-  type EnvironmentId,
+  EnvironmentId,
   type ScheduledTask,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
@@ -40,10 +39,11 @@ import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
 import { useState, type MouseEvent, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
+import { rightPanelHostRef } from "~/rightPanelStore";
 import { activePreviewSessionsAtom } from "~/previewStateStore";
 import { findLatestTaskList } from "~/session-logic";
 import { previewEnvironment } from "~/state/preview";
-import { useEnvironmentScope } from "~/state/session";
+import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { environmentThreadDetails, environmentThreadShells, threadFamilies } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { TASK_STEP_STATUS_LABEL } from "../chat/ThreadDetailsTasks";
@@ -64,7 +64,10 @@ import {
   sameSessionBrowserTab,
   sameSessionServer,
   sameSessionTaskStep,
+  parseSessionScopeKey,
+  sessionScopeKey,
   type SessionBrowserTab,
+  type SessionServer,
   type SessionTaskStep,
 } from "./sidebarSessionChildren.logic";
 
@@ -101,19 +104,22 @@ export const sessionTasksAtom = Atom.make((get) => {
   }
   return stableTasks;
 });
-export const sessionBrowserTabsAtom = Atom.make((get) =>
+const sessionBrowserTabsAtom = Atom.make((get) =>
   reuseUnchangedLists(
     Option.getOrUndefined(get.self<ReadonlyMap<string, readonly SessionBrowserTab[]>>()),
-    deriveSessionBrowserTabs(get(activePreviewSessionsAtom)),
+    deriveSessionBrowserTabs(
+      get(activePreviewSessionsAtom),
+      get(sessionChildrenAtom).sessionByChild,
+    ),
     sameSessionBrowserTab,
   ),
 );
 // Port discovery scans the machine while subscribed, so the sidebar follows one environment.
-export const sessionServersAtom = Atom.family((environmentId: EnvironmentId) =>
+const sessionServersAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
     const result = get(previewEnvironment.discoveredServers({ environmentId, input: {} }));
     return reuseUnchangedLists(
-      Option.getOrUndefined(get.self<ReadonlyMap<string, readonly DiscoveredLocalServer[]>>()),
+      Option.getOrUndefined(get.self<ReadonlyMap<string, readonly SessionServer[]>>()),
       deriveSessionServers(
         environmentId,
         AsyncResult.getOrElse(result, () => null)?.servers ?? [],
@@ -124,7 +130,7 @@ export const sessionServersAtom = Atom.family((environmentId: EnvironmentId) =>
   }),
 );
 // Read only for a thread whose detail is already loaded; reading loads it.
-export const sessionTaskStepsAtom = Atom.family((threadKey: string) => {
+const sessionTaskStepsAtom = Atom.family((threadKey: string) => {
   const ref = parseScopedThreadKey(threadKey);
   return Atom.make((get): readonly SessionTaskStep[] | null => {
     const projection = ref ? get(environmentThreadDetails.quietThreadAtom(ref)) : null;
@@ -136,6 +142,44 @@ export const sessionTaskStepsAtom = Atom.family((threadKey: string) => {
       })) ?? null;
     const previous = Option.getOrNull(get.self<readonly SessionTaskStep[] | null>());
     return previous && steps && sameItems(previous, steps, sameSessionTaskStep) ? previous : steps;
+  });
+});
+const NO_ITEMS: readonly never[] = [];
+const noItemsAtom = Atom.make(NO_ITEMS);
+const noTaskStepsAtom = Atom.make(null);
+// Each row reads its own lists, so a changed tab title or task re-renders only that row.
+const sessionBrowserTabsForAtom = Atom.family((sessionKey: string) =>
+  Atom.make((get) => get(sessionBrowserTabsAtom).get(sessionKey) ?? NO_ITEMS),
+);
+const sessionServersForAtom = Atom.family((scope: string) => {
+  const [environmentId, sessionKey] = parseSessionScopeKey(scope);
+  return Atom.make((get) =>
+    environmentId && sessionKey
+      ? (get(sessionServersAtom(EnvironmentId.make(environmentId))).get(sessionKey) ?? NO_ITEMS)
+      : NO_ITEMS,
+  );
+});
+/**
+ * The sessions with browser tabs, servers or tasks, keyed by the environment whose servers are
+ * followed and the session whose detail is loaded. It changes only as a session gains or loses
+ * items, so the sidebar knows which rows get controls without following their contents.
+ */
+export const sessionItemKeysAtom = Atom.family((scope: string) => {
+  const [environmentId, taskSessionKey] = parseSessionScopeKey(scope);
+  return Atom.make((get): ReadonlySet<string> => {
+    const keys = new Set(get(sessionBrowserTabsAtom).keys());
+    if (environmentId) {
+      for (const key of get(sessionServersAtom(EnvironmentId.make(environmentId))).keys()) {
+        keys.add(key);
+      }
+    }
+    if (taskSessionKey && get(sessionTaskStepsAtom(taskSessionKey))?.length) {
+      keys.add(taskSessionKey);
+    }
+    const previous = Option.getOrUndefined(get.self<ReadonlySet<string>>());
+    return previous && previous.size === keys.size && [...keys].every((key) => previous.has(key))
+      ? previous
+      : keys;
   });
 });
 const disabledSessionChildrenAtom = Atom.make(null);
@@ -154,7 +198,7 @@ export type SidebarSessionChildrenProps = {
   threads: readonly EnvironmentThreadShell[];
   tasks: readonly ScheduledTask[];
   browserTabs: readonly SessionBrowserTab[];
-  servers: readonly DiscoveredLocalServer[];
+  servers: readonly SessionServer[];
   taskSteps: readonly SessionTaskStep[];
   activeChildKey: string | null;
   // The open session's family is already mounted; any other session mounts it while expanded.
@@ -170,18 +214,34 @@ export function SidebarSessionFamily({ sessionKey }: { sessionKey: string | null
   return null;
 }
 
-export function SidebarSessionControls(
-  props: Omit<SidebarSessionChildrenProps, "collapsedGroups" | "onToggleGroup"> & {
-    inProjectFolder: boolean;
-  },
-) {
+export type SidebarSessionControlsProps = Omit<
+  SidebarSessionChildrenProps,
+  "browserTabs" | "servers" | "taskSteps" | "collapsedGroups" | "onToggleGroup"
+> & {
+  inProjectFolder: boolean;
+  /** The environment whose servers the sidebar follows: the open session's. */
+  serverEnvironmentId: EnvironmentId | null;
+  /** Set on the open session's row, whose detail the chat already loaded. */
+  tasksLoaded: boolean;
+};
+
+export function SidebarSessionControls(props: SidebarSessionControlsProps) {
   const gt = useGT();
+  const browserTabs = useAtomValue(sessionBrowserTabsForAtom(props.sessionKey));
+  const servers = useAtomValue(
+    props.serverEnvironmentId
+      ? sessionServersForAtom(sessionScopeKey(props.serverEnvironmentId, props.sessionKey))
+      : noItemsAtom,
+  );
+  const taskSteps =
+    useAtomValue(props.tasksLoaded ? sessionTaskStepsAtom(props.sessionKey) : noTaskStepsAtom) ??
+    NO_ITEMS;
   const nestedCount =
     props.threads.length +
     props.tasks.length +
-    props.browserTabs.length +
-    props.servers.length +
-    props.taskSteps.length;
+    browserTabs.length +
+    servers.length +
+    taskSteps.length;
   // Nested chats open only from the chevron; opening the session itself leaves them as they were.
   const [chatsExpanded, setChatsExpanded] = useState(false);
   const [collapsedChildGroups, setCollapsedChildGroups] = useState<ReadonlySet<string>>(
@@ -220,6 +280,9 @@ export function SidebarSessionControls(
       {chatsExpanded ? (
         <SidebarSessionChildren
           {...props}
+          browserTabs={browserTabs}
+          servers={servers}
+          taskSteps={taskSteps}
           collapsedGroups={collapsedChildGroups}
           onToggleGroup={(group) =>
             setCollapsedChildGroups((previous) => {
@@ -304,17 +367,41 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
   );
   const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
 
-  // Shows the session first, so a browser or server opens where the user can see it.
-  const openSession = (event: MouseEvent, ref: ScopedThreadRef) => {
-    if (props.activeChildKey !== props.sessionKey) props.onNavigate(event, ref);
+  const ownerTitles = new Map(
+    props.threads.map((thread) => [
+      scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+      thread.title,
+    ]),
+  );
+  const ownerTitle = (ownerKey: string) =>
+    ownerKey === props.sessionKey ? null : (ownerTitles.get(ownerKey) ?? null);
+  // Shows the chat first, so a browser or server opens where the user can see it.
+  const show = (event: MouseEvent, ref: ScopedThreadRef) => {
+    if (props.activeChildKey !== scopedThreadKey(ref)) props.onNavigate(event, ref);
   };
-  const openServer = async (
-    event: MouseEvent,
-    ref: ScopedThreadRef,
-    server: DiscoveredLocalServer,
-  ) => {
-    openSession(event, ref);
-    const result = await openDiscoveredPort({ threadRef: ref, port: server, openPreview });
+  const canOperatePreviewIn = (environmentId: EnvironmentId) =>
+    environmentId === session?.environmentId
+      ? canOperatePreview
+      : readEnvironmentScope(environmentId, AuthPreviewOperateScope);
+  const openBrowserTab = (event: MouseEvent, tab: SessionBrowserTab) => {
+    const owner = parseScopedThreadKey(tab.ownerKey);
+    if (!owner) return;
+    // A side chat's tab floats over the chat whose panel hosts it, or else over its own chat.
+    const host = tab.ownerKey === props.sessionKey ? owner : rightPanelHostRef(owner);
+    show(event, host);
+    showPreviewTab(host, owner, tab.tabId, {
+      canFloat: canOperatePreviewIn(owner.environmentId) && !tab.idle,
+    });
+  };
+  const openServer = async (event: MouseEvent, entry: SessionServer) => {
+    if (!session) return;
+    // localhost means the server's own machine, so another environment's server opens there.
+    const ref =
+      entry.environmentId === session.environmentId
+        ? session
+        : scopeThreadRef(entry.environmentId, entry.ownerThreadId);
+    show(event, ref);
+    const result = await openDiscoveredPort({ threadRef: ref, port: entry.server, openPreview });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add(
         stackedThreadToast({
@@ -410,20 +497,24 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
       count: props.browserTabs.length,
       rows: (groupKey, limit) =>
         session &&
-        props.browserTabs.slice(0, limit).map((tab) => (
-          <SessionItemRow
-            key={tab.tabId}
-            rowKey={`${groupKey}:${tab.tabId}`}
-            groupKey={groupKey}
-            icon={<GlobeIcon aria-hidden className="size-3.5 shrink-0" />}
-            title={tab.title ?? gt`Browser`}
-            status={tab.agent ? gt({ context: "an agent controls this browser tab" })`Agent` : null}
-            onClick={(event) => {
-              openSession(event, session);
-              showPreviewTab(session, tab.tabId, { canFloat: canOperatePreview && !tab.idle });
-            }}
-          />
-        )),
+        props.browserTabs
+          .slice(0, limit)
+          .map((tab) => (
+            <SessionItemRow
+              key={`${tab.ownerKey}:${tab.tabId}`}
+              rowKey={`${groupKey}:${tab.ownerKey}:${tab.tabId}`}
+              groupKey={groupKey}
+              icon={<GlobeIcon aria-hidden className="size-3.5 shrink-0" />}
+              title={tab.title ?? gt`Browser`}
+              status={[
+                tab.agent ? gt({ context: "an agent controls this browser tab" })`Agent` : null,
+                ownerTitle(tab.ownerKey),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              onClick={(event) => openBrowserTab(event, tab)}
+            />
+          )),
     },
     {
       id: "servers",
@@ -431,24 +522,31 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
       count: props.servers.length,
       rows: (groupKey, limit) =>
         session &&
-        props.servers.slice(0, limit).map((server) => {
+        props.servers.slice(0, limit).map((entry) => {
+          const { server } = entry;
           const name = server.processName ?? gt({ context: "a running dev server" })`Server`;
+          const ownerKey = scopedThreadKey(
+            scopeThreadRef(entry.environmentId, entry.ownerThreadId),
+          );
           return (
             <SessionItemRow
-              key={`${server.pid}:${server.port}`}
-              rowKey={`${groupKey}:${server.pid}:${server.port}`}
+              key={`${entry.environmentId}:${server.pid}:${server.port}`}
+              rowKey={`${groupKey}:${entry.environmentId}:${server.pid}:${server.port}`}
               groupKey={groupKey}
               icon={<ServerIcon aria-hidden className="size-3.5 shrink-0" />}
               title={gt({
                 context: "a dev server's name and address",
               })`${{ name }} · localhost:${{ port: server.port }}`}
-              status={
+              status={[
                 server.terminal === null
                   ? gt({ context: "who started a dev server" })`Agent`
-                  : gt({ context: "who started a dev server" })`Terminal`
-              }
-              disabled={!canOperatePreview}
-              onClick={(event) => void openServer(event, session, server)}
+                  : gt({ context: "who started a dev server" })`Terminal`,
+                ownerTitle(ownerKey),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              disabled={entry.environmentId === session.environmentId && !canOperatePreview}
+              onClick={(event) => void openServer(event, entry)}
             />
           );
         }),

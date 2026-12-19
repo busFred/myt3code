@@ -2,14 +2,13 @@ export { SidebarSessionShelves } from "./sidebar/SidebarSessionShelves";
 export { ChatPaneSlots, ChatPaneTitleBar, ChatPaneTitleBarSlot } from "./ChatPaneTitleBar";
 export { SidebarSessionShortcuts, SidebarShortcutsSlot } from "./sidebar/SidebarSessionShortcuts";
 export {
-  sessionBrowserTabsAtom,
   sessionChildrenAtom,
-  sessionServersAtom,
-  sessionTaskStepsAtom,
+  sessionItemKeysAtom,
   sessionTasksAtom,
   SidebarSessionControls,
   SidebarSessionFamily,
 } from "./sidebar/SidebarSessionChildren";
+export { sessionScopeKey } from "./sidebar/sidebarSessionChildren.logic";
 export { UsageLimitsHover } from "./usage/UsageLimitsHover";
 export {
   closeMissingChatTab,

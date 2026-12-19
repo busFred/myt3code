@@ -14,10 +14,19 @@ import {
 import { previewNavStatus, type ThreadPreviewState } from "~/previewStateStore";
 
 export type SessionBrowserTab = {
+  /** The chat whose browser this is: the session or one of its side chats or subagents. */
+  readonly ownerKey: string;
   readonly tabId: string;
   readonly title: string | null;
   readonly agent: boolean;
   readonly idle: boolean;
+};
+
+export type SessionServer = {
+  /** The machine the server runs on, which is not the session's for a linked environment's chat. */
+  readonly environmentId: EnvironmentId;
+  readonly ownerThreadId: ThreadId;
+  readonly server: DiscoveredLocalServer;
 };
 
 export type SessionTaskStep = Pick<OrchestrationV2PlanStep, "id" | "text" | "status">;
@@ -115,17 +124,23 @@ function pageTitle(navStatus: { readonly url: string; readonly title: string }) 
   }
 }
 
+// Side chats and subagents list no row of their own, so their tabs belong to their session's row.
 export function deriveSessionBrowserTabs(
   previewByThreadKey: Readonly<Record<string, ThreadPreviewState>>,
+  sessionByChild: ReadonlyMap<string, string | null>,
 ) {
   const tabsBySession = new Map<string, SessionBrowserTab[]>();
   for (const [threadKey, state] of Object.entries(previewByThreadKey)) {
-    const tabs: SessionBrowserTab[] = [];
+    const session = sessionByChild.get(threadKey) ?? threadKey;
+    const tabs = tabsBySession.get(session) ?? [];
     for (const snapshot of Object.values(state.sessions)) {
       if (state.closingTabIds.has(snapshot.tabId)) continue;
+      // An agent's background tab stays out of every list, as it does in the panel.
+      if (snapshot.runtime === "server" && snapshot.reveal === false) continue;
       const overlay = state.desktopByTabId[snapshot.tabId] ?? null;
       const navStatus = previewNavStatus(snapshot, overlay);
       tabs.push({
+        ownerKey: threadKey,
         tabId: snapshot.tabId,
         title: navStatus._tag === "Idle" ? null : pageTitle(navStatus),
         agent:
@@ -135,7 +150,7 @@ export function deriveSessionBrowserTabs(
         idle: navStatus._tag === "Idle",
       });
     }
-    if (tabs.length > 0) tabsBySession.set(threadKey, tabs);
+    if (tabs.length > 0) tabsBySession.set(session, tabs);
   }
   return tabsBySession;
 }
@@ -146,32 +161,49 @@ export function deriveSessionServers(
   servers: readonly DiscoveredLocalServer[],
   sessionByChild: ReadonlyMap<string, string | null>,
 ) {
-  const serversBySession = new Map<string, DiscoveredLocalServer[]>();
+  const serversBySession = new Map<string, SessionServer[]>();
   for (const server of servers) {
-    const sessions = new Set<string>();
+    const ownerBySession = new Map<string, ThreadId>();
     for (const threadId of [server.terminal?.threadId, server.agent?.threadId]) {
       if (!threadId) continue;
       const key = scopedThreadKey(scopeThreadRef(environmentId, threadId));
-      sessions.add(sessionByChild.get(key) ?? key);
+      const session = sessionByChild.get(key) ?? key;
+      if (!ownerBySession.has(session)) ownerBySession.set(session, threadId);
     }
-    for (const session of sessions) {
+    for (const [session, ownerThreadId] of ownerBySession) {
+      const entry = { environmentId, ownerThreadId, server };
       const list = serversBySession.get(session);
-      if (list) list.push(server);
-      else serversBySession.set(session, [server]);
+      if (list) list.push(entry);
+      else serversBySession.set(session, [entry]);
     }
   }
   return serversBySession;
 }
 
 export const sameSessionBrowserTab = (a: SessionBrowserTab, b: SessionBrowserTab) =>
-  a.tabId === b.tabId && a.title === b.title && a.agent === b.agent && a.idle === b.idle;
+  a.ownerKey === b.ownerKey &&
+  a.tabId === b.tabId &&
+  a.title === b.title &&
+  a.agent === b.agent &&
+  a.idle === b.idle;
 
-export const sameSessionServer = (a: DiscoveredLocalServer, b: DiscoveredLocalServer) =>
-  a.url === b.url &&
-  a.pid === b.pid &&
-  a.processName === b.processName &&
-  a.terminal?.threadId === b.terminal?.threadId &&
-  a.agent?.threadId === b.agent?.threadId;
+export const sameSessionServer = (a: SessionServer, b: SessionServer) =>
+  a.environmentId === b.environmentId &&
+  a.ownerThreadId === b.ownerThreadId &&
+  a.server.url === b.server.url &&
+  a.server.pid === b.server.pid &&
+  a.server.processName === b.server.processName &&
+  a.server.terminal?.threadId === b.server.terminal?.threadId &&
+  a.server.agent?.threadId === b.server.agent?.threadId;
+
+/** A family key of two parts; neither environment ids nor thread keys hold a NUL. */
+export const sessionScopeKey = (first: string | null, second: string | null) =>
+  `${first ?? ""}\u0000${second ?? ""}`;
+
+export const parseSessionScopeKey = (key: string) => {
+  const [first = "", second = ""] = key.split("\u0000");
+  return [first || null, second || null] as const;
+};
 
 export const sameSessionTaskStep = (a: SessionTaskStep, b: SessionTaskStep) =>
   a.id === b.id && a.text === b.text && a.status === b.status;
