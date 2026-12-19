@@ -1,5 +1,4 @@
 import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
-import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
@@ -43,8 +42,7 @@ type StartupRecoveryAction = (typeof STARTUP_RECOVERY_ACTIONS)[number];
 // Even a build that failed before readiness may have migrated the database past the last good version.
 function isRecoveryUpdate(update: DesktopUpdateState, version: string) {
   return (
-    version !== update.notAppliedVersion &&
-    compareSemverVersions(version, update.currentVersion) > 0
+    version !== update.notAppliedVersion && compareT3Versions(version, update.currentVersion) > 0
   );
 }
 

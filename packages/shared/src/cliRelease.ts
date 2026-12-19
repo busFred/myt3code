@@ -129,10 +129,9 @@ export function desktopUpdateChannelOf(version: string): "latest" | "nightly" {
   return cliReleaseChannelOf(version) === "nightly" ? "nightly" : "latest";
 }
 
-export function desktopDownloadPage(channel: "latest" | "nightly"): string {
-  return channel === "nightly"
-    ? "https://t3.codes/download?channel=nightly"
-    : "https://t3.codes/download";
+// The fork publishes no nightly builds; its stable installers live on its GitHub releases.
+export function desktopDownloadPage(_channel: "latest" | "nightly"): string {
+  return `https://github.com/${CLI_RELEASE_REPOSITORY}/releases/latest`;
 }
 
 /**
