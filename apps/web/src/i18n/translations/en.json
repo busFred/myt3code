@@ -22722,6 +22722,7 @@
   ],
   "3a0af7b3f1d8818a": [["label"], " · Waiting to refresh"],
   "03dcfe3fc4f779c7": [["label"], " · ", ["used"], "% used"],
+  "06061280889a39b6": [["label"], " · ", ["remaining"], "% left"],
   "3e0463c7ca4866b9": "Waiting to refresh",
   "41f3328940bf1211": ["Account ", ["initials"]],
   "21fbd82ecb2862c7": "Plan",
