@@ -326,6 +326,7 @@ describe("DirectEndpoints Tailscale Serve", () => {
           Effect.provide(
             Layer.mergeAll(
               layerServeConfig("192.168.1.10"),
+              Layer.succeed(HostProcess.NetworkInterfaces, () => INTERFACES),
               layerConnect(),
               NodeFileSystem.layer,
               layerTailscaleUp,

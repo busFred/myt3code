@@ -18,7 +18,7 @@ import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as NodeNet from "node:net";
-import * as NodeOS from "node:os";
+import type * as NodeOS from "node:os";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
@@ -297,7 +297,7 @@ export const make = Effect.gen(function* () {
       platform,
       host: config.host,
       port: config.port,
-      interfaces: NodeOS.networkInterfaces(),
+      interfaces: networkInterfaces(),
       onCloudVm: yield* onCloudVm,
     }).some((endpoint) => endpoint.kind === "tailnet");
     if (!config.tailscaleServeEnabled && !listensOnTailnet) {
