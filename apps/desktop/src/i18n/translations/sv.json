@@ -156,6 +156,7 @@
   "bc180ba81f137d59": "Uppdatering tillgänglig",
   "a26766a65f6111e3": "En ny version av T3 Code är tillgänglig.",
   "e63b9fa18a099b0c": ["T3 Code ", ["version"], " är tillgänglig."],
+  "a7d49c095609febd": "This copy can’t install updates. Run the AppImage directly.",
   "ea99dc48faea2f7d": ["Du kör T3 Code ", ["version"], "."],
   "716c7a6c7bba40ad": "Ladda ned",
   "e821adbeb7085e2f": "Senare",
@@ -260,6 +261,5 @@
   "a99041bf11de0677": "Skrivbordskonfiguration",
   "4188ef53a7b02ef1": "Bilder",
   "c38ec1ad5100c82e": "Manuell uppdatering krävs",
-  "50423d47fe8e463f": "Den här kopian kan inte installera uppdateringar. Kör AppImage-filen direkt eller installera .deb-paketet på Ubuntu eller Debian.",
   "9836bb67559ddebc": "Öppna nedladdningssidan"
 }

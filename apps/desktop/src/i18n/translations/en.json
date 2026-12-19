@@ -151,6 +151,7 @@
   "bc180ba81f137d59": "Update available",
   "a26766a65f6111e3": "A new version of T3 Code is available.",
   "e63b9fa18a099b0c": ["T3 Code ", ["version"], " is available."],
+  "a7d49c095609febd": "This copy can’t install updates. Run the AppImage directly.",
   "ea99dc48faea2f7d": ["You're running T3 Code ", ["version"], "."],
   "716c7a6c7bba40ad": "Download",
   "e821adbeb7085e2f": "Later",
@@ -255,6 +256,5 @@
   "a99041bf11de0677": "Desktop config",
   "4188ef53a7b02ef1": "Images",
   "c38ec1ad5100c82e": "Manual update required",
-  "50423d47fe8e463f": "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
   "9836bb67559ddebc": "Open downloads"
 }
