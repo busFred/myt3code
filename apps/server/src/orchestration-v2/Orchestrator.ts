@@ -1294,8 +1294,9 @@ function worktreeSetupPending(
 
 function nextQueuedRun(
   projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages">,
+  deliveryOrder = queuedRunsInDeliveryOrder(projection),
 ): OrchestrationV2Run | undefined {
-  return queuedRunsInDeliveryOrder(projection).find(
+  return deliveryOrder.find(
     (run) => run.queueHeld !== true && !pullRequestWatchWakeAwaitsRead(projection, run),
   );
 }
@@ -3124,7 +3125,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       let deliveryOrder = queuedRunsInDeliveryOrder(projection);
       let storedQueuedRun =
         options?.queuedRunId === undefined
-          ? deliveryOrder.find((run) => run.queueHeld !== true)
+          ? nextQueuedRun(projection, deliveryOrder)
           : projection.runs.find(
               (run) => run.id === options.queuedRunId && run.status === "queued",
             );
@@ -3137,7 +3138,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         );
         projection = yield* readCommandProjection(threadId, recentRuns);
         deliveryOrder = queuedRunsInDeliveryOrder(projection);
-        storedQueuedRun = deliveryOrder.find((run) => run.queueHeld !== true);
+        storedQueuedRun = nextQueuedRun(projection, deliveryOrder);
       }
       // A wake that outlived some of its pull requests tells only the current ones.
       const currentWake =
