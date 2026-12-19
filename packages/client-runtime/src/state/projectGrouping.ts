@@ -371,6 +371,39 @@ export interface ProjectGroup<TProject extends EnvironmentProject = EnvironmentP
   readonly archived: boolean;
 }
 
+export function disambiguateRepositoryGroupLabels<TProject extends EnvironmentProject>(
+  groups: ReadonlyArray<ProjectGroup<TProject>>,
+): ReadonlyArray<ProjectGroup<TProject>> {
+  const ownersByName = new Map<string, Set<string>>();
+  for (const group of groups) {
+    const identity = group.representative.repositoryIdentity;
+    if (!identity?.owner || !identity.name) continue;
+    const name = identity.name.toLowerCase();
+    const owners = ownersByName.get(name) ?? new Set<string>();
+    owners.add(identity.owner.toLowerCase());
+    ownersByName.set(name, owners);
+  }
+  return groups.map((group) => {
+    const identity = group.representative.repositoryIdentity;
+    if (!identity?.owner || !identity.name || group.representative.isScratch) return group;
+    if (
+      group.members.some(
+        ({ project }) => project.hasCustomTitle === true && project.title === group.label,
+      )
+    )
+      return group;
+    if (isSubfolderOfRepositoryGroup(group.key, group.representative)) return group;
+    const fullName = `${identity.owner}/${identity.name}`;
+    if (![fullName.toLowerCase(), identity.name.toLowerCase()].includes(group.label.toLowerCase()))
+      return group;
+    return {
+      ...group,
+      label:
+        (ownersByName.get(identity.name.toLowerCase())?.size ?? 0) > 1 ? fullName : identity.name,
+    };
+  });
+}
+
 /** The groups a project picker offers: archived groups left out, pinned ones first. */
 export function pickableProjectGroups<
   TGroup extends { readonly pinned: boolean; readonly archived: boolean },
@@ -518,7 +551,7 @@ export function buildProjectGroups<TProject extends EnvironmentProject>(
   }
 
   const preferredEnvironmentId = input.preferredEnvironmentId ?? null;
-  return Array.from(groupedMembers, ([key, entries]) => {
+  const groups = Array.from(groupedMembers, ([key, entries]) => {
     const members: ProjectGroupMember<TProject>[] = entries.map(
       ({ physicalProjectKey, winner }) => ({
         physicalProjectKey,
@@ -556,6 +589,7 @@ export function buildProjectGroups<TProject extends EnvironmentProject>(
       archived: pickableProjects.length === 0,
     };
   });
+  return disambiguateRepositoryGroupLabels(groups);
 }
 
 export function sortProjectsByGroupOrder<

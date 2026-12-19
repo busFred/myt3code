@@ -109,6 +109,31 @@ function settings(
 }
 
 describe("buildProjectGroups", () => {
+  it("shortens automatic repository labels unless different owners share a name", () => {
+    const repo = (owner: string, name: string) => ({
+      ...repositoryIdentity,
+      canonicalKey: `github.com/${owner}/${name}`,
+      owner,
+      name,
+      displayName: `${owner}/${name}`,
+    });
+    const first = makeProject("first", "/first", {
+      title: "Alice/App",
+      repositoryIdentity: repo("Alice", "App"),
+    });
+    const second = makeProject("second", "/second", {
+      title: "bob/app",
+      repositoryIdentity: repo("bob", "app"),
+    });
+    const build = (projects: EnvironmentProject[]) =>
+      buildProjectGroups({ projects, settings: settings("separate") }).map((group) => group.label);
+    expect(build([first])).toEqual(["App"]);
+    expect(build([first, second])).toEqual(["Alice/App", "bob/app"]);
+    expect(
+      build([first, { ...second, repositoryIdentity: repo("alice", "app"), title: "alice/app" }]),
+    ).toEqual(["App", "app"]);
+    expect(build([{ ...first, hasCustomTitle: true }])).toEqual(["Alice/App"]);
+  });
   it.each(["repository"] as const)(
     "coalesces scratch homes in %s mode without merging ordinary same-title projects",
     (mode) => {
