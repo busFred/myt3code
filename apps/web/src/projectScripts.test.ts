@@ -1,10 +1,12 @@
 import { shortcutLabelForCommand } from "./keybindings";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   commandForProjectScript,
   nextProjectScriptId,
+  registerProjectScriptRunner,
   releaseClaimedRoles,
+  runThreadProjectScript,
 } from "./projectScripts";
 
 describe("projectScripts helpers", () => {
@@ -54,5 +56,28 @@ describe("projectScripts helpers", () => {
     expect(
       releaseClaimedRoles(holder, { ...input, runOnWorktreeCreate: false, runOnSettle: false }),
     ).toBe(holder);
+  });
+});
+
+describe("runThreadProjectScript", () => {
+  it("runs the script in that thread's newest open chat, and reports when none can", () => {
+    const ran: string[] = [];
+    const runner = (label: string) =>
+      vi.fn((scriptId: string) => (scriptId === "dev" ? () => void ran.push(label) : undefined));
+    const older = runner("older");
+    const newer = runner("newer");
+    const unregisterOlder = registerProjectScriptRunner("env:thread-a", older);
+    const unregisterNewer = registerProjectScriptRunner("env:thread-a", newer);
+    const unregisterOther = registerProjectScriptRunner("env:thread-b", runner("other"));
+
+    expect(runThreadProjectScript("env:thread-a", "dev")).toBe(true);
+    expect(runThreadProjectScript("env:thread-a", "missing")).toBe(false);
+    unregisterNewer();
+    expect(runThreadProjectScript("env:thread-a", "dev")).toBe(true);
+    expect(ran).toEqual(["newer", "older"]);
+
+    unregisterOlder();
+    unregisterOther();
+    expect(runThreadProjectScript("env:thread-a", "dev")).toBe(false);
   });
 });

@@ -241,6 +241,8 @@ export interface CommandPaletteItem {
   readonly titleLeadingContent?: ReactNode;
   readonly titleTrailingContent?: ReactNode;
   readonly shortcutCommand?: KeybindingCommand;
+  /** A shortcut already resolved from another environment's keybindings, such as a script's. */
+  readonly shortcutLabel?: string | null;
   /** For a command bound only inside a focused panel, the context its shortcut applies in. */
   readonly shortcutContext?: Partial<ShortcutMatchContext>;
   readonly secondary?: boolean;

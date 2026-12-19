@@ -267,7 +267,7 @@ import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "../keybin
 import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { toastManager } from "./ui/toast";
-import { projectScriptIdFromCommand } from "~/projectScripts";
+import { projectScriptIdFromCommand, registerProjectScriptRunner } from "~/projectScripts";
 import { newMessageId } from "~/lib/utils";
 import {
   isInSideChatPane,
@@ -404,6 +404,7 @@ import {
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel, useThreadDetailsTaskFolder } from "./chat/ThreadDetailsPanel";
+import ProjectScriptsControl from "./ProjectScriptsControl";
 import { ThreadDetailsContext } from "./chat/ThreadDetailsUsage";
 import { ThreadHeaderMachineLoad } from "./chat/ThreadDetailsMachineLoad";
 import { ThreadHeaderVisible } from "./chat/ThreadHeaderVisible";
@@ -3463,6 +3464,11 @@ export default function ChatView(props: ChatViewProps) {
                   : null;
   const openSideChatStable = useStableCallback(() => void sideChat.open());
 
+  const projectScriptRunner = (scriptId: string) => {
+    if (!activeProject || !canOperateTerminal) return undefined;
+    const script = activeProjectScripts.find((entry) => entry.id === scriptId);
+    return script ? () => void runProjectScriptStable(script) : undefined;
+  };
   const findStepRef = useChatShortcuts({
     enabled: activeThreadId !== null && !backgroundThread,
     embedded,
@@ -3565,11 +3571,15 @@ export default function ChatView(props: ChatViewProps) {
     },
     fallback: (command) => {
       const scriptId = projectScriptIdFromCommand(command);
-      if (!scriptId || !activeProject || !canOperateTerminal) return undefined;
-      const script = activeProjectScripts.find((entry) => entry.id === scriptId);
-      return script ? () => void runProjectScriptStable(script) : undefined;
+      return scriptId ? projectScriptRunner(scriptId) : undefined;
     },
   });
+  const projectScriptRunnerStable = useStableCallback(projectScriptRunner);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- offers this chat's project scripts to the command palette, which lives outside it
+  useEffect(() => {
+    if (embedded || activeThreadKey === null) return;
+    return registerProjectScriptRunner(activeThreadKey, projectScriptRunnerStable);
+  }, [embedded, activeThreadKey, projectScriptRunnerStable]);
 
   // A focused desktop browser page forwards these chords as menu actions. The page is in the
   // main window, so they are the main chat's.
@@ -4380,6 +4390,20 @@ export default function ChatView(props: ChatViewProps) {
                       </ThreadHeaderVisible>
                     ) : null}
                     <ThreadHeaderMachineLoad environmentId={detailsEnvironmentId} />
+                    {activeProject && activeProjectScripts.length > 0 ? (
+                      <div className="shrink-0">
+                        <ProjectScriptsControl
+                          displayMode="header"
+                          environmentId={detailsEnvironmentId}
+                          scripts={activeProjectScripts}
+                          preferredScriptId={lastInvokedScriptByProjectId[activeProject.id] ?? null}
+                          onRunScript={canOperateTerminal ? runProjectScriptStable : undefined}
+                          onAddScript={saveProjectScriptStable}
+                          onUpdateScript={updateProjectScriptStable}
+                          onDeleteScript={deleteProjectScriptStable}
+                        />
+                      </div>
+                    ) : null}
                     {showOpenInPicker ? (
                       <div className="shrink-0">
                         <OpenInPicker

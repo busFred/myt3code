@@ -291,13 +291,15 @@ const CommandPaletteResultRow = memo(function CommandPaletteResultRow(props: {
   keybindings: ResolvedKeybindingsConfig;
   onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
 }) {
-  const shortcutLabel = props.item.shortcutCommand
-    ? shortcutLabelForCommand(
-        props.keybindings,
-        props.item.shortcutCommand,
-        props.item.shortcutContext && { context: props.item.shortcutContext },
-      )
-    : null;
+  const shortcutLabel =
+    props.item.shortcutLabel ??
+    (props.item.shortcutCommand
+      ? shortcutLabelForCommand(
+          props.keybindings,
+          props.item.shortcutCommand,
+          props.item.shortcutContext && { context: props.item.shortcutContext },
+        )
+      : null);
 
   return (
     <CommandItem
