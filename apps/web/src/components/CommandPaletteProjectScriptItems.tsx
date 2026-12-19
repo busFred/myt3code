@@ -18,6 +18,7 @@ import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react";
 import { PlayIcon } from "lucide-react";
 
+import { useLayoutMode } from "../hooks/useSettings";
 import { shortcutLabelForCommand } from "../keybindings";
 import { commandForProjectScript, runThreadProjectScript } from "../projectScripts";
 import { useProject } from "../state/entities";
@@ -29,11 +30,15 @@ import {
   type CommandPaletteSubmenuItem,
 } from "./CommandPalette.logic";
 import { ScriptIcon } from "./projectScriptEditor";
+import { stackedThreadToast, toastManager } from "./ui/toast";
 
 const NO_SETTINGS_ATOM = Atom.make(null);
 const NO_CONFIG_ATOM = Atom.make(null);
 
-/** "Run project script…": the open thread's project scripts, run in that thread's chat. */
+/**
+ * "Run project script…": the open thread's project scripts, run in that thread's chat. Only the
+ * VS Code layout offers it; the other layout keeps scripts in the thread details card.
+ */
 export function useCommandPaletteProjectScriptItem(
   activeThread: {
     readonly environmentId: EnvironmentId;
@@ -58,7 +63,8 @@ export function useCommandPaletteProjectScriptItem(
       (config) => config?.keybindings,
     ) ?? DEFAULT_RESOLVED_KEYBINDINGS;
   const canRun = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
-  if (!activeThread || !project || !canRun) return null;
+  const vscodeLayout = useLayoutMode() === "vscode";
+  if (!vscodeLayout || !activeThread || !project || !canRun) return null;
   const scripts = resolveProjectScripts(settings ?? DEFAULT_SERVER_SETTINGS, project);
   if (scripts.length === 0) return null;
   const threadKey = scopedThreadKey(scopeThreadRef(activeThread.environmentId, activeThread.id));
@@ -83,7 +89,14 @@ export function useCommandPaletteProjectScriptItem(
           icon: <ScriptIcon icon={script.icon} className={ITEM_ICON_CLASS} />,
           shortcutLabel: shortcutLabelForCommand(keybindings, commandForProjectScript(script.id)),
           run: async () => {
-            runThreadProjectScript(threadKey, script.id);
+            if (runThreadProjectScript(threadKey, script.id)) return;
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: gt`Failed to run script "${{ name: script.name }}".`,
+                description: gt`Open the chat to run its project scripts.`,
+              }),
+            );
           },
         })),
       },
