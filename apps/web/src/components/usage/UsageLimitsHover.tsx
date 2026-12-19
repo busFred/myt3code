@@ -44,6 +44,7 @@ interface HoverWindow {
   readonly key: string;
   readonly label: string;
   readonly used: number | null;
+  readonly remaining: number | null;
   readonly resetsAt: string | undefined;
   readonly segments: readonly { key: string; used: number | null; expired: boolean }[];
 }
@@ -66,6 +67,7 @@ function pooledHoverWindow(window: LimitPoolWindow, label: string): HoverWindow 
     key: `${window.kind}:${window.id}`,
     label,
     used: window.usedPercent,
+    remaining: window.remainingPercent,
     resetsAt: window.resets[0]?.member.window.resetsAt,
     segments: window.columns.map((member) => ({
       key: member.account.key,
@@ -82,11 +84,13 @@ function quotaHoverWindow(
   now: number,
 ): HoverWindow {
   const expired = Date.parse(window.resetsAt ?? "") <= now;
-  const used = expired ? null : Math.min(100, Math.round(window.usedPercent));
+  const clamped = Math.max(0, Math.min(100, window.usedPercent));
+  const used = expired ? null : Math.round(clamped);
   return {
     key: `${accountId}:${window.kind}:${window.id}`,
     label,
     used,
+    remaining: expired ? null : Math.round(100 - clamped),
     resetsAt: expired ? undefined : window.resetsAt,
     segments: [{ key: window.id, used, expired }],
   };
@@ -329,7 +333,7 @@ function UsageWindow({ window }: { window: HoverWindow }) {
   const gt = useGT();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
-  const { label, used, resetsAt } = window;
+  const { label, used, remaining, resetsAt } = window;
   const time = resetsAt ? formatDateTimeTimestamp(resetsAt, timestampFormat) : "";
   return (
     <div className="space-y-1 border-t border-border pt-2">
@@ -338,7 +342,7 @@ function UsageWindow({ window }: { window: HoverWindow }) {
           ? gt`${{ label }} · Waiting to refresh`
           : showUsed
             ? gt`${{ label }} · ${{ used }}% used`
-            : gt`${{ label }} · ${{ remaining: 100 - used }}% left`}
+            : gt`${{ label }} · ${{ remaining: remaining ?? 100 - used }}% left`}
       </p>
       <div className="flex h-1 gap-px">
         {window.segments.map(({ key, used, expired }) => (
@@ -352,7 +356,7 @@ function UsageWindow({ window }: { window: HoverWindow }) {
                   ? gt`Unavailable`
                   : showUsed
                     ? gt`${{ used: Math.round(used) }}% used`
-                    : gt`${{ remaining: 100 - Math.round(used) }}% left`
+                    : gt`${{ remaining: Math.round(100 - used) }}% left`
             }
             className={cn(
               "flex-1",
