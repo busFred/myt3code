@@ -126,6 +126,7 @@
   "bc180ba81f137d59": "更新があります",
   "a26766a65f6111e3": "T3 Code の新しいバージョンを利用できます。",
   "e63b9fa18a099b0c": ["T3 Code ", ["version"], " を利用できます。"],
+  "a7d49c095609febd": "This copy can’t install updates. Run the AppImage directly.",
   "ea99dc48faea2f7d": ["T3 Code ", ["version"], " を実行しています。"],
   "716c7a6c7bba40ad": "ダウンロード",
   "e821adbeb7085e2f": "後で",
@@ -221,6 +222,5 @@
   "a99041bf11de0677": "デスクトップの構成",
   "4188ef53a7b02ef1": "画像",
   "c38ec1ad5100c82e": "手動更新が必要です",
-  "50423d47fe8e463f": "このコピーでは更新をインストールできません。AppImage を直接実行するか、Ubuntu または Debian で .deb パッケージをインストールしてください。",
   "9836bb67559ddebc": "ダウンロードページを開く"
 }

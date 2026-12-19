@@ -126,6 +126,7 @@
   "bc180ba81f137d59": "有可用更新",
   "a26766a65f6111e3": "T3 Code 有新版本可用。",
   "e63b9fa18a099b0c": ["T3 Code ", ["version"], " 可用。"],
+  "a7d49c095609febd": "This copy can’t install updates. Run the AppImage directly.",
   "ea99dc48faea2f7d": ["你当前运行的是 T3 Code ", ["version"], "。"],
   "716c7a6c7bba40ad": "下载",
   "e821adbeb7085e2f": "稍后",
@@ -221,6 +222,5 @@
   "a99041bf11de0677": "桌面配置",
   "4188ef53a7b02ef1": "图片",
   "c38ec1ad5100c82e": "需要手动更新",
-  "50423d47fe8e463f": "此副本无法安装更新。请直接运行 AppImage，或在 Ubuntu 或 Debian 上安装 .deb 软件包。",
   "9836bb67559ddebc": "打开下载页面"
 }
