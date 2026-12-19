@@ -1057,7 +1057,7 @@ function PinGrip({
           data-sidebar-action-for={threadKey}
           aria-label={label}
           aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-          className="absolute start-0.5 top-5 flex size-4 touch-none cursor-grab items-center justify-center rounded-sm text-secondary-label hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:cursor-grabbing"
+          className="absolute start-0.5 top-5 flex size-4 touch-none cursor-grab items-center justify-center rounded-sm text-secondary-label group-focus-within/thread-item:opacity-100 group-hover/thread-item:opacity-100 [@media(hover:hover)]:opacity-0 hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:cursor-grabbing"
           onKeyDown={(event) => {
             if (event.key === "Escape" && pointer.current !== null) {
               event.currentTarget.releasePointerCapture(pointer.current);
@@ -1514,7 +1514,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 props.sessionRow || titleWraps
                   ? "line-clamp-2 break-words whitespace-normal"
                   : "truncate",
-                shouldRecede
+                shouldRecede && !props.sessionRow
                   ? "text-sidebar-foreground/75 group-hover/sidebar-row:text-sidebar-foreground group-focus-visible/sidebar-row:text-sidebar-foreground"
                   : status === "failed" && !isUnread && !isWoke
                     ? "text-sidebar-foreground/95"
@@ -2059,7 +2059,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       "[content-visibility:auto]",
       metaLine !== null && multiline
         ? props.sessionRow
-          ? "[contain-intrinsic-size:auto_--spacing(8.5)]"
+          ? "[contain-intrinsic-size:auto_--spacing(9.75)]"
           : outline
             ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
             : "[contain-intrinsic-size:auto_--spacing(13.5)]"
@@ -2095,7 +2095,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           (outline || props.sessionRow) && "relative",
           // Rows paint only inside their own box, so the list's 1px gap moves inside the row and
           // the project guide runs unbroken from row to row.
-          props.sessionRow && "-mb-px pb-px",
+          props.sessionRow && "group/thread-item -mb-px border-b border-sidebar-border pb-px",
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
             props.groupTint &&
@@ -2158,7 +2158,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 rowSurfaceClassName,
                 outline && skipOffscreenClassName,
                 multiline
-                  ? cn("flex flex-col justify-center px-2.5", props.sessionRow ? "py-px" : "py-1.5")
+                  ? cn(
+                      "flex flex-col justify-center px-2.5",
+                      props.sessionRow ? "gap-px py-0.75" : "py-1.5",
+                    )
                   : cn("flex items-center gap-2.5 px-2.5", props.sessionRow ? "h-7" : "h-9"),
                 // Lines titles up with the folder name, past its chevron and icon.
                 // Session rows step in just past their chats chevron, under the project icon.
