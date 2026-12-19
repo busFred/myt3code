@@ -229,7 +229,15 @@ interface RightPanelStoreState {
     device: Pick<DeviceTabTarget, "hostId" | "deviceId">,
   ) => void;
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string, fallback: string) => void;
-  openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
+  /**
+   * `ownPanel` skips a hosting chat's panel, which draws only its own thread's browsers, for a
+   * hosted side chat's tab the caller shows in the side chat's own view.
+   */
+  openBrowser: (
+    ref: ScopedThreadRef,
+    tabId: string | null,
+    options?: { readonly ownPanel?: boolean },
+  ) => void;
   openFile: (
     ref: ScopedThreadRef,
     relativePath: string,
@@ -1278,16 +1286,19 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             ),
           })),
         ),
-      openBrowser: (ref, tabId) =>
-        set((state) =>
-          userAction(state, scopedThreadKey(ref), (current) => {
+      openBrowser: (ref, tabId, options) =>
+        set((state) => {
+          const update = (current: ThreadRightPanelState) => {
             const surface = browserSurface(tabId);
             const withoutPlaceholder = tabId
               ? current.surfaces.filter((entry) => entry.id !== "browser:new")
               : current.surfaces;
             return upsertSurface({ ...current, surfaces: withoutPlaceholder }, surface);
-          }),
-        ),
+          };
+          return options?.ownPanel
+            ? userActionOnThread(state, scopedThreadKey(ref), update, false)
+            : userAction(state, scopedThreadKey(ref), update);
+        }),
       openPullRequest: (ref, target) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {

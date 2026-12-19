@@ -282,15 +282,32 @@ describe("showPreviewTab", () => {
     expect(panel()?.activeSurfaceId).toBe("browser:tab_d");
   });
 
-  it("floats a side chat's tab over the chat whose panel hosts that side chat", () => {
+  it("floats a side chat's tab over its host, or shows it in the side chat's own panel", () => {
     setup();
     const sideChat = scopeThreadRef(ref.environmentId, ThreadId.make("side-chat"));
+    const sideChatKey = scopedThreadKey(sideChat);
+    applyPreviewServerSnapshot(sideChat, {
+      threadId: sideChat.threadId,
+      tabId: "tab_side",
+      navStatus: { _tag: "Idle" },
+      canGoBack: false,
+      canGoForward: false,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      runtime: "server",
+    });
     const unhost = hostRightPanel(sideChat, ref);
-    showPreviewTab(ref, sideChat, "tab_side", { canFloat: true });
+    expect(showPreviewTab(ref, sideChat, "tab_side", { canFloat: true })).toBe(ref);
     expect(miniPlayerSource()).toEqual(browserMiniPlayerSource("tab_side", sideChat.threadId));
 
-    showPreviewTab(ref, sideChat, "tab_side", { canFloat: false });
-    expect(panel()?.activeSurfaceId).toBe("browser:tab_side");
+    // The host's panel draws only its own thread's browsers, so the side chat's own panel shows it.
+    usePreviewMiniPlayerStore.getState().close(ref);
+    expect(showPreviewTab(ref, sideChat, "tab_side", { canFloat: false })).toBe(sideChat);
+    const own = useRightPanelStore.getState().byThreadKey[sideChatKey];
+    expect(own?.isOpen).toBe(true);
+    expect(own?.activeSurfaceId).toBe("browser:tab_side");
+    expect(readThreadPreviewState(sideChat).activeTabId).toBe("tab_side");
+    expect(panel()?.surfaces.some((surface) => surface.id === "browser:tab_side")).not.toBe(true);
+    expect(miniPlayerSource()).toBeUndefined();
     unhost();
   });
 });

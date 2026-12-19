@@ -303,16 +303,36 @@ const PAGE_SIZE = 50;
 const CHILD_ROW_CLASS =
   "flex h-5.5 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
-function SessionItemRow(props: {
+type SessionItemRowProps = {
   rowKey: string;
   groupKey: string;
   icon: ReactNode;
   title: string;
   status: ReactNode;
   statusClassName?: string | undefined;
-  disabled?: boolean;
+  /** Why the row cannot act; it stays focusable so its tooltip can say so. */
+  disabledReason?: string | undefined;
   onClick?: (event: MouseEvent) => void;
-}) {
+};
+
+// Each server's machine grants preview access separately, so each row reads its own.
+function SessionServerRow(props: SessionItemRowProps & { environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const { environmentId, ...row } = props;
+  const canOpen = useAtomValue(previewEnvironment.open.permissionAtom(environmentId));
+  return (
+    <SessionItemRow
+      {...row}
+      disabledReason={
+        canOpen
+          ? undefined
+          : gt`Pair this client again with preview access to control browser previews.`
+      }
+    />
+  );
+}
+
+function SessionItemRow(props: SessionItemRowProps) {
   const content = (
     <>
       {props.icon}
@@ -323,17 +343,26 @@ function SessionItemRow(props: {
   return (
     <li>
       {props.onClick ? (
-        <button
-          type="button"
-          data-sidebar-row={props.rowKey}
-          data-sidebar-parent={props.groupKey}
-          disabled={props.disabled}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={props.onClick}
-          className={cn(CHILD_ROW_CLASS, "disabled:cursor-default disabled:opacity-60")}
+        <SharedTooltipTrigger
+          render={
+            <button
+              type="button"
+              data-sidebar-row={props.rowKey}
+              data-sidebar-parent={props.groupKey}
+              aria-disabled={props.disabledReason ? true : undefined}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={props.disabledReason ? undefined : props.onClick}
+              className={cn(
+                CHILD_ROW_CLASS,
+                "aria-disabled:cursor-default aria-disabled:opacity-60",
+              )}
+            />
+          }
+          label={props.disabledReason}
+          disabled={!props.disabledReason}
         >
           {content}
-        </button>
+        </SharedTooltipTrigger>
       ) : (
         <div
           data-sidebar-row={props.rowKey}
@@ -388,10 +417,10 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
     if (!owner) return;
     // A side chat's tab floats over the chat whose panel hosts it, or else over its own chat.
     const host = tab.ownerKey === props.sessionKey ? owner : rightPanelHostRef(owner);
-    show(event, host);
-    showPreviewTab(host, owner, tab.tabId, {
+    const shown = showPreviewTab(host, owner, tab.tabId, {
       canFloat: canOperatePreviewIn(owner.environmentId) && !tab.idle,
     });
+    show(event, shown);
   };
   const openServer = async (event: MouseEvent, entry: SessionServer) => {
     if (!session) return;
@@ -529,8 +558,9 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
             scopeThreadRef(entry.environmentId, entry.ownerThreadId),
           );
           return (
-            <SessionItemRow
+            <SessionServerRow
               key={`${entry.environmentId}:${server.pid}:${server.port}`}
+              environmentId={entry.environmentId}
               rowKey={`${groupKey}:${entry.environmentId}:${server.pid}:${server.port}`}
               groupKey={groupKey}
               icon={<ServerIcon aria-hidden className="size-3.5 shrink-0" />}
@@ -545,7 +575,6 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              disabled={entry.environmentId === session.environmentId && !canOperatePreview}
               onClick={(event) => void openServer(event, entry)}
             />
           );
