@@ -273,6 +273,16 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       assert.deepEqual(
         persisted.filter((rule) => rule.key.endsWith("+tab")),
         [
+          {
+            key: "ctrl+tab",
+            command: "chatPane.nextRecentTab",
+            when: "vscodeLayout && !terminalFocus",
+          },
+          {
+            key: "ctrl+shift+tab",
+            command: "chatPane.previousRecentTab",
+            when: "vscodeLayout && !terminalFocus",
+          },
           { key: "ctrl+tab", command: "thread.next", when: "isDesktop" },
           { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop" },
         ],
