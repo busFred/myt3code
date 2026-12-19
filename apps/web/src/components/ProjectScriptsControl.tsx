@@ -59,7 +59,7 @@ export type { NewProjectScriptInput, ProjectScriptActionResult };
 const NO_FILE_SCRIPTS: ReadonlyArray<T3ProjectFileScript> = [];
 
 interface ProjectScriptsControlProps {
-  displayMode?: "toolbar" | "panel";
+  displayMode?: "toolbar" | "panel" | "header";
   environmentId: EnvironmentId;
   scripts: ReadonlyArray<ProjectScript>;
   fileScripts?: ReadonlyArray<T3ProjectFileScript>;
@@ -93,6 +93,7 @@ export default function ProjectScriptsControl({
   const gt = useGT();
   const messages = useMessages();
   const isPanel = displayMode === "panel";
+  const isHeader = displayMode === "header";
   const ActionGroup = isPanel ? "div" : Group;
   const panelAnchorRef = React.useRef<HTMLDivElement | null>(null);
   const keybindings =
@@ -281,11 +282,13 @@ export default function ProjectScriptsControl({
           <SharedTooltipTrigger
             render={
               <ThreadDetailsControl
-                size="xs"
-                variant={isPanel ? "ghost" : "outline"}
+                size={isHeader ? "icon-xs" : "xs"}
+                variant={displayMode === "toolbar" ? "outline" : "ghost"}
                 part="primary"
                 panel={isPanel}
-                className={isPanel ? undefined : "w-7 sm:w-6 @3xl/header-actions:w-auto!"}
+                className={
+                  displayMode === "toolbar" ? "w-7 sm:w-6 @3xl/header-actions:w-auto!" : undefined
+                }
                 aria-label={gt`Run ${{ name: primaryScript.name }}`}
                 // Tooltip replaces the button data-slot, so toolbar theming needs a separate hook.
                 data-toolbar-control=""
@@ -306,7 +309,9 @@ export default function ProjectScriptsControl({
             <span
               dir="auto"
               className={cn(
-                "sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5",
+                isHeader
+                  ? "sr-only"
+                  : "sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5",
                 isPanel &&
                   cn("not-sr-only ml-0 min-w-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS),
               )}
@@ -316,7 +321,7 @@ export default function ProjectScriptsControl({
           </SharedTooltipTrigger>
           {isPanel ? (
             <span aria-hidden="true" className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} />
-          ) : (
+          ) : isHeader ? null : (
             <GroupSeparator className="hidden @3xl/header-actions:block" />
           )}
           <Menu
@@ -329,7 +334,7 @@ export default function ProjectScriptsControl({
                   render={
                     <ThreadDetailsControl
                       size={isPanel ? "sm" : "icon-xs"}
-                      variant={isPanel ? "ghost" : "outline"}
+                      variant={displayMode === "toolbar" ? "outline" : "ghost"}
                       part="secondary"
                       panel={isPanel}
                       aria-label={gt`Script actions`}

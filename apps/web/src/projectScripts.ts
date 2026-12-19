@@ -125,3 +125,30 @@ export function primaryProjectScript(scripts: ReadonlyArray<ProjectScript>): Pro
   const regular = scripts.find((script) => !script.runOnWorktreeCreate && !script.runOnSettle);
   return regular ?? scripts.find((script) => !script.runOnSettle) ?? null;
 }
+
+type ProjectScriptRunner = (scriptId: string) => (() => void) | undefined;
+const projectScriptRunners = new Map<string, ProjectScriptRunner[]>();
+
+/** A thread's open chat runs its project scripts, so callers outside it, like the palette, ask it. */
+export function registerProjectScriptRunner(
+  threadKey: string,
+  runner: ProjectScriptRunner,
+): () => void {
+  const runners = projectScriptRunners.get(threadKey) ?? [];
+  runners.push(runner);
+  projectScriptRunners.set(threadKey, runners);
+  return () => {
+    const index = runners.lastIndexOf(runner);
+    if (index !== -1) runners.splice(index, 1);
+    if (runners.length === 0 && projectScriptRunners.get(threadKey) === runners) {
+      projectScriptRunners.delete(threadKey);
+    }
+  };
+}
+
+/** Runs the script in the thread's open chat; false when that chat cannot run it. */
+export function runThreadProjectScript(threadKey: string, scriptId: string): boolean {
+  const run = projectScriptRunners.get(threadKey)?.at(-1)?.(scriptId);
+  run?.();
+  return run !== undefined;
+}

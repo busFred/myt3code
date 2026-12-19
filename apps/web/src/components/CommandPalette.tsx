@@ -282,6 +282,7 @@ import {
   PORT_FORWARD_GROUP_PREFIX,
   useCommandPalettePortForwardItem,
 } from "./CommandPalettePortForwardItems";
+import { useCommandPaletteProjectScriptItem } from "./CommandPaletteProjectScriptItems";
 import {
   CommandPaletteVirtualizedResults,
   createPaletteHighlight,
@@ -665,6 +666,7 @@ function OpenCommandPaletteDialog(props: {
     activeThread: activeThread ?? null,
     query: deferredQuery,
   });
+  const projectScriptItem = useCommandPaletteProjectScriptItem(activeThread ?? null);
   const currentView = viewStack.at(-1)?.view ?? null;
   const threadSearchQuery = currentView === null && !isActionsOnly ? deferredQuery : "";
   const [previousThreadSearchQuery, setPreviousThreadSearchQuery] = useState(threadSearchQuery);
@@ -1749,6 +1751,7 @@ function OpenCommandPaletteDialog(props: {
   }
 
   if (portForwardItem) actionItems.push(portForwardItem);
+  if (projectScriptItem) actionItems.push(projectScriptItem);
 
   const promptLinkTarget = paletteRouteTarget
     ? paletteRouteTarget.kind === "server"
