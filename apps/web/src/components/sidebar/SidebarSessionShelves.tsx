@@ -56,7 +56,9 @@ function SessionShelfBar(props: {
       >
         <Icon aria-hidden className="size-3.5 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-start">{preferences.labels[shelf]}</span>
-        <span className="text-2xs tabular-nums text-sidebar-muted-foreground">{count ?? "…"}</span>
+        {count === null ? null : (
+          <span className="text-2xs tabular-nums text-sidebar-muted-foreground">{count}</span>
+        )}
         <ChevronDownIcon
           aria-hidden
           className={cn(
