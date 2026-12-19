@@ -1,11 +1,37 @@
 import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts";
-import { describe, it } from "@effect/vitest";
+import { describe, expect, it, vi } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 
 import * as Story from "../testkit/story/Story.ts";
 
 const { Auth, Connection, Onboarding } = Story;
 
 describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
+  it.effect("refuses redirects when redeeming an automatic pairing", () => {
+    const host = Story.Host.define("env-no-redirect", {
+      httpBaseUrl: "https://pair.example.test",
+    });
+
+    return Story.make({ name: "pairing-refuses-redirects", hosts: [host] })(
+      Story.do("pair without following redirects", (state) =>
+        Effect.gen(function* () {
+          using fetch = vi.spyOn(state.host(host), "handleFetch");
+          yield* state.onboarding().registerPairing({
+            host: host.options.httpBaseUrl,
+            pairingCode: "pairing-code",
+            refuseRedirects: true,
+          });
+          const descriptor = fetch.mock.calls.find(
+            ([url]) => url.pathname === "/.well-known/t3/environment",
+          );
+          const token = fetch.mock.calls.find(([url]) => url.pathname === "/oauth/token");
+          expect(token?.[1].redirect).toBe("error");
+          expect(descriptor?.[1].redirect).toBe("error");
+        }),
+      ),
+    );
+  });
+
   it.effect(
     "negotiates DPoP pairing with restricted scopes, adds multi-route LAN pairing, and normalizes bearer URL updates",
     () => {

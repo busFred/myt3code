@@ -1,11 +1,49 @@
-import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts";
-import { describe, it } from "@effect/vitest";
+import { EnvironmentId, ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts";
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 
 import * as Story from "../testkit/story/Story.ts";
 
 const { Auth, Connection } = Story;
 
 describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
+  it.effect("removes an auto-added environment even if revoking its session fails", () => {
+    const host = Story.Host.define("env-auto-added", {
+      httpBaseUrl: "https://auto.example.test",
+    });
+    const via = EnvironmentId.make("env-source");
+
+    return Story.make({ name: "remove-auto-added-offline", hosts: [host] })(
+      Story.do("pair automatically and remove after revocation fails", (state) =>
+        Effect.gen(function* () {
+          yield* state.onboarding().registerPairing({
+            host: host.options.httpBaseUrl,
+            pairingCode: "pairing-code",
+            autoAddedVia: via,
+          });
+          yield* state
+            .registry()
+            .removeAutoAdded(host.environmentId, via, () => Effect.fail("offline"));
+          expect(state.storage.targetsByEnv.has(host.environmentId)).toBe(false);
+          expect(state.storage.removedEnvs.has(host.environmentId)).toBe(false);
+        }),
+      ),
+      Story.Client.pair(host),
+      Story.do("keep a manual pairing", (state) =>
+        Effect.gen(function* () {
+          let revoked = false;
+          yield* state.registry().removeAutoAdded(host.environmentId, via, () =>
+            Effect.sync(() => {
+              revoked = true;
+            }),
+          );
+          expect(revoked).toBe(false);
+          expect(state.storage.targetsByEnv.has(host.environmentId)).toBe(true);
+        }),
+      ),
+    );
+  });
+
   it.effect(
     "ignores offline for primary, gates relay while offline, honors retryNow, and prioritizes disconnect over wakeups",
     () => {
