@@ -429,8 +429,12 @@ export function parseVsCodeThemeFile(value: unknown, resolve: M = mSource): Them
     surface: solidOver(canvas, "editorWidget.background") ?? derived.surface,
     surfaceRaised: surfaceRaisedHex,
     surfaceOverlay:
-      solidOver(canvas, "menu.background", "quickInput.background", "dropdown.background") ??
-      derived.surfaceOverlay,
+      solidOver(canvas, "menu.background", "dropdown.background") ??
+      (typeof value.type === "string" && value.type.toLowerCase() === "hc-black"
+        ? "#000000"
+        : appearance === "dark"
+          ? "#3c3c3c"
+          : "#ffffff"),
     border:
       solidOver(canvas, "panel.border", "editorGroup.border", "contrastBorder") ?? derived.border,
     input: inputHex,
