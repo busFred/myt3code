@@ -423,7 +423,7 @@ function getAutoUpdateDisabledReason(args: {
   if (args.platform === "linux" && !args.appImage && !args.isDebPackage) {
     return m(
       msg(
-        "If you extracted an AppImage, point your shortcut to the original AppImage or install the .deb on Ubuntu or Debian. If you used a package manager, update through it.",
+        "If you extracted an AppImage, point your shortcut to the original AppImage. If you used a package manager, update through it.",
       ),
     );
   }
@@ -1429,7 +1429,11 @@ export const make = Effect.gen(function* () {
             Effect.provide(serviceUpdateContext),
             Effect.mapError((cause) => new DesktopReinstallError({ reason: cause.message })),
           );
-          const download = yield* downloadAvailableUpdate("explicit");
+          const download = yield* downloadAvailableUpdate(
+            "explicit",
+            undefined,
+            environment.appVersion,
+          );
           if (!download.completed) {
             return yield* fail(
               (yield* Ref.get(updateStateRef)).message ?? "The download did not complete.",
