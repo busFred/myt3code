@@ -13,8 +13,26 @@ import {
   resolveLocalCheckoutBranchMismatch,
   sanitizeNewRefName,
   shouldIncludeBranchPickerItem,
+  shouldShowComposerContextStrip,
   isBranchHoldCurrent,
 } from "./BranchToolbar.logic";
+
+describe("shouldShowComposerContextStrip", () => {
+  it("shows the machine indicator in active threads even when persistence is off", () => {
+    const input = {
+      isDraftHeroState: false,
+      persistInActiveThreads: false,
+      hasActiveProject: true,
+      isGitRepo: true,
+      showEnvironmentIndicator: true,
+    };
+    expect(shouldShowComposerContextStrip(input)).toBe(true);
+    expect(shouldShowComposerContextStrip({ ...input, showEnvironmentIndicator: false })).toBe(
+      false,
+    );
+    expect(shouldShowComposerContextStrip({ ...input, hasActiveProject: false })).toBe(false);
+  });
+});
 
 describe("resolveDraftEnvModeAfterBranchChange", () => {
   it("switches to local mode when returning from an existing worktree to the main worktree", () => {
