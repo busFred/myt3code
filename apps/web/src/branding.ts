@@ -34,6 +34,6 @@ export const APP_DISPLAY_NAME =
 export const APP_VERSION = import.meta.env.APP_VERSION || "0.0.0";
 /** The commit this client was built from; empty in development. */
 export const APP_BUILD = import.meta.env.APP_BUILD || undefined;
-export const DESKTOP_DOWNLOAD_URL = "https://t3.codes/download";
+export const DESKTOP_DOWNLOAD_URL = "https://github.com/busFred/myt3code/releases/latest";
 // Redirects to the App Store or Google Play to match the phone that opens it.
 export const MOBILE_APP_URL = "https://t3.codes/mobile";
