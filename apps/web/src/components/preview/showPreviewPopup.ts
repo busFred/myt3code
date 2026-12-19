@@ -21,15 +21,16 @@ export function showPreviewPopup(
 
 /**
  * Brings `threadRef`'s browser tab back into view, including one whose floating preview was
- * closed, over `hostRef`'s chat: the thread itself, or the chat whose panel hosts it. It floats
- * unless the open panel already holds it or it cannot float; then the panel shows it.
+ * closed, and returns the chat to show for it. The tab floats over `hostRef`'s chat: the thread
+ * itself, or the chat whose panel hosts it. When the open panel already holds it or it cannot
+ * float, a panel shows it: a hosted thread's own, since the host's draws only its own browsers.
  */
 export function showPreviewTab(
   hostRef: ScopedThreadRef,
   threadRef: ScopedThreadRef,
   tabId: string,
   options: { readonly canFloat: boolean },
-): void {
+): ScopedThreadRef {
   const hosted = scopedThreadKey(hostRef) !== scopedThreadKey(threadRef);
   const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, hostRef);
   const docked =
@@ -37,11 +38,12 @@ export function showPreviewTab(
     panel.isOpen &&
     panel.surfaces.some((surface) => surface.kind === "preview" && surface.resourceId === tabId);
   if (docked || !options.canFloat) {
-    useRightPanelStore.getState().openBrowser(threadRef, tabId);
+    useRightPanelStore.getState().openBrowser(threadRef, tabId, { ownPanel: hosted });
     setActivePreviewTab(threadRef, tabId);
-    return;
+    return threadRef;
   }
   usePreviewMiniPlayerStore
     .getState()
     .open(hostRef, browserMiniPlayerSource(tabId, hosted ? threadRef.threadId : undefined));
+  return hostRef;
 }
