@@ -1,10 +1,12 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, type PreviewSessionSnapshot, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import { readThreadPreviewState, type ThreadPreviewState } from "../../previewStateStore";
 import { makeThreadFixture } from "../../test-fixtures";
 import {
+  deriveSessionBrowserTabs,
   deriveSessionServers,
   deriveSidebarSessionChildren,
   reuseUnchangedLists,
@@ -76,7 +78,8 @@ describe("deriveSidebarSessionChildren", () => {
 
 describe("deriveSessionServers", () => {
   const environmentId = EnvironmentId.make("env");
-  const key = (id: string) => scopedThreadKey(scopeThreadRef(environmentId, ThreadId.make(id)));
+  const key = (id: string, environment = environmentId) =>
+    scopedThreadKey(scopeThreadRef(environment, ThreadId.make(id)));
   const server = (port: number, terminal: string | null, agent: string | null) => ({
     host: "127.0.0.1",
     port,
@@ -97,30 +100,107 @@ describe("deriveSessionServers", () => {
       [viaBoth, viaSubagent, elsewhere],
       sessionByChild,
     );
-    expect(servers.get(key("session"))).toEqual([viaBoth, viaSubagent]);
-    expect(servers.get(key("other"))).toEqual([elsewhere]);
+    expect(servers.get(key("session"))).toEqual([
+      { environmentId, ownerThreadId: "session", server: viaBoth },
+      { environmentId, ownerThreadId: "subagent", server: viaSubagent },
+    ]);
+    expect(servers.get(key("other"))?.map((entry) => entry.server)).toEqual([elsewhere]);
+  });
+
+  it("keeps a linked machine's server on that machine under a local session", () => {
+    const linked = EnvironmentId.make("linked");
+    const delegatedChild = key("delegated", linked);
+    const remote = server(5173, null, "delegated");
+    const servers = deriveSessionServers(
+      linked,
+      [remote],
+      new Map([[delegatedChild, key("session")]]),
+    );
+    expect(servers.get(key("session"))).toEqual([
+      { environmentId: linked, ownerThreadId: "delegated", server: remote },
+    ]);
   });
 
   it("keeps unchanged lists, and the whole map when nothing changed, so rows skip renders", () => {
-    const first = new Map([
-      [key("a"), [server(3000, "a", null)]],
-      [key("b"), [server(3001, "b", null)]],
-    ]);
-    const kept = reuseUnchangedLists(undefined, first, sameSessionServer);
+    const entry = (port: number, thread: string) => ({
+      environmentId,
+      ownerThreadId: ThreadId.make(thread),
+      server: server(port, thread, null),
+    });
+    const kept = reuseUnchangedLists(
+      undefined,
+      new Map([
+        [key("a"), [entry(3000, "a")]],
+        [key("b"), [entry(3001, "b")]],
+      ]),
+      sameSessionServer,
+    );
     const rescanned = new Map([
-      [key("a"), [server(3000, "a", null)]],
-      [key("b"), [server(3001, "b", null)]],
+      [key("a"), [entry(3000, "a")]],
+      [key("b"), [entry(3001, "b")]],
     ]);
     expect(reuseUnchangedLists(kept, rescanned, sameSessionServer)).toBe(kept);
     const changed = reuseUnchangedLists(
       kept,
       new Map([
-        [key("a"), [server(3000, "a", null)]],
-        [key("b"), [server(3005, "b", null)]],
+        [key("a"), [entry(3000, "a")]],
+        [key("b"), [entry(3005, "b")]],
       ]),
       sameSessionServer,
     );
     expect(changed).not.toBe(kept);
     expect(changed.get(key("a"))).toBe(kept.get(key("a")));
+  });
+});
+
+describe("deriveSessionBrowserTabs", () => {
+  const environmentId = EnvironmentId.make("env");
+  const key = (id: string) => scopedThreadKey(scopeThreadRef(environmentId, ThreadId.make(id)));
+  const tab = (
+    threadId: string,
+    tabId: string,
+    extra: Partial<PreviewSessionSnapshot> = {},
+  ): PreviewSessionSnapshot => ({
+    threadId,
+    tabId,
+    navStatus: { _tag: "Success", url: "http://localhost:3000/docs", title: "" },
+    canGoBack: false,
+    canGoForward: false,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    ...extra,
+  });
+  const state = (...tabs: PreviewSessionSnapshot[]): ThreadPreviewState => ({
+    ...readThreadPreviewState(scopeThreadRef(environmentId, ThreadId.make("unused"))),
+    sessions: Object.fromEntries(tabs.map((entry) => [entry.tabId, entry])),
+  });
+
+  it("lists a side chat's tabs under its session and leaves out an agent's hidden tabs", () => {
+    const tabs = deriveSessionBrowserTabs(
+      {
+        [key("session")]: state(tab("session", "own")),
+        [key("side-chat")]: state(
+          tab("side-chat", "shown", { runtime: "server", automationOwner: "agent" }),
+          tab("side-chat", "hidden", { runtime: "server", reveal: false }),
+        ),
+      },
+      new Map([[key("side-chat"), key("session")]]),
+    );
+    expect(tabs.get(key("session"))).toEqual([
+      {
+        ownerKey: key("session"),
+        tabId: "own",
+        title: "localhost:3000",
+        agent: false,
+        idle: false,
+      },
+      {
+        ownerKey: key("side-chat"),
+        tabId: "shown",
+        title: "localhost:3000",
+        agent: true,
+        idle: false,
+      },
+    ]);
+    expect(tabs.has(key("side-chat"))).toBe(false);
   });
 });

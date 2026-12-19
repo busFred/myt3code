@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
@@ -19,16 +20,20 @@ export function showPreviewPopup(
 }
 
 /**
- * Brings a browser tab back into view, including one whose floating preview was closed. It floats
- * over chat unless the open panel already holds it or it cannot float; then the panel shows it.
+ * Brings `threadRef`'s browser tab back into view, including one whose floating preview was
+ * closed, over `hostRef`'s chat: the thread itself, or the chat whose panel hosts it. It floats
+ * unless the open panel already holds it or it cannot float; then the panel shows it.
  */
 export function showPreviewTab(
+  hostRef: ScopedThreadRef,
   threadRef: ScopedThreadRef,
   tabId: string,
   options: { readonly canFloat: boolean },
 ): void {
-  const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
+  const hosted = scopedThreadKey(hostRef) !== scopedThreadKey(threadRef);
+  const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, hostRef);
   const docked =
+    !hosted &&
     panel.isOpen &&
     panel.surfaces.some((surface) => surface.kind === "preview" && surface.resourceId === tabId);
   if (docked || !options.canFloat) {
@@ -36,5 +41,7 @@ export function showPreviewTab(
     setActivePreviewTab(threadRef, tabId);
     return;
   }
-  usePreviewMiniPlayerStore.getState().open(threadRef, browserMiniPlayerSource(tabId));
+  usePreviewMiniPlayerStore
+    .getState()
+    .open(hostRef, browserMiniPlayerSource(tabId, hosted ? threadRef.threadId : undefined));
 }

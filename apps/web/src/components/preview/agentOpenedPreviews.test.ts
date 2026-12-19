@@ -268,20 +268,32 @@ describe("showPreviewTab", () => {
     setup();
     usePreviewMiniPlayerStore.getState().open(ref, browserMiniPlayerSource("tab_a"));
     usePreviewMiniPlayerStore.getState().close(ref);
-    showPreviewTab(ref, "tab_a", { canFloat: true });
+    showPreviewTab(ref, ref, "tab_a", { canFloat: true });
     expect(floatingTabId()).toBe("tab_a");
 
     // A tab the open panel already holds is focused there instead of floating twice.
     useRightPanelStore.getState().openBrowser(ref, "tab_b");
     useRightPanelStore.getState().openBrowser(ref, "tab_c");
-    showPreviewTab(ref, "tab_b", { canFloat: true });
+    showPreviewTab(ref, ref, "tab_b", { canFloat: true });
     expect(panel()?.activeSurfaceId).toBe("browser:tab_b");
     expect(floatingTabId()).toBe("tab_a");
 
     useRightPanelStore.getState().close(ref);
-    showPreviewTab(ref, "tab_d", { canFloat: false });
+    showPreviewTab(ref, ref, "tab_d", { canFloat: false });
     expect(panel()?.isOpen).toBe(true);
     expect(panel()?.activeSurfaceId).toBe("browser:tab_d");
+  });
+
+  it("floats a side chat's tab over the chat whose panel hosts that side chat", () => {
+    setup();
+    const sideChat = scopeThreadRef(ref.environmentId, ThreadId.make("side-chat"));
+    const unhost = hostRightPanel(sideChat, ref);
+    showPreviewTab(ref, sideChat, "tab_side", { canFloat: true });
+    expect(miniPlayerSource()).toEqual(browserMiniPlayerSource("tab_side", sideChat.threadId));
+
+    showPreviewTab(ref, sideChat, "tab_side", { canFloat: false });
+    expect(panel()?.activeSurfaceId).toBe("browser:tab_side");
+    unhost();
   });
 });
 

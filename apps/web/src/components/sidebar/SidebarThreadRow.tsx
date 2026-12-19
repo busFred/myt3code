@@ -173,7 +173,11 @@ import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
-import type { SidebarSessionControls, SidebarSessionChildrenProps } from "./SidebarSessionChildren";
+import type {
+  SidebarSessionControls,
+  SidebarSessionChildrenProps,
+  SidebarSessionControlsProps,
+} from "./SidebarSessionChildren";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -917,12 +921,13 @@ type SidebarThreadRowProps = {
   isActive: boolean;
   sessionChildren?: SidebarSessionChildrenProps["threads"] | undefined;
   sessionTasks?: SidebarSessionChildrenProps["tasks"] | undefined;
-  sessionBrowserTabs?: SidebarSessionChildrenProps["browserTabs"] | undefined;
-  sessionServers?: SidebarSessionChildrenProps["servers"] | undefined;
-  sessionTaskSteps?: SidebarSessionChildrenProps["taskSteps"] | undefined;
+  sessionTasksLoaded?: boolean | undefined;
   sessionActiveChildKey?: string | null | undefined;
   sessionChildActions?:
-    | (Pick<SidebarSessionChildrenProps, "providerEntries" | "onNavigate"> & {
+    | (Pick<
+        SidebarSessionControlsProps,
+        "providerEntries" | "onNavigate" | "serverEnvironmentId"
+      > & {
         Controls: typeof SidebarSessionControls;
       })
     | undefined;
@@ -2043,9 +2048,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       sessionKey={threadKey}
       threads={props.sessionChildren ?? []}
       tasks={props.sessionTasks ?? []}
-      browserTabs={props.sessionBrowserTabs ?? []}
-      servers={props.sessionServers ?? []}
-      taskSteps={props.sessionTaskSteps ?? []}
+      serverEnvironmentId={props.sessionChildActions.serverEnvironmentId}
+      tasksLoaded={props.sessionTasksLoaded === true}
       activeChildKey={props.sessionActiveChildKey ?? null}
       familyMounted={props.isActive}
       inProjectFolder={!!inProjectFolder}
