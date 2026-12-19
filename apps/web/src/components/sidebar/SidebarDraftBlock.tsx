@@ -220,7 +220,12 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     onDiscard(draftId);
   };
   return (
-    <li className={cn("list-none", props.sessionRow ? "-mb-px pb-px" : "py-0.5")}>
+    <li
+      className={cn(
+        "list-none",
+        props.sessionRow ? "-mb-px border-b border-sidebar-border pb-px" : "py-0.5",
+      )}
+    >
       <div
         role="button"
         tabIndex={0}
@@ -247,7 +252,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
           className={cn(
             "relative z-10",
             props.sessionRow
-              ? "flex flex-col justify-center px-2.5 py-px ps-5"
+              ? "flex flex-col justify-center gap-px px-2.5 py-0.75 ps-5"
               : "h-(--sidebar-card-height) px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
           )}
           style={{ "--sidebar-card-height": props.cardHeight } as CSSProperties}
