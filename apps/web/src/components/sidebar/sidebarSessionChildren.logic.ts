@@ -4,10 +4,23 @@ import { deriveThreadRelationshipGraph } from "@t3tools/client-runtime/state/thr
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import {
   isListedThreadLineage,
+  type DiscoveredLocalServer,
   type EnvironmentId,
+  type OrchestrationV2PlanStep,
   type OrchestrationV2ThreadShell,
   type ThreadId,
 } from "@t3tools/contracts";
+
+import { previewNavStatus, type ThreadPreviewState } from "~/previewStateStore";
+
+export type SessionBrowserTab = {
+  readonly tabId: string;
+  readonly title: string | null;
+  readonly agent: boolean;
+  readonly idle: boolean;
+};
+
+export type SessionTaskStep = Pick<OrchestrationV2PlanStep, "id" | "text" | "status">;
 
 export function deriveSidebarSessionChildren(
   threads: readonly EnvironmentThreadShell[],
@@ -91,4 +104,98 @@ export function deriveSidebarSessionChildren(
     );
   }
   return { childrenBySession, sessionByChild };
+}
+
+function pageTitle(navStatus: { readonly url: string; readonly title: string }) {
+  if (navStatus.title.trim().length > 0) return navStatus.title;
+  try {
+    return new URL(navStatus.url).host || null;
+  } catch {
+    return null;
+  }
+}
+
+export function deriveSessionBrowserTabs(
+  previewByThreadKey: Readonly<Record<string, ThreadPreviewState>>,
+) {
+  const tabsBySession = new Map<string, SessionBrowserTab[]>();
+  for (const [threadKey, state] of Object.entries(previewByThreadKey)) {
+    const tabs: SessionBrowserTab[] = [];
+    for (const snapshot of Object.values(state.sessions)) {
+      if (state.closingTabIds.has(snapshot.tabId)) continue;
+      const overlay = state.desktopByTabId[snapshot.tabId] ?? null;
+      const navStatus = previewNavStatus(snapshot, overlay);
+      tabs.push({
+        tabId: snapshot.tabId,
+        title: navStatus._tag === "Idle" ? null : pageTitle(navStatus),
+        agent:
+          snapshot.runtime === "server"
+            ? snapshot.automationOwner !== undefined
+            : overlay?.controller === "agent",
+        idle: navStatus._tag === "Idle",
+      });
+    }
+    if (tabs.length > 0) tabsBySession.set(threadKey, tabs);
+  }
+  return tabsBySession;
+}
+
+// A server a subagent or side chat started belongs to the session row that lists that chat.
+export function deriveSessionServers(
+  environmentId: EnvironmentId,
+  servers: readonly DiscoveredLocalServer[],
+  sessionByChild: ReadonlyMap<string, string | null>,
+) {
+  const serversBySession = new Map<string, DiscoveredLocalServer[]>();
+  for (const server of servers) {
+    const sessions = new Set<string>();
+    for (const threadId of [server.terminal?.threadId, server.agent?.threadId]) {
+      if (!threadId) continue;
+      const key = scopedThreadKey(scopeThreadRef(environmentId, threadId));
+      sessions.add(sessionByChild.get(key) ?? key);
+    }
+    for (const session of sessions) {
+      const list = serversBySession.get(session);
+      if (list) list.push(server);
+      else serversBySession.set(session, [server]);
+    }
+  }
+  return serversBySession;
+}
+
+export const sameSessionBrowserTab = (a: SessionBrowserTab, b: SessionBrowserTab) =>
+  a.tabId === b.tabId && a.title === b.title && a.agent === b.agent && a.idle === b.idle;
+
+export const sameSessionServer = (a: DiscoveredLocalServer, b: DiscoveredLocalServer) =>
+  a.url === b.url &&
+  a.pid === b.pid &&
+  a.processName === b.processName &&
+  a.terminal?.threadId === b.terminal?.threadId &&
+  a.agent?.threadId === b.agent?.threadId;
+
+export const sameSessionTaskStep = (a: SessionTaskStep, b: SessionTaskStep) =>
+  a.id === b.id && a.text === b.text && a.status === b.status;
+
+export function sameItems<A>(
+  left: readonly A[],
+  right: readonly A[],
+  same: (a: A, b: A) => boolean,
+): boolean {
+  return left.length === right.length && left.every((item, index) => same(item, right[index]!));
+}
+
+/** Keeps each unchanged list, and the whole map when nothing changed, so memoized rows skip. */
+export function reuseUnchangedLists<A>(
+  previous: ReadonlyMap<string, readonly A[]> | undefined,
+  next: Map<string, readonly A[]>,
+  same: (a: A, b: A) => boolean,
+): ReadonlyMap<string, readonly A[]> {
+  if (previous === undefined) return next;
+  let changed = previous.size !== next.size;
+  for (const [key, items] of next) {
+    const prior = previous.get(key);
+    if (prior && sameItems(prior, items, same)) next.set(key, prior);
+    else changed = true;
+  }
+  return changed ? next : previous;
 }

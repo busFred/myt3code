@@ -1302,6 +1302,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? null
       : (sessionChildren?.sessionByChild.get(scopedThreadKey(routeThreadRef)) ??
         scopedThreadKey(resolveListedAncestorThreadRef(routeThreadRef, threads)));
+  const sessionBrowserTabs = useAtomValue(layout?.sessionBrowserTabsAtom ?? NO_SESSION_DATA);
+  const sessionServers = useAtomValue(
+    layout && routeThreadRef
+      ? layout.sessionServersAtom(routeThreadRef.environmentId)
+      : NO_SESSION_DATA,
+  );
+  // The chat already loaded the open session's detail; any other row's tasks would cost a load.
+  const routeSessionTaskSteps = useAtomValue(
+    layout &&
+      routeTarget?.kind === "server" &&
+      routeThreadKey !== null &&
+      routeThreadKey === routeRowThreadKey
+      ? layout.sessionTaskStepsAtom(routeThreadKey)
+      : NO_SESSION_DATA,
+  );
   // The open draft's first send names its thread in place; a finalized draft reached by
   // navigation resolves through its redirect instead, and still reveals.
   const routeKeyInPlace = routeDraftThread?.promotedTo != null;
@@ -4243,6 +4258,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             : "slim";
                       const children = sessionChildren?.childrenBySession.get(threadKey);
                       const tasks = sessionTasks?.get(threadKey);
+                      const browserTabs = sessionBrowserTabs?.get(threadKey);
+                      const servers = sessionServers?.get(threadKey);
+                      const taskSteps =
+                        routeRowThreadKey === threadKey ? routeSessionTaskSteps : null;
                       return (
                         <MemoSortableThreadRow
                           key={threadKey}
@@ -4316,11 +4335,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           sessionChildren={children}
                           sessionTasks={tasks}
+                          sessionBrowserTabs={browserTabs}
+                          sessionServers={servers}
+                          sessionTaskSteps={taskSteps ?? undefined}
                           sessionActiveChildKey={
                             vscodeLayout && routeRowThreadKey === threadKey ? routeThreadKey : null
                           }
                           sessionChildActions={
-                            children?.length || tasks?.length ? sessionChildActions : undefined
+                            children?.length ||
+                            tasks?.length ||
+                            browserTabs?.length ||
+                            servers?.length ||
+                            taskSteps?.length
+                              ? sessionChildActions
+                              : undefined
                           }
                           revealRef={routeRowThreadKey === threadKey ? revealActiveRow : undefined}
                           isRouteThread={routeThreadKey === threadKey}

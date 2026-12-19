@@ -78,7 +78,7 @@ const activePreviewThreadKeysAtom = Atom.make<ActivePreviewThreadIndex>({
   keys: new Set<string>(),
 }).pipe(Atom.keepAlive, Atom.withLabel("preview:active-thread-keys"));
 
-const activePreviewSessionsAtom = Atom.make((get) => {
+export const activePreviewSessionsAtom = Atom.make((get) => {
   const byThreadKey: Record<string, ThreadPreviewState> = {};
   for (const threadKey of get(activePreviewThreadKeysAtom).keys) {
     const state = get(previewStateAtom(threadKey));
