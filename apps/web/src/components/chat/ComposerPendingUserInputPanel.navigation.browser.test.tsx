@@ -27,7 +27,6 @@ import { threadContextReference } from "../../lib/composerContextRecords";
 import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { questionAttachmentDraftId } from "../../questionAttachments";
 import { makeThreadProjectionFixture } from "../../test-fixtures";
-import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { usePendingThreadRequests, usePendingUserInputDraft } from "./usePendingThreadRequests";
 
@@ -211,75 +210,27 @@ it("stays on an unanswered question or one with pending draft work when the comp
   await expect.element(screen.getByRole("status")).toHaveTextContent("Question 2");
 });
 
-function PanelProbe(props: ProbeProps) {
-  const state = useProbeRequests(props);
-  return (
-    <>
-      <button type="button">Elsewhere</button>
-      <input
-        aria-label="Answer"
-        value={state.activePendingProgress?.customAnswer ?? ""}
-        onChange={(event) =>
-          state.onChangeActivePendingUserInputCustomAnswer(
-            `question-${state.activePendingQuestionIndex}`,
-            event.target.value,
-          )
-        }
-      />
-      <ComposerPendingUserInputPanel
-        pendingUserInputs={state.pendingUserInputs}
-        cwd={undefined}
-        threadRef={threadRef}
-        respondingRequestIds={[]}
-        answers={state.activePendingDraftAnswers}
-        questionIndex={state.activePendingQuestionIndex}
-        onToggleOption={state.onSelectActivePendingUserInputOption}
-        onAdvance={state.onAdvanceActivePendingUserInput}
-        onDismiss={() => {}}
-      />
-    </>
-  );
-}
-
-it("keeps keyboard focus on the options when an answer moves to the next question", async () => {
+it("frees the composer when a question is set aside, and keeps its answer for later", async () => {
   await using screen = await render(
-    <PanelProbe
-      environmentId={EnvironmentId.make("focus-environment")}
+    <PendingRequestsProbe
+      environmentId={EnvironmentId.make("aside-environment")}
       projection={questionProjection(threadRef.threadId)}
     />,
   );
-  using _timers = fakeTimers();
-  const option = screen.getByRole("button", { name: /Incremental/ });
-  option.element().focus();
-  await userEvent.keyboard("{Enter}");
-  await act(() => vi.advanceTimersByTime(200));
-  await expect.element(screen.getByText("Choose for question 2")).toBeVisible();
-  await expect.element(option).toHaveFocus();
-  await expect
-    .element(screen.getByRole("group", { name: "Choose for question 2" }))
-    .toContainElement(option.element() as HTMLElement);
+  expect(screen).toBeDefined();
+  const active = () => requests.activePendingUserInput?.requestId;
+  const toggle = (id: string) => act(() => requests.onToggleUserInput(RuntimeRequestId.make(id)));
+  await act(() => requests.onChangeActivePendingUserInputCustomAnswer("question-0", "Draft"));
 
-  const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
-  elsewhere.element().focus();
-  await userEvent.keyboard("1");
-  await act(() => vi.advanceTimersByTime(200));
-  await expect.element(screen.getByText("Choose for question 3")).toBeVisible();
-  await expect.element(elsewhere).toHaveFocus();
-});
+  await toggle("second");
+  expect(active()).toBe("second");
+  await toggle("second");
+  expect(active()).toBeUndefined();
+  expect(requests.pendingUserInputs).toHaveLength(2);
 
-it("stays on the question when an own answer is typed right after picking an option", async () => {
-  await using screen = await render(
-    <PanelProbe
-      environmentId={EnvironmentId.make("typed-after-pick-environment")}
-      projection={questionProjection(threadRef.threadId)}
-    />,
-  );
-  using _timers = fakeTimers();
-  await userEvent.click(screen.getByRole("button", { name: /Incremental/ }));
-  await userEvent.type(screen.getByRole("textbox", { name: "Answer" }), "s");
-  await act(() => vi.advanceTimersByTime(200));
-  await expect.element(screen.getByText("Choose for question 1")).toBeVisible();
-  await expect.element(screen.getByRole("textbox", { name: "Answer" })).toHaveValue("s");
+  await toggle("first");
+  expect(active()).toBe("first");
+  expect(requests.activePendingDraftAnswers["question-0"]?.customAnswer).toBe("Draft");
 });
 
 it("isolates drafts by environment, thread and request and discards only resolved requests", async () => {

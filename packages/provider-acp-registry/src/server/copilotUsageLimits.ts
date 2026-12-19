@@ -1,4 +1,5 @@
 import type { ServerProviderUsageLimits } from "@t3tools/contracts";
+import type { AcpRegistrySettings } from "../settings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   clampPercent,
@@ -12,6 +13,16 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+
+export function isCopilotAcpRegistrySettings(
+  settings: Pick<AcpRegistrySettings, "source" | "agentId" | "commandPath">,
+): boolean {
+  return (
+    (settings.source !== "local" && settings.agentId === "github-copilot-cli") ||
+    (settings.source === "local" &&
+      /^copilot(\.exe|\.cmd)?$/i.test(settings.commandPath.split(/[\\/]/).pop() ?? ""))
+  );
+}
 
 const CopilotQuotaSnapshot = Schema.Struct({
   percent_remaining: Schema.optional(Schema.NullOr(Schema.Number)),

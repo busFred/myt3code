@@ -81,6 +81,8 @@ const layerFixedPeerLink = (
         }),
       recordOutcome: () => Effect.void,
       recordExpiry: () => Effect.void,
+      setAutoLinkPreference: () => Effect.void,
+      refreshExpiry: () => Effect.succeedNone,
       ...overrides,
     }),
   );

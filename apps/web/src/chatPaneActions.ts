@@ -27,7 +27,7 @@ import { toastManager } from "./components/ui/toast";
 import { useComposerDraftStore } from "./composerDraftStore";
 import { createNewThreadHandler } from "./hooks/useHandleNewThread";
 import { getClientSettings } from "./hooks/useSettings";
-import { m } from "./i18n/messages";
+import { mSource as m } from "gt-react";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { readThreadShell } from "./state/entities";
 import { environmentThreadShells } from "./state/threads";

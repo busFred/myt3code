@@ -10365,7 +10365,17 @@
   "ec4bf0bce12d6b9c": "Association...",
   "3e42814d5a07cf27": "Associer",
   "2fa87a620c5db1e0": "Associer une pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " veut fusionner dans ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " veut fusionner dans ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Impossible d’enregistrer l’accès des mainteneurs",
   "0132728080519974": ["Impossible de copier le lien de la ", ["term", "select", { "cr": "demande de modification", "mr": "MR", "other": "PR" }]],
   "df7748381aa2e73b": ["Impossible de copier le numéro de la ", ["term", "select", { "cr": "demande de modification", "mr": "MR", "other": "PR" }]],
@@ -10405,7 +10415,7 @@
   "21143872c444ccc5": "Impossible de charger les artefacts",
   "8a1f9bbe21d7c3c8": "Précédent",
   "5eb8c8980296dbfb": "Suivant",
-  "c317fa79a76d4963": "Code source",
+  "c317fa79a76d4963": "Source",
   "552a619e54d5a384": "Aucun artefact pour cette révision",
   "92bb23bf0e906311": ["Cette branche n’est pas à jour par rapport à ", ["baseBranch"], "."],
   "03183bdbc98d63e5": [["count", "plural", { "one": ["Cette branche a ", ["formatted"], " commit de retard sur ", ["baseBranch"], "."], "other": ["Cette branche a ", ["formatted"], " commits de retard sur ", ["baseBranch"], "."] }]],
@@ -10748,7 +10758,6 @@
   "9dde74668b73ad29": "Répondre",
   "0bfeccb3889fefd7": "Commenter",
   "c92c71007261fb79": "Revue soumise",
-  "1549a5d96bbb3b25": "Approuver",
   "f398801cdffd7c63": "Vous avez approuvé",
   "7a05b13179a956f4": "Sans accès en écriture, votre approbation est visible mais ne compte pas pour les revues requises.",
   "0521b5748d7f17ca": "Demander des modifications",
@@ -10989,7 +10998,14 @@
   "90084d8fffa782d8": "Associée par vous",
   "d7ed527e069220cf": "Créée depuis ce fil",
   "8f6d43742110dd63": "Associée par l’agent",
-  "a3d03da7c8b9912e": ["associée", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "associée",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Trouvée dans la pile",
   "edd5611a96a67013": "Écartée",
   "3d6039f3e56f6448": "En attente de l’état de l’hôte",
@@ -11129,7 +11145,6 @@
   "c4da46c1c7f9360f": "Revue requise",
   "8bab2d861adc005b": "Prête à fusionner",
   "6b283ade3bc91978": "Vérifications réussies",
-  "444097f14feb63c5": "Approuvée",
   "1c995f89461b6918": "Approbation de modifications antérieures",
   "359dba03e38fe003": "Modifications demandées sur des changements antérieurs",
   "bc9204b56ac17f2f": "Revue rejetée sur des changements antérieurs",
@@ -12885,10 +12900,9 @@
   "be1f3ea0fa490562": "Le raccourci correspondant le plus récent l’emporte quand les deux conditions peuvent s’appliquer.",
   "bc73d7a0c9ccc021": "Corrigez l’expression ci-dessus pour continuer l’édition visuelle.",
   "7189314b73d9fe61": "Non attribué",
-  "affaa9baf4210546": "Default",
+  "affaa9baf4210546": "Par défaut",
   "d188aae2ef2f1815": "Aucun raccourci clavier attribué. Cliquez sur Non attribué pour en définir un.",
   "10e34cb0934dd4aa": "When",
-  "c317fa79a76d4963": "Source",
   "8fd76fb760f07d7b": "Actions",
   "d3866ead082d14e5": "Ajouter un raccourci clavier",
   "d4345c90894a3220": "Ouvrir keybindings.json",
@@ -15766,6 +15780,7 @@
   "e63d54d19bfab6c5": [["server"], " retiré"],
   "3945df5ce3096fc9": ["Se déconnecter de ", ["server"]],
   "ca1bdac0c5379462": ["Revérifier ", ["server"]],
+  "2354a8fa6832f30f": ["Turn ", ["server"], " back on for agents in T3 Code"],
   "68175de4e6df4d1d": ["Retirer ", ["server"], " ?"],
   "88159ef0732ea254": [["count", "plural", { "one": [["count"], " serveur MCP requiert votre attention"], "other": [["count"], " serveurs MCP requièrent votre attention"] }]],
   "7acaee18e3a7470e": ["Connexion requise pour ", ["provider"]],
@@ -16652,13 +16667,7 @@
   "5941295d99a5750d": ["Attente des E/S disque sur ", ["count"], " machines"],
   "363c45212a7c270b": [["count"], " machines sont surchargées"],
   "a5f1381358ff85c4": "Mémoire insuffisante",
-  "17cd422cc04c96ad": [
-    [
-      "name"
-    ],
-    " manque de mémoire"
-  ],
-  "73c1c19ec2b2398d": "Espace disque presque plein",
+  "17cd422cc04c96ad": [["name"], " manque de mémoire"],
   "ac73cf5a2fe2e009": [["name"], " n’a presque plus d’espace disque"],
   "761dcc4ab9495a43": "Attente des E/S disque",
   "7a223883fd320bba": ["Attente des E/S disque sur ", ["name"]],
@@ -17739,27 +17748,36 @@
   "90dc1a10c5f91071": [
     "Impossible de lister les cibles épinglées : ",
     [
-      "cause"
+      "count",
+      "plural",
+      {
+        "one": [["count"], " rapport de retour T3 rédigé"],
+        "other": [["count"], " rapports de retour T3 rédigés"]
+      }
     ]
   ],
-  "a76c815f75905b7c": [
-    "Impossible d’épingler ou de désépingler la connexion : ",
+  "e7c9da1231bedb7a": [
     [
-      "cause"
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de rédaction de ", ["count"], " rapport de retour T3"],
+        "other": ["Tentative de rédaction de ", ["count"], " rapports de retour T3"]
+      }
     ]
   ],
-  "2738331b829934c0": "Impossible d’épingler l’environnement",
-  "97f8c83ea826b655": "Impossible de désépingler l’environnement",
-  "fd9d8d170c75cbb5": "Échec de l’épinglage de l’environnement.",
-  "4836930a469c8a9c": "Échec du désépinglage de l’environnement.",
-  "70cf445fcddd0a13": "Désépingler",
-  "a0264063c718257f": "Épingler",
-  "3f48a92617b7e6ce": "Épinglés",
-  "f505b62311ba6476": "Autres environnements",
-  "36fe056f9e13d36f": [
-    "Désépingler ",
+  "99d5c1ebf7b55fa5": [
     [
-      "label"
+      "status",
+      "select",
+      {
+        "completed": "Retour T3 rédigé",
+        "declined": "Refus de rédiger un retour T3",
+        "failed": "Impossible de rédiger un retour T3",
+        "inProgress": "Rédaction d’un retour T3",
+        "other": "Rédaction d’un retour T3",
+        "stopped": "Arrêt de la rédaction d’un retour T3"
+      }
     ]
   ],
   "b71568956ab7ff02": [
@@ -18127,8 +18145,21 @@
   "a0a40e4f3b7652dd": ["Entrées du ", ["label"]],
   "6bfbb7478e35f0f6": "dictionnaire",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Impossible d'insérer les instructions de la compétence. Choisissez un fichier de compétence local complet et lisible.",
   "c626556267b04869": "La dictée n’a pas été envoyée. Sécurisez ou retirez les clés du brouillon d’origine, puis renvoyez-le.",

@@ -4776,7 +4776,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       </>
                     );
                   })()}
-
                 </ul>
               </SidebarSortableContext>
             </DndContext>

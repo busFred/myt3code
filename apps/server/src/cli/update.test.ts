@@ -32,6 +32,7 @@ import {
   prunePinnedRuntimes,
   readPosixLauncherTarget,
   resolveLauncherPath,
+  windowsLauncherScript,
 } from "../cloud/pinnedRuntime.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -458,7 +459,7 @@ it.layer(NodeServices.layer)("t3 update launcher", (it) => {
         }).pipe(Effect.provideService(HostProcess.Environment, { PATH: path.dirname(shim) }));
 
         assert.equal(Option.getOrUndefined(repointed), shim);
-        assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${targetEntryPath}" %*`);
+        assert.equal(yield* fs.readFileString(shim), windowsLauncherScript(targetEntryPath));
       }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
   );
 
@@ -1032,7 +1033,7 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
           ? []
           : [
               [
-                "releases?per_page=100&page=1",
+                "releases?per_page=20&page=1",
                 JSON.stringify(options.releaseIndex.tags.map((tag_name) => ({ tag_name }))),
               ] as const,
             ]),

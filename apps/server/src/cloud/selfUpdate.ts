@@ -50,11 +50,7 @@ import { readAlwaysOn } from "./alwaysOn.ts";
 import { bootServiceProgramOf, bootServiceUnitPath } from "./bootService.ts";
 import { runStagedServicePreflight } from "./servicePreflight.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
-import {
-  compareExactServiceVersions,
-  decodeServiceUnit,
-  isExactServiceVersion,
-} from "./serviceProtocol.ts";
+import { decodeServiceUnit, isExactServiceVersion } from "./serviceProtocol.ts";
 
 const isPreflightBlocked = Schema.is(PinnedRuntimePreflightBlockedError);
 
@@ -331,7 +327,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
       if (
         !isExactServiceVersion(targetVersion) ||
         targetVersion === refused ||
-        compareExactServiceVersions(targetVersion, staged ?? packageJson.version) <= 0
+        compareT3Versions(targetVersion, staged ?? packageJson.version) <= 0
       )
         return;
       yield* update({ targetVersion, stageOnly: true }).pipe(

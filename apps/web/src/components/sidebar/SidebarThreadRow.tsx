@@ -1964,7 +1964,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
   // Session rows show the status on their second line, like the VS Code extension's list.
   const sessionStatus =
-    props.sessionRow && topStatus && !isWokeStatus ? (
+    props.sessionRow && topStatus ? (
       <span
         className={cn("inline-flex shrink-0 items-center gap-1 font-medium", topStatus.className)}
       >
@@ -1972,39 +1972,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {topStatus.label}
       </span>
     ) : null;
-  const wokeButton = (
-    <SharedTooltipTrigger
-      holdPositionOnExit
-      render={
-        <button
-          type="button"
-          aria-label={gt`Dismiss Woke notification`}
-          onClick={handleAcknowledgeWokeClick}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-warning-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        >
-          <AlarmClockIcon aria-hidden className="size-3" />
-          <span role="status">
-            <T context="thread status: woke from snooze">Woke</T>
-          </span>
-        </button>
-      }
-      label={
-        <>
-          <T>Dismiss Woke notification</T>
-        </>
-      }
-    />
-  );
   // Session rows have no time slot on the title line, so line 2 shows the wake time, Woke, or
   // the settled time in the time's place.
   const sessionTime =
-    variantAction === "unsnooze" && props.snoozeWakeLabelText !== null ? (
+    variantAction === "unsnooze" && props.snoozedUntil !== null ? (
       <span className="inline-flex items-center gap-1 text-info-foreground">
         <AlarmClockIcon aria-hidden className="size-3" />
-        {props.snoozeWakeLabelText}
+        <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
       </span>
-    ) : isWokeStatus ? (
-      wokeButton
     ) : variantAction === "unsettle" ? (
       <RelativeTimeLabel timestamp={resolveSettledThreadTimestamp(thread)} />
     ) : (
@@ -2302,7 +2277,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <AlarmClockIcon aria-hidden className="size-3" />
                       <SnoozeWakeLabel snoozedUntil={props.snoozedUntil} />
                     </span>
-                  ) : ((inFolder && !props.sessionRow) || isWokeStatus) && topStatus ? (
+                  ) : (inFolder || isWokeStatus) && !props.sessionRow && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.
                     // Outline rows keep the room for the title and show the icon alone.
                     <span

@@ -32,7 +32,6 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { msg } from "gt-i18n";
 import { AppImageSetupError } from "@t3tools/shared/linuxAppImage";
-import { m } from "../i18n/messages.ts";
 
 import * as DesktopAlwaysOn from "../backend/DesktopAlwaysOn.ts";
 import * as DesktopBackendManager from "../backend/DesktopBackendManager.ts";
@@ -1428,7 +1427,7 @@ export const make = Effect.gen(function* () {
             Effect.provide(serviceUpdateContext),
             Effect.mapError((cause) => new DesktopReinstallError({ reason: cause.message })),
           );
-          const download = yield* downloadAvailableUpdate(false);
+          const download = yield* downloadAvailableUpdate("explicit");
           if (!download.completed) {
             return yield* fail(
               (yield* Ref.get(updateStateRef)).message ?? "The download did not complete.",
@@ -1955,7 +1954,7 @@ export const make = Effect.gen(function* () {
       };
     }).pipe(Effect.withSpan("desktop.updates.download")),
     downloadVersion: Effect.fn("desktop.updates.downloadVersion")(function* (version: string) {
-      const result = yield* downloadAvailableUpdate(true, undefined, version);
+      const result = yield* downloadAvailableUpdate("explicit", undefined, version);
       return {
         accepted: result.accepted,
         completed: result.completed,

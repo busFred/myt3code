@@ -34,7 +34,7 @@ import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as ServerConfig from "./config.ts";
 import * as ServiceLauncherClient from "./cloud/serviceLauncherClient.ts";
 import * as DeviceService from "./device/DeviceService.ts";
-import { pruneRuntimesOnStart } from "./cloud/selfUpdate.ts";
+import { pruneRuntimes } from "./cloud/selfUpdate.ts";
 import * as ProcessRunner from "./processRunner.ts";
 import { flushCompileCache } from "./compileCache.ts";
 import * as Keybindings from "./keybindings.ts";

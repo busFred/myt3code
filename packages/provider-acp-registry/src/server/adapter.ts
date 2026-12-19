@@ -24,6 +24,7 @@ import {
 } from "@t3tools/contracts/providerInstance";
 import { readCustomModelEntries } from "@t3tools/shared/model";
 import type { AcpRegistrySettings } from "../settings.ts";
+import { isCopilotAcpRegistrySettings } from "./copilotUsageLimits.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime";
 import type * as SecureRandom from "effect/crypto/SecureRandom";
@@ -73,16 +74,6 @@ export const ACP_REGISTRY_PROVIDER = ProviderDriverKind.make("acpRegistry");
 export const ACP_REGISTRY_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(ACP_REGISTRY_PROVIDER);
 
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
-
-export function isCopilotAcpRegistrySettings(
-  settings: Pick<AcpRegistrySettings, "source" | "agentId" | "commandPath">,
-): boolean {
-  return (
-    (settings.source !== "local" && settings.agentId === "github-copilot-cli") ||
-    (settings.source === "local" &&
-      /^copilot(\.exe|\.cmd)?$/i.test(settings.commandPath.split(/[\\/]/).pop() ?? ""))
-  );
-}
 
 export interface AcpRegistryAdapterOptions {
   readonly instanceId: Parameters<typeof makeAcpAdapter>[0]["instanceId"];

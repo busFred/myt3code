@@ -1083,6 +1083,7 @@ export function ThreadHeaderChanges({
   onOpenChanges: () => void;
 }) {
   const gt = useGT();
+  const formatDiffCount = new Intl.NumberFormat(useFormattingLocale()).format;
   const activeEnvironmentId = threadRef.environmentId;
   const changesBaseRef = useDiffPanelStore((state) => selectThreadBranchBaseRef(state, threadRef));
   const { data: gitStatus } = useEnvironmentQuery(

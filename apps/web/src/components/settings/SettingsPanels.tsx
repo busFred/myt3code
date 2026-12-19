@@ -311,7 +311,7 @@ function AboutVersionSection() {
             title: gt`Could not reinstall`,
             description:
               error instanceof Error
-                ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+                ? (thrownErrorMessage(error, messages) ?? error.message)
                 : gt`Reinstall failed.`,
           }),
         );

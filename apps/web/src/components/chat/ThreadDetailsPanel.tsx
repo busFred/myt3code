@@ -120,7 +120,6 @@ export function useThreadDetailsTaskFolder(
   );
 }
 
-
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const visible = useClientSettings(resolveThreadDetailsVisibility);
   const order = useClientSettings(resolveThreadDetailsOrder);

@@ -4132,12 +4132,7 @@
   "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
   "985e9f1dac7c604e": "Search projects",
   "c5411f9b4e5753a8": "Search projects...",
-  "a39800db88f2d5c6": [
-    "Project settings for ",
-    [
-      "project"
-    ]
-  ],
+  "a39800db88f2d5c6": ["Project settings for ", ["project"]],
   "67869bdb794465ef": "Thread search results",
   "234faf7d865dd9e7": "Couldn't search thread messages",
   "783b07af89f80cc1": "No threads found",
@@ -9481,7 +9476,17 @@
   "ec4bf0bce12d6b9c": "Linking...",
   "3e42814d5a07cf27": "Link",
   "2fa87a620c5db1e0": "Link pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " wants to merge into ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " wants to merge into ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Could not save maintainer access",
   "0132728080519974": ["Failed to copy ", ["term", "select", { "cr": "change request", "mr": "MR", "other": "PR" }], " link"],
   "df7748381aa2e73b": ["Failed to copy ", ["term", "select", { "cr": "change request", "mr": "MR", "other": "PR" }], " number"],
@@ -9863,7 +9868,6 @@
   "9dde74668b73ad29": "Reply",
   "0bfeccb3889fefd7": "Comment",
   "c92c71007261fb79": "Review submitted",
-  "1549a5d96bbb3b25": "Approve",
   "f398801cdffd7c63": "You approved",
   "7a05b13179a956f4": "Without write access, your approval is visible but doesn't count toward required reviews.",
   "0521b5748d7f17ca": "Request changes",
@@ -10093,7 +10097,14 @@
   "90084d8fffa782d8": "Linked by you",
   "d7ed527e069220cf": "Created from this thread",
   "8f6d43742110dd63": "Linked by the agent",
-  "a3d03da7c8b9912e": ["linked", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "linked",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Found in the stack",
   "edd5611a96a67013": "Dismissed",
   "3d6039f3e56f6448": "Waiting for host state",
@@ -10231,7 +10242,6 @@
   "c4da46c1c7f9360f": "Review required",
   "8bab2d861adc005b": "Ready to merge",
   "6b283ade3bc91978": "Checks passing",
-  "444097f14feb63c5": "Approved",
   "1c995f89461b6918": "Approved earlier changes",
   "359dba03e38fe003": "Changes requested earlier changes",
   "bc9204b56ac17f2f": "Review dismissed earlier changes",
@@ -12039,7 +12049,6 @@
   "affaa9baf4210546": "Default",
   "d188aae2ef2f1815": "No keyboard shortcut assigned. Click Unassigned to set one.",
   "10e34cb0934dd4aa": "When",
-  "c317fa79a76d4963": "Source",
   "8fd76fb760f07d7b": "Actions",
   "d3866ead082d14e5": "Add keybinding",
   "d4345c90894a3220": "Open keybindings.json",
@@ -14892,6 +14901,7 @@
   "e63d54d19bfab6c5": ["Removed ", ["server"]],
   "3945df5ce3096fc9": ["Sign out of ", ["server"]],
   "ca1bdac0c5379462": ["Check ", ["server"], " again"],
+  "2354a8fa6832f30f": ["Turn ", ["server"], " back on for agents in T3 Code"],
   "68175de4e6df4d1d": ["Remove ", ["server"], "?"],
   "88159ef0732ea254": [["count", "plural", { "one": [["count"], " MCP server needs attention"], "other": [["count"], " MCP servers need attention"] }]],
   "7acaee18e3a7470e": [["provider"], " needs a sign-in"],
@@ -15790,13 +15800,7 @@
   "5941295d99a5750d": [["count"], " machines have disk I/O waits"],
   "363c45212a7c270b": [["count"], " machines are overloaded"],
   "a5f1381358ff85c4": "Low on memory",
-  "17cd422cc04c96ad": [
-    [
-      "name"
-    ],
-    " is low on memory"
-  ],
-  "73c1c19ec2b2398d": "Almost out of disk space",
+  "17cd422cc04c96ad": [["name"], " is low on memory"],
   "ac73cf5a2fe2e009": [["name"], " is almost out of disk space"],
   "761dcc4ab9495a43": "Disk I/O waits",
   "7a223883fd320bba": ["Disk I/O waits on ", ["name"]],
@@ -16683,25 +16687,25 @@
   "90dc1a10c5f91071": [
     "Could not list pinned targets: ",
     [
-      "cause"
+      "count",
+      "plural",
+      {
+        "one": ["Wrote ", ["count"], " T3 feedback report"],
+        "other": ["Wrote ", ["count"], " T3 feedback reports"]
+      }
     ]
   ],
-  "a76c815f75905b7c": [
-    "Could not set connection pinned: ",
+  "e7c9da1231bedb7a": [
     [
-      "cause"
+      "count",
+      "plural",
+      {
+        "one": ["Tried to write ", ["count"], " T3 feedback report"],
+        "other": ["Tried to write ", ["count"], " T3 feedback reports"]
+      }
     ]
   ],
-  "2738331b829934c0": "Could not pin environment",
-  "97f8c83ea826b655": "Could not unpin environment",
-  "fd9d8d170c75cbb5": "Failed to pin the environment.",
-  "4836930a469c8a9c": "Failed to unpin the environment.",
-  "70cf445fcddd0a13": "Unpin",
-  "a0264063c718257f": "Pin",
-  "3f48a92617b7e6ce": "Pinned",
-  "f505b62311ba6476": "Other environments",
-  "36fe056f9e13d36f": [
-    "Unpin ",
+  "99d5c1ebf7b55fa5": [
     [
       "label"
     ]
@@ -17071,8 +17075,23 @@
   "a0a40e4f3b7652dd": [["label"], " entries"],
   "6bfbb7478e35f0f6": "dictionary",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" ", "via", " ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " ",
+        "via",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Couldn't insert skill instructions. Choose a complete, readable local skill file.",
   "c626556267b04869": "Dictation wasn’t sent. Secure or remove the keys in the original draft, then send again.",

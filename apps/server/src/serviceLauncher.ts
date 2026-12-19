@@ -405,7 +405,7 @@ function launcherCopyServiceUnit(contents: string, version: string): string | un
   const match = program.exec(contents);
   if (match === null) return SERVICE_UNIT_LAUNCHER_COPY.test(contents) ? contents : undefined;
   const [, prefix = "", current = "", suffix = ""] = match;
-  if (isExactServiceVersion(current) && compareExactServiceVersions(current, version) > 0) {
+  if (isExactServiceVersion(current) && compareT3Versions(current, version) > 0) {
     return undefined;
   }
   return contents.replace(
@@ -1544,7 +1544,7 @@ async function refreshServiceLauncher(baseDir: string, version: string): Promise
   const current = (
     await NodeFSP.readFile(NodePath.join(launcherDir, ".install-complete"), "utf8").catch(() => "")
   ).trim();
-  if (isExactServiceVersion(current) && compareExactServiceVersions(current, version) >= 0) return;
+  if (isExactServiceVersion(current) && compareT3Versions(current, version) >= 0) return;
   await publishServiceLauncher(launcherDir, runtimePaths(baseDir, version).entryPath, version);
 }
 

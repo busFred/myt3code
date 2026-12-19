@@ -12,7 +12,7 @@ import {
 import { T, Var, part, plural, useGT } from "gt-react";
 import { useState } from "react";
 
-import { m } from "../i18n/messages";
+import { mSource as m } from "gt-react";
 import {
   closeProjectSubmodulePicker,
   useProjectClone,

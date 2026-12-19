@@ -48,6 +48,8 @@ function makeRepositoryService(
           repository: null,
         }),
       discardClone: () => Effect.void,
+      listSubmodules: () => Effect.succeed([]),
+      fetchSubmodules: () => Effect.void,
       publishRepository: () => Effect.die("unused in ProjectCloneTracker tests"),
       publishHost: () => Effect.die("unused in ProjectCloneTracker tests"),
       ...overrides,

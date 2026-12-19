@@ -304,7 +304,9 @@ export function createWorkspaceFocusController(doc: Document) {
       const outer = area.parentElement?.closest<HTMLElement>(AREA_SELECTOR);
       return outer ? place(outer) : order(area);
     };
-    const areas = visibleAreas(appModal ?? doc).sort((left, right) => place(left) - place(right) || order(left) - order(right));
+    const areas = visibleAreas(appModal ?? doc).sort(
+      (left, right) => place(left) - place(right) || order(left) - order(right),
+    );
     if (areas.length === 0) return false;
     const activeArea = doc.activeElement?.closest<HTMLElement>(AREA_SELECTOR);
     const currentId = fromArea ?? activeArea?.dataset.workspaceArea ?? lastArea;

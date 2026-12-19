@@ -2,6 +2,7 @@ import { updatingTroubleshootingUrl } from "@t3tools/contracts/server";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { windowsPowerShellPath } from "@t3tools/shared/windowsSystem";
 import * as Duration from "effect/Duration";
+import { compareT3Versions } from "@t3tools/shared/semver";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -24,7 +25,6 @@ import {
   PinnedRuntimePreflightBlockedError,
 } from "./pinnedRuntime.ts";
 import {
-  compareExactServiceVersions,
   decodeServiceUnit,
   isExactServiceVersion,
   isSupportedLauncherProtocol,
@@ -389,7 +389,7 @@ export const runStagedServicePreflight = Effect.fn("cloud.service_preflight.run_
     // but every stable release since 0.0.43 accepts 3.
     const launcherProtocol =
       input.launcherProtocol ??
-      (compareExactServiceVersions(input.targetVersion, packageJson.version) < 0
+      (compareT3Versions(input.targetVersion, packageJson.version) < 0
         ? 3
         : SERVICE_LAUNCHER_PROTOCOL);
     const step = "running the staged service preflight";

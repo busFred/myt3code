@@ -4409,7 +4409,7 @@ export default function ChatView(props: ChatViewProps) {
                           environmentId={detailsEnvironmentId}
                           threadId={detailsThreadId}
                           {...(draftId ? { draftId } : {})}
-                          envLocked={envLocked}
+                          envLocked={workspaceLocked}
                           effectiveEnvModeOverride={envMode}
                           {...(canOverrideServerThreadEnvMode
                             ? {
@@ -4443,7 +4443,10 @@ export default function ChatView(props: ChatViewProps) {
                           compact
                           displayMode="header"
                           environmentId={detailsEnvironmentId}
-                          keybindings={keybindings}
+                          openFavoriteEditorShortcutLabel={shortcutLabelForCommand(
+                            keybindings,
+                            "editor.openFavorite",
+                          )}
                           availableEditors={availableEditors}
                           openInCwd={gitCwd}
                           enableShortcut={openInShortcutEnabled}
@@ -5156,7 +5159,9 @@ export default function ChatView(props: ChatViewProps) {
               siblingMinWidth={paneSlots?.chatMinWidth}
               // `undefined` selects the hook's single app-wide key.
               widthStorageKey={
-                settings.sharedPanelWidth ? undefined : `t3code:preview-panel-width:${activeThreadKey}`
+                settings.sharedPanelWidth
+                  ? undefined
+                  : `t3code:preview-panel-width:${activeThreadKey}`
               }
               sheetAnimationDurationMs={panelAnimationsActive ? panelAnimationDurationMs : 0}
               onCloseSheet={closePreviewPanelStable}

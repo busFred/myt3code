@@ -482,8 +482,8 @@ const historyReads = (
             },
           ],
   } as never;
-  return Layer.mock(ThreadManagement.ThreadManagementService)({
-    getThreadShell: (id) => Effect.succeed(McpToolAccessTestkit.liveThreadShell(id)),
+  return {
+    getThreadShell: (id: ThreadId) => Effect.succeed(McpToolAccessTestkit.liveThreadShell(id)),
     getProjectThreadRecords: (_target, fields, filter) =>
       Effect.sync(() => record(fields, filter)).pipe(Effect.as(projection)),
     getThreadRecords: (_id, fields, filter) =>
@@ -493,7 +493,7 @@ const historyReads = (
     hasReceipt: () => Effect.succeed(false),
     dispatch: (command) =>
       Effect.sync(() => queued?.dispatched.push(command)).pipe(Effect.as({ sequence: 1 } as never)),
-  });
+  } satisfies Partial<ThreadManagement.ThreadManagementService["Service"]>;
 };
 
 it.effect("t3_queue list and read load only the queued runs and their messages", () => {
@@ -536,13 +536,7 @@ it.effect("t3_queue list and read load only the queued runs and their messages",
         "The queued message already started together with other queued messages in run run:queued.",
     });
   }).pipe(
-    Effect.provide(
-      layerThreadToolkit.pipe(
-        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-        Layer.provide(NodeCrypto.layer),
-        Layer.provide(historyReads(reads, agentMessage)),
-      ),
-    ),
+    Effect.provide(layerThreadServer({ wrapThreads: () => historyReads(reads, agentMessage) })),
   );
 });
 

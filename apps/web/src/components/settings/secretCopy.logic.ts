@@ -12,7 +12,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import { mSource as m } from "gt-react";
+import type { MessageResolver } from "../../i18n/messages";
 
 /** One saved key to send, named the way the user sees it. Never holds the value. */
 export interface SecretCopyItem {

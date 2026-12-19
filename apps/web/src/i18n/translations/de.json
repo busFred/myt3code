@@ -11151,7 +11151,14 @@
   "90084d8fffa782d8": "Von dir verknüpft",
   "d7ed527e069220cf": "Aus diesem Thread erstellt",
   "8f6d43742110dd63": "Vom Agenten verknüpft",
-  "a3d03da7c8b9912e": ["verknüpft", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "verknüpft",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Im Stack gefunden",
   "edd5611a96a67013": "Verworfen",
   "3d6039f3e56f6448": "Warte auf Status des Hosts",
@@ -11313,7 +11320,6 @@
   "c4da46c1c7f9360f": "Review erforderlich",
   "8bab2d861adc005b": "Bereit zum Mergen",
   "6b283ade3bc91978": "Checks erfolgreich",
-  "444097f14feb63c5": "Genehmigt",
   "1c995f89461b6918": "Frühere Änderungen genehmigt",
   "359dba03e38fe003": "Änderungen an früherem Stand angefordert",
   "bc9204b56ac17f2f": "Review früherer Änderungen verworfen",
@@ -13063,10 +13069,9 @@
   "be1f3ea0fa490562": "Wenn beide Bedingungen zutreffen können, gewinnt die zuletzt passende Zuweisung.",
   "bc73d7a0c9ccc021": "Korrigiere den Ausdruck oben, um visuell weiterzubearbeiten.",
   "7189314b73d9fe61": "Nicht zugewiesen",
-  "affaa9baf4210546": "Default",
+  "affaa9baf4210546": "Standard",
   "d188aae2ef2f1815": "Kein Tastenkürzel zugewiesen. Klicke auf „Nicht zugewiesen“, um eines festzulegen.",
   "10e34cb0934dd4aa": "When",
-  "c317fa79a76d4963": "Source",
   "8fd76fb760f07d7b": "Actions",
   "d3866ead082d14e5": "Tastenkürzel hinzufügen",
   "d4345c90894a3220": "keybindings.json öffnen",
@@ -15959,6 +15964,7 @@
   "e63d54d19bfab6c5": [["server"], " entfernt"],
   "3945df5ce3096fc9": ["Abmelden von ", ["server"]],
   "ca1bdac0c5379462": [["server"], " erneut prüfen"],
+  "2354a8fa6832f30f": ["Turn ", ["server"], " back on for agents in T3 Code"],
   "68175de4e6df4d1d": [["server"], " entfernen?"],
   "88159ef0732ea254": [["count", "plural", { "one": [["count"], " MCP-Server erfordert Aufmerksamkeit"], "other": [["count"], " MCP-Server erfordern Aufmerksamkeit"] }]],
   "7acaee18e3a7470e": ["Anmeldung für ", ["provider"], " erforderlich"],
@@ -16852,13 +16858,7 @@
   "5941295d99a5750d": ["Wartezeiten bei Datenträgerzugriffen auf ", ["count"], " Rechnern"],
   "363c45212a7c270b": [["count"], " Rechner sind überlastet"],
   "a5f1381358ff85c4": "Wenig Arbeitsspeicher",
-  "17cd422cc04c96ad": [
-    [
-      "name"
-    ],
-    " hat wenig Arbeitsspeicher"
-  ],
-  "73c1c19ec2b2398d": "Speicherplatz fast voll",
+  "17cd422cc04c96ad": [["name"], " hat wenig Arbeitsspeicher"],
   "ac73cf5a2fe2e009": [["name"], ": Speicherplatz fast voll"],
   "761dcc4ab9495a43": "Wartezeiten bei Datenträgerzugriffen",
   "7a223883fd320bba": ["Wartezeiten bei Datenträgerzugriffen auf ", ["name"]],
@@ -17941,34 +17941,47 @@
   "90dc1a10c5f91071": [
     "Angeheftete Ziele konnten nicht aufgelistet werden: ",
     [
-      "cause"
+      "count",
+      "plural",
+      {
+        "one": [["count"], " T3-Feedbackbericht verfasst"],
+        "other": [["count"], " T3-Feedbackberichte verfasst"]
+      }
     ]
   ],
-  "a76c815f75905b7c": [
-    "Anheftstatus der Verbindung konnte nicht festgelegt werden: ",
+  "e7c9da1231bedb7a": [
     [
-      "cause"
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, ", ["count"], " T3-Feedbackbericht zu verfassen"],
+        "other": ["Versucht, ", ["count"], " T3-Feedbackberichte zu verfassen"]
+      }
     ]
   ],
-  "2738331b829934c0": "Umgebung konnte nicht angeheftet werden",
-  "97f8c83ea826b655": "Umgebung konnte nicht losgelöst werden",
-  "fd9d8d170c75cbb5": "Die Umgebung konnte nicht angeheftet werden.",
-  "4836930a469c8a9c": "Die Umgebung konnte nicht losgelöst werden.",
-  "70cf445fcddd0a13": "Loslösen",
-  "a0264063c718257f": "Anheften",
-  "3f48a92617b7e6ce": "Angeheftet",
-  "f505b62311ba6476": "Andere Umgebungen",
-  "36fe056f9e13d36f": [
+  "99d5c1ebf7b55fa5": [
     [
-      "label"
-    ],
-    " loslösen"
+      "status",
+      "select",
+      {
+        "completed": "T3-Feedback verfasst",
+        "declined": "Verfassen von T3-Feedback abgelehnt",
+        "failed": "T3-Feedback konnte nicht verfasst werden",
+        "inProgress": "T3-Feedback wird verfasst",
+        "other": "T3-Feedback wird verfasst",
+        "stopped": "Verfassen von T3-Feedback abgebrochen"
+      }
+    ]
   ],
-  "b71568956ab7ff02": [
+  "7691b8f075264bbf": [
     [
-      "label"
-    ],
-    " anheften"
+      "count",
+      "plural",
+      {
+        "one": ["T3-Tools ", ["count"], "-mal durchsucht"],
+        "other": ["T3-Tools ", ["count"], "-mal durchsucht"]
+      }
+    ]
   ],
   "4b3c32488aeb6888": [
     "Die Sitzung dieses Geräts auf ",
@@ -18334,8 +18347,21 @@
   "a0a40e4f3b7652dd": [["label"], ": Einträge"],
   "6bfbb7478e35f0f6": "Wörterbuch",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" über ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " über ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Die Skill-Anweisungen konnten nicht eingefügt werden. Wähle eine vollständige, lesbare lokale Skill-Datei.",
   "c626556267b04869": "Das Diktat wurde nicht gesendet. Sichere oder entferne die Schlüssel im ursprünglichen Entwurf und sende ihn erneut.",

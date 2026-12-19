@@ -363,6 +363,8 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(markersAtStop).toEqual([]);
       expect(yield* fs.readFileString(statePath)).toBe(state);
     }),
+  );
+
   it.effect.each(["linux", "darwin", "win32"] as const)(
     "stops without uninstalling and starts without replacing the unit on %s",
     (platform) =>

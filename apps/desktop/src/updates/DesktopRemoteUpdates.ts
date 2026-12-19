@@ -283,8 +283,7 @@ export const listen: Effect.Effect<
           // the fleet planner, compare only the core version across tracks.
           return desktopUpdateChannelOf(version) === desktopUpdateChannelOf(target)
             ? compareT3Versions(version, target) < 0
-            : compareT3Versions(version.replace(/[-+].*$/, ""), target.replace(/[-+].*$/, "")) <
-                0;
+            : compareT3Versions(version.replace(/[-+].*$/, ""), target.replace(/[-+].*$/, "")) < 0;
         };
         const step = Effect.fn("DesktopRemoteUpdates.step")(function* (
           state: DesktopUpdateState,

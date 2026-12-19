@@ -111,7 +111,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "darwin")(
           });
           yield* updater.prepareInstall;
           assert.equal(checkForUpdates.mock.calls.length, 2);
-        }).pipe(Effect.provide(ElectronUpdater.layer)),
+        }).pipe(Effect.provide(ElectronUpdater.layer.pipe(Layer.provide(NodeServices.layer)))),
     );
   },
 );

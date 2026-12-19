@@ -10,7 +10,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { msg } from "gt-react";
-import { m } from "~/i18n/messages";
+import { mSource as m } from "gt-react";
 import { toastManager } from "./ui/toast";
 import {
   linkPairedMachines,

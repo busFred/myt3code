@@ -315,7 +315,7 @@ export const prepareLocalBackend = Effect.fn("DesktopServiceConnection.prepareLo
     if (action === "unavailable") {
       yield* dialog.showErrorBox(
         "This T3 home is unavailable",
-        DesktopHomeOwner.homeOwnedMessage(owner),
+        DesktopHomeOwner.homeOwnedMessage(owner, environment.baseDir),
       );
       return "quit" as const;
     }

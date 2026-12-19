@@ -108,7 +108,7 @@ describe("provider update launch notification logic", () => {
       updateCommand: "other registry install 2.0.0",
     });
 
-    expect(collectProviderUpdateCandidates([copilot, other])).toHaveLength(2);
+    expect(reuseProviderUpdateCandidates(null, [copilot, other])).toHaveLength(2);
     expect(canOneClickUpdateProviderCandidate(copilot, [copilot, other])).toBe(true);
     expect(canOneClickUpdateProviderCandidate(other, [copilot, other])).toBe(true);
 
