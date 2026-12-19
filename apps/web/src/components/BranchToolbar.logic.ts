@@ -97,7 +97,8 @@ export function shouldShowComposerContextStrip(input: {
   return (
     input.hasActiveProject &&
     (input.isDraftHeroState ||
-      (input.persistInActiveThreads && (input.isGitRepo || input.showEnvironmentIndicator)))
+      input.showEnvironmentIndicator ||
+      (input.persistInActiveThreads && input.isGitRepo))
   );
 }
 
