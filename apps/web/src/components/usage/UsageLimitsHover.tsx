@@ -24,7 +24,7 @@ import { useState, type ReactElement } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
-import { usePrimarySettings } from "../../hooks/useSettings";
+import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { environmentPresentations } from "../../state/presentation";
@@ -328,6 +328,7 @@ function UsageProviderLabel({ provider }: { provider: HoverProvider }) {
 function UsageWindow({ window }: { window: HoverWindow }) {
   const gt = useGT();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const { label, used, resetsAt } = window;
   const time = resetsAt ? formatDateTimeTimestamp(resetsAt, timestampFormat) : "";
   return (
@@ -335,7 +336,9 @@ function UsageWindow({ window }: { window: HoverWindow }) {
       <p className="text-xs font-medium tabular-nums">
         {used === null
           ? gt`${{ label }} · Waiting to refresh`
-          : gt`${{ label }} · ${{ used }}% used`}
+          : showUsed
+            ? gt`${{ label }} · ${{ used }}% used`
+            : gt`${{ label }} · ${{ remaining: 100 - used }}% left`}
       </p>
       <div className="flex h-1 gap-px">
         {window.segments.map(({ key, used, expired }) => (
@@ -347,7 +350,9 @@ function UsageWindow({ window }: { window: HoverWindow }) {
                 ? gt`Waiting to refresh`
                 : used === null
                   ? gt`Unavailable`
-                  : gt`${{ used: Math.round(used) }}% used`
+                  : showUsed
+                    ? gt`${{ used: Math.round(used) }}% used`
+                    : gt`${{ remaining: 100 - Math.round(used) }}% left`
             }
             className={cn(
               "flex-1",
@@ -360,7 +365,7 @@ function UsageWindow({ window }: { window: HoverWindow }) {
                   "block h-full",
                   used >= 95 ? "bg-error" : used >= 80 ? "bg-warning" : "bg-primary",
                 )}
-                style={{ width: `${Math.min(100, used)}%` }}
+                style={{ width: `${showUsed ? Math.min(100, used) : Math.max(0, 100 - used)}%` }}
               />
             )}
           </span>

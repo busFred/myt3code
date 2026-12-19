@@ -59,25 +59,25 @@ it("defaults to the tightest provider, shows its segments, and reopens on the ch
   const trigger = screen.getByRole("button", { name: "Usage", exact: true });
   const hover = page.getByRole("region", { name: "Usage limits" });
   await trigger.hover();
-  await expect.element(hover.getByText("Week · 78% used")).toBeVisible();
-  const segments = hover.getByRole("img", { name: /% used|Waiting to refresh/ });
+  await expect.element(hover.getByText("Week · 22% left")).toBeVisible();
+  const segments = hover.getByRole("img", { name: /% left|Waiting to refresh/ });
   await expect.element(segments.nth(0)).toBeVisible();
   expect(segments.elements()).toHaveLength(3);
-  expect(hover.getByRole("img", { name: "63% used" }).element().firstElementChild).toHaveStyle({
-    width: "63%",
+  expect(hover.getByRole("img", { name: "37% left" }).element().firstElementChild).toHaveStyle({
+    width: "37%",
   });
-  expect(hover.getByRole("img", { name: "93% used" }).element().firstElementChild).toHaveStyle({
-    width: "93%",
+  expect(hover.getByRole("img", { name: "7% left" }).element().firstElementChild).toHaveStyle({
+    width: "7%",
   });
   expect(hover.getByRole("img", { name: "Waiting to refresh" }).element()).toBeEmptyDOMElement();
 
   await hover.getByRole("button", { name: "Codex · 3 accounts" }).click();
   await page.getByRole("menuitemradio", { name: /Claude.*1 account/ }).click();
-  await expect.element(hover.getByText("Week · 40% used")).toBeVisible();
+  await expect.element(hover.getByText("Week · 60% left")).toBeVisible();
   expect(segments.elements()).toHaveLength(1);
 
   await screen.getByRole("button", { name: "Outside" }).hover();
   await expect.element(hover).not.toBeInTheDocument();
   await trigger.hover();
-  await expect.element(hover.getByText("Week · 40% used")).toBeVisible();
+  await expect.element(hover.getByText("Week · 60% left")).toBeVisible();
 });
