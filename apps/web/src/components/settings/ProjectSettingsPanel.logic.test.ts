@@ -11,23 +11,26 @@ const localEnvironmentId = EnvironmentId.make("local");
 const remoteEnvironmentId = EnvironmentId.make("remote");
 const customIcon = { kind: "lucide", name: "cloud", color: "red" } as const;
 
-function makeProject(environmentId: EnvironmentId, overrides: Partial<Project> = {}): Project {
+function makeProject(
+  environmentId: EnvironmentId,
+  { owner = "owner", ...overrides }: Partial<Project> & { owner?: string } = {},
+): Project {
   return {
     environmentId,
     id: ProjectId.make(`${environmentId}-project`),
     title: "repo",
     workspaceRoot: `/${environmentId}/repo`,
     repositoryIdentity: {
-      canonicalKey: "github.com/owner/repo",
+      canonicalKey: `github.com/${owner}/repo`,
       locator: {
         source: "git-remote",
         remoteName: "origin",
-        remoteUrl: "https://github.com/owner/repo.git",
+        remoteUrl: `https://github.com/${owner}/repo.git`,
       },
       provider: SourceControlProviderKind.make("github"),
-      owner: "owner",
+      owner,
       name: "repo",
-      displayName: "owner/repo",
+      displayName: `${owner}/repo`,
     },
     defaultModelSelection: null,
     faviconPath: null,
@@ -88,8 +91,17 @@ describe("scopeProjectSettingsGroup", () => {
       (member) => member.environmentId === remoteEnvironmentId,
     );
 
-    expect(group.displayName).toBe("owner/repo");
+    expect(group.displayName).toBe("repo");
     expect(scopeProjectSettingsGroup(group, members).displayName).toBe("Remote App");
+    expect(scopeProjectSettingsGroup(group, group.memberProjects).displayName).toBe("repo");
+  });
+
+  it("keeps the owner in the scope label when two owners share a repository name", () => {
+    const group = projectGroup([
+      makeProject(localEnvironmentId),
+      makeProject(remoteEnvironmentId, { owner: "other" }),
+    ]);
+
     expect(scopeProjectSettingsGroup(group, group.memberProjects).displayName).toBe("owner/repo");
   });
 });
