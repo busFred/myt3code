@@ -80,6 +80,29 @@ describe("theme import text", () => {
 });
 
 describe("VS Code theme import", () => {
+  it.each([
+    ["dark", "#3c3c3c"],
+    ["light", "#ffffff"],
+    ["hc-black", "#000000"],
+    ["hc-light", "#ffffff"],
+  ])("uses VS Code's menu defaults for %s themes", (type, expected) => {
+    const colors = { "editor.background": "#171717", "quickInput.background": "#123456" };
+    expect(asHex(parseVsCodeThemeFile({ type, colors }).colors.surfaceOverlay)).toBe(expected);
+    expect(
+      asHex(
+        parseVsCodeThemeFile({ type, colors: { ...colors, "dropdown.background": "#334455" } })
+          .colors.surfaceOverlay,
+      ),
+    ).toBe("#334455");
+    expect(
+      asHex(
+        parseVsCodeThemeFile({
+          type,
+          colors: { ...colors, "dropdown.background": "#334455", "menu.background": "#667788" },
+        }).colors.surfaceOverlay,
+      ),
+    ).toBe("#667788");
+  });
   it("carries the editor surfaces and accent across", () => {
     const theme = parseVsCodeThemeFile(VSCODE_DARK);
     expect(theme.label).toBe("Pierre Dark Soft");
