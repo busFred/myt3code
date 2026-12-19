@@ -669,9 +669,9 @@ describe("Regressions: Steering & Stop Safety", () => {
       Story.runs(target, ["running", "queued", "queued"]),
 
       Story.emit(Provider.turnCompleted(target)),
-      Story.turnStarts(target, /next task/),
+      // Once the turn ends, both queued agent messages start together, oldest first.
+      Story.turnStarts(target, /next task.*late ping$/s),
       Story.emit(Provider.turnCompleted(target)),
-      Story.turnStarts(target, /late ping/),
     );
   });
 
