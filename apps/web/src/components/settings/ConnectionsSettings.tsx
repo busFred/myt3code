@@ -761,7 +761,7 @@ function ConnectionsSettingsContent({
       const message = isMissingEndpointFailure(error)
         ? gt`That machine runs an older T3 Code`
         : error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          ? (thrownErrorMessage(error, m) ?? error.message)
           : gt`Failed to renew client access.`;
       setDesktopAccessManagementMutationError(message);
       toastManager.add(
@@ -790,7 +790,7 @@ function ConnectionsSettingsContent({
       const message = isMissingEndpointFailure(error)
         ? gt`That machine runs an older T3 Code`
         : error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
+          ? (thrownErrorMessage(error, m) ?? error.message)
           : gt`Failed to revoke app invite.`;
       setDesktopAccessManagementMutationError(message);
       toastManager.add(
@@ -1298,7 +1298,8 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             disabled={isUpdatingTailscaleServe || (!tailscaleEnabled && !tailscaleHttpsEndpoint)}
             onCheckedChange={(checked) => {
               if (!checked) handleStartTailscaleServeDisable();
-              else if (tailscaleHttpsEndpoint) handleStartTailscaleServeSetup(tailscaleHttpsEndpoint);
+              else if (tailscaleHttpsEndpoint)
+                handleStartTailscaleServeSetup(tailscaleHttpsEndpoint);
             }}
             aria-label={gt`Enable Tailscale HTTPS`}
           />

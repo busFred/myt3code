@@ -134,7 +134,6 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     }
     if (!onToggleOption(questionId, optionValue)) return;
     setOptimisticSingleSelect({ questionId, optionValue });
-
   };
 
   const selectOptionFromShortcut = useEffectEvent(handleOptionSelection);

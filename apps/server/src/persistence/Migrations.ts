@@ -655,8 +655,12 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
 }: RunMigrationsOptions = {}) {
   const progress = yield* Effect.serviceOption(DatabaseMigrationProgress.DatabaseMigrationProgress);
   const { latest: latestRecordedId, preview } = yield* checkMigrations(toMigrationInclusive);
-  // The desktop waits past its readiness budget until the finished line follows this one.
-  const hasPending = preview || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD);
+  // The desktop waits past its readiness budget until the finished line follows this one, the
+  // fork's schema step included.
+  const hasPending =
+    preview ||
+    latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD) ||
+    (toMigrationInclusive === undefined && (yield* forkSchemaPending));
   if (hasPending) {
     yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
   }

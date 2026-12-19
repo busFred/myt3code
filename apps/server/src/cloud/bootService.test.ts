@@ -200,37 +200,37 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
               ? "state = running\npid = 123\n"
               : ""
             : input.command === "busctl"
-            ? JSON.stringify({
-                type: "as",
-                data: [
-                  "/usr/lib/systemd/user",
-                  `${managerUnitDir}.control`,
-                  "/run/user/501/systemd/transient",
-                  managerUnitDir,
-                  "/etc/systemd/user",
-                ],
-              })
-            : input.args[0] === "__service-preflight"
-              ? JSON.stringify(
-                  runServicePreflight({
-                    version: /versions[\\/]([^\\/]+)[\\/]/.exec(input.command)?.[1] ?? "1.2.3",
-                    databasePath: input.args[2]!,
-                    launcherProtocol: Number(input.args[4]),
-                  }),
-                )
-              : input.command === SCHTASKS && input.args.includes("/XML")
-                ? control.task?.enabled === false
-                  ? disabledServiceTask(control.task.xml)
-                  : (control.task?.xml ?? "")
-                : input.command === "loginctl" && input.args[0] === "show-user"
-                  ? `${control.linger ?? ""}\n`
-                  : input.command === "launchctl" && input.args[0] === "print-disabled"
-                    ? `disabled services = {\n\t"${BootService.BOOT_SERVICE_LAUNCHD_LABEL}" => ${control.enabled ? "enabled" : "disabled"}\n}\n`
-                    : input.args[1] === "is-enabled"
-                      ? control.enabled
-                        ? "enabled\n"
-                        : "disabled\n"
-                      : "",
+              ? JSON.stringify({
+                  type: "as",
+                  data: [
+                    "/usr/lib/systemd/user",
+                    `${managerUnitDir}.control`,
+                    "/run/user/501/systemd/transient",
+                    managerUnitDir,
+                    "/etc/systemd/user",
+                  ],
+                })
+              : input.args[0] === "__service-preflight"
+                ? JSON.stringify(
+                    runServicePreflight({
+                      version: /versions[\\/]([^\\/]+)[\\/]/.exec(input.command)?.[1] ?? "1.2.3",
+                      databasePath: input.args[2]!,
+                      launcherProtocol: Number(input.args[4]),
+                    }),
+                  )
+                : input.command === SCHTASKS && input.args.includes("/XML")
+                  ? control.task?.enabled === false
+                    ? disabledServiceTask(control.task.xml)
+                    : (control.task?.xml ?? "")
+                  : input.command === "loginctl" && input.args[0] === "show-user"
+                    ? `${control.linger ?? ""}\n`
+                    : input.command === "launchctl" && input.args[0] === "print-disabled"
+                      ? `disabled services = {\n\t"${BootService.BOOT_SERVICE_LAUNCHD_LABEL}" => ${control.enabled ? "enabled" : "disabled"}\n}\n`
+                      : input.args[1] === "is-enabled"
+                        ? control.enabled
+                          ? "enabled\n"
+                          : "disabled\n"
+                        : "",
         stderr: "",
         code: ChildProcessSpawner.ExitCode(
           taskMissing && input.args.includes("/HRESULT")
@@ -350,6 +350,8 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
       expect(markersAtStop).toEqual([]);
       expect(yield* fs.readFileString(statePath)).toBe(state);
     }),
+  );
+
   it.effect.each(["linux", "darwin", "win32"] as const)(
     "stops without uninstalling and starts without replacing the unit on %s",
     (platform) =>

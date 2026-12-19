@@ -73,9 +73,6 @@ it.layer(layerTest)("service commands", (it) => {
         installedBaseDir: baseDir,
         problems: [],
       };
-      vi.spyOn(BootService, "layer").mockReturnValue(
-        Layer.succeed(BootService.BootService, makeTestService(serviceStatus).service),
-      );
       const lines = yield* Command.runWith(serviceCommand, { version: packageJson.version })([
         "status",
         "--json",
@@ -83,6 +80,7 @@ it.layer(layerTest)("service commands", (it) => {
         baseDir,
       ]).pipe(
         Effect.andThen(TestConsole.logLines),
+        Effect.provideService(BootService.BootService, makeTestService(serviceStatus).service),
         Effect.provideService(HostProcess.Environment, {}),
         Effect.provide(
           Layer.mergeAll(

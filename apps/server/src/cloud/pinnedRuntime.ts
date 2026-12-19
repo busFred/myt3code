@@ -1,4 +1,5 @@
 import * as Cause from "effect/Cause";
+import { compareT3Versions } from "@t3tools/shared/semver";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -37,7 +38,6 @@ import {
 import * as ProcessRunner from "../processRunner.ts";
 import { windowsPowerShellPath } from "@t3tools/shared/windowsSystem";
 import {
-  compareExactServiceVersions,
   isExactServiceVersion,
   parseServiceState,
   SERVICE_LAUNCHER_CONTEXT_ENV,
@@ -1360,7 +1360,7 @@ const selectUnusedRuntimes = Effect.fn("cloud.pinned_runtime.select_unused")(fun
       if (
         newest !== undefined &&
         cliReleaseChannelOf(version) === cliReleaseChannelOf(newest) &&
-        compareExactServiceVersions(version, newest) > 0
+        compareT3Versions(version, newest) > 0
       ) {
         newest = version;
       }

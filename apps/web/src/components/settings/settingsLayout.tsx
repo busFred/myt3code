@@ -43,7 +43,7 @@ import {
   usePrimarySettingsAvailable,
   useLayoutMode,
 } from "../../hooks/useSettings";
-import { m } from "../../i18n/messages";
+import { mSource as m } from "gt-react";
 import { cn } from "../../lib/utils";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";

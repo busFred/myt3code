@@ -2465,6 +2465,7 @@
   "20fb17df3ae85930": "Toca + para añadir una.",
   "d794ec1b0592d85a": "Este dispositivo",
   "57fbbfc0863639e6": "Añadir las máquinas vinculadas a este dispositivo",
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "30744965b7824336": "Desactivado",
   "a0027242afc82925": "Los agentes no envían comentarios al equipo de T3.",
   "67b629d0f2dcabdb": "Cuando lo pida",
@@ -4133,6 +4134,7 @@
   "552e139c0166cffe": "Al ritmo",
   "e9a32d3bc6c4b17d": "Por debajo del ritmo",
   "b6ce3d3b43671157": "Cuenta",
+  "3e0463c7ca4866b9": "Waiting to refresh",
   "748868c96e771b99": "Selecciona un entorno para ver los límites.",
   "51aa0219340d940c": "Ningún proveedor de los entornos seleccionados informa de límites de suscripción.",
   "0feee62454e0bc13": [
@@ -11396,6 +11398,7 @@
       }
     ]
   ],
+  "ab95754868c76804": "Never expires",
   "b76bd86598f18228": "Accesible",
   "46825d7858411a48": ["No se puede acceder a ", ["label"], " desde este dispositivo"],
   "846a9a5f03b50873": "Únete a una red en la que esté, como su red de Tailscale, y vuelve a intentarlo.",
@@ -12406,6 +12409,9 @@
   "1c86fec6cd534e04": ["Mover ", ["item"], " después"],
   "7a9aecbb0df4bf6b": ["Mover ", ["item"], " a ", ["line"]],
   "2c1b72057929c0eb": ["Quitar ", ["item"]],
+  "d3bcfa2153d13bf0": "Queue",
+  "0c297fd660112275": "Batch queued messages from other threads",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
   "c8c52fccfab3ed12": "Días de inactividad",
   "bd1801b4c1402c9f": "Los valores predeterminados de resolución automática difieren",
   "a39859173ceced06": "Agrupa los hilos activos y en seguimiento en la sección En curso. Vuelven arriba de la lista cuando te necesitan. Mientras esté activado, los hilos activos se ordenan por tiempo y no se pueden mover.",

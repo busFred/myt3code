@@ -2435,6 +2435,7 @@
   "20fb17df3ae85930": "Tippe auf +, um eine hinzuzufügen.",
   "d794ec1b0592d85a": "Dieses Gerät",
   "57fbbfc0863639e6": "Verknüpfte Rechner zu diesem Gerät hinzufügen",
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "30744965b7824336": "Aus",
   "a0027242afc82925": "Agenten senden kein Feedback an das T3-Team.",
   "67b629d0f2dcabdb": "Wenn ich darum bitte",
@@ -4110,6 +4111,7 @@
   "552e139c0166cffe": "Im Tempo",
   "e9a32d3bc6c4b17d": "Unter dem Tempo",
   "b6ce3d3b43671157": "Konto",
+  "3e0463c7ca4866b9": "Waiting to refresh",
   "748868c96e771b99": "Wähle eine Umgebung, um Limits zu sehen.",
   "51aa0219340d940c": "Kein Anbieter in den ausgewählten Umgebungen meldet Abo-Limits.",
   "0feee62454e0bc13": [
@@ -11425,6 +11427,7 @@
       }
     ]
   ],
+  "ab95754868c76804": "Never expires",
   "b76bd86598f18228": "Erreichbar",
   "46825d7858411a48": [["label"], " ist von diesem Gerät aus nicht erreichbar"],
   "846a9a5f03b50873": "Tritt einem Netzwerk bei, in dem er ist, etwa seinem Tailscale-Netzwerk, und versuche es erneut.",
@@ -12430,6 +12433,9 @@
   "1c86fec6cd534e04": [["item"], " nach hinten verschieben"],
   "7a9aecbb0df4bf6b": [["item"], " nach ", ["line"], " verschieben"],
   "2c1b72057929c0eb": [["item"], " entfernen"],
+  "d3bcfa2153d13bf0": "Queue",
+  "0c297fd660112275": "Batch queued messages from other threads",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
   "c8c52fccfab3ed12": "Inaktive Tage",
   "bd1801b4c1402c9f": "Standards für automatisches Erledigen unterscheiden sich",
   "a39859173ceced06": "Laufende und überwachende Threads im Bereich „In Arbeit“ bündeln. Sie rücken in der Liste wieder nach oben, sobald sie dich brauchen. Solange das aktiv ist, werden aktive Threads nach Zeit sortiert und können nicht verschoben werden.",

@@ -2478,6 +2478,7 @@
   "20fb17df3ae85930": "Touchez + pour en ajouter une.",
   "d794ec1b0592d85a": "Cet appareil",
   "57fbbfc0863639e6": "Ajouter les machines liées à cet appareil",
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "30744965b7824336": "Désactivé",
   "a0027242afc82925": "Les agents n'envoient aucun retour à l'équipe T3.",
   "67b629d0f2dcabdb": "À ma demande",
@@ -4151,6 +4152,7 @@
   "552e139c0166cffe": "Dans le rythme",
   "e9a32d3bc6c4b17d": "En dessous du rythme",
   "b6ce3d3b43671157": "Compte",
+  "3e0463c7ca4866b9": "Waiting to refresh",
   "748868c96e771b99": "Sélectionnez un environnement pour voir les limites.",
   "51aa0219340d940c": "Aucun fournisseur des environnements sélectionnés ne signale de limites d’abonnement.",
   "0feee62454e0bc13": [
@@ -11446,6 +11448,7 @@
       }
     ]
   ],
+  "ab95754868c76804": "Never expires",
   "b76bd86598f18228": "Joignable",
   "46825d7858411a48": [["label"], " n’est pas accessible depuis cet appareil"],
   "846a9a5f03b50873": "Rejoignez un réseau où elle se trouve, comme son réseau Tailscale, puis réessayez.",
@@ -12456,6 +12459,9 @@
   "1c86fec6cd534e04": ["Déplacer ", ["item"], " plus tard"],
   "7a9aecbb0df4bf6b": ["Déplacer ", ["item"], " vers ", ["line"]],
   "2c1b72057929c0eb": ["Retirer ", ["item"]],
+  "d3bcfa2153d13bf0": "Queue",
+  "0c297fd660112275": "Batch queued messages from other threads",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
   "c8c52fccfab3ed12": "Jours d’inactivité",
   "bd1801b4c1402c9f": "Les valeurs par défaut de clôture automatique diffèrent",
   "a39859173ceced06": "Regroupe les fils en cours et en surveillance dans une section En cours. Ils reviennent en haut de la liste quand ils ont besoin de vous. Tant que l’option est activée, les fils actifs sont triés par date et ne peuvent pas être déplacés.",

@@ -74,7 +74,7 @@ import {
   setAppearanceMode,
   useTheme,
 } from "./useTheme";
-import { type M, useMessages, msg } from "gt-react";
+import { type M, mSource as m, useMessages, msg } from "gt-react";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentSummaries } from "~/state/presentation";

@@ -258,6 +258,7 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
     offline: gt`Offline`,
     approval: gt`Needs approval`,
     input: gt`Needs input`,
+    action: gt`Needs you`,
     request: gt`Needs attention`,
     preparing: gt`Setting up`,
     working: gt({ context: "thread status" })`Working`,

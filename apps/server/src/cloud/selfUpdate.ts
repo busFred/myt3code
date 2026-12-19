@@ -1,3 +1,4 @@
+import { compareT3Versions } from "@t3tools/shared/semver";
 import {
   DESKTOP_UPDATE_IN_PROGRESS_MARKER_FILE,
   ServerSelfUpdateError,
@@ -46,11 +47,7 @@ import {
 import { bootServiceProgramOf, bootServiceUnitPath } from "./bootService.ts";
 import { runStagedServicePreflight } from "./servicePreflight.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
-import {
-  compareExactServiceVersions,
-  decodeServiceUnit,
-  isExactServiceVersion,
-} from "./serviceProtocol.ts";
+import { decodeServiceUnit, isExactServiceVersion } from "./serviceProtocol.ts";
 
 export function resolveServerSelfUpdateCapability(input: {
   readonly desktopManaged: boolean;
@@ -320,7 +317,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
         : resolveMirrorVersion(mirror, channel);
       if (
         !isExactServiceVersion(targetVersion) ||
-        compareExactServiceVersions(targetVersion, staged ?? packageJson.version) <= 0
+        compareT3Versions(targetVersion, staged ?? packageJson.version) <= 0
       )
         return;
       yield* update({ targetVersion, stageOnly: true });

@@ -2354,6 +2354,7 @@
   "20fb17df3ae85930": "轻点 + 添加一个。",
   "d794ec1b0592d85a": "此设备",
   "57fbbfc0863639e6": "将已链接的机器添加到此设备",
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "30744965b7824336": "关闭",
   "a0027242afc82925": "智能体不会向 T3 团队发送反馈。",
   "67b629d0f2dcabdb": "当我要求时",
@@ -3886,6 +3887,7 @@
   "552e139c0166cffe": "用量消耗适中",
   "e9a32d3bc6c4b17d": "用量消耗偏慢",
   "b6ce3d3b43671157": "账户",
+  "3e0463c7ca4866b9": "Waiting to refresh",
   "748868c96e771b99": "选择一个环境即可查看限制。",
   "51aa0219340d940c": "选中的环境上没有提供方报告订阅限制。",
   "0feee62454e0bc13": [["labels"], " 无法刷新用量限制。显示的是最后已知的值。"],
@@ -10407,6 +10409,7 @@
       }
     ]
   ],
+  "ab95754868c76804": "Never expires",
   "b76bd86598f18228": "可访问",
   "46825d7858411a48": ["无法从此设备访问 ", ["label"]],
   "846a9a5f03b50873": "加入它所在的网络（例如它的 Tailscale 网络），然后重试。",
@@ -11356,6 +11359,9 @@
   "1c86fec6cd534e04": ["将 ", ["item"], " 后移"],
   "7a9aecbb0df4bf6b": ["将", ["item"], "移到", ["line"]],
   "2c1b72057929c0eb": ["移除", ["item"]],
+  "d3bcfa2153d13bf0": "Queue",
+  "0c297fd660112275": "Batch queued messages from other threads",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
   "c8c52fccfab3ed12": "不活跃天数",
   "bd1801b4c1402c9f": "自动搞定默认值不一致",
   "a39859173ceced06": "将正在执行和监控的会话折叠到“工作中”分组。需要你处理时，它们会回到列表顶部。开启后，活跃会话按时间排序，且无法移动。",

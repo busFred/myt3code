@@ -238,7 +238,10 @@ export const MuseDriver: ProviderDriver<
           ...(eventLoggers.native ? { nativeEventLogger: eventLoggers.native } : {}),
           continuationRequests,
           onUsageLimits: Effect.fn("MuseDriver.onUsageLimits")(function* (report) {
-            yield* applyLatestUsage(report, snapshot.applyUsageLimits({ ...report, complete: true }));
+            yield* applyLatestUsage(
+              report,
+              snapshot.applyUsageLimits({ ...report, complete: true }),
+            );
           }),
         }),
     });

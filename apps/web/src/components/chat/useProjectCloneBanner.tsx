@@ -94,7 +94,7 @@ export function useProjectCloneBanner(activeProjectRef: ScopedProjectRef | null)
               variant="ghost"
               onClick={() =>
                 void runProjectCloneActionStable(
-                  m(msg("Failed to cancel fetching submodules")),
+                  messages(msg("Failed to cancel fetching submodules")),
                   () => cancelProjectClone({ environmentId, input: { projectId } }),
                 )
               }
@@ -128,7 +128,7 @@ export function useProjectCloneBanner(activeProjectRef: ScopedProjectRef | null)
               size="xs"
               variant="ghost"
               onClick={() =>
-                void runProjectCloneActionStable(m(msg("Failed to skip submodules")), () =>
+                void runProjectCloneActionStable(messages(msg("Failed to skip submodules")), () =>
                   fetchProjectCloneSubmodules({ environmentId, input: { projectId, paths: [] } }),
                 )
               }

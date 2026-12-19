@@ -3,7 +3,7 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ServerSettings } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
-import { m } from "../../i18n/messages";
+import { mSource as m } from "gt-react";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readEnvironment, useEnvironments } from "../../state/environments";
 import { peerLinkEnvironment } from "../../state/peerLinks";

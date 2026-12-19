@@ -703,6 +703,16 @@ function ConnectedDurationTooltip({ lastConnectedAt }: { lastConnectedAt: string
   return gt`Connected for ${{ duration: formatElapsedDurationLabel(lastConnectedAt, nowMs, m) }}`;
 }
 
+// Only this label ticks every second, not the whole row.
+function ClientSessionExpiry({ expiresAt }: { expiresAt: string }) {
+  const gt = useGT();
+  const m = useMessages();
+  const nowMs = useNowSecond();
+  return isNeverExpiring(new Date(expiresAt).getTime())
+    ? gt`Never expires`
+    : formatExpiresInLabel(expiresAt, nowMs, m);
+}
+
 type ConnectedClientListRowProps = {
   clientSession: ServerClientSessionRecord;
   revokingClientSessionId: string | null;
@@ -776,9 +786,7 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
             ) : null}
             <AccessScopeSummary scopes={clientSession.scopes} label={gt`Client scopes`} />
             <span aria-hidden> · </span>
-            {isNeverExpiring(new Date(clientSession.expiresAt).getTime())
-              ? gt`Never expires`
-              : formatExpiresInLabel(clientSession.expiresAt, nowMs, m)}
+            <ClientSessionExpiry expiresAt={clientSession.expiresAt} />
           </p>
         </div>
         <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">

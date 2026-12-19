@@ -2364,6 +2364,7 @@
   "20fb17df3ae85930": "+ をタップして追加します。",
   "d794ec1b0592d85a": "このデバイス",
   "57fbbfc0863639e6": "リンクしたマシンをこのデバイスに追加",
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "30744965b7824336": "オフ",
   "a0027242afc82925": "エージェントは T3 チームにフィードバックを送信しません。",
   "67b629d0f2dcabdb": "依頼したとき",
@@ -3990,6 +3991,7 @@
   "552e139c0166cffe": "ペースどおり",
   "e9a32d3bc6c4b17d": "ペースより遅い",
   "b6ce3d3b43671157": "アカウント",
+  "3e0463c7ca4866b9": "Waiting to refresh",
   "748868c96e771b99": "上限を表示するには環境を選択してください。",
   "51aa0219340d940c": "選択した環境には、サブスクリプションの上限を報告するプロバイダーがありません。",
   "0feee62454e0bc13": [
@@ -10812,6 +10814,7 @@
       }
     ]
   ],
+  "ab95754868c76804": "Never expires",
   "b76bd86598f18228": "到達可能",
   "46825d7858411a48": ["このデバイスから ", ["label"], " に接続できません"],
   "846a9a5f03b50873": "Tailscale ネットワークなど、そのマシンがいるネットワークに参加してから、もう一度お試しください。",
@@ -11749,6 +11752,9 @@
   "1c86fec6cd534e04": [["item"], " を後ろへ移動"],
   "7a9aecbb0df4bf6b": [["item"], "を", ["line"], "へ移動"],
   "2c1b72057929c0eb": [["item"], "を削除"],
+  "d3bcfa2153d13bf0": "Queue",
+  "0c297fd660112275": "Batch queued messages from other threads",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
   "c8c52fccfab3ed12": "非アクティブ日数",
   "bd1801b4c1402c9f": "自動で対応済みにするデフォルトが異なります",
   "a39859173ceced06": "作業中と監視中のスレッドを「作業中」セクションにまとめます。対応が必要になると一覧の先頭に戻ります。オンの間、アクティブなスレッドは時刻順に並び、移動できません。",

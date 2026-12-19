@@ -15,13 +15,7 @@ import { msg } from "gt-i18n";
 import { m } from "../i18n/messages.ts";
 import { compareT3Versions } from "@t3tools/shared/semver";
 import * as Electron from "electron";
-import {
-  AppImageUpdater,
-  AppUpdater,
-  autoUpdater,
-  DebUpdater,
-  MacUpdater,
-} from "electron-updater";
+import { AppImageUpdater, AppUpdater, autoUpdater, DebUpdater, MacUpdater } from "electron-updater";
 
 type AutoUpdater = typeof autoUpdater;
 type SpawnLog = (cmd: string, args?: Array<string>, ...rest: Array<unknown>) => Promise<boolean>;

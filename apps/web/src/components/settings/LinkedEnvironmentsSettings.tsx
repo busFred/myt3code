@@ -31,7 +31,7 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { useNavigate } from "@tanstack/react-router";
 import { Link2Icon, PlusIcon } from "lucide-react";
-import { getMessages, T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
+import { getMessages, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { textDirection } from "../../textDirection";
 

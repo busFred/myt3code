@@ -2387,6 +2387,7 @@
   "20fb17df3ae85930": "+를 탭하여 추가하세요.",
   "d794ec1b0592d85a": "이 기기",
   "57fbbfc0863639e6": "연결된 기기를 이 기기에 추가",
+  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "30744965b7824336": "끔",
   "a0027242afc82925": "에이전트가 T3 팀에 피드백을 보내지 않습니다.",
   "67b629d0f2dcabdb": "내가 요청할 때",
@@ -3999,6 +4000,7 @@
   "552e139c0166cffe": "예상대로",
   "e9a32d3bc6c4b17d": "예상보다 느림",
   "b6ce3d3b43671157": "계정",
+  "3e0463c7ca4866b9": "Waiting to refresh",
   "748868c96e771b99": "한도를 보려면 환경을 선택하세요.",
   "51aa0219340d940c": "선택한 환경에 구독 한도를 보고하는 제공자가 없습니다.",
   "0feee62454e0bc13": [
@@ -10708,6 +10710,7 @@
       }
     ]
   ],
+  "ab95754868c76804": "Never expires",
   "b76bd86598f18228": "연결 가능",
   "46825d7858411a48": ["이 기기에서 ", ["label"], "에 연결할 수 없습니다"],
   "846a9a5f03b50873": "Tailscale 네트워크처럼 해당 기기가 있는 네트워크에 참여한 뒤 다시 시도하세요.",
@@ -11655,6 +11658,9 @@
   "1c86fec6cd534e04": [["item"], "을(를) 뒤로 이동"],
   "7a9aecbb0df4bf6b": [["item"], "을(를) ", ["line"], "(으)로 이동"],
   "2c1b72057929c0eb": [["item"], " 제거"],
+  "d3bcfa2153d13bf0": "Queue",
+  "0c297fd660112275": "Batch queued messages from other threads",
+  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
   "c8c52fccfab3ed12": "비활성 일수",
   "bd1801b4c1402c9f": "자동 정리 기본값이 서로 다릅니다",
   "a39859173ceced06": "작업 중이거나 모니터링 중인 스레드를 작업 중 섹션으로 접어 둡니다. 응답이 필요해지면 목록 맨 위로 다시 올라옵니다. 켜져 있는 동안 활성 스레드는 시간순으로 정렬되며 이동할 수 없습니다.",

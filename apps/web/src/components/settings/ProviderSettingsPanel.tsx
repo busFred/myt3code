@@ -1251,6 +1251,7 @@ export function EnvironmentProviderSettings({
           allowsTextGenerators={managedPolicy?.limits?.providers?.allowedDrivers === undefined}
           settings={settings}
           canWriteSettings={canWriteSettings}
+          canManageProviders={canManageProviders}
           updateSettings={updateSettings}
         />
       )}
@@ -1277,6 +1278,7 @@ function ProviderEnvironmentSettings({
   allowsTextGenerators,
   settings,
   canWriteSettings,
+  canManageProviders,
   updateSettings,
 }: {
   readonly environmentId: EnvironmentId;
@@ -1286,6 +1288,7 @@ function ProviderEnvironmentSettings({
   readonly allowsTextGenerators: boolean;
   readonly settings: UnifiedSettings;
   readonly canWriteSettings: boolean;
+  readonly canManageProviders: boolean;
   readonly updateSettings: ReturnType<typeof useUpdateEnvironmentSettings>;
 }) {
   const searchableSetting = useSearchableSetting();

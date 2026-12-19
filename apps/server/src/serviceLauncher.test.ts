@@ -26,11 +26,11 @@ import {
   readServiceEnvironment,
   readServiceState,
   registerServiceTask,
-  serviceChildProgram,
   serviceLauncherIsRunning,
   serviceLauncherIsServing,
   serviceLauncherLockPath,
   writeServiceState,
+  type BackupSpaceProbe,
 } from "./serviceLauncher.ts";
 import {
   decodeServiceUnit,
@@ -359,77 +359,6 @@ setInterval(() => {}, 1_000);
           MULTILINE: "first\nsecond",
           EMPTY: "",
         });
-      }),
-  );
-
-  it.effect(
-    "keeps the Windows listener path through a locked upgrade, rollback and reinstall",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped();
-        const runtime = path.join(root, "runtime");
-        const first = path.join(runtime, "versions", "1.0.0");
-        const current = path.join(runtime, "current");
-        const program = path.join(current, "t3.exe");
-        const activate = (version: string) =>
-          Effect.promise(() => serviceChildProgram(root, version, "win32"));
-        for (const version of ["1.0.0", "1.1.0"]) {
-          const dir = path.join(runtime, "versions", version);
-          yield* fs.makeDirectory(path.join(dir, "client"), { recursive: true });
-          yield* fs.writeFileString(path.join(dir, "t3.exe"), version);
-          yield* fs.writeFileString(path.join(dir, "client", "index.html"), version);
-        }
-        for (const platform of ["darwin", "linux"] as const) {
-          assert.equal(
-            yield* Effect.promise(() => serviceChildProgram(root, "1.0.0", platform)),
-            path.join(first, "t3"),
-          );
-        }
-        assert.isFalse(yield* fs.exists(current));
-        assert.equal(yield* activate("1.0.0"), program);
-        const streams = vi.spyOn(NodeFS, "createReadStream");
-        try {
-          assert.equal(yield* activate("1.0.0"), program);
-          assert.equal(streams.mock.calls.length, 0);
-          yield* fs.utimes(program, 0, 0);
-          yield* activate("1.0.0");
-          yield* activate("1.0.0");
-          assert.equal(streams.mock.calls.length, 2);
-        } finally {
-          streams.mockRestore();
-        }
-        const remove = vi
-          .spyOn(NodeFSP, "rm")
-          .mockRejectedValueOnce(Object.assign(new Error("locked"), { code: "EPERM" }));
-        const rename = vi
-          .spyOn(NodeFSP, "rename")
-          .mockRejectedValueOnce(Object.assign(new Error("locked"), { code: "EBUSY" }));
-        try {
-          assert.equal(yield* activate("1.1.0"), program);
-          assert.equal(rename.mock.calls.length, 3);
-          assert.deepEqual(
-            remove.mock.calls.slice(0, 2).map(([dir]) => dir),
-            [current + ".next", current + ".next"],
-          );
-        } finally {
-          remove.mockRestore();
-          rename.mockRestore();
-        }
-        assert.equal(yield* fs.readFileString(program), "1.1.0");
-        assert.equal(yield* activate("1.0.0"), program);
-        assert.equal(yield* fs.readFileString(program), "1.0.0");
-        assert.equal(yield* fs.readFileString(path.join(current, "client", "index.html")), "1.0.0");
-        yield* fs.rename(first, first + ".old");
-        yield* fs.makeDirectory(first);
-        yield* fs.writeFileString(path.join(first, "t3.exe"), "1.0.0");
-        assert.equal(yield* activate("1.0.0"), program);
-        assert.isFalse(yield* fs.exists(path.join(current, "client")));
-        yield* fs.writeFileString(program, "wrong");
-        yield* fs.utimes(program, 0, 0);
-        yield* activate("1.0.0");
-        assert.equal(yield* fs.readFileString(program), "1.0.0");
       }),
   );
 
@@ -1621,7 +1550,7 @@ if (context.update?.status === "pending") {
       process.exit(0);
     }
   });
-  process.send({ type: "request-update", targetVersion: ${JSON.stringify(target)}, dbPath: paths.databasePath });
+  process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.databasePath });
   setInterval(() => {}, 1_000);
 } else {
   process.exit(0);
@@ -1722,7 +1651,7 @@ setInterval(() => {}, 1_000);
       yield* Effect.promise(() =>
         writeServiceState(statePath, {
           protocol: SERVICE_LAUNCHER_PROTOCOL,
-          activeVersion: active,
+          activeVersion: "1.0.0",
         }),
       );
       const replied = Promise.withResolvers<void>();

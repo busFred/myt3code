@@ -2193,10 +2193,9 @@ it.effect("access changes made while the snapshot loads reach the client after i
               overrideService(SessionStore.SessionStore, {
                 streamChanges: subscribe(sessionChanges),
               }),
-              Layer.mock(AppInvites.AppInvites)({
-                list: Effect.succeed([]),
+              overrideService(AppInvites.AppInvites, {
                 changes: subscribe(inviteChanges),
-              }),
+              }).pipe(Layer.provide(AppInvites.layer)),
             ),
           ),
         ),

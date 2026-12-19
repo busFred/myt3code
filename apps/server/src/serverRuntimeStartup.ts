@@ -33,7 +33,7 @@ import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
 import * as ServerConfig from "./config.ts";
 import * as ServiceLauncherClient from "./cloud/serviceLauncherClient.ts";
 import * as DeviceService from "./device/DeviceService.ts";
-import { pruneRuntimesOnStart } from "./cloud/selfUpdate.ts";
+import { pruneRuntimes } from "./cloud/selfUpdate.ts";
 import * as ProcessRunner from "./processRunner.ts";
 import { flushCompileCache } from "./compileCache.ts";
 import * as Keybindings from "./keybindings.ts";
@@ -723,7 +723,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
     // Only a launcher-managed server commits a trial, and it always runs with a process runner.
     const runner = yield* Effect.serviceOption(ProcessRunner.ProcessRunner);
     if (updateOutcome?.status === "committed" && Option.isSome(runner)) {
-      yield* pruneRuntimesOnStart({ baseDir: serverConfig.baseDir, managed: true }).pipe(
+      yield* pruneRuntimes({ baseDir: serverConfig.baseDir, managed: true }).pipe(
         Effect.provideService(ProcessRunner.ProcessRunner, runner.value),
         Effect.ignoreCause({ log: true }),
         Effect.forkScoped,
