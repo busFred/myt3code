@@ -36,6 +36,7 @@ import {
 import { resolveAssistantCitationCommentDismissal } from "./assistantCitationCommentDismissal";
 import { observeAssistantCitationCommentSource } from "./AssistantCitationSource";
 import { composerFloatingLayerProps } from "./composerEventScope";
+import { ComposerSurface } from "./ComposerSurface";
 import { textDirection } from "~/textDirection";
 
 function useCitationSourceLinkProps(citation: AssistantCitation) {
@@ -406,42 +407,47 @@ export function AssistantCitationChip({
               ref={commentPopupRef}
               aria-label={gt`Edit citation comment`}
               width="md"
-              padding="compact"
+              padding="none"
+              variant="bare"
               onPointerDown={(event) => event.stopPropagation()}
             >
-              <AssistantCitationCommentEditor
-                key={serializeAssistantCitation(citation)}
-                citation={citation}
-                inputRef={commentInputRef}
-                editorRef={editorRef}
-                speechTarget={commentEditor.speechTarget}
-                onVoiceSetupOpenChange={setVoiceSetupOpen}
-                onDraftChange={(comment) => {
-                  draftCommentRef.current = comment;
-                  commentEditor.onDraftChange?.(comment);
-                }}
-                onSubmit={(comment) => {
-                  if (!commentEditor.onSave(comment)) return false;
-                  commentEditor.onOpenChange(false);
-                  return true;
-                }}
-                {...(commentEditor.onSaveAndSend
-                  ? {
-                      onSubmitAndSend: (comment: string) => {
-                        if (!commentEditor.onSaveAndSend?.(comment)) return false;
+              <ComposerSurface.Shell>
+                <ComposerSurface.Host className="px-3 py-2 font-(family-name:--font-composer,var(--font-sans)) text-foreground">
+                  <AssistantCitationCommentEditor
+                    key={serializeAssistantCitation(citation)}
+                    citation={citation}
+                    inputRef={commentInputRef}
+                    editorRef={editorRef}
+                    speechTarget={commentEditor.speechTarget}
+                    onVoiceSetupOpenChange={setVoiceSetupOpen}
+                    onDraftChange={(comment) => {
+                      draftCommentRef.current = comment;
+                      commentEditor.onDraftChange?.(comment);
+                    }}
+                    onSubmit={(comment) => {
+                      if (!commentEditor.onSave(comment)) return false;
+                      commentEditor.onOpenChange(false);
+                      return true;
+                    }}
+                    {...(commentEditor.onSaveAndSend
+                      ? {
+                          onSubmitAndSend: (comment: string) => {
+                            if (!commentEditor.onSaveAndSend?.(comment)) return false;
+                            commentEditor.onOpenChange(false);
+                            return true;
+                          },
+                        }
+                      : {})}
+                    onCancel={() => {
+                      if (commentEditor.onCancel) {
+                        commentEditor.onCancel();
+                      } else {
                         commentEditor.onOpenChange(false);
-                        return true;
-                      },
-                    }
-                  : {})}
-                onCancel={() => {
-                  if (commentEditor.onCancel) {
-                    commentEditor.onCancel();
-                  } else {
-                    commentEditor.onOpenChange(false);
-                  }
-                }}
-              />
+                      }
+                    }}
+                  />
+                </ComposerSurface.Host>
+              </ComposerSurface.Shell>
             </PopoverPopup>
           ) : null}
         </Popover>

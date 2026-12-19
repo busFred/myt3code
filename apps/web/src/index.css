@@ -3008,7 +3008,7 @@ code {
   }
 
   [data-slot="menu-popup"],
-  [data-slot="popover-popup"],
+  [data-slot="popover-popup"]:not([data-popup-unstyled]),
   [data-slot="preview-card-popup"] {
     background-color: var(--popover);
   }
