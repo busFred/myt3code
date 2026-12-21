@@ -795,6 +795,7 @@ it.layer(NodeServices.layer)("t3 update checks the database before switching", (
         assumeYes: true,
       }).pipe(
         Effect.exit,
+        Effect.provideService(HostProcess.HomeDirectory, baseDir),
         Effect.provide(
           Layer.mergeAll(
             service,
@@ -842,6 +843,7 @@ it.layer(NodeServices.layer)("t3 update checks the database before switching", (
         assumeYes: true,
       }).pipe(
         Effect.flip,
+        Effect.provideService(HostProcess.HomeDirectory, baseDir),
         Effect.provide(
           Layer.mergeAll(
             service,
@@ -986,6 +988,7 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
       readonly build?: string;
       /** The release's app installer for this machine. */
       readonly appAsset?: { readonly name: string; readonly bytes: Uint8Array };
+      readonly appImageVersion?: string;
       readonly deb?: "passwordless" | "prompt";
       readonly assumeYes?: boolean;
       readonly environment?: NodeJS.ProcessEnv;
@@ -1063,9 +1066,15 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
               );
           }
           if (input.args[0] === "--version") {
+            const env = { ...options.environment, ...input.env };
+            const reported = !input.command.endsWith(".AppImage")
+              ? target
+              : env.ELECTRON_RUN_AS_NODE === "1"
+                ? process.version
+                : (options.appImageVersion ?? target);
             return unrelatedLsof
               .run(input)
-              .pipe(Effect.map((result) => ({ ...result, stdout: `${target}\n` })));
+              .pipe(Effect.map((result) => ({ ...result, stdout: `${reported}\n` })));
           }
           return input.args?.includes("__service-preflight") === true
             ? unrelatedLsof.run(input).pipe(
@@ -1302,6 +1311,48 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
       }),
   );
 
+  it.effect(
+    "updates the default AppImage without a desktop launcher when t3 and its service are current",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { baseDir, currentEntry } = yield* fixture({ launcherVersion: version });
+        const build = "bbbbbbbbbbbb";
+        yield* fs.writeFileString(`${baseDir}/runtime/versions/${version}/BUILD`, build);
+        const appImage = `${baseDir}/Applications/T3-Code.AppImage`;
+        yield* fs.makeDirectory(`${baseDir}/Applications`);
+        yield* fs.writeFileString(appImage, "old build", { mode: 0o755 });
+        const requests: string[] = [];
+        const output = yield* update(
+          baseDir,
+          {
+            build,
+            service: {
+              supported: true,
+              installed: true,
+              current: true,
+              installedVersion: version,
+              installedBaseDir: baseDir,
+              unitPath: `${baseDir}/t3code.service`,
+              logPath: `${baseDir}/service.log`,
+            },
+            appImageVersion: "0.1.15-rev.6",
+            appAsset: {
+              name: "T3-Code-x86_64.AppImage",
+              bytes: new TextEncoder().encode("new build"),
+            },
+          },
+          requests,
+        );
+        assert.include(output, "The desktop app is on 0.1.15-rev.6");
+        assert.include(output, `Desktop app: ${version} (build ${build})`);
+        assert.isTrue(requests.some((url) => url.endsWith("/SHA256SUMS")));
+        assert.isFalse(requests.some((url) => url.endsWith(".tar.gz")));
+        assert.equal(yield* fs.readFileString(appImage), "new build");
+        assert.equal(yield* fs.readFileString(currentEntry), "old\n");
+      }),
+  );
+
   it.effect("replaces an AppImage on another build with the verified release file", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -1313,8 +1364,10 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
       yield* fs.makeDirectory(`${baseDir}/Apps`, { recursive: true });
       yield* fs.writeFileString(appImage, "old build");
       yield* desktopAppFixture(baseDir, { kind: "appimage", appImage, executableName: "t3code" });
+      yield* insideDesktopApp;
       const published = new TextEncoder().encode("new build");
       const output = yield* update(baseDir, {
+        environment: { T3CODE_CLI_PATH: `${baseDir}/bin/t3`, ELECTRON_RUN_AS_NODE: "1" },
         build: "bbbbbbbbbbbb",
         appAsset: { name: "T3-Code-x86_64.AppImage", bytes: published },
       });

@@ -132,7 +132,13 @@ const readAppImageBuild = Effect.fn("cli.desktop_app.read_appimage_build")(funct
     }
   }
   const version = yield* runner
-    .run({ command: input.appImage, args: ["--version"], timeout: Duration.seconds(30) })
+    .run({
+      command: input.appImage,
+      args: ["--version"],
+      // The bundled t3 runs Electron as Node, whose --version reports Node's version.
+      env: { ELECTRON_RUN_AS_NODE: undefined },
+      timeout: Duration.seconds(30),
+    })
     .pipe(
       Effect.map((result) => (result.code === 0 ? result.stdout.trim() : "")),
       Effect.orElseSucceed(() => ""),
@@ -222,6 +228,12 @@ const locateDesktopApp = Effect.fn("cli.desktop_app.locate")(function* (baseDir:
     }
   }
   if (platform === "linux") {
+    // The Debian migration installs the image even when bin/t3 belongs to another launcher.
+    const appImage = yield* appImagePath;
+    const image = yield* fs.stat(appImage).pipe(Effect.option);
+    if (Option.isSome(image) && image.value.type === "File") {
+      return found({ kind: "appimage", appImage });
+    }
     const installDir = yield* debInstallDir;
     if (installDir !== undefined) return found({ kind: "deb", installDir });
   }
