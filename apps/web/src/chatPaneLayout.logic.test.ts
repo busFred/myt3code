@@ -1,5 +1,5 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { DraftId } from "./composerDraftStore";
 import {
   activeChatTab,
@@ -7,18 +7,34 @@ import {
   chatPaneGeometry,
   chatPanes,
   chatTabKey,
+  closePaneTab,
+  closeThreadToolTabs,
   EMPTY_CHAT_PANE_LAYOUT,
   focusedChatPane,
-  migrateChatPaneLayout,
+  focusChatPane,
+  lastFocusedChatTab,
+  migrateV1ChatPaneLayout,
+  migrateV2ChatPaneLayout,
   moveChatTab,
   normalizeChatPaneLayout,
   openChatTab,
+  openPaneTab,
   openSideChatTab,
   pinChatTab,
+  placeToolTab,
   reconcilePromotedChatPanes,
+  rememberFocusedChat,
+  removeChatPane,
   removeChatTab,
+  reopenPaneTab,
+  replaceChatTab,
+  resizeChatPanes,
+  rewriteChatThreadRef,
   splitChatPane,
+  type ChatPaneLayout,
+  type ToolTab,
 } from "./chatPaneLayout.logic";
+import { createMemoryStorage } from "./lib/storage";
 import type { ThreadRouteTarget } from "./threadRoutes";
 
 const server = (
@@ -32,6 +48,15 @@ const a = server("a");
 const b = server("b");
 const c = server("c", "second");
 const d = server("d");
+const tool = (surfaceId: string, owner = a): ToolTab => ({
+  kind: "tool",
+  threadRef: owner.threadRef,
+  surfaceId,
+});
+const file = tool("file:src/a.ts ");
+const diff = tool("diff");
+const terminal = tool("terminal:1", b);
+const tabsOf = (layout: ChatPaneLayout) => chatPanes(layout.root).map((pane) => pane.tabs);
 const size = { width: 2000, height: 1200 };
 const initial = openChatTab(EMPTY_CHAT_PANE_LAYOUT, a, "pinned");
 
@@ -148,7 +173,7 @@ describe("chat pane layout", () => {
     expect(reconcilePromotedChatPanes(split, () => a.threadRef)).toEqual(initial);
   });
 
-  it("decodes groups strictly and rejects broken invariants and legacy values in v2", () => {
+  it("decodes groups strictly and rejects broken invariants and legacy values", () => {
     const split = splitChatPane(initial, initial.focusedPaneId, b, "right", size);
     const [first, second] = chatPanes(split.root);
     expect(normalizeChatPaneLayout(split)).toEqual(split);
@@ -177,9 +202,208 @@ describe("chat pane layout", () => {
       focusedPaneId: 1,
       maximized: false,
     };
-    expect(migrateChatPaneLayout(legacy)).toEqual(initial);
-    expect(migrateChatPaneLayout({ ...legacy, panes: [{ ...legacy.panes[0], session: b }] })).toBe(
-      EMPTY_CHAT_PANE_LAYOUT,
+    expect(migrateV1ChatPaneLayout(legacy)).toEqual(initial);
+    expect(
+      migrateV1ChatPaneLayout({ ...legacy, panes: [{ ...legacy.panes[0], session: b }] }),
+    ).toBe(EMPTY_CHAT_PANE_LAYOUT);
+  });
+
+  it("keeps tool tabs and empty groups through a save, and rejects broken ones", () => {
+    const withTools = openPaneTab(initial, file, { paneId: 1, mode: "preview" });
+    const saved = rememberFocusedChat(splitChatPane(withTools, 1, null, "right", size));
+    expect(tabsOf(saved)).toEqual([[a, file], []]);
+    expect(normalizeChatPaneLayout(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+    const pane = initial.root!;
+    for (const root of [
+      { ...pane, activeTabKey: null },
+      { ...pane, tabs: [] },
+      { ...pane, tabs: [a, file, file] },
+      { ...pane, tabs: [a, { ...file, surfaceId: "" }] },
+      { ...pane, tabs: [a, { ...file, kind: "later" }] },
+    ]) {
+      expect(normalizeChatPaneLayout({ ...initial, root })).toBe(EMPTY_CHAT_PANE_LAYOUT);
+    }
+    expect(chatTabKey(tool("b:c", server("a")))).not.toBe(chatTabKey(tool("c", server("a:b"))));
+  });
+
+  it("opens, moves and splits tool tabs like chats", () => {
+    const opened = openPaneTab(initial, file, { paneId: 1, index: 0, reveal: "none" });
+    expect(opened.root).toMatchObject({ tabs: [file, a], activeTabKey: chatTabKey(a) });
+    const split = splitChatPane(opened, 1, file, "right", size);
+    expect(tabsOf(split)).toEqual([[a], [file]]);
+    const revealed = openPaneTab(split, diff, { paneId: 1, reveal: "activate" });
+    expect(revealed.focusedPaneId).toBe(split.focusedPaneId);
+    expect(chatPanes(revealed.root)[0]?.activeTabKey).toBe(chatTabKey(diff));
+    expect(tabsOf(moveChatTab(revealed, file, 1, 1))).toEqual([[a, file, diff]]);
+    expect(tabsOf(moveChatTab(opened, file, 1, 2))).toEqual([[a, file]]);
+  });
+
+  it("previews a tool without replacing the previewed chat it came from", () => {
+    const chat = openChatTab(EMPTY_CHAT_PANE_LAYOUT, a, "preview");
+    const previewed = openChatTab(chat, file, "preview");
+    expect(previewed.root).toMatchObject({ tabs: [a, file], previewTabKey: chatTabKey(file) });
+    expect(tabsOf(openChatTab(previewed, diff, "preview"))).toEqual([[a, diff]]);
+  });
+
+  it("focuses, resizes, fills and closes an empty group", () => {
+    const split = splitChatPane(initial, 1, null, "right", size);
+    const empty = focusedChatPane(split)!;
+    expect(activeChatTab(empty)).toBeNull();
+    expect(focusChatPane(focusChatPane(split, 1), empty.id)).toEqual(split);
+    expect(focusChatPane(split, 99)).toBe(split);
+    if (!split.root || !("children" in split.root)) throw new Error("expected a split");
+    expect(resizeChatPanes(split, split.root, [0.3, 0.7]).root).toMatchObject({
+      sizes: [0.3, 0.7],
+    });
+    expect(tabsOf(openChatTab(split, b, "preview"))).toEqual([[a], [b]]);
+    expect(
+      tabsOf(moveChatTab(openChatTab(focusChatPane(split, 1), b, "pinned"), b, empty.id)),
+    ).toEqual([[a], [b]]);
+    expect(removeChatPane(split, empty.id)).toEqual(initial);
+    const alone = removeChatTab(split, 1, chatTabKey(a));
+    expect(tabsOf(alone)).toEqual([[]]);
+    expect(normalizeChatPaneLayout(alone)).toEqual(alone);
+    expect(removeChatPane(alone, empty.id)).toBe(EMPTY_CHAT_PANE_LAYOUT);
+  });
+
+  it("replaces a tab in place, or shows the one already open", () => {
+    const tabs = [diff, b].reduce<ChatPaneLayout>(
+      (layout, tab) => openChatTab(layout, tab, "pinned"),
+      openChatTab(initial, tool("files"), "preview"),
     );
+    const key = chatTabKey(tool("files"));
+    expect(replaceChatTab(tabs, key, file).root).toMatchObject({
+      tabs: [a, file, diff, b],
+      activeTabKey: chatTabKey(b),
+      previewTabKey: chatTabKey(file),
+    });
+    expect(replaceChatTab(openChatTab(tabs, tool("files"), "route"), key, diff).root).toMatchObject(
+      { tabs: [a, diff, b], activeTabKey: chatTabKey(diff), previewTabKey: null },
+    );
+  });
+
+  it("reopens a closed tab at its index, or its group beside all its old neighbors", () => {
+    const tabs = openChatTab(openChatTab(initial, file, "pinned"), b, "pinned");
+    const inGroup = closePaneTab(tabs, 1, chatTabKey(file));
+    expect(tabsOf(inGroup.layout)).toEqual([[a, b]]);
+    expect(tabsOf(reopenPaneTab(inGroup.layout, inGroup.closed!, size))).toEqual([[a, file, b]]);
+
+    const right = splitChatPane(initial, 1, b, "right", size);
+    const nested = splitChatPane(right, right.focusedPaneId, c, "down", size);
+    if (!nested.root || !("children" in nested.root)) throw new Error("expected a split");
+    const resized = resizeChatPanes(nested, nested.root, [0.25, 0.75]);
+    const { layout, closed } = closePaneTab(resized, 1, chatTabKey(a));
+    expect(reopenPaneTab(layout, closed!, size).root).toEqual(resized.root);
+    // Without room for the group, the tab still comes back.
+    expect(tabsOf(reopenPaneTab(layout, closed!, { width: 500, height: 600 })).flat()).toContain(a);
+    expect(closePaneTab(initial, 1, "missing")).toEqual({ layout: initial, closed: null });
+  });
+
+  it("closes or rewrites every tool tab of one thread", () => {
+    const split = splitChatPane(openChatTab(initial, file, "pinned"), 1, diff, "right", size);
+    const layout = openChatTab(split, terminal, "pinned");
+    expect(tabsOf(closeThreadToolTabs(layout, a.threadRef))).toEqual([[a], [terminal]]);
+    expect(tabsOf(rewriteChatThreadRef(layout, a.threadRef, d.threadRef))).toEqual([
+      [d, tool(file.surfaceId, d)],
+      [tool("diff", d), terminal],
+    ]);
+  });
+
+  it("places a tool tab by the agreed order", () => {
+    const holdsFiles = (tab: ToolTab) => tab.surfaceId.startsWith("file");
+    const place = (layout: ChatPaneLayout, options = {}, tab = diff) =>
+      placeToolTab(layout, tab, { size, holdsFiles, ...options });
+    const right = splitChatPane(initial, 1, b, "right", size);
+    const three = splitChatPane(right, 1, file, "down", size);
+    const [first, below, beside] = [a, file, b].map(
+      (tab) => chatPanes(three.root).find((pane) => pane.tabs.includes(tab))!.id,
+    ) as [number, number, number];
+    const groupOf = (layout: ChatPaneLayout, tab: ToolTab = diff) =>
+      chatPanes(layout.root).find((pane) => pane.tabs.includes(tab))?.id;
+
+    expect(groupOf(place(three, { askedPaneId: beside }, file), file)).toBe(below);
+    expect(groupOf(place(three, { askedPaneId: first, fromPaneId: first }))).toBe(first);
+    expect(groupOf(place(three, { fromPaneId: first }))).toBe(below);
+    expect(groupOf(place(right, { fromPaneId: 1 }))).toBe(right.focusedPaneId);
+    expect(tabsOf(place(initial))).toEqual([[a], [diff]]);
+    const background = place(initial, { reveal: "none" });
+    expect(tabsOf(background)).toEqual([[a], [diff]]);
+    expect(background.focusedPaneId).toBe(1);
+    expect(tabsOf(place(initial, { size: { width: 700, height: 600 } }))).toEqual([[a, diff]]);
+  });
+
+  it("remembers the last chat behind a tool tab and falls back when it closes", () => {
+    const split = splitChatPane(openChatTab(initial, d, "pinned"), 1, b, "right", size);
+    const onTool = rememberFocusedChat(
+      openChatTab(rememberFocusedChat(openChatTab(split, a, "route")), diff, "pinned"),
+    );
+    expect(lastFocusedChatTab(onTool)).toEqual(a);
+    expect(lastFocusedChatTab(rewriteChatThreadRef(onTool, a.threadRef, c.threadRef))).toEqual(c);
+    expect(lastFocusedChatTab(removeChatTab(onTool, 1, chatTabKey(a)))).toEqual(b);
+    expect(
+      lastFocusedChatTab(splitChatPane(EMPTY_CHAT_PANE_LAYOUT, null, null, "right", size)),
+    ).toBeNull();
+  });
+
+  it("loads the newest saved layout, leaves old entries alone and keeps the drafts it names", async () => {
+    const draft = { kind: "draft", draftId: DraftId.make("draft") } as const;
+    const { lastChatTabKey: _, ...v2 } = openChatTab(initial, draft, "pinned");
+    const v1 = {
+      panes: [{ id: 1, tabs: [b], activeTabKey: chatTabKey(b), session: b }],
+      sizes: [1],
+      focusedPaneId: 1,
+      maximized: false,
+    };
+    const v3 = openChatTab(initial, terminal, "pinned");
+    const save = (layout: unknown) => JSON.stringify({ state: { layout }, version: 0 });
+    const key = (version: number) => `t3code:chat-panes:v${version}`;
+    expect(migrateV2ChatPaneLayout(v2)).toEqual({ ...v2, lastChatTabKey: null });
+
+    const storage = createMemoryStorage();
+    storage.setItem(key(3), save(openChatTab(v3, draft, "pinned")));
+    vi.stubGlobal("window", { localStorage: storage });
+    try {
+      vi.resetModules();
+      const { isDraftInPanes } = await import("./paneDrafts");
+      const ownedDrafts = () =>
+        [
+          { id: "draft", threadRef: d.threadRef },
+          { id: "b", threadRef: b.threadRef },
+          { id: "c", threadRef: c.threadRef },
+        ]
+          .filter(({ id, threadRef }) => isDraftInPanes(id, threadRef))
+          .map(({ id }) => id);
+      // Drafts can be saved before the pane store loads.
+      expect(ownedDrafts()).toEqual(["draft", "b"]);
+
+      const { useChatPaneStore } = await import("./chatPaneStore");
+      const cases: { saved: Record<number, string>; tabs: unknown; owned: string[] }[] = [
+        { saved: { 1: save(v1) }, tabs: [[b]], owned: [] },
+        { saved: { 1: save(v1), 2: save(v2) }, tabs: [[a, draft]], owned: ["draft"] },
+        {
+          saved: { 1: save(v1), 2: save(v2), 3: save(v3) },
+          tabs: [[a, terminal]],
+          owned: ["b"],
+        },
+        { saved: { 2: "{broken" }, tabs: [], owned: [] },
+        { saved: { 2: save(v2), 3: "{broken" }, tabs: [], owned: [] },
+      ];
+      for (const { saved, tabs, owned } of cases) {
+        useChatPaneStore.setState({ layout: EMPTY_CHAT_PANE_LAYOUT });
+        for (const version of [1, 2, 3]) {
+          const value = saved[version];
+          if (value === undefined) await storage.removeItem(key(version));
+          else await storage.setItem(key(version), value);
+        }
+        await useChatPaneStore.persist.rehydrate();
+        expect(tabsOf(useChatPaneStore.getState().layout)).toEqual(tabs);
+        expect(ownedDrafts()).toEqual(owned);
+        for (const version of [1, 2]) {
+          expect(storage.getItem(key(version))).toBe(saved[version] ?? null);
+        }
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
