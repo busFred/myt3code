@@ -14,6 +14,8 @@ import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
 import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { useComposerHandleContext } from "~/composerHandleContext";
 import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
+import { projectEnvironment } from "~/state/projects";
 import { type MessageResolver } from "~/i18n/messages";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
@@ -1756,10 +1758,20 @@ function FilePreviewPanelContent({
     !(tableDelimiter && renderTable) &&
     !renderBrowserFile &&
     !isDocument;
-  const mayOpenEditor =
+  const canWriteHostFiles = useAtomValue(
+    projectEnvironment.writeHostFile.permissionAtom(environmentId),
+  );
+  const hostFileWrites = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.hostFileWrites === true,
+  );
+  const [editingOutsidePath, setEditingOutsidePath] = useState<string | null>(null);
+  const mayEditOutside = isOutsideProject && canWriteHostFiles && hostFileWrites;
+  const isWritable = isHostFile
+    ? mayEditOutside && editingOutsidePath === previewPath
+    : canWriteFiles;
+  const showsEditableText =
     previewPath !== null &&
-    !isHostFile &&
-    canWriteFiles &&
     file.error === null &&
     !file.data?.truncated &&
     !file.data?.readOnly &&
@@ -1769,6 +1781,7 @@ function FilePreviewPanelContent({
     !renderMermaid &&
     !(isMarkdown && renderMarkdown) &&
     !(tableDelimiter && renderTable);
+  const mayOpenEditor = isWritable && showsEditableText;
   const copyableContents =
     previewPath !== null &&
     !isMedia &&
@@ -2053,6 +2066,16 @@ function FilePreviewPanelContent({
             <Badge variant="outline" size="sm">
               <T>Outside project</T>
             </Badge>
+          ) : null}
+          {mayEditOutside && !isWritable && showsEditableText && file.data ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => setEditingOutsidePath(previewPath)}
+            >
+              <T context="verb, unlocks a read-only file">Edit</T>
+            </Button>
           ) : null}
           {absolutePath &&
           (environmentId === primaryEnvironmentId ||
@@ -2342,9 +2365,7 @@ function FilePreviewPanelContent({
                 contents={file.data.contents}
                 // A refresh re-mints embedded images too; their cached URLs keep the old bytes.
                 workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
-                readOnly={
-                  file.data.truncated || file.data.readOnly === true || isHostFile || !canWriteFiles
-                }
+                readOnly={file.data.truncated || file.data.readOnly === true || !isWritable}
                 onPendingChange={handlePendingChange}
               />
             ) : tableDelimiter && renderTable ? (
@@ -2355,10 +2376,7 @@ function FilePreviewPanelContent({
                 truncated={file.data.truncated}
                 delimiter={tableDelimiter}
               />
-            ) : file.data.truncated ||
-              file.data.readOnly === true ||
-              isHostFile ||
-              !canWriteFiles ? (
+            ) : file.data.truncated || file.data.readOnly === true || !isWritable ? (
               <WorkspaceSourcePreview
                 key={`${threadRef.threadId}:${relativePath}`}
                 cwd={cwd}

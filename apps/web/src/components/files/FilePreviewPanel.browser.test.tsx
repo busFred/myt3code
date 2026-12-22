@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   optimistic: null as ProjectReadFileResult | null,
   optimisticListeners: new Set<() => void>(),
   writeFile: vi.fn(),
+  saveCommand: null as unknown,
   assetUrl: { _tag: "Loading" } as import("~/assets/assetUrls").AssetUrlState,
   assetUrlForRevision: null as
     | ((revision: string | null | undefined) => import("~/assets/assetUrls").AssetUrlState)
@@ -34,8 +35,10 @@ const state = vi.hoisted(() => ({
 
 vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => ({
   ...(await original()),
-  runAtomCommand: ((_registry: unknown, _command: unknown, request: unknown) =>
-    state.writeFile(request)) as never,
+  runAtomCommand: ((_registry: unknown, command: unknown, request: unknown) => {
+    state.saveCommand = command;
+    return state.writeFile(request);
+  }) as never,
 }));
 vi.mock(import("~/state/session"), async (original) => ({
   ...(await original()),
@@ -55,7 +58,7 @@ vi.mock(import("~/state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const homeConfig = Atom.make({
     homeDirectory: "/home/me",
-    environment: { capabilities: {}, platform: { os: "linux" } },
+    environment: { capabilities: { hostFileWrites: true }, platform: { os: "linux" } },
   });
   return {
     ...actual,
@@ -73,6 +76,10 @@ vi.mock(import("~/state/projects"), async (original) => {
     ...actual,
     projectEnvironment: {
       ...actual.projectEnvironment,
+      writeHostFile: {
+        ...actual.projectEnvironment.writeHostFile,
+        permissionAtom: (() => Atom.make(true)) as never,
+      },
       listEntries: ((target: { input: { cwd: string } }) =>
         Atom.make(
           target.input.cwd === "/missing"
@@ -231,6 +238,7 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
   confirmProjectFileQueryData: () => true,
 }));
 
+import { projectEnvironment } from "~/state/projects";
 import { __resetClientSettingsPersistenceForTests } from "~/hooks/useSettings";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { shouldTypeToFocusComposer } from "~/components/chat/composerFocusRedirect";
@@ -1447,6 +1455,40 @@ describe("quote shortcut", () => {
 });
 
 describe("browsing outside the project", () => {
+  it("keeps a file read-only until Edit, then saves it through the host path", async () => {
+    using _settings = setup();
+    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    const relativePath = "/etc/sample.ts";
+    const contents = "const alpha = 1;\n";
+    state.file = { relativePath, contents, byteLength: contents.length, truncated: false };
+    await using screen = await render(
+      <div className="flex h-[500px] w-[800px] flex-col">{filePreview(relativePath)}</div>,
+    );
+    const editor = () =>
+      screen.container
+        .querySelector("diffs-container")
+        ?.shadowRoot?.querySelector('[data-content][contenteditable="true"]');
+    await expect.element(screen.getByText("Outside project")).toBeVisible();
+    expect(editor()).toBeFalsy();
+
+    await screen.getByRole("button", { name: "Edit" }).click();
+    const surface = await vi.waitFor(() => {
+      const element = editor();
+      expect(element).toBeTruthy();
+      return element!;
+    });
+    await expect.element(screen.getByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    await userEvent.click(surface);
+    await userEvent.keyboard("x");
+
+    await vi.waitFor(() => expect(state.writeFile).toHaveBeenCalled());
+    expect(state.writeFile.mock.lastCall?.[0]).toMatchObject({
+      environmentId,
+      input: { relativePath, contents: expect.stringContaining("x") },
+    });
+    expect(state.saveCommand).toBe(projectEnvironment.writeHostFile);
+  });
+
   it("switches folders, keeps the current one on a bad path, and opens project files as the project's own", async () => {
     using _settings = setup();
     using _root = { [Symbol.dispose]: () => setFileBrowseRoot(threadRef, null) };

@@ -156,6 +156,16 @@ export class WorkspaceFileSystem extends Context.Service<
       | WorkspacePaths.WorkspacePathOutsideRootError
       | KnownWorkspaces.UnknownWorkspaceError
     >;
+    /**
+     * Overwrites an existing file anywhere the server's OS user can write, named by an absolute or
+     * `~/` path. It reaches shell profiles, so callers need terminal access, not `filesystem:write`.
+     */
+    readonly writeHostFile: (
+      input: ProjectWriteFileInput,
+    ) => Effect.Effect<
+      ProjectWriteFileResult,
+      WorkspaceFileSystemError | WorkspacePaths.WorkspacePathOutsideRootError
+    >;
   }
 >()("t3/workspace/WorkspaceFileSystem") {}
 
@@ -704,7 +714,80 @@ export const make = Effect.gen(function* () {
     return { relativePath: target.relativePath };
   });
 
-  return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile });
+  const writeHostFile: WorkspaceFileSystem["Service"]["writeHostFile"] = Effect.fn(
+    "WorkspaceFileSystem.writeHostFile",
+  )(function* (input) {
+    const hostPath = expandHomePath(
+      yield* toHostPath(input.relativePath),
+      yield* HostProcess.HomeDirectory,
+    );
+    const refusal = new WorkspacePaths.WorkspacePathOutsideRootError({
+      workspaceRoot: input.cwd,
+      relativePath: input.relativePath,
+    });
+    if (!path.isAbsolute(hostPath) || isNetworkPath(hostPath)) return yield* refusal;
+    const operationError =
+      (operation: WorkspaceFileSystemOperationError["operation"], operationPath: string) =>
+      (cause: unknown) =>
+        new WorkspaceFileSystemOperationError({
+          workspaceRoot: input.cwd,
+          relativePath: input.relativePath,
+          resolvedPath: operationPath,
+          operationPath,
+          operation,
+          cause,
+        });
+    const realTargetPath = yield* Effect.tryPromise({
+      try: () => NodeFSP.realpath(hostPath),
+      catch: operationError("realpath-target", hostPath),
+    });
+    const inGitFolder = (checkedPath: string) =>
+      Effect.tryPromise({
+        try: () => isInGitFolder(checkedPath),
+        catch: operationError("stat", checkedPath),
+      });
+    if (
+      isNetworkPath(realTargetPath) ||
+      (yield* isServerInternalPath(realTargetPath)) ||
+      (yield* inGitFolder(realTargetPath)) ||
+      (yield* inGitFolder(path.resolve(hostPath)))
+    ) {
+      return yield* refusal;
+    }
+    const keepsBom =
+      !input.contents.startsWith(UTF8_BOM) &&
+      (yield* Effect.promise(() => startsWithUtf8Bom(realTargetPath)));
+    const wrote = yield* Effect.tryPromise({
+      try: async () => {
+        // Never creates a file, and truncates only once the open file proves to be a regular one.
+        const handle = await NodeFSP.open(
+          realTargetPath,
+          NodeFS.constants.O_WRONLY |
+            (NodeFS.constants.O_NOFOLLOW ?? 0) |
+            (NodeFS.constants.O_NONBLOCK ?? 0),
+        );
+        try {
+          if (!(await handle.stat()).isFile()) return false;
+          await handle.truncate(0);
+          await handle.writeFile(keepsBom ? UTF8_BOM + input.contents : input.contents);
+          return true;
+        } finally {
+          await handle.close();
+        }
+      },
+      catch: operationError("write-file", realTargetPath),
+    });
+    if (!wrote) {
+      return yield* new WorkspacePathNotFileError({
+        workspaceRoot: input.cwd,
+        relativePath: input.relativePath,
+        resolvedPath: realTargetPath,
+      });
+    }
+    return { relativePath: input.relativePath };
+  });
+
+  return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile, writeHostFile });
 });
 
 export const layer = Layer.effect(WorkspaceFileSystem, make);

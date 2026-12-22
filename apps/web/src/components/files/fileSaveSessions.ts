@@ -1,5 +1,10 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { AuthFilesystemWriteScope, type EnvironmentId } from "@t3tools/contracts";
+import {
+  AuthFilesystemWriteScope,
+  AuthTerminalOperateScope,
+  type EnvironmentId,
+} from "@t3tools/contracts";
+import { isHostPath } from "@t3tools/shared/path";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
@@ -170,15 +175,19 @@ function fileSaveKey({ environmentId, cwd, relativePath }: FileSaveTarget): stri
   return `${environmentId}\u0000${cwd}\u0000${relativePath}`;
 }
 
+// A file outside the project can be a shell profile, so saving one needs terminal access.
+const writeScopeOf = ({ relativePath }: FileSaveTarget) =>
+  isHostPath(relativePath) ? AuthTerminalOperateScope : AuthFilesystemWriteScope;
+
 const fileSaveSessions = createFileSaveSessions({
   debounceMs: 500,
-  canPersist: ({ environmentId }) => readEnvironmentScope(environmentId, AuthFilesystemWriteScope),
-  subscribeWritable: ({ environmentId }, onWritable) => {
-    const sessionStateAtom = environmentSession.sessionStateAtom(environmentId);
+  canPersist: (target) => readEnvironmentScope(target.environmentId, writeScopeOf(target)),
+  subscribeWritable: (target, onWritable) => {
+    const sessionStateAtom = environmentSession.sessionStateAtom(target.environmentId);
     // A dropped connection keeps the stale grant while waiting, and reconnecting
     // resolves the same grant, so only a settled grant counts as regained access.
     const settledWritable = (state: Parameters<typeof sessionHasScope>[0]) =>
-      !state.waiting && sessionHasScope(state, AuthFilesystemWriteScope);
+      !state.waiting && sessionHasScope(state, writeScopeOf(target));
     let writable = settledWritable(appAtomRegistry.get(sessionStateAtom));
     return appAtomRegistry.subscribe(sessionStateAtom, (state) => {
       const next = settledWritable(state);
@@ -187,10 +196,11 @@ const fileSaveSessions = createFileSaveSessions({
     });
   },
   persist: ({ environmentId, cwd, relativePath }, contents) =>
-    runAtomCommand(appAtomRegistry, projectEnvironment.writeFile, {
-      environmentId,
-      input: { cwd, relativePath, contents },
-    }),
+    runAtomCommand(
+      appAtomRegistry,
+      isHostPath(relativePath) ? projectEnvironment.writeHostFile : projectEnvironment.writeFile,
+      { environmentId, input: { cwd, relativePath, contents } },
+    ),
   confirm: ({ environmentId, cwd, relativePath }, contents) =>
     confirmProjectFileQueryData(environmentId, cwd, relativePath, contents),
   reportFailure: (_target, result, onDismissed) => {
