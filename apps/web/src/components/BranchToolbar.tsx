@@ -40,10 +40,12 @@ import {
 } from "../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { shortcutLabelForCommand } from "../keybindings";
+import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectPinButton } from "./ProjectPinButton";
 import { useProject } from "../state/entities";
+import { canMoveThreadsAtom, openThreadHandoffDialog } from "../state/threadHandoff";
 import { environmentThreadShells } from "../state/threads";
 import {
   ADD_TO_MACHINE_LABEL_CLASS,
@@ -231,6 +233,7 @@ interface RunContextSelectorProps {
   onUsePreviousWorktree: () => void;
   addTargets: readonly AddProjectTarget[];
   onAddToMachine: (environmentId: EnvironmentId) => void;
+  onContinueElsewhere: (() => void) | undefined;
 }
 
 const RunContextSelector = memo(function RunContextSelector({
@@ -256,6 +259,7 @@ const RunContextSelector = memo(function RunContextSelector({
   onUsePreviousWorktree,
   addTargets,
   onAddToMachine,
+  onContinueElsewhere,
 }: RunContextSelectorProps) {
   const gt = useGT();
   const m = useMessages();
@@ -370,6 +374,34 @@ const RunContextSelector = memo(function RunContextSelector({
       {mode === "machine" && !offersWorkspaceModes ? workspaceIcon : null}
     </>
   );
+
+  if (isLocked && showEnvironmentIndicator && onContinueElsewhere) {
+    return (
+      <SharedTooltipTrigger
+        render={
+          isPanel ? (
+            <ThreadDetailsControl
+              part="select"
+              aria-label={panelLabel}
+              onClick={onContinueElsewhere}
+              onContextMenu={handleContextMenu}
+            />
+          ) : (
+            <ComposerControl
+              size="xs"
+              onClick={onContinueElsewhere}
+              className="min-w-0 max-w-[48%] flex-initial justify-start"
+              data-composer-shortcut="composer.host"
+              data-composer-context-control
+            />
+          )
+        }
+        label={gt`Continue on another machine`}
+      >
+        {triggerContent}
+      </SharedTooltipTrigger>
+    );
+  }
 
   if (isLocked) {
     return (
@@ -836,6 +868,15 @@ export const BranchToolbar = memo(function BranchToolbar({
     activeEnvironment: activeEnvironmentOption,
     canPickEnvironment: hasMultipleEnvironments,
   });
+  const canMoveThreads = useAtomValue(canMoveThreadsAtom(environmentId));
+  const handoffAllowed = useAtomValue(
+    environmentThreadShells.quietThreadShellAtom(threadRef),
+    (shell) => shell !== null && threadCanStartHandoff(shell.handoff),
+  );
+  const onContinueElsewhere =
+    isServerThread && machineLocked && canMoveThreads && handoffAllowed
+      ? () => openThreadHandoffDialog(threadRef)
+      : undefined;
   const [attachStrip, labelsOverflow] = useLabelsOverflow();
   const plainProjectBaseBranch = useWorktreeBaseBranch(activeProject ?? null);
 
@@ -870,6 +911,7 @@ export const BranchToolbar = memo(function BranchToolbar({
     onUsePreviousWorktree,
     addTargets,
     onAddToMachine,
+    onContinueElsewhere,
   } satisfies RunContextSelectorProps;
 
   if (layout === "panel") {
@@ -947,6 +989,7 @@ export const BranchToolbar = memo(function BranchToolbar({
                 availableEnvironments={availableEnvironments}
                 {...(showEnvironmentPicker ? { onEnvironmentChange } : {})}
                 {...(addTargets.length > 0 ? { onAddToMachine: () => onAddToMachine(null) } : {})}
+                onContinueElsewhere={onContinueElsewhere}
               />
               {showGitControls ? (
                 <Separator

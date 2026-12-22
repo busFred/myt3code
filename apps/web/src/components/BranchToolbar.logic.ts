@@ -65,11 +65,10 @@ export function resolveEnvironmentOptionLabel(
 }
 
 export function shouldShowEnvironmentIndicator(input: {
-  activeEnvironment: Pick<EnvironmentOption, "isPrimary"> | null;
+  activeEnvironment: EnvironmentOption | null;
   canPickEnvironment: boolean;
 }): boolean {
-  if (input.canPickEnvironment) return true;
-  return input.activeEnvironment !== null && !input.activeEnvironment.isPrimary;
+  return input.canPickEnvironment || input.activeEnvironment !== null;
 }
 
 /** Whether a new thread here may choose between Current checkout and New worktree. */

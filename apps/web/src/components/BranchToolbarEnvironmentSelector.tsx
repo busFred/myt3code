@@ -1,10 +1,8 @@
-import { ComposerSelectControl } from "./chat/ComposerControl";
+import { ComposerControl, ComposerSelectControl } from "./chat/ComposerControl";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { useAtomValue } from "@effect/atom-react";
-import { shortcutLabelForCommand } from "../keybindings";
-import { primaryServerKeybindingsAtom } from "../state/server";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { PlusIcon, ScaleIcon } from "lucide-react";
+import { PlusIcon, ScaleIcon, ChevronDownIcon } from "lucide-react";
 import { Fragment, memo, useState } from "react";
 import { T, useGT } from "gt-react";
 
@@ -38,6 +36,8 @@ interface BranchToolbarEnvironmentSelectorProps {
   availableEnvironments: readonly EnvironmentOption[];
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
   onAddToMachine?: (() => void) | undefined;
+  /** Moves a started thread, whose machine is otherwise fixed. */
+  onContinueElsewhere?: (() => void) | undefined;
 }
 
 // Action values cannot collide with server-minted environment IDs.
@@ -53,6 +53,7 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
   availableEnvironments,
   onEnvironmentChange,
   onAddToMachine,
+  onContinueElsewhere,
 }: BranchToolbarEnvironmentSelectorProps) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
@@ -83,11 +84,8 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
   // Match the xs control's height and padding: the composer strip has no min-height,
   // and its glass seam assumes that height even when this label is the only control.
   if (envLocked || (onEnvironmentChange === undefined && onAddToMachine === undefined)) {
-    const lockedRow = (
-      <span
-        className="inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 border border-transparent px-1.75 font-normal text-muted-foreground/70 text-sm sm:h-6 sm:text-xs"
-        data-composer-context-control
-      >
+    const lockedContent = (
+      <>
         <EnvironmentMachineIcon
           kind={activeEnvironment?.machine ?? "server"}
           className="size-3 shrink-0"
@@ -97,6 +95,39 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
             {activeEnvironment?.label ?? gt`Run on`}
           </span>
         </ComposerContextLabel>
+      </>
+    );
+    if (onContinueElsewhere) {
+      return (
+        <SharedTooltipTrigger
+          render={
+            <ComposerControl
+              size="xs"
+              className="min-w-0 max-w-full"
+              aria-label={gt`Continue on another machine`}
+              data-composer-shortcut="composer.host"
+              data-composer-context-control
+              onClick={onContinueElsewhere}
+            />
+          }
+          label={
+            <>
+              {gt`Continue on another machine`}
+              {shortcutLabel ? ` · ${shortcutLabel}` : null}
+            </>
+          }
+        >
+          {lockedContent}
+          <ChevronDownIcon aria-hidden data-composer-control-chevron className="size-3" />
+        </SharedTooltipTrigger>
+      );
+    }
+    const lockedRow = (
+      <span
+        className="inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 border border-transparent px-1.75 font-normal text-muted-foreground/70 text-sm sm:h-6 sm:text-xs"
+        data-composer-context-control
+      >
+        {lockedContent}
       </span>
     );
     return (
