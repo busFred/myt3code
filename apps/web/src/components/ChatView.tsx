@@ -4449,6 +4449,7 @@ export default function ChatView(props: ChatViewProps) {
             preview={canvasPreview}
             detailsCardTopInset={isThreadFindActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0}
             composerOverlayElement={isDraftHeroState ? null : composerOverlayElement}
+            columnsEnabled={!isDraftHeroState}
             data-chat-workspace-drop-target="true"
             onDragEnter={workspaceFileDropHandlers.onDragEnter}
             onDragOver={workspaceFileDropHandlers.onDragOver}
@@ -4629,14 +4630,19 @@ export default function ChatView(props: ChatViewProps) {
                   ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
                   : cn(
                       "pointer-events-none absolute inset-x-0 bottom-0 z-20",
-                      vscodeLayout ? "bg-background" : "pt-1.5 sm:pt-2",
+                      vscodeLayout
+                        ? "bg-background in-data-chat-columns:bg-transparent"
+                        : "pt-1.5 sm:pt-2",
                     )
               }
             >
               <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
                 <div
                   data-chat-composer-stack="true"
-                  className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
+                  className={cn(
+                    "group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)",
+                    vscodeLayout && "in-data-chat-columns:bg-background",
+                  )}
                 >
                   {isDraftHeroState ? (
                     <div className="absolute inset-x-0 bottom-full">

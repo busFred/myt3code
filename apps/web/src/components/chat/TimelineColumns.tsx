@@ -1,0 +1,99 @@
+import { useGT } from "gt-react";
+import { memo, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+
+import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { TimelineColumnsController } from "./timelineColumnsController";
+
+const TimelineColumnRow = memo(function TimelineColumnRow({
+  controller,
+  row,
+  renderRow,
+}: {
+  readonly controller: TimelineColumnsController;
+  readonly row: MessagesTimelineRow;
+  readonly renderRow: (row: MessagesTimelineRow) => ReactNode;
+}) {
+  return (
+    <div ref={controller.attachRow(row.id)} data-timeline-column-row className="flow-root">
+      {renderRow(row)}
+    </div>
+  );
+});
+
+/**
+ * Lives inside the list's scroll node, stuck to its viewport, so the wheel, touch and scroll keys
+ * over any column move the one scroll position.
+ */
+export function TimelineColumns({
+  controller,
+  scrollNode,
+  rows,
+  columnCount,
+  columnWidth,
+  columnStride,
+  topFade,
+  renderRow,
+}: {
+  readonly controller: TimelineColumnsController;
+  readonly scrollNode: HTMLElement;
+  readonly rows: ReadonlyArray<MessagesTimelineRow>;
+  readonly columnCount: number;
+  readonly columnWidth: number;
+  readonly columnStride: number;
+  readonly topFade: boolean;
+  readonly renderRow: (row: MessagesTimelineRow) => ReactNode;
+}) {
+  const gt = useGT();
+  const ranges = useSyncExternalStore(controller.subscribe, controller.ranges);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- places the columns against the list's laid-out rows before paint
+  useLayoutEffect(() => {
+    controller.committed({ rows, columnCount, columnWidth, columnStride });
+  });
+  return createPortal(
+    <div
+      ref={(element) => controller.attachRoot(element)}
+      role="group"
+      aria-label={gt`Earlier messages`}
+      data-timeline-columns
+      className="sticky bottom-0 h-0"
+      onClickCapture={(event) => controller.holdDisclosure(event.target)}
+    >
+      {topFade ? (
+        <div
+          aria-hidden
+          data-top-inset
+          className="invisible absolute h-(--workspace-titlebar-scroll-fade-height)"
+        />
+      ) : null}
+      {Array.from({ length: columnCount }, (_, index) => columnCount - 1 - index).map((column) => {
+        const range = ranges[column];
+        return (
+          <div
+            key={column}
+            className="absolute bottom-0 h-(--timeline-column-height) pb-2 after:absolute after:inset-y-0 after:-end-3 after:border-e after:border-border/60"
+            style={{ insetInlineStart: -(column + 1) * columnStride, width: columnWidth }}
+          >
+            <div data-timeline-column={column} className="relative h-full overflow-clip">
+              <div className="absolute inset-x-0 bottom-0">
+                {range
+                  ? rows
+                      .slice(range.first, range.last + 1)
+                      .map((row) => (
+                        <TimelineColumnRow
+                          key={row.id}
+                          controller={controller}
+                          row={row}
+                          renderRow={renderRow}
+                        />
+                      ))
+                  : null}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>,
+    scrollNode,
+  );
+}

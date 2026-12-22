@@ -139,6 +139,13 @@ import {
   type TimelineRow,
 } from "./timelineRowContext";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
+import { createTimelineColumns } from "./timelineColumnsController";
+import { TimelineColumns } from "./TimelineColumns";
+import {
+  createTimelineRowStateStore,
+  TimelineRowIdCtx,
+  TimelineRowStateCtx,
+} from "./timelineRowState";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
 import {
   WorkGroupSection,
@@ -512,6 +519,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const gt = useGT();
   const canvas = use(ChatCanvasTimelineContext);
   const previewEndInset = canvas?.previewEndInset;
+  const leadingColumns = canvas?.leadingColumns ?? 0;
+  const [sharedRowState, setSharedRowState] = useState<ReturnType<
+    typeof createTimelineRowStateStore
+  > | null>(null);
+  if (leadingColumns > 0 !== (sharedRowState !== null)) {
+    setSharedRowState(leadingColumns > 0 ? createTimelineRowStateStore() : null);
+  }
   const contentInsetEndAdjustment =
     previewEndInset == null ? composerInsetEnd : Math.max(composerInsetEnd, previewEndInset);
   const listIdentityKey = displayThreadKey ?? routeThreadKey;
@@ -589,7 +603,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const normalizedFindQuery = findQuery.trim();
   const findActive = findExpanded;
 
+  const viewportRef = useRef<TimelineViewport | null>(null);
+  const scrollBackForDisclosure = useStableCallback(() =>
+    viewportRef.current?.navigate({ releasesFollow: true }),
+  );
+  const [timelineColumns] = useState(() => createTimelineColumns(scrollBackForDisclosure));
   const preserveDisclosurePosition = (anchorKey: string, pauseLiveFollow = false) => {
+    if (timelineColumns.isHoldingDisclosure()) return;
     const list = listRef.current;
     if (!list || (!pauseLiveFollow && isWorking && list.getState().isFollowingEnd)) return;
     list.cancelScroll();
@@ -908,7 +928,6 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const nextOpening = nextListOpening(listOpening, !showsEmptyState, listIdentityKey);
   if (nextOpening !== listOpening) setListOpening(nextOpening);
   const listOpenedOn = nextOpening.mounted ? nextOpening.identity : null;
-  const viewportRef = useRef<TimelineViewport | null>(null);
   // The list can attach twice on a cold open; a restore holding the first viewport would
   // release follow where nothing listens.
   const [attachedViewport, setAttachedViewport] = useState<TimelineViewport | null>(null);
@@ -1366,11 +1385,17 @@ const ConversationTimeline = memo(function ConversationTimeline({
     if (settledSameThread) handleScrollStable();
   }, [citationPositioning, handleScrollStable, listIdentityKey]);
 
-  const measureTimelineGutter = (viewportElement: HTMLElement) => {
+  const leadingColumnsWidth = leadingColumns * (canvas?.columnStride ?? 0);
+  const measureTimelineGutter = (
+    viewportElement: HTMLElement,
+    columnsWidth = leadingColumnsWidth,
+  ) => {
     const lane = viewportElement.querySelector<HTMLElement>("[data-timeline-root]");
     // ChatCanvas can shift the lane off center, so measure the gutter the minimap sits in.
     const sideGutter = lane
-      ? lane.getBoundingClientRect().left - viewportElement.getBoundingClientRect().left
+      ? lane.getBoundingClientRect().left -
+        viewportElement.getBoundingClientRect().left -
+        columnsWidth
       : 0;
     const nextHasPersistentGutter = resolveTimelineMinimapHasPersistentGutter(sideGutter);
     setMinimapHasPersistentGutter((current) =>
@@ -1489,6 +1514,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
       if (viewportElement) measureTimelineGutter(viewportElement);
     });
   };
+  const remeasureTimelineGutter = useStableCallback((columnsWidth: number) => {
+    if (timelineViewportElement) measureTimelineGutter(timelineViewportElement, columnsWidth);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- another column moves the minimap's gutter without resizing the lane
+  useLayoutEffect(() => {
+    remeasureTimelineGutter(leadingColumnsWidth);
+  }, [leadingColumnsWidth, remeasureTimelineGutter]);
   const attachTimelineViewportElement = (viewportElement: HTMLDivElement | null) => {
     setTimelineViewportElement(viewportElement);
     if (!viewportElement) return;
@@ -1682,6 +1714,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
       }
     });
     const detachViewport = viewport ? onViewportAttach?.(viewport) : undefined;
+    const detachColumns =
+      list && scrollNode ? timelineColumns.attachList(list, scrollNode) : undefined;
     const stopRememberingRelease = viewport?.onFollowReleased(rememberReleasedPosition);
     let contentSizeFrame: number | null = null;
     // LegendList lays rows out from layout effects; the next frame sees them settled.
@@ -1716,6 +1750,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       headerSizeRef.current = 0;
       if (contentSizeFrame !== null) cancelAnimationFrame(contentSizeFrame);
       detachViewport?.();
+      detachColumns?.();
       viewport?.dispose();
       if (viewportRef.current === viewport) viewportRef.current = null;
       setAttachedViewport((current) => (current === viewport ? null : current));
@@ -1832,8 +1867,32 @@ const ConversationTimeline = memo(function ConversationTimeline({
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <TimelineRowContent row={item} />
+            <TimelineRowIdCtx value={item.id}>
+              <TimelineRowContent row={item} />
+            </TimelineRowIdCtx>
           </AudioPreviewUnmountContext>
+        </div>
+      </div>
+    </TimelineRowCtx>
+  );
+  const leadingRowState: TimelineRowSharedState = {
+    ...sharedState,
+    // The list's own row lands the jump and highlights the quote.
+    citationRequest: null,
+    leadingColumn: true,
+  };
+  const renderLeadingRow = (row: MessagesTimelineRow) => (
+    <TimelineRowCtx value={leadingRowState}>
+      {gapControls(row.id)}
+      <div className="messages-timeline-row-frame">
+        <div className="chat-content-lane overflow-x-clip">
+          {row.kind === "mcp-app" ? (
+            <LeadingAppRow height={timelineColumns.heightInList(row.id)} />
+          ) : (
+            <TimelineRowIdCtx value={row.id}>
+              <TimelineRowContent row={row} />
+            </TimelineRowIdCtx>
+          )}
         </div>
       </div>
     </TimelineRowCtx>
@@ -1914,93 +1973,107 @@ const ConversationTimeline = memo(function ConversationTimeline({
       {activityAnnouncer}
       <MarkdownFindContext value={findActive}>
         <TimelineRowActivityCtx value={activityState}>
-          <TooltipScrollDismissArea
-            ref={attachTimelineViewportElement}
-            className="relative h-full min-h-0"
-            data-assistant-citation-viewport="true"
-            data-thread-find-key={listIdentityKey}
-            data-timeline-loading={loading ? "true" : undefined}
-            // Scopes the find ::highlight rules in index.css to a timeline that is searching.
-            data-thread-find-highlights={findActive ? "" : undefined}
-          >
-            {(onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere) &&
-            citationThreadRef ? (
-              <AssistantSelectionToolbar
-                key={JSON.stringify([routeThreadKey, lastPrompt?.id])}
-                isWorking={isWorking}
-                viewport={timelineViewportElement}
-                threadRef={citationThreadRef}
-                {...(onCiteAssistantText ? { onCite: onCiteAssistantText } : {})}
-                {...(getShortcutContext ? { getShortcutContext } : {})}
-                {...(onAskAssistantTextInSideChat
-                  ? { onAskInSideChat: onAskAssistantTextInSideChat }
-                  : {})}
-                {...(readFromHere ? { readFromHere } : {})}
+          <TimelineRowStateCtx value={sharedRowState}>
+            <TooltipScrollDismissArea
+              ref={attachTimelineViewportElement}
+              className="relative h-full min-h-0"
+              data-assistant-citation-viewport="true"
+              data-thread-find-key={listIdentityKey}
+              data-timeline-loading={loading ? "true" : undefined}
+              // Scopes the find ::highlight rules in index.css to a timeline that is searching.
+              data-thread-find-highlights={findActive ? "" : undefined}
+            >
+              {(onCiteAssistantText || onAskAssistantTextInSideChat || readFromHere) &&
+              citationThreadRef ? (
+                <AssistantSelectionToolbar
+                  key={JSON.stringify([routeThreadKey, lastPrompt?.id])}
+                  isWorking={isWorking}
+                  viewport={timelineViewportElement}
+                  threadRef={citationThreadRef}
+                  {...(onCiteAssistantText ? { onCite: onCiteAssistantText } : {})}
+                  {...(getShortcutContext ? { getShortcutContext } : {})}
+                  {...(onAskAssistantTextInSideChat
+                    ? { onAskInSideChat: onAskAssistantTextInSideChat }
+                    : {})}
+                  {...(readFromHere ? { readFromHere } : {})}
+                />
+              ) : null}
+              <LegendList<MessagesTimelineRow>
+                ref={setTimelineList}
+                data={rows}
+                extraData={listExtraData}
+                keyExtractor={keyExtractor}
+                getItemType={getItemType}
+                renderItem={renderItem}
+                estimatedItemSize={90}
+                initialScrollAtEnd={!findActive && citationRequest === null && !opensAwayFromEnd}
+                // Legend needs a data refresh to mount new pins without a scroll event.
+                dataVersion={`${readyCitationRequest?.key ?? listIdentityKey}:${alwaysRenderKeys.join(",")}`}
+                {...(alwaysRender ? { alwaysRender } : {})}
+                onLoad={handleListLoad}
+                {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
+                contentInsetEndAdjustment={anchoredEndSpace ? contentInsetEndAdjustment : 0}
+                maintainScrollAtEnd={maintainScrollAtEnd}
+                onLayout={pinEndOnViewportResize}
+                // A restore owns the scroll position until it lands. Anchoring would
+                // move it for the previous thread's header as the list swaps threads.
+                maintainVisibleContentPosition={
+                  findActive || citationPositioning || restoringThreadPosition
+                    ? false
+                    : maintainVisibleContentPosition
+                }
+                maintainScrollAtEndThreshold={1}
+                onScroll={handleScroll}
+                onItemSizeChanged={handleItemSizeChanged}
+                onMetricsChange={handleListMetricsChange}
+                // Keyboard scrolling only moves the focused element; F6 and clicks land here.
+                tabIndex={-1}
+                data-workspace-focus-default
+                // LegendList defaults this to true and writes inline overflowX: "auto", overriding overflow-x-hidden.
+                showsHorizontalScrollIndicator={false}
+                className={cn(
+                  "messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]",
+                  topFadeEnabled && "topbar-scroll-fade",
+                  // Scrolling to an unmeasured row lands a frame late; don't paint the rows it passes.
+                  restoringThreadPosition &&
+                    anchorLastUserMessage &&
+                    restoreRowIndex >= 0 &&
+                    alignedThreadKey !== listIdentityKey &&
+                    "invisible",
+                )}
+                ListHeaderComponent={listHeader}
+                ListFooterComponent={timelineListFooter}
               />
-            ) : null}
-            <LegendList<MessagesTimelineRow>
-              ref={setTimelineList}
-              data={rows}
-              extraData={listExtraData}
-              keyExtractor={keyExtractor}
-              getItemType={getItemType}
-              renderItem={renderItem}
-              estimatedItemSize={90}
-              initialScrollAtEnd={!findActive && citationRequest === null && !opensAwayFromEnd}
-              // Legend needs a data refresh to mount new pins without a scroll event.
-              dataVersion={`${readyCitationRequest?.key ?? listIdentityKey}:${alwaysRenderKeys.join(",")}`}
-              {...(alwaysRender ? { alwaysRender } : {})}
-              onLoad={handleListLoad}
-              {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
-              contentInsetEndAdjustment={anchoredEndSpace ? contentInsetEndAdjustment : 0}
-              maintainScrollAtEnd={maintainScrollAtEnd}
-              onLayout={pinEndOnViewportResize}
-              // A restore owns the scroll position until it lands. Anchoring would
-              // move it for the previous thread's header as the list swaps threads.
-              maintainVisibleContentPosition={
-                findActive || citationPositioning || restoringThreadPosition
-                  ? false
-                  : maintainVisibleContentPosition
-              }
-              maintainScrollAtEndThreshold={1}
-              onScroll={handleScroll}
-              onItemSizeChanged={handleItemSizeChanged}
-              onMetricsChange={handleListMetricsChange}
-              // Keyboard scrolling only moves the focused element; F6 and clicks land here.
-              tabIndex={-1}
-              data-workspace-focus-default
-              // LegendList defaults this to true and writes inline overflowX: "auto", overriding overflow-x-hidden.
-              showsHorizontalScrollIndicator={false}
-              className={cn(
-                "messages-timeline-scroll scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain [overflow-anchor:none]",
-                topFadeEnabled && "topbar-scroll-fade",
-                // Scrolling to an unmeasured row lands a frame late; don't paint the rows it passes.
-                restoringThreadPosition &&
-                  anchorLastUserMessage &&
-                  restoreRowIndex >= 0 &&
-                  alignedThreadKey !== listIdentityKey &&
-                  "invisible",
-              )}
-              ListHeaderComponent={listHeader}
-              ListFooterComponent={timelineListFooter}
-            />
-            <TimelineMinimap
-              ref={minimapRef}
-              items={minimapItems}
-              hasPersistentGutter={minimapHasPersistentGutter}
-              hitStrip={minimapHitStrip}
-              stripMap={minimapStripMap}
-              onWheel={forwardMinimapWheel}
-              onSelect={(item) => {
-                navigateTimeline();
-                void listRef.current?.scrollToIndex({
-                  index: item.rowIndex,
-                  animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-                  viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
-                });
-              }}
-            />
-          </TooltipScrollDismissArea>
+              {leadingColumns > 0 && canvas && attachedViewport ? (
+                <TimelineColumns
+                  controller={timelineColumns}
+                  scrollNode={attachedViewport.scrollNode}
+                  rows={rows}
+                  columnCount={leadingColumns}
+                  columnWidth={canvas.columnWidth}
+                  columnStride={canvas.columnStride}
+                  topFade={topFadeEnabled}
+                  renderRow={renderLeadingRow}
+                />
+              ) : null}
+              <TimelineMinimap
+                ref={minimapRef}
+                items={minimapItems}
+                hasPersistentGutter={minimapHasPersistentGutter}
+                hitStrip={minimapHitStrip}
+                stripMap={minimapStripMap}
+                onWheel={forwardMinimapWheel}
+                onSelect={(item) => {
+                  navigateTimeline();
+                  void listRef.current?.scrollToIndex({
+                    index: item.rowIndex,
+                    animated: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+                    viewOffset: TIMELINE_MINIMAP_TARGET_OFFSET,
+                  });
+                }}
+              />
+            </TooltipScrollDismissArea>
+          </TimelineRowStateCtx>
         </TimelineRowActivityCtx>
       </MarkdownFindContext>
     </TooltipProvider>
@@ -2085,6 +2158,17 @@ function TimelineHistoryDivider({
       <span className="shrink-0">{children}</span>
       <span aria-hidden="true" className={rule} />
     </button>
+  );
+}
+
+/** An interactive app runs once, in the list's column; a second copy would act on its own. */
+function LeadingAppRow({ height }: { readonly height: number | undefined }) {
+  return (
+    <div className="pb-2" style={{ height }}>
+      <div className="flex h-full min-h-12 items-center justify-center rounded-lg border border-dashed border-border px-3 py-2 text-center text-xs text-muted-foreground">
+        <T>Scroll up to use this app in the last column.</T>
+      </div>
+    </div>
   );
 }
 

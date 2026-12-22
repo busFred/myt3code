@@ -92,6 +92,7 @@ import {
   thoughtPreviewMarkdown,
 } from "./TimelineWorkEntryRow.logic";
 import { inspectorHasDetail, inspectorRepeatsLabel } from "./V2ItemInspector.logic";
+import { useTimelineRowState } from "./timelineRowState";
 
 const NO_TARGET = Atom.make(null);
 const readShellTitle = (shell: { readonly title: string } | null) =>
@@ -432,7 +433,10 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const groupView = use(WorkGroupViewCtx);
   const expandedEntries =
     groupView?.state.expandedEntries ?? ctx.workGroupViewState.expandedEntries;
-  const [expanded, setExpanded] = useState(() => expandedEntries.has(workEntry.id));
+  const [expanded, setExpanded] = useTimelineRowState(
+    `entry:${workEntry.id}`,
+    expandedEntries.has(workEntry.id),
+  );
   const syncLayout = useSyncLayout();
   const labelRef = useRef<HTMLSpanElement>(null);
   const [labelCutOff, setLabelCutOff] = useState(false);

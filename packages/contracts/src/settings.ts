@@ -375,6 +375,19 @@ export type LayoutMode = typeof LayoutMode.Type;
 export const ChatWidth = Schema.Literals(["comfortable", "wide", "full"]);
 export type ChatWidth = typeof ChatWidth.Type;
 
+export const MAX_CHAT_COLUMNS = 12;
+export const MIN_CHAT_LINE_WIDTH = 50;
+export const MAX_CHAT_LINE_WIDTH = 120;
+export const CHAT_LINE_WIDTH_STEP = 5;
+/** How many columns a chat splits its messages into, before the pane's width limits them. */
+export const ChatColumns = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: MAX_CHAT_COLUMNS }),
+);
+/** Characters per line. */
+export const ChatLineWidth = Schema.Int.check(
+  Schema.isBetween({ minimum: MIN_CHAT_LINE_WIDTH, maximum: MAX_CHAT_LINE_WIDTH }),
+);
+
 /** How wide inline HTML previews grow: "chat" keeps them in the chat column. */
 export const HtmlPreviewWidth = Schema.Literals(["chat", "wide", "full"]);
 export type HtmlPreviewWidth = typeof HtmlPreviewWidth.Type;
@@ -448,6 +461,13 @@ export const ClientSettingsFields = Schema.Struct({
   ),
   layoutMode: LayoutMode.pipe(Schema.withDecodingDefault(Effect.succeed("native" as const))),
   chatWidth: ChatWidth.pipe(Schema.withDecodingDefault(Effect.succeed("comfortable" as const))),
+  chatColumns: ChatColumns.pipe(Schema.withDecodingDefault(Effect.succeed(1))),
+  /** Ignores chatColumns and shows as many columns as the pane fits. */
+  chatColumnsFit: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  /** Null follows chatWidth. */
+  chatLineWidth: Schema.NullOr(ChatLineWidth).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   htmlPreviewWidth: HtmlPreviewWidth.pipe(
     Schema.withDecodingDefault(Effect.succeed("chat" as const)),
   ),

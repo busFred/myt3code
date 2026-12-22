@@ -332,26 +332,36 @@ export function AppearanceSettingsPanel() {
         <SettingsRow
           {...searchableSetting("chat-width")}
           shareDeviceSettings="chatWidth"
-          description={gt`Set how wide messages and the composer can grow on large screens.`}
+          description={gt`Set how wide messages and the composer can grow on large screens. The columns button below the composer sets an exact line width.`}
           resetAction={
-            settings.chatWidth !== DEFAULT_UNIFIED_SETTINGS.chatWidth ? (
+            settings.chatWidth !== DEFAULT_UNIFIED_SETTINGS.chatWidth ||
+            settings.chatLineWidth !== DEFAULT_UNIFIED_SETTINGS.chatLineWidth ? (
               <SettingResetButton
                 ariaLabel={gt`Reset chat width to default`}
-                onClick={() => updateSettings({ chatWidth: DEFAULT_UNIFIED_SETTINGS.chatWidth })}
+                onClick={() =>
+                  updateSettings({
+                    chatWidth: DEFAULT_UNIFIED_SETTINGS.chatWidth,
+                    chatLineWidth: DEFAULT_UNIFIED_SETTINGS.chatLineWidth,
+                  })
+                }
               />
             ) : null
           }
           control={
             <div className="w-full sm:w-40">
               <Select
-                value={settings.chatWidth}
+                value={settings.chatLineWidth === null ? settings.chatWidth : "custom"}
                 onValueChange={(value) => {
                   if (value === "comfortable" || value === "wide" || value === "full")
-                    updateSettings({ chatWidth: value });
+                    updateSettings({ chatWidth: value, chatLineWidth: null });
                 }}
               >
                 <SelectTrigger size="sm" className="w-full min-w-0" aria-label={gt`Chat width`}>
-                  <SelectValue>{m(CHAT_WIDTH_LABELS[settings.chatWidth])}</SelectValue>
+                  <SelectValue>
+                    {settings.chatLineWidth === null
+                      ? m(CHAT_WIDTH_LABELS[settings.chatWidth])
+                      : gt`${{ count: settings.chatLineWidth }} characters`}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="end" alignItemWithTrigger={false}>
                   <SelectItem value="comfortable">{gt`Comfortable (default)`}</SelectItem>

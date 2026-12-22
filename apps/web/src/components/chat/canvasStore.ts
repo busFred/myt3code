@@ -7,6 +7,12 @@ import {
   resolveChatCanvasLayout,
   type ChatCanvasPreview,
 } from "./chatCanvasLayout";
+import {
+  CHAT_COLUMN_GAP,
+  resolveChatColumns,
+  spanWidth,
+  type ChatColumnsRequest,
+} from "./chatColumns";
 import { resolveThreadDetailsCardLayout } from "./threadDetailsCardLayout";
 
 interface CanvasEdges {
@@ -42,6 +48,11 @@ export interface ChatCanvasMeasurements {
   readonly timelineGutter: number;
   /** The find bar's box in canvas coordinates while it is shown. */
   readonly findBar: CanvasEdges | null;
+  /** Absent where the chat cannot split into columns, such as a new thread's centered composer. */
+  readonly columns?: {
+    readonly request: ChatColumnsRequest;
+    readonly charWidth: number;
+  };
 }
 
 interface ChatCanvasStoreState {
@@ -93,6 +104,10 @@ const sameMeasurements = (a: ChatCanvasMeasurements, b: ChatCanvasMeasurements) 
   a.detailsCardWidth === b.detailsCardWidth &&
   a.composerHeight === b.composerHeight &&
   a.timelineGutter === b.timelineGutter &&
+  a.columns?.charWidth === b.columns?.charWidth &&
+  a.columns?.request.columns === b.columns?.request.columns &&
+  a.columns?.request.fit === b.columns?.request.fit &&
+  a.columns?.request.lineWidth === b.columns?.request.lineWidth &&
   sameEdges(a.findBar, b.findBar);
 
 /**
@@ -195,27 +210,33 @@ export function resolveChatCanvasModel({
             preferredDetailsCard.y + Math.min(measuredHeight ?? 0, preferredDetailsCard.height),
         }
       : null;
-  const resolveLayout = (card: typeof detailsCard) =>
+  const resolveLayout = (card: typeof detailsCard, maxChatWidth = measurements.maxChatWidth) =>
     resolveChatCanvasLayout({
       container,
       preview,
       padding: measurements.padding,
-      maxChatWidth: measurements.maxChatWidth,
+      maxChatWidth,
       maxHtmlPreviewWidth: measurements.maxHtmlPreviewWidth,
       minChatWidth: measurements.minChatWidth,
       composerHeight: measurements.composerHeight,
       detailsCard: card,
       findBar,
     });
-  const { layout, chatLaneInsetEnd } = reserveWaitingCardLane(
-    resolveLayout(detailsCardInlineOpen ? detailsCard : null),
-    {
-      measurements,
-      preview,
-      cardWaitsForTransition:
-        detailsCardInlineOpen && threadRef !== null && preferredDetailsCard === null,
-    },
+  const inlineCard = detailsCardInlineOpen ? detailsCard : null;
+  const canvasColumns = resolveCanvasColumns(measurements, (maxChatWidth) =>
+    resolveLayout(inlineCard, maxChatWidth),
   );
+  const { layout, chatLaneInsetEnd } = canvasColumns?.layout
+    ? {
+        layout: canvasColumns.layout,
+        chatLaneInsetEnd: `${canvasColumns.layout.chat.insetEnd}px`,
+      }
+    : reserveWaitingCardLane(resolveLayout(inlineCard), {
+        measurements,
+        preview,
+        cardWaitsForTransition:
+          detailsCardInlineOpen && threadRef !== null && preferredDetailsCard === null,
+      });
   // A closed card reports the presentation it would open in; otherwise opening it under a
   // dragged preview lands inline, flips to a closed popover, and the click does nothing.
   // Before it has measured, it is assumed to fill its column.
@@ -245,10 +266,52 @@ export function resolveChatCanvasModel({
     lane,
     layout,
     chatLaneInsetEnd,
+    columns: canvasColumns?.columns ?? null,
+    /** The lane's exact width, while it is not simply the chat width setting. */
+    chatLaneWidth: canvasColumns?.layout ? layout.chat.width : null,
     detailsCardTopInset,
     preferredDetailsCard,
     detailsCardPlacement,
     detailsCardMode,
+  };
+}
+
+/** The columns this pane shows, and the canvas layout that makes room for them. */
+function resolveCanvasColumns(
+  { columns: input, maxChatWidth, width: canvasWidth, padding }: ChatCanvasMeasurements,
+  resolveLayout: (maxChatWidth: number) => ReturnType<typeof resolveChatCanvasLayout>,
+) {
+  if (!input || canvasWidth === 0 || !(input.charWidth > 0)) return null;
+  const { request } = input;
+  const resolve = (available: number) =>
+    resolveChatColumns({ ...input, available, presetWidth: maxChatWidth });
+  const available = resolveLayout(canvasWidth).chat.width;
+  const roomiest = resolve(available);
+  const layout = resolveLayout(spanWidth(roomiest.count, roomiest.width));
+  // A floating preview can take part of the lane once the chat no longer fills it.
+  const columns = layout.chat.width < available ? resolve(layout.chat.width) : roomiest;
+  const shown = { ...columns, maxCount: roomiest.maxCount, maxChars: roomiest.maxChars, request };
+  if (columns.count === 1 && request.lineWidth === null) return { columns: shown, layout: null };
+  const { width } = columns;
+  const left =
+    layout.chat.left +
+    (layout.chat.width - spanWidth(columns.count, columns.width)) / 2 +
+    (columns.count - 1) * (width + CHAT_COLUMN_GAP);
+  return {
+    columns: shown,
+    // The chat's lane is its last column: the composer, notices and the list that owns scrolling
+    // sit there, and the columns before it hang off its start edge.
+    layout: {
+      ...layout,
+      chat: {
+        left,
+        width,
+        insetStart: left - padding,
+        insetEnd: Math.max(0, canvasWidth - padding - left - width),
+      },
+      // A wider preview would run into the column beside it.
+      htmlPreview: columns.count === 1 ? layout.htmlPreview : { left, width },
+    },
   };
 }
 

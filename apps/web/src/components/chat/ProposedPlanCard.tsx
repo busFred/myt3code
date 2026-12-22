@@ -41,6 +41,7 @@ import { projectEnvironment } from "~/state/projects";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import { useTimelineRowState } from "./timelineRowState";
 
 export const ProposedPlanCard = memo(function ProposedPlanCard({
   planMarkdown,
@@ -61,7 +62,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useTimelineRowState("plan", false);
   const expandKey =
     citationSource?.request?.citation.messageId === citationSource?.messageId
       ? (citationSource?.request?.key ?? null)
@@ -267,7 +268,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
               size="sm"
               variant="outline"
               data-scroll-anchor-ignore
-              onClick={() => setExpanded((value) => !value)}
+              onClick={() => setExpanded(!expanded)}
             >
               {expanded ? gt`Collapse plan` : gt`Expand plan`}
             </Button>

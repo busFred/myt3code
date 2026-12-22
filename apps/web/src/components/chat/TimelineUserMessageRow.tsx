@@ -113,6 +113,7 @@ import {
   userMessageFileLabel,
 } from "./TimelineUserMessageRow.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useTimelineRowState } from "./timelineRowState";
 
 // Drawn inside the media so dark screenshots keep an edge on the dark background.
 const MEDIA_EDGE_CLASS_NAME =
@@ -278,7 +279,7 @@ function UserFileCards({
   readonly lastCardClassName?: string | undefined;
 }) {
   const gt = useGT();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useTimelineRowState("files", false);
   const foldable = files.length > USER_FILE_CARDS_FOLD_AT;
   const shown = foldable && !expanded ? files.slice(0, USER_FILE_CARDS_FOLD_AT - 1) : files;
   const hiddenCount = files.length - shown.length;
@@ -299,7 +300,7 @@ function UserFileCards({
           variant="ghost-muted"
           aria-expanded={expanded}
           data-scroll-anchor-ignore
-          onClick={() => setExpanded((value) => !value)}
+          onClick={() => setExpanded(!expanded)}
         >
           {expanded
             ? gt`Show less`
@@ -477,7 +478,7 @@ function AutomationMessageRow({
 }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useTimelineRowState("automation", false);
   const revealRef = findRevealRef(() => setExpanded(true));
   const { text, scheduledTaskId } = resolveUserMessagePresentation(row.message);
   const summary =
@@ -514,7 +515,7 @@ function AutomationMessageRow({
           fitLabel
           summary={summary}
           expanded={expanded}
-          onToggle={() => setExpanded((value) => !value)}
+          onToggle={() => setExpanded(!expanded)}
         />
         {bodyMounted ? (
           <div className={FOLDED_BODY_CLIP_CLASS_NAME}>
@@ -685,7 +686,7 @@ function UserTimelineRow({
   const author = userMessage.attribution === "t3code" ? "T3 Code" : ownerAuthor;
   // Messages from other agents fold to one line so the user's own messages stay easy to find.
   const folded = userMessage.attribution === "agent";
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useTimelineRowState("agent-message", false);
   const revealFoldRef = findRevealRef(() => setExpanded(true));
   const senderShellTitle = useQuietThreadShellSelector(folded ? senderRef : null, selectShellTitle);
   const senderTitle = senderShellTitle || row.message.linkedSender?.title.trim();
@@ -1210,7 +1211,7 @@ function UserTimelineRow({
             fitLabel={!senderTitle}
             summary={foldSummary}
             expanded={expanded}
-            onToggle={() => setExpanded((value) => !value)}
+            onToggle={() => setExpanded(!expanded)}
           />
         ) : null}
         {/* Find reads the DOM, so a folded message stays mounted but hidden while find is open. */}
@@ -1465,7 +1466,7 @@ const CollapsibleUserMessageBody = memo(function CollapsibleUserMessageBody(prop
   markdownCwd: string | undefined;
   collapsible?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useTimelineRowState("message-body", false);
   const revealForFind = () => setExpanded(true);
   const revealRef = findRevealRef(revealForFind);
   const hasVisibleBody = props.text.trim().length > 0 || props.quotes.length > 0;
@@ -1523,7 +1524,7 @@ const CollapsibleUserMessageBody = memo(function CollapsibleUserMessageBody(prop
               variant="ghost-muted"
               aria-expanded={expanded}
               data-scroll-anchor-ignore
-              onClick={() => setExpanded((value) => !value)}
+              onClick={() => setExpanded(!expanded)}
               className="-ml-1"
             >
               {expanded ? <T>Show less</T> : <T>Show full message</T>}

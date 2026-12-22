@@ -93,6 +93,7 @@ import {
 } from "./ui/menu";
 import { Separator } from "./ui/separator";
 import { MiddleTruncate } from "./ui/middle-truncate";
+import { ChatColumnsControl } from "./chat/ChatColumnsControl";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { useComposerMenuProps } from "./chat/composerEventScope";
 import { cn } from "~/lib/utils";
@@ -1048,6 +1049,7 @@ export const BranchToolbar = memo(function BranchToolbar({
         />
       )}
       {trailing}
+      <ChatColumnsControl />
     </ComposerSurface.ContextStrip>
   );
 });

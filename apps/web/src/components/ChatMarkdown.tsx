@@ -257,6 +257,7 @@ import {
   nodeToPlainText,
 } from "./chat/MarkdownCodeBlock.logic";
 import { reportMarkdownActionFailure } from "./chat/markdownActionFailure";
+import { useTimelineRowState } from "./chat/timelineRowState";
 
 const isAssetNotFoundError = Schema.is(AssetWorkspaceAssetNotFoundError);
 
@@ -2215,9 +2216,15 @@ const CHAT_MARKDOWN_COMPONENTS = {
   table: function MarkdownTableRenderer({ node: _node, ...props }) {
     return <MarkdownTable {...props} />;
   },
-  details: function MarkdownDetailsRenderer({ node: _node, children, open: detailsOpen, dir }) {
+  details: function MarkdownDetailsRenderer({ node, children, open: detailsOpen, dir }) {
+    const text = use(ChatMarkdownTextContext);
+    const start = node?.position?.start.offset ?? 0;
     return (
-      <MarkdownDetails open={detailsOpen} dir={dir}>
+      <MarkdownDetails
+        open={detailsOpen}
+        dir={dir}
+        stateKey={`${start}:${text.slice(start, start + 80)}`}
+      >
         {children}
       </MarkdownDetails>
     );
@@ -2324,7 +2331,7 @@ function PreviewableMarkdownFence({
   children: ReactNode;
 }) {
   const gt = useGT();
-  const [showPreview, setShowPreview] = useState(false);
+  const [showPreview, setShowPreview] = useTimelineRowState(`preview:${code.slice(0, 80)}`, false);
   const rendered = showPreview && !isStreaming;
   const { agentDirectories, cwd, expandMedia, headingLevelOffset, resolvedTheme, threadRef } = use(
     ChatMarkdownRendererContext,
