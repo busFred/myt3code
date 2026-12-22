@@ -14,7 +14,7 @@ const PREVIEW_PANEL_WIDTH_STORAGE_KEY = "t3code:preview-panel-width";
 const PREVIEW_PANEL_MIN_WIDTH = 360;
 const PREVIEW_PANEL_MAX_WIDTH_FRACTION = 0.7;
 /** Below this, the sibling chat column's composer overflows. */
-const CHAT_MIN_WIDTH = 360;
+const SIBLING_COLUMN_MIN_WIDTH = 360;
 const PREVIEW_PANEL_DEFAULT_WIDTH = 540;
 
 export function usePreviewPanelInlineSize(
@@ -23,12 +23,10 @@ export function usePreviewPanelInlineSize(
     readonly widthStorageKey?: string | undefined;
     readonly defaultWidth?: number | undefined;
     readonly container?: HTMLElement | null | undefined;
-    readonly siblingMinWidth?: number | undefined;
   } = {},
 ): PreviewPanelInlineSize {
   const enabled = options.enabled ?? true;
   const container = options.container;
-  const siblingMinWidth = options.siblingMinWidth ?? CHAT_MIN_WIDTH;
   const [maxWidth, setMaxWidth] = useState(() =>
     getPreviewPanelMaxWidth(typeof window === "undefined" ? 1280 : window.innerWidth),
   );
@@ -47,7 +45,7 @@ export function usePreviewPanelInlineSize(
     // flash on mount. Only the derived cap is stored: the row resizes every frame
     // of a sidebar drag, but an unchanged cap skips re-rendering the owner.
     const measure = () => {
-      setMaxWidth(getPreviewPanelMaxWidth(view.innerWidth, row?.clientWidth, siblingMinWidth));
+      setMaxWidth(getPreviewPanelMaxWidth(view.innerWidth, row?.clientWidth));
     };
     measure();
     let frame = 0;
@@ -69,14 +67,10 @@ export function usePreviewPanelInlineSize(
   return { width, handlers, observeRow };
 }
 
-function getPreviewPanelMaxWidth(
-  viewportWidth: number,
-  containerWidth?: number,
-  siblingMinWidth = CHAT_MIN_WIDTH,
-): number {
+function getPreviewPanelMaxWidth(viewportWidth: number, containerWidth?: number): number {
   const fractionCap = Math.floor(viewportWidth * PREVIEW_PANEL_MAX_WIDTH_FRACTION);
   const containerCap =
-    containerWidth === undefined ? Infinity : Math.floor(containerWidth) - siblingMinWidth;
+    containerWidth === undefined ? Infinity : Math.floor(containerWidth) - SIBLING_COLUMN_MIN_WIDTH;
   // Keep max >= min; an inverted clamp would overwrite the saved width on drag end.
   return Math.max(PREVIEW_PANEL_MIN_WIDTH, Math.min(fractionCap, containerCap));
 }

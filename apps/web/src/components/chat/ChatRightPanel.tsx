@@ -19,7 +19,6 @@ type ChatRightPanelProps = Omit<
   readonly sheet: boolean;
   readonly maximized: boolean;
   readonly workspaceLayoutElement: HTMLElement | null;
-  readonly siblingMinWidth?: number | undefined;
   readonly widthStorageKey: string | undefined;
   readonly sheetAnimationDurationMs: number;
   readonly onCloseSheet: () => void;
@@ -35,7 +34,6 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
     threadRef,
     sheet,
     workspaceLayoutElement,
-    siblingMinWidth,
     widthStorageKey,
     sheetAnimationDurationMs,
     onCloseSheet,
@@ -45,7 +43,6 @@ export function ChatRightPanel(props: ChatRightPanelProps) {
   } = props;
   const inlineSize = usePreviewPanelInlineSize({
     container: workspaceLayoutElement,
-    siblingMinWidth,
     widthStorageKey,
   });
   const previewState = useThreadPreviewState(threadRef);

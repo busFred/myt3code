@@ -1,33 +1,69 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useRouter } from "@tanstack/react-router";
+import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
+import { AuthPreviewOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { BotIcon, EllipsisIcon, MessageSquareIcon, MessagesSquareIcon, XIcon } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  BotIcon,
+  EllipsisIcon,
+  MessageSquareIcon,
+  MessagesSquareIcon,
+  PanelBottomIcon,
+  PlusIcon,
+  XIcon,
+} from "lucide-react";
+import {
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 
 import {
+  chatPaneOwner,
   chatPaneProject,
-  chatPaneRoute,
   closeChatPane,
   closeChatTab,
-  openDraftToSide,
-  openChatPaneTarget,
+  closeMissingToolTabs,
+  closePaneTabByUser,
+  focusPane,
+  followPaneFocus,
   keepChatPaneTab,
+  openChatPaneTarget,
+  openDraftToSide,
+  ownerChatKeys,
+  paneTabThreadRef,
+  registerToolTabClose,
+  requestPaneFocus,
+  showPaneTab,
+  showThreadChat,
+  splitEmptyPane,
 } from "../chatPaneActions";
 import {
   activeChatTab,
   canAddChatPane,
   chatPaneGeometry,
-  chatPaneMinimum,
   chatPanes,
   chatTabKey,
+  focusChatPane,
   focusedChatPane,
   isChatTab,
+  lastFocusedChatTab,
+  openChatTab,
+  openPaneTab,
   reconcilePromotedChatPanes,
   resizeChatPanes,
   resolvePromotedChatTarget,
-  openChatTab,
+  showsSingleChatPane,
   type ChatPane,
   type ChatPaneLayout,
+  type PaneTab,
+  type ToolTab,
 } from "../chatPaneLayout.logic";
 import { updateChatPaneLayout, useChatPaneStore } from "../chatPaneStore";
 import {
@@ -38,14 +74,56 @@ import {
 import { useComposerDraftStore, type DraftId } from "../composerDraftStore";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useResizeDrag } from "../hooks/useResizeDrag";
+import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
+import { getClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
-import { preserveFocusOnPanePointer } from "../lib/terminalFocus";
-import { isInsideKeybindingCapture, registerCommands } from "../shortcuts/dispatcher";
-import { environmentThreadShells } from "../state/threads";
-import type { ThreadRouteTarget } from "../threadRoutes";
-import { ChatPaneSlots, EMPTY_CHAT_PANE_ATOM } from "./ChatPaneTitleBar";
+import { shortcutLabelForCommand } from "../keybindings";
+import { isTerminalCloseConfirmPending } from "../lib/terminalCloseConfirm";
+import { focusActiveDrawerTerminal, preserveFocusOnPanePointer } from "../lib/terminalFocus";
+import { workspaceAreaProps } from "../lib/workspaceFocus";
+import { readThreadPreviewState } from "../previewStateStore";
+import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
+import {
+  isInsideKeybindingCapture,
+  registerCommands,
+  registerMenuAction,
+} from "../shortcuts/dispatcher";
+import { readProject, readThreadShell, useQuietThreadShell } from "../state/entities";
+import { previewEnvironment } from "../state/preview";
+import { primaryServerKeybindingsAtom } from "../state/server";
+import { readEnvironmentScope } from "../state/session";
+import { useEnvironmentShellStatus } from "../state/shell";
+import { environmentThreadShells, useEnvironmentThread } from "../state/threads";
+import { useAtomCommand } from "../state/use-atom-command";
+import { useTerminalUiStateStore } from "../terminalUiStateStore";
+import { useThreadPopout } from "../threadPopoutStore";
+import {
+  isThreadRouteSnapshotAuthoritative,
+  resolveThreadRouteRenderState,
+  type ThreadRouteTarget,
+} from "../threadRoutes";
+import { adoptSavedPanels } from "../toolTabBridge";
+import { recallCheckoutIsRepo } from "./ChatView.logic";
+import { ChatPaneSlots, ChatPaneTitleBarSlot, EMPTY_CHAT_PANE_ATOM } from "./ChatPaneTitleBar";
+import { addBrowserSurface } from "./preview/addBrowserSurface";
+import {
+  floatPanelSurfaceOnClose,
+  panelBrowserTabId,
+  panelSurfaceMiniPlayerSource,
+} from "./preview/agentOpenedPreviews";
+import { subscribePreviewAction } from "./preview/previewActionBus";
+import { PoppedOutThreadState } from "./ThreadPopoutHost";
+import { ToolLauncherBody, ToolLauncherMenu } from "./toolTab/ToolLauncher";
+import {
+  ToolTabIcon,
+  useTerminalTabLabels,
+  useToolSurface,
+  useToolTabTitle,
+} from "./toolTab/toolTabLabel";
+import { ToolTabView, useToolThread } from "./toolTab/ToolTabView";
+import { useUnsavedFileSurfaces } from "./toolTab/threadSurfaceState";
 import { isRightPanelShortcutBlockedByContextMenu } from "../shortcuts/rightPanelShortcuts";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./chat/composerFocusRedirect";
 import { ThreadRouteView } from "./ThreadRouteView";
@@ -57,13 +135,15 @@ import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { SidebarInset } from "./ui/sidebar";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 
-function usePaneTabTitle(target: ThreadRouteTarget) {
+function usePaneTabTitle(target: PaneTab) {
   const gt = useGT();
+  const toolTitle = useToolTabTitle(isChatTab(target) ? null : target);
   const ref = target.kind === "server" ? target.threadRef : null;
   const title = useAtomValue(
     ref ? environmentThreadShells.quietThreadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
     (shell) => shell?.title,
   );
+  if (!isChatTab(target)) return toolTitle;
   return title ?? (target.kind === "draft" ? gt`New thread` : gt`Thread`);
 }
 
@@ -82,7 +162,11 @@ function scrollTabIntoView(node: HTMLDivElement | null) {
   });
 }
 
-function PaneTabIcon({ tab }: { tab: ThreadRouteTarget }) {
+function PaneTabIcon({ tab }: { tab: PaneTab }) {
+  return isChatTab(tab) ? <ChatTabIcon tab={tab} /> : <ToolTabIcon tab={tab} />;
+}
+
+function ChatTabIcon({ tab }: { tab: ThreadRouteTarget }) {
   const ref = tab.kind === "server" ? tab.threadRef : null;
   const lineage = useAtomValue(
     ref ? environmentThreadShells.quietThreadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
@@ -101,7 +185,7 @@ function RecentTabOption({
   selected,
   onSelect,
 }: {
-  tab: ThreadRouteTarget;
+  tab: PaneTab;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -121,7 +205,7 @@ function RecentTabOption({
   );
 }
 
-function RecentTabAnnouncement({ tab }: { tab: ThreadRouteTarget }) {
+function RecentTabAnnouncement({ tab }: { tab: PaneTab }) {
   const title = usePaneTabTitle(tab);
   return <>{title}</>;
 }
@@ -130,24 +214,26 @@ function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boole
   const gt = useGT();
   const router = useRouter();
   const anchor = useRef<HTMLSpanElement>(null);
-  const history = useRef<ThreadRouteTarget[]>([]);
-  const [picker, setPicker] = useState<{ tabs: ThreadRouteTarget[]; index: number } | null>(null);
+  const history = useRef<PaneTab[]>([]);
+  const [picker, setPicker] = useState<{ tabs: PaneTab[]; index: number } | null>(null);
   // Keyup can arrive before React commits the first picker render.
-  const pending = useRef<ThreadRouteTarget | null>(null);
-  const finish = useStableCallback((tab: ThreadRouteTarget | null) => {
+  const pending = useRef<PaneTab | null>(null);
+  const finish = useStableCallback((tab: PaneTab | null) => {
     if (pending.current) {
       pending.current = null;
       setPicker(null);
     }
-    if (tab) void router.navigate(chatPaneRoute(tab));
+    if (tab) void showPaneTab(router, tab);
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks pane activations and owns the focused pane's keyboard scope until focus or tabs change
   useLayoutEffect(() => {
-    const chats = pane.tabs.filter(isChatTab);
     const active = activeChatTab(pane);
-    if (!isChatTab(active)) return;
-    const remaining = new Map(chats.map((tab) => [chatTabKey(tab), tab]));
+    if (active === null) {
+      history.current = [];
+      return;
+    }
+    const remaining = new Map(pane.tabs.map((tab) => [chatTabKey(tab), tab]));
     const recent = [active];
     remaining.delete(chatTabKey(active));
     for (const tab of history.current) {
@@ -158,12 +244,12 @@ function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boole
     }
     recent.push(...remaining.values());
     history.current = recent;
-    if (!enabled || chats.length < 2) return;
+    if (!enabled || pane.tabs.length < 2) return;
     const cycle = (mru: boolean, direction: 1 | -1) => (event: KeyboardEvent) => {
       if (isCommandPaletteOpen()) return false;
       event.preventDefault();
       event.stopPropagation();
-      const tabs = mru ? recent : chats;
+      const tabs = mru ? recent : pane.tabs;
       const current = mru ? (pending.current ?? active) : active;
       const index = (tabs.indexOf(current) + direction + tabs.length) % tabs.length;
       const tab = tabs[index]!;
@@ -227,7 +313,7 @@ function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boole
           >
             <div
               role="listbox"
-              aria-label={gt`Recent chat tabs`}
+              aria-label={gt`Recent tabs`}
               className="max-h-72 overflow-y-auto p-1"
             >
               {picker.tabs.map((tab, index) => (
@@ -250,8 +336,6 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
   const gt = useGT();
   const router = useRouter();
   const title = usePaneTabTitle(tab);
-  const key = chatTabKey(tab);
-  const selected = pane.activeTabKey === key;
   const ref = tab.kind === "server" ? tab.threadRef : null;
   const status = useAtomValue(
     ref ? environmentThreadShells.threadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
@@ -273,9 +357,77 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
     ready: gt`Ready`,
   }[status];
   return (
+    <PaneTabFrame
+      pane={pane}
+      tab={tab}
+      title={title}
+      onClose={() => void closeChatTab(router, pane, tab)}
+    >
+      <SharedTooltipTrigger
+        render={<span className="relative inline-flex shrink-0" />}
+        label={label}
+        side="bottom"
+        disabled={status === "ready"}
+      >
+        <PaneTabIcon tab={tab} />
+        {status !== "ready" ? (
+          <span
+            role="img"
+            aria-label={label}
+            className={cn(
+              "absolute -end-0.5 -bottom-0.5 size-1.5 rounded-full bg-muted-foreground ring-1 ring-background",
+              (status === "working" || status === "preparing") && "bg-info-foreground",
+              (status === "approval" || status === "input" || status === "request") &&
+                "bg-warning-foreground",
+              status === "failed" && "bg-destructive",
+            )}
+          />
+        ) : null}
+      </SharedTooltipTrigger>
+      <PaneTabTitle pane={pane} tab={tab} title={title} />
+    </PaneTabFrame>
+  );
+}
+
+function PaneTabTitle({ pane, tab, title }: { pane: ChatPane; tab: PaneTab; title: string }) {
+  return (
+    <span className={cn("truncate", pane.previewTabKey === chatTabKey(tab) && "italic")}>
+      {title}
+    </span>
+  );
+}
+
+// Chromium on Linux only suppresses primary-selection paste when the middle mouseup is cancelled.
+function preventMiddleButtonDefault(event: MouseEvent) {
+  if (event.button === 1) event.preventDefault();
+}
+
+/** A strip item: its button, the way a drag starts from it, and its close button. */
+function PaneTabFrame({
+  pane,
+  tab,
+  title,
+  onClose,
+  children,
+}: {
+  pane: ChatPane;
+  tab: PaneTab;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const gt = useGT();
+  const router = useRouter();
+  const selected = pane.activeTabKey === chatTabKey(tab);
+  return (
     <div
       ref={selected ? scrollTabIntoView : undefined}
       data-chat-pane-tab=""
+      onMouseDown={(event) => preventMiddleButtonDefault(event.nativeEvent)}
+      onMouseUp={(event) => preventMiddleButtonDefault(event.nativeEvent)}
+      onAuxClick={(event) => {
+        if (event.button === 1) onClose();
+      }}
       className={cn(
         "relative before:pointer-events-none before:absolute before:inset-y-0 before:z-10 before:w-0.5 before:bg-primary data-[chat-pane-insert=before]:before:start-0 data-[chat-pane-insert=after]:before:end-0 [&:not([data-chat-pane-insert])]:before:hidden",
         "group/chat-tab flex min-w-0 max-w-56 shrink-0 items-center rounded-t-md pe-1 text-muted-foreground hover:bg-(--surface-raised)",
@@ -287,33 +439,12 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
         role="tab"
         aria-selected={selected}
         tabIndex={selected ? 0 : -1}
-        onClick={() => void router.navigate(chatPaneRoute(tab))}
+        onClick={() => void showPaneTab(router, tab)}
         onDoubleClick={() => keepChatPaneTab(tab)}
         onPointerDown={(event) => startChatPaneTabDrag(event.nativeEvent, tab, title)}
         className="flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-t-md px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
       >
-        <SharedTooltipTrigger
-          render={<span className="relative inline-flex shrink-0" />}
-          label={label}
-          side="bottom"
-          disabled={status === "ready"}
-        >
-          <PaneTabIcon tab={tab} />
-          {status !== "ready" ? (
-            <span
-              role="img"
-              aria-label={label}
-              className={cn(
-                "absolute -end-0.5 -bottom-0.5 size-1.5 rounded-full bg-muted-foreground ring-1 ring-background",
-                (status === "working" || status === "preparing") && "bg-info-foreground",
-                (status === "approval" || status === "input" || status === "request") &&
-                  "bg-warning-foreground",
-                status === "failed" && "bg-destructive",
-              )}
-            />
-          ) : null}
-        </SharedTooltipTrigger>
-        <span className={cn("truncate", pane.previewTabKey === key && "italic")}>{title}</span>
+        {children}
       </button>
       <span
         className={cn(
@@ -326,7 +457,7 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
           size="icon-micro"
           variant="ghost-muted"
           aria-label={gt`Close ${{ title }}`}
-          onClick={() => void closeChatTab(router, pane, tab)}
+          onClick={onClose}
         >
           <XIcon />
         </Button>
@@ -335,54 +466,221 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
   );
 }
 
-function OtherPaneItem({ target }: { target: ThreadRouteTarget }) {
+/** Where a tool tab belongs, when that is not the chat the user last used. */
+function ToolTabOwner({ threadRef }: { threadRef: ScopedThreadRef }) {
+  const gt = useGT();
+  const { shell, project } = useToolThread(threadRef);
+  const chat = shell?.title ?? gt`New thread`;
+  return <>{project ? `${project.title} · ${chat}` : chat}</>;
+}
+
+function ToolPaneTab({
+  pane,
+  tab,
+  lastChatThreadKey,
+}: {
+  pane: ChatPane;
+  tab: ToolTab;
+  lastChatThreadKey: string | null;
+}) {
+  const gt = useGT();
+  const { threadRef } = tab;
+  const title = usePaneTabTitle(tab);
+  const surface = useToolSurface(tab);
+  const { workspaceRoot } = useToolThread(threadRef);
+  const { surfaceIds: unsaved } = useUnsavedFileSurfaces(threadRef.environmentId, workspaceRoot);
+  const { closeSurface } = useRightPanelSurfaceClose({
+    threadRef,
+    terminalLabelsById: useTerminalTabLabels(tab),
+    inGroups: true,
+  });
+  const close = useStableCallback(() => {
+    if (surface) closeSurface(surface);
+  });
+  const key = chatTabKey(tab);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets the close shortcut close this tab with its confirmations
+  useLayoutEffect(() => registerToolTabClose(key, close), [close, key]);
+  return (
+    <PaneTabFrame pane={pane} tab={tab} title={title} onClose={close}>
+      <span className="relative inline-flex shrink-0">
+        <ToolTabIcon tab={tab} />
+        {unsaved.has(tab.surfaceId) ? (
+          <span
+            role="img"
+            aria-label={gt`Unsaved changes`}
+            className="absolute -end-0.5 -bottom-0.5 size-1.5 rounded-full bg-current"
+          />
+        ) : null}
+      </span>
+      <SharedTooltipTrigger
+        render={<span className="flex min-w-0" />}
+        side="bottom"
+        label={
+          <div className="flex flex-col gap-0.5">
+            <span>{surface?.kind === "file" ? surface.relativePath : title}</span>
+            {scopedThreadKey(threadRef) === lastChatThreadKey ? null : (
+              <span className="text-muted-foreground">
+                <ToolTabOwner threadRef={threadRef} />
+              </span>
+            )}
+          </div>
+        }
+      >
+        <PaneTabTitle pane={pane} tab={tab} title={title} />
+      </SharedTooltipTrigger>
+    </PaneTabFrame>
+  );
+}
+
+/** Closes a thread's tools once it is archived, deleted or hidden, as its chat's tab closes itself. */
+function ToolOwnerWatch({ threadRef }: { threadRef: ScopedThreadRef }) {
   const router = useRouter();
-  const title = usePaneTabTitle(target);
-  return <MenuItem onClick={() => void router.navigate(chatPaneRoute(target))}>{title}</MenuItem>;
+  const shell = useQuietThreadShell(threadRef);
+  const status = useEnvironmentShellStatus(threadRef.environmentId);
+  const hasDraft = useComposerDraftStore((store) => store.getDraftSessionByRef(threadRef) !== null);
+  const unlisted = shell === null && !hasDraft;
+  const detail = useEnvironmentThread(
+    unlisted ? threadRef.environmentId : null,
+    unlisted ? threadRef.threadId : null,
+  );
+  const hidden = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom).has(
+    threadKey(threadRef),
+  );
+  const gone =
+    hidden ||
+    resolveThreadRouteRenderState({
+      bootstrapComplete: isThreadRouteSnapshotAuthoritative(status),
+      serverThreadExists: shell !== null,
+      serverThreadDeleted: shell?.deletedAt != null,
+      unlistedThreadDetail: detail,
+      draftThreadExists: hasDraft,
+    }) === "missing";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops the tabs of a thread the server no longer has
+  useEffect(() => {
+    if (gone) closeMissingToolTabs(router, threadRef);
+  }, [gone, router, threadRef]);
+  return null;
+}
+
+function OtherPaneItem({ pane, tab }: { pane: ChatPane; tab: PaneTab | null }) {
+  const gt = useGT();
+  const router = useRouter();
+  return (
+    <MenuItem
+      onClick={() => {
+        void focusPane(router, pane.id);
+        requestPaneFocus();
+      }}
+    >
+      {tab ? <RecentTabAnnouncement tab={tab} /> : gt`Empty group`}
+    </MenuItem>
+  );
+}
+
+/** What a tool tab or an empty group draws in, as the right panel's own body did. */
+function ToolArea({
+  label,
+  focusKey,
+  children,
+}: {
+  label: string;
+  focusKey: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      {...workspaceAreaProps("panel", 4, label)}
+      data-workspace-focus-key={focusKey}
+      data-preview-panel-mode="inline"
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-background outline-none"
+    >
+      <div className="flex min-h-0 flex-1 flex-col" data-right-panel-surface-content>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function ToolPaneBody({
+  tab,
+  visible,
+  focused,
+}: {
+  tab: ToolTab;
+  visible: boolean;
+  focused: boolean;
+}) {
+  const gt = useGT();
+  const title = useToolTabTitle(tab);
+  // The thread's own window draws its tools, and a page or terminal draws once.
+  const poppedOut = useThreadPopout(tab.threadRef) !== undefined;
+  return (
+    <ToolArea label={gt`Workspace panel: ${{ title }}`} focusKey={`panel:${chatTabKey(tab)}`}>
+      {poppedOut ? (
+        <PoppedOutThreadState threadRef={tab.threadRef} />
+      ) : (
+        <ToolTabView
+          key={scopedThreadKey(tab.threadRef)}
+          threadRef={tab.threadRef}
+          surfaceId={tab.surfaceId}
+          visible={visible}
+          focused={focused}
+        />
+      )}
+    </ToolArea>
+  );
 }
 
 function PaneGroup({
   pane,
   panes,
+  owner,
+  lastChatThreadKey,
   maximized,
   focused,
+  live,
   singleGroup,
   background,
-  rightPanel,
-  row,
-  chatMinWidth,
   canSplit,
   target,
   promotedDraftId,
+  menuOpen,
+  onMenuOpenChange,
   style,
 }: {
   pane: ChatPane;
   panes: readonly ChatPane[];
+  owner: ScopedThreadRef | null;
+  lastChatThreadKey: string | null;
   maximized: boolean;
   focused: boolean;
+  /** Whether its chat takes the window's chat shortcuts, also while a tool of it has the focus. */
+  live: boolean;
   singleGroup: boolean;
   background: boolean;
-  rightPanel: HTMLDivElement | null;
-  row: HTMLDivElement | null;
-  chatMinWidth: number;
-  canSplit: boolean;
+  canSplit: { readonly right: boolean; readonly down: boolean };
   target: ThreadRouteTarget | null;
   promotedDraftId: DraftId | null;
+  menuOpen: boolean;
+  onMenuOpenChange: (open: boolean) => void;
   style: CSSProperties;
 }) {
   const gt = useGT();
   const router = useRouter();
-  const [newTab, setNewTab] = useState<HTMLDivElement | null>(null);
+  const active = activeChatTab(pane);
+  const visible = !background && (!singleGroup || focused);
   const paletteComposer = useComposerHandleContext();
   const localComposer = useRef<ComposerHandleRef["current"]>(null);
   const focus = (pointerTarget?: HTMLElement) => {
-    if (focused || background || !target) return;
-    const destination = chatPaneRoute(target);
-    if (router.history.location.href !== router.buildLocation(destination).publicHref) {
-      if (pointerTarget) preserveFocusOnPanePointer(pointerTarget);
-      void router.navigate(destination);
-    }
+    if (focused || background) return;
+    if (pointerTarget && isChatTab(active)) preserveFocusOnPanePointer(pointerTarget);
+    void focusPane(router, pane.id);
   };
+  const newTabShortcut = shortcutLabelForCommand(
+    useAtomValue(primaryServerKeybindingsAtom),
+    "rightPanel.new",
+    { context: { rightPanelOpen: true, terminalFocus: false } },
+  );
   const actions = (
     <Menu>
       <MenuTrigger
@@ -392,42 +690,41 @@ function PaneGroup({
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuItem
-          disabled={!canSplit || chatPaneProject(activeChatTab(pane)) === null}
+          disabled={!canSplit.right}
+          onClick={() => splitEmptyPane(router, pane.id, "right")}
+        >
+          {gt`Split right`}
+        </MenuItem>
+        <MenuItem disabled={!canSplit.down} onClick={() => splitEmptyPane(router, pane.id, "down")}>
+          {gt`Split down`}
+        </MenuItem>
+        <MenuItem
+          disabled={!canSplit.right || chatPaneProject(active) === null}
           onClick={() => openDraftToSide(router, pane)}
         >
           {gt`Open to the side`}
         </MenuItem>
         {panes.length > 1 ? (
-          <>
-            <MenuItem
-              disabled={singleGroup && !maximized}
-              onClick={() => {
-                if (!focused) {
-                  if (!target) return;
-                  void router.navigate(chatPaneRoute(target)).then(() => {
-                    updateChatPaneLayout((current) =>
-                      current.focusedPaneId === pane.id ? { ...current, maximized: true } : current,
-                    );
-                  });
-                } else
-                  updateChatPaneLayout((current) => ({
-                    ...current,
-                    maximized: !current.maximized,
-                  }));
-              }}
-            >
-              {maximized ? gt`Restore chat panes` : gt`Maximize chat pane`}
-            </MenuItem>
-          </>
+          <MenuItem
+            disabled={singleGroup && !maximized}
+            onClick={() => {
+              if (!focused) void focusPane(router, pane.id);
+              updateChatPaneLayout((current) => ({
+                ...current,
+                maximized: !focused || !current.maximized,
+              }));
+            }}
+          >
+            {maximized ? gt`Restore chat panes` : gt`Maximize chat pane`}
+          </MenuItem>
         ) : null}
         <MenuItem onClick={() => void closeChatPane(router, pane)}>{gt`Close chat pane`}</MenuItem>
         {singleGroup
           ? panes
               .filter((other) => other.id !== pane.id)
-              .map((other) => {
-                const tab = activeChatTab(other);
-                return isChatTab(tab) ? <OtherPaneItem key={other.id} target={tab} /> : null;
-              })
+              .map((other) => (
+                <OtherPaneItem key={other.id} pane={other} tab={activeChatTab(other)} />
+              ))
           : null}
       </MenuPopup>
     </Menu>
@@ -450,9 +747,12 @@ function PaneGroup({
       >
         <div
           role="tablist"
-          aria-label={gt`Open chats`}
+          aria-label={gt`Open tabs`}
           data-chat-pane-tabs=""
           className="flex min-w-0 flex-1 gap-0.5 self-end overflow-x-auto [scrollbar-width:none]"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget) focus();
+          }}
           onKeyDown={(event) => {
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
             if (
@@ -461,28 +761,68 @@ function PaneGroup({
             )
               return;
             const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-            const chats = pane.tabs.filter(isChatTab);
-            const index = chats.findIndex((tab) => chatTabKey(tab) === pane.activeTabKey);
+            const { tabs } = pane;
+            const index = tabs.findIndex((tab) => chatTabKey(tab) === pane.activeTabKey);
             const next =
               event.key === "Home"
                 ? 0
                 : event.key === "End"
-                  ? chats.length - 1
+                  ? tabs.length - 1
                   : direction
-                    ? (index + direction + chats.length) % chats.length
+                    ? (index + direction + tabs.length) % tabs.length
                     : -1;
-            const tab = chats[next];
+            const tab = tabs[next];
             if (tab === undefined) return;
             event.preventDefault();
             event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
-            void router.navigate(chatPaneRoute(tab));
+            void showPaneTab(router, tab, false);
           }}
         >
-          {pane.tabs.filter(isChatTab).map((tab) => (
-            <ChatPaneTab key={chatTabKey(tab)} pane={pane} tab={tab} />
-          ))}
+          {pane.tabs.map((tab) =>
+            tab.kind === "tool" ? (
+              <ToolPaneTab
+                key={chatTabKey(tab)}
+                pane={pane}
+                tab={tab}
+                lastChatThreadKey={lastChatThreadKey}
+              />
+            ) : (
+              <ChatPaneTab key={chatTabKey(tab)} pane={pane} tab={tab} />
+            ),
+          )}
         </div>
-        <div ref={setNewTab} className="flex shrink-0 items-center" />
+        <Menu open={menuOpen} onOpenChange={onMenuOpenChange}>
+          <SharedTooltipTrigger
+            render={
+              <MenuTrigger
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    className="shrink-0"
+                    aria-label={gt`Open in this group`}
+                  />
+                }
+              />
+            }
+            label={
+              newTabShortcut
+                ? gt`Open in this group (${{ shortcut: newTabShortcut }})`
+                : gt`Open in this group`
+            }
+            side="bottom"
+            disabled={menuOpen}
+          >
+            <PlusIcon />
+          </SharedTooltipTrigger>
+          {menuOpen ? (
+            <ToolLauncherMenu
+              paneId={pane.id}
+              owner={owner}
+              onClose={() => onMenuOpenChange(false)}
+            />
+          ) : null}
+        </Menu>
         <div className="shrink-0">{actions}</div>
       </div>
       <div
@@ -490,19 +830,29 @@ function PaneGroup({
         onPointerDownCapture={(event) => focus(event.currentTarget)}
         onFocusCapture={() => focus()}
       >
-        <ComposerHandleContext value={focused ? (paletteComposer ?? localComposer) : localComposer}>
-          <ChatPaneSlots value={{ rightPanel, row, newTab, chatMinWidth }}>
-            {target ? (
+        {active?.kind === "tool" ? (
+          <ToolPaneBody tab={active} visible={visible} focused={focused && !background} />
+        ) : target ? (
+          <ComposerHandleContext value={live ? (paletteComposer ?? localComposer) : localComposer}>
+            <ChatPaneSlots value={{ focused }}>
               <ThreadRouteView
                 target={target}
                 background={background}
-                unfocused={!focused}
+                unfocused={!live}
                 pane
                 {...(promotedDraftId === null ? {} : { promotedDraftId })}
               />
-            ) : null}
-          </ChatPaneSlots>
-        </ComposerHandleContext>
+            </ChatPaneSlots>
+          </ComposerHandleContext>
+        ) : (
+          <ToolArea label={gt`Empty group`} focusKey={`panel:group:${pane.id}`}>
+            <ToolLauncherBody
+              paneId={pane.id}
+              owner={owner}
+              open={focused && !background && !menuOpen}
+            />
+          </ToolArea>
+        )}
       </div>
       <div
         aria-hidden
@@ -510,6 +860,43 @@ function PaneGroup({
       />
     </section>
   );
+}
+
+/** The title bar's drawer button while no chat that owns a drawer is on screen. */
+function HiddenChatDrawerButton({ owner }: { owner: ScopedThreadRef }) {
+  const gt = useGT();
+  const router = useRouter();
+  const slot = use(ChatPaneTitleBarSlot);
+  const openDrawer = useStableCallback(() => {
+    useTerminalUiStateStore.getState().setTerminalOpen(owner, true);
+    void showThreadChat(router, owner);
+    focusActiveDrawerTerminal(owner);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns the drawer shortcut while no mounted chat does
+  useEffect(
+    () =>
+      registerCommands({
+        "terminal.toggle": (event) => {
+          event.preventDefault();
+          if (!event.repeat) openDrawer();
+        },
+      }),
+    [openDrawer],
+  );
+  return slot
+    ? createPortal(
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="self-center [-webkit-app-region:no-drag]"
+          aria-label={gt`Toggle terminal drawer`}
+          onClick={openDrawer}
+        >
+          <PanelBottomIcon />
+        </Button>,
+        slot,
+      )
+    : null;
 }
 
 type PaneDivider = ReturnType<typeof chatPaneGeometry>["dividers"][number];
@@ -640,6 +1027,20 @@ function PaneSplitter({
   );
 }
 
+// The layout saved by the last run shows as it was; later mounts follow the URL they come from.
+let restoresSavedLayout = true;
+
+function takesSavedLayout() {
+  const takes = restoresSavedLayout;
+  restoresSavedLayout = false;
+  return takes;
+}
+
+interface SyncedRoute {
+  readonly key: string;
+  readonly target: ThreadRouteTarget;
+}
+
 export function ChatPaneHost({
   target,
   background,
@@ -648,10 +1049,9 @@ export function ChatPaneHost({
   background: boolean;
 }) {
   const router = useRouter();
-  const [row, setRow] = useState<HTMLDivElement | null>(null);
   const [grid, setGrid] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [rightPanel, setRightPanel] = useState<HTMLDivElement | null>(null);
+  const [menuPaneId, setMenuPaneId] = useState<number | null>(null);
   const stored = useChatPaneStore((state) => state.layout);
   const redirects = useComposerDraftStore((state) => state.promotedDraftRedirects);
   const resolvePromotion = (draftId: DraftId) =>
@@ -660,25 +1060,71 @@ export function ChatPaneHost({
   const routeKey = chatTabKey(routeTarget);
   const reconciled = reconcilePromotedChatPanes(stored, resolvePromotion);
   const layout = reconciled.root ? reconciled : openChatTab(reconciled, routeTarget, "route");
-  const syncedRoute = useRef<string | null>(null);
-  const syncRoute = useStableCallback(() => {
-    updateChatPaneLayout((current) =>
-      openChatPaneTarget(
-        reconcilePromotedChatPanes(current, resolvePromotion),
-        routeTarget,
-        "route",
-      ),
-    );
+  // Null while a navigation loads: until it commits, the location is ahead of `target`.
+  const routeFocus = useRouterState({
+    select: (state) => (state.isLoading ? null : (state.location.state.chatPaneFocus ?? "")),
+  });
+  const synced = useRef<SyncedRoute | null>(null);
+  const leftForModal = useRef(false);
+  const adopted = useRef(false);
+  const syncRoute = useStableCallback((focus: string, resumes: boolean) => {
+    const before = reconcilePromotedChatPanes(useChatPaneStore.getState().layout, resolvePromotion);
+    const pane = focusedChatPane(before);
+    const active = pane && activeChatTab(pane);
+    const routeRef = paneTabThreadRef(routeTarget);
+    const activeRef = active && paneTabThreadRef(active);
+    if (
+      resumes &&
+      pane &&
+      (active
+        ? activeRef && routeRef && scopedThreadKey(activeRef) === scopedThreadKey(routeRef)
+        : leftForModal.current)
+    ) {
+      updateChatPaneLayout(() => before);
+    } else {
+      const tabs = chatPanes(before.root).flatMap((entry) => entry.tabs);
+      const tool = tabs.find((tab) => tab.kind === "tool" && chatTabKey(tab) === focus);
+      const empty = chatPanes(before.root).find(
+        (entry) => entry.tabs.length === 0 && focus === `group:${entry.id}`,
+      );
+      updateChatPaneLayout(() =>
+        empty
+          ? focusChatPane(before, empty.id)
+          : tool
+            ? openPaneTab(before, tool, { paneId: null, mode: "route" })
+            : openChatPaneTarget(before, routeTarget, "route"),
+      );
+      if (useChatPaneStore.getState().layout.focusedPaneId !== before.focusedPaneId)
+        requestPaneFocus();
+    }
+    leftForModal.current = false;
+    if (!adopted.current) {
+      adopted.current = true;
+      adoptSavedPanels(routeRef);
+    }
+    void followPaneFocus(router, { replace: true });
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records route changes while pane actions can stage a layout for the pending navigation
   useLayoutEffect(() => {
     if (background) {
-      syncedRoute.current = null;
-    } else if (syncedRoute.current !== routeKey) {
-      syncedRoute.current = routeKey;
-      syncRoute();
+      if (synced.current) leftForModal.current = true;
+      synced.current = null;
+      return;
     }
-  }, [background, routeKey, syncRoute]);
+    if (routeFocus === null) return;
+    const previous = synced.current;
+    const key = `${routeKey} ${routeFocus}`;
+    if (previous?.key === key) return;
+    synced.current = { key, target };
+    // Sending a draft renames its route in place, which is no request to leave its tool tab.
+    const promoted = previous?.target.kind === "draft" && routeKey.startsWith("server:");
+    const firstShown = takesSavedLayout();
+    const resumes = previous
+      ? promoted &&
+        chatTabKey(resolvePromotedChatTarget(previous.target, readPromotion)) === routeKey
+      : leftForModal.current || firstShown;
+    syncRoute(routeFocus, resumes);
+  }, [background, routeFocus, routeKey, syncRoute, synced, target]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- replaces promoted draft tabs in persistent storage
   useLayoutEffect(() => {
     updateChatPaneLayout((current) => (current === stored ? reconciled : current));
@@ -692,75 +1138,127 @@ export function ChatPaneHost({
   }, [grid]);
 
   const root = layout.root!;
-  const minimum = chatPaneMinimum(root);
-  const singleGroup =
-    layout.maximized || size.width < minimum.width || size.height < minimum.height;
+  const singleGroup = showsSingleChatPane(layout, size);
   const { groups, dividers } = chatPaneGeometry(root, size);
   const panes = groups.map(({ pane }) => pane);
   const focusedPane = focusedChatPane(layout);
-  const runCommand = useStableCallback(
-    (action: "open" | "next" | "previous" | "close" | "closeTab" | "maximize") => {
-      if (background || isCommandPaletteOpen() || !focusedPane) return false;
-      if (action === "open") {
-        return openDraftToSide(router, focusedPane);
-      } else if (action === "closeTab") {
-        if (
-          isRightPanelShortcutBlockedByContextMenu("rightPanel.close") ||
-          document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR)
-        )
-          return false;
-        const tab = activeChatTab(focusedPane);
-        if (!isChatTab(tab)) return false;
-        void closeChatTab(router, focusedPane, tab);
-      } else if (action === "close") {
-        void closeChatPane(router, focusedPane);
-      } else if (panes.length < 2) {
-        return false;
-      } else if (action === "maximize") {
-        if (singleGroup && !layout.maximized) return false;
-        updateChatPaneLayout((current) => ({ ...current, maximized: !current.maximized }));
-      } else {
-        const index = panes.indexOf(focusedPane);
-        const next = (index + (action === "next" ? 1 : -1) + panes.length) % panes.length;
-        const tab = activeChatTab(panes[next]!);
-        if (!isChatTab(tab)) return false;
-        void router.navigate(chatPaneRoute(tab));
-      }
-      return true;
-    },
+  const focusedTab = focusedPane ? activeChatTab(focusedPane) : null;
+  const lastChat = lastFocusedChatTab(layout);
+  const lastChatRef = lastChat && paneTabThreadRef(lastChat);
+  const owner = focusedPane ? chatPaneOwner(layout, focusedPane, routeTarget) : null;
+  // A focused tool leaves its own chat in charge of the shortcuts, never another thread's.
+  const liveKeys =
+    focusedTab === null
+      ? new Set(lastChat ? [chatTabKey(lastChat)] : [])
+      : isChatTab(focusedTab)
+        ? new Set([chatTabKey(focusedTab)])
+        : ownerChatKeys(focusedTab.threadRef);
+  const isLive = (pane: ChatPane) => pane.activeTabKey !== null && liveKeys.has(pane.activeTabKey);
+  const toolOwners = new Map(
+    panes.flatMap((pane) =>
+      pane.tabs.flatMap((tab) =>
+        tab.kind === "tool" ? [[scopedThreadKey(tab.threadRef), tab.threadRef] as const] : [],
+      ),
+    ),
   );
+  const focusOwnerTool = usePaneToolCommands(owner, focusedPane);
+  const runCommand = useStableCallback((action: PaneCommand) => {
+    if (background || isCommandPaletteOpen() || !focusedPane) return false;
+    switch (action) {
+      case "open":
+        return openDraftToSide(router, focusedPane);
+      case "closeTab":
+        if (isLayerOpen()) return false;
+        // The key that asked for a terminal's close must not answer the question.
+        if (isTerminalCloseConfirmPending(window)) return true;
+        if (focusedTab) closePaneTabByUser(router, focusedPane, focusedTab);
+        else if (panes.length > 1) void closeChatPane(router, focusedPane);
+        return true;
+      case "close":
+        void closeChatPane(router, focusedPane);
+        return true;
+      case "newTab":
+        if (menuPaneId === null && isLayerOpen()) return false;
+        setMenuPaneId(focusedPane.id);
+        return true;
+      case "toggleTool":
+      case "toggleDiff":
+      case "togglePreview":
+        if (isLayerOpen()) return false;
+        if (action === "toggleTool" && !focusOwnerTool("last")) setMenuPaneId(focusedPane.id);
+        else if (action === "toggleDiff") return focusOwnerTool("diff");
+        else if (action === "togglePreview") return focusOwnerTool("preview");
+        return true;
+      case "maximize":
+        if (panes.length < 2 || (singleGroup && !layout.maximized)) return false;
+        updateChatPaneLayout((current) => ({ ...current, maximized: !current.maximized }));
+        return true;
+      case "next":
+      case "previous": {
+        if (panes.length < 2) return false;
+        const index = panes.indexOf(focusedPane) + (action === "next" ? 1 : -1);
+        void focusPane(router, panes[(index + panes.length) % panes.length]!.id);
+        requestPaneFocus();
+        return true;
+      }
+    }
+  });
   const [commandRef] = useState(() => (node: HTMLDivElement | null) => {
     if (node === null) return;
-    const handle = (action: Parameters<typeof runCommand>[0]) => (event: KeyboardEvent) => {
-      if (event.repeat || isInsideKeybindingCapture(event.target) || !runCommand(action))
-        return false;
+    const handle = (action: PaneCommand) => (event: KeyboardEvent) => {
+      if (isInsideKeybindingCapture(event.target)) return false;
+      if (event.repeat ? action !== "closeTab" : !runCommand(action)) return false;
       event.preventDefault();
-      event.stopPropagation();
+      // A chat's own listener on the window would run the same key for its thread's panel.
+      event.stopImmediatePropagation();
     };
-    return registerCommands(
-      {
-        "chatPane.openToSide": handle("open"),
-        "chatPane.focusNext": handle("next"),
-        "chatPane.focusPrevious": handle("previous"),
-        "chatPane.close": handle("close"),
-        // A terminal or right panel gets first refusal during capture, even in a split.
-        "rightPanel.close": handle("closeTab"),
-        "chatPane.toggleMaximized": handle("maximize"),
-      },
-      { context: () => ({ vscodeLayout: true }) },
-    );
+    const stops = [
+      registerCommands(
+        {
+          "chatPane.openToSide": handle("open"),
+          "chatPane.focusNext": handle("next"),
+          "chatPane.focusPrevious": handle("previous"),
+          "chatPane.close": handle("close"),
+          "chatPane.toggleMaximized": handle("maximize"),
+        },
+        { context: () => ({ vscodeLayout: true }) },
+      ),
+      // Capture, so the keys also leave a terminal or an editor that would take them.
+      registerCommands(
+        {
+          "rightPanel.close": handle("closeTab"),
+          "terminal.close": handle("closeTab"),
+          "rightPanel.new": handle("newTab"),
+          "rightPanel.toggle": handle("toggleTool"),
+          "rightPanel.toggleMaximized": handle("maximize"),
+          "diff.toggle": handle("toggleDiff"),
+        },
+        { capture: true, context: () => ({ vscodeLayout: true, rightPanelOpen: true }) },
+      ),
+      // A focused desktop page forwards the same keys.
+      registerMenuAction("rightPanel.close", () => runCommand("closeTab")),
+      registerMenuAction("rightPanel.new", () => runCommand("newTab")),
+      registerMenuAction("rightPanel.toggle", () => runCommand("toggleTool")),
+      registerMenuAction("rightPanel.toggleMaximized", () => runCommand("maximize")),
+      subscribePreviewAction((action) => {
+        if (action === "toggle-panel") runCommand("togglePreview");
+      }),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
   });
   const previousPanes = chatPanes(stored.root);
   return (
     <SidebarInset className="min-h-0 overflow-hidden overscroll-y-none" inert={background}>
       <div
-        ref={setRow}
         data-chat-pane-workspace=""
-        className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-(--app-chrome-background) p-1.5 ps-0 [&:has(>[data-chat-pane-right]>[data-preview-panel-maximized=true])>[data-chat-pane-grid]]:hidden"
+        className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-(--app-chrome-background) p-1.5 ps-0"
       >
         <div ref={setGrid} data-chat-pane-grid="" className="relative min-h-0 min-w-0 flex-1">
           {groups.map(({ pane, rect }) => {
             const focused = pane.id === focusedPane?.id;
+            const live = isLive(pane);
             const previous = previousPanes.find((candidate) => candidate.id === pane.id);
             const previousTab = previous && activeChatTab(previous);
             const active = activeChatTab(pane);
@@ -777,20 +1275,25 @@ export function ChatPaneHost({
                 key={pane.id}
                 pane={pane}
                 panes={panes}
+                owner={chatPaneOwner(layout, pane, routeTarget)}
+                lastChatThreadKey={lastChatRef && scopedThreadKey(lastChatRef)}
                 maximized={layout.maximized}
                 focused={focused}
+                live={live}
                 singleGroup={singleGroup}
                 background={background}
-                rightPanel={focused ? rightPanel : null}
-                row={focused ? row : null}
-                chatMinWidth={layout.maximized ? chatPaneMinimum(pane).width : minimum.width}
-                canSplit={canAddChatPane(layout, pane.id, "right", size)}
+                canSplit={{
+                  right: canAddChatPane(layout, pane.id, "right", size),
+                  down: canAddChatPane(layout, pane.id, "down", size),
+                }}
                 target={
-                  focused && target.kind === "draft" && tab && chatTabKey(tab) === routeKey
+                  live && target.kind === "draft" && tab && chatTabKey(tab) === routeKey
                     ? target
                     : tab
                 }
                 promotedDraftId={promotedDraftId}
+                menuOpen={menuPaneId === pane.id}
+                onMenuOpenChange={(open) => setMenuPaneId(open ? pane.id : null)}
                 style={singleGroup ? { inset: 0 } : paneRectStyle(rect)}
               />
             );
@@ -806,9 +1309,106 @@ export function ChatPaneHost({
                 />
               ))}
         </div>
-        <div ref={setRightPanel} className="contents" data-chat-pane-right="" />
       </div>
+      {[...toolOwners].map(([key, threadRef]) => (
+        <ToolOwnerWatch key={key} threadRef={threadRef} />
+      ))}
+      {!background && owner && !panes.some(isLive) ? (
+        <HiddenChatDrawerButton owner={owner} />
+      ) : null}
       <div ref={commandRef} hidden />
     </SidebarInset>
+  );
+}
+
+const readPromotion = (draftId: DraftId) =>
+  useComposerDraftStore.getState().getPromotedDraftRedirect(draftId);
+
+type PaneCommand =
+  | "open"
+  | "next"
+  | "previous"
+  | "close"
+  | "closeTab"
+  | "newTab"
+  | "maximize"
+  | "toggleTool"
+  | "toggleDiff"
+  | "togglePreview";
+
+const isLayerOpen = () =>
+  isRightPanelShortcutBlockedByContextMenu("rightPanel.close") ||
+  document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null;
+
+/**
+ * Opens or focuses a tool of `owner`'s thread from the keyboard, or goes back from the one that
+ * already has the focus. False when there is nothing to show.
+ */
+function usePaneToolCommands(owner: ScopedThreadRef | null, pane: ChatPane | undefined) {
+  const router = useRouter();
+  const openPreview = useAtomCommand(previewEnvironment.open, "browser open");
+  return (kind: "last" | "diff" | "preview"): boolean => {
+    if (!owner || !pane) return false;
+    const store = useRightPanelStore.getState();
+    const { surfaces, activeSurfaceId } = selectThreadRightPanelState(store.byThreadKey, owner);
+    const active = activeChatTab(pane);
+    const focused =
+      active?.kind === "tool" ? surfaces.find((surface) => surface.id === active.surfaceId) : null;
+    if (kind === "last") {
+      if (focused) return showThreadChat(router, owner);
+      const tools = surfaces.filter((surface) => surface.kind !== "thread");
+      const last = tools.find((surface) => surface.id === activeSurfaceId) ?? tools[0];
+      if (!last) return false;
+      store.activateSurface(owner, last.id);
+      return true;
+    }
+    if (kind === "diff") {
+      if (focused?.kind === "diff") closePaneTabByUser(router, pane, active!);
+      else if (canShowDiff(owner)) store.open(owner, "diff");
+      else return false;
+      return true;
+    }
+    if (focused?.kind === "preview") {
+      // The page stays open: it floats if the user wants that, and the shortcut brings it back.
+      const source = panelSurfaceMiniPlayerSource(focused);
+      if (source) {
+        floatPanelSurfaceOnClose(owner, source, {
+          autoShowFloatingPreview: getClientSettings().browserAutoShowFloatingPreview,
+          previewState: readThreadPreviewState(owner),
+          deviceState: null,
+        });
+      }
+      store.close(owner);
+      return true;
+    }
+    if (!readEnvironmentScope(owner.environmentId, AuthPreviewOperateScope)) return false;
+    const last = surfaces.find((surface) => surface.id === activeSurfaceId);
+    const tabId = panelBrowserTabId(
+      readThreadPreviewState(owner),
+      last?.kind === "preview" ? last.resourceId : null,
+    );
+    if (tabId) store.openBrowser(owner, tabId);
+    else void addBrowserSurface({ threadRef: owner, openPreview });
+    return true;
+  };
+}
+
+/** Whether a thread has changes to show: a repository, or a diff it has open already. */
+function canShowDiff(threadRef: ScopedThreadRef) {
+  const shell = readThreadShell(threadRef);
+  const draft = useComposerDraftStore.getState().getDraftSessionByRef(threadRef);
+  const projectId = shell?.projectId ?? draft?.projectId;
+  const project =
+    projectId === undefined
+      ? null
+      : readProject(scopeProjectRef(threadRef.environmentId, projectId));
+  if (!project) return false;
+  const cwd = (shell ?? draft)?.worktreePath ?? project.workspaceRoot;
+  return (
+    recallCheckoutIsRepo(threadRef.environmentId, cwd) !== false ||
+    (project.trackedFolders?.length ?? 0) > 0 ||
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces.some(
+      (surface) => surface.kind === "diff",
+    )
   );
 }

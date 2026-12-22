@@ -29,6 +29,7 @@ import "~/components/ChatView";
 import "~/components/DiffPanel";
 import "~/components/files/FilePreviewPanel";
 import "~/components/ThreadTerminalDrawer";
+import appCss from "~/index.css?inline";
 import { ToolTabView } from "~/components/toolTab/ToolTabView";
 import { DraftId, readComposerDraftPrompt, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
@@ -36,6 +37,10 @@ import { useWorkspaceRevision } from "~/hooks/useWorkspaceRevision";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 import { loadVscodeLayout } from "~/vscodeLayout";
+import { EMPTY_CHAT_PANE_LAYOUT } from "~/chatPaneLayout.logic";
+import { useChatPaneStore } from "~/chatPaneStore";
+import { useClosedViewStore } from "~/closedViewStore";
+import { startWorkspaceFocus } from "~/lib/workspaceFocus";
 import { getRouter } from "~/router";
 import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRequestDetail.logic";
 import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
@@ -1292,6 +1297,7 @@ it("F2 right after clicking the open thread's sidebar row still starts its renam
 // Highlighting and the terminal engine load on first use, which a loaded machine takes seconds for.
 const FIRST_DRAW = { timeout: 10_000 };
 const TOOL_TERMINAL_ID = "tool-terminal";
+const TERMINAL_TAB = /^(Tool shell|tool-terminal)$/;
 const TOOL_AT = "2026-03-17T19:12:28.000Z";
 const TOOL_GIT_STATUS: VcsStatusStreamEvent = {
   _tag: "snapshot",
@@ -1318,8 +1324,11 @@ const TOOL_DIFF = [
 ].join("\n");
 
 /** Runs the app at `path` with one thread, its workspace, and counters for what must run once. */
-async function openAppWithTools(thread: FakeThread, path: string) {
+async function openAppWithTools(thread: FakeThread, path: string, width = 1600) {
   await using stack = new AsyncDisposableStack();
+  useRightPanelStore.setState(useRightPanelStore.getInitialState());
+  useChatPaneStore.setState({ layout: EMPTY_CHAT_PANE_LAYOUT });
+  useClosedViewStore.setState({ entries: [] });
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   const terminals: TerminalMetadataStreamEvent = {
     type: "snapshot",
@@ -1352,6 +1361,11 @@ async function openAppWithTools(thread: FakeThread, path: string) {
         truncated: false,
       });
     }),
+  );
+  stack.use(
+    answerRpc(WS_METHODS.filesystemGetMetadata, ({ paths }: { paths: ReadonlyArray<string> }) =>
+      Effect.succeed({ entries: paths.map(() => ({ kind: "file" as const })) }),
+    ),
   );
   stack.use(
     answerRpc(WS_METHODS.subscribeVcsStatus, () =>
@@ -1411,12 +1425,25 @@ async function openAppWithTools(thread: FakeThread, path: string) {
     diffFilesCollapsed: false,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
-  await page.viewport(1600, 1000);
-  await loadVscodeLayout();
-  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await page.viewport(width, (width * 5) / 8);
+  const editor = stack.use(await openEditorWindow(path));
+  return { app: stack.move(), editor, threadRef, counts };
+}
+
+/** One page load of the app at `path`, with the history state a reload keeps. */
+async function openEditorWindow(path: string, state: { readonly chatPaneFocus?: string } = {}) {
+  await using stack = new AsyncDisposableStack();
+  const { layout } = await loadVscodeLayout();
+  const history = createMemoryHistory({ initialEntries: [path] });
+  history.replace(path, state);
+  const router = getRouter(history);
+  // The app starts both at startup (appInit).
+  layout.installChatPaneNavigation(router);
+  stack.defer(startWorkspaceFocus(router));
   await router.load();
   stack.use(await render(<AppRoot router={router} />, { router: false }));
-  return { app: stack.move(), threadRef, counts };
+  const opened = stack.move();
+  return { router, [Symbol.asyncDispose]: () => opened.disposeAsync() };
 }
 
 function renderToolTabs(threadRef: ScopedThreadRef, surfaceIds: ReadonlyArray<string>) {
@@ -1484,6 +1511,166 @@ it("draws a file, a diff and a terminal of a thread whose chat is not mounted", 
       "src/tool.ts",
     ),
   );
+});
+
+/**
+ * Each group's tab names, the shown one in brackets, the focused group marked with `*`. The app
+ * keeps its terminal list across tests, so a terminal shows its own label or only its id.
+ */
+const shownGroups = () =>
+  Array.from(document.querySelectorAll<HTMLElement>("[data-chat-pane]"), (group) => {
+    const tabs = Array.from(group.querySelectorAll('[role="tab"]'), (tab) => {
+      const name = tab.textContent.replace(TERMINAL_TAB, "Terminal");
+      return tab.getAttribute("aria-selected") === "true" ? `[${name}]` : name;
+    });
+    return `${group.dataset.chatPaneFocused === "true" ? "*" : ""}${tabs.join(" ")}`;
+  });
+const group = (index: number) => document.querySelectorAll<HTMLElement>("[data-chat-pane]")[index]!;
+
+const TABS_CHAT = "Thread thread-tabs";
+
+/** The app's stylesheet for one test: groups have no place or size without it. */
+function appStyles(): Disposable {
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  return { [Symbol.dispose]: () => style.remove() };
+}
+
+/** The app on a chat whose message links a file, sized so clicks reach every group. */
+async function openChatWithFileLink() {
+  await using stack = new AsyncDisposableStack();
+  stack.use(appStyles());
+  const history = threadWithHistory("thread-tabs", 1);
+  const thread = {
+    ...history,
+    items: history.items.map((item) =>
+      item.type === "assistant_message"
+        ? { ...item, text: "See [tool.ts](src/tool.ts:1) for it." }
+        : item,
+    ),
+  };
+  const path = `/${ENVIRONMENT_ID}/${thread.id}`;
+  // Clicks only reach what the test browser's own window shows.
+  const opened = await openAppWithTools(thread, path, 1120);
+  stack.use(opened.app);
+  const link = page.getByRole("link", { name: /tool\.ts/ });
+  await vi.waitFor(() => expect(link.query()).not.toBeNull(), FIRST_DRAW);
+  expect(shownGroups()).toEqual([`*[${TABS_CHAT}]`]);
+  return { ...opened, app: stack.move(), link, path };
+}
+
+it("opens tools as tabs beside the chat", async () => {
+  const { app, link } = await openChatWithFileLink();
+  await using _app = app;
+
+  // An empty group lists what it can open, by letter too.
+  await userEvent.click(page.getByRole("button", { name: "Chat pane actions" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "Split right" }));
+  await vi.waitFor(() => expect(group(1).contains(document.activeElement)).toBe(true));
+  await userEvent.keyboard("f");
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*[Files]"]));
+
+  // The chat stays live beside it, and its link takes the place of the file list.
+  await userEvent.click(link);
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*[tool.ts]"]));
+  await vi.waitFor(() => expect(shownCode(group(1))).toContain("fromThreadRef"), FIRST_DRAW);
+
+  // The + menu opens in its own group, whichever has the focus.
+  await userEvent.click(page.getByRole("button", { name: "Open in this group" }).first());
+  await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull());
+  await userEvent.keyboard("d");
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`*${TABS_CHAT} [Diff]`, "[tool.ts]"]));
+});
+
+it("gives a terminal tab dragged to an edge its own group", async () => {
+  const { app, threadRef } = await openChatWithFileLink();
+  await using _app = app;
+  await act(() => useRightPanelStore.getState().open(threadRef, "diff"));
+  await act(() => useRightPanelStore.getState().openTerminal(threadRef, TOOL_TERMINAL_ID));
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*Diff [Terminal]"]));
+  const target = group(1).getBoundingClientRect();
+  const tab = page.getByRole("tab", { name: TERMINAL_TAB }).element();
+  const from = tab.getBoundingClientRect();
+  const pointer = (on: EventTarget, type: string, x: number, y: number) =>
+    on.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        button: type === "pointermove" ? -1 : 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+  const edge = [target.left + target.width / 2, target.bottom - 20] as const;
+  pointer(tab, "pointerdown", from.left + 20, from.top + 10);
+  pointer(document, "pointermove", from.left + 40, from.top + 60);
+  pointer(document, "pointermove", ...edge);
+  await vi.waitFor(() => expect(group(1).dataset.chatPaneDrop).toBe("down"));
+  pointer(document, "pointerup", ...edge);
+  await vi.waitFor(() =>
+    expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "[Diff]", "*[Terminal]"]),
+  );
+  await vi.waitFor(
+    () => expect(document.querySelectorAll('[data-terminal-owner="right-panel"]')).toHaveLength(1),
+    FIRST_DRAW,
+  );
+});
+
+it("closes only the focused group's shown tab, wherever the keyboard is, and reopens it", async () => {
+  const { app, threadRef, link } = await openChatWithFileLink();
+  await using _app = app;
+  await userEvent.click(link);
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*[tool.ts]"]));
+  await act(() => useRightPanelStore.getState().open(threadRef, "diff"));
+  await act(() => useRightPanelStore.getState().openTerminal(threadRef, TOOL_TERMINAL_ID));
+  await vi.waitFor(() =>
+    expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*tool.ts Diff [Terminal]"]),
+  );
+  const close = () => userEvent.keyboard("{Control>}w{/Control}");
+  const reopen = () => userEvent.keyboard("{Control>}{Shift>}t{/Shift}{/Control}");
+
+  // From inside a terminal, after asking.
+  await vi.waitFor(
+    () => expect(document.activeElement?.closest("[data-terminal-owner]")).not.toBeNull(),
+    FIRST_DRAW,
+  );
+  await close();
+  await userEvent.click(page.getByRole("alertdialog").getByRole("button").last());
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*tool.ts [Diff]"]));
+
+  // From inside the file editor.
+  await userEvent.click(page.getByRole("tab", { name: "tool.ts" }));
+  await vi.waitFor(() => expect(shownCode(group(1))).toContain("fromThreadRef"), FIRST_DRAW);
+  await userEvent.click(group(1).querySelector("diffs-container")!);
+  await close();
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*[Diff]"]));
+  await reopen();
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*[tool.ts] Diff"]));
+
+  // From inside the composer.
+  await userEvent.click(page.getByTestId("composer-editor"));
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`*[${TABS_CHAT}]`, "[tool.ts] Diff"]));
+  await close();
+  await vi.waitFor(() => expect(shownGroups()).toEqual(["*[tool.ts] Diff"]));
+  await reopen();
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`*[${TABS_CHAT}]`, "[tool.ts] Diff"]));
+});
+
+it("shows the same tabs and focused tool after a reload", async () => {
+  const { app, threadRef, path, editor } = await openChatWithFileLink();
+  await using _app = app;
+  await act(() => useRightPanelStore.getState().openFile(threadRef, "src/tool.ts"));
+  await act(() => useRightPanelStore.getState().open(threadRef, "diff"));
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*tool.ts [Diff]"]));
+  const { state } = editor.router.history.location;
+  await editor[Symbol.asyncDispose]();
+  await useChatPaneStore.persist.rehydrate();
+  await using _reloaded = await openEditorWindow(path, state);
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*tool.ts [Diff]"]));
 });
 
 it("runs a thread's shared work once while its chat and several of its tools are mounted", async () => {

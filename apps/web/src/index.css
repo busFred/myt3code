@@ -2932,7 +2932,6 @@ code {
   }
 
   [data-chat-pane] > .rounded-b-lg,
-  [data-chat-pane-right] > *,
   [data-chat-pane-title-bar] button,
   [data-chat-pane-tab-bar] button,
   [data-sidebar-row],
@@ -2947,13 +2946,6 @@ code {
   [data-slot="composer-host"]::before,
   [data-slot="composer-host"]::after {
     border-radius: 0;
-  }
-
-  [data-chat-pane-right] > * {
-    margin-inline-start: 0;
-    border-radius: 0;
-    border-block: 0;
-    border-inline-end: 0;
   }
 
   [data-chat-pane-tab-bar] {

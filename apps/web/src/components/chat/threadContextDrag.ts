@@ -2,8 +2,8 @@ import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import type { ChatPaneDrop } from "../../chatPaneActions";
+import type { PaneTab } from "../../chatPaneLayout.logic";
 import { loadedVscodeLayout } from "../../vscodeLayout";
-import type { ThreadRouteTarget } from "../../threadRoutes";
 import { SidebarPointerSensor } from "../Sidebar.pointer";
 import type { ThreadContextDropRef } from "./threadContextDrop.logic";
 
@@ -173,12 +173,7 @@ export function dropThreadContext(
   return true;
 }
 
-function startTabDrag(
-  event: PointerEvent,
-  target: ThreadRouteTarget,
-  title: string,
-  fromSidebar: boolean,
-) {
+function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromSidebar: boolean) {
   if (!event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
   return new SidebarPointerSensor({
     event,
@@ -208,11 +203,7 @@ function startTabDrag(
   });
 }
 
-export function startChatPaneTabDrag(
-  event: PointerEvent,
-  target: ThreadRouteTarget,
-  title: string,
-) {
+export function startChatPaneTabDrag(event: PointerEvent, target: PaneTab, title: string) {
   startTabDrag(event, target, title, false);
 }
 
