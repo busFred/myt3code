@@ -1,5 +1,5 @@
-import { PROJECT_ICON_COLORS } from "./projectIconColors";
-import type { ProjectIconColor } from "@t3tools/contracts";
+import { groupIconColor, PROJECT_ICON_COLORS } from "./projectIconColors";
+import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts";
 import { projectMonogram } from "@t3tools/shared/projectMonogram";
 
 export interface ProjectIdentity {
@@ -25,4 +25,18 @@ export function deriveProjectIdentity(projectName: string): ProjectIdentity {
     monogram: projectMonogram(projectName),
     color: projectColor(projectName),
   };
+}
+
+/** The color of the first project with a colored icon, else the one derived from the first's name. */
+export function projectAccentColor(
+  projects: readonly [
+    { readonly title: string; readonly projectIcon?: ProjectIconOverride | null | undefined },
+    ...ReadonlyArray<{ readonly projectIcon?: ProjectIconOverride | null | undefined }>,
+  ],
+): ProjectIconColor {
+  for (const project of projects) {
+    const color = groupIconColor(project.projectIcon ?? undefined);
+    if (color) return color;
+  }
+  return deriveProjectIdentity(projects[0].title).color;
 }

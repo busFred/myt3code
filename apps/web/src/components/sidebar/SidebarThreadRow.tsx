@@ -6,7 +6,7 @@ import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
-import { projectIconTintClassName } from "../../projectIconColors";
+import { projectIconColorClassName, projectIconTintClassName } from "../../projectIconColors";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
@@ -886,6 +886,8 @@ export function ThreadTopStatusLabel(props: {
 
 type SidebarThreadRowProps = {
   sessionRow?: boolean;
+  /** The color of the project folder this row sits in. */
+  projectColor?: ProjectIconColor | undefined;
   onMovePin?: ((key: string, over: string | number, preview?: boolean) => boolean) | undefined;
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
@@ -2122,7 +2124,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {inProjectFolder ? (
           <span
             aria-hidden
-            className="pointer-events-none absolute inset-y-0 start-2 w-px bg-sidebar-border"
+            className={cn(
+              "pointer-events-none absolute inset-y-0 start-2 z-10 w-0.5",
+              props.projectColor
+                ? cn("bg-current opacity-50", projectIconColorClassName(props.projectColor))
+                : "bg-sidebar-border",
+            )}
           />
         ) : null}
         {outline && props.dragInGroup !== false ? (
