@@ -532,40 +532,38 @@ function AutomationMessageRow({
       </div>
       <UserMessageProjectedStatus row={row} />
       {note ? <div className="flex max-w-full justify-end pe-1">{note}</div> : null}
-      {expanded ? (
-        <div className="flex w-full max-w-[80%] items-center justify-end pe-1 text-xs tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100">
-          <div className="flex shrink-0 items-center gap-2">
-            {scheduledTaskId ? (
-              <Link
-                to="/settings/scheduled-tasks"
-                search={{ environmentId: ctx.activeThreadEnvironmentId, taskId: scheduledTaskId }}
-                className="rounded-sm text-xs text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <T>Open automation</T>
-              </Link>
-            ) : null}
-            <TimelineRowTimestamp
-              createdAt={row.message.createdAt}
-              timestampFormat={ctx.timestampFormat}
-              alwaysVisible
-            />
-            <div className="flex items-center gap-0.5">
-              {typeof revertTurnCount === "number" && (
-                <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
-              )}
-              <MessageCopyButton text={text} variant="ghost" />
-              {promptLink !== null && (
-                <MessageCopyButton
-                  text={promptLink}
-                  label={gt`Copy prompt link`}
-                  icon={LinkIcon}
-                  variant="ghost"
-                />
-              )}
-            </div>
+      <div className="flex w-full max-w-[80%] items-center justify-end pe-1 text-xs tabular-nums">
+        <div className="flex shrink-0 items-center gap-2">
+          {expanded && scheduledTaskId ? (
+            <Link
+              to="/settings/scheduled-tasks"
+              search={{ environmentId: ctx.activeThreadEnvironmentId, taskId: scheduledTaskId }}
+              className="rounded-sm text-xs text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <T>Open automation</T>
+            </Link>
+          ) : null}
+          <TimelineRowTimestamp
+            createdAt={row.message.createdAt}
+            timestampFormat={ctx.timestampFormat}
+            alwaysVisible
+          />
+          <div className="flex items-center gap-0.5">
+            {typeof revertTurnCount === "number" && (
+              <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
+            )}
+            <MessageCopyButton text={text} variant="ghost" />
+            {promptLink !== null && (
+              <MessageCopyButton
+                text={promptLink}
+                label={gt`Copy prompt link`}
+                icon={LinkIcon}
+                variant="ghost"
+              />
+            )}
           </div>
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }
@@ -1074,7 +1072,7 @@ function UserTimelineRow({
         floatActions ? "flex-wrap" : "shrink-0",
       )}
     >
-      {folded && senderRef && canOpenSender ? (
+      {folded && expanded && senderRef && canOpenSender ? (
         <InlineButton
           onClick={() => ctx.onOpenThread(senderRef.threadId, senderRef.environmentId)}
           tone="muted"
@@ -1122,19 +1120,18 @@ function UserTimelineRow({
       </div>
     </div>
   );
-  const footerActions =
-    !folded || expanded ? (
-      <div
-        className={cn(
-          "flex justify-end",
-          note ? "max-w-full shrink-0" : "w-full max-w-[80%] pe-1",
-          floatActions && "@min-[37rem]:hidden",
-          ACTIONS_REVEAL_CLASS_NAME,
-        )}
-      >
-        {messageActions}
-      </div>
-    ) : null;
+  const footerActions = (
+    <div
+      className={cn(
+        "flex justify-end",
+        note ? "max-w-full shrink-0" : "w-full max-w-[80%] pe-1",
+        floatActions && "@min-[37rem]:hidden",
+        ACTIONS_CLASS_NAME,
+      )}
+    >
+      {messageActions}
+    </div>
+  );
   return (
     <div
       className="group @container flex flex-col items-end gap-1"
@@ -1368,7 +1365,7 @@ function UserTimelineRow({
           <div
             className={cn(
               "absolute end-full top-1/2 me-2 hidden w-max max-w-[calc(20cqw-0.5rem)] -translate-y-1/2 @min-[37rem]:flex",
-              ACTIONS_REVEAL_CLASS_NAME,
+              ACTIONS_CLASS_NAME,
             )}
           >
             {messageActions}
@@ -1388,8 +1385,7 @@ function UserTimelineRow({
   );
 }
 
-const ACTIONS_REVEAL_CLASS_NAME =
-  "items-center text-xs tabular-nums opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover:opacity-100";
+const ACTIONS_CLASS_NAME = "items-center text-xs tabular-nums";
 
 function UserMessageIntentMarker({
   intent,
