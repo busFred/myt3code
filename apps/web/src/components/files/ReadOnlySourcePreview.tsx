@@ -11,18 +11,22 @@ import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 
 import { FILE_LINK_REVEAL_UNSAFE_CSS, isScopedSelectAllEvent } from "./fileSurfaceChrome";
 import {
+  type FileLineSelectionRange,
   type FileSelectionPlacement,
   FileSelectionToolbar,
   type ResolvedFileSelection,
   resolveMountedLineSelectionPlacement,
   resolveVisibleSelectionPlacement,
 } from "./FileSelectionToolbar";
+import { useRegisterFileQuote } from "./fileQuoteAction";
 import { SourceSelection } from "./sourceSelection";
 
 export interface ReadOnlySourceQuoteSelection {
   readonly startLine: number;
   readonly endLine: number;
   readonly contents: string;
+  /** False when the quote must not move keyboard focus to the composer. */
+  readonly focusComposer: boolean;
 }
 
 function isEditableElement(node: EventTarget) {
@@ -183,6 +187,18 @@ export default function ReadOnlySourcePreview(props: {
       placement ?? resolveMountedLineSelectionPlacement(shadowRoot, bounds, range);
     return resolvedPlacement ? { range, placement: resolvedPlacement } : null;
   };
+  const quoteRange = (range: FileLineSelectionRange, focusComposer: boolean) => {
+    onQuoteSelection?.({ ...range, contents: text, focusComposer });
+    selection.clear();
+    scrollContainer?.ownerDocument.defaultView?.getSelection()?.removeAllRanges();
+  };
+  const quoteCurrentSelection = () => {
+    const root = scrollContainer?.querySelector("diffs-container")?.shadowRoot;
+    const range = root ? selection.selectedLineRange(root, text) : null;
+    if (range) quoteRange(range, false);
+    return range !== null;
+  };
+  useRegisterFileQuote(onQuoteSelection ? quoteCurrentSelection : null);
   return (
     <div
       ref={wrapper}
@@ -232,9 +248,7 @@ export default function ReadOnlySourcePreview(props: {
           resetKey={`${props.name}:${resolvedTheme}:${sourceRevision.version}`}
           resolveSelection={resolveQuoteSelection}
           onQuote={(range) => {
-            onQuoteSelection({ ...range, contents: text });
-            selection.clear();
-            scrollContainer?.ownerDocument.defaultView?.getSelection()?.removeAllRanges();
+            quoteRange(range, true);
           }}
         />
       ) : null}

@@ -2,6 +2,7 @@ import type { EditorSelection } from "@pierre/diffs/edit";
 import { useGT } from "gt-react";
 import { MessageCircleIcon, QuoteIcon } from "lucide-react";
 import {
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -20,7 +21,9 @@ import {
 } from "~/lib/selectionActions";
 
 import { Button } from "../ui/button";
+import { Kbd } from "../ui/kbd";
 import { usePortalContainer } from "../ui/portal-container";
+import { FileQuoteActionContext } from "./fileQuoteAction";
 
 export interface FileLineSelectionRange {
   readonly startLine: number;
@@ -143,6 +146,7 @@ export function FileSelectionToolbar({
   const gt = useGT();
   const view = useOwnerWindow();
   const portalContainer = usePortalContainer();
+  const shortcutLabel = useContext(FileQuoteActionContext)?.shortcutLabel ?? null;
 
   const isStale =
     activeSelection !== null &&
@@ -266,11 +270,16 @@ export function FileSelectionToolbar({
         type="button"
         size="sm"
         variant="ghost"
-        aria-label={gt`Quote selection in composer`}
+        aria-label={
+          shortcutLabel === null
+            ? gt`Quote selection in composer`
+            : gt`Quote selection in composer (${{ shortcut: shortcutLabel }})`
+        }
         onClick={handleQuote}
       >
         <QuoteIcon aria-hidden="true" />
         {gt({ context: "verb, quotes selected code into the prompt" })`Quote`}
+        {shortcutLabel === null ? null : <Kbd aria-hidden="true">{shortcutLabel}</Kbd>}
       </Button>
       {onComment ? (
         <Button

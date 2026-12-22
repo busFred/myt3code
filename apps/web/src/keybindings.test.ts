@@ -527,6 +527,17 @@ describe("resolveShortcutCommand", () => {
       ),
       "rightPanel.toggle",
     );
+    // Option+K types "˚", and only an open file takes it.
+    const optionK = event({ key: "˚", code: "KeyK", altKey: true });
+    for (const fileFocus of [true, false]) {
+      assert.strictEqual(
+        resolveShortcutCommand(optionK, DEFAULT_RESOLVED_KEYBINDINGS, {
+          platform: "MacIntel",
+          context: { fileFocus },
+        }),
+        fileFocus ? "file.quoteSelection" : null,
+      );
+    }
   });
 
   it("matches non-Latin layout letters using the physical key code", () => {

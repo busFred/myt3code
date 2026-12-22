@@ -220,6 +220,7 @@ describe("ReadOnlySourcePreview", () => {
       startLine: 2,
       endLine: 4,
       contents: source,
+      focusComposer: true,
     });
     await vi.waitFor(() =>
       expect(document.querySelector("[data-file-selection-toolbar]")).toBeNull(),
@@ -297,6 +298,7 @@ describe("ReadOnlySourcePreview", () => {
       startLine: 2,
       endLine: 4,
       contents: source,
+      focusComposer: true,
     });
 
     // Mod+A on the pop-out scroll container selects and copies the preview.

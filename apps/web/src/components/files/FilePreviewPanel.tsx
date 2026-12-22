@@ -10,7 +10,10 @@ import {
   Table2Icon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
-import { shortcutLabelForCommand } from "~/keybindings";
+import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
+import { isElementOfAnyWindow } from "~/lib/ownerWindow";
+import { useComposerHandleContext } from "~/composerHandleContext";
+import { Badge } from "~/components/ui/badge";
 import { type MessageResolver } from "~/i18n/messages";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
@@ -70,6 +73,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from "react";
 
@@ -91,7 +95,13 @@ import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { cn } from "~/lib/utils";
 import { requestWorkspaceFocus } from "~/lib/workspaceFocus";
 import type { ChatFileAttachment } from "~/types";
-import { isHostPath } from "@t3tools/shared/path";
+import {
+  isHostPath,
+  resolveWorkspaceFilePath,
+  workspaceRelativeFilePath,
+} from "@t3tools/shared/path";
+import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
@@ -117,7 +127,19 @@ import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
-import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
+import { setFileBrowseRoot, useFileBrowseRoot } from "./fileBrowseRootStore";
+import { FileLocationBar } from "./FileLocationBar";
+import {
+  breadcrumbPathOf,
+  expandHostHomePath,
+  retainedBreadcrumbTrail,
+  trailChildOf,
+} from "./filePath";
+import {
+  FileQuoteActionContext,
+  type QuoteFileSelection,
+  useRegisterFileQuote,
+} from "./fileQuoteAction";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
 import { splitMarkdown } from "@t3tools/shared/markdownChunks";
@@ -175,6 +197,19 @@ import {
 } from "./projectFilesQueryState";
 
 const NO_FILE_REVISION_ATOM = Atom.make(null);
+const FILE_SHORTCUT_CONTEXT = { fileFocus: true };
+
+/** Text fields in the panel keep their keys; the file's own editor does not. */
+function isPanelTextField(event: KeyboardEvent): boolean {
+  const field = event
+    .composedPath()
+    .find(
+      (node) =>
+        isElementOfAnyWindow(node) &&
+        (node.matches("input, textarea") || (node as HTMLElement).isContentEditable),
+    );
+  return field !== undefined && !(field as Element).closest("[data-content]");
+}
 
 interface FilePreviewPanelProps {
   environmentId: EnvironmentId;
@@ -1257,7 +1292,7 @@ function EditableFileSurface({
       resolveMountedLineSelectionPlacement(shadowRoot, bounds, range);
     return placement ? { range, placement } : null;
   };
-  const quoteSelectedRange = ({ startLine, endLine }: FileLineSelectionRange) => {
+  const addQuote = ({ startLine, endLine }: FileLineSelectionRange, focus: boolean) => {
     addReviewComment(
       composerDraftTarget,
       buildFileReviewComment({
@@ -1268,10 +1303,30 @@ function EditableFileSurface({
         text: "",
         contents: currentContents(),
       }),
+      { focus },
     );
+  };
+  const quoteSelectedRange = (range: FileLineSelectionRange) => {
+    addQuote(range, true);
     editorRef.current?.setSelections([]);
     surfaceRef.current?.ownerDocument.defaultView?.getSelection()?.removeAllRanges();
   };
+  useRegisterFileQuote(() => {
+    const editor = editorRef.current;
+    const selections = editor?.getViewState().selections;
+    const range = resolveEditorSelectedLineRange(
+      selections,
+      countLineBreaks(currentContents()) + 1,
+    );
+    const last = selections?.at(-1);
+    if (!editor || !range || !last) return false;
+    addQuote(range, false);
+    // Typing goes on from where the selection ended.
+    const caret = last.direction === -1 ? last.start : last.end;
+    editor.setSelections([{ start: caret, end: caret, direction: "none" }]);
+    setSelectionDismissRevision((value) => value + 1);
+    return true;
+  });
   const commentSelectedRange = ({ startLine, endLine }: FileLineSelectionRange) => {
     const range: SelectedLineRange = { start: startLine, end: endLine };
     setSelectedRange(range);
@@ -1521,6 +1576,7 @@ function FilePreviewPanelContent({
         text: "",
         contents: selection.contents,
       }),
+      { focus: selection.focusComposer },
     );
   };
   const gt = useGT();
@@ -1587,6 +1643,24 @@ function FilePreviewPanelContent({
     attachment === undefined &&
     (file.isNotFile || (folderTrail !== undefined && file.data === null && file.error === null));
   const hostFolderPath = isFolder && isHostFile ? relativePath : null;
+  const homeDirectory = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.homeDirectory,
+  );
+  const threadBrowseRoot = useFileBrowseRoot(threadRef);
+  const browseRoot = hostFolderPath ?? threadBrowseRoot;
+  const changeBrowseRoot = (root: string | null) => {
+    setFileBrowseRoot(threadRef, root);
+    // A folder opened from a link has its own tab, which the plain file list takes over.
+    if (hostFolderPath !== null) onNavigateFolder("", "", false);
+  };
+  const projectPathOf = (path: string) => {
+    const projectPath = workspaceRelativeFilePath(expandHostHomePath(path, homeDirectory), cwd);
+    return projectPath === "." ? null : projectPath;
+  };
+  // A project file reached through a host folder opens as the project's own, so it stays editable.
+  const openBrowsedFile = (path: string, tabMode?: FileTabMode) =>
+    onOpenFile(browseRoot === null ? path : (projectPathOf(path) ?? path), tabMode);
   // A chat-linked folder reads as a file until its read settles, and a trail only implies a folder.
   const fileManagerAction = fileManagerActionForPath({
     isFolder: relativePath === null || file.isNotFile,
@@ -1601,7 +1675,22 @@ function FilePreviewPanelContent({
     relativePath: previewPath,
     explorerOpen,
     attachmentOpen: attachment !== undefined,
+    browsingHost: threadBrowseRoot !== null,
   });
+  const isOutsideProject =
+    attachment === undefined &&
+    previewPath !== null &&
+    isHostFile &&
+    projectPathOf(previewPath) === null;
+  const explorerSelectedPath =
+    hostFolderPath !== null
+      ? trailChildOf(hostFolderPath, breadcrumbTrail ?? hostFolderPath)
+      : browseRoot === null || relativePath === null
+        ? relativePath
+        : workspaceRelativeFilePath(
+            expandHostHomePath(resolveWorkspaceFilePath(relativePath, cwd), homeDirectory),
+            browseRoot,
+          );
   const [renderMarkdownPreferred, setRenderMarkdownPreferred] = useLocalStorage(
     RENDER_MARKDOWN_STORAGE_KEY,
     false,
@@ -1711,6 +1800,14 @@ function FilePreviewPanelContent({
       }),
   });
   const isCopied = hasCopied && copiedPath === previewPath;
+  const composerRef = useComposerHandleContext();
+  const quoteSelectionRef = useRef<QuoteFileSelection | null>(null);
+  const quoteAction = {
+    shortcutLabel: shortcutLabelForCommand(keybindings, "file.quoteSelection", {
+      context: FILE_SHORTCUT_CONTEXT,
+    }),
+    quoteSelection: quoteSelectionRef,
+  };
   const contentFocusRef = useRef<HTMLDivElement>(null);
   const fileEditorRef = useRef<FileEditor | null>(null);
   const focusEditorFromContent = () => {
@@ -1895,9 +1992,40 @@ function FilePreviewPanelContent({
     );
   }
 
+  const addFileMention = (path: string) => {
+    const inserted = composerRef?.current?.insertTextAtEnd(`${serializeComposerFileLink(path)} `, {
+      ensureLeadingBoundary: true,
+      focus: false,
+    });
+    if (inserted) return;
+    toastManager.add({
+      type: "error",
+      title: gt`Unable to add to chat`,
+      description: gt`The chat isn't ready to accept input right now.`,
+    });
+  };
+  const handleQuoteShortcut = (event: ReactKeyboardEvent) => {
+    if (
+      previewPath === null ||
+      attachment !== undefined ||
+      event.nativeEvent.isComposing ||
+      isPanelTextField(event.nativeEvent) ||
+      resolveShortcutCommand(event.nativeEvent, keybindings, { context: FILE_SHORTCUT_CONTEXT }) !==
+        "file.quoteSelection"
+    ) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat && !quoteSelectionRef.current?.()) addFileMention(previewPath);
+  };
+
   const showsHeader = breadcrumbPath !== null && breadcrumbTrail !== null;
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+  const panel = (
+    <div
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+      onKeyDownCapture={handleQuoteShortcut}
+    >
       {showsHeader ? (
         <div className={FILE_SURFACE_SUBHEADER_CLASS} data-surface-subheader>
           <ScrollArea
@@ -1921,6 +2049,11 @@ function FilePreviewPanelContent({
               />
             </div>
           </ScrollArea>
+          {isOutsideProject ? (
+            <Badge variant="outline" size="sm">
+              <T>Outside project</T>
+            </Badge>
+          ) : null}
           {absolutePath &&
           (environmentId === primaryEnvironmentId ||
             environmentId === hostEnvironmentId ||
@@ -2010,7 +2143,9 @@ function FilePreviewPanelContent({
           ) : null}
           {/* Document previews render their actions here instead of a second header row. */}
           <div ref={setDocumentActionsSlot} className="contents" />
-          {!isHostFile && previewPath !== null ? (
+          {attachment === undefined &&
+          previewPath !== null &&
+          (!isHostFile || threadBrowseRoot !== null) ? (
             <FileSurfaceAction
               label={explorerOpen ? gt`Hide file explorer` : gt`Show file explorer`}
               pressed={explorerOpen}
@@ -2256,47 +2391,54 @@ function FilePreviewPanelContent({
         </div>
         {showExplorer ? (
           <FileExplorerPane resizable={Boolean(previewPath)}>
-            <div
-              className="contents"
-              onClick={focusEditorOnTreeRowClickOrEnter}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") focusEditorOnTreeRowClickOrEnter(event);
-              }}
-            >
-              <FileBrowserPanel
-                key={`${environmentId}:${hostFolderPath ?? cwd}`}
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <FileLocationBar
+                key={scopedThreadKey(threadRef)}
                 environmentId={environmentId}
-                cwd={hostFolderPath ?? cwd}
-                projectName={hostFolderPath ?? projectName}
-                hostFolder={hostFolderPath !== null}
-                selectedPath={
-                  hostFolderPath === null
-                    ? relativePath
-                    : trailChildOf(hostFolderPath, breadcrumbTrail ?? hostFolderPath)
-                }
-                selectedPathRevealId={revealRequestId}
-                onOpenFile={onOpenFile}
-                onOpenFilePreview={(path) => {
-                  setRenderMarkdownPreferred(true);
-                  onOpenFile(path);
-                }}
-                answersPanelFind={!previewPath}
-                workspaceMutationId={workspaceMutationId}
-                {...(previewPath
-                  ? {
-                      onRefreshSelectedFile: () => {
-                        if (!isDocument && !isPdf && !isMedia) file.refresh();
-                        setFileRefreshRevision((value) => value + 1);
-                      },
-                    }
-                  : {})}
+                cwd={cwd}
+                root={browseRoot}
+                homeDirectory={homeDirectory}
+                onRootChange={changeBrowseRoot}
               />
+              <div
+                className="contents"
+                onClick={focusEditorOnTreeRowClickOrEnter}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") focusEditorOnTreeRowClickOrEnter(event);
+                }}
+              >
+                <FileBrowserPanel
+                  key={`${environmentId}:${browseRoot ?? cwd}`}
+                  environmentId={environmentId}
+                  cwd={browseRoot ?? cwd}
+                  projectName={browseRoot ?? projectName}
+                  hostFolder={browseRoot !== null}
+                  selectedPath={explorerSelectedPath}
+                  selectedPathRevealId={revealRequestId}
+                  onOpenFile={openBrowsedFile}
+                  onOpenFilePreview={(path) => {
+                    setRenderMarkdownPreferred(true);
+                    openBrowsedFile(path);
+                  }}
+                  answersPanelFind={!previewPath}
+                  workspaceMutationId={workspaceMutationId}
+                  {...(previewPath
+                    ? {
+                        onRefreshSelectedFile: () => {
+                          if (!isDocument && !isPdf && !isMedia) file.refresh();
+                          setFileRefreshRevision((value) => value + 1);
+                        },
+                      }
+                    : {})}
+                />
+              </div>
             </div>
           </FileExplorerPane>
         ) : null}
       </div>
     </div>
   );
+  return <FileQuoteActionContext value={quoteAction}>{panel}</FileQuoteActionContext>;
 }
 
 // A draft has no thread yet, so its download is scoped to the draft's workspace instead.

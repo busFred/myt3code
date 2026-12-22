@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { fileBreadcrumbChildren, fileBreadcrumbs, joinHostPath } from "./filePath";
+import {
+  abbreviateHomePath,
+  fileBreadcrumbChildren,
+  fileBreadcrumbs,
+  hostFolderParent,
+  joinHostPath,
+  resolveHostFolder,
+} from "./filePath";
 
 describe("fileBreadcrumbs", () => {
   it("starts host paths outside the workspace at the filesystem root", () => {
@@ -46,5 +53,29 @@ describe("joinHostPath", () => {
   it("joins a slash-spelled Windows drive root with one separator", () => {
     expect(joinHostPath("C:/", "src/index.ts")).toBe("C:\\src\\index.ts");
     expect(joinHostPath("/home/a\\b", "c.ts")).toBe("/home/a\\b/c.ts");
+  });
+});
+
+describe("host folder paths", () => {
+  it.each([
+    ["~", "/home/me", "/home/me", "/home"],
+    ["~/docs/../notes/", "/home/me", "/home/me/notes", "/home/me"],
+    ["/..", "/home/me", "/", null],
+    ["/tmp", "/home/me", "/tmp", "/"],
+    ["~/docs", undefined, "~/docs", "~/"],
+    ["~", undefined, "~/", null],
+    ["~/docs", "C:\\Users\\me", "C:\\Users\\me\\docs", "C:\\Users\\me"],
+    ["C:/Temp", "C:\\Users\\me", "C:\\Temp", "C:\\"],
+    ["C:\\", "C:\\Users\\me", "C:\\", null],
+    ["\\\\server\\share\\..", undefined, "\\\\server\\share", null],
+    ["docs", "/home/me", null, null],
+  ])("resolves %s with home %s and its parent", (input, home, folder, parent) => {
+    expect(resolveHostFolder(input, home)).toBe(folder);
+    if (folder !== null) expect(hostFolderParent(folder)).toBe(parent);
+  });
+
+  it("shortens only paths in the home folder", () => {
+    expect(abbreviateHomePath("/home/me/docs", "/home/me")).toBe("~/docs");
+    expect(abbreviateHomePath("/home/melissa", "/home/me")).toBe("/home/melissa");
   });
 });

@@ -20,7 +20,9 @@ In [multi-repo projects](./multi-repo-projects.md), use the repository picker be
 Open files from agent file links, the file picker, or the Diff pane to read or edit them beside the conversation (editing over a remote connection requires `filesystem:write`).
 
 - Supports syntax-highlighted code/JSON, rendered and raw views for Markdown, HTML, CSV, and TSV, PDF previews, and ZIP browsing. Large files open automatically when the app and environment run on the same machine. If a remote file exceeds the preview download limit, select **Load anyway**.
-- Files outside the workspace open read-only.
+- Use **Project** and **Home** above the file list to switch folders, or type a full path or one starting with `~/` to browse any folder on the thread's machine.
+- Files outside the project open read-only.
+- Press `alt+k` to quote the selected lines in the composer, or to mention the whole file when nothing is selected.
 
 ## Inline review comments
 
