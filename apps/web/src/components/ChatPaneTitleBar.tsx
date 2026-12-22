@@ -16,12 +16,8 @@ export const EMPTY_CHAT_PANE_ATOM = Atom.make(null);
 
 export const ChatPaneTitleBarSlot = createContext<HTMLElement | null>(null);
 
-export const ChatPaneSlots = createContext<{
-  rightPanel: HTMLDivElement | null;
-  newTab: HTMLDivElement | null;
-  row: HTMLDivElement | null;
-  chatMinWidth: number;
-} | null>(null);
+/** Set for a chat shown in a group. The live chat takes shortcuts; only a focused one takes focus. */
+export const ChatPaneSlots = createContext<{ focused: boolean } | null>(null);
 
 export function ChatPaneTitleBar({
   controlsRef,

@@ -161,8 +161,9 @@ export function requestPaneFocus() {
         tab.threadRef,
       ).surfaces.find((entry) => entry.id === tab.surfaceId)
     : null;
+  // Asked first: a terminal takes a moment to mount, and focus recovery would pick another group.
+  requestWorkspaceFocus({ area: "panel" });
   if (tab && surface?.kind === "terminal") focusTerminal(tab.threadRef, surface.activeTerminalId);
-  else requestWorkspaceFocus({ area: "panel" });
 }
 
 export function focusPane(router: AnyRouter, paneId: number) {

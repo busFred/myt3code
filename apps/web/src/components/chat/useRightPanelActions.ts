@@ -58,7 +58,6 @@ interface RightPanelActionsInput {
   /** A side chat pane; the main view already answers preview bus actions. */
   readonly embedded: boolean;
   readonly inactivePane: boolean;
-  readonly hideThreadSurfaces: boolean;
   /** The thread has a diff to show: a Git folder, or turns that changed tracked repositories. */
   readonly diffAvailable: boolean;
   readonly browserAvailable: boolean;
@@ -101,7 +100,6 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     isServerThread,
     embedded,
     inactivePane,
-    hideThreadSurfaces,
     diffAvailable,
     browserAvailable,
     canOperatePreview,
@@ -280,9 +278,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       closePreviewPanel();
       return;
     }
-    useRightPanelStore
-      .getState()
-      .toggleVisibility(activeThreadRef, view !== window, hideThreadSurfaces);
+    useRightPanelStore.getState().toggleVisibility(activeThreadRef, view !== window);
     dockFloatingPreviewInPanel(activeThreadRef);
     focusActivePanelTerminal(activeThreadRef);
   };

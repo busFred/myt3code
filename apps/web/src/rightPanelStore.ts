@@ -322,11 +322,7 @@ interface RightPanelStoreState {
   show: (ref: ScopedThreadRef) => void;
   close: (ref: ScopedThreadRef) => void;
   setMaximized: (ref: ScopedThreadRef, maximized: boolean) => void;
-  toggleVisibility: (
-    ref: ScopedThreadRef,
-    inPopout?: boolean,
-    hideThreadSurfaces?: boolean,
-  ) => void;
+  toggleVisibility: (ref: ScopedThreadRef, inPopout?: boolean) => void;
   setThreadPanelOpen: (
     ref: ScopedThreadRef,
     presentation: ThreadPanelPresentation,
@@ -1771,16 +1767,14 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             return maximized ? { ...rest, maximized: true } : rest;
           }),
         ),
-      toggleVisibility: (ref, inPopout, hideThreadSurfaces) =>
+      toggleVisibility: (ref, inPopout) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
             // With only hidden tabs, explicitly opening the panel shows the launcher.
             if (
-              (inPopout || hideThreadSurfaces) &&
+              inPopout &&
               current.activeSurfaceId !== null &&
-              current.surfaces.every((surface) =>
-                inPopout ? isConversationSurface(surface) : surface.kind === "thread",
-              )
+              current.surfaces.every(isConversationSurface)
             ) {
               const { maximized: _maximized, ...rest } = current;
               return { ...rest, isOpen: true, activeSurfaceId: null };
