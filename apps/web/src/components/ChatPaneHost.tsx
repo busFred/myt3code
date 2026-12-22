@@ -53,6 +53,7 @@ import { startChatPaneTabDrag } from "./chat/threadContextDrag";
 import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 import { Popover, PopoverPopup } from "./ui/popover";
+import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { SidebarInset } from "./ui/sidebar";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
 
@@ -291,20 +292,27 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
         onPointerDown={(event) => startChatPaneTabDrag(event.nativeEvent, tab, title)}
         className="flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-t-md px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
       >
-        <PaneTabIcon tab={tab} />
-        {status !== "ready" ? (
-          <span
-            role="img"
-            aria-label={label}
-            className={cn(
-              "size-2 shrink-0 rounded-full bg-muted-foreground",
-              (status === "working" || status === "preparing") && "bg-info-foreground",
-              (status === "approval" || status === "input" || status === "request") &&
-                "bg-warning-foreground",
-              status === "failed" && "bg-destructive",
-            )}
-          />
-        ) : null}
+        <SharedTooltipTrigger
+          render={<span className="relative inline-flex shrink-0" />}
+          label={label}
+          side="bottom"
+          disabled={status === "ready"}
+        >
+          <PaneTabIcon tab={tab} />
+          {status !== "ready" ? (
+            <span
+              role="img"
+              aria-label={label}
+              className={cn(
+                "absolute -end-0.5 -bottom-0.5 size-1.5 rounded-full bg-muted-foreground ring-1 ring-background",
+                (status === "working" || status === "preparing") && "bg-info-foreground",
+                (status === "approval" || status === "input" || status === "request") &&
+                  "bg-warning-foreground",
+                status === "failed" && "bg-destructive",
+              )}
+            />
+          ) : null}
+        </SharedTooltipTrigger>
         <span className={cn("truncate", pane.previewTabKey === key && "italic")}>{title}</span>
       </button>
       <span
