@@ -11,6 +11,8 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
+import { projectIconColorClassName } from "../../projectIconColors";
+import { projectAccentColor } from "../../projectIdentity";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -92,14 +94,27 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
     : null;
   const count = props.sessionCount ?? (collapsed ? hiddenThreads.length : 0);
   const hasCount = count > 0 || props.sessionCount !== undefined;
+  const iconFallbacks = groupIconFallbacks(group.memberProjects, group);
   return (
     <li
       data-testid="sidebar-project-folder"
       className={cn(
         "group/project-folder relative list-none first:mt-0",
-        props.sessionCount === undefined ? "mt-2" : "mt-0.5",
+        props.sessionCount === undefined ? "mt-2" : "mt-1.5",
       )}
     >
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute inset-0 rounded-(--control-radius)",
+          group.isScratch
+            ? "border border-dashed border-sidebar-muted-foreground/50"
+            : cn(
+                "bg-current opacity-15",
+                projectIconColorClassName(projectAccentColor([group, ...iconFallbacks])),
+              ),
+        )}
+      />
       <button
         type="button"
         data-sidebar-row={rowId}
@@ -143,8 +158,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           );
         }}
         className={cn(
-          "flex w-full cursor-pointer [&[draggable=true]]:cursor-grab items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70",
-          props.sessionCount === undefined ? "h-8" : "h-6 gap-1 px-0.5",
+          "relative flex w-full cursor-pointer [&[draggable=true]]:cursor-grab items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70",
+          props.sessionCount === undefined ? "h-8" : "h-7 gap-1.5 px-1.5",
         )}
       >
         {props.sessionCount !== undefined ? (
@@ -158,7 +173,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         ) : null}
         <ProjectFavicon
           project={group}
-          fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
+          fallbackProjects={iconFallbacks}
           className="pointer-events-none size-4 shrink-0"
         />
         <SharedTooltipTrigger
@@ -171,8 +186,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
                 );
               }}
               className={cn(
-                "min-w-0 flex-1 truncate font-medium text-sidebar-foreground/90",
-                props.sessionCount === undefined ? "text-sm" : "text-xs",
+                "min-w-0 flex-1 truncate font-semibold text-sidebar-foreground text-sm",
               )}
               dir={textDirection(group.displayName)}
             />
@@ -223,7 +237,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       <span
         className={cn(
           "absolute inset-y-0 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100",
-          props.sessionCount === undefined ? "right-6" : "right-0.5",
+          props.sessionCount === undefined ? "right-6" : "right-1",
         )}
       >
         <SharedTooltipTrigger

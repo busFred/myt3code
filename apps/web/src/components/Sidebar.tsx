@@ -107,6 +107,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { isElectron } from "../env";
 import { groupIconColor } from "../projectIconColors";
+import { projectAccentColor } from "../projectIdentity";
 import {
   resolveShortcutCommand,
   shortcutLabelForCommand,
@@ -124,6 +125,7 @@ import {
   pickableProjectGroups,
   projectDisplayNamesByKey,
   selectProjectGroupingSettings,
+  groupIconFallbacks,
 } from "@t3tools/client-runtime/state/project-grouping";
 import {
   buildSidebarProjectPickerEntries,
@@ -2665,6 +2667,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const folderRows = vscodeLayout
     ? projectFolders?.map((folder) => rowsOf(folder.threads, "active"))
     : undefined;
+  const folderColorByRow = new Map(
+    projectFolders?.map(({ group }) => [
+      sidebarFolderRowId(group.projectKey),
+      group.isScratch
+        ? undefined
+        : projectAccentColor([group, ...groupIconFallbacks(group.memberProjects, group)]),
+    ]),
+  );
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
@@ -4283,6 +4293,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           layout={rowLayout}
                           section={section}
+                          projectColor={folderRow ? folderColorByRow.get(folderRow) : undefined}
                           navigationParent={
                             outline?.id ??
                             folderRow ??
