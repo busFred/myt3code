@@ -1620,6 +1620,42 @@ it("gives a terminal tab dragged to an edge its own group", async () => {
   );
 });
 
+it("closes the other tabs of a group from a tab's menu after asking once", async () => {
+  const { app, threadRef } = await openChatWithFileLink();
+  await using _app = app;
+  await act(() => useRightPanelStore.getState().open(threadRef, "diff"));
+  await act(() => useRightPanelStore.getState().openTerminal(threadRef, TOOL_TERMINAL_ID));
+  await act(() => useRightPanelStore.getState().openTerminal(threadRef, "term-other"));
+  const all = [`[${TABS_CHAT}]`, "*Diff Terminal [term-other]"];
+  await vi.waitFor(() => expect(shownGroups()).toEqual(all));
+  // The new terminal takes the keyboard once it draws.
+  await vi.waitFor(
+    () => expect(document.activeElement?.closest("[data-terminal-owner]")).not.toBeNull(),
+    FIRST_DRAW,
+  );
+  const closeOthers = async () => {
+    group(1).querySelector<HTMLElement>('[role="tab"]')!.focus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await userEvent.click(page.getByText("Close others"));
+  };
+  const answer = async (which: "first" | "last") => {
+    const question = page.getByRole("alertdialog");
+    await vi.waitFor(() =>
+      expect(question.element().textContent).toMatch(/^Close 2 terminals.*"term-other"/),
+    );
+    await userEvent.click(question.getByRole("button")[which]());
+    await vi.waitFor(() => expect(question.query()).toBeNull());
+  };
+
+  await closeOthers();
+  await answer("first");
+  expect(shownGroups()).toEqual(all);
+
+  await closeOthers();
+  await answer("last");
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*[Diff]"]));
+});
+
 it("closes only the focused group's shown tab, wherever the keyboard is, and reopens it", async () => {
   const { app, threadRef, link } = await openChatWithFileLink();
   await using _app = app;

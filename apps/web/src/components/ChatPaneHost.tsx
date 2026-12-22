@@ -3,7 +3,7 @@ import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/enviro
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { AuthPreviewOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import {
   BotIcon,
   EllipsisIcon,
@@ -38,7 +38,7 @@ import {
   openDraftToSide,
   ownerChatKeys,
   paneTabThreadRef,
-  registerToolTabClose,
+  registerToolTabCloser,
   requestPaneFocus,
   showPaneTab,
   showThreadChat,
@@ -79,6 +79,8 @@ import { getClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
+import { openContextMenuFromKeyboard } from "../contextMenuSource";
+import { previewRuntimeTabId } from "../browser/previewRuntimeTabId";
 import { shortcutLabelForCommand } from "../keybindings";
 import { isTerminalCloseConfirmPending } from "../lib/terminalCloseConfirm";
 import {
@@ -87,7 +89,7 @@ import {
   preserveFocusOnPanePointer,
 } from "../lib/terminalFocus";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
-import { readThreadPreviewState } from "../previewStateStore";
+import { readThreadPreviewState, useThreadPreviewState } from "../previewStateStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import {
   isInsideKeybindingCapture,
@@ -118,6 +120,12 @@ import {
   panelSurfaceMiniPlayerSource,
 } from "./preview/agentOpenedPreviews";
 import { subscribePreviewAction } from "./preview/previewActionBus";
+import {
+  DeviceTabNameInput,
+  previewTabIdOf,
+  TabAudioButton,
+  tabAudioState,
+} from "./RightPanelTabs";
 import { PoppedOutThreadState } from "./ThreadPopoutHost";
 import { ToolLauncherBody, ToolLauncherMenu } from "./toolTab/ToolLauncher";
 import {
@@ -132,6 +140,7 @@ import { isRightPanelShortcutBlockedByContextMenu } from "../shortcuts/rightPane
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./chat/composerFocusRedirect";
 import { ThreadRouteView } from "./ThreadRouteView";
 import { startChatPaneTabDrag } from "./chat/threadContextDrag";
+import { useChatTabMenuEntries, usePaneTabMenu, useToolTabMenuEntries } from "./usePaneTabMenu";
 import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
 import { Popover, PopoverPopup } from "./ui/popover";
@@ -366,6 +375,7 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
       tab={tab}
       title={title}
       onClose={() => void closeChatTab(router, pane, tab)}
+      menuEntries={useChatTabMenuEntries(pane, tab)}
     >
       <SharedTooltipTrigger
         render={<span className="relative inline-flex shrink-0" />}
@@ -412,16 +422,24 @@ function PaneTabFrame({
   tab,
   title,
   onClose,
+  menuEntries,
+  nameInput = null,
+  mark = null,
   children,
 }: {
   pane: ChatPane;
   tab: PaneTab;
   title: string;
   onClose: () => void;
+  menuEntries: ReturnType<typeof useChatTabMenuEntries>;
+  /** Takes the place of the button while the user renames the tab. */
+  nameInput?: ReactNode;
+  mark?: ReactNode;
   children: ReactNode;
 }) {
   const gt = useGT();
   const router = useRouter();
+  const openMenu = usePaneTabMenu(pane, tab);
   const selected = pane.activeTabKey === chatTabKey(tab);
   return (
     <div
@@ -432,24 +450,31 @@ function PaneTabFrame({
       onAuxClick={(event) => {
         if (event.button === 1) onClose();
       }}
+      onContextMenu={(event) => {
+        if (nameInput === null) void openMenu(event, menuEntries());
+      }}
       className={cn(
         "relative before:pointer-events-none before:absolute before:inset-y-0 before:z-10 before:w-0.5 before:bg-primary data-[chat-pane-insert=before]:before:start-0 data-[chat-pane-insert=after]:before:end-0 [&:not([data-chat-pane-insert])]:before:hidden",
         "group/chat-tab flex min-w-0 max-w-56 shrink-0 items-center rounded-t-md pe-1 text-muted-foreground hover:bg-(--surface-raised)",
         selected && "bg-(--surface-raised) text-foreground",
       )}
     >
-      <button
-        type="button"
-        role="tab"
-        aria-selected={selected}
-        tabIndex={selected ? 0 : -1}
-        onClick={() => void showPaneTab(router, tab)}
-        onDoubleClick={() => keepChatPaneTab(tab)}
-        onPointerDown={(event) => startChatPaneTabDrag(event.nativeEvent, tab, title)}
-        className="flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-t-md px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        {children}
-      </button>
+      {nameInput ?? (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={selected}
+          tabIndex={selected ? 0 : -1}
+          onClick={() => void showPaneTab(router, tab)}
+          onDoubleClick={() => keepChatPaneTab(tab)}
+          onKeyDown={openContextMenuFromKeyboard}
+          onPointerDown={(event) => startChatPaneTabDrag(event.nativeEvent, tab, title)}
+          className="flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-t-md px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {children}
+        </button>
+      )}
+      {mark}
       <span
         className={cn(
           "flex shrink-0",
@@ -488,12 +513,13 @@ function ToolPaneTab({
   lastChatThreadKey: string | null;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { threadRef } = tab;
   const title = usePaneTabTitle(tab);
   const surface = useToolSurface(tab);
   const { workspaceRoot } = useToolThread(threadRef);
   const { surfaceIds: unsaved } = useUnsavedFileSurfaces(threadRef.environmentId, workspaceRoot);
-  const { closeSurface } = useRightPanelSurfaceClose({
+  const { closeSurface, closeConfirmed, terminalLabels } = useRightPanelSurfaceClose({
     threadRef,
     terminalLabelsById: useTerminalTabLabels(tab),
     inGroups: true,
@@ -501,11 +527,60 @@ function ToolPaneTab({
   const close = useStableCallback(() => {
     if (surface) closeSurface(surface);
   });
+  const closeNow = useStableCallback(() => {
+    if (surface) closeConfirmed([surface]);
+  });
+  const readTerminalLabels = useStableCallback(() => (surface ? terminalLabels([surface]) : []));
   const key = chatTabKey(tab);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets the close shortcut close this tab with its confirmations
-  useLayoutEffect(() => registerToolTabClose(key, close), [close, key]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lets shortcuts and other tabs' menus close this tab with its confirmations
+  useLayoutEffect(
+    () =>
+      registerToolTabCloser(key, {
+        close,
+        closeConfirmed: closeNow,
+        terminalLabels: readTerminalLabels,
+      }),
+    [close, closeNow, key, readTerminalLabels],
+  );
+  const [renaming, setRenaming] = useState(false);
+  const menuEntries = useToolTabMenuEntries(pane, tab, () => setRenaming(true));
+  const previews = useThreadPreviewState(threadRef);
+  const pageId = surface ? previewTabIdOf(surface, previews.sessions) : null;
   return (
-    <PaneTabFrame pane={pane} tab={tab} title={title} onClose={close}>
+    <PaneTabFrame
+      pane={pane}
+      tab={tab}
+      title={title}
+      onClose={close}
+      menuEntries={menuEntries}
+      nameInput={
+        renaming ? (
+          <DeviceTabNameInput
+            title={title}
+            onFinish={(name) => {
+              setRenaming(false);
+              useRightPanelStore
+                .getState()
+                .renameDevice(
+                  threadRef,
+                  tab.surfaceId,
+                  name,
+                  m(msg({ context: "a simulator or emulator" })`Device`),
+                );
+            }}
+          />
+        ) : null
+      }
+      mark={
+        pageId === null ? null : (
+          <TabAudioButton
+            title={title}
+            audio={tabAudioState(previews.desktopByTabId[pageId] ?? null)}
+            runtimeTabId={previewRuntimeTabId(threadRef, previews.serverEpoch, pageId)}
+          />
+        )
+      }
+    >
       <span className="relative inline-flex shrink-0">
         <ToolTabIcon tab={tab} />
         {unsaved.has(tab.surfaceId) ? (

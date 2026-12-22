@@ -1,11 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import {
   AuthOrchestrationOperateScope,
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
@@ -21,7 +16,6 @@ import { MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
 import { useBrowserDefaults } from "../../browser/browserDefaults";
-import { isBrowserSettingsReadError } from "../../browser/openFileInPreview";
 import { isPreviewSupportedInRuntime } from "../../previewStateStore";
 import { openDraftInPane, openInPane, openSideChatInPane } from "../../chatPaneActions";
 import { chatTabKey, findChatPane, type ToolTab } from "../../chatPaneLayout.logic";
@@ -43,9 +37,7 @@ import {
   useThreadHasSubagents,
 } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
-import { previewEnvironment } from "../../state/preview";
 import { useEnvironmentScope } from "../../state/session";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../../state/vcs";
 import { textDirection } from "../../textDirection";
 import { useThreadPopout } from "../../threadPopoutStore";
@@ -53,7 +45,6 @@ import { openDeviceSetupDialog } from "../chat/ChatOverlayHosts";
 import { needsDeviceSetup } from "../chat/useRightPanelActions";
 import { useSideChat } from "../chat/useSideChat";
 import { recallCheckoutIsRepo } from "../ChatView.logic";
-import { addBrowserSurface } from "../preview/addBrowserSurface";
 import { threadPullRequestPanelTarget } from "../pullRequest/pullRequestDetail.logic";
 import {
   RightPanelEmptyState,
@@ -78,6 +69,7 @@ import { toastManager } from "../ui/toast";
 import { useMountedThreadChat } from "./threadToolHost";
 import { ToolTabIcon, useToolTabTitle } from "./toolTabLabel";
 import { useToolThread } from "./ToolTabView";
+import { useAddBrowserTab } from "./useAddBrowserTab";
 
 // Without a chat to open tools for, every tool is off and only "New chat" works.
 const NO_THREAD = scopeThreadRef(EnvironmentId.make("none"), ThreadId.make("none"));
@@ -101,7 +93,7 @@ function useToolLauncher(paneId: number, owner: ScopedThreadRef | null) {
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
   const canOperatePreview = useEnvironmentScope(environmentId, AuthPreviewOperateScope);
   const serverBrowser = useEnvironmentSupportsServerBrowser(environmentId);
-  const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
+  const addBrowser = useAddBrowserTab(threadRef);
   const terminalActions = useThreadTerminalActions(owner);
   const isRepo = useAtomValue(
     workspaceRoot === undefined
@@ -166,27 +158,11 @@ function useToolLauncher(paneId: number, owner: ScopedThreadRef | null) {
 
   const panels = () => useRightPanelStore.getState();
   const here = (run: () => void | PromiseLike<unknown>) => () => openInPane(paneId, run);
-  const addBrowser = async (profileId?: string) => {
-    const result = await addBrowserSurface({
-      threadRef,
-      openPreview,
-      ...(profileId === undefined ? {} : { profileId }),
-    });
-    if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
-    const error = squashAtomCommandFailure(result);
-    if (isBrowserSettingsReadError(error)) {
-      toastManager.add({
-        type: "error",
-        title: gt`Unable to open browser`,
-        description: errorDisplayMessage(error, m) ?? error.message,
-      });
-    }
-  };
   const launcher: SurfaceLauncherProps = {
     open: true,
     browserProfiles: useBrowserDefaults().profiles,
     onAddBrowser: here(() => addBrowser()),
-    onAddBrowserInProfile: (profileId) => openInPane(paneId, () => addBrowser(profileId)),
+    onAddBrowserInProfile: (profileId) => openInPane(paneId, () => addBrowser({ profileId })),
     onAddTerminal: here(() => {
       const launched = terminalActions.launchTerminal({
         place: (terminalId) => panels().openTerminal(threadRef, terminalId),
