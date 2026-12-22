@@ -1,6 +1,6 @@
 ---
 name: fork-release
-description: Release the busFred/myt3code fork (X.Y.Z or X.Y.Z-rev.N) from fork-dev through build/fork-release, then follow up with the t3-vscode extension submodule (re-sync, review, package, publish). Use when the owner asks to release, tag or publish the fork or the extension. Not for upstream syncs; read `bd recall fork-sync-policy` for those.
+description: Release the busFred/myt3code fork (X.Y.Z or X.Y.Z-rev.N) from fork-dev through build/fork-release, then follow up with the t3-vscode extension submodule (re-sync, review, package, publish). Use when the owner asks to release, tag or publish the fork or the extension. Not for upstream syncs; use sync-upstream for those.
 ---
 
 # Fork release
@@ -21,8 +21,8 @@ and the newest `bd recall release-*` note first.
 
 ## Before tagging
 
-1. `vp run typecheck`, `vp run i18n:check`, and `vp fmt --check` / `vp lint` / `vp run knip:check`
-   on the changed files (the release workflow runs `vp check` and fails on them).
+1. `vp run check`, `vp run i18n:check` and `vp run knip:check` (the release workflow fails on
+   them). There is no `vp run typecheck`; `vp run check` covers types, lint and format.
 2. Run every test file the release changed. When UI text changed, also run the full suites of
    apps/desktop, apps/mobile and apps/mobile-nitro: tests can assert on prefixes of old text
    (v0.1.14-rev.2's first run failed on `DesktopApplicationMenu.test.ts` slicing "This re").
