@@ -19,15 +19,31 @@ const PersistedTarget = Schema.Union([
     draftId: TrimmedNonEmptyString.pipe(Schema.brand("DraftId")),
   }),
 ]);
+const PersistedTab = Schema.Union([
+  ...PersistedTarget.members,
+  Schema.Struct({
+    kind: Schema.Literal("tool"),
+    threadRef: ScopedThreadRef,
+    // Surface ids can hold file paths, where outer whitespace counts.
+    surfaceId: Schema.NonEmptyString,
+  }),
+]);
 const GroupId = Schema.Int.check(Schema.isGreaterThan(0));
-const Tabs = Schema.NonEmptyArray(PersistedTarget);
 const Pane = Schema.Struct({
   id: GroupId,
-  tabs: Tabs,
-  activeTabKey: Schema.String,
+  tabs: Schema.Array(PersistedTab),
+  /** Null only in an empty group. */
+  activeTabKey: Schema.NullOr(Schema.String),
   previewTabKey: Schema.NullOr(Schema.String),
 });
 
+/** Points at a surface `rightPanelStore` owns for the thread; the layout holds none of its data. */
+export interface ToolTab {
+  readonly kind: "tool";
+  readonly threadRef: ScopedThreadRef;
+  readonly surfaceId: string;
+}
+export type PaneTab = ThreadRouteTarget | ToolTab;
 export type ChatPane = typeof Pane.Type;
 export type ChatPaneNode = ChatPane | ChatPaneSplit;
 export interface ChatPaneSplit {
@@ -54,7 +70,11 @@ function nodeSchema(depth: number): Schema.Codec<ChatPaneNode, unknown> {
 }
 
 const decodeLayout = Schema.decodeUnknownOption(
-  Schema.Struct({ ...LayoutFields, root: Schema.NullOr(nodeSchema(MAX_CHAT_PANES - 1)) }),
+  Schema.Struct({
+    ...LayoutFields,
+    root: Schema.NullOr(nodeSchema(MAX_CHAT_PANES - 1)),
+    lastChatTabKey: Schema.NullOr(Schema.String),
+  }),
   { onExcessProperty: "error" },
 );
 const decodeLegacyLayout = Schema.decodeUnknownOption(
@@ -63,7 +83,7 @@ const decodeLegacyLayout = Schema.decodeUnknownOption(
     panes: Schema.Array(
       Schema.Struct({
         id: GroupId,
-        tabs: Tabs,
+        tabs: Schema.NonEmptyArray(PersistedTarget),
         activeTabKey: Schema.String,
         session: PersistedTarget,
       }),
@@ -77,12 +97,15 @@ export interface ChatPaneLayout {
   root: ChatPaneNode | null;
   focusedPaneId: number | null;
   maximized: boolean;
+  /** Read it through `lastFocusedChatTab`, which also covers a chat that has closed since. */
+  lastChatTabKey: string | null;
 }
 
 export const EMPTY_CHAT_PANE_LAYOUT: ChatPaneLayout = {
   root: null,
   focusedPaneId: null,
   maximized: false,
+  lastChatTabKey: null,
 };
 
 export function chatPanes(node: ChatPaneNode | null): ChatPane[] {
@@ -116,7 +139,8 @@ export function normalizeChatPaneLayout(value: unknown): ChatPaneLayout {
     panes.some(({ tabs, activeTabKey, previewTabKey }) => {
       const keys = tabs.map(chatTabKey);
       return (
-        !keys.includes(activeTabKey) || (previewTabKey !== null && !keys.includes(previewTabKey))
+        (activeTabKey === null ? keys.length > 0 : !keys.includes(activeTabKey)) ||
+        (previewTabKey !== null && !keys.includes(previewTabKey))
       );
     })
   ) {
@@ -125,7 +149,14 @@ export function normalizeChatPaneLayout(value: unknown): ChatPaneLayout {
   return layout;
 }
 
-export function migrateChatPaneLayout(value: unknown): ChatPaneLayout {
+/** v2 is v3 without `lastChatTabKey`; it never held tool tabs or empty groups. */
+export function migrateV2ChatPaneLayout(value: unknown): ChatPaneLayout {
+  return value && typeof value === "object"
+    ? normalizeChatPaneLayout({ ...value, lastChatTabKey: null })
+    : EMPTY_CHAT_PANE_LAYOUT;
+}
+
+export function migrateV1ChatPaneLayout(value: unknown): ChatPaneLayout {
   const legacy = Option.getOrNull(decodeLegacyLayout(value));
   if (
     !legacy ||
@@ -146,24 +177,36 @@ export function migrateChatPaneLayout(value: unknown): ChatPaneLayout {
         : { direction: "horizontal", children, sizes: legacy.sizes },
     focusedPaneId: legacy.focusedPaneId,
     maximized: children.length > 1 && legacy.maximized,
+    lastChatTabKey: null,
   });
 }
 
-export function chatTabKey(target: ThreadRouteTarget): string {
-  return target.kind === "draft"
-    ? `draft:${target.draftId}`
-    : `server:${scopedThreadKey(target.threadRef)}`;
+export function isChatTab(tab: PaneTab | null | undefined): tab is ThreadRouteTarget {
+  return tab != null && tab.kind !== "tool";
 }
 
-export function activeChatTab(pane: ChatPane): ThreadRouteTarget {
-  return pane.tabs.find((tab) => chatTabKey(tab) === pane.activeTabKey) ?? pane.tabs[0];
+export function chatTabKey(tab: PaneTab): string {
+  switch (tab.kind) {
+    case "draft":
+      return `draft:${tab.draftId}`;
+    case "server":
+      return `server:${scopedThreadKey(tab.threadRef)}`;
+    case "tool":
+      // Surface ids contain colons, so joining the parts with one could give two tabs one key.
+      return `tool:${JSON.stringify([tab.threadRef.environmentId, tab.threadRef.threadId, tab.surfaceId])}`;
+  }
+}
+
+/** The tab a group shows, of any kind; null in an empty group. */
+export function activeChatTab(pane: ChatPane): PaneTab | null {
+  return pane.tabs.find((tab) => chatTabKey(tab) === pane.activeTabKey) ?? pane.tabs[0] ?? null;
 }
 
 export function focusedChatPane(layout: ChatPaneLayout): ChatPane | undefined {
   return chatPanes(layout.root).find((pane) => pane.id === layout.focusedPaneId);
 }
 
-export function findChatPane(layout: ChatPaneLayout, target: ThreadRouteTarget) {
+export function findChatPane(layout: ChatPaneLayout, target: PaneTab) {
   const key = chatTabKey(target);
   return chatPanes(layout.root).find((pane) => pane.tabs.some((tab) => chatTabKey(tab) === key));
 }
@@ -210,49 +253,136 @@ function putPane(layout: ChatPaneLayout, pane: ChatPane): ChatPaneLayout {
   return updateNode(layout, (node) => ("id" in node && node.id === pane.id ? pane : node));
 }
 
-function focusPane(layout: ChatPaneLayout, id: number): ChatPaneLayout {
-  return layout.focusedPaneId === id ? layout : { ...layout, focusedPaneId: id, maximized: false };
+export function focusChatPane(layout: ChatPaneLayout, id: number): ChatPaneLayout {
+  return layout.focusedPaneId === id || !chatPanes(layout.root).some((pane) => pane.id === id)
+    ? layout
+    : { ...layout, focusedPaneId: id, maximized: false };
 }
 
-function makePane(id: number, target: ThreadRouteTarget, preview: boolean): ChatPane {
-  const key = chatTabKey(target);
-  return { id, tabs: [target], activeTabKey: key, previewTabKey: preview ? key : null };
+/** The chat the user used last. After it closes: the chat now in view, else any open chat. */
+export function lastFocusedChatTab(layout: ChatPaneLayout): ThreadRouteTarget | null {
+  const focused = focusedChatPane(layout);
+  const panes = chatPanes(layout.root);
+  const ordered = focused ? [focused, ...panes.filter((pane) => pane !== focused)] : panes;
+  const chats = ordered.flatMap((pane) => pane.tabs).filter(isChatTab);
+  return (
+    chats.find((tab) => chatTabKey(tab) === layout.lastChatTabKey) ??
+    ordered.map(activeChatTab).find(isChatTab) ??
+    chats[0] ??
+    null
+  );
 }
 
-export function pinChatTab(layout: ChatPaneLayout, target: ThreadRouteTarget): ChatPaneLayout {
+/** Records the focused chat. The store runs it after every update, so no operation has to. */
+export function rememberFocusedChat(layout: ChatPaneLayout): ChatPaneLayout {
+  const pane = focusedChatPane(layout);
+  const active = pane && activeChatTab(pane);
+  const chat = isChatTab(active) ? active : lastFocusedChatTab(layout);
+  const lastChatTabKey = chat && chatTabKey(chat);
+  return layout.lastChatTabKey === lastChatTabKey ? layout : { ...layout, lastChatTabKey };
+}
+
+function makePane(id: number, tab: PaneTab | null, preview: boolean): ChatPane {
+  const key = tab && chatTabKey(tab);
+  return { id, tabs: tab ? [tab] : [], activeTabKey: key, previewTabKey: preview ? key : null };
+}
+
+export function pinChatTab(layout: ChatPaneLayout, target: PaneTab): ChatPaneLayout {
   const pane = findChatPane(layout, target);
   return pane && pane.previewTabKey === chatTabKey(target)
     ? putPane(layout, { ...pane, previewTabKey: null })
     : layout;
 }
 
-export function openChatTab(
+type OpenMode = "preview" | "pinned" | "route";
+/** `focus` shows the tab and focuses its group, `activate` only shows it, `none` adds it behind. */
+type Reveal = "focus" | "activate" | "none";
+
+/** Opens a tab in a group, at `index` or the end. A tab that is already open stays where it is. */
+export function openPaneTab(
   layout: ChatPaneLayout,
-  target: ThreadRouteTarget,
-  mode: "preview" | "pinned" | "route",
+  tab: PaneTab,
+  {
+    paneId,
+    index,
+    mode = "pinned",
+    reveal = "focus",
+  }: { paneId: number | null; index?: number; mode?: OpenMode; reveal?: Reveal },
 ): ChatPaneLayout {
-  const key = chatTabKey(target);
-  const owner = findChatPane(layout, target);
+  const key = chatTabKey(tab);
+  const preview = mode === "preview";
+  if (layout.root === null) {
+    return { ...layout, root: makePane(1, tab, preview), focusedPaneId: 1, maximized: false };
+  }
+  const owner = findChatPane(layout, tab);
+  const pane = owner ?? chatPanes(layout.root).find((pane) => pane.id === paneId);
+  if (!pane) return layout;
+  const base = reveal === "focus" ? focusChatPane(layout, pane.id) : layout;
   if (owner) {
-    const focused = focusPane(layout, owner.id);
+    const activeTabKey = reveal === "none" ? owner.activeTabKey : key;
     const previewTabKey =
       mode === "pinned" && owner.previewTabKey === key ? null : owner.previewTabKey;
-    return owner.activeTabKey === key && owner.previewTabKey === previewTabKey
-      ? focused
-      : putPane(focused, { ...owner, activeTabKey: key, previewTabKey });
+    return owner.activeTabKey === activeTabKey && owner.previewTabKey === previewTabKey
+      ? base
+      : putPane(base, { ...owner, activeTabKey, previewTabKey });
   }
-  const preview = mode === "preview";
-  const pane = focusedChatPane(layout);
-  if (!pane) return { root: makePane(1, target, preview), focusedPaneId: 1, maximized: false };
-  const replaced = preview && pane.previewTabKey !== null;
-  const tabs = replaced
-    ? pane.tabs.map((tab) => (chatTabKey(tab) === pane.previewTabKey ? target : tab))
-    : [...pane.tabs, target];
-  return putPane(layout, {
+  // A tool opened from a previewed chat must not replace that chat, so only like replaces like.
+  const replaced = preview
+    ? pane.tabs.findIndex(
+        (other) => chatTabKey(other) === pane.previewTabKey && isChatTab(other) === isChatTab(tab),
+      )
+    : -1;
+  const tabs =
+    replaced === -1
+      ? pane.tabs.toSpliced(index ?? pane.tabs.length, 0, tab)
+      : pane.tabs.with(replaced, tab);
+  const activates =
+    reveal !== "none" ||
+    pane.activeTabKey === null ||
+    (replaced !== -1 && pane.activeTabKey === pane.previewTabKey);
+  return putPane(base, {
     ...pane,
-    tabs: [tabs[0]!, ...tabs.slice(1)],
-    activeTabKey: key,
+    tabs,
+    activeTabKey: activates ? key : pane.activeTabKey,
     previewTabKey: preview ? key : pane.previewTabKey,
+  });
+}
+
+export function openChatTab(
+  layout: ChatPaneLayout,
+  target: PaneTab,
+  mode: OpenMode,
+): ChatPaneLayout {
+  return openPaneTab(layout, target, { paneId: layout.focusedPaneId, mode });
+}
+
+/**
+ * Puts `tab` where the tab `key` is. When `tab` is already open elsewhere, the old tab just closes,
+ * and the open one is shown if the old one was in front of the user.
+ */
+export function replaceChatTab(layout: ChatPaneLayout, key: string, tab: PaneTab): ChatPaneLayout {
+  const nextKey = chatTabKey(tab);
+  const pane = chatPanes(layout.root).find((pane) =>
+    pane.tabs.some((tab) => chatTabKey(tab) === key),
+  );
+  if (!pane || key === nextKey) return layout;
+  const lastChatTabKey =
+    layout.lastChatTabKey === key && isChatTab(tab) ? nextKey : layout.lastChatTabKey;
+  const base = lastChatTabKey === layout.lastChatTabKey ? layout : { ...layout, lastChatTabKey };
+  const owner = findChatPane(layout, tab);
+  if (owner) {
+    const closed = removeChatTab(base, pane.id, key);
+    if (pane.activeTabKey !== key) return closed;
+    if (pane.id === layout.focusedPaneId) return openChatTab(closed, tab, "route");
+    return owner === pane
+      ? openPaneTab(closed, tab, { paneId: pane.id, mode: "route", reveal: "activate" })
+      : closed;
+  }
+  return putPane(base, {
+    ...pane,
+    tabs: pane.tabs.map((other) => (chatTabKey(other) === key ? tab : other)),
+    activeTabKey: pane.activeTabKey === key ? nextKey : pane.activeTabKey,
+    previewTabKey: pane.previewTabKey === key ? nextKey : pane.previewTabKey,
   });
 }
 
@@ -280,9 +410,8 @@ export function removeChatTab(layout: ChatPaneLayout, id: number, key: string): 
   const pane = chatPanes(layout.root).find((pane) => pane.id === id);
   const index = pane?.tabs.findIndex((tab) => chatTabKey(tab) === key) ?? -1;
   if (!pane || index === -1) return layout;
-  const [first, ...rest] = pane.tabs.filter((tab) => chatTabKey(tab) !== key);
-  if (!first) return removeChatPane(layout, id);
-  const tabs = [first, ...rest] as const;
+  const tabs = pane.tabs.filter((tab) => chatTabKey(tab) !== key);
+  if (tabs.length === 0) return removeChatPane(layout, id);
   return putPane(layout, {
     ...pane,
     tabs,
@@ -294,9 +423,124 @@ export function removeChatTab(layout: ChatPaneLayout, id: number, key: string): 
   });
 }
 
+export interface ClosedPaneTab {
+  readonly tab: PaneTab;
+  readonly paneId: number;
+  readonly index: number;
+  /** Set when the group closed with its last tab: the groups it sat beside, and its share there. */
+  readonly beside: {
+    readonly paneIds: readonly number[];
+    readonly direction: ChatPaneDirection;
+    readonly share: number;
+  } | null;
+}
+
+function paneNeighbor(node: ChatPaneNode | null, id: number): ClosedPaneTab["beside"] {
+  if (node === null || "id" in node) return null;
+  const index = node.children.findIndex((child) => "id" in child && child.id === id);
+  if (index === -1) {
+    for (const child of node.children) {
+      const found = paneNeighbor(child, id);
+      if (found) return found;
+    }
+    return null;
+  }
+  const before = index > 0;
+  const sibling = before ? index - 1 : index + 1;
+  const horizontal = node.direction === "horizontal";
+  return {
+    paneIds: chatPanes(node.children[sibling]!).map((pane) => pane.id),
+    direction: before ? (horizontal ? "right" : "down") : horizontal ? "left" : "up",
+    share: node.sizes[index]! / (node.sizes[index]! + node.sizes[sibling]!),
+  };
+}
+
+/** Closes a tab and returns what `reopenPaneTab` needs to put it back. */
+export function closePaneTab(
+  layout: ChatPaneLayout,
+  id: number,
+  key: string,
+): { layout: ChatPaneLayout; closed: ClosedPaneTab | null } {
+  const pane = chatPanes(layout.root).find((pane) => pane.id === id);
+  const index = pane?.tabs.findIndex((tab) => chatTabKey(tab) === key) ?? -1;
+  if (!pane || index === -1) return { layout, closed: null };
+  return {
+    layout: removeChatTab(layout, id, key),
+    closed: {
+      tab: pane.tabs[index]!,
+      paneId: id,
+      index,
+      beside: pane.tabs.length === 1 ? paneNeighbor(layout.root, id) : null,
+    },
+  };
+}
+
+/** Restores a closed tab to its old place, or to the focused group when that place is gone. */
+export function reopenPaneTab(
+  layout: ChatPaneLayout,
+  { tab, paneId, index, beside }: ClosedPaneTab,
+  size: Size,
+): ChatPaneLayout {
+  if (layout.root === null || findChatPane(layout, tab)) return openChatTab(layout, tab, "pinned");
+  const panes = chatPanes(layout.root);
+  if (beside === null) {
+    const pane = panes.find((pane) => pane.id === paneId);
+    return pane ? openPaneTab(layout, tab, { paneId, index }) : openChatTab(layout, tab, "pinned");
+  }
+  const anchors = panes.filter((pane) => beside.paneIds.includes(pane.id));
+  if (anchors.length > 0 && panes.length < MAX_CHAT_PANES) {
+    const id = panes.some((pane) => pane.id === paneId) ? nextPaneId(layout) : paneId;
+    let placed = false;
+    // Children are visited first, so this wraps the smallest part holding every old neighbor.
+    const split = updateNode(layout, (node) => {
+      if (placed || !anchors.every((anchor) => chatPanes(node).includes(anchor))) return node;
+      placed = true;
+      return splitNode(node, makePane(id, tab, false), beside.direction, beside.share);
+    });
+    const minimum = chatPaneMinimum(split.root!);
+    if (size.width >= minimum.width && size.height >= minimum.height) {
+      return focusChatPane(split, id);
+    }
+  }
+  return openChatTab(layout, tab, "pinned");
+}
+
+/** Closes every tool tab of a thread, for when it is archived or deleted. */
+export function closeThreadToolTabs(
+  layout: ChatPaneLayout,
+  threadRef: ScopedThreadRef,
+): ChatPaneLayout {
+  const threadKey = scopedThreadKey(threadRef);
+  return chatPanes(layout.root).reduce(
+    (next, pane) =>
+      pane.tabs
+        .filter((tab) => tab.kind === "tool" && scopedThreadKey(tab.threadRef) === threadKey)
+        .reduce((next, tab) => removeChatTab(next, pane.id, chatTabKey(tab)), next),
+    layout,
+  );
+}
+
+/** Points a thread's chat tab and tool tabs at another ref, as when its draft is promoted. */
+export function rewriteChatThreadRef(
+  layout: ChatPaneLayout,
+  from: ScopedThreadRef,
+  to: ScopedThreadRef,
+): ChatPaneLayout {
+  const fromKey = scopedThreadKey(from);
+  return chatPanes(layout.root)
+    .flatMap((pane) => pane.tabs)
+    .reduce(
+      (next, tab) =>
+        tab.kind !== "draft" && scopedThreadKey(tab.threadRef) === fromKey
+          ? replaceChatTab(next, chatTabKey(tab), { ...tab, threadRef: to })
+          : next,
+      layout,
+    );
+}
+
 export function moveChatTab(
   layout: ChatPaneLayout,
-  target: ThreadRouteTarget,
+  target: PaneTab,
   destinationId: number,
   index?: number,
 ): ChatPaneLayout {
@@ -311,9 +555,9 @@ export function moveChatTab(
   const slot = index ?? tabs.length;
   tabs.splice(previousIndex !== -1 && previousIndex < slot ? slot - 1 : slot, 0, target);
   const next = owner && owner !== pane ? removeChatTab(layout, owner.id, key) : layout;
-  return putPane(focusPane(next, pane.id), {
+  return putPane(focusChatPane(next, pane.id), {
     ...pane,
-    tabs: [tabs[0]!, ...tabs.slice(1)],
+    tabs,
     activeTabKey: key,
     previewTabKey: pane.previewTabKey === key ? null : pane.previewTabKey,
   });
@@ -331,31 +575,13 @@ export function reconcilePromotedChatPanes(
   layout: ChatPaneLayout,
   resolve: (draftId: DraftId) => ScopedThreadRef | null,
 ): ChatPaneLayout {
-  let next = layout;
-  for (const pane of chatPanes(layout.root)) {
-    for (const tab of pane.tabs) {
-      const promoted = resolvePromotedChatTarget(tab, resolve);
-      if (tab === promoted) continue;
-      const key = chatTabKey(tab);
-      const owner = findChatPane(next, promoted);
-      if (owner) {
-        next = removeChatTab(next, pane.id, key);
-        continue;
-      }
-      const current = chatPanes(next.root).find(({ id }) => id === pane.id)!;
-      const promotedKey = chatTabKey(promoted);
-      const [first, ...rest] = current.tabs.map((tab) =>
-        chatTabKey(tab) === key ? promoted : tab,
-      );
-      next = putPane(next, {
-        ...current,
-        tabs: [first!, ...rest],
-        activeTabKey: current.activeTabKey === key ? promotedKey : current.activeTabKey,
-        previewTabKey: current.previewTabKey === key ? promotedKey : current.previewTabKey,
-      });
-    }
-  }
-  return next;
+  return chatPanes(layout.root)
+    .flatMap((pane) => pane.tabs)
+    .filter(isChatTab)
+    .reduce(
+      (next, tab) => replaceChatTab(next, chatTabKey(tab), resolvePromotedChatTarget(tab, resolve)),
+      layout,
+    );
 }
 
 type Size = { width: number; height: number };
@@ -455,32 +681,115 @@ export function canAddChatPane(
   );
 }
 
+function nextPaneId(layout: ChatPaneLayout): number {
+  const ids = chatPanes(layout.root).map((pane) => pane.id);
+  let id = 1;
+  while (ids.includes(id)) id++;
+  return id;
+}
+
+function splitNode(
+  node: ChatPaneNode,
+  pane: ChatPane,
+  direction: ChatPaneDirection,
+  share: number,
+): ChatPaneSplit {
+  const first = direction === "left" || direction === "up";
+  return {
+    direction: direction === "left" || direction === "right" ? "horizontal" : "vertical",
+    children: first ? [pane, node] : [node, pane],
+    sizes: first ? [share, 1 - share] : [1 - share, share],
+  };
+}
+
+/** Splits a group and focuses the new one, which stays empty when `target` is null. */
 export function splitChatPane(
   layout: ChatPaneLayout,
   id: number | null,
-  target: ThreadRouteTarget,
+  target: PaneTab | null,
   direction: ChatPaneDirection,
   size: Size,
 ): ChatPaneLayout {
-  if (layout.root === null) return openChatTab(layout, target, "pinned");
-  const owner = findChatPane(layout, target);
-  if (owner?.id === id && owner.tabs.length === 1) return openChatTab(layout, target, "pinned");
-  const base = owner ? removeChatTab(layout, owner.id, chatTabKey(target)) : layout;
+  if (layout.root === null) {
+    return target
+      ? openChatTab(layout, target, "pinned")
+      : { ...layout, root: makePane(1, null, false), focusedPaneId: 1 };
+  }
+  const owner = target && findChatPane(layout, target);
+  if (target && owner?.id === id && owner?.tabs.length === 1)
+    return openChatTab(layout, target, "pinned");
+  const base = target && owner ? removeChatTab(layout, owner.id, chatTabKey(target)) : layout;
   if (!canAddChatPane(base, id, direction, size)) return layout;
-  const ids = chatPanes(layout.root).map((pane) => pane.id);
-  let nextId = 1;
-  while (ids.includes(nextId)) nextId++;
-  const pane = makePane(nextId, target, false);
+  const pane = makePane(nextPaneId(layout), target, false);
   const split = updateNode(base, (node) =>
-    "id" in node && node.id === id
-      ? {
-          direction: direction === "left" || direction === "right" ? "horizontal" : "vertical",
-          children: direction === "left" || direction === "up" ? [pane, node] : [node, pane],
-          sizes: [0.5, 0.5],
-        }
-      : node,
+    "id" in node && node.id === id ? splitNode(node, pane, direction, 0.5) : node,
   );
-  return focusPane(split, pane.id);
+  return focusChatPane(split, pane.id);
+}
+
+/** Groups that share an edge with `id`: right, then left, below and above. */
+function neighborPanes(root: ChatPaneNode, id: number, size: Size): ChatPane[] {
+  const { groups } = chatPaneGeometry(root, size);
+  const rect = groups.find(({ pane }) => pane.id === id)?.rect;
+  if (!rect) return [];
+  const touches = (edge: number, other: number) => Math.abs(other - edge - CHAT_PANE_GAP) < 0.01;
+  const side = ({ rect: other }: (typeof groups)[number]) => {
+    if (other.y < rect.y + rect.height && other.y + other.height > rect.y) {
+      if (touches(rect.x + rect.width, other.x)) return 0;
+      if (touches(other.x + other.width, rect.x)) return 1;
+    }
+    if (other.x < rect.x + rect.width && other.x + other.width > rect.x) {
+      if (touches(rect.y + rect.height, other.y)) return 2;
+      if (touches(other.y + other.height, rect.y)) return 3;
+    }
+    return -1;
+  };
+  return groups
+    .map((group) => ({ pane: group.pane, side: side(group) }))
+    .filter(({ side }) => side !== -1)
+    .sort((a, b) => a.side - b.side)
+    .map(({ pane }) => pane);
+}
+
+/**
+ * Opens a tool tab where the user expects it: where it already is, the group that asked, a
+ * neighbor of `fromPaneId` holding files, any neighbor, a new split to the right, or the same group.
+ */
+export function placeToolTab(
+  layout: ChatPaneLayout,
+  tab: ToolTab,
+  {
+    askedPaneId = null,
+    fromPaneId = layout.focusedPaneId,
+    size,
+    holdsFiles,
+    mode = "pinned",
+    reveal = "focus",
+  }: {
+    askedPaneId?: number | null;
+    fromPaneId?: number | null;
+    size: Size;
+    holdsFiles: (tab: ToolTab) => boolean;
+    mode?: OpenMode;
+    reveal?: Reveal;
+  },
+): ChatPaneLayout {
+  const open = (paneId: number | null) => openPaneTab(layout, tab, { paneId, mode, reveal });
+  if (layout.root === null || findChatPane(layout, tab)) return open(null);
+  const panes = chatPanes(layout.root);
+  if (panes.some((pane) => pane.id === askedPaneId)) return open(askedPaneId);
+  const from = panes.some((pane) => pane.id === fromPaneId) ? fromPaneId! : layout.focusedPaneId!;
+  const neighbors = neighborPanes(layout.root, from, size);
+  const neighbor =
+    neighbors.find((pane) => pane.tabs.some((tab) => tab.kind === "tool" && holdsFiles(tab))) ??
+    neighbors[0];
+  if (neighbor) return open(neighbor.id);
+  const split = splitChatPane(layout, from, null, "right", size);
+  if (split === layout) return open(from);
+  const opened = openPaneTab(split, tab, { paneId: split.focusedPaneId, mode });
+  return reveal === "focus"
+    ? opened
+    : { ...opened, focusedPaneId: layout.focusedPaneId, maximized: layout.maximized };
 }
 
 export function openSideChatTab(
@@ -488,7 +797,7 @@ export function openSideChatTab(
   parent: ThreadRouteTarget,
   target: ThreadRouteTarget,
   size: Size,
-  mode: "preview" | "pinned" | "route",
+  mode: OpenMode,
 ): ChatPaneLayout {
   if (findChatPane(layout, target)) return openChatTab(layout, target, mode);
   const base = openChatTab(layout, parent, "route");
@@ -500,7 +809,7 @@ export function openSideChatTab(
       other.y < rect.y + rect.height &&
       other.y + other.height > rect.y,
   );
-  if (right) return openChatTab(focusPane(base, right.pane.id), target, mode);
+  if (right) return openChatTab(focusChatPane(base, right.pane.id), target, mode);
   const split = splitChatPane(base, base.focusedPaneId, target, "right", size);
   if (split === base) return openChatTab(layout, target, mode);
   const pane = findChatPane(split, target)!;

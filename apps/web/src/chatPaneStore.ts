@@ -4,12 +4,15 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import {
   chatPanes,
   EMPTY_CHAT_PANE_LAYOUT,
-  migrateChatPaneLayout,
+  lastFocusedChatTab,
+  migrateV1ChatPaneLayout,
+  migrateV2ChatPaneLayout,
   normalizeChatPaneLayout,
+  rememberFocusedChat,
   type ChatPaneLayout,
 } from "./chatPaneLayout.logic";
 import { resolveStorage, type StateStorage } from "./lib/storage";
-import { PANE_STORAGE_KEY, LEGACY_PANE_STORAGE_KEY, setPaneDraftIds } from "./paneDrafts";
+import { PANE_STORAGE_KEY, readSavedPaneLayout, setPaneDraftOwners } from "./paneDrafts";
 
 function persistedLayout(value: unknown) {
   return value && typeof value === "object" && "layout" in value ? value.layout : undefined;
@@ -20,20 +23,18 @@ function paneStorage(): StateStorage {
   return {
     ...storage,
     getItem(name) {
-      const current = storage.getItem(name);
-      if (current !== null) return current;
-      const legacy = storage.getItem(LEGACY_PANE_STORAGE_KEY);
-      if (typeof legacy !== "string") return null;
+      const saved = readSavedPaneLayout(storage);
+      if (saved === null || saved.version === 3) return saved?.value ?? null;
       let layout = EMPTY_CHAT_PANE_LAYOUT;
       try {
-        const parsed: unknown = JSON.parse(legacy);
-        layout = migrateChatPaneLayout(
+        const parsed: unknown = JSON.parse(saved.value);
+        const old =
           parsed && typeof parsed === "object" && "state" in parsed
             ? persistedLayout(parsed.state)
-            : undefined,
-        );
+            : undefined;
+        layout = saved.version === 2 ? migrateV2ChatPaneLayout(old) : migrateV1ChatPaneLayout(old);
       } catch {
-        // Persist the empty layout so a corrupt v1 entry is only read once.
+        // Persist the empty layout so a corrupt old entry is only read once.
       }
       const migrated = JSON.stringify({ state: { layout }, version: 0 });
       storage.setItem(name, migrated);
@@ -51,19 +52,18 @@ export const useChatPaneStore = create<{ layout: ChatPaneLayout }>()(
 );
 
 function retainPaneDrafts({ layout }: { layout: ChatPaneLayout }) {
-  const ids = new Set<string>();
-  for (const { tabs } of chatPanes(layout.root)) {
-    for (const tab of tabs) {
-      if (tab.kind === "draft") ids.add(tab.draftId);
-    }
-  }
-  setPaneDraftIds(ids);
+  setPaneDraftOwners(chatPanes(layout.root).flatMap((pane) => pane.tabs));
 }
 retainPaneDrafts(useChatPaneStore.getState());
 useChatPaneStore.subscribe(retainPaneDrafts);
 
 export function updateChatPaneLayout(update: (layout: ChatPaneLayout) => ChatPaneLayout) {
   const { layout } = useChatPaneStore.getState();
-  const next = update(layout);
+  const next = rememberFocusedChat(update(layout));
   if (next !== layout) useChatPaneStore.setState({ layout: next });
+}
+
+/** The chat the user used last, also while a tool tab or an empty group has focus. */
+export function readLastFocusedChat() {
+  return lastFocusedChatTab(useChatPaneStore.getState().layout);
 }

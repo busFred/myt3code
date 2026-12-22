@@ -1,4 +1,4 @@
-import { paneDraftIds } from "./paneDrafts";
+import { isDraftInPanes } from "./paneDrafts";
 import {
   composerFileAttachmentMimeType,
   composerImageDedupKey,
@@ -2558,13 +2558,15 @@ export function partializeComposerDraftStoreState(
   const mappedDraftKeys = new Set(
     Object.values(state.logicalProjectDraftThreadKeyByLogicalProjectKey),
   );
-  const paneDrafts = paneDraftIds();
   const keptSessionKeys = new Set(
     Object.entries(state.draftThreadsByThreadKey)
       .filter(
         ([threadKey, draftThread]) =>
           mappedDraftKeys.has(threadKey) ||
-          paneDrafts.has(threadKey) ||
+          isDraftInPanes(
+            threadKey,
+            scopeThreadRef(draftThread.environmentId, draftThread.threadId),
+          ) ||
           isDraftThreadPromoting(draftThread) ||
           composerDraftHasUserContent(state.draftsByThreadKey[threadKey]) ||
           state.sendingDraftsByThreadKey[threadKey] !== undefined ||

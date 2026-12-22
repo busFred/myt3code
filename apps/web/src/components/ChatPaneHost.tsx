@@ -21,6 +21,7 @@ import {
   chatPanes,
   chatTabKey,
   focusedChatPane,
+  isChatTab,
   reconcilePromotedChatPanes,
   resizeChatPanes,
   resolvePromotedChatTarget,
@@ -142,9 +143,12 @@ function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boole
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks pane activations and owns the focused pane's keyboard scope until focus or tabs change
   useLayoutEffect(() => {
-    const remaining = new Map(pane.tabs.map((tab) => [chatTabKey(tab), tab]));
-    const recent = [activeChatTab(pane)];
-    remaining.delete(pane.activeTabKey);
+    const chats = pane.tabs.filter(isChatTab);
+    const active = activeChatTab(pane);
+    if (!isChatTab(active)) return;
+    const remaining = new Map(chats.map((tab) => [chatTabKey(tab), tab]));
+    const recent = [active];
+    remaining.delete(chatTabKey(active));
     for (const tab of history.current) {
       const key = chatTabKey(tab);
       const current = remaining.get(key);
@@ -153,13 +157,13 @@ function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boole
     }
     recent.push(...remaining.values());
     history.current = recent;
-    if (!enabled || pane.tabs.length < 2) return;
+    if (!enabled || chats.length < 2) return;
     const cycle = (mru: boolean, direction: 1 | -1) => (event: KeyboardEvent) => {
       if (isCommandPaletteOpen()) return false;
       event.preventDefault();
       event.stopPropagation();
-      const tabs = mru ? recent : pane.tabs;
-      const current = mru ? (pending.current ?? recent[0]!) : activeChatTab(pane);
+      const tabs = mru ? recent : chats;
+      const current = mru ? (pending.current ?? active) : active;
       const index = (tabs.indexOf(current) + direction + tabs.length) % tabs.length;
       const tab = tabs[index]!;
       if (!mru || !event.ctrlKey) finish(tab);
@@ -323,9 +327,8 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
   );
 }
 
-function OtherPaneItem({ pane }: { pane: ChatPane }) {
+function OtherPaneItem({ target }: { target: ThreadRouteTarget }) {
   const router = useRouter();
-  const target = activeChatTab(pane);
   const title = usePaneTabTitle(target);
   return <MenuItem onClick={() => void router.navigate(chatPaneRoute(target))}>{title}</MenuItem>;
 }
@@ -355,7 +358,7 @@ function PaneGroup({
   row: HTMLDivElement | null;
   chatMinWidth: number;
   canSplit: boolean;
-  target: ThreadRouteTarget;
+  target: ThreadRouteTarget | null;
   promotedDraftId: DraftId | null;
   style: CSSProperties;
 }) {
@@ -365,7 +368,7 @@ function PaneGroup({
   const paletteComposer = useComposerHandleContext();
   const localComposer = useRef<ComposerHandleRef["current"]>(null);
   const focus = (pointerTarget?: HTMLElement) => {
-    if (focused || background) return;
+    if (focused || background || !target) return;
     const destination = chatPaneRoute(target);
     if (router.history.location.href !== router.buildLocation(destination).publicHref) {
       if (pointerTarget) preserveFocusOnPanePointer(pointerTarget);
@@ -391,13 +394,14 @@ function PaneGroup({
             <MenuItem
               disabled={singleGroup && !maximized}
               onClick={() => {
-                if (!focused)
+                if (!focused) {
+                  if (!target) return;
                   void router.navigate(chatPaneRoute(target)).then(() => {
                     updateChatPaneLayout((current) =>
                       current.focusedPaneId === pane.id ? { ...current, maximized: true } : current,
                     );
                   });
-                else
+                } else
                   updateChatPaneLayout((current) => ({
                     ...current,
                     maximized: !current.maximized,
@@ -412,7 +416,10 @@ function PaneGroup({
         {singleGroup
           ? panes
               .filter((other) => other.id !== pane.id)
-              .map((other) => <OtherPaneItem key={other.id} pane={other} />)
+              .map((other) => {
+                const tab = activeChatTab(other);
+                return isChatTab(tab) ? <OtherPaneItem key={other.id} target={tab} /> : null;
+              })
           : null}
       </MenuPopup>
     </Menu>
@@ -446,23 +453,24 @@ function PaneGroup({
             )
               return;
             const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-            const index = pane.tabs.findIndex((tab) => chatTabKey(tab) === pane.activeTabKey);
+            const chats = pane.tabs.filter(isChatTab);
+            const index = chats.findIndex((tab) => chatTabKey(tab) === pane.activeTabKey);
             const next =
               event.key === "Home"
                 ? 0
                 : event.key === "End"
-                  ? pane.tabs.length - 1
+                  ? chats.length - 1
                   : direction
-                    ? (index + direction + pane.tabs.length) % pane.tabs.length
+                    ? (index + direction + chats.length) % chats.length
                     : -1;
-            const tab = pane.tabs[next];
+            const tab = chats[next];
             if (tab === undefined) return;
             event.preventDefault();
             event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
             void router.navigate(chatPaneRoute(tab));
           }}
         >
-          {pane.tabs.map((tab) => (
+          {pane.tabs.filter(isChatTab).map((tab) => (
             <ChatPaneTab key={chatTabKey(tab)} pane={pane} tab={tab} />
           ))}
         </div>
@@ -476,13 +484,15 @@ function PaneGroup({
       >
         <ComposerHandleContext value={focused ? (paletteComposer ?? localComposer) : localComposer}>
           <ChatPaneSlots value={{ rightPanel, row, newTab, chatMinWidth }}>
-            <ThreadRouteView
-              target={target}
-              background={background}
-              unfocused={!focused}
-              pane
-              {...(promotedDraftId === null ? {} : { promotedDraftId })}
-            />
+            {target ? (
+              <ThreadRouteView
+                target={target}
+                background={background}
+                unfocused={!focused}
+                pane
+                {...(promotedDraftId === null ? {} : { promotedDraftId })}
+              />
+            ) : null}
           </ChatPaneSlots>
         </ComposerHandleContext>
       </div>
@@ -691,7 +701,9 @@ export function ChatPaneHost({
           document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR)
         )
           return false;
-        void closeChatTab(router, focusedPane, activeChatTab(focusedPane));
+        const tab = activeChatTab(focusedPane);
+        if (!isChatTab(tab)) return false;
+        void closeChatTab(router, focusedPane, tab);
       } else if (action === "close") {
         void closeChatPane(router, focusedPane);
       } else if (panes.length < 2) {
@@ -702,7 +714,9 @@ export function ChatPaneHost({
       } else {
         const index = panes.indexOf(focusedPane);
         const next = (index + (action === "next" ? 1 : -1) + panes.length) % panes.length;
-        void router.navigate(chatPaneRoute(activeChatTab(panes[next]!)));
+        const tab = activeChatTab(panes[next]!);
+        if (!isChatTab(tab)) return false;
+        void router.navigate(chatPaneRoute(tab));
       }
       return true;
     },
@@ -741,9 +755,10 @@ export function ChatPaneHost({
             const focused = pane.id === focusedPane?.id;
             const previous = previousPanes.find((candidate) => candidate.id === pane.id);
             const previousTab = previous && activeChatTab(previous);
-            const tab = activeChatTab(pane);
+            const active = activeChatTab(pane);
+            const tab = isChatTab(active) ? active : null;
             const promotedDraftId =
-              tab.kind === "server" &&
+              tab?.kind === "server" &&
               previousTab?.kind === "draft" &&
               chatTabKey(resolvePromotedChatTarget(previousTab, resolvePromotion)) ===
                 chatTabKey(tab)
@@ -763,7 +778,9 @@ export function ChatPaneHost({
                 chatMinWidth={layout.maximized ? chatPaneMinimum(pane).width : minimum.width}
                 canSplit={canAddChatPane(layout, pane.id, "right", size)}
                 target={
-                  focused && target.kind === "draft" && chatTabKey(tab) === routeKey ? target : tab
+                  focused && target.kind === "draft" && tab && chatTabKey(tab) === routeKey
+                    ? target
+                    : tab
                 }
                 promotedDraftId={promotedDraftId}
                 style={singleGroup ? { inset: 0 } : paneRectStyle(rect)}

@@ -9,6 +9,7 @@ import {
   chatTabKey,
   findChatPane,
   focusedChatPane,
+  isChatTab,
   moveChatTab,
   openChatTab,
   openSideChatTab,
@@ -21,6 +22,7 @@ import {
   type ChatPane,
   type ChatPaneDirection,
   type ChatPaneLayout,
+  type PaneTab,
 } from "./chatPaneLayout.logic";
 import { updateChatPaneLayout, useChatPaneStore } from "./chatPaneStore";
 import { toastManager } from "./components/ui/toast";
@@ -129,7 +131,7 @@ export function openThreadInChatPane(
 export function jumpToChatTab(router: AnyRouter, index: number) {
   const pane = focusedChatPane(currentChatPaneLayout());
   const tab = pane?.tabs[index];
-  if (tab) void router.navigate(chatPaneRoute(tab));
+  if (isChatTab(tab)) void router.navigate(chatPaneRoute(tab));
 }
 
 export function openThreadToSide(requested: ThreadRouteTarget): boolean {
@@ -150,11 +152,14 @@ export function openThreadToSide(requested: ThreadRouteTarget): boolean {
   return true;
 }
 
-export function chatPaneProject(target: ThreadRouteTarget) {
+export function chatPaneProject(tab: PaneTab | null) {
+  if (!tab) return null;
+  const drafts = useComposerDraftStore.getState();
   const owner =
-    target.kind === "server"
-      ? readThreadShell(target.threadRef)
-      : useComposerDraftStore.getState().getDraftSession(target.draftId);
+    tab.kind === "draft"
+      ? drafts.getDraftSession(tab.draftId)
+      : (readThreadShell(tab.threadRef) ??
+        (tab.kind === "tool" ? drafts.getDraftSessionByRef(tab.threadRef) : null));
   return owner ? scopeProjectRef(owner.environmentId, owner.projectId) : null;
 }
 
@@ -221,6 +226,7 @@ async function navigateAfterClose(
       activeChatTab(pane),
       ...pane.tabs.filter((tab) => chatTabKey(tab) !== pane.activeTabKey),
     ]) {
+      if (!isChatTab(tab)) continue;
       const target = resolvePromotedChatTarget(tab, drafts.getPromotedDraftRedirect);
       if (
         target.kind === "draft"
