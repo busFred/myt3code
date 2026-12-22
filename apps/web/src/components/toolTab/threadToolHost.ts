@@ -1,0 +1,111 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { PreviewAnnotationPayload, ScopedThreadRef } from "@t3tools/contracts";
+import { useId, useLayoutEffect } from "react";
+import { create } from "zustand";
+
+import type { ComposerHandleRef } from "../../composerHandleContext";
+import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
+import type { ShortcutMatchContext } from "../../keybindings";
+
+/** What a thread's mounted chat lends to its tool tabs. */
+export interface MountedThreadChat {
+  readonly composerRef: ComposerHandleRef;
+  /** The draft the composer edits: a queued message's own draft while one is being edited. */
+  readonly draftTarget: ScopedThreadRef | DraftId;
+  readonly onAttachFile: ((readFile: () => Promise<File>) => Promise<void>) | undefined;
+  readonly onSendAnnotation: (
+    annotation: PreviewAnnotationPayload,
+    image: ComposerImageAttachment | null,
+  ) => void;
+  readonly getShortcutContext: () => ShortcutMatchContext;
+}
+
+interface ThreadToolHostStore {
+  readonly chatByThreadKey: Readonly<
+    Record<string, { readonly id: string; readonly chat: MountedThreadChat }>
+  >;
+  /** Mounted tool tabs that can do an upkeep of a thread, oldest first. */
+  readonly tabIdsByUpkeep: Readonly<Record<string, ReadonlyArray<string>>>;
+}
+
+const useThreadToolHostStore = create<ThreadToolHostStore>()(() => ({
+  chatByThreadKey: {},
+  tabIdsByUpkeep: {},
+}));
+
+function publishChat(threadKey: string, id: string, chat: MountedThreadChat): () => void {
+  useThreadToolHostStore.setState((state) => ({
+    chatByThreadKey: { ...state.chatByThreadKey, [threadKey]: { id, chat } },
+  }));
+  return () => {
+    useThreadToolHostStore.setState((state) => {
+      // A chat that moved, as between windows, may have been replaced before this one left.
+      if (state.chatByThreadKey[threadKey]?.id !== id) return state;
+      const { [threadKey]: _left, ...chatByThreadKey } = state.chatByThreadKey;
+      return { chatByThreadKey };
+    });
+  };
+}
+
+function offerUpkeep(key: string, id: string): () => void {
+  useThreadToolHostStore.setState((state) => ({
+    tabIdsByUpkeep: {
+      ...state.tabIdsByUpkeep,
+      [key]: [...(state.tabIdsByUpkeep[key] ?? []), id],
+    },
+  }));
+  return () => {
+    useThreadToolHostStore.setState((state) => {
+      const { [key]: tabIds = [], ...others } = state.tabIdsByUpkeep;
+      const left = tabIds.filter((tabId) => tabId !== id);
+      return { tabIdsByUpkeep: left.length === 0 ? others : { ...others, [key]: left } };
+    });
+  };
+}
+
+/** Lends this chat to the thread's tool tabs while it is mounted. */
+export function usePublishThreadChat(
+  threadRef: ScopedThreadRef | null,
+  chat: MountedThreadChat,
+): void {
+  const id = useId();
+  const threadKey = threadRef === null ? null : scopedThreadKey(threadRef);
+  const { composerRef, draftTarget, onAttachFile, onSendAnnotation, getShortcutContext } = chat;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- offers the mounted chat to tool tabs, which render outside it
+  useLayoutEffect(() => {
+    if (threadKey === null) return;
+    return publishChat(threadKey, id, {
+      composerRef,
+      draftTarget,
+      onAttachFile,
+      onSendAnnotation,
+      getShortcutContext,
+    });
+  }, [threadKey, id, composerRef, draftTarget, onAttachFile, onSendAnnotation, getShortcutContext]);
+}
+
+export function useMountedThreadChat(threadRef: ScopedThreadRef): MountedThreadChat | null {
+  return useThreadToolHostStore(
+    (state) => state.chatByThreadKey[scopedThreadKey(threadRef)]?.chat ?? null,
+  );
+}
+
+/**
+ * Whether this tool tab does an upkeep its thread needs once: `thread` drops ended terminals and
+ * syncs browser tabs, `files` follows checkpoints for file metadata. A mounted chat does both;
+ * without one, the thread's oldest mounted tab that asks does.
+ */
+export function useOwnsThreadUpkeep(
+  threadRef: ScopedThreadRef,
+  upkeep: "thread" | "files",
+): boolean {
+  const id = useId();
+  const threadKey = scopedThreadKey(threadRef);
+  const key = `${upkeep}:${threadKey}`;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this mounted tab as a candidate for the thread's upkeep
+  useLayoutEffect(() => offerUpkeep(key, id), [key, id]);
+  return useThreadToolHostStore(
+    (state) =>
+      state.chatByThreadKey[threadKey] === undefined && state.tabIdsByUpkeep[key]?.[0] === id,
+  );
+}

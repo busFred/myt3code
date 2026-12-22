@@ -9,9 +9,13 @@ import {
   ThreadId,
   WS_METHODS,
   type OrchestrationV2ThreadLaunchInput,
+  type ScopedThreadRef,
+  type TerminalMetadataStreamEvent,
+  type VcsStatusStreamEvent,
 } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -22,9 +26,16 @@ import { AppRoot } from "~/AppRoot";
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
 // takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
+import "~/components/DiffPanel";
+import "~/components/files/FilePreviewPanel";
+import "~/components/ThreadTerminalDrawer";
+import { ToolTabView } from "~/components/toolTab/ToolTabView";
 import { DraftId, readComposerDraftPrompt, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { useWorkspaceRevision } from "~/hooks/useWorkspaceRevision";
 import { useRightPanelStore } from "~/rightPanelStore";
+import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
+import { loadVscodeLayout } from "~/vscodeLayout";
 import { getRouter } from "~/router";
 import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRequestDetail.logic";
 import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
@@ -38,6 +49,7 @@ import {
   rejectPendingCommand,
   threadWithHistory,
   type FakeDriver,
+  type FakeThread,
 } from "../../test/fakeEnvironment";
 import { act, render, stubGlobal } from "../../test/render";
 
@@ -1275,4 +1287,251 @@ it("F2 right after clicking the open thread's sidebar row still starts its renam
   );
   // The focused surface (a terminal, when one has focus) must not also receive the F2.
   expect(focusedKeys).toEqual([]);
+});
+
+// Highlighting and the terminal engine load on first use, which a loaded machine takes seconds for.
+const FIRST_DRAW = { timeout: 10_000 };
+const TOOL_TERMINAL_ID = "tool-terminal";
+const TOOL_AT = "2026-03-17T19:12:28.000Z";
+const TOOL_GIT_STATUS: VcsStatusStreamEvent = {
+  _tag: "snapshot",
+  local: {
+    isRepo: true,
+    hasPrimaryRemote: false,
+    isDefaultRef: false,
+    refName: "feature",
+    headSha: "abc123",
+    hasWorkingTreeChanges: true,
+    workingTree: { files: [], insertions: 1, deletions: 0 },
+  },
+  remote: { hasUpstream: false, aheadCount: 0, behindCount: 0, pr: null },
+};
+const TOOL_DIFF = [
+  "diff --git a/changed.ts b/changed.ts",
+  "index 1111111..2222222 100644",
+  "--- a/changed.ts",
+  "+++ b/changed.ts",
+  "@@ -1 +1 @@",
+  "-const before = 1;",
+  "+const after = 2;",
+  "",
+].join("\n");
+
+/** Runs the app at `path` with one thread, its workspace, and counters for what must run once. */
+async function openAppWithTools(thread: FakeThread, path: string) {
+  await using stack = new AsyncDisposableStack();
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  const terminals: TerminalMetadataStreamEvent = {
+    type: "snapshot",
+    terminals: [
+      {
+        threadId: thread.id,
+        terminalId: TOOL_TERMINAL_ID,
+        cwd: "/workspace/render",
+        worktreePath: null,
+        status: "running",
+        pid: 1,
+        exitCode: null,
+        exitSignal: null,
+        hasRunningSubprocess: false,
+        label: "Tool shell",
+        updatedAt: TOOL_AT,
+      },
+    ],
+  };
+  const counts = { diffReads: 0, previewLists: 0, terminalReconciles: 0 };
+
+  stack.use(installFakeEnvironment([thread], { serverBrowser: true }));
+  stack.use(
+    answerRpc(WS_METHODS.projectsReadFile, (input: { readonly relativePath: string }) => {
+      const contents = "const fromThreadRef = true;\n";
+      return Effect.succeed({
+        relativePath: input.relativePath,
+        contents,
+        byteLength: contents.length,
+        truncated: false,
+      });
+    }),
+  );
+  stack.use(
+    answerRpc(WS_METHODS.subscribeVcsStatus, () =>
+      Stream.concat(Stream.make(TOOL_GIT_STATUS), Stream.never),
+    ),
+  );
+  stack.use(
+    answerRpc(WS_METHODS.reviewGetDiffPreview, () =>
+      Effect.sync(() => {
+        counts.diffReads += 1;
+        return {
+          cwd: "/workspace/render",
+          generatedAt: DateTime.makeUnsafe(TOOL_AT),
+          sources: [
+            {
+              id: "branch",
+              kind: "branch-range",
+              title: "Branch changes",
+              baseRef: "main",
+              headRef: "feature",
+              diff: TOOL_DIFF,
+              diffHash: "diff-1",
+              truncated: false,
+            },
+          ],
+        };
+      }),
+    ),
+  );
+  stack.use(
+    answerRpc(WS_METHODS.previewList, () =>
+      Effect.sync(() => {
+        counts.previewLists += 1;
+        return { sessions: [], serverEpoch: "epoch", revision: 0 };
+      }),
+    ),
+  );
+  stack.use(
+    answerRpc(WS_METHODS.subscribeTerminalMetadata, () =>
+      Stream.concat(Stream.make(terminals), Stream.never),
+    ),
+  );
+  const { reconcileTerminalSurfaces } = useRightPanelStore.getState();
+  useRightPanelStore.setState({
+    reconcileTerminalSurfaces: (...args) => {
+      counts.terminalReconciles += 1;
+      reconcileTerminalSurfaces(...args);
+    },
+  });
+  stack.defer(() => {
+    useRightPanelStore.setState({ reconcileTerminalSurfaces });
+  });
+
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    layoutMode: "vscode",
+    diffFilesCollapsed: false,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  await page.viewport(1600, 1000);
+  await loadVscodeLayout();
+  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await router.load();
+  stack.use(await render(<AppRoot router={router} />, { router: false }));
+  return { app: stack.move(), threadRef, counts };
+}
+
+function renderToolTabs(threadRef: ScopedThreadRef, surfaceIds: ReadonlyArray<string>) {
+  return render(
+    <AppAtomRegistryProvider>
+      <div style={{ position: "fixed", inset: 0, zIndex: 100 }}>
+        {surfaceIds.map((surfaceId, index) => (
+          <div
+            key={`${surfaceId}:${String(index)}`}
+            data-testid={`tool-${String(index)}`}
+            style={{ display: "flex", flexDirection: "column", height: 300 }}
+          >
+            <ToolTabView
+              threadRef={threadRef}
+              surfaceId={surfaceId}
+              visible
+              focused={index === 0}
+            />
+          </div>
+        ))}
+      </div>
+    </AppAtomRegistryProvider>,
+  );
+}
+
+const shownCode = (root: ParentNode) =>
+  Array.from(root.querySelectorAll("diffs-container"), (host) =>
+    Array.from(
+      host.shadowRoot?.querySelectorAll("[data-line], [data-title]") ?? [],
+      (line) => line.textContent,
+    ).join("\n"),
+  ).join("\n");
+
+it("draws a file, a diff and a terminal of a thread whose chat is not mounted", async () => {
+  const thread = { ...threadWithHistory("thread-tool-only", 1), olderSettled: true as const };
+  const { app, threadRef, counts } = await openAppWithTools(thread, "/settings/general");
+  await using _app = app;
+  const panel = useRightPanelStore.getState();
+  panel.openFile(threadRef, "src/tool.ts");
+  panel.open(threadRef, "diff");
+  panel.openTerminal(threadRef, TOOL_TERMINAL_ID);
+
+  await using screen = await renderToolTabs(threadRef, [
+    "file:src/tool.ts",
+    "diff",
+    `terminal:${TOOL_TERMINAL_ID}`,
+  ]);
+  const [file, diff, terminal] = [0, 1, 2].map(
+    (index) => screen.getByTestId(`tool-${String(index)}`).element() as HTMLElement,
+  ) as [HTMLElement, HTMLElement, HTMLElement];
+
+  await vi.waitFor(() => {
+    expect(shownCode(file)).toContain("fromThreadRef");
+    expect(shownCode(diff)).toContain("const after = 2;");
+    expect(terminal.querySelector('[data-terminal-owner="right-panel"]')).not.toBeNull();
+  }, FIRST_DRAW);
+  expect(document.querySelector("[data-chat-column]")).toBeNull();
+  expect(counts).toMatchObject({ previewLists: 1, terminalReconciles: 1 });
+
+  // No composer is mounted, so the mention waits in the thread's draft.
+  file.querySelector<HTMLElement>("button")!.focus();
+  await userEvent.keyboard("{Alt>}k{/Alt}");
+  await vi.waitFor(() =>
+    expect(useComposerDraftStore.getState().getComposerDraft(threadRef)?.prompt).toContain(
+      "src/tool.ts",
+    ),
+  );
+});
+
+it("runs a thread's shared work once while its chat and several of its tools are mounted", async () => {
+  const thread = threadWithHistory("thread-tool-shared", 1);
+  const { app, threadRef, counts } = await openAppWithTools(
+    thread,
+    `/${ENVIRONMENT_ID}/${thread.id}`,
+  );
+  await using _app = app;
+  await expect.element(page.getByText("Answer 0 for thread-tool-shared.")).toBeVisible();
+  const panel = useRightPanelStore.getState();
+  panel.openTerminal(threadRef, TOOL_TERMINAL_ID);
+  panel.open(threadRef, "diff");
+  await vi.waitFor(() => expect(shownCode(document)).toContain("const after = 2;"), FIRST_DRAW);
+
+  await using screen = await renderToolTabs(threadRef, ["diff", "diff"]);
+  await vi.waitFor(() => {
+    for (const index of [0, 1]) {
+      const tool = screen.getByTestId(`tool-${String(index)}`).element();
+      expect(shownCode(tool)).toContain("const after = 2;");
+    }
+  }, FIRST_DRAW);
+  expect(counts).toEqual({ diffReads: 1, previewLists: 1, terminalReconciles: 1 });
+});
+
+function RevisionReader() {
+  const { revision } = useWorkspaceRevision({
+    threadKey: "environment-render:thread-visit",
+    unloaded: true,
+    mutationId: null,
+  });
+  return <output>{revision}</output>;
+}
+
+it("reads a thread's workspace under one revision until its last reader leaves", async () => {
+  await using screen = await render(<RevisionReader key="chat" />);
+  const revisions = () =>
+    Array.from(screen.container.querySelectorAll("output"), (reader) => reader.textContent);
+  const [first] = revisions();
+  expect(first).toBeTruthy();
+
+  // A tool joins the chat, then the chat leaves; neither starts a second round of reads.
+  await screen.rerender([<RevisionReader key="chat" />, <RevisionReader key="tool" />]);
+  expect(revisions()).toEqual([first, first]);
+  await screen.rerender([<RevisionReader key="tool" />]);
+  expect(revisions()).toEqual([first]);
+
+  await screen.rerender(null);
+  await screen.rerender(<RevisionReader key="chat" />);
+  expect(revisions()).not.toEqual([first]);
 });

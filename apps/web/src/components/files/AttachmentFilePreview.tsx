@@ -142,6 +142,8 @@ export function AttachmentFilePreview(props: {
   threadRef?: ScopedThreadRef;
   origin?: string;
   onAttachFile?: AttachPreviewFile | undefined;
+  /** Shows "Add to chat" disabled with this reason while `onAttachFile` is absent. */
+  attachFileBlockedReason?: string | undefined;
   onRemove?: () => void;
   onClose?: () => void;
   /**
@@ -627,6 +629,16 @@ export function AttachmentFilePreview(props: {
           onPress={save}
         >
           <DownloadIcon className="size-3.5" />
+        </FileSurfaceAction>
+      ) : null}
+      {!props.onAttachFile && props.attachFileBlockedReason ? (
+        <FileSurfaceAction
+          label={props.attachFileBlockedReason}
+          disabled
+          focusableWhenDisabled
+          onPress={() => undefined}
+        >
+          <MessageSquarePlusIcon className="size-3.5" />
         </FileSurfaceAction>
       ) : null}
       {props.onAttachFile && url ? (

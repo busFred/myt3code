@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect } from "react";
+import { create } from "zustand";
 
 interface WorkspaceVisit {
   readonly threadKey: string | null;
@@ -54,15 +55,53 @@ export function workspaceRevisionOf(
   return { revision: mutationId === visit.baseline ? visit.revision : mutationId, pending: false };
 }
 
+interface SharedVisit {
+  /** Names the visit in its revision; rises when the thread's last reader leaves. */
+  readonly epoch: number;
+  readonly visit: WorkspaceVisit | null;
+}
+
+const NEVER_VISITED: SharedVisit = { epoch: 0, visit: null };
+const useSharedVisitStore = create<{ readonly byKey: Readonly<Record<string, SharedVisit>> }>()(
+  () => ({ byKey: {} }),
+);
+const readersByKey = new Map<string, number>();
+
+function joinVisit(key: string): () => void {
+  readersByKey.set(key, (readersByKey.get(key) ?? 0) + 1);
+  return () => {
+    readersByKey.set(key, (readersByKey.get(key) ?? 1) - 1);
+    // Deferred, so a reader that takes over in the same commit continues the visit.
+    queueMicrotask(() => {
+      if (readersByKey.get(key) !== 0) return;
+      readersByKey.delete(key);
+      useSharedVisitStore.setState(({ byKey }) => ({
+        byKey: { ...byKey, [key]: { epoch: (byKey[key]?.epoch ?? 0) + 1, visit: null } },
+      }));
+    });
+  };
+}
+
 /**
- * The revision a thread's workspace queries are read under. The mutation id a thread's history
- * loads with was made before the visit began, so the reads the visit already started cover it:
- * the visit keeps one revision of its own until an id replaces that one.
+ * What a thread's workspace is read under. Its reads began before its history loaded and cover
+ * the mutation id that comes with it, so a visit keeps its own revision until a newer id. The
+ * thread's chat and tool tabs share one visit, so none refetches what another just read.
  */
 export function useWorkspaceRevision(input: WorkspaceVisitInput): WorkspaceRevision {
-  const instanceId = useId();
-  const [visit, setVisit] = useState(() => advanceWorkspaceVisit(null, input, instanceId));
-  const current = advanceWorkspaceVisit(visit, input, instanceId);
-  if (current !== visit) setVisit(current);
+  const ownKey = useId();
+  const key = input.threadKey ?? ownKey;
+  const shared = useSharedVisitStore((state) => state.byKey[key] ?? NEVER_VISITED);
+  const current = advanceWorkspaceVisit(shared.visit, input, String(shared.epoch));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- counts this mounted reader, since the visit ends with its last one
+  useLayoutEffect(() => joinVisit(key), [key]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the visit's progress to the thread's other readers
+  useLayoutEffect(() => {
+    if (current === shared.visit) return;
+    useSharedVisitStore.setState((state) =>
+      (state.byKey[key] ?? NEVER_VISITED) === shared
+        ? { byKey: { ...state.byKey, [key]: { epoch: shared.epoch, visit: current } } }
+        : state,
+    );
+  }, [current, key, shared]);
   return workspaceRevisionOf(current, input.mutationId);
 }
