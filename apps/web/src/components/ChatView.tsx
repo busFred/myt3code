@@ -513,7 +513,6 @@ type ChatViewProps =
 
 /** Keys the pane host runs for every group; a chat in one lets them pass. */
 const PANE_HOST_SHORTCUTS = {
-  "terminal.close": () => false,
   "rightPanel.toggle": () => false,
   "rightPanel.toggleMaximized": () => false,
   "diff.toggle": () => false,
@@ -3447,7 +3446,14 @@ export default function ChatView(props: ChatViewProps) {
     commands: {
       ...terminalShortcuts,
       ...rightPanelShortcuts,
-      ...(paneSlots ? PANE_HOST_SHORTCUTS : {}),
+      ...(paneSlots
+        ? {
+            ...PANE_HOST_SHORTCUTS,
+            "terminal.close": (context) =>
+              context.terminalFocusOwner === "drawer" &&
+              terminalShortcuts["terminal.close"](context),
+          }
+        : {}),
       ...threadLifecycleShortcuts,
       "chatPane.newSideChat": ({ event }) => {
         if (!paneSlots || !sideChat.available || sideChatDisabledReason !== null) return false;

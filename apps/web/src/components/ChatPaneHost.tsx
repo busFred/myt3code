@@ -81,7 +81,11 @@ import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import { shortcutLabelForCommand } from "../keybindings";
 import { isTerminalCloseConfirmPending } from "../lib/terminalCloseConfirm";
-import { focusActiveDrawerTerminal, preserveFocusOnPanePointer } from "../lib/terminalFocus";
+import {
+  focusActiveDrawerTerminal,
+  getTerminalFocusOwner,
+  preserveFocusOnPanePointer,
+} from "../lib/terminalFocus";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { readThreadPreviewState } from "../previewStateStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
@@ -744,15 +748,15 @@ function PaneGroup({
       <div
         data-chat-pane-tab-bar=""
         className="flex h-[2.1875rem] min-w-0 shrink-0 items-center gap-0.5 border-b border-border px-1.5"
+        onPointerDown={(event) => {
+          if (event.target === event.currentTarget) focus();
+        }}
       >
         <div
           role="tablist"
           aria-label={gt`Open tabs`}
           data-chat-pane-tabs=""
-          className="flex min-w-0 flex-1 gap-0.5 self-end overflow-x-auto [scrollbar-width:none]"
-          onPointerDown={(event) => {
-            if (event.target === event.currentTarget) focus();
-          }}
+          className="flex min-w-0 gap-0.5 self-end overflow-x-auto [scrollbar-width:none]"
           onKeyDown={(event) => {
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
             if (
@@ -823,7 +827,7 @@ function PaneGroup({
             />
           ) : null}
         </Menu>
-        <div className="shrink-0">{actions}</div>
+        <div className="ms-auto shrink-0">{actions}</div>
       </div>
       <div
         className="flex min-h-0 flex-1 overflow-hidden rounded-b-lg"
@@ -1227,7 +1231,9 @@ export function ChatPaneHost({
       registerCommands(
         {
           "rightPanel.close": handle("closeTab"),
-          "terminal.close": handle("closeTab"),
+          // The drawer is no tab: its own terminal closes, not the chat above it.
+          "terminal.close": (event) =>
+            getTerminalFocusOwner() === "drawer" ? false : handle("closeTab")(event),
           "rightPanel.new": handle("newTab"),
           "rightPanel.toggle": handle("toggleTool"),
           "rightPanel.toggleMaximized": handle("maximize"),
