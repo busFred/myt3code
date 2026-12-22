@@ -14,7 +14,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
@@ -24,6 +24,7 @@ import { cn } from "~/lib/utils";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { tickLiveDuration } from "~/lib/tickTextContent";
 import { WorkLogRow } from "./WorkLog";
+import { useTimelineRowState } from "./timelineRowState";
 
 interface WorktreeSetupCardProps {
   snapshot: WorktreeSetupSnapshot;
@@ -345,7 +346,7 @@ export function WorktreeSetupCard({
   const checkingProject = snapshot.stages.some(
     (stage) => stage.id === "check-project" && stage.status === "running",
   );
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useTimelineRowState("setup-details", false);
   const setupStage = snapshot.stages.find((stage) => stage.id === "setup-script");
   const showTerminal = onOpenTerminal && setupStage && setupStage.status !== "pending";
   const collapsed = embedded && !running;
@@ -388,7 +389,7 @@ export function WorktreeSetupCard({
           size="xs"
           variant="ghost-muted"
           aria-expanded={detailsOpen}
-          onClick={() => setDetailsOpen((open) => !open)}
+          onClick={() => setDetailsOpen(!detailsOpen)}
         >
           {detailsOpen ? <ChevronDownIcon aria-hidden /> : <ChevronRightIcon aria-hidden />}
           <T>Details</T>

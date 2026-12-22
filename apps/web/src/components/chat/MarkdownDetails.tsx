@@ -12,6 +12,7 @@ import {
 
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { findRevealRef, MarkdownFindContext } from "./markdownFindContext";
+import { useTimelineRowState } from "./timelineRowState";
 
 const focusOnMount = (element: HTMLElement | null) => {
   if (element && element.ownerDocument.activeElement === element.ownerDocument.body)
@@ -25,9 +26,13 @@ export function MarkdownDetails({
   children,
   open = false,
   dir,
-}: Pick<ComponentProps<"details">, "children" | "open" | "dir">) {
+  stateKey = "",
+}: Pick<ComponentProps<"details">, "children" | "open" | "dir"> & {
+  /** Tells apart the sections of one message. */
+  stateKey?: string;
+}) {
   const gt = useGT();
-  const [isOpen, setIsOpen] = useState(open);
+  const [isOpen, setIsOpen] = useTimelineRowState(`details:${stateKey}`, open);
   const [armed, setArmed] = useState<"hover" | "focus" | null>(null);
   const searching = use(MarkdownFindContext);
   const expanded = isOpen;

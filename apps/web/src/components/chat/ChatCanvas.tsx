@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import { useStore } from "zustand";
+import { useClientSettings } from "../../hooks/useSettings";
 import { ChatCanvasContext, ChatCanvasTimelineContext } from "./ChatCanvasContext";
+import { CHAT_COLUMN_GAP } from "./chatColumns";
 import type { ChatCanvasPreview } from "./chatCanvasLayout";
 import {
   resolveCardLaneAnchor,
@@ -12,6 +14,10 @@ import {
 import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore";
 import { observeResize } from "../../lib/observeResize";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+
+// Ordinary prose: a line's length in characters depends on the letters in it, not on "0".
+const LINE_WIDTH_SAMPLE =
+  "The side panel and the chat tabs share one shortcut. The app checks where your focus is, then decides which one to close.";
 
 function panelWidthTransitions(element: HTMLElement) {
   const panels = element
@@ -61,6 +67,7 @@ export function ChatCanvas({
   composerOverlayElement,
   detailsCardTopInset = 0,
   rightPanelOpen,
+  columnsEnabled = true,
   children,
   ...props
 }: Omit<ComponentProps<"div">, "className" | "style" | "ref"> & {
@@ -73,11 +80,17 @@ export function ChatCanvas({
   preview: ChatCanvasPreview | null;
   composerOverlayElement: HTMLElement | null;
   detailsCardTopInset?: number;
+  /** Off while the composer is centered in an empty chat. */
+  columnsEnabled?: boolean;
 }) {
   const elementRef = useRef<HTMLDivElement | null>(null);
   const widthProbeRef = useRef<HTMLDivElement | null>(null);
   const htmlPreviewWidthProbeRef = useRef<HTMLDivElement | null>(null);
   const detailsCardWidthProbeRef = useRef<HTMLDivElement | null>(null);
+  const lineWidthProbeRef = useRef<HTMLSpanElement | null>(null);
+  const requestedColumns = useClientSettings((settings) => settings.chatColumns);
+  const fitColumns = useClientSettings((settings) => settings.chatColumnsFit);
+  const lineWidth = useClientSettings((settings) => settings.chatLineWidth);
   const [timelineElement, registerTimeline] = useState<HTMLElement | null>(null);
   const measurements = useStore(store, (state) => selectCanvasMeasurements(state, rightPanelOpen));
   const detailsCardMeasurement = useStore(store, (state) => state.detailsCardMeasurement);
@@ -87,7 +100,8 @@ export function ChatCanvas({
     const probe = widthProbeRef.current;
     const htmlPreviewProbe = htmlPreviewWidthProbeRef.current;
     const detailsCardProbe = detailsCardWidthProbeRef.current;
-    if (!element || !probe || !htmlPreviewProbe || !detailsCardProbe) return;
+    const lineWidthProbe = lineWidthProbeRef.current;
+    if (!element || !probe || !htmlPreviewProbe || !detailsCardProbe || !lineWidthProbe) return;
     const findBar =
       detailsCardTopInset > 0 ? element.querySelector<HTMLElement>("[data-thread-find-bar]") : null;
     let disposed = false;
@@ -156,12 +170,24 @@ export function ChatCanvas({
           timelineGutter: timelineElement
             ? (timelineElement.offsetWidth - timelineElement.clientWidth) / 2
             : 0,
+          ...(columnsEnabled && {
+            columns: {
+              request: { columns: requestedColumns, fit: fitColumns, lineWidth },
+              charWidth: lineWidthProbe.getBoundingClientRect().width / LINE_WIDTH_SAMPLE.length,
+            },
+          }),
         },
         rightPanelOpen,
       );
     };
     measure();
-    const observed: Element[] = [element, probe, htmlPreviewProbe, detailsCardProbe];
+    const observed: Element[] = [
+      element,
+      probe,
+      htmlPreviewProbe,
+      detailsCardProbe,
+      lineWidthProbe,
+    ];
     if (findBar) observed.push(findBar);
     if (timelineElement) observed.push(timelineElement);
     const stopObserving = observeResize(observed, measure);
@@ -180,7 +206,17 @@ export function ChatCanvas({
       stopObserving();
       stopObservingComposer?.();
     };
-  }, [store, composerOverlayElement, timelineElement, detailsCardTopInset, rightPanelOpen]);
+  }, [
+    store,
+    composerOverlayElement,
+    timelineElement,
+    detailsCardTopInset,
+    rightPanelOpen,
+    columnsEnabled,
+    requestedColumns,
+    fitColumns,
+    lineWidth,
+  ]);
   const detailsCardInlineOpen = useRightPanelStore((state) =>
     threadRef === null
       ? false
@@ -202,6 +238,7 @@ export function ChatCanvas({
     detailsCardTopInset: model.detailsCardTopInset,
     preferredDetailsCard: model.preferredDetailsCard,
     detailsCardPlacement: model.detailsCardPlacement,
+    columns: model.columns,
   };
   const { layout } = context;
   const frame = layout.overlapsChat ? layout.frame : null;
@@ -209,7 +246,13 @@ export function ChatCanvas({
   // A floating preview over the lower half of the chat covers the timeline's last rows.
   const previewEndInset =
     !frame || frame.y + frame.height / 2 < height / 2 ? null : Math.ceil(height - frame.y);
-  const timelineContext = { previewEndInset, registerTimeline };
+  const timelineContext = {
+    previewEndInset,
+    registerTimeline,
+    leadingColumns: (model.columns?.count ?? 1) - 1,
+    columnWidth: model.columns?.width ?? 0,
+    columnStride: (model.columns?.width ?? 0) + CHAT_COLUMN_GAP,
+  };
   const htmlPreviewLane =
     layout.htmlPreview.width > layout.chat.width
       ? {
@@ -224,12 +267,16 @@ export function ChatCanvas({
         ref={elementRef}
         data-chat-canvas
         data-preview-overlaps-chat={layout.overlapsChat || undefined}
+        data-chat-columns={(model.columns?.count ?? 1) > 1 || undefined}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         style={
           {
             "--chat-timeline-gutter": `${measurements.timelineGutter}px`,
             "--chat-lane-inset-start": `${layout.chat.insetStart}px`,
             "--chat-lane-inset-end": model.chatLaneInsetEnd,
+            ...(model.chatLaneWidth === null
+              ? null
+              : { "--chat-content-max-width": `${model.chatLaneWidth}px` }),
             ...htmlPreviewLane,
           } as CSSProperties
         }
@@ -237,7 +284,7 @@ export function ChatCanvas({
         <div
           ref={widthProbeRef}
           aria-hidden
-          className="pointer-events-none invisible absolute h-0 w-(--chat-content-max-width) min-w-[40rem] box-content ps-3 sm:ps-12 sm:in-[[data-chat-pane]]:ps-4"
+          className="pointer-events-none invisible absolute h-0 w-(--chat-width-setting) min-w-[40rem] box-content ps-3 sm:ps-12 sm:in-[[data-chat-pane]]:ps-4"
         />
         <div
           ref={htmlPreviewWidthProbeRef}
@@ -249,6 +296,11 @@ export function ChatCanvas({
           aria-hidden
           className="pointer-events-none invisible absolute h-0 w-(--thread-details-panel-width)"
         />
+        <div aria-hidden className="pointer-events-none invisible absolute size-0 overflow-hidden">
+          <span ref={lineWidthProbeRef} className="inline-block whitespace-pre text-sm">
+            {LINE_WIDTH_SAMPLE}
+          </span>
+        </div>
         <ChatCanvasTimelineContext value={timelineContext}>{children}</ChatCanvasTimelineContext>
       </div>
     </ChatCanvasContext>

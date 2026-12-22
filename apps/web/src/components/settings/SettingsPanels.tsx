@@ -554,7 +554,14 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Diff colors`]
       : []),
     ...(settings.layoutMode !== DEFAULT_UNIFIED_SETTINGS.layoutMode ? [gt`Layout`] : []),
-    ...(settings.chatWidth !== DEFAULT_UNIFIED_SETTINGS.chatWidth ? [gt`Chat width`] : []),
+    ...(settings.chatWidth !== DEFAULT_UNIFIED_SETTINGS.chatWidth ||
+    settings.chatLineWidth !== DEFAULT_UNIFIED_SETTINGS.chatLineWidth
+      ? [gt`Chat width`]
+      : []),
+    ...(settings.chatColumns !== DEFAULT_UNIFIED_SETTINGS.chatColumns ||
+    settings.chatColumnsFit !== DEFAULT_UNIFIED_SETTINGS.chatColumnsFit
+      ? [gt`Chat columns`]
+      : []),
     ...(settings.htmlPreviewWidth !== DEFAULT_UNIFIED_SETTINGS.htmlPreviewWidth
       ? [gt`HTML preview width`]
       : []),
@@ -784,6 +791,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       diffColorScheme: DEFAULT_UNIFIED_SETTINGS.diffColorScheme,
       layoutMode: DEFAULT_UNIFIED_SETTINGS.layoutMode,
       chatWidth: DEFAULT_UNIFIED_SETTINGS.chatWidth,
+      chatLineWidth: DEFAULT_UNIFIED_SETTINGS.chatLineWidth,
+      chatColumns: DEFAULT_UNIFIED_SETTINGS.chatColumns,
+      chatColumnsFit: DEFAULT_UNIFIED_SETTINGS.chatColumnsFit,
       htmlPreviewWidth: DEFAULT_UNIFIED_SETTINGS.htmlPreviewWidth,
       effortDisplay: DEFAULT_UNIFIED_SETTINGS.effortDisplay,
       mathRenderingEnabled: DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,

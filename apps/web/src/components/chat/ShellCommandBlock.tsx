@@ -11,6 +11,7 @@ import { cn } from "../../lib/utils";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { InlineButton } from "../ui/button";
 import { HighlightedTokens } from "./HighlightedTokens";
+import { useTimelineRowState } from "./timelineRowState";
 
 const WORD_CLASS_NAME = "[overflow-wrap:anywhere]";
 
@@ -56,7 +57,7 @@ function CollapsibleCommand({ code }: { code: string }) {
   const plain = <PlainWords code={code} />;
   const gt = useGT();
   const id = useId();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useTimelineRowState(`command:${code}`, false);
   const [clipped, setClipped] = useState(false);
   const measure = (box: HTMLDivElement | null) => {
     if (!box) return;

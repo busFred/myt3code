@@ -114,6 +114,8 @@ export interface TimelineRowSharedState {
   onWorktreeSetupWorkLocally: (() => void) | null;
   onOpenWorktreeSetupTerminal: ((terminalId: string) => void) | null;
   workGroupViewState: WorkGroupViewState;
+  /** A row shown in a column before the list's own, which may also be mounted in the list. */
+  leadingColumn?: boolean;
 }
 
 export interface TimelineRowActivityState {

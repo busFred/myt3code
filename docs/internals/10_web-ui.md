@@ -81,6 +81,18 @@ acts on the render it started in. A function that a child calls during render, o
 `await`, comes from a module-level factory memoized on its inputs, so its closure keeps only
 those inputs.
 
+## Timeline columns
+
+With several message columns, the timeline is still one list with one scroll position, in the last
+column. The columns before it draw the rows above that list's viewport and derive their place from
+it, so follow, find, position restore and the minimap know only the list. A row that crosses a seam
+is mounted twice, which puts two rules on row components:
+
+- State that changes what a row shows, such as an open section, uses
+  [`useTimelineRowState`](../../apps/web/src/components/chat/timelineRowState.ts) instead of
+  `useState`, or the two copies differ and the text no longer lines up at the seam.
+- A row that acts when it mounts checks `leadingColumn` in its row context, or it acts twice.
+
 ## Thread pop-out windows
 
 A pop-out is an empty `about:blank` window that the main page draws into with a React portal

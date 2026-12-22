@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { resolveChatCanvasLayout } from "./chatCanvasLayout";
 import type { resolveThreadDetailsCardLayout } from "./threadDetailsCardLayout";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { resolveChatCanvasModel } from "./canvasStore";
 
 /** The inline details card's measured full-density height at a card width. */
 export interface DetailsCardMeasurement {
@@ -21,6 +21,8 @@ export const ChatCanvasContext = createContext<{
   preferredDetailsCard: ReturnType<typeof resolveThreadDetailsCardLayout>;
   /** Where the inline card sits now; null when it shows as a popover. */
   detailsCardPlacement: ReturnType<typeof resolveThreadDetailsCardLayout>;
+  /** Null before the canvas is measured and where the chat cannot split into columns. */
+  columns?: ReturnType<typeof resolveChatCanvasModel>["columns"];
 } | null>(null);
 
 export const useChatCanvas = () => useContext(ChatCanvasContext);
@@ -28,4 +30,9 @@ export const useChatCanvas = () => useContext(ChatCanvasContext);
 export const ChatCanvasTimelineContext = createContext<{
   previewEndInset: number | null;
   registerTimeline: (element: HTMLElement | null) => void;
+  /** Columns before the one the timeline's list sits in. */
+  leadingColumns: number;
+  columnWidth: number;
+  /** From one column's start edge to the next one's. */
+  columnStride: number;
 } | null>(null);

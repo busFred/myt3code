@@ -1,6 +1,6 @@
 import { useGT } from "gt-react";
 import { CodeIcon, WorkflowIcon } from "lucide-react";
-import { Suspense, use, useState, type ReactNode } from "react";
+import { Suspense, use, type ReactNode } from "react";
 
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { Button } from "../ui/button";
@@ -8,6 +8,7 @@ import { MarkdownCodeBlock } from "./MarkdownCodeBlock";
 import { findRevealRef, MarkdownFindContext } from "./markdownFindContext";
 import { MermaidDiagram } from "./MermaidDiagram";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useTimelineRowState } from "./timelineRowState";
 
 export function MarkdownMermaidCodeBlock({
   code,
@@ -25,7 +26,7 @@ export function MarkdownMermaidCodeBlock({
   children: ReactNode;
 }) {
   const gt = useGT();
-  const [showCode, setShowCode] = useState(false);
+  const [showCode, setShowCode] = useTimelineRowState(`source:${code}`, false);
   const searching = use(MarkdownFindContext);
   const revealSource = () => setShowCode(true);
   const sourceRevealRef = findRevealRef(revealSource);
@@ -49,7 +50,7 @@ export function MarkdownMermaidCodeBlock({
                 type="button"
                 variant="ghost-muted"
                 size="icon-xs"
-                onClick={() => setShowCode((value) => !value)}
+                onClick={() => setShowCode(!showCode)}
                 aria-label={toggleLabel}
               />
             }

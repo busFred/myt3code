@@ -28,6 +28,7 @@ import {
 } from "./MarkdownCodeBlock.logic";
 import { reportMarkdownActionFailure } from "./markdownActionFailure";
 import { PierreEntryIcon } from "./PierreEntryIcon";
+import { useTimelineRowState } from "./timelineRowState";
 
 const MAX_HIGHLIGHT_CACHE_ENTRIES = 500;
 const MAX_HIGHLIGHT_CACHE_MEMORY_BYTES = 50 * 1024 * 1024;
@@ -132,6 +133,9 @@ function MarkdownCodeBlockTitleContent({
   );
 }
 
+/** Enough to tell a message's code blocks apart, and settled early while one streams. */
+const CODE_KEY_LENGTH = 80;
+
 export function MarkdownCodeBlock({
   code,
   language,
@@ -169,7 +173,10 @@ export function MarkdownCodeBlock({
       ),
   });
   const defaultWrapped = useClientSettings((settings) => settings.wordWrap);
-  const [wrapOverride, setWrapOverride] = useState<boolean | null>(null);
+  const [wrapOverride, setWrapOverride] = useTimelineRowState<boolean | null>(
+    `wrap:${language}:${code.slice(0, CODE_KEY_LENGTH)}`,
+    null,
+  );
   const wrapped = wrapOverride ?? defaultWrapped;
   const wrapLabel = wrapped ? gt`Disable line wrap` : gt`Wrap lines`;
   const copyLabel = copied ? gt`Copied` : gt`Copy code`;
