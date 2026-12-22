@@ -257,6 +257,19 @@ export function createProjectEnvironmentAtoms<R, E>(
       scheduler: projectScheduler,
       concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
     }),
+    writeHostFile: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:write-host-file",
+      tag: WS_METHODS.projectsWriteHostFile,
+      scheduler: fileScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.relativePath]),
+      },
+      execute: (input) =>
+        requestGuarded(WS_METHODS.projectsWriteHostFile, input).pipe(
+          Effect.tap(() => fileMetadata.invalidate(input.relativePath)),
+        ),
+    }),
     writeFile: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:write-file",
       tag: WS_METHODS.projectsWriteFile,

@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   optimistic: null as ProjectReadFileResult | null,
   optimisticListeners: new Set<() => void>(),
   writeFile: vi.fn(),
+  saveCommand: null as unknown,
   assetUrl: { _tag: "Loading" } as import("~/assets/assetUrls").AssetUrlState,
   assetUrlForRevision: null as
     | ((revision: string | null | undefined) => import("~/assets/assetUrls").AssetUrlState)
@@ -32,8 +33,10 @@ const state = vi.hoisted(() => ({
 
 vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => ({
   ...(await original()),
-  runAtomCommand: ((_registry: unknown, _command: unknown, request: unknown) =>
-    state.writeFile(request)) as never,
+  runAtomCommand: ((_registry: unknown, command: unknown, request: unknown) => {
+    state.saveCommand = command;
+    return state.writeFile(request);
+  }) as never,
 }));
 vi.mock(import("~/state/session"), async (original) => ({
   ...(await original()),
@@ -54,7 +57,7 @@ vi.mock(import("~/state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const homeConfig = Atom.make({
     homeDirectory: "/home/me",
-    environment: { capabilities: {}, platform: { os: "linux" } },
+    environment: { capabilities: { hostFileWrites: true }, platform: { os: "linux" } },
   });
   return {
     ...actual,
@@ -72,6 +75,10 @@ vi.mock(import("~/state/projects"), async (original) => {
     ...actual,
     projectEnvironment: {
       ...actual.projectEnvironment,
+      writeHostFile: {
+        ...actual.projectEnvironment.writeHostFile,
+        permissionAtom: (() => Atom.make(true)) as never,
+      },
       listEntries: ((target: { input: { cwd: string } }) =>
         Atom.make(
           target.input.cwd === "/missing"
@@ -246,6 +253,7 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
   confirmProjectFileQueryData: () => true,
 }));
 
+import { projectEnvironment } from "~/state/projects";
 import { __resetClientSettingsPersistenceForTests } from "~/hooks/useSettings";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { buildFileReviewComment } from "~/reviewCommentContext";

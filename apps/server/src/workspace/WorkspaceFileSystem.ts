@@ -178,6 +178,16 @@ export class WorkspaceFileSystem extends Context.Service<
       | WorkspacePaths.WorkspacePathOutsideRootError
       | KnownWorkspaces.UnknownWorkspaceError
     >;
+    /**
+     * Overwrites an existing file anywhere the server's OS user can write, named by an absolute or
+     * `~/` path. It reaches shell profiles, so callers need terminal access, not `filesystem:write`.
+     */
+    readonly writeHostFile: (
+      input: ProjectWriteFileInput,
+    ) => Effect.Effect<
+      ProjectWriteFileResult,
+      WorkspaceFileSystemError | WorkspacePaths.WorkspacePathOutsideRootError
+    >;
   }
 >()("t3/workspace/WorkspaceFileSystem") {}
 
@@ -824,6 +834,97 @@ export const make = Effect.gen(function* () {
     return { relativePath: target.relativePath };
   });
 
+  const writeHostFile: WorkspaceFileSystem["Service"]["writeHostFile"] = Effect.fn(
+    "WorkspaceFileSystem.writeHostFile",
+  )(function* (input) {
+    const hostPath = expandHomePath(
+      yield* toHostPath(input.relativePath),
+      yield* HostProcess.HomeDirectory,
+    );
+    const refusal = new WorkspacePaths.WorkspacePathOutsideRootError({
+      workspaceRoot: input.cwd,
+      relativePath: input.relativePath,
+    });
+    if (!path.isAbsolute(hostPath) || isNetworkPath(hostPath)) return yield* refusal;
+    const operationError =
+      (operation: WorkspaceFileSystemOperationError["operation"], operationPath: string) =>
+      (cause: unknown) =>
+        new WorkspaceFileSystemOperationError({
+          workspaceRoot: input.cwd,
+          relativePath: input.relativePath,
+          resolvedPath: operationPath,
+          operationPath,
+          operation,
+          cause,
+        });
+    const realTargetPath = yield* Effect.tryPromise({
+      try: () => NodeFSP.realpath(hostPath),
+      catch: operationError("realpath-target", hostPath),
+    });
+    const inGitFolder = (checkedPath: string) =>
+      Effect.tryPromise({
+        try: () => isInGitFolder(checkedPath),
+        catch: operationError("stat", checkedPath),
+      });
+    if (
+      isNetworkPath(realTargetPath) ||
+      (yield* isServerInternalPath(realTargetPath)) ||
+      (yield* inGitFolder(realTargetPath)) ||
+      (yield* inGitFolder(path.resolve(hostPath)))
+    ) {
+      return yield* refusal;
+    }
+    // Two clients can save the same file at once, and a cancelled save still finishes its write.
+    const outcome = yield* Effect.tryPromise({
+      try: async () => {
+        // Never creates a file, and writes only once the open file proves to be the one edited.
+        const handle = await NodeFSP.open(
+          realTargetPath,
+          NodeFS.constants.O_RDWR |
+            (NodeFS.constants.O_NOFOLLOW ?? 0) |
+            (NodeFS.constants.O_NONBLOCK ?? 0),
+        );
+        try {
+          const stat = await handle.stat();
+          if (!stat.isFile()) return "not-file";
+          // One grown past what was edited is not read: a log can reach any size.
+          if (stat.size > Buffer.byteLength(UTF8_BOM + input.previousContents)) {
+            return "changed";
+          }
+          const current = await handle.readFile();
+          // Decoding drops a BOM, as readFile's does; malformed text never equals what it returned.
+          if (new TextDecoder().decode(current) !== input.previousContents) return "changed";
+          const keepsBom =
+            !input.contents.startsWith(UTF8_BOM) &&
+            current.subarray(0, 3).equals(Buffer.from(UTF8_BOM));
+          const next = Buffer.from(keepsBom ? UTF8_BOM + input.contents : input.contents);
+          try {
+            await overwrite(handle, next);
+          } catch (cause) {
+            // A full disk can stop the save halfway, so put the old contents back.
+            await overwrite(handle, current).catch(() => undefined);
+            throw cause;
+          }
+          return "written";
+        } finally {
+          await handle.close();
+        }
+      },
+      catch: operationError("write-file", realTargetPath),
+    }).pipe(Effect.uninterruptible, (save) => hostFileSaves.withLock(realTargetPath, save));
+    if (outcome !== "written") {
+      const refused = {
+        workspaceRoot: input.cwd,
+        relativePath: input.relativePath,
+        resolvedPath: realTargetPath,
+      };
+      return yield* outcome === "changed"
+        ? new WorkspaceFileChangedError(refused)
+        : new WorkspacePathNotFileError(refused);
+    }
+    return { relativePath: input.relativePath };
+  });
+
   // One at a time per file: two saves made from the same text must not both replace it. Hard links
   // are one file under several paths, so those saves also take turns on the inode. The path lock
   // always comes first, so the two cannot deadlock.
@@ -859,7 +960,7 @@ export const make = Effect.gen(function* () {
     );
   });
 
-  return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile });
+  return WorkspaceFileSystem.of({ getMetadata, readFile, writeFile, writeHostFile });
 });
 
 export const layer = Layer.effect(WorkspaceFileSystem, make);

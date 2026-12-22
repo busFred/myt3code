@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { AuthFilesystemWriteScope } from "@t3tools/contracts/auth";
+import { AuthFilesystemWriteScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ProjectWriteFileError } from "@t3tools/contracts/project";
 import {
@@ -215,19 +215,24 @@ function fileSaveKey({ environmentId, cwd, relativePath }: FileSaveTarget): stri
   return `${environmentId}\u0000${cwd}\u0000${relativePath}`;
 }
 
+// A file outside the project can be a shell profile, so saving one needs terminal access.
+const writeScopeOf = ({ relativePath }: FileSaveTarget) =>
+  isHostPath(relativePath) ? AuthTerminalOperateScope : AuthFilesystemWriteScope;
+
 const fileSaveSessions = createFileSaveSessions({
   debounceMs: 500,
-  canPersist: ({ environmentId, cwd, relativePath }) => {
-    if (!readEnvironmentScope(environmentId, AuthFilesystemWriteScope)) return false;
+  canPersist: (target) => {
+    if (!readEnvironmentScope(target.environmentId, writeScopeOf(target))) return false;
+    const { environmentId, cwd, relativePath } = target;
     const unsaved = getUnsavedProjectFile(environmentId, cwd, relativePath);
     return !unsaved?.changedOnDisk || unsaved.replaces === null;
   },
-  subscribeWritable: ({ environmentId }, onWritable) => {
-    const sessionStateAtom = environmentSession.sessionStateAtom(environmentId);
+  subscribeWritable: (target, onWritable) => {
+    const sessionStateAtom = environmentSession.sessionStateAtom(target.environmentId);
     // A dropped connection keeps the stale grant while waiting, and reconnecting
     // resolves the same grant, so only a settled grant counts as regained access.
     const settledWritable = (state: Parameters<typeof sessionHasScope>[0]) =>
-      !state.waiting && sessionHasScope(state, AuthFilesystemWriteScope);
+      !state.waiting && sessionHasScope(state, writeScopeOf(target));
     let writable = settledWritable(appAtomRegistry.get(sessionStateAtom));
     return appAtomRegistry.subscribe(sessionStateAtom, (state) => {
       const next = settledWritable(state);
@@ -236,6 +241,9 @@ const fileSaveSessions = createFileSaveSessions({
     });
   },
   persist: async ({ environmentId, cwd, relativePath }, contents) => {
+    if (isHostPath(relativePath)) {
+      return persistHostFile({ environmentId, cwd, relativePath }, contents);
+    }
     const unsaved = getUnsavedProjectFile(environmentId, cwd, relativePath);
     // Without a draft there is nothing to save, and nothing that says what a save may replace.
     if (unsaved === null) return AsyncResult.success(undefined);

@@ -462,6 +462,86 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
     );
   });
 
+  describe("writeHostFile", () => {
+    it.effect("overwrites an existing file outside the workspace, keeping its mode and BOM", () =>
+      Effect.gen(function* () {
+        const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const target = path.join(yield* makeTempDir, "script.sh");
+        yield* fileSystem.writeFileString(target, "\uFEFFa longer first version\n");
+        yield* fileSystem.chmod(target, 0o700);
+
+        yield* workspaceFileSystem.writeHostFile({
+          cwd,
+          relativePath: target,
+          contents: "short\n",
+        });
+
+        // Reading as text would strip the BOM.
+        expect([...(yield* fileSystem.readFile(target))]).toEqual([
+          0xef,
+          0xbb,
+          0xbf,
+          ...new TextEncoder().encode("short\n"),
+        ]);
+        if ((yield* HostProcess.Platform) !== "win32") {
+          expect((yield* fileSystem.stat(target)).mode & 0o777).toBe(0o700);
+        }
+      }),
+    );
+
+    it.effect("refuses new files, folders, relative paths, git folders and server state", () =>
+      Effect.gen(function* () {
+        const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const config = yield* ServerConfig.ServerConfig;
+        const cwd = yield* makeTempDir;
+        const outside = yield* makeTempDir;
+        yield* writeTextFile(cwd, "inside.txt", "kept");
+        yield* writeTextFile(outside, ".git/config", "kept");
+        yield* writeTextFile(config.secretsDir, "key", "kept");
+        const gitConfig = path.join(outside, ".git", "config");
+        const secret = path.join(config.secretsDir, "key");
+        const missing = path.join(outside, "missing.txt");
+
+        for (const relativePath of [missing, outside, "inside.txt", gitConfig, secret]) {
+          const result = yield* workspaceFileSystem
+            .writeHostFile({ cwd, relativePath, contents: "changed" })
+            .pipe(Effect.exit);
+          expect(result._tag, relativePath).toBe("Failure");
+        }
+
+        expect(yield* fileSystem.exists(missing)).toBe(false);
+        for (const kept of [path.join(cwd, "inside.txt"), gitConfig, secret]) {
+          expect(yield* fileSystem.readFileString(kept)).toBe("kept");
+        }
+      }),
+    );
+
+    it.effect.skipIf(!symlinksSupported)("checks where a link leads", () =>
+      Effect.gen(function* () {
+        const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const config = yield* ServerConfig.ServerConfig;
+        const cwd = yield* makeTempDir;
+        yield* writeTextFile(config.secretsDir, "linked", "kept");
+        const link = path.join(yield* makeTempDir, "notes.txt");
+        yield* fileSystem.symlink(path.join(config.secretsDir, "linked"), link);
+
+        const error = yield* workspaceFileSystem
+          .writeHostFile({ cwd, relativePath: link, contents: "changed" })
+          .pipe(Effect.flip);
+
+        expect(error).toBeInstanceOf(WorkspacePaths.WorkspacePathOutsideRootError);
+        expect(yield* fileSystem.readFileString(link)).toBe("kept");
+      }),
+    );
+  });
+
   describe("writeFile", () => {
     it.effect("rejects writes outside a known workspace", () =>
       Effect.gen(function* () {
