@@ -26,6 +26,7 @@ import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useWorkspaceRevision } from "../../hooks/useWorkspaceRevision";
 import { shortcutLabelForCommand } from "../../keybindings";
+import { cycleThreadTerminal } from "../../lib/cycleThreadTerminal";
 import { isEditableFocused } from "../../lib/editableFocus";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { isPreviewFocused } from "../../lib/previewFocus";
@@ -51,6 +52,7 @@ import {
   useThreadHasSubagents,
   useThreadStatus,
 } from "../../state/entities";
+import { registerCommands } from "../../shortcuts/dispatcher";
 import { useEnvironment } from "../../state/environments";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
@@ -105,7 +107,8 @@ export function ToolTabView({ threadRef, surfaceId, visible, focused }: ToolTabV
   );
 }
 
-function useToolThread(threadRef: ScopedThreadRef) {
+/** What a thread's tools read of it, whether or not its chat is mounted. */
+export function useToolThread(threadRef: ScopedThreadRef) {
   const { environmentId } = threadRef;
   const shell = useQuietThreadShell(threadRef);
   const draft = useComposerDraftStore((store) => store.getDraftSessionByRef(threadRef));
@@ -192,6 +195,11 @@ function ToolSurface({
         : { type: "error", title: gt`Unable to add to chat` },
     );
   });
+  useTerminalTabShortcuts(
+    focused && surface.kind === "terminal" && chat === null,
+    threadRef,
+    terminal,
+  );
   const getShortcutContext = useStableCallback(
     () =>
       chat?.getShortcutContext() ?? {
@@ -428,10 +436,49 @@ function useToolTerminal(
         actions.closeTerminalSession(terminalId, target);
         storeCloseTerminal(target, terminalId);
         useRightPanelStore.getState().closeTerminal(target, closing.id, terminalId);
-        focusActivePanelTerminal(target);
+        // With its last terminal the tab closes, and its group moves the focus.
+        if (closing.kind === "terminal" && closing.terminalIds.length > 1)
+          focusActivePanelTerminal(target);
       },
     ),
   };
+}
+
+/** A mounted chat runs its thread's terminal keys; without one, the focused terminal tab does. */
+function useTerminalTabShortcuts(
+  enabled: boolean,
+  threadRef: ScopedThreadRef,
+  {
+    onSplitTerminal,
+    onSplitTerminalVertical,
+    onNewTerminal,
+  }: Pick<
+    ReturnType<typeof useToolTerminal>,
+    "onSplitTerminal" | "onSplitTerminalVertical" | "onNewTerminal"
+  >,
+) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns the terminal keys while no chat of the thread does
+  useEffect(() => {
+    if (!enabled) return;
+    const handle = (run: () => unknown) => (event: KeyboardEvent) => {
+      if (getTerminalFocusOwner() !== "right-panel") return false;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) run();
+    };
+    return registerCommands(
+      {
+        "terminal.split": handle(onSplitTerminal),
+        "terminal.splitVertical": handle(onSplitTerminalVertical),
+        "terminal.new": handle(onNewTerminal),
+        "terminal.previous": handle(() =>
+          cycleThreadTerminal(threadRef, "right-panel", "previous"),
+        ),
+        "terminal.next": handle(() => cycleThreadTerminal(threadRef, "right-panel", "next")),
+      },
+      { capture: true },
+    );
+  }, [enabled, threadRef, onSplitTerminal, onSplitTerminalVertical, onNewTerminal]);
 }
 
 function PreviewSessionSync({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
