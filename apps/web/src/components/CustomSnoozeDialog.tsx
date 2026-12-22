@@ -11,11 +11,12 @@ import {
 import { Button } from "./ui/button";
 import { CalendarIcon, Settings2Icon } from "lucide-react";
 import { Calendar } from "./ui/calendar";
+import { useClientSettings } from "../hooks/useSettings";
 import { weekStartsOn } from "../timestampFormat";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useFormattingLocale } from "../i18n/I18nProvider";
 import { Popover, PopoverTrigger, PopoverPopup } from "./ui/popover";
-import { Input } from "./ui/input";
+import { TimeInput } from "./ui/time-input";
 import { Label } from "./ui/label";
 import { Toggle, ToggleGroup } from "./ui/toggle-group";
 import { Select, SelectTrigger, SelectValue, SelectPopup, SelectItem } from "./ui/select";
@@ -45,6 +46,7 @@ function startOfLocalDay(ms: number) {
 export function CustomSnoozeDialog() {
   const gt = useGT();
   const locale = useFormattingLocale();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const id = useId();
   const navigate = useNavigate();
   const [initial] = useState(() => new Date(Date.now() + 3_600_000));
@@ -161,15 +163,14 @@ export function CustomSnoozeDialog() {
                     </div>
                     <Label className="flex min-w-0 flex-col items-stretch" htmlFor={`${id}-time`}>
                       <T context="time of day">Time</T>
-                      <Input
-                        nativeInput
+                      <TimeInput
                         id={`${id}-time`}
                         className="h-9 sm:h-8"
-                        type="time"
                         required
+                        timestampFormat={timestampFormat}
                         value={time}
-                        onChange={(event) => {
-                          setTime(event.target.value);
+                        onValueChange={(value) => {
+                          setTime(value);
                           setError(null);
                         }}
                       />
