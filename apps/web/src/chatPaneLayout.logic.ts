@@ -406,6 +406,13 @@ export function removeChatPane(layout: ChatPaneLayout, id: number): ChatPaneLayo
   };
 }
 
+/** The window's last group stays, empty, when its last tab closes. */
+export function keepLastChatPane(layout: ChatPaneLayout): ChatPaneLayout {
+  return layout.root === null
+    ? { ...layout, root: makePane(1, null, false), focusedPaneId: 1 }
+    : layout;
+}
+
 export function removeChatTab(layout: ChatPaneLayout, id: number, key: string): ChatPaneLayout {
   const pane = chatPanes(layout.root).find((pane) => pane.id === id);
   const index = pane?.tabs.findIndex((tab) => chatTabKey(tab) === key) ?? -1;
@@ -479,7 +486,7 @@ export function closePaneTab(
 export function reopenPaneTab(
   layout: ChatPaneLayout,
   { tab, paneId, index, beside }: ClosedPaneTab,
-  size: Size,
+  size: ChatPaneSize,
 ): ChatPaneLayout {
   if (layout.root === null || findChatPane(layout, tab)) return openChatTab(layout, tab, "pinned");
   const panes = chatPanes(layout.root);
@@ -584,10 +591,10 @@ export function reconcilePromotedChatPanes(
     );
 }
 
-type Size = { width: number; height: number };
-type Rect = Size & { x: number; y: number };
+export type ChatPaneSize = { width: number; height: number };
+type Rect = ChatPaneSize & { x: number; y: number };
 
-export function chatPaneMinimum(node: ChatPaneNode): Size {
+export function chatPaneMinimum(node: ChatPaneNode): ChatPaneSize {
   if (!("children" in node)) return { width: MIN_WIDTH, height: MIN_HEIGHT };
   const children = node.children.map(chatPaneMinimum);
   const gap = (children.length - 1) * CHAT_PANE_GAP;
@@ -602,7 +609,14 @@ export function chatPaneMinimum(node: ChatPaneNode): Size {
       };
 }
 
-export function chatPaneGeometry(root: ChatPaneNode, size: Size) {
+/** Whether only the focused group shows: it is maximized, or the groups do not fit. */
+export function showsSingleChatPane(layout: ChatPaneLayout, size: ChatPaneSize): boolean {
+  if (layout.root === null) return true;
+  const minimum = chatPaneMinimum(layout.root);
+  return layout.maximized || size.width < minimum.width || size.height < minimum.height;
+}
+
+export function chatPaneGeometry(root: ChatPaneNode, size: ChatPaneSize) {
   const groups: { pane: ChatPane; rect: Rect }[] = [];
   const dividers: {
     split: ChatPaneSplit;
@@ -666,7 +680,7 @@ export function canAddChatPane(
   layout: ChatPaneLayout,
   id: number | null,
   direction: ChatPaneDirection,
-  size: Size,
+  size: ChatPaneSize,
 ) {
   if (layout.root === null) return true;
   if (chatPanes(layout.root).length >= MAX_CHAT_PANES) return false;
@@ -708,7 +722,7 @@ export function splitChatPane(
   id: number | null,
   target: PaneTab | null,
   direction: ChatPaneDirection,
-  size: Size,
+  size: ChatPaneSize,
 ): ChatPaneLayout {
   if (layout.root === null) {
     return target
@@ -728,7 +742,7 @@ export function splitChatPane(
 }
 
 /** Groups that share an edge with `id`: right, then left, below and above. */
-function neighborPanes(root: ChatPaneNode, id: number, size: Size): ChatPane[] {
+function neighborPanes(root: ChatPaneNode, id: number, size: ChatPaneSize): ChatPane[] {
   const { groups } = chatPaneGeometry(root, size);
   const rect = groups.find(({ pane }) => pane.id === id)?.rect;
   if (!rect) return [];
@@ -763,13 +777,16 @@ export function placeToolTab(
     fromPaneId = layout.focusedPaneId,
     size,
     holdsFiles,
+    split: maySplit = true,
     mode = "pinned",
     reveal = "focus",
   }: {
     askedPaneId?: number | null;
     fromPaneId?: number | null;
-    size: Size;
+    size: ChatPaneSize;
     holdsFiles: (tab: ToolTab) => boolean;
+    /** False keeps the grid as it is, for a tab nobody asked to see. */
+    split?: boolean;
     mode?: OpenMode;
     reveal?: Reveal;
   },
@@ -784,6 +801,7 @@ export function placeToolTab(
     neighbors.find((pane) => pane.tabs.some((tab) => tab.kind === "tool" && holdsFiles(tab))) ??
     neighbors[0];
   if (neighbor) return open(neighbor.id);
+  if (!maySplit) return open(from);
   const split = splitChatPane(layout, from, null, "right", size);
   if (split === layout) return open(from);
   const opened = openPaneTab(split, tab, { paneId: split.focusedPaneId, mode });
@@ -796,7 +814,7 @@ export function openSideChatTab(
   layout: ChatPaneLayout,
   parent: ThreadRouteTarget,
   target: ThreadRouteTarget,
-  size: Size,
+  size: ChatPaneSize,
   mode: OpenMode,
 ): ChatPaneLayout {
   if (findChatPane(layout, target)) return openChatTab(layout, target, mode);

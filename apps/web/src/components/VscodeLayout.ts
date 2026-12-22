@@ -9,11 +9,11 @@ export {
   SidebarSessionFamily,
 } from "./sidebar/SidebarSessionChildren";
 export { sessionScopeKey } from "./sidebar/sidebarSessionChildren.logic";
-export { ToolTabView } from "./toolTab/ToolTabView";
 export { UsageLimitsHover } from "./usage/UsageLimitsHover";
 export {
   closeMissingChatTab,
-  installChatPaneNavigation,
+  isChatOpenInPanes,
+  restoreClosedTab,
   canOpenThreadToSide,
   openThreadInChatPane,
   openThreadToSide,
@@ -21,3 +21,4 @@ export {
   keepChatPaneTab,
   jumpToChatTab,
 } from "../chatPaneActions";
+export { installChatPaneNavigation } from "../toolTabBridge";
