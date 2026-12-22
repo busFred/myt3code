@@ -400,6 +400,17 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           Effect.map((config) => (config.appImage as { artifactName: string }).artifactName),
         );
 
+      const { linux } = yield* createBuildConfig(
+        "linux",
+        "AppImage",
+        "0.0.37",
+        false,
+        false,
+        undefined,
+        undefined,
+      );
+      assert.deepEqual((linux as { target: string[] }).target, ["AppImage"]);
+
       const stable = yield* appImageName("0.0.37");
       const nightly = yield* appImageName("0.0.38-nightly.20261026.3740");
 
