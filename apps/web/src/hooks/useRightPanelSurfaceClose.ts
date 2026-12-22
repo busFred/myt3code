@@ -55,6 +55,8 @@ function useDiscardUnusedSideChat() {
 export function useRightPanelSurfaceClose(input: {
   readonly threadRef: ScopedThreadRef | null;
   readonly terminalLabelsById: ReadonlyMap<string, string>;
+  /** The thread's surfaces are tabs in several groups, whose own order decides the next focus. */
+  readonly inGroups?: boolean;
 }) {
   const m = useMessages();
   const { threadRef, terminalLabelsById } = input;
@@ -149,7 +151,7 @@ export function useRightPanelSurfaceClose(input: {
     if (nextActiveSurface?.kind === "preview" && nextActiveSurface.resourceId) {
       setActivePreviewTab(threadRef, nextActiveSurface.resourceId);
     }
-    focusPanelTerminalAfterClose(threadRef, activeSurfaceId);
+    if (!input.inGroups) focusPanelTerminalAfterClose(threadRef, activeSurfaceId);
   };
   const labelFor = (terminalId: string) =>
     terminalLabelsById.get(terminalId) ?? getTerminalLabel(terminalId, m);

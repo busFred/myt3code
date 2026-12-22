@@ -136,7 +136,6 @@ export interface RightPanelTabsHandle {
 export interface RightPanelTabsProps {
   ref?: Ref<RightPanelTabsHandle>;
   mode: PreviewPanelMode;
-  docked?: boolean;
   maximized?: boolean;
   open?: boolean;
   restoreFocusOnUnmount?: (origin: HTMLElement | null) => HTMLElement | null;
@@ -210,7 +209,9 @@ export interface PullRequestTabStatus {
 
 export type PullRequestTabStatusSeed = Pick<PullRequestTabStatus, "state" | "isDraft">;
 
-function shouldOpenDefaultBrowserProfileFromMenuClick(pointerType: string | undefined): boolean {
+export function shouldOpenDefaultBrowserProfileFromMenuClick(
+  pointerType: string | undefined,
+): boolean {
   return pointerType !== "touch";
 }
 
@@ -339,7 +340,7 @@ function DisabledReasonTooltip(props: { reason: string; trigger: ReactElement })
   return <SharedTooltipTrigger render={props.trigger} label={props.reason} disabled={false} />;
 }
 
-function SurfaceMenuItem(props: {
+export function SurfaceMenuItem(props: {
   available: boolean;
   disabledReason?: string;
   shortcut: string;
@@ -364,7 +365,7 @@ function SurfaceMenuItem(props: {
   return <DisabledReasonTooltip reason={props.disabledReason} trigger={item} />;
 }
 
-function RightPanelEmptyState(props: {
+export interface SurfaceLauncherProps {
   open: boolean;
   onAddBrowser: () => void;
   onAddBrowserInProfile: (profileId: string) => void;
@@ -389,12 +390,10 @@ function RightPanelEmptyState(props: {
   subagentsAvailable: boolean;
   sideChatAvailable: boolean;
   sideChatDisabledReason: string | null;
-}) {
-  const gt = useGT();
-  const messages = useMessages();
-  const [highlight, setHighlight] = useState(-1);
+}
 
-  const actions = [
+export function surfaceLauncherActions(props: SurfaceLauncherProps, messages: MessageResolver) {
+  return [
     {
       label: msg("Browser"),
       icon: Globe2,
@@ -482,8 +481,20 @@ function RightPanelEmptyState(props: {
         ]
       : []),
   ] as const;
+}
 
-  type SurfaceAction = (typeof actions)[number];
+export type SurfaceAction = ReturnType<typeof surfaceLauncherActions>[number];
+
+export function RightPanelEmptyState(
+  props: SurfaceLauncherProps & {
+    /** Replaces the panel's own list. */
+    actions?: ReadonlyArray<SurfaceAction>;
+  },
+) {
+  const gt = useGT();
+  const messages = useMessages();
+  const [highlight, setHighlight] = useState(-1);
+  const actions = props.actions ?? surfaceLauncherActions(props, messages);
 
   const availableActions = actions.filter((action) => action.available);
   const highlightIndex =
@@ -655,7 +666,7 @@ function RightPanelEmptyState(props: {
   );
 }
 
-function surfaceTitle(
+export function surfaceTitle(
   surface: RightPanelSurface,
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
   terminalLabelsById: ReadonlyMap<string, string>,
@@ -725,7 +736,7 @@ function sameOrigin(left: string, right: string): boolean {
   }
 }
 
-function previewFaviconOf(
+export function previewFaviconOf(
   surface: RightPanelSurface,
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
   desktopByTabId: Readonly<Record<string, DesktopPreviewOverlay>>,
@@ -738,7 +749,7 @@ function previewFaviconOf(
   return { url, capturedUrl };
 }
 
-function SurfaceIcon({
+export function SurfaceIcon({
   surface,
   previewUrl,
   previewCapturedUrl,
@@ -1274,7 +1285,7 @@ function RightPanelTab(
         "cursor-pointer group/tab relative isolate flex h-6 max-w-36 shrink-0 items-center gap-0.5 rounded-md pr-2 pl-1.5 text-xs",
         props.ownsDesktopTitleBar && "[-webkit-app-region:no-drag]",
         props.active
-          ? "bg-accent text-foreground in-[[data-chat-pane-right]]:bg-(--surface-raised)"
+          ? "bg-accent text-foreground"
           : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
         props.selected &&
           "bg-primary/15 text-foreground ring-1 ring-inset ring-primary/50 hover:bg-primary/20",
@@ -1295,8 +1306,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const gt = useGT();
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
-  const docked = props.docked && props.mode === "inline";
-  const ownsDesktopTitleBar = isElectron && props.mode === "inline" && !docked;
+  const ownsDesktopTitleBar = isElectron && props.mode === "inline";
   const browserProfiles = useBrowserDefaults().profiles;
   const { resolvedTheme } = useTheme();
   const tabListRef = useRef<HTMLDivElement>(null);
@@ -1750,17 +1760,11 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     >
       <div
         className={cn(
-          "flex shrink-0 items-center gap-1 pl-2",
-          docked
-            ? "h-[2.1875rem] border-b border-border pr-2"
-            : "h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)]",
-          !docked && (props.mode === "inline" && !props.layoutControls ? "pr-28" : "pr-3"),
+          "flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center gap-1 pl-2",
+          props.mode === "inline" && !props.layoutControls ? "pr-28" : "pr-3",
           ownsDesktopTitleBar && "drag-region",
           ownsDesktopTitleBar && "wco:pr-(--workspace-native-controls-inset)",
-          !docked &&
-            props.mode === "inline" &&
-            props.maximized &&
-            COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+          props.mode === "inline" && props.maximized && COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
         )}
         data-right-panel-tabbar
       >
@@ -2025,7 +2029,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   );
 }
 
-function DeviceTabTooltip(props: {
+export function DeviceTabTooltip(props: {
   surface: Extract<RightPanelSurface, { kind: "device" }>;
   environmentId: EnvironmentId | null;
   title: string;
