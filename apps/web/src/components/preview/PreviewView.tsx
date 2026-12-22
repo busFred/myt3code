@@ -144,6 +144,8 @@ interface Props {
   tabId?: string | null;
   configuredUrls?: ReadonlyArray<string> | undefined;
   visible: boolean;
+  /** Whether zoom, find, refresh and the like act on this page. Every visible one by default. */
+  shortcutsEnabled?: boolean;
   onSendAnnotation?: (
     annotation: PreviewAnnotationPayload,
     image: ComposerImageAttachment | null,
@@ -209,6 +211,7 @@ export function PreviewView({
   tabId: requestedTabId,
   configuredUrls,
   visible,
+  shortcutsEnabled = visible,
   onSendAnnotation,
 }: Props) {
   const gt = useGT();
@@ -963,7 +966,7 @@ export function PreviewView({
     };
   }, [runtimeTabId]);
 
-  // Subscribe only while visible; ChatView always owns URL-aware toggle-panel handling.
+  // Several pages can be visible, one per chat group; ChatView always owns URL-aware toggle-panel handling.
   const view = useOwnerWindow();
   const onPreviewAction = useEffectEvent(
     (action: Parameters<Parameters<typeof subscribePreviewAction>[0]>[0]) => {
@@ -997,9 +1000,9 @@ export function PreviewView({
       }
     },
   );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to preview and desktop menu actions while the view is visible
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to preview and desktop menu actions while this page takes them
   useEffect(() => {
-    if (!visible) return;
+    if (!shortcutsEnabled) return;
     const unsubscribeAction = subscribePreviewAction((action) => onPreviewAction(action), view);
     // A focused page swallows its own keydowns, so the desktop forwards these
     // shortcuts from the guest as menu actions instead. The guest is in the main window.
@@ -1016,7 +1019,7 @@ export function PreviewView({
       unsubscribeAction();
       unsubscribeMenu?.();
     };
-  }, [visible, view]);
+  }, [shortcutsEnabled, view]);
 
   const desktopSlotShown = Boolean(
     runtimeTabId && snapshot && !isServerTab && !showEmptyState && previewBridge,

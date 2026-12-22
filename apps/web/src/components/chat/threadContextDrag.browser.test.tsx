@@ -1,4 +1,5 @@
 import { memo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -58,13 +59,21 @@ describe("useThreadContextDrop", () => {
     expect(drafts.get("thread-a")).toEqual([]);
   });
 
-  it("reserves the bottom edge for splitting even over the composer", async () => {
+  it("reserves the bottom edge for splitting even over the composer, also under a desktop page", async () => {
     await using screen = await render(
       <div
         data-chat-pane="1"
         style={{ position: "fixed", left: 32, top: 32, width: 400, height: 200 }}
       >
         <div {...threadContextDropTargetProps()} style={{ position: "absolute", inset: 0 }} />
+        {/* A desktop page's layer covers its group without being inside it. */}
+        {createPortal(
+          <div
+            data-preview-viewport="page"
+            style={{ position: "fixed", left: 32, top: 32, width: 400, height: 200, zIndex: 30 }}
+          />,
+          document.body,
+        )}
       </div>,
     );
     using _drag = { [Symbol.dispose]: endThreadContextDrag };

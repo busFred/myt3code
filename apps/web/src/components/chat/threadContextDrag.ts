@@ -87,7 +87,10 @@ function setDropMarker(next: DropMarker | null) {
 }
 
 function findDropTarget(point: Point, onPane: boolean, onComposer: boolean): DropTarget | null {
-  const element = document.elementFromPoint(point.x, point.y);
+  // A live desktop page is drawn in its own layer over its group, so look under it.
+  const element = document
+    .elementsFromPoint(point.x, point.y)
+    .find((entry) => entry.closest("[data-preview-viewport]") === null);
   const composer = onComposer ? element?.closest<HTMLElement>(`[${DROP_TARGET_ATTRIBUTE}]`) : null;
   const composerDrop = composer
     ? { composer, marker: { element: composer, attribute: DROP_OVER_ATTRIBUTE, value: "true" } }

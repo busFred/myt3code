@@ -1,5 +1,5 @@
 import { T } from "gt-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, use, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "../components/ui/button";
@@ -11,6 +11,7 @@ import { connectBrowserSurfaceFocus } from "./browserSurfaceFocus";
 import {
   acquireBrowserSurface,
   browserSurfaceElementId,
+  BrowserSurfacePlaceContext,
   useBrowserSurfaceStore,
 } from "./browserSurfaceStore";
 import { observeResize } from "../lib/observeResize";
@@ -69,6 +70,7 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
     fitSourceContent = false,
     children,
   } = props;
+  const place = use(BrowserSurfacePlaceContext);
   const presentationRef = useRef({ visible, cornerRadius, zIndex });
   const updateRef = useRef<(() => void) | null>(null);
   const [lifted, setLifted] = useState<{ zIndex: number; container: Element } | null>(null);
@@ -148,8 +150,9 @@ function MainWindowBrowserSurfaceSlot(props: BrowserSurfaceSlotProps) {
     updateRef.current?.();
   }, [
     cornerRadius,
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A layoutVersion bump means the slot moved without resizing, so it re-presents at the new position.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A new layoutVersion or place means the slot moved without resizing, so it re-presents at the new position.
     layoutVersion,
+    place,
     visible,
     zIndex,
   ]);

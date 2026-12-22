@@ -1,3 +1,4 @@
+import { createContext } from "react";
 import { create } from "zustand";
 
 export interface BrowserSurfaceRect {
@@ -55,6 +56,9 @@ export interface BrowserSurfaceLease {
   ) => boolean;
   readonly release: () => void;
 }
+
+/** Where the slot's chat group is. A page's layer follows its slot when this changes. */
+export const BrowserSurfacePlaceContext = createContext<string | null>(null);
 
 /** DOM id of a tab's fixed webview layer, so a slot can claim it with aria-owns. */
 export const browserSurfaceElementId = (tabId: string): string =>
