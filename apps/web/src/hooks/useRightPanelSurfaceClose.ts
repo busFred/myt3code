@@ -155,15 +155,17 @@ export function useRightPanelSurfaceClose(input: {
   };
   const labelFor = (terminalId: string) =>
     terminalLabelsById.get(terminalId) ?? getTerminalLabel(terminalId, m);
+  /** The names of the terminals that closing these surfaces ends. */
+  const terminalLabels = (toClose: readonly RightPanelSurface[]) =>
+    threadRef && readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)
+      ? toClose.flatMap((surface) =>
+          surface.kind === "terminal" ? surface.terminalIds.map(labelFor) : [],
+        )
+      : [];
   const closeSurfaces = (toClose: readonly RightPanelSurface[]) => {
     if (!threadRef) return;
     closeAfterAgentBrowserConfirmation(toClose, () => {
-      const labels = readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)
-        ? toClose.flatMap((surface) =>
-            surface.kind === "terminal" ? surface.terminalIds.map(labelFor) : [],
-          )
-        : [];
-      const [first, ...rest] = labels;
+      const [first, ...rest] = terminalLabels(toClose);
       if (first === undefined) {
         finishClose(toClose);
         return;
@@ -213,5 +215,8 @@ export function useRightPanelSurfaceClose(input: {
     closeOtherSurfaces,
     closeSurfacesToRight,
     closeAllSurfaces,
+    terminalLabels,
+    /** Closes without asking, for a caller that asked about several threads' surfaces at once. */
+    closeConfirmed: finishClose,
   };
 }

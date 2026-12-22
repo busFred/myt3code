@@ -2,7 +2,7 @@ import type { AnyRouter } from "@tanstack/react-router";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 import {
   activeChatTab,
   canAddChatPane,
@@ -36,13 +36,21 @@ import {
 import { updateChatPaneLayout, useChatPaneStore } from "./chatPaneStore";
 import { type ClosedView, useClosedViewStore } from "./closedViewStore";
 import { openCommandPalette } from "./commandPaletteBus";
+import { agentControlledBrowserCloseConfirmation } from "./components/ChatView.logic";
 import { toastManager } from "./components/ui/toast";
 import { useComposerDraftStore } from "./composerDraftStore";
 import { createNewThreadHandler } from "./hooks/useHandleNewThread";
 import { getClientSettings } from "./hooks/useSettings";
+import { confirmTerminalClose } from "./lib/terminalCloseConfirm";
 import { focusTerminal } from "./lib/terminalFocus";
 import { requestWorkspaceFocus } from "./lib/workspaceFocus";
-import { selectThreadRightPanelState, useRightPanelStore } from "./rightPanelStore";
+import { readLocalApi } from "./localApi";
+import { readThreadPreviewState } from "./previewStateStore";
+import {
+  type RightPanelSurface,
+  selectThreadRightPanelState,
+  useRightPanelStore,
+} from "./rightPanelStore";
 import { mSource as m } from "gt-react";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { readThreadShell } from "./state/entities";
@@ -206,14 +214,51 @@ export function openInPane(paneId: number, run: () => void | PromiseLike<unknown
   else done();
 }
 
-const closeToolTabByKey = new Map<string, () => void>();
+interface ToolTabCloser {
+  /** Closes as the tab's own button does, which can ask first. */
+  readonly close: () => void;
+  readonly closeConfirmed: () => void;
+  /** The terminals closing the tab ends. */
+  readonly terminalLabels: () => ReadonlyArray<string>;
+}
+
+const toolTabClosers = new Map<string, ToolTabCloser>();
 
 /** A tool tab's strip item knows how to close it: it holds the confirmations and sessions. */
-export function registerToolTabClose(key: string, close: () => void): () => void {
-  closeToolTabByKey.set(key, close);
+export function registerToolTabCloser(key: string, closer: ToolTabCloser): () => void {
+  toolTabClosers.set(key, closer);
   return () => {
-    if (closeToolTabByKey.get(key) === close) closeToolTabByKey.delete(key);
+    if (toolTabClosers.get(key) === closer) toolTabClosers.delete(key);
   };
+}
+
+/** Asks once about everything that closing these tabs would interrupt. */
+async function confirmToolTabsClose(tabs: ReadonlyArray<PaneTab>): Promise<boolean> {
+  const pages: Array<RightPanelSurface> = [];
+  const agentPages: Record<string, { readonly controller: "agent" }> = {};
+  for (const tab of tabs) {
+    if (isChatTab(tab)) continue;
+    const surface = selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      tab.threadRef,
+    ).surfaces.find((entry) => entry.id === tab.surfaceId);
+    if (surface?.kind !== "preview" || surface.resourceId === null) continue;
+    const { desktopByTabId } = readThreadPreviewState(tab.threadRef);
+    if (desktopByTabId[surface.resourceId]?.controller !== "agent") continue;
+    pages.push(surface);
+    agentPages[surface.resourceId] = { controller: "agent" };
+  }
+  const message = agentControlledBrowserCloseConfirmation(pages, agentPages, await getMessages());
+  if (message !== null) {
+    const confirmed = await readLocalApi()
+      ?.dialogs.confirm(message, { variant: "destructive" })
+      .catch(() => false);
+    if (!confirmed) return false;
+  }
+  const [first, ...rest] = tabs.flatMap(
+    (tab) => toolTabClosers.get(chatTabKey(tab))?.terminalLabels() ?? [],
+  );
+  return first === undefined || (await confirmTerminalClose([first, ...rest], window));
 }
 
 const closedPlaces = new Map<string, ClosedPaneTab>();
@@ -539,9 +584,42 @@ async function navigateAfterClose(
   return route === null || !closedKeys.has(chatTabKey(route));
 }
 
-/** Closes a group and its tabs. Tools close one by one, so each can ask first and be kept. */
-export async function closeChatPane(router: AnyRouter, pane: ChatPane) {
+/** Closes chats the user is not looking at any more, keeping their places. */
+function closeHiddenChats(paneId: number, tabs: ReadonlyArray<PaneTab>) {
+  for (const tab of tabs) {
+    if (!isChatTab(tab)) continue;
+    const { layout, closed } = closePaneTab(
+      currentChatPaneLayout(),
+      paneId,
+      chatTabKey(resolvedChatTarget(tab)),
+    );
+    rememberClosedChat(closed);
+    updateChatPaneLayout(() => keepLastChatPane(layout));
+  }
+}
+
+/** Closes some tabs of a group after asking once; `keep` shows when the shown tab is one of them. */
+export async function closeOtherPaneTabs(
+  router: AnyRouter,
+  paneId: number,
+  tabs: ReadonlyArray<PaneTab>,
+  keep: PaneTab,
+) {
+  if (!(await confirmToolTabsClose(tabs))) return;
+  const pane = findChatPane(currentChatPaneLayout(), keep);
+  if (pane?.id !== paneId) return;
+  if (tabs.some((tab) => chatTabKey(tab) === pane.activeTabKey)) await showPaneTab(router, keep);
+  closeHiddenChats(paneId, tabs);
+  for (const tab of tabs) toolTabClosers.get(chatTabKey(tab))?.closeConfirmed();
+}
+
+/** Closes a group and its tabs, after asking once about what its tools would lose. */
+export async function closeChatPane(router: AnyRouter, { id }: ChatPane) {
+  const asked = chatPanes(currentChatPaneLayout().root).find((pane) => pane.id === id);
+  if (!asked || !(await confirmToolTabsClose(asked.tabs))) return;
   const layout = currentChatPaneLayout();
+  const pane = chatPanes(layout.root).find((entry) => entry.id === id);
+  if (!pane) return;
   const tools = pane.tabs.filter((tab) => !isChatTab(tab));
   if (tools.length === 0) {
     const next = keepLastChatPane(removeChatPane(layout, pane.id));
@@ -552,22 +630,14 @@ export async function closeChatPane(router: AnyRouter, pane: ChatPane) {
       return;
   }
   const last = pane.tabs.filter((tab) => chatTabKey(tab) !== pane.activeTabKey);
-  for (const tab of [...last, activeChatTab(pane)]) {
-    if (!isChatTab(tab)) continue;
-    const { layout: next, closed } = closePaneTab(
-      currentChatPaneLayout(),
-      pane.id,
-      chatTabKey(resolvedChatTarget(tab)),
-    );
-    rememberClosedChat(closed);
-    updateChatPaneLayout(() => keepLastChatPane(next));
-  }
+  const active = activeChatTab(pane);
+  closeHiddenChats(pane.id, active ? [...last, active] : last);
   if (pane.tabs.length === 0) {
     updateChatPaneLayout((current) => keepLastChatPane(removeChatPane(current, pane.id)));
   }
   await followPaneFocus(router, { replace: true });
   if (tools.length === 0) requestPaneFocus();
-  for (const tab of tools) closeToolTabByKey.get(chatTabKey(tab))?.();
+  for (const tab of tools) toolTabClosers.get(chatTabKey(tab))?.closeConfirmed();
 }
 
 export function closeMissingChatTab(
@@ -633,5 +703,5 @@ export async function closeChatTab(
 /** Closes any tab as the user does, from its button or the close shortcut. */
 export function closePaneTabByUser(router: AnyRouter, pane: ChatPane, tab: PaneTab) {
   if (isChatTab(tab)) void closeChatTab(router, pane, tab);
-  else closeToolTabByKey.get(chatTabKey(tab))?.();
+  else toolTabClosers.get(chatTabKey(tab))?.close();
 }

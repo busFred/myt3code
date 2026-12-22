@@ -10,7 +10,19 @@ import {
   useRightPanelStore,
 } from "../../rightPanelStore";
 import { useKnownTerminalSessions } from "../../state/terminalSessions";
-import { previewFaviconOf, SurfaceIcon, surfaceTitle } from "../RightPanelTabs";
+import {
+  previewFaviconOf,
+  SIDE_CHAT_STATE_LABELS,
+  SurfaceIcon,
+  surfaceTitle,
+} from "../RightPanelTabs";
+import { useSubagentsStatus } from "./useSubagentsStatus";
+
+const SUBAGENTS_STATUS_LABELS = {
+  approval: SIDE_CHAT_STATE_LABELS["needs approval"],
+  user_input: SIDE_CHAT_STATE_LABELS["needs input"],
+  running: SIDE_CHAT_STATE_LABELS.running,
+} as const;
 
 export function useToolSurface(tab: ToolTab | null): RightPanelSurface | null {
   return useRightPanelStore((state) =>
@@ -61,6 +73,8 @@ export function ToolTabIcon({ tab }: { tab: ToolTab }) {
   const surface = useToolSurface(tab);
   const previews = useThreadPreviewState(tab.threadRef);
   const { resolvedTheme } = useTheme();
+  const m = useMessages();
+  const subagentsStatus = useSubagentsStatus(surface?.kind === "subagents" ? tab.threadRef : null);
   if (surface === null) return null;
   const favicon = previewFaviconOf(surface, previews.sessions, previews.desktopByTabId);
   return (
@@ -72,7 +86,11 @@ export function ToolTabIcon({ tab }: { tab: ToolTab }) {
         theme={resolvedTheme}
         environmentId={tab.threadRef.environmentId}
         pullRequestStatusSeed={undefined}
+        subagentsStatus={subagentsStatus}
       />
+      {subagentsStatus ? (
+        <span className="sr-only">{m(SUBAGENTS_STATUS_LABELS[subagentsStatus])}</span>
+      ) : null}
     </span>
   );
 }

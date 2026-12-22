@@ -275,7 +275,7 @@ function tabScrollViewport(root: HTMLDivElement | null): HTMLDivElement | null {
   return root?.querySelector<HTMLDivElement>('[data-slot="scroll-area-viewport"]') ?? null;
 }
 
-function previewTabIdOf(
+export function previewTabIdOf(
   surface: RightPanelSurface,
   sessions: Readonly<Record<string, PreviewSessionSnapshot>>,
 ): string | null {
@@ -288,7 +288,7 @@ function previewTabIdOf(
  * resolve while the preview manager's createTab is still in flight, and muting
  * then fails with a PreviewTabNotFoundError nothing surfaces to the user.
  */
-function tabMuteMenuItem(
+export function tabMuteMenuItem(
   input: {
     overlay: DesktopPreviewOverlay | null;
     canResolveRuntimeTabId: boolean;
@@ -304,7 +304,7 @@ function tabMuteMenuItem(
 
 type TabAudioState = "none" | "audible" | "muted";
 
-function tabAudioState(overlay: DesktopPreviewOverlay | null): TabAudioState {
+export function tabAudioState(overlay: DesktopPreviewOverlay | null): TabAudioState {
   if (!overlay?.audible) return "none";
   return overlay.audioMuted ? "muted" : "audible";
 }
@@ -828,7 +828,7 @@ export function SurfaceIcon({
   }
 }
 
-const SIDE_CHAT_STATE_LABELS = {
+export const SIDE_CHAT_STATE_LABELS = {
   "needs approval": msg("needs approval"),
   "needs input": msg("needs input"),
   running: msg({ context: "side chat status" })`running`,
@@ -1068,6 +1068,76 @@ function preventTabMiddleButtonDefault(event: ReactMouseEvent) {
   event.preventDefault();
 }
 
+/** A page's sound mark, which mutes it. */
+export function TabAudioButton({
+  title,
+  audio,
+  runtimeTabId,
+}: {
+  title: string;
+  audio: TabAudioState;
+  runtimeTabId: string | null;
+}) {
+  const gt = useGT();
+  if (audio === "none" || !runtimeTabId) return null;
+  return (
+    <SharedTooltipTrigger
+      render={
+        <button
+          type="button"
+          className="cursor-pointer flex size-4 shrink-0 items-center justify-center rounded-sm hover:bg-muted"
+          aria-label={audio === "muted" ? gt`Unmute ${{ title }}` : gt`Mute ${{ title }}`}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            void previewBridge
+              ?.setAudioMuted(runtimeTabId, audio !== "muted")
+              .catch(() => undefined);
+          }}
+        >
+          {audio === "muted" ? (
+            <VolumeOffIcon className="size-3" />
+          ) : (
+            <Volume2Icon className="size-3" />
+          )}
+        </button>
+      }
+      label={audio === "muted" ? gt`Unmute tab` : gt`Mute tab`}
+    />
+  );
+}
+
+export function DeviceTabNameInput({
+  title,
+  onFinish,
+}: {
+  title: string;
+  onFinish: (name: string) => void;
+}) {
+  const gt = useGT();
+  return (
+    <input
+      aria-label={gt`Device tab name`}
+      className="w-24 min-w-0 rounded-sm bg-background px-1 outline-none ring-1 ring-inset ring-ring"
+      defaultValue={title}
+      ref={(element) => {
+        element?.focus();
+        element?.select();
+      }}
+      onBlur={(event) => onFinish(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          event.currentTarget.value = title;
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
 // Stable handlers and per-tab values let the compiler reuse tabs across parent renders.
 function RightPanelTab(
   props: RightPanelTabHandlers & {
@@ -1163,55 +1233,9 @@ function RightPanelTab(
           />
         ) : null}
       </PanelTabCloseButton>
-      {audio === "none" || !audioRuntimeTabId ? null : (
-        <SharedTooltipTrigger
-          render={
-            <button
-              type="button"
-              className="cursor-pointer flex size-4 shrink-0 items-center justify-center rounded-sm hover:bg-muted"
-              aria-label={audio === "muted" ? gt`Unmute ${{ title }}` : gt`Mute ${{ title }}`}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation();
-                void previewBridge
-                  ?.setAudioMuted(audioRuntimeTabId, audio !== "muted")
-                  .catch(() => undefined);
-              }}
-            >
-              {audio === "muted" ? (
-                <VolumeOffIcon className="size-3" />
-              ) : (
-                <Volume2Icon className="size-3" />
-              )}
-            </button>
-          }
-          label={audio === "muted" ? gt`Unmute tab` : gt`Mute tab`}
-        />
-      )}
+      <TabAudioButton title={title} audio={audio} runtimeTabId={audioRuntimeTabId} />
       {props.renaming ? (
-        <input
-          aria-label={gt`Device tab name`}
-          dir={textDirection(title) ?? "auto"}
-          className="w-24 min-w-0 rounded-sm bg-background px-1 outline-none ring-1 ring-inset ring-ring"
-          defaultValue={title}
-          ref={(element) => {
-            element?.focus();
-            element?.select();
-          }}
-          onInput={(event) => {
-            event.currentTarget.dir = textDirection(event.currentTarget.value) ?? "auto";
-          }}
-          onBlur={(event) => onFinishRename(surface.id, event.currentTarget.value)}
-          onKeyDown={(event) => {
-            event.stopPropagation();
-            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-            if (event.key === "Enter") event.currentTarget.blur();
-            if (event.key === "Escape") {
-              event.currentTarget.value = title;
-              event.currentTarget.blur();
-            }
-          }}
-        />
+        <DeviceTabNameInput title={title} onFinish={(name) => onFinishRename(surface.id, name)} />
       ) : (
         <SharedTooltipTrigger
           render={

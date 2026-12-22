@@ -1,4 +1,4 @@
-import { useMessages, msg } from "gt-react";
+import { type M, useMessages, msg } from "gt-react";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
@@ -73,6 +73,21 @@ interface RightPanelActionsInput {
   readonly gitCwd: string | null;
   readonly activeProjectCwd: string | null;
   readonly onDiffPanelOpen: (() => void) | undefined;
+}
+
+export function copyWorkspaceFilePath(cwd: string | null, relativePath: string, m: M) {
+  const clipboardPath = formatFilePathForClipboard(
+    cwd ? resolveWorkspaceFilePath(relativePath, cwd) : relativePath,
+  );
+  void writeTextToClipboard(clipboardPath).then(undefined, (error) => {
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: m(msg("Failed to copy path")),
+        description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
+      }),
+    );
+  });
 }
 
 export function needsDeviceSetup(
@@ -318,21 +333,8 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       useRightPanelStore.getState().moveSurfaces(activeThreadRef, surfaceIds, targetId);
   };
   const moveRightPanelSurfacesStable = useStableCallback(moveRightPanelSurfaces);
-  const copyRightPanelFilePath = (relativePath: string) => {
-    const cwd = gitCwd ?? activeProjectCwd;
-    const clipboardPath = formatFilePathForClipboard(
-      cwd ? resolveWorkspaceFilePath(relativePath, cwd) : relativePath,
-    );
-    void writeTextToClipboard(clipboardPath).then(undefined, (error) => {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: m(msg("Failed to copy path")),
-          description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
-        }),
-      );
-    });
-  };
+  const copyRightPanelFilePath = (relativePath: string) =>
+    copyWorkspaceFilePath(gitCwd ?? activeProjectCwd, relativePath, m);
   const copyRightPanelFilePathStable = useStableCallback(copyRightPanelFilePath);
   const addPullRequestSurface = () => {
     if (!supportsPullRequests || activeThreadRef === null || pullRequestPanelTarget === null)
