@@ -16,6 +16,7 @@ import {
 import {
   use,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -80,6 +81,7 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import { openContextMenuFromKeyboard } from "../contextMenuSource";
+import { BrowserSurfacePlaceContext } from "../browser/browserSurfaceStore";
 import { previewRuntimeTabId } from "../browser/previewRuntimeTabId";
 import { shortcutLabelForCommand } from "../keybindings";
 import { isTerminalCloseConfirmPending } from "../lib/terminalCloseConfirm";
@@ -110,7 +112,7 @@ import {
   resolveThreadRouteRenderState,
   type ThreadRouteTarget,
 } from "../threadRoutes";
-import { adoptSavedPanels } from "../toolTabBridge";
+import { adoptSavedPanels, readToolSurface } from "../toolTabBridge";
 import { recallCheckoutIsRepo } from "./ChatView.logic";
 import { ChatPaneSlots, ChatPaneTitleBarSlot, EMPTY_CHAT_PANE_ATOM } from "./ChatPaneTitleBar";
 import { addBrowserSurface } from "./preview/addBrowserSurface";
@@ -910,7 +912,9 @@ function PaneGroup({
         onFocusCapture={() => focus()}
       >
         {active?.kind === "tool" ? (
-          <ToolPaneBody tab={active} visible={visible} focused={focused && !background} />
+          <BrowserSurfacePlaceContext value={`${style.left ?? 0} ${style.top ?? 0}`}>
+            <ToolPaneBody tab={active} visible={visible} focused={focused && !background} />
+          </BrowserSurfacePlaceContext>
         ) : target ? (
           <ComposerHandleContext value={live ? (paletteComposer ?? localComposer) : localComposer}>
             <ChatPaneSlots value={{ focused }}>
@@ -935,7 +939,7 @@ function PaneGroup({
       </div>
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 z-30 hidden rounded-lg border-2 border-primary/70 bg-primary/20 group-data-[chat-pane-drop]/chat-pane:block group-data-[chat-pane-drop=left]/chat-pane:right-1/2 group-data-[chat-pane-drop=right]/chat-pane:left-1/2 group-data-[chat-pane-drop=up]/chat-pane:bottom-1/2 group-data-[chat-pane-drop=down]/chat-pane:top-1/2"
+        className="pointer-events-none absolute inset-0 z-40 hidden rounded-lg border-2 border-primary/70 bg-primary/20 group-data-[chat-pane-drop]/chat-pane:block group-data-[chat-pane-drop=left]/chat-pane:right-1/2 group-data-[chat-pane-drop=right]/chat-pane:left-1/2 group-data-[chat-pane-drop=up]/chat-pane:bottom-1/2 group-data-[chat-pane-drop=down]/chat-pane:top-1/2"
       />
     </section>
   );
@@ -1329,6 +1333,36 @@ export function ChatPaneHost({
       for (const stop of stops) stop();
     };
   });
+  // A desktop page is drawn outside its group, so a press in it does not reach the group.
+  const onPagePress = useEffectEvent((event: PointerEvent) => {
+    if (background || !(event.target instanceof Element)) return;
+    const page = event.target.closest<HTMLElement>("[data-preview-viewport]");
+    if (!page) return;
+    const pane = panes.find((entry) =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>(
+          `[data-chat-pane="${entry.id}"] [data-browser-surface-slot]`,
+        ),
+      ).some((slot) => slot.dataset.browserSurfaceSlot === page.dataset.previewViewport),
+    );
+    const tab = pane && activeChatTab(pane);
+    if (!pane || pane === focusedPane || tab?.kind !== "tool") return;
+    const surface = readToolSurface(tab);
+    // An agent's clicks in the page look the same, and must not move the user's focus.
+    if (
+      surface?.kind === "preview" &&
+      surface.resourceId !== null &&
+      readThreadPreviewState(tab.threadRef).desktopByTabId[surface.resourceId]?.controller ===
+        "agent"
+    )
+      return;
+    void focusPane(router, pane.id);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hears the presses a desktop page replays in its own layer
+  useEffect(() => {
+    document.addEventListener("pointerdown", onPagePress);
+    return () => document.removeEventListener("pointerdown", onPagePress);
+  }, []);
   const previousPanes = chatPanes(stored.root);
   return (
     <SidebarInset className="min-h-0 overflow-hidden overscroll-y-none" inert={background}>

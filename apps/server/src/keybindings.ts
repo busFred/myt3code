@@ -121,6 +121,24 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
     replaceWith: defaultKeybinding("thread.previous", "ctrl+shift+tab"),
   },
   {
+    id: "chatPane.nextRecentTab:terminal",
+    match: {
+      key: "ctrl+tab",
+      command: "chatPane.nextRecentTab",
+      when: "vscodeLayout && !terminalFocus",
+    },
+    replaceWith: defaultKeybinding("chatPane.nextRecentTab", "ctrl+tab"),
+  },
+  {
+    id: "chatPane.previousRecentTab:terminal",
+    match: {
+      key: "ctrl+shift+tab",
+      command: "chatPane.previousRecentTab",
+      when: "vscodeLayout && !terminalFocus",
+    },
+    replaceWith: defaultKeybinding("chatPane.previousRecentTab", "ctrl+shift+tab"),
+  },
+  {
     id: "composer.sendBackground:mod+enter",
     match: defaultKeybinding("composer.sendBackground", "mod+alt+enter"),
     add: defaultKeybinding("composer.sendBackground", "mod+enter"),
