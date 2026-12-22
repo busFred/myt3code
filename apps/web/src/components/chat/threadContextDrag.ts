@@ -95,10 +95,10 @@ function findDropTarget(point: Point, onPane: boolean, onComposer: boolean): Dro
   const pane = onPane ? element?.closest<HTMLElement>("[data-chat-pane]") : null;
   if (!pane || pane.closest("[inert]")) return composerDrop;
   const paneId = Number(pane.dataset.chatPane);
-  const tablist = composer ? null : element?.closest("[data-chat-pane-tabs]");
-  if (tablist) {
-    const tabs = Array.from(tablist.querySelectorAll<HTMLElement>("[data-chat-pane-tab]"));
-    const rtl = getComputedStyle(tablist).direction === "rtl";
+  const tabBar = composer ? null : element?.closest("[data-chat-pane-tab-bar]");
+  if (tabBar) {
+    const tabs = Array.from(tabBar.querySelectorAll<HTMLElement>("[data-chat-pane-tab]"));
+    const rtl = getComputedStyle(tabBar).direction === "rtl";
     const index = tabs.findIndex((tab) => {
       const { left, width } = tab.getBoundingClientRect();
       return rtl ? point.x > left + width / 2 : point.x < left + width / 2;
@@ -114,6 +114,10 @@ function findDropTarget(point: Point, onPane: boolean, onComposer: boolean): Dro
         },
       };
     }
+    return {
+      pane: { paneId },
+      marker: { element: pane, attribute: "data-chat-pane-drop", value: "center" },
+    };
   }
   const rect = pane.getBoundingClientRect();
   const x = (point.x - rect.left) / rect.width;
