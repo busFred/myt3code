@@ -1,4 +1,5 @@
 import { getClientSettings } from "../hooks/useSettings";
+import { loadedVscodeLayout } from "../vscodeLayout";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -162,7 +163,12 @@ export function ReopenClosedViewShortcut() {
     const panelsByThread = useRightPanelStore.getState().byThreadKey;
     const entries = useClosedViewStore
       .getState()
-      .entries.filter((entry) => requested.has(entry.id));
+      // The native layout has no chat tabs to put back.
+      .entries.filter(
+        (entry) =>
+          requested.has(entry.id) &&
+          (entry.kind !== "chat" || getClientSettings().layoutMode === "vscode"),
+      );
     return planNextReopen(entries, (entry) => {
       const ref = entry.threadRef;
       const panel = selectThreadRightPanelState(panelsByThread, ref);
@@ -212,6 +218,7 @@ export function ReopenClosedViewShortcut() {
           appAtomRegistry.get(serverEnvironment.configValueAtom(ref.environmentId))
             ?.shellThreadFamilies === true,
         shellLive,
+        chatOpen: entry.kind === "chat" && loadedVscodeLayout()?.isChatOpenInPanes(ref) === true,
         panel,
       };
     });
@@ -269,6 +276,7 @@ export function ReopenClosedViewShortcut() {
       restore.surface.kind === "thread"
         ? restore.surface.threadId
         : null;
+    let paneState = {};
     if (!workflowRun && paneThreadId === null) {
       const owner = thread ?? drafts.getDraftThreadByRef(ref) ?? familyRow(ownerFamilies, ref);
       const project = owner
@@ -281,6 +289,8 @@ export function ReopenClosedViewShortcut() {
         return;
       }
       useClosedViewStore.getState().remove(restore.id);
+      if (getClientSettings().layoutMode === "vscode" && !globalPullRequests && !globalIssues)
+        paneState = loadedVscodeLayout()?.restoreClosedTab(restore) ?? {};
     }
     // Workflows need a navigation to restore. Leave the entry for the next press
     // if the user has already moved elsewhere.
@@ -335,7 +345,10 @@ export function ReopenClosedViewShortcut() {
     };
     if (router.buildLocation(destination).publicHref === history.location.href) {
       const { reopenedViewId } = history.location.state;
-      await navigate({ ...destination, state: reopenedViewId ? { reopenedViewId } : {} });
+      await navigate({
+        ...destination,
+        state: { ...paneState, ...(reopenedViewId ? { reopenedViewId } : {}) },
+      });
       consumeRouteRestoredView();
       return;
     }
@@ -361,7 +374,7 @@ export function ReopenClosedViewShortcut() {
     };
     try {
       await Promise.race([
-        navigate({ ...destination, state: { reopenedViewId: restore.id } }),
+        navigate({ ...destination, state: { ...paneState, reopenedViewId: restore.id } }),
         canceled.promise,
       ]);
     } catch (error) {

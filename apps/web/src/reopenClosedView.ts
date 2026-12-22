@@ -18,6 +18,8 @@ export interface ReopenOwnerState {
   /** False only for a side chat tab whose thread is gone, or a workflow run gone from its list. */
   sideChatExists: boolean;
   shellLive: boolean;
+  /** Whether the chat a `chat` entry names has a tab already. */
+  chatOpen?: boolean;
   panel: ThreadRightPanelState;
 }
 
@@ -38,11 +40,13 @@ export function planNextReopen(
       break;
     }
     const alreadyOpen =
-      entry.kind === "panel-tab"
-        ? owner.panel.isOpen && owner.panel.surfaces.some((s) => s.id === entry.surface.id)
-        : owner.panel.surfaces.some(
-            (s) => s.kind === "preview" && s.resourceId === entry.snapshot.tabId,
-          );
+      entry.kind === "chat"
+        ? owner.chatOpen === true
+        : entry.kind === "panel-tab"
+          ? owner.panel.isOpen && owner.panel.surfaces.some((s) => s.id === entry.surface.id)
+          : owner.panel.surfaces.some(
+              (s) => s.kind === "preview" && s.resourceId === entry.snapshot.tabId,
+            );
     if (alreadyOpen) {
       drop.push(entry);
       continue;
@@ -97,6 +101,8 @@ export async function reopenClosedView(
   const panels = useRightPanelStore.getState();
   const ref = view.threadRef;
 
+  // Showing the thread, which every reopen ends with, opens its tab.
+  if (view.kind === "chat") return true;
   if (view.kind === "browser") {
     const url = view.snapshot.navStatus._tag === "Idle" ? undefined : view.snapshot.navStatus.url;
     const result = await openPreviewSession({
