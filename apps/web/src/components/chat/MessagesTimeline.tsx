@@ -2180,10 +2180,6 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
                   row.kind === "viewed-images"
                 ? "pb-2"
                 : "pb-4",
-        (row.kind === "message" && row.message.role === "assistant") ||
-          row.kind === "assistant-meta"
-          ? "group/assistant"
-          : null,
       )}
       data-timeline-row-id={row.id}
       data-timeline-row-kind={row.kind}
