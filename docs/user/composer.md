@@ -215,7 +215,7 @@ File links point to the file on the environment's machine, so moving or deleting
 
 ## Files outside the workspace
 
-Following an agent's file link to a file outside the workspace opens it read-only. External HTML files cannot load neighboring scripts, styles, or images.
+A file outside the workspace, opened from an agent's link or from [the file list](./diffs.md#workspace-files), is read-only. External HTML files cannot load neighboring scripts, styles, or images.
 
 ## HTML and PDF files in the file viewer
 

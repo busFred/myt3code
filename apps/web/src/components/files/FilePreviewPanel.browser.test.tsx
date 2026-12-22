@@ -2,7 +2,7 @@ import { DEFAULT_THEMES, preloadHighlighter } from "@pierre/diffs";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProjectReadFileError, type ProjectReadFileResult } from "@t3tools/contracts/project";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { StrictMode, useSyncExternalStore, type ReactNode } from "react";
+import { StrictMode, useSyncExternalStore, type ReactNode, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, userEvent } from "vite-plus/test/browser";
@@ -52,10 +52,33 @@ vi.mock(import("~/state/use-atom-command"), async (original) => ({
 vi.mock(import("~/state/server"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
-  const noConfig = Atom.make(null);
+  const homeConfig = Atom.make({
+    homeDirectory: "/home/me",
+    environment: { capabilities: {}, platform: { os: "linux" } },
+  });
   return {
     ...actual,
-    serverEnvironment: { ...actual.serverEnvironment, configValueAtom: (() => noConfig) as never },
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      configValueAtom: (() => homeConfig) as never,
+    },
+  };
+});
+vi.mock(import("~/state/projects"), async (original) => {
+  const actual = await original();
+  const { Atom } = await import("effect/reactivity");
+  const Effect = await import("effect/Effect");
+  return {
+    ...actual,
+    projectEnvironment: {
+      ...actual.projectEnvironment,
+      listEntries: ((target: { input: { cwd: string } }) =>
+        Atom.make(
+          target.input.cwd === "/missing"
+            ? Effect.fail("ENOENT")
+            : Effect.succeed({ entries: [], truncated: false }),
+        )) as never,
+    },
   };
 });
 vi.mock(import("~/remoteOpen"), async (original) => ({
@@ -140,18 +163,25 @@ vi.mock(import("./OfficeFilePreview"), () => ({
 vi.mock(import("./FileBreadcrumbs"), () => ({ FileBreadcrumbs: () => <></> }));
 vi.mock(import("./FileBrowserPanel"), () => ({
   default: ({
+    cwd,
+    onOpenFile,
     onRefreshSelectedFile,
     onSelectedFilesChange,
   }: {
+    cwd: string;
+    onOpenFile: (path: string) => void;
     onRefreshSelectedFile?: () => void;
     onSelectedFilesChange?: (paths: readonly string[]) => void;
   }) => (
-    <div role="tree">
+    <div role="tree" aria-label={cwd}>
       <button
         type="button"
         onClick={() => onSelectedFilesChange?.(["a.txt", "docs/b.txt", "c.txt"])}
       >
         Select three files
+      </button>
+      <button type="button" onClick={() => onOpenFile(`${cwd}/notes.md`)}>
+        notes.md
       </button>
       {onRefreshSelectedFile ? (
         <button type="button" onClick={onRefreshSelectedFile}>
@@ -220,6 +250,9 @@ import { __resetClientSettingsPersistenceForTests } from "~/hooks/useSettings";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { buildFileReviewComment } from "~/reviewCommentContext";
 import { shouldTypeToFocusComposer } from "~/components/chat/composerFocusRedirect";
+import { ComposerHandleContext } from "~/composerHandleContext";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { setFileBrowseRoot } from "./fileBrowseRootStore";
 import FilePreviewPanel from "./FilePreviewPanel";
 
 const environmentId = EnvironmentId.make("markdown-preview-test");
@@ -271,6 +304,7 @@ function filePreview(
   workspaceMutationId: string | null = null,
   reveal: { line: number; requestId: number } | null = null,
   thread = threadRef,
+  overrides: Partial<ComponentProps<typeof FilePreviewPanel>> = {},
 ) {
   return (
     <FilePreviewPanel
@@ -291,6 +325,7 @@ function filePreview(
       onPendingChange={vi.fn()}
       selectedFilePending={false}
       workspaceMutationId={workspaceMutationId}
+      {...overrides}
     />
   );
 }
@@ -1643,11 +1678,246 @@ describe("source file highlight quoting", () => {
   });
 });
 
+describe("quote shortcut", () => {
+  it.each([
+    { name: "the editor", relativePath: "src/sample.ts" },
+    { name: "a read-only file outside the project", relativePath: "/etc/sample.ts" },
+  ])("quotes the selection, or mentions the whole file, from $name", async ({ relativePath }) => {
+    using _settings = setup();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    using _style = { [Symbol.dispose]: () => style.remove() };
+    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    const thread = { environmentId, threadId: ThreadId.make(`quote-key:${relativePath}`) };
+    const contents = "const alpha = 1;\nconst beta = 2;\nconst gamma = 3;\n";
+    state.file = { relativePath, contents, byteLength: contents.length, truncated: false };
+    const insertTextAtEnd = vi.fn(() => true);
+
+    await using screen = await render(
+      <ComposerHandleContext value={{ current: { insertTextAtEnd } as never }}>
+        <div className="flex h-[500px] w-[800px] flex-col">
+          {filePreview(relativePath, null, null, thread, {
+            keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
+          })}
+        </div>
+      </ComposerHandleContext>,
+    );
+    const root = await vi.waitFor(() => {
+      const shadowRoot = screen.container.querySelector("diffs-container")?.shadowRoot;
+      expect(shadowRoot?.querySelectorAll("[data-line]").length).toBeGreaterThanOrEqual(3);
+      return shadowRoot!;
+    });
+    const line = (number: number) => root.querySelector<HTMLElement>(`[data-line="${number}"]`)!;
+    const isEditor = !relativePath.startsWith("/");
+    if (isEditor) {
+      await vi.waitFor(() =>
+        expect(root.querySelector("[data-content]")?.getAttribute("contenteditable")).toBe("true"),
+      );
+    } else {
+      await expect.element(screen.getByText("Outside project")).toBeVisible();
+    }
+
+    await userEvent.click(line(1));
+    await userEvent.keyboard("{Alt>}k{/Alt}");
+    await vi.waitFor(() => expect(insertTextAtEnd).toHaveBeenCalledTimes(1));
+    expect(insertTextAtEnd).toHaveBeenCalledWith(expect.stringContaining(relativePath), {
+      ensureLeadingBoundary: true,
+      focus: false,
+    });
+
+    await userEvent.tripleClick(line(2));
+    await vi.waitFor(() =>
+      expect(document.querySelector("[data-file-selection-toolbar] kbd")?.textContent).toMatch(
+        /K$/,
+      ),
+    );
+    const focused = deepActiveElement();
+    await userEvent.keyboard("{Alt>}k{/Alt}");
+    await vi.waitFor(() =>
+      expect(
+        useComposerDraftStore.getState().getComposerDraft(thread)?.reviewComments,
+      ).toMatchObject([
+        { filePath: relativePath, rangeLabel: "L2", text: "", diff: "const beta = 2;" },
+      ]),
+    );
+    expect(insertTextAtEnd).toHaveBeenCalledTimes(1);
+    expect(deepActiveElement()).toBe(focused);
+    await vi.waitFor(() =>
+      expect(document.querySelector("[data-file-selection-toolbar]")).toBeNull(),
+    );
+    if (isEditor) {
+      await userEvent.keyboard("x");
+      await vi.waitFor(() => expect(state.optimistic?.contents).toContain("x"));
+      expect(state.optimistic?.contents).toContain("const beta = 2;");
+    }
+  });
+});
+
+describe("a narrow group", () => {
+  it("keeps the file name readable, its actions reachable, and the file list over the text", async () => {
+    using _settings = setup();
+    localStorage.removeItem("t3code.fileExplorerOpen");
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    using _style = { [Symbol.dispose]: () => style.remove() };
+    const relativePath = "apps/web/src/components/MessagesTimeline.tsx";
+    const contents = "const alpha = 1;\n";
+    state.file = { relativePath, contents, byteLength: contents.length, truncated: false };
+    const onOpenFile = vi.fn();
+    const at = (width: number, path = relativePath) => (
+      <div className="flex h-[500px] flex-col" style={{ width }}>
+        {filePreview(path, null, null, threadRef, { onOpenFile })}
+      </div>
+    );
+    await using screen = await render(at(900));
+    const explorer = screen.getByRole("complementary", { name: "File explorer" });
+    const name = screen.getByText("MessagesTimeline.tsx", { exact: true });
+    const wrap = screen.getByRole("button", { name: /word wrap/ });
+    const more = screen.getByRole("button", { name: "More actions" });
+    const inside = (locator: typeof name) => {
+      const label = locator.element();
+      const box = label.getBoundingClientRect();
+      const view = label.closest("[data-file-breadcrumbs]")!.getBoundingClientRect();
+      return (
+        box.left >= view.left && box.right <= view.right && label.scrollWidth <= label.clientWidth
+      );
+    };
+    await expect.element(explorer).toBeVisible();
+    await expect.element(wrap).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "web", exact: true })).toBeVisible();
+    await expect.element(more).not.toBeInTheDocument();
+
+    await screen.rerender(at(360));
+    await expect.element(explorer).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(inside(name)).toBe(true));
+    await expect
+      .element(screen.getByRole("button", { name: "web", exact: true }))
+      .not.toBeInTheDocument();
+    await screen.getByRole("button", { name: "Show parent folders" }).click();
+    await expect.element(page.getByRole("menuitem", { name: "web" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+
+    await screen.getByRole("button", { name: "Show file explorer" }).click();
+    await expect.element(explorer).toBeVisible();
+    expect(explorer.element().getBoundingClientRect().width).toBe(360);
+    await screen.getByRole("button", { name: "notes.md" }).click();
+    expect(onOpenFile).toHaveBeenLastCalledWith("/workspace/notes.md", undefined);
+    await expect.element(explorer).not.toBeInTheDocument();
+
+    // What changes typing stays in the row of a file outside the project.
+    await screen.rerender(at(360, "/etc/network/interfaces.ts"));
+    await expect.element(screen.getByText("Outside project")).toBeVisible();
+    for (const label of ["Edit", "Save file"]) {
+      await expect.element(screen.getByRole("button", { name: label })).toBeVisible();
+    }
+    const row = screen.container.querySelector("[data-surface-subheader]")!;
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    await more.click();
+    for (const label of ["Copy contents", /word wrap/]) {
+      await expect.element(page.getByRole("menuitem", { name: label })).toBeVisible();
+    }
+    await page.getByRole("menuitem", { name: /word wrap/ }).click();
+
+    // The list a wide group had open is still open there.
+    await screen.rerender(at(900));
+    await expect.element(explorer).toBeVisible();
+    await expect.element(more).not.toBeInTheDocument();
+  });
+});
+
+describe("browsing outside the project", () => {
+  it("rereads a file on Edit, then saves it with what the edit started from", async () => {
+    using _settings = setup();
+    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    const relativePath = "/etc/sample.ts";
+    const contents = "const alpha = 1;\n";
+    state.file = { relativePath, contents, byteLength: contents.length, truncated: false };
+    await using screen = await render(
+      <div className="flex h-[500px] w-[800px] flex-col">{filePreview(relativePath)}</div>,
+    );
+    const editor = () =>
+      screen.container
+        .querySelector("diffs-container")
+        ?.shadowRoot?.querySelector('[data-content][contenteditable="true"]');
+    await expect.element(screen.getByText("Outside project")).toBeVisible();
+    expect(editor()).toBeFalsy();
+
+    // Another program changed the file after it was shown.
+    const newer = "const alpha = 2;\n";
+    state.file = { ...state.file, contents: newer, byteLength: newer.length };
+    state.diskReads = 0;
+    await screen.getByRole("button", { name: "Edit" }).click();
+    await vi.waitFor(() => expect(state.diskReads).toBeGreaterThan(0));
+    const surface = await vi.waitFor(() => {
+      const element = editor();
+      expect(element).toBeTruthy();
+      return element!;
+    });
+    await expect.element(screen.getByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    await userEvent.click(surface);
+    await userEvent.keyboard("x");
+
+    await vi.waitFor(() => expect(state.writeFile).toHaveBeenCalled());
+    expect(state.writeFile.mock.lastCall?.[0]).toMatchObject({
+      environmentId,
+      input: { relativePath, contents: expect.stringContaining("x"), previousContents: newer },
+    });
+    expect(state.saveCommand).toBe(projectEnvironment.writeHostFile);
+
+    const show = (path: string) =>
+      screen.rerender(<div className="flex h-[500px] w-[800px] flex-col">{filePreview(path)}</div>);
+    await show("/etc/other.ts");
+    await show(relativePath);
+    await expect.element(screen.getByRole("button", { name: "Edit" })).toBeVisible();
+  });
+
+  it("switches folders, keeps the current one on a bad path, and opens project files as the project's own", async () => {
+    using _settings = setup();
+    using _root = { [Symbol.dispose]: () => setFileBrowseRoot(threadRef, null) };
+    const onOpenFile = vi.fn();
+    await using screen = await render(
+      filePreview("", null, null, threadRef, { relativePath: null, onOpenFile }),
+    );
+    const field = screen.getByRole("textbox", { name: "Folder path" });
+    const tree = (cwd: string) => screen.getByRole("tree", { name: cwd, exact: true });
+    const openNotes = () => screen.getByRole("button", { name: "notes.md" }).click();
+    await expect.element(tree("/workspace")).toBeVisible();
+
+    await screen.getByRole("button", { name: "Home" }).click();
+    await expect.element(tree("/home/me")).toBeVisible();
+    await expect.element(field).toHaveValue("~");
+    await openNotes();
+    expect(onOpenFile).toHaveBeenLastCalledWith("/home/me/notes.md", undefined);
+
+    await userEvent.fill(field, "/missing");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(screen.getByText(/^Could not open \/missing\./)).toBeVisible();
+    await expect.element(tree("/home/me")).toBeVisible();
+
+    await userEvent.fill(field, "~/docs");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(tree("/home/me/docs")).toBeVisible();
+    await screen.getByRole("button", { name: "Up one folder" }).click();
+    await expect.element(tree("/home/me")).toBeVisible();
+
+    await userEvent.fill(field, "/workspace/src");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(tree("/workspace/src")).toBeVisible();
+    await openNotes();
+    expect(onOpenFile).toHaveBeenLastCalledWith("src/notes.md", undefined);
+
+    await screen.getByRole("button", { name: "Project", exact: true }).click();
+    await expect.element(tree("/workspace")).toBeVisible();
+  });
+});
+
 it("saves every file selected in the explorer and carries on past one that fails", async () => {
   using _settings = setup();
   localStorage.setItem("t3code.fileExplorerOpen", "true");
   state.file = { relativePath: "a.txt", contents: "a\n", byteLength: 2, truncated: false };
-  await using screen = await render(filePreview("a.txt", null, null));
+  await using screen = await render(besideExplorer(filePreview("a.txt", null, null)));
   const realFetch = globalThis.fetch;
   using _fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = String(input);

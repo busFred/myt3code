@@ -1,6 +1,11 @@
 import { projectEntryPath, projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import type { ProjectEntry } from "@t3tools/contracts/project";
-import { isWindowsAbsolutePath, isHostPath } from "@t3tools/shared/path";
+import {
+  isWindowsAbsolutePath,
+  isHostPath,
+  isSameOrInsideProjectPath,
+  isUncPath,
+} from "@t3tools/shared/path";
 
 export interface FileBreadcrumb {
   label: string;
@@ -69,6 +74,46 @@ export function joinHostPath(folder: string, relativePath: string): string {
   const root = separator === "/" ? folder : folder.replaceAll("/", separator);
   const base = root.endsWith(separator) ? root : `${root}${separator}`;
   return base + relativePath.split("/").join(separator);
+}
+
+/** Spells a `~/` path from the machine's home folder, when its server names one. */
+export function expandHostHomePath(path: string, homeDirectory: string | undefined): string {
+  return homeDirectory && /^~[\\/]/.test(path) ? joinHostPath(homeDirectory, path.slice(2)) : path;
+}
+
+/** Reads a typed folder path, collapsing `.` and `..`; null when it is not a full path. */
+export function resolveHostFolder(input: string, homeDirectory?: string): string | null {
+  const trimmed = input.trim();
+  const path = expandHostHomePath(trimmed === "~" ? "~/" : trimmed, homeDirectory);
+  if (!isHostPath(path)) return null;
+  const parts = fileBreadcrumbs("", path).map((crumb) => crumb.label);
+  const isUnc = isUncPath(path);
+  const rootLength = isUnc ? 2 : isWindowsAbsolutePath(path) || path.startsWith("~") ? 1 : 0;
+  const kept: string[] = [];
+  for (const [index, part] of parts.entries()) {
+    if (index >= rootLength && part === ".") continue;
+    if (index >= rootLength && part === "..") {
+      if (kept.length > rootLength) kept.pop();
+    } else kept.push(part);
+  }
+  const root = isUnc ? "\\\\" : path.startsWith("/") ? "/" : "";
+  const separator = isWindowsAbsolutePath(path) ? "\\" : "/";
+  const folder = root + kept.join(separator);
+  return breadcrumbPathOf(folder === "~" ? "~/" : folder);
+}
+
+/** The folder above, or null at the top of a drive, share or filesystem. */
+export function hostFolderParent(folder: string): string | null {
+  const crumbs = fileBreadcrumbs("", folder);
+  if (crumbs.length === 0) return null;
+  const parent = crumbs.at(-2)?.path ?? (folder.startsWith("/") ? "/" : null);
+  return parent !== null && isListableHostFolder(parent) ? parent : null;
+}
+
+export function abbreviateHomePath(path: string, homeDirectory: string | undefined): string {
+  const home = homeDirectory?.replace(/[\\/]+$/, "");
+  if (!home || !isSameOrInsideProjectPath(home, path)) return path;
+  return `~${path.slice(home.length)}`;
 }
 
 export function fileBreadcrumbChildren(

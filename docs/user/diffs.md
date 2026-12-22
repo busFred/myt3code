@@ -22,8 +22,10 @@ Open files from agent file links, the file picker, or the Diff pane to read or e
 On web and desktop, a file link in the chat opens in a dialog, so the right panel keeps what it was showing. **Open in panel** moves the file beside the conversation, and folder links always open there. To open files in the panel every time, change **Settings → Chat → Open file links in**.
 
 - Supports syntax-highlighted code/JSON, rendered and raw views for Markdown, HTML, CSV, and TSV, PDF previews, and ZIP browsing. Large files open automatically when the app and environment run on the same machine. If a remote file exceeds the preview download limit, select **Load anyway**.
-- Files outside the workspace open read-only.
-- Edits save on their own. If an agent changes the same file while you edit it, T3 Code keeps both texts and asks which one to use.
+- Use **Project** and **Home** above the file list to switch folders, or type a full path or one starting with `~/` to browse any folder on the thread's machine.
+- Files outside the project open read-only. Select **Edit** to change one. Edits save as you type, as they do in the project. This needs permission to use terminals on that machine.
+- Press `alt+k` to quote the selected lines in the composer, or to mention the whole file when nothing is selected.
+- If an agent changes the same file while you edit it, T3 Code keeps both texts and asks which one to use.
 
 ## Inline review comments
 

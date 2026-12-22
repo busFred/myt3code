@@ -224,6 +224,7 @@ describe("ReadOnlySourcePreview", () => {
       startLine: 2,
       endLine: 4,
       contents: source,
+      focusComposer: true,
     });
     // The quote moves the cursor to the message box, so an open dialog would hide what is typed.
     expect(appAtomRegistry.get(dialog)).toBeNull();
@@ -303,6 +304,7 @@ describe("ReadOnlySourcePreview", () => {
       startLine: 2,
       endLine: 4,
       contents: source,
+      focusComposer: true,
     });
 
     // Mod+A on the pop-out scroll container selects and copies the preview.

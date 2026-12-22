@@ -46,10 +46,11 @@ export function shouldShowFileExplorer(input: {
   readonly relativePath: string | null;
   readonly explorerOpen: boolean;
   readonly attachmentOpen: boolean;
+  /** Whether the file list shows a folder outside the project, which then stays beside its files. */
+  readonly browsingHost?: boolean;
 }): boolean {
-  if (input.attachmentOpen || (input.relativePath && isHostPath(input.relativePath))) {
-    return false;
-  }
+  if (input.attachmentOpen) return false;
+  if (input.relativePath && isHostPath(input.relativePath) && !input.browsingHost) return false;
   return input.explorerOpen || input.relativePath === null;
 }
 

@@ -461,7 +461,11 @@ export interface ChatComposerHandle {
   hasPendingAttachments: () => boolean;
   insertTextAtEnd: (
     text: string,
-    options?: { ensureLeadingBoundary?: boolean; clipboardPaste?: PastedComposerClipboard },
+    options?: {
+      ensureLeadingBoundary?: boolean;
+      clipboardPaste?: PastedComposerClipboard;
+      focus?: boolean;
+    },
   ) => boolean;
   pasteTextAtEnd: (
     clipboardData: DataTransfer,
@@ -3972,7 +3976,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     options?: Parameters<typeof insertComposerText>[2],
   ) => {
     const inserted = insertComposerText(text, "end", options);
-    if (inserted && isComposerCollapsedMobile) {
+    if (inserted && isComposerCollapsedMobile && options?.focus !== false) {
       // Reveal the mobile editor before its focus frame.
       expandMobileComposer();
     }
@@ -4384,9 +4388,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const onComposerPasteStable = useStableCallback(onComposerPaste);
   const insertContextReferencesAtCaret = (
     references: ReadonlyArray<ComposerContextReference>,
+    options?: { readonly focus?: boolean | undefined },
   ): boolean =>
     insertComposerText(`${references.map(formatInlineContextReference).join(" ")} `, "cursor", {
       ensureLeadingBoundary: true,
+      focus: options?.focus !== false,
     });
   const insertContextReferencesAtCaretStable = useStableCallback(insertContextReferencesAtCaret);
   const setContextInsertionHandler = useComposerDraftStore(
