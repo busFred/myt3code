@@ -68,6 +68,7 @@ interface RightPanelPullRequestProps {
 
 interface RightPanelFileProps {
   readonly onAttachFile?: ((readFile: () => Promise<File>) => Promise<void>) | undefined;
+  readonly attachFileBlockedReason?: string | undefined;
   readonly projectId?: ProjectId | undefined;
   readonly projectName: string | null;
   readonly workspaceRoot: string | undefined;
@@ -94,16 +95,16 @@ interface RightPanelSurfaceContentProps {
   /** What the diff is read under, as the Changes totals are; see `useWorkspaceRevision`. */
   readonly workspaceRevision: string | null;
   readonly getShortcutContext: () => ShortcutMatchContext;
-  readonly onSendAnnotation: (
-    annotation: PreviewAnnotationPayload,
-    image: ComposerImageAttachment | null,
-  ) => void;
+  readonly onSendAnnotation:
+    | ((annotation: PreviewAnnotationPayload, image: ComposerImageAttachment | null) => void)
+    | undefined;
   readonly onCloseSurface: (surface: RightPanelSurface) => void;
   readonly terminal: RightPanelTerminalProps;
   readonly pullRequest: RightPanelPullRequestProps;
   readonly issuesSupported: boolean;
   readonly files: RightPanelFileProps;
-  readonly sideChatParentPanel: SideChatParentPanel;
+  /** Absent where a side chat is a chat tab of its own, never a surface. */
+  readonly sideChatParentPanel?: SideChatParentPanel | undefined;
   readonly onBackToSubagents?: (() => void) | undefined;
   readonly onOpenInMainView?:
     | ((surface: Extract<RightPanelSurface, { kind: "thread" | "linked-thread" }>) => void)
@@ -262,7 +263,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
             tabId={surface.resourceId}
             configuredUrls={getConfiguredPreviewUrls(props.previewScripts)}
             visible={visible}
-            onSendAnnotation={props.onSendAnnotation}
+            {...(props.onSendAnnotation ? { onSendAnnotation: props.onSendAnnotation } : {})}
           />
         </Suspense>
       );
@@ -410,6 +411,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
     case "subagents":
       return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
     case "thread":
+      if (!props.sideChatParentPanel) return null;
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (
         <SideThreadPane

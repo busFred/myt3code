@@ -24,7 +24,7 @@ import { dismissChatOverlaysIn } from "~/components/chat/dismissChatOverlaysIn";
 import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupInput } from "~/components/ui/input-group";
 import { toastManager } from "~/components/ui/toast";
-import { useComposerHandleContext } from "~/composerHandleContext";
+import { useAppendToComposer } from "~/components/toolTab/detachedComposer";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useTheme } from "~/hooks/useTheme";
@@ -201,7 +201,7 @@ export default function FileBrowserPanel({
   const gt = useGT();
   const messages = useMessages();
   const { resolvedTheme } = useTheme();
-  const composerRef = useComposerHandleContext();
+  const appendToComposer = useAppendToComposer();
   const view = useOwnerWindow();
   const fileContextMenu = useFileContextMenu(environmentId);
   const downloadFile = useFileDownload(environmentId);
@@ -340,8 +340,8 @@ export default function FileBrowserPanel({
           return;
         }
         if (clicked === "add-to-chat") {
-          const composer = composerRef?.current;
-          if (!composer) {
+          const inserted = appendToComposer(`${mention} `);
+          if (inserted === null) {
             toastManager.add({
               type: "error",
               title: gt`Unable to add to chat`,
@@ -349,7 +349,6 @@ export default function FileBrowserPanel({
             });
             return;
           }
-          const inserted = composer.insertTextAtEnd(`${mention} `, { ensureLeadingBoundary: true });
           if (!inserted) {
             toastManager.add({
               type: "error",

@@ -4,8 +4,8 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Equal from "effect/Equal";
 import * as Atom from "effect/reactivity/Atom";
-import { useId, useState } from "react";
-
+import { useId, useLayoutEffect } from "react";
+import { create } from "zustand";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentThreadDetails } from "../state/threads";
 import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../state/vcs";
@@ -64,6 +64,33 @@ export function workspaceRevisionOf(
   return { revision: mutationId === visit.baseline ? visit.revision : mutationId, pending: false };
 }
 
+interface SharedVisit {
+  /** Names the visit in its revision; rises when the thread's last reader leaves. */
+  readonly epoch: number;
+  readonly visit: WorkspaceVisit | null;
+}
+
+const NEVER_VISITED: SharedVisit = { epoch: 0, visit: null };
+const useSharedVisitStore = create<{ readonly byKey: Readonly<Record<string, SharedVisit>> }>()(
+  () => ({ byKey: {} }),
+);
+const readersByKey = new Map<string, number>();
+
+function joinVisit(key: string): () => void {
+  readersByKey.set(key, (readersByKey.get(key) ?? 0) + 1);
+  return () => {
+    readersByKey.set(key, (readersByKey.get(key) ?? 1) - 1);
+    // Deferred, so a reader that takes over in the same commit continues the visit.
+    queueMicrotask(() => {
+      if (readersByKey.get(key) !== 0) return;
+      readersByKey.delete(key);
+      useSharedVisitStore.setState(({ byKey }) => ({
+        byKey: { ...byKey, [key]: { epoch: (byKey[key]?.epoch ?? 0) + 1, visit: null } },
+      }));
+    });
+  };
+}
+
 const NO_WORKSPACE_MUTATION_ID_ATOM = Atom.make<string | null>(null);
 
 const workspaceMutationIdAtom = (detailRef: ScopedThreadRef | null) =>
@@ -78,34 +105,45 @@ export interface ThreadWorkspace {
 }
 
 /**
- * The visit a thread's workspace queries are read under. The mutation id a thread's history
- * loads with was made before the visit began, so the reads the visit already started cover it:
- * the visit keeps one revision of its own until an id replaces that one. The id changes with
- * each finished tool, so its readers subscribe themselves and the caller holds only the visit.
+ * The visit a thread's workspace queries are read under. Its reads began before the history
+ * loaded and cover the mutation id that comes with it, so it keeps a revision of its own until a
+ * newer id. The id changes with each finished tool, so its readers subscribe themselves. The
+ * thread's chat and tool tabs share one visit, so none refetches what another just read.
  */
 export function useWorkspaceVisit(input: {
   readonly threadKey: string | null;
   readonly unloaded: boolean;
   readonly detailRef: ScopedThreadRef | null;
 }): WorkspaceVisit {
-  const instanceId = useId();
-  const advance = (visit: WorkspaceVisit | null) =>
-    advanceWorkspaceVisit(
-      visit,
-      {
-        threadKey: input.threadKey,
-        unloaded: input.unloaded,
-        // Only the baseline reads the id, once, as the history loads.
-        mutationId:
-          visit?.awaitsBaseline === true && visit.baseline === undefined && !input.unloaded
-            ? appAtomRegistry.get(workspaceMutationIdAtom(input.detailRef))
-            : null,
-      },
-      instanceId,
+  const ownKey = useId();
+  const key = input.threadKey ?? ownKey;
+  const shared = useSharedVisitStore((state) => state.byKey[key] ?? NEVER_VISITED);
+  const current = advanceWorkspaceVisit(
+    shared.visit,
+    {
+      threadKey: input.threadKey,
+      unloaded: input.unloaded,
+      // Only the baseline reads the id, once, as the history loads.
+      mutationId:
+        shared.visit?.awaitsBaseline === true &&
+        shared.visit.baseline === undefined &&
+        !input.unloaded
+          ? appAtomRegistry.get(workspaceMutationIdAtom(input.detailRef))
+          : null,
+    },
+    String(shared.epoch),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- counts this mounted reader, since the visit ends with its last one
+  useLayoutEffect(() => joinVisit(key), [key]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the visit's progress to the thread's other readers
+  useLayoutEffect(() => {
+    if (current === shared.visit) return;
+    useSharedVisitStore.setState((state) =>
+      (state.byKey[key] ?? NEVER_VISITED) === shared
+        ? { byKey: { ...state.byKey, [key]: { epoch: shared.epoch, visit: current } } }
+        : state,
     );
-  const [visit, setVisit] = useState(() => advance(null));
-  const current = advance(visit);
-  if (current !== visit) setVisit(current);
+  }, [current, key, shared]);
   return current;
 }
 

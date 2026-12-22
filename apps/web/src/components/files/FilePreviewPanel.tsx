@@ -12,7 +12,7 @@ import {
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
 import { isElementOfAnyWindow } from "~/lib/ownerWindow";
-import { useComposerHandleContext } from "~/composerHandleContext";
+import { useAppendToComposer } from "~/components/toolTab/detachedComposer";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { projectEnvironment } from "~/state/projects";
@@ -239,6 +239,7 @@ interface FilePreviewPanelProps {
    */
   keptDocumentPaths?: ReadonlyArray<string> | undefined;
   onAttachFile?: AttachPreviewFile | undefined;
+  attachFileBlockedReason?: string | undefined;
   threadRef: ScopedThreadRef;
   /** Shown over the chat to read one file: Markdown opens rendered and the explorer closed. */
   dialog?: boolean;
@@ -1652,6 +1653,7 @@ function FilePreviewPanelContent({
   attachment,
   keptDocumentPaths,
   onAttachFile,
+  attachFileBlockedReason,
   threadRef,
   dialog = false,
   composerDraftTarget,
@@ -1924,7 +1926,7 @@ function FilePreviewPanelContent({
       }),
   });
   const isCopied = hasCopied && copiedPath === previewPath;
-  const composerRef = useComposerHandleContext();
+  const appendToComposer = useAppendToComposer();
   const quoteSelectionRef = useRef<QuoteFileSelection | null>(null);
   const quoteAction = {
     shortcutLabel: shortcutLabelForCommand(keybindings, "file.quoteSelection", {
@@ -2121,11 +2123,7 @@ function FilePreviewPanelContent({
   }
 
   const addFileMention = (path: string) => {
-    const inserted = composerRef?.current?.insertTextAtEnd(`${serializeComposerFileLink(path)} `, {
-      ensureLeadingBoundary: true,
-      focus: false,
-    });
-    if (inserted) return;
+    if (appendToComposer(`${serializeComposerFileLink(path)} `, { focus: false })) return;
     toastManager.add({
       type: "error",
       title: gt`Unable to add to chat`,
@@ -2602,6 +2600,7 @@ function FilePreviewPanelContent({
               asset={{ environmentId, attachmentId: attachment.id }}
               htmlRender={attachment.htmlRender === true}
               onAttachFile={onAttachFile}
+              attachFileBlockedReason={attachFileBlockedReason}
               threadRef={threadRef}
             />
           ) : relativePath && isVideo && absolutePath ? (
