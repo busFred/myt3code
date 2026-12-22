@@ -1026,7 +1026,7 @@ jobs:
             echo "No CLI archives were produced." >&2
             exit 1
           fi
-          apps=(T3-Code-*.exe T3-Code-*.deb T3-Code-*.AppImage)
+          apps=(T3-Code-*.exe T3-Code-*.AppImage)
           sha256sum "${archives[@]}" "${apps[@]}" > SHA256SUMS
           cat BUILD SHA256SUMS
 
@@ -1072,7 +1072,6 @@ jobs:
             fi
             echo 'release-assets/*.zip'
             echo 'release-assets/*.AppImage'
-            echo 'release-assets/*.deb'
             echo 'release-assets/*.exe'
             if [[ "${{ needs.preflight.outputs.release_channel }}" != "preview" ]]; then
               echo 'release-assets/*.blockmap'

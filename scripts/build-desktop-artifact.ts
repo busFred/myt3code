@@ -3073,7 +3073,8 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     const repoRoot = yield* RepoRoot;
     buildConfig.afterPack = path.join(repoRoot, "scripts/linux-after-pack.ts");
     buildConfig.linux = {
-      target: target === "AppImage" ? [target, "deb"] : [target],
+      // The fork ships no .deb: installing or updating one needs sudo every time.
+      target: [target],
       executableName: "t3code",
       icon: "icons",
       category: "Development",
