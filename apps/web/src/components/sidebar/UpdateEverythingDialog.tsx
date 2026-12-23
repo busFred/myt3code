@@ -5,6 +5,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, Var } from "gt-react";
 import { Fragment, type ReactNode, type RefObject, useRef } from "react";
 
+import { cn } from "~/lib/utils";
 import { environmentThreadShells } from "~/state/threads";
 import {
   AlertDialog,
@@ -16,10 +17,16 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { ScrollArea } from "../ui/scroll-area";
-import type { RestartingMachine, UpdateEverythingRow } from "./updateEverything.logic";
+import {
+  toggled,
+  type RestartingMachine,
+  type UpdateChoice,
+  type UpdateEverythingRow,
+} from "./updateEverything.logic";
 
 const isRunning = (status: string) =>
   status === "preparing" || status === "starting" || status === "running";
@@ -61,6 +68,11 @@ interface UpdateEverythingDialogProps {
   readonly busy?: boolean;
   /** Machines are still looking for provider updates, so more rows can appear. */
   readonly checking?: boolean;
+  /** What can be ticked once the user chooses: T3 Code, and each provider with an update. */
+  readonly kinds?: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+  /** Null updates everything. */
+  readonly choice?: UpdateChoice | null;
+  readonly onChoiceChange?: (choice: UpdateChoice) => void;
 }
 
 type UpdateEverythingDialogContentProps = Omit<
@@ -96,6 +108,10 @@ const APP_LABELS = {
   "desktop-app": msg("Desktop app"),
 } as const;
 
+/** The button that opened the choice is gone by then. */
+const focusFirstCheckbox = (group: HTMLElement | null) =>
+  group?.querySelector<HTMLElement>("[role=checkbox]")?.focus();
+
 function UpdateEverythingDialogContent({
   version,
   serversOnly = false,
@@ -111,6 +127,9 @@ function UpdateEverythingDialogContent({
   disabledReason = null,
   busy = false,
   checking = false,
+  kinds = [],
+  choice = null,
+  onChoiceChange,
 }: UpdateEverythingDialogContentProps) {
   const gt = useGT();
   const m = useMessages();
@@ -132,11 +151,18 @@ function UpdateEverythingDialogContent({
   );
   const running = stopped + continuing;
   const restarting = new Set(restarts.map((machine) => machine.environmentId));
-  const updating = rows.filter((row) => row.app !== null || row.providers.length > 0);
+  const listed = rows.filter((row) => row.app !== null || row.providers.length > 0);
+  const updating = listed.filter((row) => row.leftOut !== true);
+  const canChoose =
+    onChoiceChange !== undefined && choice === null && (kinds.length > 1 || listed.length > 1);
   const skipped = rows.filter((row) => row.skipped !== null);
   const hasNothingToUpdate = title === undefined && updating.length === 0;
   const hasBody =
-    notes.length > 0 || updating.length > 0 || skipped.length > 0 || releaseNotes !== null;
+    notes.length > 0 ||
+    listed.length > 0 ||
+    skipped.length > 0 ||
+    choice !== null ||
+    releaseNotes !== null;
 
   return (
     <>
@@ -144,11 +170,13 @@ function UpdateEverythingDialogContent({
         <AlertDialogTitle>
           {title ??
             (updating.length === 0
-              ? checking
-                ? gt`Checking for updates…`
-                : skipped.length > 0
-                  ? gt`Nothing to update`
-                  : gt`Up to date`
+              ? choice !== null
+                ? gt`Nothing chosen`
+                : checking
+                  ? gt`Checking for updates…`
+                  : skipped.length > 0
+                    ? gt`Nothing to update`
+                    : gt`Up to date`
               : gt`${plural(
                   { count: updating.length },
                   {
@@ -196,8 +224,28 @@ function UpdateEverythingDialogContent({
                 {note}
               </p>
             ))}
+            {choice !== null ? (
+              <div
+                ref={focusFirstCheckbox}
+                role="group"
+                aria-label={gt`What to update`}
+                className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm"
+              >
+                {kinds.map((kind) => (
+                  <label key={kind.id} className="flex cursor-pointer items-center gap-2">
+                    <Checkbox
+                      checked={choice.kinds.has(kind.id)}
+                      onCheckedChange={() =>
+                        onChoiceChange?.({ ...choice, kinds: toggled(choice.kinds, kind.id) })
+                      }
+                    />
+                    {kind.label}
+                  </label>
+                ))}
+              </div>
+            ) : null}
             {/* Machine names truncate first. Provider lists wrap between names, never inside one. */}
-            {updating.length > 0 ? (
+            {listed.length > 0 ? (
               <div
                 role="table"
                 className="grid grid-cols-[minmax(4rem,max-content)_max-content_minmax(min-content,1fr)_max-content] gap-x-4 text-sm"
@@ -215,15 +263,32 @@ function UpdateEverythingDialogContent({
                   </span>
                   <span role="columnheader" />
                 </div>
-                {updating.map((row) => (
+                {listed.map((row) => (
                   <div
                     key={row.environmentId ?? "this-app"}
                     role="row"
-                    className="col-span-full grid grid-cols-subgrid border-b border-border/50 py-1.5 last:border-b-0"
+                    className={cn(
+                      "col-span-full grid grid-cols-subgrid border-b border-border/50 py-1.5 last:border-b-0",
+                      row.leftOut && "text-muted-foreground",
+                    )}
                   >
-                    <span role="cell" className="max-w-32 min-w-0">
-                      <span className="sr-only">{row.label}</span>
-                      <MiddleTruncate value={row.label} aria-hidden />
+                    <span role="cell" className="flex min-w-0 items-center gap-2 self-start">
+                      {choice !== null ? (
+                        <Checkbox
+                          aria-label={row.label}
+                          checked={row.leftOut !== true}
+                          onCheckedChange={() =>
+                            onChoiceChange?.({
+                              ...choice,
+                              leftOut: toggled(choice.leftOut, row.environmentId),
+                            })
+                          }
+                        />
+                      ) : null}
+                      <span className="max-w-32 min-w-0">
+                        <span className="sr-only">{row.label}</span>
+                        <MiddleTruncate value={row.label} aria-hidden />
+                      </span>
                     </span>
                     <span role="cell">
                       {row.app !== null ? m(APP_LABELS[row.app]) : null}
@@ -330,6 +395,16 @@ function UpdateEverythingDialogContent({
         <AlertDialogClose ref={cancelRef} render={<Button variant="outline" disabled={busy} />}>
           <T>Cancel</T>
         </AlertDialogClose>
+        {canChoose ? (
+          <Button
+            variant="outline"
+            onClick={() =>
+              onChoiceChange({ kinds: new Set(kinds.map((kind) => kind.id)), leftOut: new Set() })
+            }
+          >
+            <T>Choose…</T>
+          </Button>
+        ) : null}
         <Button
           disabled={disabledReason !== null || busy || hasNothingToUpdate}
           onClick={onConfirm}

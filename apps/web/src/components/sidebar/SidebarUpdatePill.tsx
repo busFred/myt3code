@@ -55,7 +55,11 @@ import {
 import { SidebarUpdateReleaseNotes } from "./SidebarUpdateReleaseNotes";
 import { SidebarUpdateCapsule } from "./SidebarUpdateCapsule";
 import { UpdateEverythingDialog } from "./UpdateEverythingDialog";
-import type { UpdateEverythingRun, UpdateRunLocalState } from "./updateEverything.logic";
+import type {
+  UpdateChoice,
+  UpdateEverythingRun,
+  UpdateRunLocalState,
+} from "./updateEverything.logic";
 import {
   clearSavedUpdateEverythingResult,
   saveUpdateEverythingResult,
@@ -299,6 +303,7 @@ function SidebarUpdateControl() {
   const [providerCheck, setProviderCheck] = useState<"button" | "dialog" | null>(null);
   const isCheckingProviders = providerCheck === "button";
   const [isConfirmingEverything, setIsConfirmingEverything] = useState(false);
+  const [updateChoice, setUpdateChoice] = useState<UpdateChoice | null>(null);
   const [checkAnimationKey, setCheckAnimationKey] = useState(0);
   const [releaseNotesPopoverHandle] = useState(() => PopoverCreateHandle());
   const suppressReleaseNotesFocusOpen = useRef(false);
@@ -332,6 +337,7 @@ function SidebarUpdateControl() {
     localUpdateVersion,
     undefined,
     isConfirmingEverything && action === "download",
+    updateChoice,
   );
   const checkProviderUpdates = useCheckProviderUpdates();
   const providerCheckFailed = useAtomValue(providerUpdateCheckFailedAtom);
@@ -395,6 +401,7 @@ function SidebarUpdateControl() {
     if (isInteractionDisabled) return;
 
     if (confirmsEverything) {
+      setUpdateChoice(null);
       // A screen reader's press can move focus to the dialog without Base UI closing the popover.
       setReleaseNotesOpen(false);
       setIsConfirmingEverything(true);
@@ -510,7 +517,7 @@ function SidebarUpdateControl() {
       open={isConfirmingEverything}
       onOpenChange={setIsConfirmingEverything}
       version={everything.version}
-      serversOnly={localUpdateVersion === null}
+      serversOnly={!everything.updatesApp}
       providerCount={everything.providerCount}
       rows={everything.rows}
       notes={
@@ -525,6 +532,9 @@ function SidebarUpdateControl() {
       }
       restarts={everything.restarts}
       checking={providerCheck === "dialog"}
+      kinds={everything.kinds}
+      choice={updateChoice}
+      onChoiceChange={setUpdateChoice}
       onConfirm={() => void runEverything()}
     />
   );

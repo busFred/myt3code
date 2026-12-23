@@ -106,9 +106,12 @@ export function useProviderUpdates() {
 
   const updateAll = async ({
     quiet = false,
+    machines: chosen = machines,
     onMachineFinished,
   }: {
     readonly quiet?: boolean;
+    /** Some of `machines`, or fewer of their providers. */
+    readonly machines?: typeof machines;
     readonly onMachineFinished?: (
       environmentId: ProviderUpdateRun["environmentId"],
       runs: readonly ProviderUpdateRun[],

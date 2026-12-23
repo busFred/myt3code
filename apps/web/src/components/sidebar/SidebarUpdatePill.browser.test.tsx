@@ -10,7 +10,7 @@ import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { SidebarChromeFooter } from "./SidebarChrome";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
-import type { UpdateEverythingRow } from "./updateEverything.logic";
+import type { UpdateChoice, UpdateEverythingRow } from "./updateEverything.logic";
 
 const mocks = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -20,6 +20,12 @@ const mocks = vi.hoisted(() => {
     update: null as DesktopUpdateState | null,
     hasUpdates: false,
     rows: [] as ReadonlyArray<UpdateEverythingRow>,
+    providerMachines: null as
+      | Parameters<
+          typeof import("./updateEverything.logic").planUpdateEverything
+        >[0]["providerMachines"]
+      | null,
+    run: vi.fn(),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -51,9 +57,32 @@ vi.mock("../../state/environments", async (importOriginal) => ({
 }));
 vi.mock("./useUpdateEverything", async () => {
   const { useSyncExternalStore } = await import("react");
+  const { planUpdateEverything } = await import("./updateEverything.logic");
   return {
-    useUpdateEverything: () => {
+    useUpdateEverything: (
+      _version: string | null,
+      _channel: undefined,
+      _lookUp: boolean,
+      choice: UpdateChoice | null,
+    ) => {
       useSyncExternalStore(mocks.subscribe, () => mocks.version);
+      if (mocks.providerMachines) {
+        const plan = planUpdateEverything({
+          machines: [],
+          appVersion: "0.0.50",
+          localUpdateVersion: null,
+          registryVersion: null,
+          providerMachines: mocks.providerMachines,
+          choice,
+        });
+        return {
+          ...plan,
+          summary: "Update everything",
+          machines: [],
+          updatesApp: false,
+          run: async () => mocks.run(plan.providerMachines),
+        };
+      }
       return {
         hasUpdates: mocks.hasUpdates,
         summary: "Update everything",
@@ -62,6 +91,8 @@ vi.mock("./useUpdateEverything", async () => {
         rows: mocks.rows,
         machines: [],
         restarts: [],
+        kinds: [],
+        updatesApp: false,
       };
     },
   };
@@ -104,6 +135,7 @@ function setup(
   mocks.update = update;
   mocks.hasUpdates = hasUpdates;
   mocks.rows = rows;
+  mocks.providerMachines = null;
 }
 
 describe("SidebarUpdatePill update everything", () => {
@@ -144,6 +176,36 @@ describe("SidebarUpdatePill update everything", () => {
     await expect.element(page.getByText("Update 0 machines?")).not.toBeInTheDocument();
     await expect.element(page.getByRole("table")).not.toBeInTheDocument();
     await expect.element(page.getByRole("button", { name: "Update", exact: true })).toBeDisabled();
+  });
+
+  it("updates only what the user leaves ticked after Choose", async () => {
+    const provider = (driver: string) => ({ driver: ProviderDriverKind.make(driver) });
+    const at = (label: string, ...drivers: string[]) => ({
+      environmentId: EnvironmentId.make(label),
+      label,
+      candidates: drivers.map(provider),
+    });
+    setup(null);
+    mocks.providerMachines = [
+      at("laptop", "codex", "claudeAgent"),
+      at("desk", "codex"),
+      at("box", "claudeAgent"),
+    ];
+    await using screen = await render(<SidebarUpdatePill />);
+    await userEvent.click(screen.getByRole("button", { name: "Update everything" }));
+    await userEvent.click(page.getByRole("button", { name: "Choose…" }));
+    await expect.element(page.getByRole("checkbox", { name: "Codex" })).toHaveFocus();
+    await userEvent.click(page.getByRole("checkbox", { name: "Claude" }));
+    await expect.element(page.getByText("Update 2 machines?")).toBeVisible();
+    await userEvent.click(page.getByRole("checkbox", { name: "laptop" }));
+    await expect.element(page.getByText("Update 1 machine?")).toBeVisible();
+
+    await userEvent.click(page.getByRole("checkbox", { name: "Codex" }));
+    const update = page.getByRole("button", { name: "Update", exact: true });
+    await expect.element(update).toBeDisabled();
+    await userEvent.click(page.getByRole("checkbox", { name: "Codex" }));
+    await userEvent.click(update);
+    expect(mocks.run).toHaveBeenCalledExactlyOnceWith([at("desk", "codex")]);
   });
 
   it("still surfaces the update button for remote or provider updates when desktop updates are disabled", async () => {
