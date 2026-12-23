@@ -67,6 +67,7 @@ import { clearThreadPreviewState } from "../previewStateStore";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { removeThreadDetailsExpanded } from "../threadDetailsExpandedStore";
+import { isChatInOtherPaneWindow } from "../threadPopoutStore";
 import { buildThreadRouteParams, hasRouterThread, resolveThreadRouteRef } from "../threadRoutes";
 import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
@@ -444,7 +445,9 @@ export function useThreadActions() {
     // A tab in another window closes with its thread; there is no route to leave.
     if (hasRouterThread(router)) return null;
     const currentRouteParams = router.state.matches[router.state.matches.length - 1]?.params ?? {};
-    return resolveThreadRouteRef(currentRouteParams);
+    const ref = resolveThreadRouteRef(currentRouteParams);
+    // The URL can still name a chat that left the main window empty.
+    return ref && isChatInOtherPaneWindow(ref) ? null : ref;
   };
 
   const unarchiveThread = async (target: ScopedThreadRef, opts: { navigate?: boolean } = {}) => {

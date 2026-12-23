@@ -209,6 +209,11 @@ export function threadPopoutWindow(threadRef: ScopedThreadRef): Window | undefin
   return findChatPopout(threadRef)?.window;
 }
 
+/** Whether a window with tab groups has the thread's chat, so the main one does not show it. */
+export function isChatInOtherPaneWindow(threadRef: ScopedThreadRef): boolean {
+  return findChatPopout(threadRef)?.panes != null;
+}
+
 /** Whether the user is looking at the thread outside the main window. */
 export function isThreadPopoutFocused(threadRef: ScopedThreadRef): boolean {
   return findChatPopout(threadRef, true)?.window.document.hasFocus() ?? false;

@@ -1878,6 +1878,13 @@ it("opens the palette in the window with the keyboard, for the chat that window 
         ),
     );
   const mod = navigator.platform.startsWith("Mac") ? { metaKey: true } : { ctrlKey: true };
+  // A new chat opens where its key was pressed.
+  await press("o", { code: "KeyO", shiftKey: true, ...mod });
+  await vi.waitFor(() => expect(shownGroups(view.document).join(" ")).toContain("[New thread]"));
+  expect(shownGroups()).toEqual([`*[Thread ${shown.id}]`]);
+  await act(() => useRightPanelStore.getState().open(threadRef, "diff"));
+  await vi.waitFor(() => expect(shownGroups(view.document).join(" ")).toContain("[Diff]"));
+
   await press("k", { code: "KeyK", ...mod });
   const archive = await vi.waitFor(() => {
     const row = [...view.document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) =>
