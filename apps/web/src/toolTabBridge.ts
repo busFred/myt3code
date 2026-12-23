@@ -308,7 +308,7 @@ export function placeSavedPanel(
 }
 
 /** The tool tabs on screen, the focused group's first. */
-export function shownToolTabs(layout: ChatPaneLayout, size: ChatPaneSize): ToolTab[] {
+function shownToolTabs(layout: ChatPaneLayout, size: ChatPaneSize): ToolTab[] {
   const focused = focusedChatPane(layout);
   const others = showsSingleChatPane(layout, size)
     ? []

@@ -4,7 +4,6 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import {
   chatPanes,
   EMPTY_CHAT_PANE_LAYOUT,
-  lastFocusedChatTab,
   migrateV1ChatPaneLayout,
   migrateV2ChatPaneLayout,
   normalizeChatPaneLayout,
@@ -73,9 +72,4 @@ export function updateChatPaneLayout(update: (layout: ChatPaneLayout) => ChatPan
   const { layout } = useChatPaneStore.getState();
   const next = rememberFocusedChat(update(layout));
   if (next !== layout) useChatPaneStore.setState({ layout: next });
-}
-
-/** The chat the user used last, also while a tool tab or an empty group has focus. */
-export function readLastFocusedChat() {
-  return lastFocusedChatTab(useChatPaneStore.getState().layout);
 }

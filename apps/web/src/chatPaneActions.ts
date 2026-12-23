@@ -76,7 +76,7 @@ export function setChatPaneRouter(router: AnyRouter) {
   mainRouter = router;
 }
 
-export function chatPaneRoute(target: ThreadRouteTarget) {
+function chatPaneRoute(target: ThreadRouteTarget) {
   return target.kind === "draft"
     ? { to: "/draft/$draftId" as const, params: buildDraftThreadRouteParams(target.draftId) }
     : {
