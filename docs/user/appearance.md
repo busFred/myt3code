@@ -34,7 +34,7 @@ In the desktop app, drag a tab out of the window, or choose **Move to new window
 - A chat or tool is open in one place. Opening it again brings its window forward. Tools you open from a chat go to that chat's window.
 - Closing a window returns its tabs to the main window. Chats and terminals keep running, and unsaved edits are kept. A window also closes with its last tab.
 - Windows come back when you restart the app, with their tabs, size, and position. On Linux with Wayland, the system decides the position.
-- Browser tabs stay in the main window. Settings and the command palette also open there.
+- Browser tabs stay in the main window. Settings also open there. The command palette opens in the window you use, and its actions apply to that window's chat.
 
 ### Keyboard
 

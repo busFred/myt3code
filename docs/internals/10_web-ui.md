@@ -125,6 +125,9 @@ below. The traps:
   one without a group has to say which window it means: the main one, or `paneWindowInUse()`.
 - The URL is the main window's alone. A route to a chat that another window has shows it there and
   puts the URL back. The router inside another window opens chats in that window.
+- Code that asks for "the current thread" uses `readRouterThread` or `useThreadRouteTarget`, never
+  the route's parameters. In another window those name the main window's thread, and an action such
+  as archive then hits the wrong chat.
 - A native window that closes returns its tabs only if the user closed it. The desktop app says
   whether it is quitting, since windows then close one by one before this page unloads.
 - A drag's pointer events stay with the window it began in, so the target window comes from screen

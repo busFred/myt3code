@@ -36,7 +36,7 @@ import {
   shouldRenderThreadScopedToast,
 } from "./toast.logic";
 import { useThreadRouteTarget } from "~/hooks/useThreadRouteTarget";
-import { useWorkingThreadPopout } from "~/threadPopoutStore";
+import { useWorkingPaneThread, useWorkingThreadPopout } from "~/threadPopoutStore";
 import { PortalContainerContext } from "./portal-container";
 import { SharedTooltipTrigger } from "./shared-tooltip";
 
@@ -653,7 +653,9 @@ function Toasts({ position }: { position: ToastPosition }) {
   // Toasts show in the window the user is working in, for the thread that window shows.
   const workingPopout = useWorkingThreadPopout();
   const routeThreadRef = useActiveThreadRefFromRoute();
-  const activeThreadRef = workingPopout?.threadRef ?? routeThreadRef;
+  const paneThreadRef = useWorkingPaneThread();
+  const activeThreadRef =
+    workingPopout?.threadRef ?? (paneThreadRef === undefined ? routeThreadRef : paneThreadRef);
   const gt = useGT();
   const isTop = position.startsWith("top");
   const visibleToasts = toasts.filter((toast) =>
@@ -816,7 +818,9 @@ function AnchoredToasts() {
   const { toasts } = Toast.useToastManager<ThreadToastData>();
   const workingPopout = useWorkingThreadPopout();
   const routeThreadRef = useActiveThreadRefFromRoute();
-  const activeThreadRef = workingPopout?.threadRef ?? routeThreadRef;
+  const paneThreadRef = useWorkingPaneThread();
+  const activeThreadRef =
+    workingPopout?.threadRef ?? (paneThreadRef === undefined ? routeThreadRef : paneThreadRef);
   const gt = useGT();
   const targetDocument = workingPopout?.window.document ?? document;
   const visibleToasts = toasts.filter(

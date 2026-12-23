@@ -28,6 +28,7 @@ import {
   openSideChatTab,
   paneWindowId,
   paneWindowIds,
+  paneWindowOwnerTab,
   pinChatTab,
   reconcilePromotedChatPanes,
   removeChatPane,
@@ -199,6 +200,15 @@ function focusShownTab(windowId: number) {
   if (!isChatTab(pane && activeChatTab(pane))) return requestPaneFocus(windowId);
   const view = paneWindowView(windowId);
   if (view) requestWorkspaceFocus({ area: "content" }, view.document);
+}
+
+/** The thread or draft a window beside the main one is on. */
+export function windowThread(windowId: number): ThreadRouteTarget | null {
+  const layouts = currentPaneLayouts();
+  const layout = windowPaneLayout(layouts, windowId);
+  const pane = focusedChatPane(layout);
+  const owner = pane && chatPaneOwner(layout, pane, paneWindowOwnerTab(layouts, windowId));
+  return owner ? threadChatTarget(owner) : null;
 }
 
 export function focusPane(router: AnyRouter, paneId: number) {
@@ -668,8 +678,6 @@ export function openDraftInPane(router: AnyRouter, paneId: number, owner: Scoped
     owner && threadChatTarget(owner),
   );
   if (started) return;
-  // The palette is in the main window, and what it opens goes there.
-  revealPaneWindow(MAIN_PANE_WINDOW);
   openCommandPalette({ open: "new-thread-in" });
 }
 

@@ -133,6 +133,24 @@ export function resolveThreadRouteTarget(
   };
 }
 
+// Another window's router shares the app's location, so the thread it is on comes from its tabs.
+const windowThreads = new WeakMap<object, () => ThreadRouteTarget | null>();
+
+export function setRouterThread(router: object, read: () => ThreadRouteTarget | null) {
+  windowThreads.set(router, read);
+}
+
+/** Whether the router belongs to a window that the URL does not describe. */
+export const hasRouterThread = (router: object) => windowThreads.has(router);
+
+/** The thread or draft the window with this router is on. */
+export function readRouterThread(router: {
+  readonly state: { readonly matches: ReadonlyArray<{ readonly params: object }> };
+}): ThreadRouteTarget | null {
+  const read = windowThreads.get(router);
+  return read ? read() : resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
+}
+
 export function resolveActiveThreadRouteRef(
   target: ThreadRouteTarget | null,
   draftThread: DraftThreadRouteState | null,

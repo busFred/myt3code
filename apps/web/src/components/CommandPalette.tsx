@@ -59,7 +59,7 @@ import type { Project } from "@t3tools/contracts/project";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
+import { RouterContextProvider, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   AppWindowIcon,
   ArrowLeftIcon,
@@ -191,6 +191,7 @@ import {
   getCommandPaletteReturnFocus,
   useCommandPaletteMount,
   useCommandPalettePopupMount,
+  useCommandPalettePlace,
   useCommandPaletteStore,
 } from "../commandPaletteStore";
 import {
@@ -311,7 +312,10 @@ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { readPullRequestListPreferences } from "~/components/pullRequest/pullRequestListPreferences";
 import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
 import { IssueGlyph } from "~/components/issue/issuePresentation";
-import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
+import { useThreadRouteTarget, WindowThreadContext } from "../hooks/useThreadRouteTarget";
+import { OwnerWindowContext, useOwnerWindow } from "../lib/ownerWindow";
+import { PortalContainerContext } from "./ui/portal-container";
+import { SharedTooltipProvider } from "./ui/shared-tooltip";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
@@ -359,55 +363,99 @@ function isRunningCustomFrontend(): boolean {
 
 export function CommandPalette({ children }: { children: ReactNode }) {
   useCommandPaletteMount();
-  const state = useCommandPaletteStore();
-  const setOpen = (open: boolean) => dispatchCommandPalette({ _tag: "SetOpen", open });
-  const openChildSearch = (mode: "files" | "content", context: CommandPaletteReturnContext) =>
-    dispatchCommandPalette({ _tag: "OpenChildSearch", mode, context });
+  const open = useCommandPaletteStore((state) => state.open);
+  const place = useCommandPalettePlace((state) => state.place);
   const composerHandleRef = useRef<ChatComposerHandle | null>(null);
-  const submenuEscapeRef = useRef<(() => boolean) | null>(null);
+  const openHere = open && place === null;
 
   return (
     <ComposerHandleContext value={composerHandleRef}>
       <ThreadContextDragGhost />
-      <CommandDialog
-        open={state.open}
-        onOpenChange={(open, eventDetails) => {
-          // Held Escape emits repeat keydowns; only a fresh press should step back or close.
-          if (!open && eventDetails.reason === "escape-key" && eventDetails.event.repeat) {
-            eventDetails.cancel();
-            return;
-          }
-          if (!open && eventDetails.reason === "escape-key" && state.mode !== "command") {
-            eventDetails.cancel();
-            dispatchCommandPalette({ _tag: "BackToCommand" });
-            return;
-          }
-          if (
-            !open &&
-            eventDetails.reason === "escape-key" &&
-            state.mode === "command" &&
-            submenuEscapeRef.current?.()
-          ) {
-            eventDetails.cancel();
-            return;
-          }
-          setOpen(open);
-        }}
-      >
-        <div className="contents" inert={state.open}>
+      <PaletteDialog open={openHere}>
+        <div className="contents" inert={openHere}>
           {children}
         </div>
-        <CommandPaletteDialog
-          mode={state.mode}
-          session={state.session}
-          openIntent={state.openIntent}
-          setOpen={setOpen}
-          openChildSearch={openChildSearch}
-          initialContext={state.restoredSearch}
-          submenuEscapeRef={submenuEscapeRef}
-        />
-      </CommandDialog>
+      </PaletteDialog>
+      {place ? <OtherWindowPalette key={place.view.name} open={open} place={place} /> : null}
     </ComposerHandleContext>
+  );
+}
+
+/** The palette in another window, for the thread that window is on. */
+function OtherWindowPalette({
+  open,
+  place,
+}: {
+  readonly open: boolean;
+  readonly place: NonNullable<ReturnType<typeof useCommandPalettePlace.getState>["place"]>;
+}) {
+  return (
+    <OwnerWindowContext value={place.view}>
+      <PortalContainerContext value={place.popups}>
+        <RouterContextProvider router={place.router}>
+          <WindowThreadContext value={{ target: place.thread }}>
+            <ComposerHandleContext value={null}>
+              <SharedTooltipProvider>
+                <PaletteDialog open={open} />
+              </SharedTooltipProvider>
+            </ComposerHandleContext>
+          </WindowThreadContext>
+        </RouterContextProvider>
+      </PortalContainerContext>
+    </OwnerWindowContext>
+  );
+}
+
+function PaletteDialog({
+  open: shown,
+  children,
+}: {
+  readonly open: boolean;
+  readonly children?: ReactNode;
+}) {
+  const state = useCommandPaletteStore();
+  const setOpen = (open: boolean) => dispatchCommandPalette({ _tag: "SetOpen", open });
+  const openChildSearch = (mode: "files" | "content", context: CommandPaletteReturnContext) =>
+    dispatchCommandPalette({ _tag: "OpenChildSearch", mode, context });
+  const submenuEscapeRef = useRef<(() => boolean) | null>(null);
+
+  return (
+    <CommandDialog
+      open={shown}
+      onOpenChange={(open, eventDetails) => {
+        // Held Escape emits repeat keydowns; only a fresh press should step back or close.
+        if (!open && eventDetails.reason === "escape-key" && eventDetails.event.repeat) {
+          eventDetails.cancel();
+          return;
+        }
+        if (!open && eventDetails.reason === "escape-key" && state.mode !== "command") {
+          eventDetails.cancel();
+          dispatchCommandPalette({ _tag: "BackToCommand" });
+          return;
+        }
+        if (
+          !open &&
+          eventDetails.reason === "escape-key" &&
+          state.mode === "command" &&
+          submenuEscapeRef.current?.()
+        ) {
+          eventDetails.cancel();
+          return;
+        }
+        setOpen(open);
+      }}
+    >
+      {children}
+      <CommandPaletteDialog
+        mode={state.mode}
+        session={state.session}
+        openIntent={state.openIntent}
+        setOpen={setOpen}
+        openChildSearch={openChildSearch}
+        initialContext={state.restoredSearch}
+        submenuEscapeRef={submenuEscapeRef}
+      />
+    </CommandDialog>
   );
 }
 
@@ -491,7 +539,9 @@ function OpenCommandPaletteDialog(props: {
   const messages = useMessages();
   const router = useRouter();
   const navigate = useNavigate();
-  const pathname = useLocation({ select: (location) => location.pathname });
+  const locationPathname = useLocation({ select: (location) => location.pathname });
+  // The location is the main window's. Another window shows chats, whatever page that one is on.
+  const pathname = useOwnerWindow() === window ? locationPathname : "";
   const { openChildSearch, setOpen } = props;
   const { environments } = useEnvironments();
   const setEnvironmentPinned = useSetEnvironmentPinned();

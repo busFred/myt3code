@@ -1,7 +1,7 @@
 import type { ConfirmDialogOptions, ConfirmDialogVariant } from "@t3tools/contracts/ipc";
 import type { ReactNode } from "react";
 
-import { useThreadPopoutStore } from "./threadPopoutStore";
+import { workingWindow } from "./threadPopoutStore";
 
 type ConfirmDialogRequestOptions = ConfirmDialogOptions & {
   /** Scrolls between the question and the buttons. */
@@ -90,11 +90,6 @@ export function confirmDialogsFor(view: Window) {
     popoutQueues.set(view, queue);
   }
   return queue;
-}
-
-function workingWindow() {
-  const { popouts, workingKey } = useThreadPopoutStore.getState();
-  return popouts.find((popout) => popout.key === workingKey)?.window ?? globalThis.window;
 }
 
 /** Undefined means no themed host is available. */
