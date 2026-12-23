@@ -1,7 +1,8 @@
+// oxlint-disable effecttsgo/node-builtin-import -- a failing write is staged on the file handle the service opens
 import * as NodeModule from "node:module";
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { it, describe, expect } from "@effect/vitest";
+import { it, describe, expect, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -513,6 +514,66 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
 
         expect(error).toBeInstanceOf(WorkspaceFileSystem.WorkspaceFileChangedError);
         expect(yield* fileSystem.readFileString(target)).toBe("first\nadded by an installer\n");
+      }),
+    );
+
+    it.effect("saves two edits of one version one at a time, so the second is refused", () =>
+      Effect.gen(function* () {
+        const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const target = path.join(yield* makeTempDir, "profile");
+        yield* fileSystem.writeFileString(target, "first\n");
+
+        const edits = ["one edit\n", "another, longer edit\n"];
+        const results = yield* Effect.forEach(
+          edits,
+          (contents) =>
+            workspaceFileSystem
+              .writeHostFile({ cwd, relativePath: target, contents, previousContents: "first\n" })
+              .pipe(Effect.exit),
+          { concurrency: "unbounded" },
+        );
+
+        expect(results.filter((result) => result._tag === "Success")).toHaveLength(1);
+        expect(yield* fileSystem.readFileString(target)).toBe(
+          edits[results.findIndex((result) => result._tag === "Success")],
+        );
+      }),
+    );
+
+    it.effect("puts the old contents back when a save stops halfway", () =>
+      Effect.gen(function* () {
+        const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const target = path.join(yield* makeTempDir, "profile");
+        yield* fileSystem.writeFileString(target, "first version\n");
+        const handle = yield* Effect.promise(() => NodeFSP.open(target));
+        const fileHandle = Object.getPrototypeOf(handle) as NodeFSP.FileHandle;
+        yield* Effect.promise(() => handle.close());
+        const write = fileHandle.write;
+        const fullDisk = vi
+          .spyOn(fileHandle, "write")
+          .mockImplementationOnce(function (this: NodeFSP.FileHandle, buffer: Uint8Array) {
+            return Reflect.apply(write, this, [buffer, 0, 4, 0]);
+          } as never)
+          .mockRejectedValueOnce(new Error("ENOSPC"));
+        yield* Effect.addFinalizer(() => Effect.sync(() => fullDisk.mockRestore()));
+
+        const result = yield* workspaceFileSystem
+          .writeHostFile({
+            cwd,
+            relativePath: target,
+            contents: "a much longer second version\n",
+            previousContents: "first version\n",
+          })
+          .pipe(Effect.exit);
+
+        expect(result._tag).toBe("Failure");
+        expect(yield* fileSystem.readFileString(target)).toBe("first version\n");
       }),
     );
 

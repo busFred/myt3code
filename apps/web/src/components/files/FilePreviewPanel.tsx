@@ -1879,6 +1879,10 @@ function FilePreviewPanelContent({
     (config) => config?.environment.capabilities.hostFileWrites === true,
   );
   const [editingOutsidePath, setEditingOutsidePath] = useState<string | null>(null);
+  // Edit counts for one visit: coming back to the file starts from a fresh read again.
+  if (editingOutsidePath !== null && editingOutsidePath !== previewPath) {
+    setEditingOutsidePath(null);
+  }
   const rereadFile = useAtomQueryRunner(projectEnvironment.readFile, { refresh: true });
   // Nothing watches files outside the project, so what is on screen can be old.
   const editOutsideFile = async (path: string) => {
@@ -2820,7 +2824,7 @@ function FilePreviewPanelContent({
                     setRenderMarkdownPreferred(true);
                     openBrowsedFile(path);
                   }}
-                  answersPanelFind={!previewPath}
+                  answersPanelFind={openInShortcutEnabled && !previewPath}
                   workspaceMutationId={workspaceMutationId}
                   {...(previewPath
                     ? {

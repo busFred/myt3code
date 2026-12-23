@@ -63,6 +63,15 @@ const realpathWithFallback = (target: string) =>
     );
   });
 
+// Shortened last, so a save that stops halfway never leaves the file empty.
+const overwrite = async (handle: NodeFSP.FileHandle, contents: Uint8Array) => {
+  for (let offset = 0; offset < contents.length;) {
+    const { bytesWritten } = await handle.write(contents, offset, contents.length - offset, offset);
+    offset += bytesWritten;
+  }
+  await handle.truncate(contents.length);
+};
+
 export const Realpath = Context.Reference<(target: string) => Promise<string>>(
   "t3/workspace/WorkspaceFileSystem/Realpath",
   {
@@ -298,6 +307,7 @@ export const make = Effect.gen(function* () {
     );
 
   const readLanes = yield* Semaphore.make(FILE_READ_LANES);
+  const hostFileSaves = yield* KeyedLock.make<string>();
 
   // The read runs detached, so one the caller stopped waiting for keeps its lane until the OS call returns.
   const inReadLane = <A, E>(read: Effect.Effect<A, E>) =>

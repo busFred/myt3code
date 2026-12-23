@@ -157,12 +157,13 @@ function useToolLauncher(paneId: number, owner: ScopedThreadRef | null) {
   });
 
   const panels = () => useRightPanelStore.getState();
-  const here = (run: () => void | PromiseLike<unknown>) => () => openInPane(paneId, run);
+  const here = (run: () => void | PromiseLike<unknown>) => () => openInPane(paneId, threadRef, run);
   const launcher: SurfaceLauncherProps = {
     open: true,
     browserProfiles: useBrowserDefaults().profiles,
     onAddBrowser: here(() => addBrowser()),
-    onAddBrowserInProfile: (profileId) => openInPane(paneId, () => addBrowser({ profileId })),
+    onAddBrowserInProfile: (profileId) =>
+      openInPane(paneId, threadRef, () => addBrowser({ profileId })),
     onAddTerminal: here(() => {
       const launched = terminalActions.launchTerminal({
         place: (terminalId) => panels().openTerminal(threadRef, terminalId),
@@ -346,7 +347,7 @@ function PutAwayTool({ tab, paneId }: { tab: ToolTab; paneId: number }) {
   return (
     <MenuItem
       onClick={() =>
-        openInPane(paneId, () =>
+        openInPane(paneId, tab.threadRef, () =>
           useRightPanelStore.getState().activateSurface(tab.threadRef, tab.surfaceId),
         )
       }

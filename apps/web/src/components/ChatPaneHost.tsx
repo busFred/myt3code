@@ -113,7 +113,7 @@ import {
   resolveThreadRouteRenderState,
   type ThreadRouteTarget,
 } from "../threadRoutes";
-import { adoptSavedPanels } from "../toolTabBridge";
+import { adoptSavedPanels, writeShownTabs } from "../toolTabBridge";
 import { recallCheckoutIsRepo } from "./ChatView.logic";
 import { ChatPaneSlots, ChatPaneTitleBarSlot, EMPTY_CHAT_PANE_ATOM } from "./ChatPaneTitleBar";
 import { addBrowserSurface } from "./preview/addBrowserSurface";
@@ -1216,9 +1216,11 @@ export function ChatPaneHost({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- observes the space available for the chat grid
   useLayoutEffect(() => {
     if (grid)
-      return observeResize(grid, () =>
-        setSize({ width: grid.clientWidth, height: grid.clientHeight }),
-      );
+      return observeResize(grid, () => {
+        setSize({ width: grid.clientWidth, height: grid.clientHeight });
+        // A narrow grid shows one group, so tools leave or join the screen with no layout change.
+        writeShownTabs();
+      });
   }, [grid]);
 
   const root = layout.root!;
