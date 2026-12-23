@@ -19,6 +19,18 @@ const useThreadSurfaceStateStore = create<ThreadSurfaceStateStore>()(() => ({
 
 const NO_FILE_IDS: ReadonlySet<string> = new Set();
 
+const checkoutKeyOf = (environmentId: EnvironmentId, workspaceRoot: string) =>
+  `${environmentId}\u0000${workspaceRoot}`;
+
+/** Clears the marker of a file whose edits were given up, which no open editor may be left to do. */
+export function clearFileUnsaved(
+  environmentId: EnvironmentId,
+  workspaceRoot: string,
+  relativePath: string,
+): void {
+  setFileUnsaved(checkoutKeyOf(environmentId, workspaceRoot), relativePath, false);
+}
+
 function setFileUnsaved(checkoutKey: string, relativePath: string, unsaved: boolean): void {
   useThreadSurfaceStateStore.setState((state) => {
     const { [checkoutKey]: current = NO_FILE_IDS, ...others } = state.unsavedFileIdsByCheckout;
@@ -41,7 +53,8 @@ export function useUnsavedFileSurfaces(
   environmentId: EnvironmentId,
   workspaceRoot: string | undefined,
 ) {
-  const checkoutKey = workspaceRoot === undefined ? null : `${environmentId}\u0000${workspaceRoot}`;
+  const checkoutKey =
+    workspaceRoot === undefined ? null : checkoutKeyOf(environmentId, workspaceRoot);
   const surfaceIds = useThreadSurfaceStateStore((state) =>
     checkoutKey === null
       ? NO_FILE_IDS

@@ -403,7 +403,7 @@ const unseenTabs = new Set<string>();
 let focusedToolKey: string | null = null;
 
 /** Writes the tabs on screen back as each thread's open panel and active surface. */
-function writeShownTabs() {
+export function writeShownTabs() {
   const { layout } = useChatPaneStore.getState();
   // Until the panel an older version saved has its tabs, no tab on screen does not mean closed.
   if (layout.root === null || !savedPanelPlaced()) return;
@@ -505,7 +505,7 @@ function followPanels(router: AnyRouter, state: PanelStore, previous: PanelStore
       {
         size,
         typing,
-        askedPaneId: askedPaneId(),
+        askedPaneId: askedPaneId(key),
         unseen: (tab) => unseenTabs.has(chatTabKey(tab)),
         ownerChatKeys: elsewhere ? new Set() : ownerChatKeys(threadRef),
         holdsFiles,

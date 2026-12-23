@@ -14,6 +14,7 @@ import type {
 } from "@t3tools/contracts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { isNetworkPath } from "@t3tools/shared/path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -54,6 +55,15 @@ const realpathWithFallback = (target: string) =>
       NodeFS.realpath(target, (cause, resolved) => (cause ? reject(cause) : resolve(resolved))),
     );
   });
+
+// Shortened last, so a save that stops halfway never leaves the file empty.
+const overwrite = async (handle: NodeFSP.FileHandle, contents: Uint8Array) => {
+  for (let offset = 0; offset < contents.length;) {
+    const { bytesWritten } = await handle.write(contents, offset, contents.length - offset, offset);
+    offset += bytesWritten;
+  }
+  await handle.truncate(contents.length);
+};
 
 export const Realpath = Context.Reference<(target: string) => Promise<string>>(
   "t3/workspace/WorkspaceFileSystem/Realpath",
@@ -223,6 +233,7 @@ export const make = Effect.gen(function* () {
     );
 
   const readLanes = yield* Semaphore.make(FILE_READ_LANES);
+  const hostFileSaves = yield* KeyedLock.make<string>();
 
   // The read runs detached, so one the caller stopped waiting for keeps its lane until the OS call returns.
   const inReadLane = <A, E>(read: Effect.Effect<A, E>) =>
@@ -771,6 +782,7 @@ export const make = Effect.gen(function* () {
     ) {
       return yield* refusal;
     }
+    // Two clients can save the same file at once, and a cancelled save still finishes its write.
     const outcome = yield* Effect.tryPromise({
       try: async () => {
         // Never creates a file, and writes only once the open file proves to be the one edited.
@@ -789,19 +801,20 @@ export const make = Effect.gen(function* () {
             !input.contents.startsWith(UTF8_BOM) &&
             current.subarray(0, 3).equals(Buffer.from(UTF8_BOM));
           const next = Buffer.from(keepsBom ? UTF8_BOM + input.contents : input.contents);
-          // Shortened last, so a save that stops halfway never leaves the file empty.
-          for (let offset = 0; offset < next.length;) {
-            const { bytesWritten } = await handle.write(next, offset, next.length - offset, offset);
-            offset += bytesWritten;
+          try {
+            await overwrite(handle, next);
+          } catch (cause) {
+            // A full disk can stop the save halfway, so put the old contents back.
+            await overwrite(handle, current).catch(() => undefined);
+            throw cause;
           }
-          await handle.truncate(next.length);
           return "written";
         } finally {
           await handle.close();
         }
       },
       catch: operationError("write-file", realTargetPath),
-    });
+    }).pipe(Effect.uninterruptible, (save) => hostFileSaves.withLock(realTargetPath, save));
     if (outcome !== "written") {
       const refused = {
         workspaceRoot: input.cwd,

@@ -1502,6 +1502,12 @@ describe("browsing outside the project", () => {
       input: { relativePath, contents: expect.stringContaining("x"), previousContents: newer },
     });
     expect(state.saveCommand).toBe(projectEnvironment.writeHostFile);
+
+    const show = (path: string) =>
+      screen.rerender(<div className="flex h-[500px] w-[800px] flex-col">{filePreview(path)}</div>);
+    await show("/etc/other.ts");
+    await show(relativePath);
+    await expect.element(screen.getByRole("button", { name: "Edit" })).toBeVisible();
   });
 
   it("switches folders, keeps the current one on a bad path, and opens project files as the project's own", async () => {

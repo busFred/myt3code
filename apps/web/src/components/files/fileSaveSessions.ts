@@ -5,7 +5,7 @@ import {
   type EnvironmentId,
   ProjectWriteFileError,
 } from "@t3tools/contracts";
-import { isHostPath } from "@t3tools/shared/path";
+import { fileBasename, isHostPath } from "@t3tools/shared/path";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
@@ -22,6 +22,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/state/session";
 
+import { clearFileUnsaved } from "../toolTab/threadSurfaceState";
 import { FileSaveCoordinator } from "./fileSaveCoordinator";
 import {
   clearProjectFileQueryData,
@@ -237,11 +238,9 @@ const fileSaveSessions = createFileSaveSessions({
         isProjectWriteFileError(error) && error.failure === "changed_on_disk"
           ? {
               type: "error",
-              title: m(msg("This file changed on disk")),
+              title: m(msg`${{ file: fileBasename(target.relativePath) }} changed on disk`),
               description: m(
-                msg(
-                  "Your edits are not saved, so they don't overwrite the newer version. Copy what you need, then reload the file.",
-                ),
+                msg`Your edits are not saved, so they don't overwrite the newer version. Copy what you need, then reload the file. File: ${{ path: target.relativePath }}`,
               ),
               timeout: 0,
               actionProps: {
@@ -276,6 +275,7 @@ const fileSaveSessions = createFileSaveSessions({
 function reloadFile(target: FileSaveTarget): void {
   const { environmentId, cwd, relativePath } = target;
   fileSaveSessions.discard(target);
+  clearFileUnsaved(environmentId, cwd, relativePath);
   clearProjectFileQueryData(environmentId, cwd, relativePath);
   appAtomRegistry.refresh(getProjectFileQueryAtom(environmentId, cwd, relativePath));
 }

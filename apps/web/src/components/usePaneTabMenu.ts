@@ -138,7 +138,9 @@ export function useToolTabMenuEntries(pane: ChatPane, tab: ToolTab, onRename: ()
               !canOperatePreview ||
               !(isPreviewSupportedInRuntime() || serverBrowser),
             run: () => {
-              if (snapshot) openInPane(pane.id, () => addBrowser({ duplicateFrom: snapshot }));
+              if (snapshot) {
+                openInPane(pane.id, threadRef, () => addBrowser({ duplicateFrom: snapshot }));
+              }
             },
           },
           {

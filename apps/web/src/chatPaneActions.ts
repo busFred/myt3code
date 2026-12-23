@@ -1,5 +1,5 @@
 import type { AnyRouter } from "@tanstack/react-router";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { getMessages, msg } from "gt-react";
@@ -194,13 +194,19 @@ export function showThreadChat(router: AnyRouter, threadRef: ScopedThreadRef): t
   return true;
 }
 
-let asked: { readonly paneId: number } | null = null;
+let asked: { readonly paneId: number; readonly threadKey: string } | null = null;
 
-export const askedPaneId = () => asked?.paneId ?? null;
+/** The group whose menu is opening one of the thread's tools. */
+export const askedPaneId = (threadKey: string) =>
+  asked?.threadKey === threadKey ? asked.paneId : null;
 
-/** Runs a group's own menu action, so the tab it opens lands in that group. */
-export function openInPane(paneId: number, run: () => void | PromiseLike<unknown>) {
-  const mine = { paneId };
+/** Runs a group's own menu action, so the thread's tab it opens lands in that group. */
+export function openInPane(
+  paneId: number,
+  threadRef: ScopedThreadRef,
+  run: () => void | PromiseLike<unknown>,
+) {
+  const mine = { paneId, threadKey: scopedThreadKey(threadRef) };
   asked = mine;
   const done = () => {
     if (asked === mine) asked = null;
