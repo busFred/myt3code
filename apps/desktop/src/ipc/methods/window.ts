@@ -13,6 +13,7 @@ import {
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   REMOTE_CAPABLE_EDITOR_IDS,
   SystemSettingsPaneSchema,
+  ThreadPopoutBounds,
   type DesktopEnvironmentBootstrap,
   type PickedThemeFile,
 } from "@t3tools/contracts";
@@ -637,10 +638,18 @@ export const revealWindow = DesktopIpc.makeIpcMethod({
 
 export const allowThreadPopout = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.ALLOW_THREAD_POPOUT_CHANNEL,
-  payload: Schema.String,
+  payload: Schema.Struct({ name: Schema.String, bounds: Schema.optionalKey(ThreadPopoutBounds) }),
   result: Schema.Void,
-  handler: Effect.fn("desktop.ipc.window.allowThreadPopout")(function* (name) {
-    yield* (yield* DesktopWindow.DesktopWindow).allowThreadPopout(name);
+  handler: Effect.fn("desktop.ipc.window.allowThreadPopout")(function* ({ name, bounds }) {
+    yield* (yield* DesktopWindow.DesktopWindow).allowThreadPopout(name, bounds);
+  }),
+});
+
+export const isQuitting = DesktopIpc.makeSyncIpcMethod({
+  channel: IpcChannels.IS_QUITTING_CHANNEL,
+  result: Schema.Boolean,
+  handler: Effect.fn("desktop.ipc.window.isQuitting")(function* () {
+    return yield* Ref.get((yield* DesktopState.DesktopState).quitting);
   }),
 });
 
