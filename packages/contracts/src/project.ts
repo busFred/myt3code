@@ -575,6 +575,14 @@ export const ProjectWriteFileInput = Schema.Struct({
 });
 export type ProjectWriteFileInput = typeof ProjectWriteFileInput.Type;
 
+/** `relativePath` is an absolute or `~/` path. */
+export const ProjectWriteHostFileInput = Schema.Struct({
+  ...ProjectWriteFileInput.fields,
+  /** What the edit started from, as `projects.readFile` returned it. A file that differs is kept. */
+  previousContents: Schema.String,
+});
+export type ProjectWriteHostFileInput = typeof ProjectWriteHostFileInput.Type;
+
 export const ProjectWriteFileResult = Schema.Struct({
   relativePath: Schema.NonEmptyString,
 });

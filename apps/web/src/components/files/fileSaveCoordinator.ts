@@ -58,9 +58,19 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
     void this.persistLatest();
   }
 
-  /** Forgets the draft, so no later flush writes it. */
+  /** Flushes and waits for it. False when the newest contents are still not written. */
+  async save(): Promise<boolean> {
+    if (this.unconfirmedContents === null) return true;
+    const settled = new Promise<void>((resolve) => this.settleWaiters.push(resolve));
+    this.flush();
+    await settled;
+    return this.unconfirmedContents === null;
+  }
+
+  /** Drops the unsaved draft, so nothing writes it any more. */
   discard(): void {
     this.clearTimer();
+    this.retryFailedWrite = false;
     this.confirmedRevision = this.latestRevision;
     this.options.onPendingChange(false);
   }

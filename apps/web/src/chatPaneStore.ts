@@ -12,6 +12,7 @@ import {
   type ChatPaneLayout,
 } from "./chatPaneLayout.logic";
 import { resolveStorage, type StateStorage } from "./lib/storage";
+import { useThreadPopoutStore } from "./threadPopoutStore";
 import { PANE_STORAGE_KEY, readSavedPaneLayout, setPaneDraftOwners } from "./paneDrafts";
 
 function persistedLayout(value: unknown) {
@@ -51,11 +52,22 @@ export const useChatPaneStore = create<{ layout: ChatPaneLayout }>()(
   }),
 );
 
-function retainPaneDrafts({ layout }: { layout: ChatPaneLayout }) {
-  setPaneDraftOwners(chatPanes(layout.root).flatMap((pane) => pane.tabs));
+function retainPaneDrafts() {
+  const { layout } = useChatPaneStore.getState();
+  setPaneDraftOwners([
+    ...chatPanes(layout.root).flatMap((pane) => pane.tabs),
+    // A tool in its own window has no tab until the window closes.
+    ...useThreadPopoutStore
+      .getState()
+      .popouts.filter(({ tool }) => tool !== null)
+      .map(({ threadRef }) => ({ kind: "tool" as const, threadRef })),
+  ]);
 }
-retainPaneDrafts(useChatPaneStore.getState());
+retainPaneDrafts();
 useChatPaneStore.subscribe(retainPaneDrafts);
+useThreadPopoutStore.subscribe((state, previous) => {
+  if (state.popouts !== previous.popouts) retainPaneDrafts();
+});
 
 export function updateChatPaneLayout(update: (layout: ChatPaneLayout) => ChatPaneLayout) {
   const { layout } = useChatPaneStore.getState();

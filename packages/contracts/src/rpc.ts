@@ -344,6 +344,7 @@ import {
   ProjectSearchEntriesResult,
   ProjectWriteFileError,
   ProjectWriteFileInput,
+  ProjectWriteHostFileInput,
   ProjectWriteFileResult,
 } from "./project.ts";
 import {
@@ -1895,7 +1896,7 @@ const WsProjectsWriteFileRpc = Rpc.make(WS_METHODS.projectsWriteFile, {
 });
 
 const WsProjectsWriteHostFileRpc = Rpc.make(WS_METHODS.projectsWriteHostFile, {
-  payload: ProjectWriteFileInput,
+  payload: ProjectWriteHostFileInput,
   success: ProjectWriteFileResult,
   error: Schema.Union([ProjectWriteFileError, EnvironmentAuthorizationError]),
 });

@@ -13,6 +13,7 @@ import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import * as Schema from "effect/Schema";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { getMessages, msg } from "gt-react";
+import * as Schema from "effect/Schema";
 import { useEffect } from "react";
 
 import { toastManager } from "~/components/ui/toast";
@@ -29,6 +30,8 @@ import {
   getUnsavedProjectFile,
   hasUnsavedProjectFile,
   updateUnsavedProjectFile,
+  getDraftBase,
+  moveDraftBase,
 } from "./projectFilesQueryState";
 
 export interface FileSaveTarget {
@@ -175,6 +178,11 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       const session = sessions.get(fileSaveKey(target));
       if (session && session.leases > 0) session.coordinator.change(contents);
     },
+    /** Writes every open file's edits now. False when one of them is still unsaved after that. */
+    async saveAll(): Promise<boolean> {
+      const saves = Array.from(sessions.values(), ({ coordinator }) => coordinator.save());
+      return (await Promise.all(saves)).every(Boolean);
+    },
     /** Saves the file's unsaved draft at once, also when no surface holds the file open. */
     save(target: FileSaveTarget, onPendingChange: FilePendingListener): void {
       const release = acquire(target, onPendingChange);
@@ -214,6 +222,8 @@ function isChangedOnDisk(result: AtomCommandResult<unknown, unknown>): boolean {
 function fileSaveKey({ environmentId, cwd, relativePath }: FileSaveTarget): string {
   return `${environmentId}\u0000${cwd}\u0000${relativePath}`;
 }
+
+const isProjectWriteFileError = Schema.is(ProjectWriteFileError);
 
 // A file outside the project can be a shell profile, so saving one needs terminal access.
 const writeScopeOf = ({ relativePath }: FileSaveTarget) =>
@@ -274,24 +284,44 @@ const fileSaveSessions = createFileSaveSessions({
   },
   confirm: ({ environmentId, cwd, relativePath }, contents) =>
     confirmProjectFileQueryData(environmentId, cwd, relativePath, contents),
-  reportFailure: ({ relativePath }, result, onDismissed) => {
+  reportFailure: (target, result, onDismissed) => {
     let closed = false;
     let dismiss: (() => void) | undefined;
     void getMessages().then((m) => {
       if (closed) return;
-      const reason = isChangedOnDisk(result)
-        ? m(
-            msg`${{ path: relativePath }} changed on disk while you were editing. Open it again to choose which version to keep.`,
-          )
-        : result._tag === "Failure" && !isAtomCommandInterrupted(result)
-          ? thrownErrorMessage(squashAtomCommandFailure(result), m)
+      const error =
+        result._tag === "Failure" && !isAtomCommandInterrupted(result)
+          ? squashAtomCommandFailure(result)
           : null;
-      const toastId = toastManager.add({
-        type: "error",
-        title: m(msg("Could not save file")),
-        description: reason ?? m(msg("Please try again.")),
-        onRemove: onDismissed,
-      });
+      const toastId = toastManager.add(
+        isProjectWriteFileError(error) && error.failure === "changed_on_disk"
+          ? {
+              type: "error",
+              title: m(msg("This file changed on disk")),
+              description: m(
+                msg(
+                  "Your edits are not saved, so they don't overwrite the newer version. Copy what you need, then reload the file.",
+                ),
+              ),
+              timeout: 0,
+              actionProps: {
+                children: m(msg("Discard my edits and reload")),
+                onClick: () => {
+                  toastManager.close(toastId);
+                  reloadFile(target);
+                },
+              },
+              onRemove: onDismissed,
+            }
+          : {
+              type: "error",
+              title: m(msg("Could not save file")),
+              description:
+                (error === null ? null : thrownErrorMessage(error, m)) ??
+                m(msg("Please try again.")),
+              onRemove: onDismissed,
+            },
+      );
       dismiss = () => toastManager.close(toastId);
     });
     return () => {
@@ -302,6 +332,13 @@ const fileSaveSessions = createFileSaveSessions({
   readUnsaved: ({ environmentId, cwd, relativePath }) =>
     getUnsavedProjectFile(environmentId, cwd, relativePath)?.data.contents ?? null,
 });
+
+function reloadFile(target: FileSaveTarget): void {
+  const { environmentId, cwd, relativePath } = target;
+  fileSaveSessions.discard(target);
+  clearProjectFileQueryData(environmentId, cwd, relativePath);
+  appAtomRegistry.refresh(getProjectFileQueryAtom(environmentId, cwd, relativePath));
+}
 
 /** Holds the file's save session while the surface is mounted; the last surface to leave flushes. */
 export function useFileSaveSession(

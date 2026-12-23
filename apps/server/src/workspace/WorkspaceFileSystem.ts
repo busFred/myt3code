@@ -12,6 +12,7 @@ import type {
   ProjectReadFileResult,
   ProjectWriteFileInput,
   ProjectWriteFileResult,
+  ProjectWriteHostFileInput,
 } from "@t3tools/contracts/project";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
@@ -152,6 +153,7 @@ export const WorkspaceFileSystemError = Schema.Union([
   WorkspaceFilePathEscapeError,
   WorkspacePathNotFileError,
   WorkspaceBinaryFileError,
+  WorkspaceFileChangedError,
 ]);
 export type WorkspaceFileSystemError = typeof WorkspaceFileSystemError.Type;
 
@@ -181,9 +183,11 @@ export class WorkspaceFileSystem extends Context.Service<
     /**
      * Overwrites an existing file anywhere the server's OS user can write, named by an absolute or
      * `~/` path. It reaches shell profiles, so callers need terminal access, not `filesystem:write`.
+     * Fails when the file no longer holds `previousContents`: it is rarely in Git, so what another
+     * program wrote could not be recovered.
      */
     readonly writeHostFile: (
-      input: ProjectWriteFileInput,
+      input: ProjectWriteHostFileInput,
     ) => Effect.Effect<
       ProjectWriteFileResult,
       WorkspaceFileSystemError | WorkspacePaths.WorkspacePathOutsideRootError

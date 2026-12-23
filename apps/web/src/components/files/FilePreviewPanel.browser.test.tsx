@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   optimisticListeners: new Set<() => void>(),
   writeFile: vi.fn(),
   saveCommand: null as unknown,
+  diskReads: 0,
   assetUrl: { _tag: "Loading" } as import("~/assets/assetUrls").AssetUrlState,
   assetUrlForRevision: null as
     | ((revision: string | null | undefined) => import("~/assets/assetUrls").AssetUrlState)
@@ -79,6 +80,13 @@ vi.mock(import("~/state/projects"), async (original) => {
         ...actual.projectEnvironment.writeHostFile,
         permissionAtom: (() => Atom.make(true)) as never,
       },
+      readFile: (() =>
+        Atom.make(
+          Effect.sync(() => {
+            state.diskReads += 1;
+            return state.file;
+          }),
+        )) as never,
       listEntries: ((target: { input: { cwd: string } }) =>
         Atom.make(
           target.input.cwd === "/missing"
@@ -251,6 +259,8 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
     for (const listener of state.optimisticListeners) listener();
   },
   confirmProjectFileQueryData: () => true,
+  getDraftBase: () => state.file?.contents,
+  getProjectFileContents: () => (state.optimistic ?? state.file)?.contents,
 }));
 
 import { projectEnvironment } from "~/state/projects";

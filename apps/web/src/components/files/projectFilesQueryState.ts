@@ -40,10 +40,32 @@ export function optimisticFileAtom(
 
 // Dirty contents must survive a closed preview, including failed or unauthorized saves.
 const unsavedFileMounts = new Map<ReturnType<typeof optimisticFileAtom>, () => void>();
+/** What each unsaved draft started from: the file as last read or saved. */
+const draftBases = new Map<ReturnType<typeof optimisticFileAtom>, string>();
+
+export function getDraftBase(
+  environmentId: EnvironmentId,
+  cwd: string,
+  relativePath: string,
+): string | undefined {
+  return draftBases.get(optimisticFileAtom(environmentId, cwd, relativePath));
+}
+
+/** A save made `contents` the file, so a newer draft now starts from it. */
+export function moveDraftBase(
+  environmentId: EnvironmentId,
+  cwd: string,
+  relativePath: string,
+  contents: string,
+): void {
+  const atom = optimisticFileAtom(environmentId, cwd, relativePath);
+  if (draftBases.has(atom)) draftBases.set(atom, contents);
+}
 
 function releaseUnsavedFile(atom: ReturnType<typeof optimisticFileAtom>): void {
   const unmount = unsavedFileMounts.get(atom);
   unsavedFileMounts.delete(atom);
+  draftBases.delete(atom);
   unmount?.();
 }
 
@@ -101,6 +123,8 @@ export function setProjectFileQueryData(
   const atom = optimisticFileAtom(environmentId, cwd, relativePath);
   const previous = appAtomRegistry.get(atom);
   if (!unsavedFileMounts.has(atom)) {
+    const base = getProjectFileContents(environmentId, cwd, relativePath);
+    if (base !== undefined) draftBases.set(atom, base);
     unsavedFileMounts.set(atom, appAtomRegistry.mount(atom));
   }
   appAtomRegistry.set(atom, {
