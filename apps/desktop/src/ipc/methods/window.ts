@@ -645,6 +645,20 @@ export const allowThreadPopout = DesktopIpc.makeIpcMethod({
   }),
 });
 
+export const isMainWindowShown = DesktopIpc.makeSyncIpcMethod({
+  channel: IpcChannels.IS_MAIN_WINDOW_SHOWN_CHANNEL,
+  result: Schema.Boolean,
+  handler: Effect.fn("desktop.ipc.window.isMainWindowShown")(function* () {
+    const window = yield* (yield* ElectronWindow.ElectronWindow).main;
+    return (
+      Option.isSome(window) &&
+      !window.value.isDestroyed() &&
+      window.value.isVisible() &&
+      !window.value.isMinimized()
+    );
+  }),
+});
+
 export const isQuitting = DesktopIpc.makeSyncIpcMethod({
   channel: IpcChannels.IS_QUITTING_CHANNEL,
   result: Schema.Boolean,

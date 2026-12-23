@@ -171,6 +171,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ipcRenderer.removeListener(IpcChannels.THREAD_POPOUT_BOUNDS_CHANNEL, wrappedListener);
     };
   },
+  isMainWindowShown: () => ipcRenderer.sendSync(IpcChannels.IS_MAIN_WINDOW_SHOWN_CHANNEL) !== false,
   isQuitting: () => ipcRenderer.sendSync(IpcChannels.IS_QUITTING_CHANNEL) === true,
   getPrimaryPasteEnabled: () => primaryPasteEnabled,
   getSystemLocale: () => {
