@@ -594,7 +594,7 @@ export function reconcilePromotedChatPanes(
 export type ChatPaneSize = { width: number; height: number };
 type Rect = ChatPaneSize & { x: number; y: number };
 
-export function chatPaneMinimum(node: ChatPaneNode): ChatPaneSize {
+function chatPaneMinimum(node: ChatPaneNode): ChatPaneSize {
   if (!("children" in node)) return { width: MIN_WIDTH, height: MIN_HEIGHT };
   const children = node.children.map(chatPaneMinimum);
   const gap = (children.length - 1) * CHAT_PANE_GAP;

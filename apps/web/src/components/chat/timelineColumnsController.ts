@@ -64,7 +64,7 @@ export function columnShowingMost(
 }
 
 /** Column 0 is the one beside the list. */
-export function placeTimelineColumns({
+function placeTimelineColumns({
   rowCount,
   heightOf,
   seamRow,

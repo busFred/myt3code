@@ -2053,7 +2053,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   );
 }
 
-export function DeviceTabTooltip(props: {
+function DeviceTabTooltip(props: {
   surface: Extract<RightPanelSurface, { kind: "device" }>;
   environmentId: EnvironmentId | null;
   title: string;
