@@ -4351,6 +4351,7 @@
   "f438fadd0a448d3c": ["Hide Terminal (", ["shortcut"], ")"],
   "e78f574e0e98f656": "Hide Terminal",
   "9b1326a11cfe3308": "No terminal sessions for this thread yet.",
+  "3d7bbc303ccd2dd1": "More actions",
   "f49a87f1d9610d58": "Runs when a worktree thread starts, and when its folder is restored",
   "98afc858aabb8604": "Runs when a thread's worktree is removed",
   "7e8476e7306acabe": "Let this project run its worktree commands?",
@@ -4599,6 +4600,7 @@
   "536d19946cd9f550": "The current titles already fit these threads.",
   "086b6cef06dbbd41": "Those titles already fit their threads.",
   "5de0cd7d92f90532": "Move to new window",
+  "41339bf4aaaa203c": "Move to main window",
   "bb18c870f8f406ed": "Close all in this group",
   "5bbacca51fb6de81": ["Could not prepare the SSH environment: ", ["message"]],
   "7961921fa0027283": "The SSH environment did not issue a pairing credential.",
@@ -6359,14 +6361,19 @@
   "f64a73d753a98c7e": "Narrower lines",
   "e50f39694393e49a": "Characters per line",
   "08a82c7c1fc09af5": "Wider lines",
-  "dd8a20dcf78ebf1b": [
+  "5caff306313a8a65": "Allow shorter lines",
+  "6a81e70fc0126a19": "Drop a column sooner",
+  "7954eb44e632bb61": [
     "You asked for ",
     ["count"],
-    " columns. They come back when this chat is wider."
+    " columns. They come back when this chat is wide enough for ",
+    ["chars"],
+    " characters per line."
   ],
   "8e41daacd72f6c87": "Columns",
   "66d2d0c0eaf4bd95": "Line width",
   "12ca24e55e6db774": "As many columns as fit",
+  "d0500a3876955527": "Fewest characters per line",
   "982b56a2f0105737": "Read down each column, then the next. They scroll together.",
   "9ac6bebc42b426de": "Resume",
   "426354e32729bb5a": "Clear",

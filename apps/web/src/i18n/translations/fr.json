@@ -5360,6 +5360,7 @@
   "f438fadd0a448d3c": ["Masquer le terminal (", ["shortcut"], ")"],
   "e78f574e0e98f656": "Masquer le terminal",
   "9b1326a11cfe3308": "Pas encore de session de terminal pour ce fil.",
+  "3d7bbc303ccd2dd1": "More actions",
   "f49a87f1d9610d58": "S’exécute au démarrage d’un fil dans un worktree et à la restauration de son dossier",
   "98afc858aabb8604": "S’exécute à la suppression du worktree d’un fil",
   "7e8476e7306acabe": "Autoriser ce projet à exécuter ses commandes de worktree ?",
@@ -7296,14 +7297,19 @@
   "f64a73d753a98c7e": "Narrower lines",
   "e50f39694393e49a": "Characters per line",
   "08a82c7c1fc09af5": "Wider lines",
-  "dd8a20dcf78ebf1b": [
+  "5caff306313a8a65": "Allow shorter lines",
+  "6a81e70fc0126a19": "Drop a column sooner",
+  "7954eb44e632bb61": [
     "You asked for ",
     ["count"],
-    " columns. They come back when this chat is wider."
+    " columns. They come back when this chat is wide enough for ",
+    ["chars"],
+    " characters per line."
   ],
   "8e41daacd72f6c87": "Columns",
   "66d2d0c0eaf4bd95": "Line width",
   "12ca24e55e6db774": "As many columns as fit",
+  "d0500a3876955527": "Fewest characters per line",
   "982b56a2f0105737": "Read down each column, then the next. They scroll together.",
   "9ac6bebc42b426de": "Reprendre",
   "426354e32729bb5a": "Effacer",

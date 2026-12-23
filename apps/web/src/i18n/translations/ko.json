@@ -4285,6 +4285,7 @@
   "f438fadd0a448d3c": ["터미널 숨기기(", ["shortcut"], ")"],
   "e78f574e0e98f656": "터미널 숨기기",
   "9b1326a11cfe3308": "이 스레드에는 아직 터미널 세션이 없습니다.",
+  "3d7bbc303ccd2dd1": "More actions",
   "f49a87f1d9610d58": "워크트리 스레드가 시작될 때와 해당 폴더가 복원될 때 실행됩니다",
   "98afc858aabb8604": "스레드의 워크트리가 제거될 때 실행됩니다",
   "7e8476e7306acabe": "이 프로젝트가 워크트리 명령을 실행하도록 허용할까요?",
@@ -4525,6 +4526,7 @@
   "536d19946cd9f550": "현재 제목이 이미 이 스레드들에 적합합니다.",
   "086b6cef06dbbd41": "해당 제목이 이미 각 스레드에 적합합니다.",
   "5de0cd7d92f90532": "Move to new window",
+  "41339bf4aaaa203c": "Move to main window",
   "bb18c870f8f406ed": "Close all in this group",
   "5bbacca51fb6de81": ["SSH 환경을 준비할 수 없습니다: ", ["message"]],
   "7961921fa0027283": "SSH 환경에서 페어링 자격 증명을 발급하지 않았습니다.",
@@ -6200,14 +6202,19 @@
   "f64a73d753a98c7e": "Narrower lines",
   "e50f39694393e49a": "Characters per line",
   "08a82c7c1fc09af5": "Wider lines",
-  "dd8a20dcf78ebf1b": [
+  "5caff306313a8a65": "Allow shorter lines",
+  "6a81e70fc0126a19": "Drop a column sooner",
+  "7954eb44e632bb61": [
     "You asked for ",
     ["count"],
-    " columns. They come back when this chat is wider."
+    " columns. They come back when this chat is wide enough for ",
+    ["chars"],
+    " characters per line."
   ],
   "8e41daacd72f6c87": "Columns",
   "66d2d0c0eaf4bd95": "Line width",
   "12ca24e55e6db774": "As many columns as fit",
+  "d0500a3876955527": "Fewest characters per line",
   "982b56a2f0105737": "Read down each column, then the next. They scroll together.",
   "9ac6bebc42b426de": "재개",
   "426354e32729bb5a": "지우기",

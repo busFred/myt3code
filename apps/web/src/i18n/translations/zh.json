@@ -4116,6 +4116,7 @@
   "f438fadd0a448d3c": ["隐藏终端（", ["shortcut"], "）"],
   "e78f574e0e98f656": "隐藏终端",
   "9b1326a11cfe3308": "此会话还没有终端。",
+  "3d7bbc303ccd2dd1": "More actions",
   "f49a87f1d9610d58": "在工作树线程启动时以及其文件夹被恢复时运行",
   "98afc858aabb8604": "在线程的工作树被移除时运行",
   "7e8476e7306acabe": "允许此项目运行其工作树命令吗？",
@@ -4378,6 +4379,7 @@
   "536d19946cd9f550": "当前标题已适合这些会话。",
   "086b6cef06dbbd41": "这些标题已适合各自的会话。",
   "5de0cd7d92f90532": "Move to new window",
+  "41339bf4aaaa203c": "Move to main window",
   "bb18c870f8f406ed": "Close all in this group",
   "5bbacca51fb6de81": ["无法准备 SSH 环境：", ["message"]],
   "7961921fa0027283": "SSH 环境没有签发配对凭据。",
@@ -6203,14 +6205,19 @@
   "f64a73d753a98c7e": "Narrower lines",
   "e50f39694393e49a": "Characters per line",
   "08a82c7c1fc09af5": "Wider lines",
-  "dd8a20dcf78ebf1b": [
+  "5caff306313a8a65": "Allow shorter lines",
+  "6a81e70fc0126a19": "Drop a column sooner",
+  "7954eb44e632bb61": [
     "You asked for ",
     ["count"],
-    " columns. They come back when this chat is wider."
+    " columns. They come back when this chat is wide enough for ",
+    ["chars"],
+    " characters per line."
   ],
   "8e41daacd72f6c87": "Columns",
   "66d2d0c0eaf4bd95": "Line width",
   "12ca24e55e6db774": "As many columns as fit",
+  "d0500a3876955527": "Fewest characters per line",
   "982b56a2f0105737": "Read down each column, then the next. They scroll together.",
   "9ac6bebc42b426de": "继续",
   "426354e32729bb5a": "清除",
