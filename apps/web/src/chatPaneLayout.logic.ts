@@ -898,6 +898,8 @@ export interface PaneWindow {
   readonly id: number;
   readonly layout: ChatPaneLayout;
   readonly bounds: PaneWindowBounds | null;
+  /** Read it through `paneWindowOwnerTab`, which also covers a tool that has closed since. */
+  readonly lastToolTabKey?: string;
 }
 
 /** Every window's groups. A tab is in at most one group of one window. */
@@ -912,6 +914,33 @@ const paneTabs = (layout: ChatPaneLayout) => chatPanes(layout.root).flatMap((pan
 export function windowPaneLayout(layouts: PaneLayouts, windowId: number): ChatPaneLayout {
   if (windowId === MAIN_PANE_WINDOW) return layouts.layout;
   return layouts.windows.find((entry) => entry.id === windowId)?.layout ?? EMPTY_CHAT_PANE_LAYOUT;
+}
+
+/** Records each window's focused tool. The store runs it after every update. */
+export function rememberFocusedTools(layouts: PaneLayouts): PaneLayouts {
+  const windows = layouts.windows.map((entry) => {
+    const pane = focusedChatPane(entry.layout);
+    const tab = pane && activeChatTab(pane);
+    if (tab?.kind !== "tool" || entry.lastToolTabKey === chatTabKey(tab)) return entry;
+    return { ...entry, lastToolTabKey: chatTabKey(tab) };
+  });
+  return windows.every((entry, index) => entry === layouts.windows[index])
+    ? layouts
+    : { ...layouts, windows };
+}
+
+/**
+ * The tab whose thread an empty group of a window without a chat works for: the tool used last
+ * there, else the main window's last chat.
+ */
+export function paneWindowOwnerTab(layouts: PaneLayouts, windowId: number): PaneTab | null {
+  const entry = layouts.windows.find((window) => window.id === windowId);
+  const tools = entry ? paneTabs(entry.layout).filter((tab) => tab.kind === "tool") : [];
+  return (
+    tools.find((tab) => chatTabKey(tab) === entry?.lastToolTabKey) ??
+    tools[0] ??
+    lastFocusedChatTab(layouts.layout)
+  );
 }
 
 export function paneWindowIds(layouts: PaneLayouts): number[] {
@@ -1025,7 +1054,11 @@ function numberPanesFor(layout: ChatPaneLayout, windowId: number): ChatPaneLayou
 
 const decodeWindows = Schema.decodeUnknownOption(
   Schema.Array(
-    Schema.Struct({ layout: Schema.Unknown, bounds: Schema.optionalKey(Schema.Unknown) }),
+    Schema.Struct({
+      layout: Schema.Unknown,
+      bounds: Schema.optionalKey(Schema.Unknown),
+      lastToolTabKey: Schema.optionalKey(Schema.Unknown),
+    }),
   ),
 );
 const decodeBounds = Schema.decodeUnknownOption(PersistedBounds);
@@ -1043,7 +1076,13 @@ export function normalizePaneLayouts(layout: unknown, windows: unknown): PaneLay
         own = removeChatTab(own, findChatPane(own, tab)!.id, chatTabKey(tab));
     }
     if (paneTabs(own).length === 0) continue;
-    loaded.push({ id, layout: own, bounds: Option.getOrNull(decodeBounds(saved.bounds)) });
+    const { lastToolTabKey } = saved;
+    loaded.push({
+      id,
+      layout: own,
+      bounds: Option.getOrNull(decodeBounds(saved.bounds)),
+      ...(typeof lastToolTabKey === "string" ? { lastToolTabKey } : {}),
+    });
   }
   return layouts;
 }

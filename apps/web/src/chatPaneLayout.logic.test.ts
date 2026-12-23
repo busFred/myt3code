@@ -22,11 +22,13 @@ import {
   openChatTab,
   openPaneTab,
   openPaneWindow,
+  paneWindowOwnerTab,
   openSideChatTab,
   pinChatTab,
   placeToolTab,
   reconcilePromotedChatPanes,
   rememberFocusedChat,
+  rememberFocusedTools,
   removeChatPane,
   removeChatTab,
   reopenPaneTab,
@@ -492,6 +494,24 @@ describe("chat pane layout", () => {
     const closed = closePaneWindow(second, id);
     expect(show(closed)).toEqual([[["a", "diff", "d"]], [["b"]]]);
     expect(activeChatTab(focusedChatPane(closed.layout)!)).toEqual(d);
+  });
+
+  it("lets a window of tools work for the thread of the tool used last, else the main chat", () => {
+    const withTools = openChatTab(openChatTab(initial, file, "pinned"), terminal, "pinned");
+    const opened = openPaneWindow({ layout: withTools, windows: [] }, file, null);
+    const id = opened.windows[0]!.id;
+    const paneId = opened.windows[0]!.layout.focusedPaneId!;
+    const both = rememberFocusedTools(dropPaneTab(opened, terminal, { paneId }, size));
+    const emptied = rememberFocusedTools({
+      ...both,
+      windows: both.windows.map((entry) => ({
+        ...entry,
+        layout: splitChatPane(entry.layout, paneId, null, "right", size),
+      })),
+    });
+    expect(paneWindowOwnerTab(emptied, id)).toEqual(terminal);
+    expect(paneWindowOwnerTab(closePaneTabs(emptied, [terminal]), id)).toEqual(file);
+    expect(paneWindowOwnerTab(closePaneTabs(emptied, [terminal, file]), id)).toEqual(a);
   });
 
   it("gives a double-clicked group the most room, then shares the room evenly", () => {

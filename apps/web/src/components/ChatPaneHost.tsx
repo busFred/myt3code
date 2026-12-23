@@ -78,6 +78,7 @@ import {
   openChatTab,
   openPaneTab,
   paneWindowId,
+  paneWindowOwnerTab,
   reconcilePromotedChatPanes,
   resizeChatPanes,
   resolvePromotedChatTarget,
@@ -1338,6 +1339,7 @@ export function ChatPaneHost({
         layout={layout}
         background={background}
         route={{ target, routeTarget }}
+        ownerTab={routeTarget}
       />
     </SidebarInset>
   );
@@ -1353,6 +1355,7 @@ export function PaneWindow({
 }) {
   const appRouter = useRouter();
   const [router] = useState(() => createPaneWindowRouter(appRouter, windowId));
+  const ownerTab = useChatPaneStore((state) => paneWindowOwnerTab(state, windowId));
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const stored = useChatPaneStore((state) => windowPaneLayout(state, windowId));
   const resolvePromotion = promotionIn(
@@ -1387,6 +1390,7 @@ export function PaneWindow({
           layout={layout}
           background={false}
           route={null}
+          ownerTab={ownerTab}
         />
       </ChatPaneTitleBarSlot>
     </RouterContextProvider>
@@ -1432,6 +1436,7 @@ function PaneGrid({
   layout,
   background,
   route,
+  ownerTab,
 }: {
   windowId: number;
   /** The layout as saved, and with the drafts that became threads since. */
@@ -1442,6 +1447,8 @@ function PaneGrid({
   background: boolean;
   /** What the URL names. Null in another window than the main one. */
   route: { readonly target: ThreadRouteTarget; readonly routeTarget: ThreadRouteTarget } | null;
+  /** The tab whose thread empty groups work for while the window has no chat. */
+  ownerTab: PaneTab | null;
 }) {
   const router = useRouter();
   const view = useOwnerWindow();
@@ -1471,7 +1478,7 @@ function PaneGrid({
   const focusedTab = focusedPane ? activeChatTab(focusedPane) : null;
   const lastChat = lastFocusedChatTab(layout);
   const lastChatRef = lastChat && paneTabThreadRef(lastChat);
-  const owner = focusedPane ? chatPaneOwner(layout, focusedPane, route?.routeTarget ?? null) : null;
+  const owner = focusedPane ? chatPaneOwner(layout, focusedPane, ownerTab) : null;
   // A focused tool leaves its own chat in charge of the shortcuts, never another thread's.
   const liveKeys =
     focusedTab === null
@@ -1645,7 +1652,7 @@ function PaneGrid({
                 key={pane.id}
                 pane={pane}
                 panes={panes}
-                owner={chatPaneOwner(layout, pane, route?.routeTarget ?? null)}
+                owner={chatPaneOwner(layout, pane, ownerTab)}
                 lastChatThreadKey={lastChatRef && scopedThreadKey(lastChatRef)}
                 maximized={layout.maximized}
                 focused={focused}
