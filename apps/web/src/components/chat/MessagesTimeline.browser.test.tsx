@@ -3000,4 +3000,7 @@ it("runs an interactive page in one column at a time, and shows a static one in 
   await expect
     .element(screen.getByText("This page is open in the column beside this one."))
     .toBeInTheDocument();
+  // Leaving over the top of the first column, it keeps running while any of it shows.
+  await cutAtSeam("running.html", scroller.clientHeight - 60);
+  await vi.waitFor(() => expect(frames("running.html").map(inLeadingColumn)).toEqual([true]));
 });

@@ -793,7 +793,12 @@ export const make = Effect.gen(function* () {
             (NodeFS.constants.O_NONBLOCK ?? 0),
         );
         try {
-          if (!(await handle.stat()).isFile()) return "not-file";
+          const stat = await handle.stat();
+          if (!stat.isFile()) return "not-file";
+          // One grown past what was edited is not read: a log can reach any size.
+          if (stat.size > Buffer.byteLength(UTF8_BOM + input.previousContents)) {
+            return "changed";
+          }
           const current = await handle.readFile();
           // Decoding drops a BOM, as readFile's does; malformed text never equals what it returned.
           if (new TextDecoder().decode(current) !== input.previousContents) return "changed";

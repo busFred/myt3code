@@ -1,11 +1,17 @@
 import { render, fakeTimers } from "../../../test/render";
-import { AuthFilesystemWriteScope, type AuthSessionState, EnvironmentId } from "@t3tools/contracts";
+import {
+  AuthFilesystemWriteScope,
+  type AuthSessionState,
+  EnvironmentId,
+  ProjectWriteFileError,
+} from "@t3tools/contracts";
 import { Cause } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-const { runAtomCommand, getUnsavedFile, sessionState } = vi.hoisted(() => ({
+const { runAtomCommand, getUnsavedFile, sessionState, draftBase } = vi.hoisted(() => ({
+  draftBase: { value: undefined as string | undefined },
   runAtomCommand: vi.fn(),
   getUnsavedFile: vi.fn(),
   sessionState: { atom: null as unknown },
@@ -30,6 +36,7 @@ vi.mock(import("~/state/session"), async (original) => {
 vi.mock(import("./projectFilesQueryState"), async (original) => ({
   ...(await original()),
   confirmProjectFileQueryData: () => true,
+  getDraftBase: () => draftBase.value,
   getUnsavedProjectFileQueryData: getUnsavedFile,
 }));
 
@@ -124,5 +131,40 @@ describe("file save sessions in React", () => {
       "- jam",
     ]);
     expect(onPendingChange).toHaveBeenLastCalledWith("README.md", false);
+  });
+
+  it("goes on from an outside save whose answer was lost", async () => {
+    const host = { ...target, relativePath: "/etc/hosts" };
+    const changed = new ProjectWriteFileError({
+      cwd: host.cwd,
+      relativePath: host.relativePath,
+      failure: "changed_on_disk",
+    });
+    // The server wrote the first save, but the connection dropped before it said so.
+    let disk = "base";
+    runAtomCommand.mockReset().mockImplementation(async (_registry, _command, { input }) => {
+      if (input.previousContents !== disk) return AsyncResult.failure(Cause.fail(changed));
+      const lost = disk === "base";
+      disk = input.contents;
+      return lost
+        ? AsyncResult.failure(Cause.fail(new Error("host is not connected")))
+        : AsyncResult.success(undefined);
+    });
+    getUnsavedFile.mockReset().mockReturnValue(null);
+    function OutsideFile() {
+      useFileSaveSession(host, onPendingChange);
+      return null;
+    }
+    await using _screen = await render(<OutsideFile />, { router: false });
+    using _timers = fakeTimers();
+    draftBase.value = "base";
+    changeFileSaveSession(host, "first");
+    await vi.runAllTimersAsync();
+    expect(disk).toBe("first");
+    changeFileSaveSession(host, "first and second");
+    await vi.runAllTimersAsync();
+
+    expect(disk).toBe("first and second");
+    expect(onPendingChange).toHaveBeenLastCalledWith("/etc/hosts", false);
   });
 });

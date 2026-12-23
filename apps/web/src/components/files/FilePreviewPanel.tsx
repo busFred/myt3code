@@ -1768,10 +1768,12 @@ function FilePreviewPanelContent({
     (config) => config?.environment.capabilities.hostFileWrites === true,
   );
   const [editingOutsidePath, setEditingOutsidePath] = useState<string | null>(null);
-  // Edit counts for one visit: coming back to the file starts from a fresh read again.
-  if (editingOutsidePath !== null && editingOutsidePath !== previewPath) {
-    setEditingOutsidePath(null);
-  }
+  // Edit counts for one visit, so coming back starts from a fresh read; an unsaved draft resumes.
+  const editing =
+    editingOutsidePath === previewPath || (isOutsideProject && selectedFilePending)
+      ? previewPath
+      : null;
+  if (editing !== editingOutsidePath) setEditingOutsidePath(editing);
   const rereadFile = useAtomQueryRunner(projectEnvironment.readFile, { refresh: true });
   // Nothing watches files outside the project, so what is on screen can be old.
   const editOutsideFile = async (path: string) => {
