@@ -267,17 +267,24 @@ export function resolveThreadPopoutBounds(
   displays: readonly DisplayBounds[],
   home: DisplayBounds,
 ): { readonly x?: number; readonly y?: number; readonly width: number; readonly height: number } {
-  const width = Math.round(Math.min(requested?.width ?? THREAD_POPOUT_SIZE.width, home.width));
-  const height = Math.round(Math.min(requested?.height ?? THREAD_POPOUT_SIZE.height, home.height));
-  if (requested?.x === undefined || requested.y === undefined) return { width, height };
+  const width = Math.round(requested?.width ?? THREAD_POPOUT_SIZE.width);
+  const height = Math.round(requested?.height ?? THREAD_POPOUT_SIZE.height);
+  const sizeWithin = (rooms: readonly DisplayBounds[]) => ({
+    width: Math.min(width, Math.max(...rooms.map((room) => room.width))),
+    height: Math.min(height, Math.max(...rooms.map((room) => room.height))),
+  });
+  // Without a place, a saved size can belong to any of the screens.
+  if (requested?.x === undefined || requested.y === undefined)
+    return sizeWithin(requested?.width === undefined ? [home] : [home, ...displays]);
   const bounds = { x: Math.round(requested.x), y: Math.round(requested.y), width, height };
-  return displayMatching(bounds, displays) === undefined
-    ? {
-        ...bounds,
-        x: Math.round(home.x + (home.width - width) / 2),
-        y: Math.round(home.y + (home.height - height) / 2),
-      }
-    : normalBoundsOnWindowDisplay(bounds, bounds, displays);
+  if (displayMatching(bounds, displays) !== undefined)
+    return normalBoundsOnWindowDisplay(bounds, bounds, displays);
+  const size = sizeWithin([home]);
+  return {
+    x: Math.round(home.x + (home.width - size.width) / 2),
+    y: Math.round(home.y + (home.height - size.height) / 2),
+    ...size,
+  };
 }
 
 function readDisplayBoundsOrEmpty(): readonly DisplayBounds[] {
