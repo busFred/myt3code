@@ -16,6 +16,7 @@ const FILE_CONTENT_MIN_WIDTH = 256;
  */
 export function FileExplorerPane({
   resizable,
+  overContent = false,
   children,
   storageKey = "t3code.fileExplorerWidth",
   defaultWidth = 256,
@@ -24,6 +25,8 @@ export function FileExplorerPane({
   resizeLabel,
 }: {
   resizable: boolean;
+  /** Covers the content of its row, which is too narrow for both. */
+  overContent?: boolean;
   children: ReactNode;
   storageKey?: string;
   defaultWidth?: number;
@@ -66,7 +69,7 @@ export function FileExplorerPane({
       aria-label={gt`File explorer`}
       className={cn(
         "relative flex min-h-0 min-w-0 shrink-0 bg-background",
-        resizable ? "border-l border-border/60" : "flex-1",
+        overContent ? "absolute inset-0 z-10" : resizable ? "border-l border-border/60" : "flex-1",
       )}
       style={
         resizable

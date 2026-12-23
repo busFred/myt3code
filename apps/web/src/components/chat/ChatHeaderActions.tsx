@@ -40,10 +40,10 @@ export function ChatHeaderActions({
   }
   if (branch) {
     items.push(
-      { id: "branch", content: branch },
+      { id: "branch", content: branch, shrinks: true },
       {
         id: "linked",
-        content: <div ref={linkedItemsRef} className="flex items-center gap-1 empty:hidden" />,
+        slotRef: linkedItemsRef,
         menu: <LinkedItemsMenuRows badges={linkedItems} />,
       },
     );

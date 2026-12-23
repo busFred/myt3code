@@ -2,22 +2,25 @@ import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { Spinner } from "~/components/ui/spinner";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { projectEntryPath, projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
-import { ArrowLeftIcon, ChevronRightIcon } from "lucide-react";
+import { ArrowLeftIcon, ChevronRightIcon, FolderIcon } from "lucide-react";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { PierreEntryIcon } from "~/components/chat/PierreEntryIcon";
 import {
   Menu,
   MenuGroup,
   MenuItem,
+  MenuItemLabel,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
   MenuTrigger,
 } from "~/components/ui/menu";
+import { fitToolbar } from "~/components/toolbarOverflow.logic";
 import { useTheme } from "~/hooks/useTheme";
+import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { isHostPath } from "@t3tools/shared/path";
 
@@ -47,6 +50,9 @@ interface FileBreadcrumbsProps {
   readonly workspaceMutationId: string | null;
 }
 
+/** The button that stands for folded folders, with its chevron. */
+const FOLDED_FOLDERS_WIDTH = 44;
+
 function pathLabel(path: string, projectName: string): string {
   return path.slice(path.lastIndexOf("/") + 1) || projectName;
 }
@@ -63,7 +69,8 @@ function BreadcrumbLabel(props: {
         <span
           dir={props.dir}
           className={cn(
-            "block max-w-40 truncate rounded-sm px-0.5",
+            "block truncate rounded-sm px-0.5",
+            props.current ? "max-w-[min(10rem,max(5rem,calc(100cqw-2.75rem)))]" : "max-w-40",
             props.current ? "font-medium text-foreground" : "text-muted-foreground",
           )}
         />
@@ -309,6 +316,89 @@ function FolderBreadcrumb(props: {
   );
 }
 
+/** The leading folders that do not fit, behind one button that lists them. */
+function FoldedFolders(props: {
+  readonly crumbs: readonly FileBreadcrumb[];
+  readonly hostPath: boolean;
+  readonly fullPath: string;
+  readonly onNavigate: (path: string) => void;
+}) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  return (
+    <Menu open={open} onOpenChange={setOpen}>
+      <SharedTooltipTrigger
+        render={
+          <MenuTrigger
+            render={
+              <button
+                type="button"
+                aria-label={gt`Show parent folders`}
+                className="relative flex h-5 cursor-pointer items-center rounded-sm px-1 text-muted-foreground outline-none pointer-coarse:after:absolute pointer-coarse:after:-inset-3 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-accent data-popup-open:text-foreground"
+              />
+            }
+          />
+        }
+        label={<TooltipPath>{props.fullPath}</TooltipPath>}
+        disabled={open}
+      >
+        …
+      </SharedTooltipTrigger>
+      <MenuPopup align="start">
+        {props.crumbs.map((crumb) => (
+          <MenuItem
+            key={crumb.path || "project"}
+            disabled={props.hostPath && !isListableHostFolder(crumb.path)}
+            onClick={() => props.onNavigate(crumb.path)}
+          >
+            <FolderIcon />
+            <MenuItemLabel>{crumb.label}</MenuItemLabel>
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+/** How many leading crumbs do not fit before the current one, measured when the row resizes. */
+function useFoldedCrumbCount(crumbKey: string, currentIndex: number) {
+  const listRef = useRef<HTMLOListElement>(null);
+  const [foldedCount, setFoldedCount] = useState(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the crumbs' DOM through a ResizeObserver, before the frame paints
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const viewport = list?.closest<HTMLElement>("[data-slot=scroll-area-viewport]");
+    if (!list || !viewport) return;
+    const crumbs = [...list.querySelectorAll<HTMLElement>("[data-file-crumb]")].slice(
+      0,
+      currentIndex + 1,
+    );
+    const paths = crumbKey.split("\n");
+    const widths = new Map<string, number>();
+    const measure = () => {
+      if (viewport.clientWidth === 0) return;
+      const items = crumbs.map((crumb, index) => {
+        const id = paths[index] ?? "";
+        // A folded crumb has no box, so it keeps the width it had.
+        const width = crumb.getBoundingClientRect().width || (widths.get(id) ?? 0);
+        widths.set(id, width);
+        return { id, width };
+      });
+      const { overflowing } = fitToolbar({
+        available: viewport.clientWidth,
+        gap: 0,
+        menuWidth: FOLDED_FOLDERS_WIDTH,
+        items,
+        leaveOrder: items.slice(0, -1).map((item) => item.id),
+      });
+      setFoldedCount(overflowing.length);
+    };
+    measure();
+    return observeResize([viewport, ...crumbs], measure);
+  }, [crumbKey, currentIndex]);
+  return { listRef, foldedCount: Math.min(foldedCount, Math.max(currentIndex, 0)) };
+}
+
 /** Host paths outside the workspace omit contents menus; the browser already lists their destination. */
 export function FileBreadcrumbs(props: FileBreadcrumbsProps) {
   const hostPath = isHostPath(props.relativePath);
@@ -316,16 +406,37 @@ export function FileBreadcrumbs(props: FileBreadcrumbsProps) {
   const currentPath = breadcrumbPathOf(props.relativePath);
   const currentIndex = breadcrumbs.findIndex((crumb) => crumb.path === currentPath);
   const gt = useGT();
+  const crumbKey = breadcrumbs.map((crumb) => crumb.path).join("\n");
+  const { listRef, foldedCount } = useFoldedCrumbCount(crumbKey, currentIndex);
+  const folded = breadcrumbs.slice(0, foldedCount);
 
   return (
     <nav aria-label={gt`File path`} className="flex h-full">
-      <ol className="flex items-center">
+      <ol ref={listRef} className="flex items-center">
+        {folded.length > 0 ? (
+          <li className="flex shrink-0 items-center">
+            <FoldedFolders
+              crumbs={folded}
+              hostPath={hostPath}
+              fullPath={props.relativePath || props.projectName}
+              onNavigate={props.onNavigateFolder}
+            />
+            <ChevronRightIcon
+              aria-hidden
+              className="mx-1 size-3.5 shrink-0 text-muted-foreground/60"
+            />
+          </li>
+        ) : null}
         {breadcrumbs.map((crumb, index) => {
           const current = index === currentIndex;
           return (
             <li
               key={crumb.path || "project"}
-              className="flex min-w-0 shrink-0 items-center"
+              hidden={index < folded.length}
+              className={cn(
+                "min-w-0 shrink-0 items-center",
+                index < folded.length ? "hidden" : "flex",
+              )}
               data-file-crumb
               data-current-file-crumb={current}
             >

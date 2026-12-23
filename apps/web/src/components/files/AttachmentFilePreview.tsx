@@ -33,7 +33,7 @@ import {
   Table2Icon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { useEffectEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, useEffectEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type MessageResolver } from "~/i18n/messages";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
@@ -66,6 +66,7 @@ import {
   FileSurfaceNotice,
   selectRenderedContentOnSelectAll,
 } from "./fileSurfaceChrome";
+import { ToolbarOverflow, type ToolbarItem } from "../ToolbarOverflow";
 import { RenderedMarkdownFind } from "./RenderedMarkdownFind";
 
 const LargeTextViewer = lazy(() => import("./LargeTextViewer"));
@@ -126,6 +127,9 @@ function cancelDetachedVideo(video: HTMLVideoElement | null) {
       video.load();
     });
 }
+
+/** Saving, removing and closing stay in the toolbar. */
+const ACTIONS_LEAVE_ORDER = ["reveal", "copy", "wrap", "attach-blocked", "attach", "rendered"];
 
 export function AttachmentFilePreview(props: {
   name: string;
@@ -592,7 +596,7 @@ export function AttachmentFilePreview(props: {
 
   const title = voiceMessageDuration(props) === null ? props.name : gt`Audio preview`;
   const breadcrumb = (
-    <div className="flex min-w-0 flex-1 items-center text-xs">
+    <div className="flex min-w-0 grow basis-48 items-center text-xs">
       <span className="shrink-0 px-0.5 text-muted-foreground">
         {props.origin ?? gt`Attachment`}
       </span>
@@ -611,9 +615,11 @@ export function AttachmentFilePreview(props: {
       ) : null}
     </div>
   );
-  const actions = (
-    <>
-      {showsRawText ? (
+  const actions: ToolbarItem[] = [];
+  if (showsRawText) {
+    actions.push({
+      id: "wrap",
+      content: (
         <FileSurfaceAction
           label={wordWrap ? gt`Disable word wrap` : gt`Enable word wrap`}
           pressed={wordWrap}
@@ -621,8 +627,13 @@ export function AttachmentFilePreview(props: {
         >
           <WrapTextIcon className="size-3.5" />
         </FileSurfaceAction>
-      ) : null}
-      {renderedMode ? (
+      ),
+    });
+  }
+  if (renderedMode) {
+    actions.push({
+      id: "rendered",
+      content: (
         <FileSurfaceAction
           label={renderedToggleLabel(renderedMode, rendered, messages)}
           pressed={rendered}
@@ -636,8 +647,13 @@ export function AttachmentFilePreview(props: {
             <EyeIcon className="size-3.5" />
           )}
         </FileSurfaceAction>
-      ) : null}
-      {failure === null && (visibleContent || streamsText) ? (
+      ),
+    });
+  }
+  if (failure === null && (visibleContent || streamsText)) {
+    actions.push({
+      id: "copy",
+      content: (
         <FileSurfaceAction
           label={
             isCopied ? gt`Copied` : visibleContent?.truncated ? gt`Copy preview` : gt`Copy contents`
@@ -669,13 +685,23 @@ export function AttachmentFilePreview(props: {
         >
           {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
         </FileSurfaceAction>
-      ) : null}
-      {revealLabel && !embedded ? (
+      ),
+    });
+  }
+  if (revealLabel && !embedded) {
+    actions.push({
+      id: "reveal",
+      content: (
         <FileSurfaceAction label={revealLabel} onPress={reveal}>
           <FolderOpenIcon className="size-3.5" />
         </FileSurfaceAction>
-      ) : null}
-      {url && !props.hideSave ? (
+      ),
+    });
+  }
+  if (url && !props.hideSave) {
+    actions.push({
+      id: "save",
+      content: (
         <FileSurfaceAction
           label={saving ? gt`Preparing file…` : gt`Save file`}
           disabled={saving}
@@ -683,8 +709,13 @@ export function AttachmentFilePreview(props: {
         >
           <DownloadIcon className="size-3.5" />
         </FileSurfaceAction>
-      ) : null}
-      {!props.onAttachFile && props.attachFileBlockedReason ? (
+      ),
+    });
+  }
+  if (!props.onAttachFile && props.attachFileBlockedReason) {
+    actions.push({
+      id: "attach-blocked",
+      content: (
         <FileSurfaceAction
           label={props.attachFileBlockedReason}
           disabled
@@ -693,8 +724,13 @@ export function AttachmentFilePreview(props: {
         >
           <MessageSquarePlusIcon className="size-3.5" />
         </FileSurfaceAction>
-      ) : null}
-      {props.onAttachFile && url ? (
+      ),
+    });
+  }
+  if (props.onAttachFile && url) {
+    actions.push({
+      id: "attach",
+      content: (
         <FileSurfaceAction
           label={gt`Add to chat`}
           disabled={attaching}
@@ -710,33 +746,46 @@ export function AttachmentFilePreview(props: {
         >
           <MessageSquarePlusIcon className="size-3.5" />
         </FileSurfaceAction>
-      ) : null}
-      {props.onRemove ? (
+      ),
+    });
+  }
+  if (props.onRemove) {
+    actions.push({
+      id: "remove",
+      content: (
         <FileSurfaceAction label={gt`Remove from draft`} onPress={props.onRemove}>
           <Trash2Icon className="size-3.5" />
         </FileSurfaceAction>
-      ) : null}
-      {props.onClose ? (
+      ),
+    });
+  }
+  if (props.onClose) {
+    actions.push({
+      id: "close",
+      content: (
         <FileSurfaceAction
           label={gt({ context: "button, closes the file preview" })`Close`}
           onPress={props.onClose}
         >
           <XIcon className="size-3.5" />
         </FileSurfaceAction>
-      ) : null}
-    </>
-  );
+      ),
+    });
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       {embedded ? (
         props.actionsTarget ? (
-          createPortal(actions, props.actionsTarget)
+          createPortal(
+            actions.map((action) => <Fragment key={action.id}>{action.content}</Fragment>),
+            props.actionsTarget,
+          )
         ) : null
       ) : (
         <div className={cn(FILE_SURFACE_SUBHEADER_CLASS)} data-surface-subheader>
           {breadcrumb}
-          {actions}
+          <ToolbarOverflow items={actions} leaveOrder={ACTIONS_LEAVE_ORDER} />
         </div>
       )}
       {visibleContent?.truncated ? (

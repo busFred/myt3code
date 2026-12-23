@@ -5,7 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { StrictMode, useSyncExternalStore, type ReactNode, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { cdp, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
 import appCss from "~/index.css?inline";
 import { OwnerWindowContext } from "~/lib/ownerWindow";
@@ -175,7 +175,6 @@ vi.mock(import("~/browser/openFileInPreview"), async (original) => {
 vi.mock(import("./OfficeFilePreview"), () => ({
   OfficeFilePreview: ({ src }: { src: string }) => <div data-testid="office-preview">{src}</div>,
 }));
-vi.mock(import("./FileBreadcrumbs"), () => ({ FileBreadcrumbs: () => <></> }));
 vi.mock(import("./FileBrowserPanel"), () => ({
   default: ({
     cwd,
@@ -347,6 +346,9 @@ function filePreview(
     />
   );
 }
+
+/** A panel wide enough to show the file list beside the file. */
+const besideExplorer = (panel: ReactNode) => <div style={{ width: 800 }}>{panel}</div>;
 
 function documentPreview(workspaceMutationId: string, fileRevision: string) {
   state.file = null;
@@ -994,11 +996,11 @@ describe("workspace image previews", () => {
       fileRevision: "revision-1",
     };
     const image = () => screen.container.querySelector("img[src^='/favicon-16x16.png']");
-    await using screen = await render(filePreview("diagram.png", "mutation-1"));
+    await using screen = await render(besideExplorer(filePreview("diagram.png", "mutation-1")));
     await vi.waitFor(() => expect(image()).not.toBeNull(), { timeout: 5_000 });
     const loaded = image();
 
-    await screen.rerender(filePreview("diagram.png", "mutation-2"));
+    await screen.rerender(besideExplorer(filePreview("diagram.png", "mutation-2")));
     expect(image(), "an unchanged image was remounted").toBe(loaded);
 
     await userEvent.click(screen.getByRole("button", { name: "Refresh workspace files" }));
@@ -1065,7 +1067,9 @@ describe("workspace browser preview refresh", () => {
       };
     };
 
-    await using screen = await render(filePreview(relativePath, workspaceMutationId));
+    await using screen = await render(
+      besideExplorer(filePreview(relativePath, workspaceMutationId)),
+    );
     const shownIframeSrc = () =>
       screen.container.querySelector('iframe:not([aria-hidden="true"])')?.getAttribute("src");
     await vi.waitFor(() => expect(shownIframeSrc()?.startsWith(v1Url)).toBe(true));

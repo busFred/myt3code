@@ -40,10 +40,12 @@ export function FileSurfaceAction(props: {
   const disabled = props.disabled ?? false;
   if (inMenu) {
     return (
-      <MenuItem disabled={disabled} onClick={props.onPress}>
-        {props.children}
-        <MenuItemLabel>{props.label}</MenuItemLabel>
-      </MenuItem>
+      <ToolbarMenuRow
+        label={props.label}
+        icon={props.children}
+        disabled={disabled}
+        onClick={props.onPress}
+      />
     );
   }
   const focusable = disabled && props.focusableWhenDisabled === true;
