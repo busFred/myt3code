@@ -55,7 +55,13 @@ export function ChatColumnsControl() {
       chatLineWidth: Math.max(MIN_CHAT_LINE_WIDTH, Math.min(maxChars, next)),
     });
   const shortest = request.minLineWidth;
-  const setShortest = (chatMinLineWidth: number) => void updateClientSettings({ chatMinLineWidth });
+  const setShortest = (width: number) =>
+    void updateClientSettings({
+      chatMinLineWidth: Math.max(
+        LOWEST_CHAT_MIN_LINE_WIDTH,
+        Math.min(HIGHEST_CHAT_MIN_LINE_WIDTH, width),
+      ),
+    });
   // A chat width preset can sit between two steps, or past the slider's end.
   const stepDown = Math.ceil(chars / CHAT_LINE_WIDTH_STEP - 1) * CHAT_LINE_WIDTH_STEP;
   const stepUp = Math.floor(chars / CHAT_LINE_WIDTH_STEP + 1) * CHAT_LINE_WIDTH_STEP;
