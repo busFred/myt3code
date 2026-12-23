@@ -843,3 +843,49 @@ export function resizeChatPanes(
 ): ChatPaneLayout {
   return updateNode(layout, (node) => (node === split ? { ...split, sizes } : node));
 }
+
+/**
+ * Gives a group all the room its neighbors can spare, as VS Code does on a double-click; a group
+ * that already has it shares the room evenly again.
+ */
+export function toggleExpandedChatPane(
+  layout: ChatPaneLayout,
+  id: number,
+  size: ChatPaneSize,
+): ChatPaneLayout {
+  const { root } = layout;
+  if (
+    root === null ||
+    !("children" in root) ||
+    showsSingleChatPane({ ...layout, maximized: false }, size)
+  )
+    return layout;
+  let grew = false;
+  const expand = (node: ChatPaneNode, space: ChatPaneSize): ChatPaneNode => {
+    if (!("children" in node)) return node;
+    const axis = node.direction === "horizontal" ? "width" : "height";
+    const room = space[axis] - CHAT_PANE_GAP * (node.children.length - 1);
+    const at = node.children.findIndex((child) => chatPanes(child).some((pane) => pane.id === id));
+    const minima = node.children.map((child) => chatPaneMinimum(child)[axis]);
+    const own = room - minima.reduce((sum, length, index) => sum + (index === at ? 0 : length), 0);
+    const lengths = minima.map((length, index) => (index === at ? own : length));
+    grew ||= node.sizes[at]! * room < own - 1;
+    return {
+      ...node,
+      sizes: lengths.map((length) => length / room),
+      children: node.children.map((child, index) =>
+        index === at ? expand(child, { ...space, [axis]: own }) : child,
+      ),
+    };
+  };
+  const share = (node: ChatPaneNode): ChatPaneNode =>
+    "children" in node
+      ? {
+          ...node,
+          sizes: node.children.map(() => 1 / node.children.length),
+          children: node.children.map(share),
+        }
+      : node;
+  const expanded = expand(root, size);
+  return { ...layout, focusedPaneId: id, maximized: false, root: grew ? expanded : share(root) };
+}

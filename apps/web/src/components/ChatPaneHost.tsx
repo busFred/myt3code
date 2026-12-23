@@ -34,7 +34,7 @@ import {
   closePaneTabByUser,
   focusPane,
   followPaneFocus,
-  keepChatPaneTab,
+  doubleClickPaneTab,
   openChatPaneTarget,
   openDraftToSide,
   ownerChatKeys,
@@ -469,7 +469,7 @@ function PaneTabFrame({
           aria-selected={selected}
           tabIndex={selected ? 0 : -1}
           onClick={() => void showPaneTab(router, tab)}
-          onDoubleClick={() => keepChatPaneTab(tab)}
+          onDoubleClick={() => doubleClickPaneTab(pane, tab)}
           onKeyDown={openContextMenuFromKeyboard}
           onPointerDown={(event) => startChatPaneTabDrag(event.nativeEvent, tab, title)}
           className="flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-t-md px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"

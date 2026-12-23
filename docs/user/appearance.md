@@ -18,7 +18,7 @@ On web and desktop, choose **Settings → Appearance → Layout → VS Code-like
 
 The chat header shows the branch, changes, and machine load. Check context use in the composer or hover over **Usage** in the sidebar to see subscription limits.
 
-Click a chat to preview it. The next preview replaces the italic tab. Double-click the row or tab, or send a message, to keep it. Ctrl-click (Command-click on macOS) or middle-click to open a tab and keep it immediately.
+Click a chat to preview it. The next preview replaces the italic tab. Double-click the row or tab, or send a message, to keep it. Double-click a tab you already keep to give its group most of the window; double-click again to share the space evenly. Ctrl-click (Command-click on macOS) or middle-click to open a tab and keep it immediately.
 
 Choose **+** in a group's tab bar to open a tool or a new chat in that group. A tool belongs to the group's current chat; hover over its tab to see which one. An empty group lists the same choices. Closing a chat leaves its tools open.
 
