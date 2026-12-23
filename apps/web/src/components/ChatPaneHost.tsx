@@ -176,7 +176,18 @@ import { ThreadRouteView } from "./ThreadRouteView";
 import { startChatPaneTabDrag } from "./chat/threadContextDrag";
 import { useChatTabMenuEntries, usePaneTabMenu, useToolTabMenuEntries } from "./usePaneTabMenu";
 import { Button } from "./ui/button";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./ui/menu";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuItemLabel,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "./ui/menu";
 import { Popover, PopoverPopup } from "./ui/popover";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { SidebarInset } from "./ui/sidebar";
@@ -199,7 +210,7 @@ function usePaneTabTitle(target: PaneTab) {
 function scrollTabIntoView(node: HTMLDivElement | null) {
   const strip = node?.closest<HTMLElement>("[data-chat-pane-tabs]");
   if (!node || !strip) return;
-  return observeResize(strip, () => {
+  return observeResize([strip, node], () => {
     // Splitter drags resize the strip every frame; only scroll when the tab is actually cut off.
     const tab = node.getBoundingClientRect();
     const view = strip.getBoundingClientRect();
@@ -704,6 +715,42 @@ function OtherPaneItem({ pane, tab }: { pane: ChatPane; tab: PaneTab | null }) {
   );
 }
 
+/** The group's tabs as menu rows, for a strip that cannot show them all. */
+function HiddenTabsMenu({ pane }: { pane: ChatPane }) {
+  const gt = useGT();
+  const router = useRouter();
+  return (
+    <>
+      <MenuGroup>
+        <MenuGroupLabel>{gt`Open tabs`}</MenuGroupLabel>
+        <MenuRadioGroup value={pane.activeTabKey}>
+          {pane.tabs.map((tab) => (
+            <MenuRadioItem
+              key={chatTabKey(tab)}
+              value={chatTabKey(tab)}
+              closeOnClick
+              onClick={() => void showPaneTab(router, tab)}
+            >
+              <HiddenTabLabel tab={tab} />
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuGroup>
+      <MenuSeparator />
+    </>
+  );
+}
+
+function HiddenTabLabel({ tab }: { tab: PaneTab }) {
+  const title = usePaneTabTitle(tab);
+  return (
+    <span className="flex min-w-0 max-w-72 items-center gap-2">
+      <PaneTabIcon tab={tab} />
+      <MenuItemLabel>{title}</MenuItemLabel>
+    </span>
+  );
+}
+
 /** What a tool tab or an empty group draws in, as the right panel's own body did. */
 function ToolArea({
   label,
@@ -802,14 +849,22 @@ function PaneGroup({
     "rightPanel.new",
     { context: { rightPanelOpen: true, terminalFocus: false } },
   );
+  const tabStrip = useRef<HTMLDivElement>(null);
+  const [tabsHidden, setTabsHidden] = useState(false);
   const actions = (
-    <Menu>
+    <Menu
+      onOpenChange={(open) => {
+        const strip = tabStrip.current;
+        if (open && strip) setTabsHidden(strip.scrollWidth > strip.clientWidth + 1);
+      }}
+    >
       <MenuTrigger
         render={<Button variant="ghost" size="icon-xs" aria-label={gt`Chat pane actions`} />}
       >
         <EllipsisIcon />
       </MenuTrigger>
       <MenuPopup align="end">
+        {tabsHidden ? <HiddenTabsMenu pane={pane} /> : null}
         <MenuItem
           disabled={!canSplit.right}
           onClick={() => splitEmptyPane(router, pane.id, "right")}
@@ -870,6 +925,7 @@ function PaneGroup({
         }}
       >
         <div
+          ref={tabStrip}
           role="tablist"
           aria-label={gt`Open tabs`}
           data-chat-pane-tabs=""

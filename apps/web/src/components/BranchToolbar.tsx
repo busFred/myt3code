@@ -235,6 +235,8 @@ interface RunContextSelectorProps {
   addTargets: readonly AddProjectTarget[];
   onAddToMachine: (environmentId: EnvironmentId) => void;
   onContinueElsewhere: (() => void) | undefined;
+  /** No branch follows it in the strip, so its label may take the whole row. */
+  fillsStrip?: boolean;
 }
 
 const RunContextSelector = memo(function RunContextSelector({
@@ -261,6 +263,7 @@ const RunContextSelector = memo(function RunContextSelector({
   addTargets,
   onAddToMachine,
   onContinueElsewhere,
+  fillsStrip = false,
 }: RunContextSelectorProps) {
   const gt = useGT();
   const m = useMessages();
@@ -391,7 +394,10 @@ const RunContextSelector = memo(function RunContextSelector({
             <ComposerControl
               size="xs"
               onClick={onContinueElsewhere}
-              className="min-w-0 max-w-[48%] flex-initial justify-start"
+              className={cn(
+                "min-w-0 flex-initial justify-start",
+                fillsStrip ? "max-w-full" : "max-w-[48%]",
+              )}
               data-composer-shortcut="composer.host"
               data-composer-context-control
             />
@@ -408,8 +414,8 @@ const RunContextSelector = memo(function RunContextSelector({
     return (
       <span
         className={cn(
-          "inline-flex h-7 min-w-0 max-w-[48%] flex-initial items-center justify-start gap-1 rounded-md border border-transparent px-1.75 font-normal text-foreground/70 text-sm sm:h-6 sm:text-xs dark:text-muted-foreground",
-          isPanel && "max-w-full",
+          "inline-flex h-7 min-w-0 flex-initial items-center justify-start gap-1 rounded-md border border-transparent px-1.75 font-normal text-foreground/70 text-sm sm:h-6 sm:text-xs dark:text-muted-foreground",
+          isPanel || fillsStrip ? "max-w-full" : "max-w-[48%]",
           isPanel && THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
         )}
         onContextMenu={handleContextMenu}
@@ -425,7 +431,11 @@ const RunContextSelector = memo(function RunContextSelector({
     <Menu open={menuOpen} onOpenChange={setMenuOpen}>
       <MenuTrigger
         render={isPanel ? <ThreadDetailsControl part="select" /> : <ComposerControl size="xs" />}
-        className={isPanel ? undefined : "min-w-0 max-w-[48%] flex-initial justify-start"}
+        className={
+          isPanel
+            ? undefined
+            : cn("min-w-0 flex-initial justify-start", fillsStrip ? "max-w-full" : "max-w-[48%]")
+        }
         onContextMenu={handleContextMenu}
         onMouseDownCapture={
           isPanel
@@ -969,7 +979,7 @@ export const BranchToolbar = memo(function BranchToolbar({
     >
       {showGitControls ? (
         <div className="contents @xl/composer-surface:hidden">
-          <RunContextSelector {...runContextProps} />
+          <RunContextSelector {...runContextProps} fillsStrip={branchInHeader} />
         </div>
       ) : null}
       {showGitControls || showEnvironmentIndicator ? (

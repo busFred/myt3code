@@ -16,6 +16,8 @@ import { observeResize } from "../../lib/observeResize";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 // Ordinary prose: a line's length in characters depends on the letters in it, not on "0".
+/** Below this a chat group takes smaller gutters, down to the 360px a group can be. */
+const NARROW_CHAT_WIDTH = 480;
 const LINE_WIDTH_SAMPLE =
   "The side panel and the chat tabs share one shortcut. The app checks where your focus is, then decides which one to close.";
 
@@ -269,6 +271,9 @@ export function ChatCanvas({
         ref={elementRef}
         data-chat-canvas
         data-preview-overlaps-chat={layout.overlapsChat || undefined}
+        data-chat-narrow={
+          (measurements.width > 0 && measurements.width < NARROW_CHAT_WIDTH) || undefined
+        }
         data-chat-columns={(model.columns?.count ?? 1) > 1 || undefined}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col"
         style={
