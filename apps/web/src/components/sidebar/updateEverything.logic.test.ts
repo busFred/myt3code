@@ -12,10 +12,12 @@ import {
   describeUpdateCapsule,
   finishMachineProviders,
   machineProviderFailure,
+  planUpdateEverything,
   resolveUpdateRunMachineStatus,
   resolveFleetTargetVersion,
   resolveRestoredRetry,
   runUpdateEverything,
+  type UpdateChoice,
   type UpdateEverythingMachine,
   type UpdateRunMachine,
 } from "./updateEverything.logic";
@@ -134,6 +136,63 @@ describe("collectServerUpdateTargets", () => {
       "0.1.14-rev.2",
     );
     expect(targets.map((target) => target.serverLabel)).toEqual(["release", "rev-1"]);
+  });
+});
+
+describe("planUpdateEverything", () => {
+  const codex = { driver: ProviderDriverKind.make("codex") };
+  const muse = { driver: ProviderDriverKind.make("muse") };
+  const thisApp = EnvironmentId.make("this-app");
+  const box = EnvironmentId.make("box");
+  const plan = (choice: UpdateChoice | null) =>
+    planUpdateEverything({
+      machines: [
+        machine("this-app", "0.0.49", "desktop-managed", { hostedByThisApp: true }),
+        machine("box", "0.0.48", "boot-service"),
+        machine("current", "0.0.49", "boot-service"),
+        machine("offline", "0.0.48", "boot-service", { connected: false }),
+      ],
+      appVersion: "0.0.49",
+      localUpdateVersion: "0.0.50",
+      registryVersion: null,
+      providerMachines: [
+        { environmentId: thisApp, label: "this-app", candidates: [codex, muse] },
+        { environmentId: box, label: "box", candidates: [codex] },
+      ],
+      choice,
+    });
+  const choose = (kinds: string[], leftOut: EnvironmentId[] = []) =>
+    plan({ kinds: new Set(kinds), leftOut: new Set(leftOut) });
+
+  it("updates only the kinds and machines the user left ticked", () => {
+    const all = plan(null);
+    expect(all.kinds.map((kind) => kind.id)).toEqual(["t3-code", "codex", "muse"]);
+    expect(choose(["t3-code", "codex", "muse"])).toEqual(all);
+
+    const providersOnly = choose(["codex"]);
+    expect(providersOnly).toMatchObject({ localVersion: null, servers: [], restarts: [] });
+    expect(providersOnly.skipped).toEqual([]);
+    expect(providersOnly.providerMachines.map(({ candidates }) => candidates)).toEqual([
+      [codex],
+      [codex],
+    ]);
+
+    const serversOnly = choose(["t3-code"], [box]);
+    expect(serversOnly.providerMachines).toEqual([]);
+    expect(serversOnly.localVersion).toBe("0.0.50");
+    expect(serversOnly.servers.map((server) => server.serverLabel)).toEqual(["current"]);
+    expect(serversOnly.rows.find((row) => row.environmentId === box)).toMatchObject({
+      app: "server",
+      leftOut: true,
+    });
+    expect(serversOnly.hasUpdates).toBe(true);
+  });
+
+  it("keeps servers on this app's version when its own update is left out", () => {
+    const { localVersion, servers, restarts } = choose(["t3-code", "codex"], [thisApp]);
+    expect(localVersion).toBeNull();
+    expect(servers).toMatchObject([{ environmentId: box, targetVersion: "0.0.49" }]);
+    expect(restarts.map((restart) => restart.environmentId)).toEqual([box]);
   });
 });
 

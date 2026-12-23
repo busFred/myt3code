@@ -896,6 +896,8 @@ export interface UpdateEverythingRow {
   readonly app: "this-app" | "server" | "desktop-app" | null;
   readonly skipped: string | null;
   readonly providers: ReadonlyArray<string>;
+  /** The user left this machine out; the row shows what it could update. */
+  readonly leftOut?: boolean;
 }
 
 /** "Update this app, 2 servers, and 3 providers" as one sentence per combination; null when nothing. */
@@ -1083,6 +1085,120 @@ function updateTargetsSentence(
   return null;
 }
 
+const providerUpdateKind = (candidate: Parameters<typeof providerUpdateName>[0]): string =>
+  candidate.driver === "acpRegistry"
+    ? `acpRegistry:${providerUpdateName(candidate)}`
+    : candidate.driver;
+
+/** The kind of update that moves this app and the servers, which stay on one version. */
+const T3_CODE_UPDATE = "t3-code";
+
+/** What the user picked in the confirm dialog, instead of everything. */
+export interface UpdateChoice {
+  /** Kinds found after the user started to choose are not in here, so they start unticked. */
+  readonly kinds: ReadonlySet<string>;
+  /** Null stands for this app when it runs no server. */
+  readonly leftOut: ReadonlySet<EnvironmentId | null>;
+}
+
+export const toggled = <Value>(values: ReadonlySet<Value>, value: Value): ReadonlySet<Value> => {
+  const next = new Set(values);
+  if (!next.delete(value)) next.add(value);
+  return next;
+};
+
+/** What an update run does, narrowed to `choice` when the user made one. */
+export function planUpdateEverything<
+  Machine extends UpdateEverythingPlan["providerMachines"][number],
+>(
+  {
+    machines,
+    appVersion,
+    localUpdateVersion,
+    registryVersion,
+    providerMachines,
+    choice,
+  }: {
+    readonly machines: ReadonlyArray<UpdateEverythingMachine>;
+    readonly appVersion: string;
+    readonly localUpdateVersion: string | null;
+    readonly registryVersion: string | null;
+    readonly providerMachines: ReadonlyArray<Machine>;
+    readonly choice: UpdateChoice | null;
+  },
+  resolve: MessageResolver = mSource,
+) {
+  const localMachines = machines.filter((machine) => machine.hostedByThisApp);
+  const isIn = (environmentId: EnvironmentId | null) => !choice?.leftOut.has(environmentId);
+  const planFor = (
+    localVersion: string | null,
+    keeps: (environmentId: EnvironmentId | null) => boolean,
+    kinds: ReadonlySet<string> | undefined,
+  ) => {
+    // Servers follow this app, so they stay on its version while it does not update.
+    const servers =
+      kinds?.has(T3_CODE_UPDATE) === false
+        ? { targets: [], skipped: [] }
+        : collectServerUpdateTargets(
+            machines,
+            resolveFleetTargetVersion(
+              localVersion ?? appVersion,
+              localVersion === null ? null : registryVersion,
+            ),
+            resolve,
+          );
+    const plan = {
+      localVersion: kinds?.has(T3_CODE_UPDATE) === false ? null : localVersion,
+      localMachines,
+      servers: servers.targets.filter((server) => keeps(server.environmentId)),
+      skipped: servers.skipped.filter((machine) => keeps(machine.environmentId)),
+      providerMachines: providerMachines.flatMap((machine) => {
+        const candidates = machine.candidates.filter(
+          (candidate) => kinds?.has(providerUpdateKind(candidate)) ?? true,
+        );
+        return candidates.length > 0 && keeps(machine.environmentId)
+          ? [{ ...machine, candidates }]
+          : [];
+      }),
+    };
+    return { ...plan, ...describeUpdateEverything(plan, resolve) };
+  };
+
+  const everything = planFor(localUpdateVersion, () => true, undefined);
+  const kinds = new Map<string, string>();
+  if (everything.localVersion !== null || everything.servers.length > 0)
+    kinds.set(T3_CODE_UPDATE, "T3 Code");
+  for (const { candidates } of providerMachines)
+    for (const candidate of candidates)
+      kinds.set(providerUpdateKind(candidate), providerUpdateName(candidate));
+
+  const localIds =
+    localMachines.length === 0 ? [null] : localMachines.map((machine) => machine.environmentId);
+  // The app's update restarts every server it hosts, so leaving one out keeps the app as it is.
+  const chosen =
+    choice === null
+      ? everything
+      : planFor(localIds.every(isIn) ? localUpdateVersion : null, isIn, choice.kinds);
+  const rows =
+    choice === null
+      ? everything.rows
+      : planFor(localUpdateVersion, () => true, choice.kinds).rows.flatMap((row) =>
+          isIn(row.environmentId)
+            ? chosen.rows.filter((own) => own.environmentId === row.environmentId)
+            : row.app !== null || row.providers.length > 0
+              ? [{ ...row, skipped: null, leftOut: true }]
+              : [],
+        );
+  return {
+    ...chosen,
+    rows,
+    restarts: collectRestartingMachines(machines, chosen.servers, chosen.localVersion !== null),
+    kinds: Array.from(kinds, ([id, label]) => ({ id, label })),
+    hasUpdates: everything.servers.length > 0 || providerMachines.length > 0,
+    summary: everything.summary,
+  };
+}
+
 /** One row per machine: this app's machines first, then servers, provider-only, and skipped. */
 export function describeUpdateEverything(
   plan: UpdateEverythingPlan,
@@ -1125,9 +1241,8 @@ export function describeUpdateEverything(
   const drivers = new Set<string>();
   for (const machine of plan.providerMachines) {
     const providers = machine.candidates.map((candidate) => {
-      const name = providerUpdateName(candidate);
-      drivers.add(candidate.driver === "acpRegistry" ? `acpRegistry:${name}` : candidate.driver);
-      return name;
+      drivers.add(providerUpdateKind(candidate));
+      return providerUpdateName(candidate);
     });
     update(machine.environmentId, machine.label, { providers });
   }

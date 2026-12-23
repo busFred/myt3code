@@ -105,16 +105,19 @@ export function useProviderUpdates() {
 
   const updateAll = async ({
     quiet = false,
+    machines: chosen = machines,
     onMachineFinished,
   }: {
     readonly quiet?: boolean;
+    /** Some of `machines`, or fewer of their providers. */
+    readonly machines?: typeof machines;
     readonly onMachineFinished?: (
       environmentId: ProviderUpdateRun["environmentId"],
       runs: readonly ProviderUpdateRun[],
     ) => void;
   } = {}) => {
     const batches = await Promise.all(
-      machines.map(async ({ environmentId, label, candidates }) => {
+      chosen.map(async ({ environmentId, label, candidates }) => {
         const runs = await Promise.all(
           candidates.map(async (candidate): Promise<ProviderUpdateRun> => ({
             environmentId,
