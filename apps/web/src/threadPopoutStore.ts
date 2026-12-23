@@ -95,7 +95,7 @@ function findChatPopout(threadRef: ScopedThreadRef, shown = false): WindowPopout
   );
 }
 
-export const paneWindowKey = (windowId: number) => `panes:${String(windowId)}`;
+const paneWindowKey = (windowId: number) => `panes:${String(windowId)}`;
 
 export function findPanePopout(windowId: number): PanePopout | undefined {
   const key = paneWindowKey(windowId);

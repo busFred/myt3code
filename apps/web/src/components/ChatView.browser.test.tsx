@@ -1714,6 +1714,14 @@ it("gives a window its own tabs, takes tabs dragged to it, and returns them when
         return { relativePath: input.relativePath };
       }),
   );
+  using _reads = answerRpc(
+    WS_METHODS.projectsReadFile,
+    ({ relativePath }: { readonly relativePath: string }) =>
+      Effect.sync(() => {
+        const contents = writes.at(-1) ?? "const fromThreadRef = true;\n";
+        return { relativePath, contents, byteLength: contents.length, truncated: false };
+      }),
+  );
   const toolTab = (surfaceId: string) => ({ kind: "tool", threadRef, surfaceId }) as const;
   const windows = () => useThreadPopoutStore.getState().popouts.map((popout) => popout.window);
   using _windows = { [Symbol.dispose]: closeAllThreadPopouts };
@@ -1724,8 +1732,14 @@ it("gives a window its own tabs, takes tabs dragged to it, and returns them when
   const panel = useRightPanelStore.getState();
   await act(() => panel.openFile(threadRef, "src/tool.ts"));
   await vi.waitFor(() => expect(shownCode(group(1))).toContain("fromThreadRef"), FIRST_DRAW);
-  await userEvent.click(group(1).querySelector("diffs-container")!);
+  const editor = () => group(1).querySelector("diffs-container")!;
+  await vi.waitFor(
+    () => expect(editor().shadowRoot!.querySelector('[contenteditable="true"]')).not.toBeNull(),
+    FIRST_DRAW,
+  );
+  await userEvent.click(editor());
   await userEvent.keyboard("edited");
+  await vi.waitFor(() => expect(shownCode(group(1))).toContain("edited"));
   await act(() => panel.openTerminal(threadRef, TOOL_TERMINAL_ID));
   const all = [`[${TABS_CHAT}]`, "*tool.ts [Terminal]"];
   await vi.waitFor(() => expect(shownGroups()).toEqual(all));

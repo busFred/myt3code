@@ -288,7 +288,7 @@ export function followPanelChange(
 }
 
 /** The windows as one thread's panel change leaves them. */
-export interface PanelFollowedInWindows extends Omit<PanelFollowed, "layout"> {
+interface PanelFollowedInWindows extends Omit<PanelFollowed, "layout"> {
   readonly layouts: PaneLayouts;
 }
 
