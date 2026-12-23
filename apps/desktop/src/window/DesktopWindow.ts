@@ -269,10 +269,14 @@ export function resolveThreadPopoutBounds(
 ): { readonly x?: number; readonly y?: number; readonly width: number; readonly height: number } {
   const width = Math.round(requested?.width ?? THREAD_POPOUT_SIZE.width);
   const height = Math.round(requested?.height ?? THREAD_POPOUT_SIZE.height);
-  const sizeWithin = (rooms: readonly DisplayBounds[]) => ({
-    width: Math.min(width, Math.max(...rooms.map((room) => room.width))),
-    height: Math.min(height, Math.max(...rooms.map((room) => room.height))),
-  });
+  /** The size that keeps most of the window on one of the screens. */
+  const sizeWithin = (rooms: readonly DisplayBounds[]) =>
+    rooms
+      .map((room) => ({
+        width: Math.min(width, room.width),
+        height: Math.min(height, room.height),
+      }))
+      .reduce((best, size) => (size.width * size.height > best.width * best.height ? size : best));
   // Without a place, a saved size can belong to any of the screens.
   if (requested?.x === undefined || requested.y === undefined)
     return sizeWithin(requested?.width === undefined ? [home] : [home, ...displays]);

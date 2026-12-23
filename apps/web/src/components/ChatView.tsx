@@ -4353,7 +4353,9 @@ export default function ChatView(props: ChatViewProps) {
                       ) : null
                     }
                     scripts={
-                      activeProject && activeProjectScripts.length > 0 ? (
+                      // An open editor stays, to say so when another window removes its action.
+                      activeProject &&
+                      (activeProjectScripts.length > 0 || headerScriptEditor[0] !== null) ? (
                         <ProjectScriptsControl
                           displayMode="header"
                           environmentId={detailsEnvironmentId}
