@@ -463,6 +463,9 @@ describe("DesktopWindow", () => {
       width: 1320,
       height: 880,
     });
+    // Its own screen is the limit, not the main window's.
+    const wide = { x: 1960, y: 20, width: 2400, height: 1300 };
+    assert.deepEqual(DesktopWindow.resolveThreadPopoutBounds(wide, [home, second], home), wide);
   });
 
   it("rejects renderer navigations whose origin only serializes as null", () => {
