@@ -42,13 +42,27 @@ Remap under **Copy Link or Thread** and **Copy Number** in **Settings → Keybin
 
 ## Chat panes
 
-These commands are available in the [VS Code-like layout](./appearance.md#layout) when the terminal is out of focus.
+These commands are available in the [VS Code-like layout](./appearance.md#layout). Except where noted, they need the terminal to be out of focus.
 
 In the VS Code-like layout, `mod+Enter` sends a message or quote in the current tab. Use `mod+Alt+Enter` to send and open a new draft.
 
-Use `mod+1` through `mod+9` to select tabs in the focused group from left to right. An empty position does nothing. Use `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through recently used tabs. Release Ctrl to switch.
+Use `mod+1` through `mod+9` to select tabs in the focused group from left to right. An empty position does nothing. Use `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through recently used tabs. Release Ctrl to switch. `Ctrl+Tab` also works from inside a terminal.
 
-`mod+W` closes the active chat tab. A focused terminal or a focused or maximized right panel keeps its own close shortcut. Browsers may reserve these keys. In Settings → Keybindings, rebind `thread.jump.1` through `thread.jump.9` and `rightPanel.close` to use other keys.
+This layout has no right panel, so these shortcuts act on tabs and groups instead:
+
+| Default       | Command                      | In this layout                                                                                                                   |
+| ------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `mod+W`       | `rightPanel.close`           | Closes the focused group's current tab, or an empty group. Also from inside a terminal tab, which asks before the terminal ends. |
+| `mod+T`       | `rightPanel.new`             | Opens the focused group's **+** menu.                                                                                            |
+| `mod+Alt+B`   | `rightPanel.toggle`          | Switches between a chat and the tool you last used with it. Without one, opens the **+** menu.                                   |
+| `mod+Alt+E`   | `rightPanel.toggleMaximized` | Maximizes or restores the focused group.                                                                                         |
+| `mod+D`       | `diff.toggle`                | Opens the chat's diff, or closes it when it has the focus.                                                                       |
+| `mod+Shift+J` | `preview.toggle`             | Opens the chat's browser tab, or puts it away when it has the focus. The page stays open.                                        |
+| `mod+Shift+T` | `view.reopenClosed`          | Reopens the last closed tab, including chats, where it was.                                                                      |
+
+In a [tool's own window](./appearance.md#move-a-tab-to-its-own-window), `mod+W` returns the tab to the main window.
+
+Browsers may reserve these keys. In Settings → Keybindings, rebind `thread.jump.1` through `thread.jump.9` and `rightPanel.close` to use other keys.
 
 | Action                         | Command                    | Default               |
 | ------------------------------ | -------------------------- | --------------------- |
@@ -116,7 +130,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 
 ## Reserved and platform shortcuts
 
-- `mod+w` (desktop) closes the focused terminal, the selected range of right-panel tabs, or the active tab if there is no range. On web, browsers intercept `mod+w`. Rebind `rightPanel.close` and `terminal.close` to a shortcut such as `alt+w`.
+- `mod+w` (desktop) closes the focused terminal, the selected range of right-panel tabs, or the active tab if there is no range. The VS Code-like layout [closes tabs instead](#chat-panes). On web, browsers intercept `mod+w`. Rebind `rightPanel.close` and `terminal.close` to a shortcut such as `alt+w`.
 - `mod+shift+t`: Reopens the last closed panel tab (files, diffs, PRs, browsers, devices) in order. Browser tabs reopen as fresh sessions. Rebind on web if your browser intercepts it.
 - Keep `!terminalFocus` when remapping shortcuts that shouldn't intercept terminal input. `sidebar.toggle` ignores `Ctrl+B` inside terminals so `tmux` keeps its prefix (`Cmd+B` still works on macOS).
 
