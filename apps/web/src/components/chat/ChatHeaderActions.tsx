@@ -61,7 +61,7 @@ export function ChatHeaderActions({
     menu: <ThreadDetailsMachineLoad environmentId={environmentId} display="menu" />,
   });
   if (scripts) {
-    items.push({ id: "scripts", content: scripts, keepMenuMounted: true });
+    items.push({ id: "scripts", content: scripts });
   }
   if (openIn) {
     items.push({ id: "open-in", content: openIn });

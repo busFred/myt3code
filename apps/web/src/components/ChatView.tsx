@@ -880,6 +880,7 @@ export default function ChatView(props: ChatViewProps) {
   const composerBranchToolbarRef = useRef<BranchToolbarHandle>(null);
   const headerBranchSelectorRef = useRef<BranchToolbarBranchSelectorHandle>(null);
   const [headerLinkedItems, setHeaderLinkedItems] = useState<HTMLDivElement | null>(null);
+  const headerScriptEditor = useProjectScriptEditor();
   useImperativeHandle(
     branchToolbarRef,
     () => ({
@@ -4373,6 +4374,7 @@ export default function ChatView(props: ChatViewProps) {
                           onAddScript={saveProjectScriptStable}
                           onUpdateScript={updateProjectScriptStable}
                           onDeleteScript={deleteProjectScriptStable}
+                          editor={headerScriptEditor}
                         />
                       ) : null
                     }

@@ -28,8 +28,6 @@ export interface ToolbarItem {
   readonly slotRef?: Ref<HTMLDivElement>;
   /** Its rows in the menu. Without this the item draws its own under `ToolbarMenuContext`. */
   readonly menu?: ReactNode;
-  /** Keeps the rows mounted while the menu is closed, for rows that open a dialog. */
-  readonly keepMenuMounted?: boolean;
   /** Gives way once nothing more can leave. Other items keep their size. */
   readonly shrinks?: boolean;
 }
@@ -113,7 +111,10 @@ export function ToolbarOverflow({
       for (const element of elements) {
         const id = element.dataset.toolbarItem!;
         // An item in the menu keeps the width it had; one that was squeezed keeps its full width.
-        if (element.dataset.overflowing === "true") continue;
+        if (element.dataset.overflowing === "true") {
+          if (element.childElementCount === 0) widths.set(id, 0);
+          continue;
+        }
         const width = element.getBoundingClientRect().width;
         widths.set(
           id,
@@ -143,7 +144,14 @@ export function ToolbarOverflow({
     };
     measure();
     const siblings = [...row.children].filter((child) => child !== toolbar);
-    return observeResize([row, ...siblings, ...elements], measure);
+    const stopSizes = observeResize([row, ...siblings, ...elements], measure);
+    // An item in the menu has no size to watch when it empties.
+    const contents = new MutationObserver(measure);
+    for (const element of elements) contents.observe(element, { childList: true });
+    return () => {
+      stopSizes();
+      contents.disconnect();
+    };
   }, [itemKey, orderKey]);
 
   const overflowing = new Set(fit.overflowing);
@@ -196,13 +204,11 @@ export function ToolbarOverflow({
             >
               <EllipsisIcon />
             </SharedTooltipTrigger>
-            <MenuPopup align="end" keepMounted={menuItems.some((item) => item.keepMenuMounted)}>
+            <MenuPopup align="end">
               <ToolbarMenuContext value={menu}>
-                {menuItems.map((item) =>
-                  menuOpen || item.keepMenuMounted ? (
-                    <Fragment key={item.id}>{item.menu ?? item.content}</Fragment>
-                  ) : null,
-                )}
+                {menuItems.map((item) => (
+                  <Fragment key={item.id}>{item.menu ?? item.content}</Fragment>
+                ))}
               </ToolbarMenuContext>
             </MenuPopup>
           </Menu>
