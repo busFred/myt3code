@@ -114,7 +114,8 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
       succeeded && contents === this.latestContents ? this.latestRevision : sentRevision;
     let confirmed = false;
     if (succeeded) {
-      this.confirmedRevision = revision;
+      // A discard during the write already settled every later revision.
+      this.confirmedRevision = Math.max(this.confirmedRevision, revision);
       confirmed = this.options.onConfirmed(contents) !== false;
     } else {
       this.options.onFailed?.(result);
