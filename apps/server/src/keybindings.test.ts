@@ -260,7 +260,7 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
         { key: "mod+shift+]", command: "thread.next" },
         { key: "mod+shift+[", command: "thread.previous" },
         recent,
-        { key: "ctrl+shift+tab", command: "thread.recent.previous", when: "isDesktop" },
+        { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop" },
         {
           key: "ctrl+tab",
           command: "chatPane.nextRecentTab",
@@ -276,8 +276,12 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
         persisted.filter((rule) => rule.key.endsWith("+tab")),
         [
           { key: "ctrl+shift+tab", command: "chatPane.previousRecentTab", when: "vscodeLayout" },
-          { key: "ctrl+tab", command: "thread.next", when: "isDesktop" },
-          { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop" },
+          { key: "ctrl+tab", command: "thread.next", when: "isDesktop && !vscodeLayout" },
+          {
+            key: "ctrl+shift+tab",
+            command: "thread.previous",
+            when: "isDesktop && !vscodeLayout",
+          },
           { key: "ctrl+tab", command: "chatPane.nextRecentTab", when: "vscodeLayout" },
         ],
       );

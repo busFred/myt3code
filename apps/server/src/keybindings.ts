@@ -121,6 +121,16 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
     replaceWith: defaultKeybinding("thread.previous", "ctrl+shift+tab"),
   },
   {
+    id: "thread.next:ctrl+tab:vscodeLayout",
+    match: { key: "ctrl+tab", command: "thread.next", when: "isDesktop" },
+    replaceWith: defaultKeybinding("thread.next", "ctrl+tab"),
+  },
+  {
+    id: "thread.previous:ctrl+shift+tab:vscodeLayout",
+    match: { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop" },
+    replaceWith: defaultKeybinding("thread.previous", "ctrl+shift+tab"),
+  },
+  {
     id: "chatPane.nextRecentTab:terminal",
     match: {
       key: "ctrl+tab",
