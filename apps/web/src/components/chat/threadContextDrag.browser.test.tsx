@@ -7,6 +7,12 @@ import { createPortal } from "react-dom";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type { AnyRouter } from "@tanstack/react-router";
 import { act, render } from "../../../test/render";
+import { dropChatPaneTab } from "../../chatPaneActions";
+import { EMPTY_CHAT_PANE_LAYOUT, openChatTab, openPaneWindow } from "../../chatPaneLayout.logic";
+import { useChatPaneStore } from "../../chatPaneStore";
+import { __setClientSettingsForTests } from "../../hooks/useSettings";
+import { useRightPanelStore } from "../../rightPanelStore";
+import { installChatPaneNavigation } from "../../toolTabBridge";
 import { type PanePopout, useThreadPopoutStore } from "../../threadPopoutStore";
 import {
   dropThreadContext,
@@ -171,5 +177,58 @@ describe("useThreadContextDrop", () => {
     expect([mark(main), mark(other)]).toEqual([undefined, "down"]);
     view.document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(mark(other)).toBeUndefined();
+  });
+
+  it("raises the window that takes a tab or a page, whichever one was used last", () => {
+    const chat = (id: string) =>
+      ({
+        kind: "server",
+        threadRef: { environmentId: ENVIRONMENT_ID, threadId: id as ThreadId },
+      }) as const;
+    const raised: string[] = [];
+    const raise = (name: string) => () => {
+      raised.push(name);
+      return Promise.resolve();
+    };
+    window.desktopBridge = {
+      revealWindow: raise("main"),
+      revealThreadPopout: raise("other"),
+    } as unknown as NonNullable<typeof window.desktopBridge>;
+    using _bridge = { [Symbol.dispose]: () => delete window.desktopBridge };
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, layoutMode: "vscode" });
+    using _settings = {
+      [Symbol.dispose]: () => __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS),
+    };
+    // Only what the actions use; no route is a chat, so none is left.
+    const router = { state: { matches: [] }, navigate: () => Promise.resolve() };
+    installChatPaneNavigation(router as unknown as AnyRouter);
+    const main = ["a", "b"].reduce(
+      (layout, id) => openChatTab(layout, chat(id), "pinned"),
+      EMPTY_CHAT_PANE_LAYOUT,
+    );
+    const layouts = openPaneWindow({ layout: main, windows: [] }, chat("c"), null);
+    useChatPaneStore.setState(layouts);
+    using _layouts = {
+      [Symbol.dispose]: () =>
+        useChatPaneStore.setState({ layout: EMPTY_CHAT_PANE_LAYOUT, windows: [] }),
+    };
+    const popout = { key: "panes:1", name: "other", window, threadRef: null, panes: { id: 1 } };
+    using _popouts = {
+      [Symbol.dispose]: () => useThreadPopoutStore.setState({ popouts: [], workingKey: null }),
+    };
+
+    // The app still counts the other window as the one in use, as after a missed focus event.
+    useThreadPopoutStore.setState({
+      popouts: [popout as unknown as PanePopout],
+      workingKey: "panes:1",
+    });
+    dropChatPaneTab(chat("b"), { paneId: layouts.windows[0]!.layout.focusedPaneId! });
+    expect(raised.splice(0)).toEqual(["other"]);
+    // A chat in the other window opens a page, which only the main window can show.
+    useRightPanelStore.getState().openBrowser(chat("b").threadRef, "page");
+    expect(raised.splice(0)).toEqual(["main"]);
+    useThreadPopoutStore.setState({ workingKey: null });
+    dropChatPaneTab(chat("b"), { paneId: 1 });
+    expect(raised.splice(0)).toEqual(["main"]);
   });
 });

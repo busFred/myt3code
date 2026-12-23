@@ -193,6 +193,14 @@ export function requestPaneFocus(windowId = MAIN_PANE_WINDOW) {
   if (tab && surface?.kind === "terminal") focusTerminal(tab.threadRef, surface.activeTerminalId);
 }
 
+/** Moves the keyboard into a window's focused tab, a chat's composer too. */
+function focusShownTab(windowId: number) {
+  const pane = focusedChatPane(currentChatPaneLayout(windowId));
+  if (!isChatTab(pane && activeChatTab(pane))) return requestPaneFocus(windowId);
+  const view = paneWindowView(windowId);
+  if (view) requestWorkspaceFocus({ area: "content" }, view.document);
+}
+
 export function focusPane(router: AnyRouter, paneId: number) {
   const windowId = paneWindowId(paneId);
   updateChatPaneLayout((layout) => focusChatPane(reconciled(layout), paneId), windowId);
@@ -209,7 +217,13 @@ export function showPaneTab(
   {
     moveKeyboard = true,
     windowId: requested = MAIN_PANE_WINDOW,
-  }: { moveKeyboard?: boolean; windowId?: number } = {},
+    takeFocus = false,
+  }: {
+    moveKeyboard?: boolean;
+    windowId?: number;
+    /** Raises the window whatever has the keyboard, and moves it into the tab. */
+    takeFocus?: boolean;
+  } = {},
 ) {
   const windowId = findPaneTabWindow(currentPaneLayouts(), tab) ?? requested;
   updateChatPaneLayout((current) => {
@@ -223,8 +237,9 @@ export function showPaneTab(
       : routeTargetOf(router)
         ? followPaneFocus(router)
         : router.navigate(paneTabLocation(tab));
-  revealPaneWindow(windowId);
-  if (moveKeyboard) requestPaneFocus(windowId);
+  revealPaneWindow(windowId, takeFocus);
+  if (takeFocus) focusShownTab(windowId);
+  else if (moveKeyboard) requestPaneFocus(windowId);
   return navigated;
 }
 
@@ -242,7 +257,7 @@ export function showThreadChat(
 export function showTabInOtherWindow(router: AnyRouter, tab: PaneTab): boolean {
   const windowId = findPaneTabWindow(currentPaneLayouts(), tab);
   if (windowId === undefined || windowId === MAIN_PANE_WINDOW) return false;
-  void showPaneTab(router, tab);
+  void showPaneTab(router, tab, { takeFocus: true });
   return true;
 }
 
@@ -261,7 +276,7 @@ export function openChatInWindow(router: AnyRouter, windowId: number, target: Th
       (layout) => openChatPaneTarget(reconciled(layout), chat, "route"),
       windowId,
     );
-  return showPaneTab(router, chat, { windowId });
+  return showPaneTab(router, chat, { windowId, takeFocus: true });
 }
 
 let asked: { readonly paneId: number; readonly threadKey: string } | null = null;
@@ -711,7 +726,7 @@ export function dropChatPaneTab(target: PaneTab, drop: ChatPaneDrop) {
   updatePaneLayouts(() => next);
   if (from === MAIN_PANE_WINDOW && windowId !== from)
     void followPaneFocus(mainRouter, { replace: true });
-  void showPaneTab(mainRouter, resolved);
+  void showPaneTab(mainRouter, resolved, { takeFocus: from !== windowId });
 }
 
 /** Whether a tab's menu offers a window. A page's does, to say why it has to stay. */

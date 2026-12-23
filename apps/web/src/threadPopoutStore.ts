@@ -116,9 +116,9 @@ export function paneWindowInUse(): number {
   return popouts.find((popout) => popout.key === workingKey)?.panes?.id ?? 0;
 }
 
-/** Brings a pane window forward, unless the user is in it already. */
-export function revealPaneWindow(windowId: number): void {
-  if (paneWindowInUse() === windowId) return;
+/** Brings a pane window forward with the keyboard, unless the user is in it already. */
+export function revealPaneWindow(windowId: number, force = false): void {
+  if (!force && paneWindowInUse() === windowId) return;
   if (windowId === 0) void window.desktopBridge?.revealWindow();
   else {
     const popout = findPanePopout(windowId);
@@ -149,6 +149,21 @@ function noteWindowUse(key: string | null) {
     useThreadPopoutStore.setState({ workingKey: key });
 }
 
+/**
+ * Notes a window as the one in use when it takes the focus, and when the user presses or types in
+ * it: a page can miss the focus event, and a stale window here sends the next action to it.
+ */
+function trackWindowUse(view: Window, key: () => string | null | undefined): void {
+  const onUse = () => {
+    const used = key();
+    if (used !== undefined && useThreadPopoutStore.getState().workingKey !== used)
+      noteWindowUse(used);
+  };
+  // Not captured, so an element that takes the focus in a window behind does not count.
+  view.addEventListener("focus", onUse);
+  for (const type of ["pointerdown", "keydown"]) view.addEventListener(type, onUse, true);
+}
+
 export function useThreadPopout(threadRef: ScopedThreadRef | null): WindowPopout | undefined {
   const key = threadRef === null ? null : scopedThreadKey(threadRef);
   return useThreadPopoutStore((state) => state.popouts.find((popout) => popout.key === key));
@@ -168,7 +183,7 @@ let watchingMainWindowFocus = false;
 function watchMainWindowFocus(): void {
   if (watchingMainWindowFocus) return;
   watchingMainWindowFocus = true;
-  window.addEventListener("focus", () => noteWindowUse(null));
+  trackWindowUse(window, () => null);
 }
 
 export function isThreadPoppedOut(threadRef: ScopedThreadRef): boolean {
@@ -454,9 +469,7 @@ async function openPopout(
       closing?.panes?.onClosed();
     });
     watchMainWindowFocus();
-    child.addEventListener("focus", () => {
-      if (current()) noteWindowUse(key);
-    });
+    trackWindowUse(child, () => (current() ? key : undefined));
     useThreadPopoutStore.setState((state) => ({ popouts: [...state.popouts, popout] }));
     // A new window opens in front, but the user can leave it while the chat loads.
     if (child.document.hasFocus()) noteWindowUse(key);
