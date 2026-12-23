@@ -138,10 +138,10 @@ function threadChatTarget(threadRef: ScopedThreadRef): ThreadRouteTarget {
 export function chatPaneOwner(
   layout: ChatPaneLayout,
   pane: ChatPane,
-  /** The main window's route, which stands in while it has no chat open. */
-  routeTarget: ThreadRouteTarget | null,
+  /** Stands in while the window has no chat open: the main window's route, else its last tool. */
+  fallback: PaneTab | null,
 ): ScopedThreadRef | null {
-  const tab = activeChatTab(pane) ?? lastFocusedChatTab(layout) ?? routeTarget;
+  const tab = activeChatTab(pane) ?? lastFocusedChatTab(layout) ?? fallback;
   return tab && paneTabThreadRef(tab);
 }
 

@@ -10,6 +10,7 @@ import {
   normalizePaneLayouts,
   paneWindowIds,
   rememberFocusedChat,
+  rememberFocusedTools,
   setWindowPaneLayout,
   windowPaneLayout,
   type ChatPaneLayout,
@@ -71,9 +72,11 @@ export function updatePaneLayouts(update: (layouts: PaneLayouts) => PaneLayouts)
   const next = update(layouts);
   if (next === layouts) return;
   useChatPaneStore.setState(
-    paneWindowIds(next).reduce(
-      (all, id) => setWindowPaneLayout(all, id, rememberFocusedChat(windowPaneLayout(all, id))),
-      next,
+    rememberFocusedTools(
+      paneWindowIds(next).reduce(
+        (all, id) => setWindowPaneLayout(all, id, rememberFocusedChat(windowPaneLayout(all, id))),
+        next,
+      ),
     ),
   );
 }
