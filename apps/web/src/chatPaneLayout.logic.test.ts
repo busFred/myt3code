@@ -8,7 +8,9 @@ import {
   chatPanes,
   chatTabKey,
   closePaneTab,
-  closeThreadToolTabs,
+  closePaneTabs,
+  closePaneWindow,
+  dropPaneTab,
   EMPTY_CHAT_PANE_LAYOUT,
   focusedChatPane,
   focusChatPane,
@@ -19,6 +21,7 @@ import {
   normalizeChatPaneLayout,
   openChatTab,
   openPaneTab,
+  openPaneWindow,
   openSideChatTab,
   pinChatTab,
   placeToolTab,
@@ -33,6 +36,7 @@ import {
   splitChatPane,
   toggleExpandedChatPane,
   type ChatPaneLayout,
+  type PaneLayouts,
   type ToolTab,
 } from "./chatPaneLayout.logic";
 import { createMemoryStorage } from "./lib/storage";
@@ -300,10 +304,9 @@ describe("chat pane layout", () => {
     expect(closePaneTab(initial, 1, "missing")).toEqual({ layout: initial, closed: null });
   });
 
-  it("closes or rewrites every tool tab of one thread", () => {
+  it("rewrites every tab of one thread", () => {
     const split = splitChatPane(openChatTab(initial, file, "pinned"), 1, diff, "right", size);
     const layout = openChatTab(split, terminal, "pinned");
-    expect(tabsOf(closeThreadToolTabs(layout, a.threadRef))).toEqual([[a], [terminal]]);
     expect(tabsOf(rewriteChatThreadRef(layout, a.threadRef, d.threadRef))).toEqual([
       [d, tool(file.surfaceId, d)],
       [tool("diff", d), terminal],
@@ -378,7 +381,22 @@ describe("chat pane layout", () => {
       expect(ownedDrafts()).toEqual(["draft", "b"]);
 
       const { useChatPaneStore } = await import("./chatPaneStore");
-      const cases: { saved: Record<number, string>; tabs: unknown; owned: string[] }[] = [
+      const windowed = openPaneWindow(
+        { layout: openChatTab(v3, draft, "pinned"), windows: [] },
+        draft,
+        { x: 10, y: 20, width: 900, height: 700 },
+      );
+      const [{ layout: windowLayout, bounds }] = windowed.windows as [
+        PaneLayouts["windows"][number],
+      ];
+      const saveWindows = (windows: unknown) =>
+        JSON.stringify({ state: { layout: windowed.layout, windows }, version: 0 });
+      const cases: {
+        saved: Record<number, string>;
+        tabs: unknown;
+        windows?: unknown;
+        owned: string[];
+      }[] = [
         { saved: { 1: save(v1) }, tabs: [[b]], owned: [] },
         { saved: { 1: save(v1), 2: save(v2) }, tabs: [[a, draft]], owned: ["draft"] },
         {
@@ -386,18 +404,40 @@ describe("chat pane layout", () => {
           tabs: [[a, terminal]],
           owned: ["b"],
         },
+        {
+          saved: { 3: saveWindows(windowed.windows) },
+          tabs: [[a, terminal]],
+          windows: [{ tabs: [[draft]], bounds }],
+          owned: ["draft", "b"],
+        },
+        // A broken window is dropped alone, and a tab the main window has stays there.
+        {
+          saved: {
+            3: saveWindows([
+              { layout: { root: "broken" } },
+              { layout: openChatTab(windowLayout, a, "pinned"), bounds: "broken" },
+            ]),
+          },
+          tabs: [[a, terminal]],
+          windows: [{ tabs: [[draft]], bounds: null }],
+          owned: ["draft", "b"],
+        },
         { saved: { 2: "{broken" }, tabs: [], owned: [] },
         { saved: { 2: save(v2), 3: "{broken" }, tabs: [], owned: [] },
       ];
-      for (const { saved, tabs, owned } of cases) {
-        useChatPaneStore.setState({ layout: EMPTY_CHAT_PANE_LAYOUT });
+      for (const { saved, tabs, windows = [], owned } of cases) {
+        useChatPaneStore.setState({ layout: EMPTY_CHAT_PANE_LAYOUT, windows: [] });
         for (const version of [1, 2, 3]) {
           const value = saved[version];
           if (value === undefined) await storage.removeItem(key(version));
           else await storage.setItem(key(version), value);
         }
         await useChatPaneStore.persist.rehydrate();
-        expect(tabsOf(useChatPaneStore.getState().layout)).toEqual(tabs);
+        const loaded = useChatPaneStore.getState();
+        expect(tabsOf(loaded.layout)).toEqual(tabs);
+        expect(
+          loaded.windows.map((entry) => ({ tabs: tabsOf(entry.layout), bounds: entry.bounds })),
+        ).toEqual(windows);
         expect(ownedDrafts()).toEqual(owned);
         for (const version of [1, 2]) {
           expect(storage.getItem(key(version))).toBe(saved[version] ?? null);
@@ -406,6 +446,52 @@ describe("chat pane layout", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  /** Each window's groups, the main one first, as the ids of their tabs. */
+  const show = ({ layout, windows }: PaneLayouts) =>
+    [layout, ...windows.map((entry) => entry.layout)].map((entry) =>
+      tabsOf(entry).map((tabs) =>
+        tabs.map((tab) =>
+          tab.kind === "tool"
+            ? tab.surfaceId
+            : tab.kind === "server"
+              ? tab.threadRef.threadId
+              : tab.draftId,
+        ),
+      ),
+    );
+  const tabbed = [b, diff, d].reduce((layout, tab) => openChatTab(layout, tab, "pinned"), initial);
+  const mainOnly: PaneLayouts = { layout: tabbed, windows: [] };
+
+  it("moves tabs between windows, each tab staying in one of them", () => {
+    const opened = openPaneWindow(mainOnly, b, { x: 5, y: 6 });
+    expect(show(opened)).toEqual([[["a", "diff", "d"]], [["b"]]]);
+    const [{ id, layout, bounds }] = opened.windows as [PaneLayouts["windows"][number]];
+    expect(bounds).toEqual({ x: 5, y: 6 });
+    const paneId = layout.focusedPaneId!;
+
+    const inserted = dropPaneTab(opened, diff, { paneId, index: 0 }, size);
+    expect(show(inserted)).toEqual([[["a", "d"]], [["diff", "b"]]]);
+    const split = dropPaneTab(inserted, d, { paneId, direction: "right" }, size);
+    expect(show(split)).toEqual([[["a"]], [["diff", "b"], ["d"]]]);
+    // Without room for another group nothing moves.
+    const small = { width: 500, height: 400 };
+    expect(dropPaneTab(inserted, d, { paneId, direction: "right" }, small)).toBe(inserted);
+    // The main window may lose its last tab, and a window that does closes.
+    const emptied = dropPaneTab(split, a, { paneId }, size);
+    expect(show(emptied)).toEqual([[[]], [["diff", "b", "a"], ["d"]]]);
+    expect(show(closePaneTabs(emptied, [diff, b, a, d]))).toEqual([[[]]]);
+    expect(show(dropPaneTab(opened, b, { paneId: 1, index: 1 }, size))).toEqual([
+      [["a", "b", "diff", "d"]],
+    ]);
+
+    const second = openPaneWindow(split, b, null);
+    expect(show(second)).toEqual([[["a"]], [["diff"], ["d"]], [["b"]]]);
+    // Closing a window returns its tabs to the focused group, which shows its focused one.
+    const closed = closePaneWindow(second, id);
+    expect(show(closed)).toEqual([[["a", "diff", "d"]], [["b"]]]);
+    expect(activeChatTab(focusedChatPane(closed.layout)!)).toEqual(d);
   });
 
   it("gives a double-clicked group the most room, then shares the room evenly", () => {

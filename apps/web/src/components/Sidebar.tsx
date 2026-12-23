@@ -209,8 +209,8 @@ import {
   isThreadTriageAction,
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic";
-import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
-import { popOutThread } from "../threadPopoutActions";
+import { threadPopoutWindow } from "../threadPopoutStore";
+import { popOutThread, returnThread, threadPopoutsOffered } from "../threadPopoutActions";
 import {
   applySidebarThreadDrop,
   groupSidebarThreadsByProject,
@@ -1077,7 +1077,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
-  const threadPopoutWindowsEnabled = useClientSettings((s) => s.threadPopoutWindowsEnabled);
+  const popoutsOffered = useClientSettings(threadPopoutsOffered);
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const {
     settleThread,
@@ -3570,7 +3570,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           messages,
         );
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
-        const wasPoppedOut = isThreadPoppedOut(threadRef);
+        const wasPoppedOut = threadPopoutWindow(threadRef) !== undefined;
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             buildSidebarThreadMenuItems(
@@ -3604,7 +3604,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 canTurnIntoProject: canTurnThreadIntoProject(threadRef),
                 canRename: !fromSearch,
                 // With Labs off, an open window still offers its way back.
-                canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
+                canPopout: popoutsOffered || wasPoppedOut,
                 isPoppedOut: wasPoppedOut,
                 ...(threadKey === routeThreadKey
                   ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
@@ -3656,7 +3656,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             void setThreadGroups(ungrouped([thread]));
             return;
           case "popout":
-            if (wasPoppedOut) closeThreadPopout(threadRef);
+            if (wasPoppedOut) returnThread(threadRef);
             else popOutThread(threadRef, messages);
             return;
           case "settle":

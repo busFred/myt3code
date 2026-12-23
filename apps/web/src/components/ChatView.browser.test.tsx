@@ -74,7 +74,7 @@ import {
   threadPopoutWindow,
   useThreadPopoutStore,
 } from "~/threadPopoutStore";
-import { openToolWindow } from "~/toolWindows";
+import { moveTabToNewWindow } from "~/chatPaneActions";
 import {
   CLAUDE_PROVIDER,
   CODEX_PROVIDER,

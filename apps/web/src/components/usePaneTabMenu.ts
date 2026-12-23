@@ -5,23 +5,28 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { previewRuntimeTabId } from "../browser/previewRuntimeTabId";
 import {
+  canMoveToNewWindow,
   chatPaneGridSize,
   closeChatPane,
   closeOtherPaneTabs,
   closePaneTabByUser,
   dropChatPaneTab,
   keepChatPaneTab,
+  moveTabToMainWindow,
+  moveTabToNewWindow,
   openInPane,
 } from "../chatPaneActions";
 import {
   canAddChatPane,
   type ChatPane,
   chatTabKey,
+  MAIN_PANE_WINDOW,
   type PaneTab,
+  paneWindowId,
   type ToolTab,
+  windowPaneLayout,
 } from "../chatPaneLayout.logic";
 import { useChatPaneStore } from "../chatPaneStore";
-import { canMoveToNewWindow, moveTabToNewWindow } from "../toolWindows";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { readLocalApi } from "../localApi";
 import { isPreviewSupportedInRuntime, readThreadPreviewState } from "../previewStateStore";
@@ -58,8 +63,11 @@ export function usePaneTabMenu(pane: ChatPane, tab: PaneTab) {
         : []),
       ...own,
       ...(canMoveToNewWindow(tab)
-        ? [{ label: gt`Move to new window`, run: () => void moveTabToNewWindow(tab) }]
+        ? [{ label: gt`Move to new window`, run: () => moveTabToNewWindow(tab) }]
         : []),
+      ...(paneWindowId(pane.id) === MAIN_PANE_WINDOW
+        ? []
+        : [{ label: gt`Move to main window`, run: () => moveTabToMainWindow(tab) }]),
       { label: gt`Close`, run: () => closePaneTabByUser(router, pane, tab) },
       {
         label: gt`Close others`,
@@ -90,12 +98,18 @@ export function usePaneTabMenu(pane: ChatPane, tab: PaneTab) {
 /** What a chat tab offers besides closing. */
 export function useChatTabMenuEntries(pane: ChatPane, tab: PaneTab) {
   const gt = useGT();
+  const windowId = paneWindowId(pane.id);
   return (): ReadonlyArray<TabMenuEntry> => [
     {
       label: gt`Open to the side`,
       disabled:
         pane.tabs.length < 2 ||
-        !canAddChatPane(useChatPaneStore.getState().layout, pane.id, "right", chatPaneGridSize()),
+        !canAddChatPane(
+          windowPaneLayout(useChatPaneStore.getState(), windowId),
+          pane.id,
+          "right",
+          chatPaneGridSize(windowId),
+        ),
       run: () => dropChatPaneTab(tab, { paneId: pane.id, direction: "right" }),
     },
   ];

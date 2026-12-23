@@ -20,6 +20,9 @@ export {
   dropChatPaneTab,
   keepChatPaneTab,
   jumpToChatTab,
+  moveTabToMainWindow,
+  moveTabToNewWindow,
+  staysInMainWindow,
 } from "../chatPaneActions";
 export { installChatPaneNavigation } from "../toolTabBridge";
-export { moveTabToNewWindow } from "../toolWindows";
+export { windowPositionsKnown } from "../paneWindows";

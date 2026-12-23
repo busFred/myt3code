@@ -40,7 +40,7 @@ import {
   selectThreadRightPanelState,
   useRightPanelStore,
 } from "../rightPanelStore";
-import { blockConfirmationShortcut } from "../shortcuts/dispatcher";
+import { blockConfirmationShortcut, registerMenuAction } from "../shortcuts/dispatcher";
 import { serverEnvironment } from "../state/server";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readProject, readThreadShell } from "../state/entities";
@@ -289,8 +289,12 @@ export function ReopenClosedViewShortcut() {
         return;
       }
       useClosedViewStore.getState().remove(restore.id);
-      if (getClientSettings().layoutMode === "vscode" && !globalPullRequests && !globalIssues)
-        paneState = loadedVscodeLayout()?.restoreClosedTab(restore) ?? {};
+      if (getClientSettings().layoutMode === "vscode" && !globalPullRequests && !globalIssues) {
+        const restored = loadedVscodeLayout()?.restoreClosedTab(router, restore);
+        // Another window shows it, so the main one stays where it is.
+        if (restored === null) return;
+        paneState = restored ?? {};
+      }
     }
     // Workflows need a navigation to restore. Leave the entry for the next press
     // if the user has already moved elsewhere.
@@ -429,12 +433,13 @@ export function ReopenClosedViewShortcut() {
       if (!event.repeat) enqueueReopen();
     };
     window.addEventListener("keydown", onKeyDown, true);
-    const unsubscribe = window.desktopBridge?.onMenuAction((action) => {
-      if (action === "view.reopenClosed" && !isCommandPaletteOpen()) enqueueReopen();
+    // A desktop page and the layout's other windows ask for it this way.
+    const unsubscribe = registerMenuAction("view.reopenClosed", () => {
+      if (!isCommandPaletteOpen()) enqueueReopen();
     });
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
-      unsubscribe?.();
+      unsubscribe();
     };
   }, [keybindings, previewOpen, rightPanelOpen, terminalOpen]);
 

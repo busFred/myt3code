@@ -111,13 +111,29 @@ turns store changes into tabs, and writes the tabs on screen back as each thread
 - Several pages can be visible at once. Only the focused one may answer window-wide actions.
 - A desktop page is drawn in a fixed layer outside its group, so hit tests, presses and moves do not
   reach the group by themselves.
-- A tool in its own window has no tab. The bridge leaves its surface out of what it follows, and
-  [`toolWindows.ts`](../../apps/web/src/toolWindows.ts) remembers the tab's place until the window
-  closes. A thread's own window draws all of its tools, so theirs close when it opens.
+- Each surface follows into the window that has its tab, so a panel change is applied once per
+  window, and each window takes only the surfaces that are its own. Pages belong to the main window.
+
+## Windows in the VS Code-like layout
+
+[`chatPaneStore`](../../apps/web/src/chatPaneStore.ts) holds every window's groups, and a tab is in
+one of them. [`paneWindows.ts`](../../apps/web/src/paneWindows.ts) opens and closes native windows to
+match the store, so to open a window, change the store. The native window is a pop-out as described
+below. The traps:
+
+- A group's id names its window (`paneWindowId`). An action that takes a group needs no window, and
+  one without a group has to say which window it means: the main one, or `paneWindowInUse()`.
+- The URL is the main window's alone. A route to a chat that another window has shows it there and
+  puts the URL back. The router inside another window opens chats in that window.
+- A native window that closes returns its tabs only if the user closed it. The desktop app says
+  whether it is quitting, since windows then close one by one before this page unloads.
+- A drag's pointer events stay with the window it began in, so the target window comes from screen
+  coordinates. Wayland does not give those. There a drop waits for the window the released pointer
+  enters, and no window shows drop marks for a drag from another one.
 
 ## Thread pop-out windows
 
-A pop-out is an empty `about:blank` window that the main page draws into with a React portal
+The native layout can show a thread in a window of its own. A pop-out is an empty `about:blank` window that the main page draws into with a React portal
 ([`ThreadPopoutHost.tsx`](../../apps/web/src/components/ThreadPopoutHost.tsx)). It is not a second
 client: the chat stays in the main page's React tree, so it shares that page's connections, atoms,
 drafts and pending sends, and there is nothing to keep in sync between windows. The main window

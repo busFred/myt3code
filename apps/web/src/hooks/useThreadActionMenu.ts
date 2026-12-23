@@ -34,8 +34,8 @@ import {
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
-import { popOutThread } from "../threadPopoutActions";
-import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
+import { popOutThread, returnThread, threadPopoutsOffered } from "../threadPopoutActions";
+import { threadPopoutWindow } from "../threadPopoutStore";
 import { useVscodeLayout } from "../vscodeLayout";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
@@ -115,7 +115,7 @@ export function useThreadActionMenu(input: {
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
   const layout = useVscodeLayout(useClientSettings((s) => s.layoutMode === "vscode"));
-  const threadPopoutWindowsEnabled = useClientSettings((s) => s.threadPopoutWindowsEnabled);
+  const popoutsOffered = useClientSettings(threadPopoutsOffered);
   const { copyToClipboard: copyPathToClipboard } = useCopyToClipboard<{ path: string }>({
     onError: (error) => failureToast(m(msg("Failed to copy path")), error, m),
   });
@@ -149,14 +149,14 @@ export function useThreadActionMenu(input: {
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId, m);
     const groups = joinableGroups([thread]);
     // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
-    const wasPoppedOut = isThreadPoppedOut(threadRef);
+    const wasPoppedOut = threadPopoutWindow(threadRef) !== undefined;
     const items = buildThreadActionMenuItems(
       {
         canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
         canTriage: threadTriagePermitted(threadRef.environmentId),
         canFind: onFind !== undefined,
         // With Labs off, an open window still offers its way back.
-        canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
+        canPopout: popoutsOffered || wasPoppedOut,
         isPoppedOut: wasPoppedOut,
         canRename: onStartRename !== undefined,
         ...(groups ? { grouped: !!thread.group, groups } : {}),
@@ -258,7 +258,7 @@ export function useThreadActionMenu(input: {
             popOutThread(threadRef, m);
             return;
           }
-          closeThreadPopout(threadRef);
+          returnThread(threadRef);
           // The thread comes into view in the main window. Chosen in the pop-out, its router
           // also brings that window to the front.
           void router.navigate({

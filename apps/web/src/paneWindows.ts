@@ -1,0 +1,152 @@
+import { getMessages, msg } from "gt-react";
+
+import { chatPaneGridSize, ownerChatKeys, returnWindowTabs } from "./chatPaneActions";
+import {
+  chatPanes,
+  chatTabKey,
+  focusedChatPane,
+  type PaneWindow,
+  type PaneWindowBounds,
+  showsSingleChatPane,
+  windowPaneLayout,
+} from "./chatPaneLayout.logic";
+import { updatePaneLayouts, useChatPaneStore } from "./chatPaneStore";
+import { toastManager } from "./components/ui/toast";
+import {
+  closePopout,
+  closeThreadPopout,
+  findPanePopout,
+  openPanePopout,
+  type PoppedOutPanes,
+  useThreadPopoutStore,
+} from "./threadPopoutStore";
+import { writeShownTabs } from "./toolTabBridge";
+
+/**
+ * The native windows of the editor layout. `chatPaneStore` says which windows there are and what
+ * they show; this opens and closes native windows to match, and hears where the user puts them.
+ */
+
+// Wayland does not tell where windows are. The desktop app then reports a size without a place.
+let positionsKnown = true;
+export const windowPositionsKnown = () => positionsKnown;
+
+function holdsChat(windowId: number): PoppedOutPanes["holdsChat"] {
+  return (threadRef, shown = false) => {
+    const layout = windowPaneLayout(useChatPaneStore.getState(), windowId);
+    const keys = ownerChatKeys(threadRef);
+    if (!shown)
+      return chatPanes(layout.root).some((pane) =>
+        pane.tabs.some((tab) => keys.has(chatTabKey(tab))),
+      );
+    const focused = focusedChatPane(layout);
+    const single = showsSingleChatPane(layout, chatPaneGridSize(windowId));
+    return (single && focused ? [focused] : chatPanes(layout.root)).some(
+      ({ activeTabKey }) => activeTabKey !== null && keys.has(activeTabKey),
+    );
+  };
+}
+
+const isInStore = (windowId: number) =>
+  useChatPaneStore.getState().windows.some((entry) => entry.id === windowId);
+
+/** Keeps the native windows in step with the store until it is stopped, which closes them. */
+export function startPaneWindows(
+  View: PoppedOutPanes["View"],
+  ensurePierreIconSprite: (doc: Document) => void,
+): () => void {
+  let stopped = false;
+  let leaving = false;
+  const opening = new Set<number>();
+  const reported = new Map<string, PaneWindowBounds>();
+  // Reloading or quitting closes the windows too, and they must come back.
+  const isLeaving = () => stopped || leaving || window.desktopBridge?.isQuitting?.() === true;
+
+  const saveBounds = (name: string) => {
+    const bounds = reported.get(name);
+    const popout = useThreadPopoutStore.getState().popouts.find((entry) => entry.name === name);
+    if (!bounds || !popout?.panes) return;
+    const { id } = popout.panes;
+    updatePaneLayouts((layouts) => ({
+      ...layouts,
+      windows: layouts.windows.map((entry) => (entry.id === id ? { ...entry, bounds } : entry)),
+    }));
+  };
+
+  const open = async ({ id, bounds }: PaneWindow) => {
+    opening.add(id);
+    const opened = await openPanePopout(
+      {
+        id,
+        View,
+        holdsChat: holdsChat(id),
+        onClosed: () => {
+          if (!isLeaving()) returnWindowTabs(id);
+        },
+      },
+      ensurePierreIconSprite,
+      bounds,
+    ).catch(() => false);
+    opening.delete(id);
+    if (isLeaving()) return;
+    const popout = findPanePopout(id);
+    if (popout) saveBounds(popout.name);
+    else if (isInStore(id)) {
+      // It failed, or the user closed it before it showed anything.
+      returnWindowTabs(id);
+      if (!opened)
+        toastManager.add({
+          type: "error",
+          title: (await getMessages())(msg("Could not open the window")),
+        });
+    }
+    void sync();
+  };
+
+  const sync = () => {
+    for (const { panes, ...popout } of useThreadPopoutStore.getState().popouts) {
+      // This layout shows a thread as tabs, so a window the native layout opened for one goes.
+      if (panes === null) {
+        if (popout.threadRef) closeThreadPopout(popout.threadRef);
+      } else if (!isInStore(panes.id)) closePopout(findPanePopout(panes.id));
+    }
+    return Promise.all(
+      useChatPaneStore
+        .getState()
+        .windows.filter(({ id }) => !opening.has(id) && !findPanePopout(id))
+        .map(open),
+    );
+  };
+
+  const onPageHide = () => {
+    leaving = true;
+  };
+  window.addEventListener("pagehide", onPageHide);
+  const hadFocus = document.hasFocus();
+  const restores = useChatPaneStore.getState().windows.length > 0;
+  const stops = [
+    window.desktopBridge?.onThreadPopoutBounds?.((name, bounds) => {
+      positionsKnown = bounds.x !== undefined;
+      reported.set(name, bounds);
+      saveBounds(name);
+    }),
+    useChatPaneStore.subscribe((state, previous) => {
+      if (state.windows !== previous.windows) void sync();
+    }),
+    // The tab in use decides which of a thread's tools counts as its active one.
+    useThreadPopoutStore.subscribe((state, previous) => {
+      if (state.workingKey !== previous.workingKey) writeShownTabs();
+    }),
+    () => window.removeEventListener("pagehide", onPageHide),
+  ];
+  void sync().then(() => {
+    // Each window opens in front, and the app starts in its main one.
+    if (restores && hadFocus && !stopped) void window.desktopBridge?.revealWindow();
+  });
+  return () => {
+    stopped = true;
+    for (const stop of stops) stop?.();
+    for (const popout of useThreadPopoutStore.getState().popouts)
+      if (popout.panes) closePopout(popout);
+  };
+}

@@ -18,7 +18,7 @@ import type { KeyboardEvent } from "react";
 import { useBrowserDefaults } from "../../browser/browserDefaults";
 import { isPreviewSupportedInRuntime } from "../../previewStateStore";
 import { openDraftInPane, openInPane, openSideChatInPane } from "../../chatPaneActions";
-import { chatTabKey, findChatPane, type ToolTab } from "../../chatPaneLayout.logic";
+import { chatTabKey, findPaneTabWindow, type ToolTab } from "../../chatPaneLayout.logic";
 import { useChatPaneStore } from "../../chatPaneStore";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useDiffPanelStore } from "../../diffPanelStore";
@@ -40,7 +40,6 @@ import { useEnvironment } from "../../state/environments";
 import { useEnvironmentScope } from "../../state/session";
 import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../../state/vcs";
 import { textDirection } from "../../textDirection";
-import { useThreadPopout } from "../../threadPopoutStore";
 import { openDeviceSetupDialog } from "../chat/ChatOverlayHosts";
 import { needsDeviceSetup } from "../chat/useRightPanelActions";
 import { useSideChat } from "../chat/useSideChat";
@@ -104,7 +103,6 @@ function useToolLauncher(paneId: number, owner: ScopedThreadRef | null) {
   const turnDiffs = useThreadCheckpointSummaries(serverRef);
   const hasSubagents = useThreadHasSubagents(serverRef);
   const runs = useQuietThreadProjection(serverRef)?.projection.runs;
-  const poppedOut = useThreadPopout(owner) !== undefined;
   const pullRequests = visibleThreadPullRequests(shell?.pullRequests ?? []);
   const pullRequest =
     projectId === null
@@ -130,13 +128,11 @@ function useToolLauncher(paneId: number, owner: ScopedThreadRef | null) {
             ? gt`Side chats are not ready yet. Try again in a moment.`
             : !sideChatSupported
               ? gt`Update this environment's T3 Code server to use side chats.`
-              : poppedOut
-                ? gt`Return to the main window to start a side chat.`
-                : serverRef === null
-                  ? gt`Side chats start after the first message.`
-                  : orchestrationV2WorktreePending(shell?.worktreePath ?? null, runs ?? [])
-                    ? gt`Available once the thread's worktree is set up.`
-                    : null;
+              : serverRef === null
+                ? gt`Side chats start after the first message.`
+                : orchestrationV2WorktreePending(shell?.worktreePath ?? null, runs ?? [])
+                  ? gt`Available once the thread's worktree is set up.`
+                  : null;
   const sideChat = useSideChat({
     threadRef:
       serverRef !== null && canOperateThread && sideChatDisabledReason === null ? serverRef : null,
@@ -260,14 +256,14 @@ export function ToolLauncherMenu({
   const surfaces = useRightPanelStore((state) =>
     owner ? selectThreadRightPanelState(state.byThreadKey, owner).surfaces : NO_SURFACES,
   );
-  const layout = useChatPaneStore((state) => state.layout);
+  const layouts = useChatPaneStore((state) => state);
   const putAway =
     owner === null
       ? []
       : surfaces
           .filter((surface) => surface.kind !== "thread")
           .map((surface): ToolTab => ({ kind: "tool", threadRef: owner, surfaceId: surface.id }))
-          .filter((tab) => findChatPane(layout, tab) === undefined);
+          .filter((tab) => findPaneTabWindow(layouts, tab) === undefined);
   const onKeyDownCapture = (event: KeyboardEvent) => {
     const action = surfaceShortcutActionForKey(actions, event.nativeEvent);
     if (!action) return;

@@ -60,7 +60,7 @@ This layout has no right panel, so these shortcuts act on tabs and groups instea
 | `mod+Shift+J` | `preview.toggle`             | Opens the chat's browser tab, or puts it away when it has the focus. The page stays open.                                        |
 | `mod+Shift+T` | `view.reopenClosed`          | Reopens the last closed tab, including chats, where it was.                                                                      |
 
-In a [tool's own window](./appearance.md#move-a-tab-to-its-own-window), `mod+W` returns the tab to the main window.
+With [several windows](./appearance.md#use-several-windows), these shortcuts act on the window that has the keyboard.
 
 With the keyboard in the terminal drawer, `mod+W` closes that drawer's terminal, not the chat above it.
 
@@ -118,7 +118,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 ## Commands with special behavior
 
 - `thread.stop` (`Escape`): Interrupts the running turn when no dialog, menu, Find bar, or text input (except an empty composer) has focus.
-- `thread.popout` (desktop only) opens the thread in its own window or returns it to the main window. Enable **Settings → Labs → Thread pop-out windows** and assign a shortcut to use it.
+- `thread.popout` (desktop only) opens the thread in its own window or returns it to the main window. Assign a shortcut to use it. Outside the VS Code-like layout, also enable **Settings → Labs → Thread pop-out windows**.
 - `thread.regenerateTitle`: Regenerates the focused thread's title (unbound by default).
 - `thread.previousTurn` / `thread.nextTurn` (unbound by default): Jumps to the previous or next prompt in the open thread, like the minimap arrows.
 - `thread.toggleRead` (unbound by default): Marks the focused thread's latest result read or unread.
