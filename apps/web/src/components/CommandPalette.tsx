@@ -394,7 +394,7 @@ function OtherWindowPalette({
       <PortalContainerContext value={place.popups}>
         <RouterContextProvider router={place.router}>
           <WindowThreadContext value={{ target: place.thread }}>
-            <ComposerHandleContext value={null}>
+            <ComposerHandleContext value={place.composerRef}>
               <SharedTooltipProvider>
                 <PaletteDialog open={open} />
               </SharedTooltipProvider>
