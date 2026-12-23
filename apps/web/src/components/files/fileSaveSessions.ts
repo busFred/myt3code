@@ -9,6 +9,7 @@ import { fileBasename, isHostPath } from "@t3tools/shared/path";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
+  isAtomCommandOutcomeUnknown,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -194,8 +195,13 @@ const isChangedOnDisk = (result: AtomCommandResult<unknown, unknown>) => {
   return isProjectWriteFileError(error) && error.failure === "changed_on_disk";
 };
 
-/** Saves of an outside file that got no answer, as when the connection dropped; each may have landed. */
-const unansweredSaves = new Map<string, string[]>();
+/**
+ * Saves of an outside file whose answer was lost with the connection, so each may have landed. A
+ * save the server refused is never here: the same text found on disk later is someone else's.
+ */
+const unansweredSaves = new Map<string, readonly string[]>();
+/** Counts how often a file's edits were given up, so a save under way stops there. */
+const discards = new Map<string, number>();
 
 // A file outside the project can be a shell profile, so saving one needs terminal access.
 const writeScopeOf = ({ relativePath }: FileSaveTarget) =>
@@ -231,15 +237,18 @@ const fileSaveSessions = createFileSaveSessions({
       });
     const key = fileSaveKey({ environmentId, cwd, relativePath });
     const unanswered = unansweredSaves.get(key) ?? [];
+    const discardsBefore = discards.get(key);
+    const discarded = () => discards.get(key) !== discardsBefore;
     let result = await save(getDraftBase(environmentId, cwd, relativePath) ?? contents);
     for (const landed of unanswered) {
-      if (!isChangedOnDisk(result)) break;
+      if (discarded() || !isChangedOnDisk(result)) break;
       result = await save(landed);
     }
+    if (discarded()) return result;
     if (result._tag === "Success") {
       unansweredSaves.delete(key);
       moveDraftBase(environmentId, cwd, relativePath, contents);
-    } else if (!isChangedOnDisk(result) && !unanswered.includes(contents)) {
+    } else if (isAtomCommandOutcomeUnknown(result) && !unanswered.includes(contents)) {
       unansweredSaves.set(key, [...unanswered, contents]);
     }
     return result;
@@ -296,7 +305,9 @@ const fileSaveSessions = createFileSaveSessions({
 function reloadFile(target: FileSaveTarget): void {
   const { environmentId, cwd, relativePath } = target;
   fileSaveSessions.discard(target);
-  unansweredSaves.delete(fileSaveKey(target));
+  const key = fileSaveKey(target);
+  unansweredSaves.delete(key);
+  discards.set(key, (discards.get(key) ?? 0) + 1);
   clearFileUnsaved(environmentId, cwd, relativePath);
   clearProjectFileQueryData(environmentId, cwd, relativePath);
   appAtomRegistry.refresh(getProjectFileQueryAtom(environmentId, cwd, relativePath));

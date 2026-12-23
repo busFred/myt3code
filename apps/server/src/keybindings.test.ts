@@ -300,6 +300,26 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
     }).pipe(Effect.provide(layerKeybindings())),
   );
 
+  it.effect("keeps Ctrl+Tab on threads for someone who moved the layout's tab shortcut", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const threads = { key: "ctrl+tab", command: "thread.next", when: "isDesktop" } as const;
+      yield* writeKeybindingsConfig(keybindingsConfigPath, [
+        threads,
+        { key: "ctrl+j", command: "chatPane.nextRecentTab", when: "vscodeLayout" },
+      ]);
+
+      const keybindings = yield* Keybindings.Keybindings;
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+      assert.deepEqual(
+        (yield* readKeybindingsConfig(keybindingsConfigPath)).filter(
+          (rule) => rule.key === "ctrl+tab",
+        ),
+        [threads],
+      );
+    }).pipe(Effect.provide(layerKeybindings())),
+  );
+
   it.effect("moves configs saved with Cmd+Shift+3/4 usage shortcuts to the macOS ones", () =>
     Effect.gen(function* () {
       const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;

@@ -40,6 +40,7 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
   getUnsavedProjectFileQueryData: getUnsavedFile,
 }));
 
+import { toastManager } from "~/components/ui/toast";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { changeFileSaveSession, useFileSaveSession } from "./fileSaveSessions";
 
@@ -133,38 +134,102 @@ describe("file save sessions in React", () => {
     expect(onPendingChange).toHaveBeenLastCalledWith("README.md", false);
   });
 
-  it("goes on from an outside save whose answer was lost", async () => {
+  describe("of a file outside the project", () => {
     const host = { ...target, relativePath: "/etc/hosts" };
-    const changed = new ProjectWriteFileError({
-      cwd: host.cwd,
-      relativePath: host.relativePath,
-      failure: "changed_on_disk",
-    });
-    // The server wrote the first save, but the connection dropped before it said so.
-    let disk = "base";
-    runAtomCommand.mockReset().mockImplementation(async (_registry, _command, { input }) => {
-      if (input.previousContents !== disk) return AsyncResult.failure(Cause.fail(changed));
-      const lost = disk === "base";
-      disk = input.contents;
-      return lost
-        ? AsyncResult.failure(Cause.fail(new Error("host is not connected")))
-        : AsyncResult.success(undefined);
-    });
-    getUnsavedFile.mockReset().mockReturnValue(null);
-    function OutsideFile() {
-      useFileSaveSession(host, onPendingChange);
+    const refused = (failure: "changed_on_disk" | "operation_failed") =>
+      AsyncResult.failure(
+        Cause.fail(
+          new ProjectWriteFileError({ cwd: host.cwd, relativePath: host.relativePath, failure }),
+        ),
+      );
+    const answerLost = AsyncResult.failure(Cause.interrupt());
+    /** A server holding `disk`, which refuses a save that did not start from it. */
+    const serve = (state: { disk: string }, answer: (contents: string) => unknown) =>
+      runAtomCommand.mockReset().mockImplementation(async (_registry, _command, { input }) => {
+        if (input.previousContents !== state.disk) return refused("changed_on_disk");
+        return answer(input.contents);
+      });
+    function OutsideFile({ file = host }) {
+      useFileSaveSession(file, onPendingChange);
       return null;
     }
-    await using _screen = await render(<OutsideFile />, { router: false });
-    using _timers = fakeTimers();
-    draftBase.value = "base";
-    changeFileSaveSession(host, "first");
-    await vi.runAllTimersAsync();
-    expect(disk).toBe("first");
-    changeFileSaveSession(host, "first and second");
-    await vi.runAllTimersAsync();
 
-    expect(disk).toBe("first and second");
-    expect(onPendingChange).toHaveBeenLastCalledWith("/etc/hosts", false);
+    it("goes on from a save whose answer was lost", async () => {
+      const state = { disk: "base" };
+      serve(state, (contents) => {
+        const lost = state.disk === "base";
+        state.disk = contents;
+        return lost ? answerLost : AsyncResult.success(undefined);
+      });
+      getUnsavedFile.mockReset().mockReturnValue(null);
+      await using _screen = await render(<OutsideFile />, { router: false });
+      using _timers = fakeTimers();
+      draftBase.value = "base";
+      changeFileSaveSession(host, "first");
+      await vi.runAllTimersAsync();
+      expect(state.disk).toBe("first");
+      changeFileSaveSession(host, "first and second");
+      await vi.runAllTimersAsync();
+
+      expect(state.disk).toBe("first and second");
+      expect(onPendingChange).toHaveBeenLastCalledWith("/etc/hosts", false);
+    });
+
+    it("keeps a version that only matches a save the server refused", async () => {
+      const state = { disk: "base" };
+      serve(state, () => refused("operation_failed"));
+      getUnsavedFile.mockReset().mockReturnValue(null);
+      await using _screen = await render(<OutsideFile />, { router: false });
+      using _timers = fakeTimers();
+      draftBase.value = "base";
+      changeFileSaveSession(host, "same text");
+      await vi.runAllTimersAsync();
+      // Another program writes that text itself, and the file can be written again.
+      state.disk = "same text";
+      serve(state, (contents) => {
+        state.disk = contents;
+        return AsyncResult.success(undefined);
+      });
+      changeFileSaveSession(host, "mine");
+      await vi.runAllTimersAsync();
+
+      expect(state.disk).toBe("same text");
+    });
+
+    it("writes nothing more once the edits are discarded", async () => {
+      const add = vi.spyOn(toastManager, "add");
+      // The notice of a failed save outlives its test, and one shows per file.
+      const file = { ...host, relativePath: "/etc/discarded" };
+      const state = { disk: "base" };
+      serve(state, () => answerLost);
+      getUnsavedFile.mockReset().mockReturnValue(null);
+      await using _screen = await render(<OutsideFile file={file} />, { router: false });
+      using _timers = fakeTimers();
+      draftBase.value = "base";
+      changeFileSaveSession(file, "lost");
+      await vi.runAllTimersAsync();
+      // One notice shows per file, so the first has to leave before the conflict's appears.
+      add.mock.lastCall![0].onRemove!();
+      state.disk = "someone else's";
+      changeFileSaveSession(file, "mine");
+      await vi.runAllTimersAsync();
+      const conflict = add.mock.calls.findLast(([toast]) => toast.actionProps !== undefined)![0];
+
+      state.disk = "lost";
+      let answer = (_result: unknown) => {};
+      runAtomCommand.mockReset().mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      changeFileSaveSession(file, "mine, again");
+      await vi.runAllTimersAsync();
+      conflict.actionProps!.onClick!({} as never);
+      answer(refused("changed_on_disk"));
+      await vi.runAllTimersAsync();
+
+      expect(runAtomCommand).toHaveBeenCalledOnce();
+    });
   });
 });
