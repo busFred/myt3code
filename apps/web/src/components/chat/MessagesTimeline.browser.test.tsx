@@ -39,6 +39,7 @@ import { environmentThreadDetails } from "../../state/threads";
 import { act, fakeTimers, render, stubGlobal } from "../../../test/render";
 import { observeResize } from "~/lib/observeResize";
 import { RevertConfirmHost, openRevertConfirm } from "./ChatOverlayHosts";
+import { ChatCanvasTimelineContext } from "./ChatCanvasContext";
 import { MessagesTimeline } from "./MessagesTimeline";
 import { TimelineMinimap } from "./TimelineMinimap";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
@@ -128,6 +129,20 @@ vi.mock(import("~/assets/assetUrls"), async (original) => {
       stubbedAsset.url
         ? args[1].map(() => stubbedAsset.url)
         : actual.useAssetUrls(...args)) as typeof actual.useAssetUrls,
+  };
+});
+
+const pageUrls = vi.hoisted(() => new Map<string, string>());
+vi.mock(import("~/assets/longLivedAssetUrls"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    useLongLivedAssetUrl: ((environmentId, resource) => {
+      const url = resource?._tag === "attachment" ? pageUrls.get(resource.attachmentId) : undefined;
+      return url
+        ? { _tag: "Success", url, expiresAt: Number.MAX_SAFE_INTEGER }
+        : actual.useLongLivedAssetUrl(environmentId, resource);
+    }) as typeof actual.useLongLivedAssetUrl,
   };
 });
 
@@ -2901,4 +2916,88 @@ it("restores timeline minimap interactivity after mouse release in a thread pop-
   await vi.waitFor(() => {
     expect(rail.className).toContain("pointer-events-auto");
   });
+});
+
+it("runs an interactive page in one column at a time, and shows a static one in both", async () => {
+  const pages = {
+    "static.html": "<p>chart</p>",
+    "running.html": "<button>count</button><script>let count = 0</script>",
+  };
+  for (const [id, html] of Object.entries(pages))
+    pageUrls.set(id, `data:text/html,${encodeURIComponent(html)}`);
+  using _pages = { [Symbol.dispose]: () => pageUrls.clear() };
+  const text = Array.from({ length: 12 }, (_, line) => `Line ${line}`).join("\n\n");
+  const pageEntry = (attachmentId: string): Entry => ({
+    id: attachmentId,
+    kind: "html-render",
+    createdAt: CREATED_AT,
+    runId: null,
+    htmlRender: { attachmentId, title: attachmentId, height: 400 },
+  });
+  const props = baseProps();
+  const entries = [
+    ...[0, 1, 2].map((index) => message(text, { role: "assistant" }, `before-${index}`)),
+    pageEntry("static.html"),
+    pageEntry("running.html"),
+    ...[0, 1, 2, 3].map((index) => message(text, { role: "assistant" }, `after-${index}`)),
+  ];
+  await using screen = await renderElement(
+    <div className="flex h-[700px] w-[860px] flex-col ps-105">
+      <ChatCanvasTimelineContext
+        value={{
+          previewEndInset: null,
+          registerTimeline: () => {},
+          leadingColumns: 1,
+          columnWidth: 396,
+          columnStride: 420,
+        }}
+      >
+        <MessagesTimeline {...props} timelineEntries={entries} />
+      </ChatCanvasTimelineContext>
+    </div>,
+  );
+  const scroller = await vi.waitFor(() => {
+    const node = props.listRef.current?.getScrollableNode() as HTMLElement | undefined;
+    expect(node?.querySelector("[data-timeline-columns]")).toBeTruthy();
+    return node!;
+  });
+  const frames = (title: string) => [
+    ...screen.container.querySelectorAll<HTMLIFrameElement>(`iframe[title="${title}"]`),
+  ];
+  // Scrolls until the row's middle is `offset` above the top of the list's own column.
+  const cutAtSeam = async (title: string, offset: number) => {
+    const row = () =>
+      scroller.querySelector<HTMLElement>(
+        `:not([data-timeline-column-row] *)[data-timeline-row-id="${title}"]`,
+      );
+    await props.listRef.current?.scrollToIndex({
+      index: entries.findIndex((entry) => entry.id === title),
+      animated: false,
+    });
+    await vi.waitFor(() => {
+      const rect = row()!.getBoundingClientRect();
+      const moved = rect.top + rect.height / 2 + offset - scroller.getBoundingClientRect().top;
+      scroller.scrollTop += moved;
+      expect(Math.abs(moved)).toBeLessThan(2);
+    });
+  };
+  const inLeadingColumn = (frame: HTMLIFrameElement) =>
+    frame.closest("[data-timeline-column]") !== null;
+
+  await cutAtSeam("static.html", 0);
+  await vi.waitFor(() =>
+    expect(frames("static.html").map(inLeadingColumn).sort()).toEqual([false, true]),
+  );
+
+  await cutAtSeam("running.html", -120);
+  await vi.waitFor(() => expect(frames("running.html").map(inLeadingColumn)).toEqual([false]));
+  const running = frames("running.html")[0];
+  // Near the middle it stays where it runs, so it keeps its state.
+  await cutAtSeam("running.html", 20);
+  expect(frames("running.html")).toEqual([running]);
+  await cutAtSeam("running.html", 120);
+  await vi.waitFor(() => expect(frames("running.html").map(inLeadingColumn)).toEqual([true]));
+  await expect
+    .element(screen.getByText("This page is open in the column beside this one."))
+    .toBeInTheDocument();
 });

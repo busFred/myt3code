@@ -1,9 +1,28 @@
 import { useGT } from "gt-react";
-import { memo, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  memo,
+  use,
+  useLayoutEffect,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
-import type { TimelineColumnsController } from "./timelineColumnsController";
+import { LIST_COLUMN, type TimelineColumnsController } from "./timelineColumnsController";
+
+const TimelineColumnCtx = createContext(LIST_COLUMN);
+const subscribeToNothing = () => () => {};
+
+/** Whether this copy of a row is the one that runs its page; `controller` is null with one column. */
+export function useRunsPage(controller: TimelineColumnsController | null, rowId: string): boolean {
+  const column = use(TimelineColumnCtx);
+  return useSyncExternalStore(
+    controller?.subscribe ?? subscribeToNothing,
+    () => controller?.runsPage(rowId, column) ?? true,
+  );
+}
 
 const TimelineColumnRow = memo(function TimelineColumnRow({
   controller,
@@ -76,18 +95,20 @@ export function TimelineColumns({
           >
             <div data-timeline-column={column} className="relative h-full overflow-clip">
               <div className="absolute inset-x-0 bottom-0">
-                {range
-                  ? rows
-                      .slice(range.first, range.last + 1)
-                      .map((row) => (
-                        <TimelineColumnRow
-                          key={row.id}
-                          controller={controller}
-                          row={row}
-                          renderRow={renderRow}
-                        />
-                      ))
-                  : null}
+                <TimelineColumnCtx value={column}>
+                  {range
+                    ? rows
+                        .slice(range.first, range.last + 1)
+                        .map((row) => (
+                          <TimelineColumnRow
+                            key={row.id}
+                            controller={controller}
+                            row={row}
+                            renderRow={renderRow}
+                          />
+                        ))
+                    : null}
+                </TimelineColumnCtx>
               </div>
             </div>
           </div>

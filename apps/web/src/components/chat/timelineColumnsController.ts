@@ -14,7 +14,13 @@ const SEAM_OVERLAP_PX = 40;
 const LINE_LEADING_PX = 3;
 /** Rows kept mounted past each end of a column, like the list's own draw distance. */
 const DRAW_DISTANCE_PX = 250;
+/** A column takes its next rows only once fewer pixels than this are left past its ends. */
+const REDRAW_DISTANCE_PX = 60;
 const ESTIMATED_ROW_HEIGHT_PX = 90;
+/** How much more of a page another column must show before the page moves there and reloads. */
+const PAGE_MOVE_RATIO = 1.5;
+/** The list's own column; the ones before it count up from 0. */
+export const LIST_COLUMN = -1;
 /** Frames to wait for the list to mount the rows it scrolled to. */
 const MAX_SEAM_RETRIES = 60;
 /** How long a clicked disclosure stays put while the rows it opens load and measure. */
@@ -31,6 +37,28 @@ interface TimelineColumnPlacement extends TimelineColumnRange {
   readonly overhang: number;
 }
 
+/**
+ * The column a row at `top` to `bottom` runs in, measured from the top of the list's viewport: the
+ * one that shows most of it, or `current` until another shows clearly more.
+ */
+export function columnShowingMost(
+  { top, bottom }: { readonly top: number; readonly bottom: number },
+  { listHeight, columnHeight }: { readonly listHeight: number; readonly columnHeight: number },
+  current = LIST_COLUMN,
+): number {
+  const shownIn = (column: number) => {
+    const start = column === LIST_COLUMN ? 0 : -(column + 1) * columnHeight;
+    const end = column === LIST_COLUMN ? listHeight : -column * columnHeight;
+    return Math.min(bottom, end) - Math.max(top, start);
+  };
+  if (top >= 0) return LIST_COLUMN;
+  let best = Math.max(LIST_COLUMN, Math.floor(-bottom / columnHeight));
+  for (let column = best + 1; -column * columnHeight > top; column += 1)
+    if (shownIn(column) > shownIn(best)) best = column;
+  const shown = shownIn(current);
+  return shown > 0 && shown * PAGE_MOVE_RATIO >= shownIn(best) ? current : best;
+}
+
 /** Column 0 is the one beside the list. */
 export function placeTimelineColumns({
   rowCount,
@@ -40,6 +68,7 @@ export function placeTimelineColumns({
   columnCount,
   columnHeight,
   topInset,
+  previous = [],
 }: {
   readonly rowCount: number;
   readonly heightOf: (index: number) => number;
@@ -50,6 +79,8 @@ export function placeTimelineColumns({
   readonly columnHeight: number;
   /** The part of a column's top that the title bar's fade makes unreadable. */
   readonly topInset: number;
+  /** The rows each column has now, kept while they still fill it. */
+  readonly previous?: ReadonlyArray<TimelineColumnRange>;
 }): TimelineColumnPlacement[] {
   const placements: TimelineColumnPlacement[] = [];
   // The thread starts in the list's own column, so nothing comes before it.
@@ -73,7 +104,29 @@ export function placeTimelineColumns({
       first -= 1;
       top -= heightOf(first);
     }
-    const empty = bottom <= columnBottom - columnHeight - DRAW_DISTANCE_PX;
+    const columnTop = columnBottom - columnHeight;
+    const empty = bottom <= columnTop - DRAW_DISTANCE_PX;
+    const kept = previous[column];
+    if (!empty && kept && kept.first <= kept.last && kept.last < rowCount) {
+      let keptBottom = bottom;
+      for (let row = index; row < kept.last; row += 1) keptBottom += heightOf(row + 1);
+      for (let row = index; row > kept.last; row -= 1) keptBottom -= heightOf(row);
+      let keptTop = keptBottom;
+      for (let row = kept.last; row >= kept.first; row -= 1) keptTop -= heightOf(row);
+      if (
+        (kept.first === 0 || keptTop <= columnTop - REDRAW_DISTANCE_PX) &&
+        (kept.last === rowCount - 1 || keptBottom >= columnBottom + REDRAW_DISTANCE_PX) &&
+        keptTop + heightOf(kept.first) >= columnTop - 2 * DRAW_DISTANCE_PX &&
+        keptBottom - heightOf(kept.last) <= columnBottom + 2 * DRAW_DISTANCE_PX
+      ) {
+        placements.push({
+          first: kept.first,
+          last: kept.last,
+          overhang: keptBottom - columnBottom,
+        });
+        continue;
+      }
+    }
     placements.push({
       first,
       last: empty ? first - 1 : index,
@@ -118,6 +171,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
   let root: HTMLElement | null = null;
   let layout: TimelineColumnsLayout = { rows: [], columnCount: 0, columnWidth: 0, columnStride: 0 };
   let ranges = NO_RANGES;
+  let pageColumns: ReadonlyMap<string, number> = new Map();
   let frame: number | null = null;
   let seamRetries = 0;
   let rendering = false;
@@ -153,6 +207,35 @@ export function createTimelineColumns(onScrollBack: () => void) {
     return rect ? { row: index, offset: viewportTop - rect.top } : null;
   };
 
+  /** Which one column runs each interactive page that several may have mounted. */
+  const placePages = (
+    seam: { readonly row: number; readonly offset: number },
+    placements: ReadonlyArray<TimelineColumnRange>,
+    heights: { readonly listHeight: number; readonly columnHeight: number },
+  ) => {
+    const { rows } = layout;
+    const next = new Map<string, number>();
+    const place = (index: number, top: number) => {
+      const row = rows[index];
+      if (row?.kind !== "html-render") return;
+      const rect = { top, bottom: top + heightOf(index) };
+      next.set(row.id, columnShowingMost(rect, heights, pageColumns.get(row.id)));
+    };
+    const shown = placements.filter(({ first, last }) => first <= last);
+    const first = Math.min(seam.row, ...shown.map((range) => range.first));
+    let top = -seam.offset;
+    for (let index = seam.row; ; index -= 1) {
+      place(index, top);
+      if (index <= first) break;
+      top -= heightOf(index - 1);
+    }
+    const moved =
+      next.size !== pageColumns.size ||
+      [...next].some(([rowId, column]) => pageColumns.get(rowId) !== column);
+    if (moved) pageColumns = next;
+    return moved;
+  };
+
   const sync = () => {
     if (!scrollNode || !root || layout.columnCount === 0 || layout.rows.length === 0) return;
     const viewportHeight = scrollNode.clientHeight;
@@ -168,14 +251,20 @@ export function createTimelineColumns(onScrollBack: () => void) {
     }
     seamRetries = 0;
     const columns = [...root.querySelectorAll<HTMLElement>("[data-timeline-column]")];
+    const columnHeight = columns[0]?.clientHeight ?? viewportHeight;
     const placements = placeTimelineColumns({
       rowCount: layout.rows.length,
       heightOf,
       seamRow: seam.row,
       seamOffset: seam.offset,
       columnCount: layout.columnCount,
-      columnHeight: columns[0]?.clientHeight ?? viewportHeight,
+      columnHeight,
       topInset,
+      previous: ranges,
+    });
+    const pagesMoved = placePages(seam, placements, {
+      listHeight: viewportHeight - topInset,
+      columnHeight: Math.max(1, columnHeight - topInset - SEAM_OVERLAP_PX),
     });
     if (!sameRanges(placements, ranges)) {
       ranges = placements.map(({ first, last }) => ({ first, last }));
@@ -183,17 +272,20 @@ export function createTimelineColumns(onScrollBack: () => void) {
       for (const listener of listeners) listener();
       return;
     }
+    if (pagesMoved) for (const listener of listeners) listener();
+    const direction = getComputedStyle(root).direction === "rtl" ? -1 : 1;
+    const nextCenters = columns.map((column) => {
+      const box = column.getBoundingClientRect();
+      return box.left + box.width / 2 + direction * layout.columnStride;
+    });
     for (const column of columns) {
       const placement = placements[Number(column.dataset.timelineColumn)];
       const stack = column.firstElementChild;
       if (placement && stack instanceof HTMLElement)
         stack.style.transform = `translateY(${placement.overhang}px)`;
     }
-    for (const column of columns) {
-      const box = column.getBoundingClientRect();
-      const direction = getComputedStyle(column).direction === "rtl" ? -1 : 1;
-      const nextCenter = box.left + box.width / 2 + direction * layout.columnStride;
-      const repeated = cutLineRemainder(scrollNode, nextCenter, viewportTop);
+    for (const [index, column] of columns.entries()) {
+      const repeated = cutLineRemainder(scrollNode, nextCenters[index]!, viewportTop);
       // The bottom is hidden, not moved, so the rows still scroll smoothly.
       const hidden =
         repeated === 0
@@ -219,11 +311,6 @@ export function createTimelineColumns(onScrollBack: () => void) {
       sync();
     });
   };
-  const onScroll = () => {
-    sync();
-    // The list lays out the rows this scroll reached after its own listener ran.
-    schedule();
-  };
   const releaseHold = () => {
     hold = null;
   };
@@ -246,20 +333,22 @@ export function createTimelineColumns(onScrollBack: () => void) {
       };
     },
     ranges: () => ranges,
+    runsPage: (rowId: string, column: number) => (pageColumns.get(rowId) ?? LIST_COLUMN) === column,
     /** Called as the list mounts; the cleanup runs as it goes away. */
     attachList: (nextList: LegendListRef, node: HTMLElement) => {
       list = nextList;
       scrollNode = node;
       const stopSizes = nextList.getState().listen("totalSize", schedule);
       const stopViewportSize = observeResize(node, queueSync);
-      node.addEventListener("scroll", onScroll, { passive: true });
+      // Runs later in the same frame, once the list has laid out the rows this scroll reached.
+      node.addEventListener("scroll", schedule, { passive: true });
       node.addEventListener("pointerdown", releaseHold, { passive: true });
       node.addEventListener("wheel", releaseHold, { passive: true });
       node.addEventListener("touchmove", releaseHold, { passive: true });
       return () => {
         stopSizes();
         stopViewportSize();
-        node.removeEventListener("scroll", onScroll);
+        node.removeEventListener("scroll", schedule);
         node.removeEventListener("pointerdown", releaseHold);
         node.removeEventListener("wheel", releaseHold);
         node.removeEventListener("touchmove", releaseHold);

@@ -28,6 +28,7 @@ import type { PendingApproval } from "../../session-logic";
 import { type ChatFileAttachment } from "../../types";
 import { type ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
 import { type AssistantCitationTarget } from "./AssistantCitationSource";
+import type { TimelineColumnsController } from "./timelineColumnsController";
 import { type MessagesTimelineRow, type WorkGroupScrollAnchor } from "./MessagesTimeline.logic";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import type { TurnItemDetailSource } from "../../state/queries";
@@ -111,6 +112,8 @@ export interface TimelineRowSharedState {
   workGroupViewState: WorkGroupViewState;
   /** A row shown in a column before the list's own, which may also be mounted in the list. */
   leadingColumn?: boolean;
+  /** Null while the chat has one column. */
+  timelineColumns: TimelineColumnsController | null;
 }
 
 export interface TimelineRowActivityState {
