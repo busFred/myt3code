@@ -226,6 +226,15 @@ function fileSaveKey({ environmentId, cwd, relativePath }: FileSaveTarget): stri
 
 const isProjectWriteFileError = Schema.is(ProjectWriteFileError);
 
+const isChangedOnDisk = (result: AtomCommandResult<unknown, unknown>) => {
+  if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return false;
+  const error = squashAtomCommandFailure(result);
+  return isProjectWriteFileError(error) && error.failure === "changed_on_disk";
+};
+
+/** Saves of an outside file that got no answer, as when the connection dropped; each may have landed. */
+const unansweredSaves = new Map<string, string[]>();
+
 // A file outside the project can be a shell profile, so saving one needs terminal access.
 const writeScopeOf = ({ relativePath }: FileSaveTarget) =>
   isHostPath(relativePath) ? AuthTerminalOperateScope : AuthFilesystemWriteScope;
@@ -295,7 +304,7 @@ const fileSaveSessions = createFileSaveSessions({
           ? squashAtomCommandFailure(result)
           : null;
       const toastId = toastManager.add(
-        isProjectWriteFileError(error) && error.failure === "changed_on_disk"
+        isChangedOnDisk(result)
           ? {
               type: "error",
               title: m(msg`${{ file: fileBasename(target.relativePath) }} changed on disk`),
@@ -335,6 +344,7 @@ const fileSaveSessions = createFileSaveSessions({
 function reloadFile(target: FileSaveTarget): void {
   const { environmentId, cwd, relativePath } = target;
   fileSaveSessions.discard(target);
+  unansweredSaves.delete(fileSaveKey(target));
   clearFileUnsaved(environmentId, cwd, relativePath);
   clearProjectFileQueryData(environmentId, cwd, relativePath);
   appAtomRegistry.refresh(getProjectFileQueryAtom(environmentId, cwd, relativePath));

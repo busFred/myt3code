@@ -43,7 +43,11 @@ interface TimelineColumnPlacement extends TimelineColumnRange {
  */
 export function columnShowingMost(
   { top, bottom }: { readonly top: number; readonly bottom: number },
-  { listHeight, columnHeight }: { readonly listHeight: number; readonly columnHeight: number },
+  {
+    listHeight,
+    columnHeight,
+    columnCount,
+  }: { readonly listHeight: number; readonly columnHeight: number; readonly columnCount: number },
   current = LIST_COLUMN,
 ): number {
   const shownIn = (column: number) => {
@@ -52,8 +56,8 @@ export function columnShowingMost(
     return Math.min(bottom, end) - Math.max(top, start);
   };
   if (top >= 0) return LIST_COLUMN;
-  let best = Math.max(LIST_COLUMN, Math.floor(-bottom / columnHeight));
-  for (let column = best + 1; -column * columnHeight > top; column += 1)
+  let best = Math.min(columnCount - 1, Math.max(LIST_COLUMN, Math.floor(-bottom / columnHeight)));
+  for (let column = best + 1; column < columnCount; column += 1)
     if (shownIn(column) > shownIn(best)) best = column;
   const shown = shownIn(current);
   return shown > 0 && shown * PAGE_MOVE_RATIO >= shownIn(best) ? current : best;
@@ -211,7 +215,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
   const placePages = (
     seam: { readonly row: number; readonly offset: number },
     placements: ReadonlyArray<TimelineColumnRange>,
-    heights: { readonly listHeight: number; readonly columnHeight: number },
+    windows: Parameters<typeof columnShowingMost>[1],
   ) => {
     const { rows } = layout;
     const next = new Map<string, number>();
@@ -219,7 +223,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
       const row = rows[index];
       if (row?.kind !== "html-render") return;
       const rect = { top, bottom: top + heightOf(index) };
-      next.set(row.id, columnShowingMost(rect, heights, pageColumns.get(row.id)));
+      next.set(row.id, columnShowingMost(rect, windows, pageColumns.get(row.id)));
     };
     const shown = placements.filter(({ first, last }) => first <= last);
     const first = Math.min(seam.row, ...shown.map((range) => range.first));
@@ -265,6 +269,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
     const pagesMoved = placePages(seam, placements, {
       listHeight: viewportHeight - topInset,
       columnHeight: Math.max(1, columnHeight - topInset - SEAM_OVERLAP_PX),
+      columnCount: layout.columnCount,
     });
     if (!sameRanges(placements, ranges)) {
       ranges = placements.map(({ first, last }) => ({ first, last }));

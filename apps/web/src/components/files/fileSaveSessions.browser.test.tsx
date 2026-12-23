@@ -1,4 +1,3 @@
-import { render, fakeTimers } from "../../../test/render";
 import { AuthFilesystemWriteScope, type AuthSessionState } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ProjectWriteFileError } from "@t3tools/contracts/project";
@@ -150,6 +149,100 @@ describe("file save sessions in React", () => {
       "- jam",
     ]);
     expect(onPendingChange).toHaveBeenLastCalledWith("README.md", false);
+  });
+
+  describe("of a file outside the project", () => {
+    const host = { ...target, relativePath: "/etc/hosts" };
+    const refused = (failure: "changed_on_disk" | "operation_failed") =>
+      AsyncResult.failure(
+        Cause.fail(
+          new ProjectWriteFileError({ cwd: host.cwd, relativePath: host.relativePath, failure }),
+        ),
+      );
+    const answerLost = AsyncResult.failure(Cause.interrupt());
+    /** A server holding `disk`, which refuses a save that did not start from it. */
+    const serve = (state: { disk: string }, answer: (contents: string) => unknown) =>
+      runAtomCommand.mockReset().mockImplementation(async (_registry, _command, { input }) => {
+        if (input.previousContents !== state.disk) return refused("changed_on_disk");
+        return answer(input.contents);
+      });
+    function OutsideFile({ file = host }) {
+      useFileSaveSession(file, onPendingChange);
+      return null;
+    }
+
+    it("goes on from a save whose answer was lost", async () => {
+      const state = { disk: "base" };
+      serve(state, (contents) => {
+        const lost = state.disk === "base";
+        state.disk = contents;
+        return lost ? answerLost : AsyncResult.success(undefined);
+      });
+      await using _screen = await render(<OutsideFile />, { router: false });
+      using _timers = fakeTimers();
+      typeIn(host, "first", "base");
+      await vi.runAllTimersAsync();
+      expect(state.disk).toBe("first");
+      typeIn(host, "first and second", "first");
+      await vi.runAllTimersAsync();
+
+      expect(state.disk).toBe("first and second");
+      expect(onPendingChange).toHaveBeenLastCalledWith("/etc/hosts", false);
+    });
+
+    it("keeps a version that only matches a save the server refused", async () => {
+      const state = { disk: "base" };
+      serve(state, () => refused("operation_failed"));
+      await using _screen = await render(<OutsideFile />, { router: false });
+      using _timers = fakeTimers();
+      typeIn(host, "same text", "base");
+      await vi.runAllTimersAsync();
+      // Another program writes that text itself, and the file can be written again.
+      state.disk = "same text";
+      serve(state, (contents) => {
+        state.disk = contents;
+        return AsyncResult.success(undefined);
+      });
+      typeIn(host, "mine", "same text");
+      await vi.runAllTimersAsync();
+
+      expect(state.disk).toBe("same text");
+      dropFileDraft(host);
+    });
+
+    it("writes nothing more once the edits are discarded", async () => {
+      const add = vi.spyOn(toastManager, "add");
+      // The notice of a failed save outlives its test, and one shows per file.
+      const file = { ...host, relativePath: "/etc/discarded" };
+      const state = { disk: "base" };
+      serve(state, () => answerLost);
+      await using _screen = await render(<OutsideFile file={file} />, { router: false });
+      using _timers = fakeTimers();
+      typeIn(file, "lost", "base");
+      await vi.runAllTimersAsync();
+      // One notice shows per file, so the first has to leave before the conflict's appears.
+      add.mock.lastCall![0].onRemove!();
+      state.disk = "someone else's";
+      typeIn(file, "mine", "lost");
+      await vi.runAllTimersAsync();
+      const conflict = add.mock.calls.findLast(([toast]) => toast.actionProps !== undefined)![0];
+
+      state.disk = "lost";
+      let answer = (_result: unknown) => {};
+      runAtomCommand.mockReset().mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = resolve;
+          }),
+      );
+      typeIn(file, "mine, again", "mine");
+      await vi.runAllTimersAsync();
+      conflict.actionProps!.onClick!({} as never);
+      answer(refused("changed_on_disk"));
+      await vi.runAllTimersAsync();
+
+      expect(runAtomCommand).toHaveBeenCalledOnce();
+    });
   });
 
   it("saves and asks before the page closes only while typed text is not on disk", async () => {

@@ -61,7 +61,7 @@ const staticPages = new Map<string, Promise<boolean>>();
 /** Whether a page only shows something: no script of its own, and nothing a reader can change. */
 async function readIsStatic(src: string): Promise<boolean> {
   const response = await fetch(src);
-  if (!response.ok) return false;
+  if (!response.ok) throw new Error(`Reading the page failed with status ${response.status}.`);
   const page = new DOMParser().parseFromString(await response.text(), "text/html");
   const ownScript = page.querySelector("#t3-theme ~ script");
   return (
