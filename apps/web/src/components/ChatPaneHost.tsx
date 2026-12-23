@@ -59,6 +59,7 @@ import {
   showPaneTab,
   showTabInOtherWindow,
   showThreadChat,
+  windowThread,
   splitEmptyPane,
 } from "../chatPaneActions";
 import {
@@ -97,6 +98,11 @@ import {
 } from "../composerHandleContext";
 import { useComposerDraftStore, type DraftId } from "../composerDraftStore";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
+import {
+  registerCommandPaletteWindow,
+  useCommandPalettePlace,
+  useCommandPaletteStore,
+} from "../commandPaletteStore";
 import { useResizeDrag } from "../hooks/useResizeDrag";
 import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { getClientSettings } from "../hooks/useSettings";
@@ -140,6 +146,7 @@ import {
   isThreadRouteSnapshotAuthoritative,
   resolveThreadRouteRenderState,
   resolveThreadRouteTarget,
+  setRouterThread,
   type ThreadRouteTarget,
 } from "../threadRoutes";
 import { ensurePierreIconSprite } from "../pierre-icons";
@@ -171,6 +178,8 @@ import {
 } from "./toolTab/toolTabLabel";
 import { ToolTabView, useToolThread } from "./toolTab/ToolTabView";
 import { useUnsavedFileSurfaces } from "./toolTab/threadSurfaceState";
+import { installChatRouteCommands } from "../shortcuts/chatRouteCommands";
+import { installWindowPaletteCommands } from "../shortcuts/commandPaletteCommands";
 import { isRightPanelShortcutBlockedByContextMenu } from "../shortcuts/rightPanelShortcuts";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./chat/composerFocusRedirect";
 import { ThreadRouteView } from "./ThreadRouteView";
@@ -190,6 +199,7 @@ import {
   MenuTrigger,
 } from "./ui/menu";
 import { Popover, PopoverPopup } from "./ui/popover";
+import { usePortalContainer } from "./ui/portal-container";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { SidebarInset } from "./ui/sidebar";
 import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
@@ -306,7 +316,7 @@ function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boole
     history.current = recent;
     if (!enabled || pane.tabs.length < 2) return;
     const cycle = (mru: boolean, direction: 1 | -1) => (event: KeyboardEvent) => {
-      if (isPaletteOver(view)) return false;
+      if (isCommandPaletteOpen(view)) return false;
       event.preventDefault();
       event.stopPropagation();
       const tabs = mru ? recent : pane.tabs;
@@ -1355,7 +1365,23 @@ export function PaneWindow({
 }) {
   const appRouter = useRouter();
   const [router] = useState(() => createPaneWindowRouter(appRouter, windowId));
+  const view = useOwnerWindow();
+  const popups = usePortalContainer();
+  const m = useStableCallback(useMessages());
+  const covered = useCommandPalettePlace(({ place }) => place?.view === view);
+  const inert = useCommandPaletteStore((state) => state.open) && covered;
   const ownerTab = useChatPaneStore((state) => paneWindowOwnerTab(state, windowId));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- gives the native window the palette and new-thread keys, for the thread it is on
+  useEffect(() => {
+    const stops = [
+      registerCommandPaletteWindow({ view, popups, router }),
+      installWindowPaletteCommands(view, () => ({ vscodeLayout: true })),
+      installChatRouteCommands(router, m, view),
+    ];
+    return () => {
+      for (const stop of stops) stop();
+    };
+  }, [m, popups, router, view]);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const stored = useChatPaneStore((state) => windowPaneLayout(state, windowId));
   const resolvePromotion = promotionIn(
@@ -1368,31 +1394,33 @@ export function PaneWindow({
   const tab = pane && activeChatTab(pane);
   return (
     <RouterContextProvider router={router}>
-      {named ? tab ? <PaneWindowTitle tab={tab} /> : <title>{APP_DISPLAY_NAME}</title> : null}
-      <header
-        data-chat-pane-title-bar=""
-        className={cn(
-          "drag-region flex h-(--workspace-topbar-height) shrink-0 items-center justify-between gap-2 bg-(--app-chrome-background) px-3 text-sm",
-          isElectron && "wco:pr-(--workspace-native-controls-inset)",
-          COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
-        )}
-      >
-        <span className="min-w-0 truncate font-medium">
-          {tab ? <RecentTabAnnouncement tab={tab} /> : null}
-        </span>
-        <div ref={setSlot} className="flex h-full shrink-0" />
-      </header>
-      <ChatPaneTitleBarSlot value={slot}>
-        <PaneGrid
-          windowId={windowId}
-          stored={stored}
-          reconciled={layout}
-          layout={layout}
-          background={false}
-          route={null}
-          ownerTab={ownerTab}
-        />
-      </ChatPaneTitleBarSlot>
+      <div className="contents" inert={inert}>
+        {named ? tab ? <PaneWindowTitle tab={tab} /> : <title>{APP_DISPLAY_NAME}</title> : null}
+        <header
+          data-chat-pane-title-bar=""
+          className={cn(
+            "drag-region flex h-(--workspace-topbar-height) shrink-0 items-center justify-between gap-2 bg-(--app-chrome-background) px-3 text-sm",
+            isElectron && "wco:pr-(--workspace-native-controls-inset)",
+            COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+          )}
+        >
+          <span className="min-w-0 truncate font-medium">
+            {tab ? <RecentTabAnnouncement tab={tab} /> : null}
+          </span>
+          <div ref={setSlot} className="flex h-full shrink-0" />
+        </header>
+        <ChatPaneTitleBarSlot value={slot}>
+          <PaneGrid
+            windowId={windowId}
+            stored={stored}
+            reconciled={layout}
+            layout={layout}
+            background={false}
+            route={null}
+            ownerTab={ownerTab}
+          />
+        </ChatPaneTitleBarSlot>
+      </div>
     </RouterContextProvider>
   );
 }
@@ -1418,7 +1446,9 @@ function createPaneWindowRouter(router: AppRouter, windowId: number): AppRouter 
     showLinkedCitation(location.href);
     return openChatInWindow(router, windowId, target);
   };
-  return Object.create(router, { navigate: { value: navigate } });
+  const own: AppRouter = Object.create(router, { navigate: { value: navigate } });
+  setRouterThread(own, () => windowThread(windowId));
+  return own;
 }
 
 /** Keeps the native windows of this layout open while it is on. */
@@ -1496,7 +1526,7 @@ function PaneGrid({
   }
   const focusOwnerTool = usePaneToolCommands(owner, focusedPane, windowId);
   const runCommand = useStableCallback((action: PaneCommand) => {
-    if (background || isPaletteOver(view) || !focusedPane) return false;
+    if (background || isCommandPaletteOpen(view) || !focusedPane) return false;
     switch (action) {
       case "open":
         return openDraftToSide(router, focusedPane);
@@ -1719,9 +1749,6 @@ type PaneCommand =
 const isLayerOpen = (view: Window) =>
   isRightPanelShortcutBlockedByContextMenu("rightPanel.close") ||
   view.document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null;
-
-/** The command palette is the main window's, and does not hold back keys pressed in another. */
-const isPaletteOver = (view: Window) => view === window && isCommandPaletteOpen();
 
 function registerPaneWindowCommands(view: Window, windowId: number, router: AnyRouter) {
   const commands: CommandHandlers = {

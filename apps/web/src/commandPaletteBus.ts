@@ -43,9 +43,9 @@ export function openCommandPalette(detail: CommandPaletteOpenDetail = {}): void 
 }
 
 /**
- * True while the palette popup is on screen, including its closing animation. The palette opens
- * in the main window only, so it never covers `view` when that is a thread pop-out.
+ * True while the palette popup covers `view`, by default the main window, including its closing
+ * animation.
  */
 export function isCommandPaletteOpen(view?: Window): boolean {
-  return (view === undefined || view === window) && isCommandPalettePopupMounted();
+  return isCommandPalettePopupMounted(view ?? window);
 }

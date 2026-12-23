@@ -7,6 +7,9 @@ import {
   reduceCommandPaletteUiState,
 } from "./components/CommandPalette.logic";
 import { getWorkspaceFocusRequestVersion } from "./lib/workspaceFocus";
+import type { AppRouter } from "./router";
+import { workingWindow } from "./threadPopoutStore";
+import { readRouterThread, type ThreadRouteTarget } from "./threadRoutes";
 
 const INITIAL_STATE: CommandPaletteUiState = {
   open: false,
@@ -17,21 +20,66 @@ const INITIAL_STATE: CommandPaletteUiState = {
 
 export const useCommandPaletteStore = create<CommandPaletteUiState>(() => INITIAL_STATE);
 
+/** Another window that can show the palette: where it mounts, and the router its window uses. */
+export interface CommandPaletteWindow {
+  readonly view: Window;
+  readonly popups: HTMLElement | undefined;
+  readonly router: AppRouter;
+}
+
+const paletteWindows = new Map<Window, CommandPaletteWindow>();
+
+/** The window that shows the palette, or showed it last, and what it was on. Null for this one. */
+export const useCommandPalettePlace = create<{
+  readonly place: (CommandPaletteWindow & { readonly thread: ThreadRouteTarget | null }) | null;
+}>(() => ({ place: null }));
+
+/** Lets the palette open in another window while that window is open. */
+export function registerCommandPaletteWindow(entry: CommandPaletteWindow): () => void {
+  paletteWindows.set(entry.view, entry);
+  return () => {
+    paletteWindows.delete(entry.view);
+    if (useCommandPalettePlace.getState().place?.view !== entry.view) return;
+    if (useCommandPaletteStore.getState().open)
+      dispatchCommandPalette({ _tag: "SetOpen", open: false });
+    useCommandPalettePlace.setState({ place: null });
+  };
+}
+
+const paletteView = () => useCommandPalettePlace.getState().place?.view ?? window;
+
 let returnFocus: { element: HTMLElement | null; href: string; focusRequest: number } | null = null;
 
-export function dispatchCommandPalette(action: CommandPaletteUiAction): void {
-  const state = useCommandPaletteStore.getState();
+/** Without a `view` the palette opens in the window in use. */
+export function dispatchCommandPalette(
+  action: CommandPaletteUiAction,
+  view = workingWindow(),
+): void {
+  let state = useCommandPaletteStore.getState();
+  // Asked for in one window while another shows it, it moves rather than closes.
+  const target = paletteWindows.get(view);
+  if (state.open && (target?.view ?? window) !== paletteView() && opensPalette(action))
+    state = { ...state, open: false };
   const next = reduceCommandPaletteUiState(state, action);
   if (!state.open && next.open) {
+    const doc = target ? view.document : document;
+    useCommandPalettePlace.setState({
+      place: target ? { ...target, thread: readRouterThread(target.router) } : null,
+    });
     // The workspace turns inert before the popup mounts, which blurs the opener.
     returnFocus = {
-      element: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+      element: doc.activeElement instanceof HTMLElement ? doc.activeElement : null,
       href: window.location.href,
       focusRequest: getWorkspaceFocusRequestVersion(),
     };
   }
   useCommandPaletteStore.setState(next, true);
 }
+
+const opensPalette = (action: CommandPaletteUiAction) =>
+  action._tag !== "BackToCommand" &&
+  action._tag !== "OpenChildSearch" &&
+  (action._tag !== "SetOpen" || action.open);
 
 /**
  * Where the closing palette should return focus: `false` when a command navigated or asked
@@ -57,9 +105,9 @@ export function getCommandPaletteOpener(): HTMLElement | null {
 
 let mountedPopups = 0;
 
-/** True while the palette popup is on screen, including its closing animation. */
-export function isCommandPalettePopupMounted(): boolean {
-  return mountedPopups > 0;
+/** True while the palette popup is on `view`'s screen, including its closing animation. */
+export function isCommandPalettePopupMounted(view: Window): boolean {
+  return mountedPopups > 0 && view === paletteView();
 }
 
 /** Called from inside the popup, so it counts exactly while the popup element is in the DOM. */

@@ -83,13 +83,18 @@ const MAIN_WINDOW_COMMANDS = [
   "usage.open",
 ] as const satisfies ReadonlyArray<KeybindingCommand>;
 
+// A window with tab groups runs the others itself, for the thread it is on.
+const PANE_MAIN_WINDOW_COMMANDS = [
+  "usage.open",
+] as const satisfies ReadonlyArray<KeybindingCommand>;
+
 /**
  * A pop-out window's own keys and focus: moving between its areas, and the app-wide commands,
  * which run in the main window. The chat registers its thread's commands itself.
  */
-function startPopoutWindow(view: Window): () => void {
+function startPopoutWindow(view: Window, hasPanes: boolean): () => void {
   const commands: CommandHandlers = {};
-  for (const command of MAIN_WINDOW_COMMANDS) {
+  for (const command of hasPanes ? PANE_MAIN_WINDOW_COMMANDS : MAIN_WINDOW_COMMANDS) {
     commands[command] = (event) => {
       if (!runMainWindowCommand(command, event)) return false;
       void window.desktopBridge?.revealWindow();
@@ -133,8 +138,9 @@ function PopoutFrame({
   readonly title: string | null;
   readonly children: ReactNode;
 }) {
+  const hasPanes = popout.panes !== null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the pop-out window's key scopes and area focus, and stops them when it closes
-  useEffect(() => startPopoutWindow(popout.window), [popout.window]);
+  useEffect(() => startPopoutWindow(popout.window, hasPanes), [hasPanes, popout.window]);
   const panelAnimations = usePanelAnimationSettings();
   return createPortal(
     <div

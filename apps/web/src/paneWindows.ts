@@ -1,6 +1,14 @@
 import { getMessages, msg } from "gt-react";
 
-import { chatPaneGridSize, ownerChatKeys, returnWindowTabs } from "./chatPaneActions";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import {
+  chatPaneGridSize,
+  ownerChatKeys,
+  paneTabThreadRef,
+  returnWindowTabs,
+  windowThread,
+} from "./chatPaneActions";
 import {
   chatPanes,
   chatTabKey,
@@ -17,6 +25,7 @@ import {
   closeThreadPopout,
   findPanePopout,
   openPanePopout,
+  paneWindowKey,
   type PoppedOutPanes,
   useThreadPopoutStore,
 } from "./threadPopoutStore";
@@ -118,6 +127,20 @@ export function startPaneWindows(
     );
   };
 
+  const syncThreads = () => {
+    const { paneThreads } = useThreadPopoutStore.getState();
+    const next = Object.fromEntries(
+      useChatPaneStore.getState().windows.map(({ id }) => {
+        const target = windowThread(id);
+        return [paneWindowKey(id), target && paneTabThreadRef(target)] as const;
+      }),
+    );
+    const keyOf = (ref: ScopedThreadRef | null | undefined) => ref && scopedThreadKey(ref);
+    const keys = new Set([...Object.keys(paneThreads), ...Object.keys(next)]);
+    if ([...keys].some((key) => keyOf(paneThreads[key]) !== keyOf(next[key])))
+      useThreadPopoutStore.setState({ paneThreads: next });
+  };
+
   const onPageHide = () => {
     leaving = true;
   };
@@ -131,6 +154,7 @@ export function startPaneWindows(
       saveBounds(name);
     }),
     useChatPaneStore.subscribe((state, previous) => {
+      if (state !== previous) syncThreads();
       if (state.windows !== previous.windows) void sync();
     }),
     // The tab in use decides which of a thread's tools counts as its active one.
@@ -139,6 +163,7 @@ export function startPaneWindows(
     }),
     () => window.removeEventListener("pagehide", onPageHide),
   ];
+  syncThreads();
   void sync().then(() => {
     // Each window opens in front, and the app starts in its main one.
     if (restores && hadFocus && !stopped) void window.desktopBridge?.revealWindow();

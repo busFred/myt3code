@@ -38,9 +38,9 @@ import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { readEnvironmentScope } from "../state/session";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
-import { resolveThreadRouteTarget } from "../threadRoutes";
+import { readRouterThread } from "../threadRoutes";
 import { useUiStateStore } from "../uiStateStore";
-import { type CommandHandler, registerCommands } from "./dispatcher";
+import { type CommandHandler, type CommandHandlers, registerCommands } from "./dispatcher";
 
 const CHAT_ROUTE_ID = "/_chat";
 
@@ -49,7 +49,12 @@ const CHAT_ROUTE_ID = "/_chat";
  * modal page (Settings, Usage) covers it. Everything is read at event time, so
  * the scope is registered once instead of re-registering on every store change.
  */
-export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () => void {
+export function installChatRouteCommands(
+  router: AnyRouter,
+  m: M = mSource,
+  /** A window beside the main one, which `router` belongs to. It takes the new-thread commands. */
+  view?: Window,
+): () => void {
   const handleNewThread = createNewThreadHandler(router);
   const scratch = createScratchProjectActions({
     environments: () =>
@@ -61,7 +66,7 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
     handleNewThread,
   });
 
-  const readRouteTarget = () => resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
+  const readRouteTarget = () => readRouterThread(router);
   const readRouteThreadRef = () => {
     const target = readRouteTarget();
     return target?.kind === "server" ? target.threadRef : null;
@@ -142,60 +147,72 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
       if (environmentId && canOperatePreview(environmentId)) dispatchPreviewAction(action);
     };
 
+  const newThreadCommands: CommandHandlers = {
+    "chat.newLocal": startNewLocal,
+    "chat.newWithoutProject": (event) => {
+      const { activeThread, activeDraftThread } = readThreadContext();
+      const environmentId = scratch.scratchEnvironmentId(
+        activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null,
+      );
+      if (environmentId === null) return;
+      claim(event);
+      void scratch.startScratchThread(environmentId);
+    },
+    "chat.new": (event) => {
+      const { sidebarExcludedEnvironmentIds, sidebarProjectScopeKeys } = useUiStateStore.getState();
+      const excludedEnvironmentIds = new Set(sidebarExcludedEnvironmentIds);
+      const groups = readProjectGroups(excludedEnvironmentIds);
+      const settings = getClientSettings();
+      const scopeKeys = resolveSidebarProjectScopeKeys({
+        groups,
+        keys: sidebarProjectScopeKeys,
+        settings: selectProjectGroupingSettings(settings),
+      });
+      const { activeThread, activeDraftThread } = readThreadContext();
+      const visibleGroups = pickableProjectGroups(groups);
+      const hasEnvironmentFilter = excludedEnvironmentIds.size > 0;
+      const scopedProjectRef = resolveScopedNewThreadProjectRef({
+        shiftKey: false,
+        scopedProjectGroups:
+          hasEnvironmentFilter && visibleGroups.length === 1
+            ? visibleGroups
+            : settings.boringSidebarEnabled
+              ? []
+              : visibleGroups.filter((group) => scopeKeys.includes(group.projectKey)),
+        viewed: activeThread ?? activeDraftThread,
+      });
+      if (scopedProjectRef) {
+        claim(event);
+        void handleNewThread(scopedProjectRef);
+        return;
+      }
+      if (
+        !shouldCreateNewThreadInCurrentProject(
+          hasEnvironmentFilter,
+          visibleGroups.length,
+          groups.length,
+        )
+      ) {
+        claim(event);
+        openCommandPalette({ open: "new-thread-in" });
+        return;
+      }
+      startNewLocal(event);
+    },
+  };
+  if (view)
+    return registerCommands(newThreadCommands, {
+      view,
+      when: () => !isCommandPaletteOpen(view),
+      context: () => ({
+        vscodeLayout: true,
+        draftThreadRoute: readRouteTarget()?.kind === "draft",
+      }),
+    });
+
   return registerCommands(
     {
-      "chat.newLocal": startNewLocal,
-      "chat.newWithoutProject": (event) => {
-        const { activeThread, activeDraftThread } = readThreadContext();
-        const environmentId = scratch.scratchEnvironmentId(
-          activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null,
-        );
-        if (environmentId === null) return;
-        claim(event);
-        void scratch.startScratchThread(environmentId);
-      },
-      "chat.new": (event) => {
-        const { sidebarExcludedEnvironmentIds, sidebarProjectScopeKeys } =
-          useUiStateStore.getState();
-        const excludedEnvironmentIds = new Set(sidebarExcludedEnvironmentIds);
-        const groups = readProjectGroups(excludedEnvironmentIds);
-        const settings = getClientSettings();
-        const scopeKeys = resolveSidebarProjectScopeKeys({
-          groups,
-          keys: sidebarProjectScopeKeys,
-          settings: selectProjectGroupingSettings(settings),
-        });
-        const { activeThread, activeDraftThread } = readThreadContext();
-        const visibleGroups = pickableProjectGroups(groups);
-        const hasEnvironmentFilter = excludedEnvironmentIds.size > 0;
-        const scopedProjectRef = resolveScopedNewThreadProjectRef({
-          shiftKey: false,
-          scopedProjectGroups:
-            hasEnvironmentFilter && visibleGroups.length === 1
-              ? visibleGroups
-              : settings.boringSidebarEnabled
-                ? []
-                : visibleGroups.filter((group) => scopeKeys.includes(group.projectKey)),
-          viewed: activeThread ?? activeDraftThread,
-        });
-        if (scopedProjectRef) {
-          claim(event);
-          void handleNewThread(scopedProjectRef);
-          return;
-        }
-        if (
-          !shouldCreateNewThreadInCurrentProject(
-            hasEnvironmentFilter,
-            visibleGroups.length,
-            groups.length,
-          )
-        ) {
-          claim(event);
-          openCommandPalette({ open: "new-thread-in" });
-          return;
-        }
-        startNewLocal(event);
-      },
+      ...newThreadCommands,
       "preview.toggle": (event) => {
         claim(event);
         const threadRef = readRouteThreadRef();

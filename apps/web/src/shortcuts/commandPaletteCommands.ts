@@ -1,6 +1,7 @@
 import type { AnyRouter } from "@tanstack/react-router";
 import { msg, mSource, select, type M } from "gt-react";
 
+import { isCommandPaletteOpen } from "../commandPaletteBus";
 import {
   dispatchCommandPalette,
   isCommandPaletteMounted,
@@ -11,6 +12,7 @@ import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "../components/Comman
 import { toggleThemeEditorForTheme } from "../components/settings/themeEditorStore";
 import { toastManager } from "../components/ui/toast";
 import { getThemeSnapshot, setAppearanceMode } from "../hooks/useTheme";
+import { eventDocument } from "../lib/ownerWindow";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { type CommandHandler, type CommandScopeOptions, registerCommands } from "./dispatcher";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -36,8 +38,51 @@ const toggleOverlay =
     if (mode === null) return false;
     consume(event);
     if (event.repeat) return;
-    dispatchCommandPalette({ _tag: "ToggleMode", mode });
+    dispatchCommandPalette(
+      { _tag: "ToggleMode", mode },
+      eventDocument(event).defaultView ?? window,
+    );
   };
+
+const overlayCommands = {
+  "commandPalette.toggle": toggleOverlay("commandPalette.toggle"),
+  "filePicker.toggle": toggleOverlay("filePicker.toggle"),
+  "projectSearch.toggle": toggleOverlay("projectSearch.toggle"),
+} as const;
+
+// A child search (files, contents) goes back to the palette on Escape before
+// its own widgets or the dialog can treat the key as a close.
+const registerPaletteEscape = (view?: Window) =>
+  registerCommands(
+    {},
+    {
+      ...(view ? { view } : {}),
+      capture: true,
+      when: isCommandPaletteShortcutEvent,
+      onKeyDown: (event) => {
+        if (event.key !== "Escape") return false;
+        const { open, mode } = useCommandPaletteStore.getState();
+        if (!open || mode === "command" || !isCommandPaletteOpen(view)) return false;
+        consume(event);
+        if (event.repeat) return;
+        dispatchCommandPalette({ _tag: "BackToCommand" });
+      },
+    },
+  );
+
+/** The palette's keys in another window, which open it there. */
+export function installWindowPaletteCommands(
+  view: Window,
+  context: NonNullable<CommandScopeOptions["context"]>,
+): () => void {
+  const stops = [
+    registerPaletteEscape(view),
+    registerCommands(overlayCommands, { view, when: isCommandPaletteShortcutEvent, context }),
+  ];
+  return () => {
+    for (const stop of stops) stop();
+  };
+}
 
 /**
  * Palette, theme and usage shortcuts. They read the route, panels and theme
@@ -50,23 +95,7 @@ export function installCommandPaletteCommands(
   const m = options.messages ?? mSource;
   const readRouteTarget = () => resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
 
-  // A child search (files, contents) goes back to the palette on Escape before
-  // its own widgets or the dialog can treat the key as a close.
-  const disposeEscape = registerCommands(
-    {},
-    {
-      capture: true,
-      when: isCommandPaletteShortcutEvent,
-      onKeyDown: (event) => {
-        if (event.key !== "Escape") return false;
-        const { open, mode } = useCommandPaletteStore.getState();
-        if (!open || mode === "command") return false;
-        consume(event);
-        if (event.repeat) return;
-        dispatchCommandPalette({ _tag: "BackToCommand" });
-      },
-    },
-  );
+  const disposeEscape = registerPaletteEscape();
 
   const disposeCommands = registerCommands(
     {
@@ -112,9 +141,7 @@ export function installCommandPaletteCommands(
         dispatchCommandPalette({ _tag: "SetOpen", open: false });
         void router.navigate({ to: "/usage" });
       },
-      "commandPalette.toggle": toggleOverlay("commandPalette.toggle"),
-      "filePicker.toggle": toggleOverlay("filePicker.toggle"),
-      "projectSearch.toggle": toggleOverlay("projectSearch.toggle"),
+      ...overlayCommands,
     },
     {
       ...options,

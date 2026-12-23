@@ -1848,6 +1848,53 @@ it("gives a window its own tabs, takes tabs dragged to it, and returns them when
   expect(windows()).toEqual([]);
 });
 
+it("opens the palette in the window with the keyboard, for the chat that window is on", async () => {
+  using _styles = appStyles();
+  const [shown, moved] = [
+    threadWithHistory("palette-main", 1),
+    threadWithHistory("palette-other", 1),
+  ];
+  const { app } = await openAppWithTools(shown, `/${ENVIRONMENT_ID}/${shown.id}`, 1120, [moved]);
+  await using _app = app;
+  using _windows = { [Symbol.dispose]: closeAllThreadPopouts };
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`*[Thread ${shown.id}]`]), FIRST_DRAW);
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, moved.id);
+  await act(() => moveTabToNewWindow({ kind: "server", threadRef }));
+  const view = await vi.waitFor(() => {
+    const [popout] = useThreadPopoutStore.getState().popouts;
+    expect(popout && shownGroups(popout.window.document)).toEqual([`*[Thread ${moved.id}]`]);
+    return popout!.window;
+  }, FIRST_DRAW);
+  // A tool of the chat has the focus, as when the user reads its diff.
+  await act(() => useRightPanelStore.getState().open(threadRef, "diff"));
+  await vi.waitFor(() => expect(shownGroups(view.document).join(" ")).toContain("*[Diff]"));
+
+  const { KeyboardEvent: ViewKeyboardEvent } = view as unknown as typeof window;
+  const press = (key: string, init: KeyboardEventInit = {}) =>
+    act(
+      () =>
+        void (view.document.activeElement ?? view.document.body).dispatchEvent(
+          new ViewKeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
+        ),
+    );
+  const mod = navigator.platform.startsWith("Mac") ? { metaKey: true } : { ctrlKey: true };
+  await press("k", { code: "KeyK", ...mod });
+  const archive = await vi.waitFor(() => {
+    const row = [...view.document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) =>
+      option.textContent.includes("Archive"),
+    );
+    expect(row).toBeDefined();
+    return row!;
+  });
+  expect(document.querySelector("[data-command-palette]")).toBeNull();
+  await act(() => archive.click());
+  await vi.waitFor(() =>
+    expect(dispatchedCommands().filter((command) => command.type === "thread.archive")).toEqual([
+      expect.objectContaining({ threadId: moved.id }),
+    ]),
+  );
+});
+
 it("opens a chat's later tools in the window it moved to, and leaves the main one alone", async () => {
   const { app, threadRef, editor } = await openChatWithFileLink();
   await using _app = app;

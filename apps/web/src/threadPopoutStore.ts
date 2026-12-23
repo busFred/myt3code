@@ -62,7 +62,9 @@ export const useThreadPopoutStore = create<{
   readonly citations: Readonly<Record<string, ThreadPopoutCitation>>;
   /** The pop-out the user last worked in, by its key; null when that is the main window. */
   readonly workingKey: string | null;
-}>(() => ({ popouts: [], citations: {}, workingKey: null }));
+  /** The thread each window with tab groups is on, by the window's key. */
+  readonly paneThreads: Readonly<Record<string, ScopedThreadRef | null>>;
+}>(() => ({ popouts: [], citations: {}, workingKey: null, paneThreads: {} }));
 
 export interface ThreadPopoutCitation {
   readonly citation: AssistantCitation;
@@ -95,7 +97,7 @@ function findChatPopout(threadRef: ScopedThreadRef, shown = false): WindowPopout
   );
 }
 
-const paneWindowKey = (windowId: number) => `panes:${String(windowId)}`;
+export const paneWindowKey = (windowId: number) => `panes:${String(windowId)}`;
 
 export function findPanePopout(windowId: number): PanePopout | undefined {
   const key = paneWindowKey(windowId);
@@ -148,6 +150,13 @@ function noteWindowUse(key: string | null) {
     useThreadPopoutStore.setState({ workingKey: key });
 }
 
+/** The thread the window in use is on, when that window has tab groups and is not the main one. */
+export function useWorkingPaneThread(): ScopedThreadRef | null | undefined {
+  return useThreadPopoutStore((state) =>
+    state.workingKey === null ? undefined : state.paneThreads[state.workingKey],
+  );
+}
+
 /**
  * Notes a window as the one in use when it takes the focus, and when the user presses or types in
  * it: a page can miss the focus event, and a stale window here sends the next action to it.
@@ -176,6 +185,12 @@ export function useWorkingThreadPopout(): WindowPopout | undefined {
   return useThreadPopoutStore((state) =>
     state.popouts.find((popout) => popout.key === state.workingKey),
   );
+}
+
+/** As `useWorkingThreadPopout`, the window itself. */
+export function workingWindow(): Window {
+  const { popouts, workingKey } = useThreadPopoutStore.getState();
+  return popouts.find((popout) => popout.key === workingKey)?.window ?? globalThis.window;
 }
 
 let watchingMainWindowFocus = false;
