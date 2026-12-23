@@ -54,7 +54,10 @@ vi.mock("react", () => ({
   useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
 }));
 vi.mock("../chatPaneActions", () => ({ openThreadToSide: vi.fn() }));
-vi.mock("../threadPopoutActions", () => ({ popOutThread: vi.fn() }));
+vi.mock("../threadPopoutActions", () => ({
+  popOutThread: vi.fn(),
+  threadPopoutsOffered: () => false,
+}));
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ navigate: async () => recordEffect("project-settings") }),
 }));

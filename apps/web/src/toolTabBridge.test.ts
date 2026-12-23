@@ -9,12 +9,15 @@ import {
   EMPTY_CHAT_PANE_LAYOUT,
   openChatTab,
   openPaneTab,
+  openPaneWindow,
+  type PaneLayouts,
   splitChatPane,
   type ToolTab,
 } from "./chatPaneLayout.logic";
 import type { RightPanelSurface, ThreadRightPanelState } from "./rightPanelStore";
 import {
   followPanelChange,
+  followPanelChangeInWindows,
   type PanelChange,
   panelOnScreen,
   placeSavedPanel,
@@ -281,6 +284,42 @@ describe("followPanelChange", () => {
     expect(show(result.layout)).toEqual(["1: [a]", "2*: diff [~file:p.ts]"]);
     expect(result.replaced).toEqual([other]);
   });
+});
+
+it("keeps each tool in the window that has it, and opens new ones in their chat's window", () => {
+  const main = openChatTab(openChatTab(oneChat, chatB, "pinned"), tool("diff"), "pinned");
+  const layouts = openPaneWindow({ layout: main, windows: [] }, chatA, null);
+  const change = (before: PaneLayouts, from: SurfaceId[], ids: SurfaceId[], active: SurfaceId) =>
+    followPanelChangeInWindows(
+      before,
+      {
+        threadRef,
+        before: panel(from, from.at(-1) ?? null),
+        after: panel(ids, active),
+        byUser: true,
+        closing: false,
+      },
+      {
+        sizeOf: () => size,
+        isTyping: () => false,
+        windowInUse: 1,
+        askedPaneId: null,
+        unseen: () => false,
+        ownerChatKeys: new Set([chatTabKey(chatA)]),
+        holdsFiles: (tab) => tab.surfaceId.startsWith("file"),
+      },
+    ).layouts;
+  const shown = ({ layout, windows }: PaneLayouts) =>
+    [layout, ...windows.map((entry) => entry.layout)].map(show);
+
+  const withFile = change(layouts, ["diff"], ["diff", "file:p.ts"], "file:p.ts");
+  expect(shown(withFile)).toEqual([["1*: b [diff]"], ["1001: [a]", "1002*: [~file:p.ts]"]]);
+  // A tool that is open elsewhere shows there and is not opened twice.
+  const diffAgain = change(withFile, ["diff", "file:p.ts"], ["diff", "file:p.ts"], "diff");
+  expect(shown(diffAgain)).toEqual(shown(withFile));
+  // A page cannot leave the main window, whichever window asked.
+  const withPage = change(withFile, ["diff", "file:p.ts"], ["diff", "browser:1"], "browser:1");
+  expect(shown(withPage)[0]).toEqual(["1*: b diff [browser:1]"]);
 });
 
 it("places an older version's open panel right of the chat, which keeps the focus", () => {

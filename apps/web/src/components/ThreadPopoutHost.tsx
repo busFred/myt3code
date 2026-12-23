@@ -5,11 +5,11 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { KeybindingCommand, ScopedThreadRef } from "@t3tools/contracts";
 import { type NavigateOptions, RouterContextProvider, useRouter } from "@tanstack/react-router";
 import { T } from "gt-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { useComposerDraftStore } from "../composerDraftStore";
 import { ComposerHandleContext } from "../composerHandleContext";
+import { useLayoutMode } from "../hooks/useSettings";
 import { OwnerWindowContext } from "../lib/ownerWindow";
 import { moveWorkspaceFocus, startWorkspaceFocusIn } from "../lib/workspaceFocus";
 import { usePanelAnimationSettings } from "../panelAnimations";
@@ -32,9 +32,13 @@ import {
   closeThreadPopout,
   revealThreadPopout,
   useThreadPopoutStore,
+  type PanePopout,
   type ThreadPopout,
+  type WindowPopout,
 } from "../threadPopoutStore";
+import { usePaneHost } from "../vscodeLayout";
 import type { ChatComposerHandle } from "./chat/ChatComposer";
+import { ThreadContextDragGhost } from "./chat/ThreadContextDragGhost";
 import { ConfirmDialogHost } from "./ConfirmDialogHost";
 import { QuitHoldOverlay } from "./QuitHoldOverlay";
 import { Button } from "./ui/button";
@@ -55,8 +59,8 @@ function createPopoutRouter(router: AppRouter): AppRouter {
     const target = useThreadPopoutStore
       .getState()
       .popouts.find(
-        (popout) =>
-          popout.tool === null && isThreadRoutePathname(location.pathname, popout.threadRef),
+        (popout): popout is ThreadPopout =>
+          popout.panes === null && isThreadRoutePathname(location.pathname, popout.threadRef),
       );
     if (target === undefined) {
       void window.desktopBridge?.revealWindow();
@@ -118,8 +122,43 @@ function startPopoutWindow(view: Window): () => void {
   };
 }
 
+/** Draws into a window: its name, its keys and its dialogs, around what it shows. */
+function PopoutFrame({
+  popout,
+  title,
+  children,
+}: {
+  readonly popout: WindowPopout;
+  /** Null when the content names the window. */
+  readonly title: string | null;
+  readonly children: ReactNode;
+}) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the pop-out window's key scopes and area focus, and stops them when it closes
+  useEffect(() => startPopoutWindow(popout.window), [popout.window]);
+  const panelAnimations = usePanelAnimationSettings();
+  return createPortal(
+    <div
+      className="flex h-dvh min-h-0 flex-col bg-background text-foreground"
+      data-panel-animations={panelAnimations.active ? "true" : "false"}
+      style={{ "--panel-animation-duration": `${panelAnimations.durationMs}ms` } as CSSProperties}
+    >
+      {/* React moves a title to the head of the document it is drawn in: the native window's name. */}
+      {title === null ? null : <title>{title}</title>}
+      <OwnerWindowContext value={popout.window}>
+        <PortalContainerContext value={popout.popups}>
+          <ConfirmDialogHost />
+          <SharedTooltipProvider>{children}</SharedTooltipProvider>
+          <ThreadContextDragGhost />
+        </PortalContainerContext>
+      </OwnerWindowContext>
+      <QuitHoldOverlay />
+    </div>,
+    popout.chat,
+  );
+}
+
 function ThreadPopoutWindow({ popout }: { readonly popout: ThreadPopout }) {
-  const { threadRef, ChatView, tool } = popout;
+  const { threadRef, ChatView } = popout;
   const router = useRouter();
   const [popoutRouter] = useState(() => createPopoutRouter(router));
   const shell = useQuietThreadShell(threadRef);
@@ -132,7 +171,6 @@ function ThreadPopoutWindow({ popout }: { readonly popout: ThreadPopout }) {
   const hidden = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom).has(
     threadKey(threadRef),
   );
-  const hasDraft = useComposerDraftStore((store) => store.getDraftSessionByRef(threadRef) !== null);
   // The thread route leaves a thread for the same reasons.
   const gone =
     hidden ||
@@ -141,64 +179,59 @@ function ThreadPopoutWindow({ popout }: { readonly popout: ThreadPopout }) {
       serverThreadExists: shell !== null,
       serverThreadDeleted: shell?.deletedAt != null,
       unlistedThreadDetail: unlistedDetail,
-      // Only a tool can be in a window before its thread is on the server.
-      draftThreadExists: tool !== null && hasDraft,
+      draftThreadExists: false,
     }) === "missing";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the native window once its thread is deleted, archived or hidden by a tag filter
   useEffect(() => {
-    if (!gone) return;
-    if (tool) tool.onThreadGone();
-    else closeThreadPopout(threadRef);
-  }, [gone, threadRef, tool]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the pop-out window's key scopes and area focus, and stops them when it closes
-  useEffect(() => startPopoutWindow(popout.window), [popout.window]);
-  const panelAnimations = usePanelAnimationSettings();
+    if (gone) closeThreadPopout(threadRef);
+  }, [gone, threadRef]);
   const broadcasting = useBroadcastMode(popout.window);
   const composerRef = useRef<ChatComposerHandle | null>(null);
 
   if (gone) return null;
-  return createPortal(
-    <div
-      className="flex h-dvh min-h-0 flex-col bg-background text-foreground"
-      data-panel-animations={panelAnimations.active ? "true" : "false"}
-      style={{ "--panel-animation-duration": `${panelAnimations.durationMs}ms` } as CSSProperties}
-    >
-      {/* React moves a title to the head of the document it is drawn in: the native window's name. */}
-      {tool && !broadcasting ? null : (
-        <title>{broadcasting ? APP_DISPLAY_NAME : shell?.title}</title>
-      )}
+  return (
+    <PopoutFrame popout={popout} title={broadcasting ? APP_DISPLAY_NAME : (shell?.title ?? "")}>
       <RouterContextProvider router={popoutRouter}>
-        <OwnerWindowContext value={popout.window}>
-          <PortalContainerContext value={popout.popups}>
-            <ConfirmDialogHost />
-            <SharedTooltipProvider>
-              {tool ? (
-                <tool.View popout={popout} tool={tool} named={!broadcasting} />
-              ) : (
-                <ComposerHandleContext value={composerRef}>
-                  <ChatView
-                    environmentId={threadRef.environmentId}
-                    threadId={threadRef.threadId}
-                    routeKind="server"
-                  />
-                </ComposerHandleContext>
-              )}
-            </SharedTooltipProvider>
-          </PortalContainerContext>
-        </OwnerWindowContext>
+        <ComposerHandleContext value={composerRef}>
+          <ChatView
+            environmentId={threadRef.environmentId}
+            threadId={threadRef.threadId}
+            routeKind="server"
+          />
+        </ComposerHandleContext>
       </RouterContextProvider>
-      <QuitHoldOverlay />
-    </div>,
-    popout.chat,
+    </PopoutFrame>
   );
 }
 
-/** Draws each popped-out thread or tool into its window. */
+function PanePopoutWindow({ popout }: { readonly popout: PanePopout }) {
+  const { id, View } = popout.panes;
+  const broadcasting = useBroadcastMode(popout.window);
+  return (
+    <PopoutFrame popout={popout} title={broadcasting ? APP_DISPLAY_NAME : null}>
+      <View windowId={id} named={!broadcasting} />
+    </PopoutFrame>
+  );
+}
+
+/** Draws each window beside the main one. */
 export function ThreadPopoutHost() {
   const popouts = useThreadPopoutStore((state) => state.popouts);
+  const paneHost = usePaneHost(useLayoutMode() === "vscode");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the native windows when a route without the app shell, such as /connect, unmounts this host
   useEffect(() => closeAllThreadPopouts, []);
-  return popouts.map((popout) => <ThreadPopoutWindow key={popout.name} popout={popout} />);
+  return (
+    <>
+      {paneHost ? <paneHost.PaneWindows /> : null}
+      {popouts.map((popout) =>
+        popout.panes ? (
+          <PanePopoutWindow key={popout.name} popout={popout} />
+        ) : (
+          <ThreadPopoutWindow key={popout.name} popout={popout} />
+        ),
+      )}
+    </>
+  );
 }
 
 /** What the main window shows for a thread that is open in its own window. */

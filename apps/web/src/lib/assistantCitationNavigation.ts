@@ -166,6 +166,14 @@ export function openAssistantCitation(
   void navigate(assistantCitationNavigation(citation, parentThreadId));
 }
 
+/** Shows the quote a link names in the window outside the main one that has its chat. */
+export function showLinkedCitation(href: string) {
+  const citation = assistantCitationFromLocation(href);
+  if (!citation) return;
+  const threadRef = scopeThreadRef(citation.environmentId, citation.threadId);
+  showThreadPopoutCitation(threadRef, { citation, activation: randomUUID() });
+}
+
 /**
  * Reveals the location's side chat quote in its tab on `parentThreadId`, moving off the side
  * chat's own route. Links, reloads and late-loading shells all land here, not only clicks. The

@@ -4,10 +4,12 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 
 import { act, render } from "../../../test/render";
+import { type PanePopout, useThreadPopoutStore } from "../../threadPopoutStore";
 import {
   dropThreadContext,
   endThreadContextDrag,
   moveThreadContextDrag,
+  startChatPaneTabDrag,
   THREAD_CONTEXT_DROP_EVENT,
   threadContextDropTargetProps,
   useThreadContextDrop,
@@ -96,5 +98,75 @@ describe("useThreadContextDrop", () => {
     expect(composer.hasAttribute("data-thread-context-over")).toBe(true);
     expect(dropThreadContext(inside, refs, true)).toBe(true);
     expect(onDrop).toHaveBeenCalledOnce();
+  });
+
+  it("marks the group under the pointer when a tab leaves its window, and lets Escape cancel", async () => {
+    const view = window.open("about:blank", "drag-target", "popup,width=800,height=600")!;
+    using _view = { [Symbol.dispose]: () => view.close() };
+    const popout = { key: "panes:1", window: view, threadRef: null, panes: { id: 1 } };
+    useThreadPopoutStore.setState({ popouts: [popout as PanePopout] });
+    using _popouts = { [Symbol.dispose]: () => useThreadPopoutStore.setState({ popouts: [] }) };
+    using _drag = { [Symbol.dispose]: endThreadContextDrag };
+    /** A tab over a group, made by this page as the app makes them, and shown by `doc`. */
+    const addGroup = (doc: Document) => {
+      const pane = document.createElement("div");
+      pane.dataset.chatPane = "1";
+      pane.style.cssText = "position:fixed;left:20px;top:20px;width:300px;height:200px";
+      const tab = pane.appendChild(document.createElement("button"));
+      doc.body.append(pane);
+      return { pane, tab, [Symbol.dispose]: () => pane.remove() };
+    };
+    using main = addGroup(document);
+    using other = addGroup(view.document);
+    const point = (type: string, at: PointerEventInit) =>
+      new PointerEvent(type, {
+        bubbles: true,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        button: type === "pointermove" ? -1 : 0,
+        buttons: 1,
+        ...at,
+      });
+    const start = (tab: HTMLElement) => {
+      tab.addEventListener(
+        "pointerdown",
+        (event) =>
+          startChatPaneTabDrag(
+            event,
+            {
+              kind: "server",
+              threadRef: { environmentId: ENVIRONMENT_ID, threadId: "a" as ThreadId },
+            },
+            "Thread",
+          ),
+        { once: true },
+      );
+      tab.dispatchEvent(point("pointerdown", { clientX: 30, clientY: 30 }));
+    };
+    const mark = ({ pane }: { pane: HTMLElement }) => pane.dataset.chatPaneDrop;
+
+    // The native frame around the other window's page.
+    const side = Math.max(0, (view.outerWidth - view.innerWidth) / 2);
+    const top = Math.max(0, view.outerHeight - view.innerHeight - side);
+    start(main.tab);
+    document.dispatchEvent(
+      point("pointermove", {
+        clientX: -9000,
+        clientY: -9000,
+        screenX: Math.round(view.screenX + side + 310),
+        screenY: Math.round(view.screenY + top + 120),
+      }),
+    );
+    expect([mark(main), mark(other)]).toEqual([undefined, "right"]);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(mark(other)).toBeUndefined();
+
+    // A drag that begins in the other window hears that window's pointer.
+    start(other.tab);
+    view.document.dispatchEvent(point("pointermove", { clientX: 170, clientY: 215 }));
+    expect([mark(main), mark(other)]).toEqual([undefined, "down"]);
+    view.document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(mark(other)).toBeUndefined();
   });
 });

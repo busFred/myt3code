@@ -50,7 +50,7 @@ import {
   threadPopoutWindow,
   useThreadPopoutStore,
 } from "~/threadPopoutStore";
-import { openToolWindow } from "~/toolWindows";
+import { moveTabToNewWindow } from "~/chatPaneActions";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
@@ -1333,7 +1333,7 @@ const TOOL_DIFF = [
 async function openAppWithTools(thread: FakeThread, path: string, width = 1600) {
   await using stack = new AsyncDisposableStack();
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
-  useChatPaneStore.setState({ layout: EMPTY_CHAT_PANE_LAYOUT });
+  useChatPaneStore.setState({ layout: EMPTY_CHAT_PANE_LAYOUT, windows: [] });
   useClosedViewStore.setState({ entries: [] });
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   const terminals: TerminalMetadataStreamEvent = {
@@ -1523,8 +1523,8 @@ it("draws a file, a diff and a terminal of a thread whose chat is not mounted", 
  * Each group's tab names, the shown one in brackets, the focused group marked with `*`. The app
  * keeps its terminal list across tests, so a terminal shows its own label or only its id.
  */
-const shownGroups = () =>
-  Array.from(document.querySelectorAll<HTMLElement>("[data-chat-pane]"), (group) => {
+const shownGroups = (doc: Document = document) =>
+  Array.from(doc.querySelectorAll<HTMLElement>("[data-chat-pane]"), (group) => {
     const tabs = Array.from(group.querySelectorAll('[role="tab"]'), (tab) => {
       const name = tab.textContent.replace(TERMINAL_TAB, "Terminal");
       return tab.getAttribute("aria-selected") === "true" ? `[${name}]` : name;
@@ -1702,7 +1702,7 @@ it("closes only the focused group's shown tab, wherever the keyboard is, and reo
   await vi.waitFor(() => expect(shownGroups()).toEqual([`*[${TABS_CHAT}]`, "[tool.ts] Diff"]));
 });
 
-it("draws a tool in its own window only, saves its edits, and brings its tab back", async () => {
+it("gives a window its own tabs, takes tabs dragged to it, and returns them when it closes", async () => {
   const { app, threadRef } = await openChatWithFileLink();
   await using _app = app;
   const writes: string[] = [];
@@ -1723,35 +1723,92 @@ it("draws a tool in its own window only, saves its edits, and brings its tab bac
     );
   const panel = useRightPanelStore.getState();
   await act(() => panel.openFile(threadRef, "src/tool.ts"));
+  await vi.waitFor(() => expect(shownCode(group(1))).toContain("fromThreadRef"), FIRST_DRAW);
+  await userEvent.click(group(1).querySelector("diffs-container")!);
+  await userEvent.keyboard("edited");
   await act(() => panel.openTerminal(threadRef, TOOL_TERMINAL_ID));
   const all = [`[${TABS_CHAT}]`, "*tool.ts [Terminal]"];
   await vi.waitFor(() => expect(shownGroups()).toEqual(all));
   await vi.waitFor(() => expect(terminals()).toEqual([1]), FIRST_DRAW);
 
-  expect(await openToolWindow(toolTab(`terminal:${TOOL_TERMINAL_ID}`))).toBe(true);
+  await act(() => moveTabToNewWindow(toolTab(`terminal:${TOOL_TERMINAL_ID}`)));
   await vi.waitFor(() => expect(terminals()).toEqual([0, 1]), FIRST_DRAW);
   expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*[tool.ts]"]);
   // Asking for it again shows its window, not a second terminal.
   await act(() => panel.openTerminal(threadRef, TOOL_TERMINAL_ID));
   expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*[tool.ts]"]);
+  const [view] = windows() as [Window];
+  await vi.waitFor(() => expect(view.document.title).toMatch(TERMINAL_TAB));
 
-  await vi.waitFor(() => expect(shownCode(group(1))).toContain("fromThreadRef"), FIRST_DRAW);
-  await userEvent.click(group(1).querySelector("diffs-container")!);
-  await userEvent.keyboard("edited");
-  expect(await openToolWindow(toolTab("file:src/tool.ts"))).toBe(true);
+  // A file dropped on the window's tabs keeps the edit made here.
+  const tab = page.getByRole("tab", { name: /tool\.ts/ }).element();
+  const from = tab.getBoundingClientRect();
+  const strip = view.document.querySelector('[data-chat-pane-tabs] [role="tab"]')!;
+  const to = strip.getBoundingClientRect();
+  const side = Math.max(0, (view.outerWidth - view.innerWidth) / 2);
+  const top = Math.max(0, view.outerHeight - view.innerHeight - side);
+  const drag = (on: EventTarget, type: string, point: Partial<PointerEventInit>) =>
+    on.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        button: type === "pointermove" ? -1 : 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        view: window,
+        ...point,
+      }),
+    );
+  // Outside this window, over the left half of the other one's first tab.
+  const over = {
+    clientX: -5000,
+    clientY: -5000,
+    screenX: Math.round(view.screenX + side + to.left + 4),
+    screenY: Math.round(view.screenY + top + to.top + 4),
+  };
+  drag(tab, "pointerdown", { clientX: from.left + 20, clientY: from.top + 10 });
+  drag(document, "pointermove", over);
+  await vi.waitFor(() =>
+    expect(view.document.querySelector('[data-chat-pane-insert="before"]')).not.toBeNull(),
+  );
+  await act(() => void drag(document, "pointerup", over));
   await vi.waitFor(() => {
     expect(shownGroups()).toEqual([`*[${TABS_CHAT}]`]);
-    expect(shownCode(windows()[1]!.document)).toContain("edited");
+    expect(shownGroups(view.document)).toEqual(["*[tool.ts] Terminal"]);
+    expect(shownCode(view.document)).toContain("edited");
     expect(writes.at(-1)).toContain("edited");
   }, FIRST_DRAW);
-
-  const [terminalWindow, fileWindow] = windows();
-  await act(() => terminalWindow!.close());
-  await vi.waitFor(() => expect(terminals()).toEqual([1, 0]), FIRST_DRAW);
-  await act(() => fileWindow!.close());
-  await vi.waitFor(() => expect(shownGroups()).toHaveLength(2));
+  await act(() => view.close());
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`*${TABS_CHAT} [tool.ts] Terminal`]));
   expect(windows()).toEqual([]);
-  expect(shownGroups().join(" ")).toContain("tool.ts");
+});
+
+it("opens a chat's later tools in the window it moved to, and leaves the main one alone", async () => {
+  const { app, threadRef, editor } = await openChatWithFileLink();
+  await using _app = app;
+  using _windows = { [Symbol.dispose]: closeAllThreadPopouts };
+  const { href } = editor.router.history.location;
+  await act(() => moveTabToNewWindow({ kind: "server", threadRef }));
+  const view = await vi.waitFor(() => {
+    const [popout] = useThreadPopoutStore.getState().popouts;
+    expect(popout && shownGroups(popout.window.document)).toEqual([`*[${TABS_CHAT}]`]);
+    return popout!.window;
+  }, FIRST_DRAW);
+  await act(() => useRightPanelStore.getState().open(threadRef, "diff"));
+  await vi.waitFor(() => expect(shownGroups(view.document).join(" ")).toContain("[Diff]"));
+  expect(shownGroups()).toEqual(["*"]);
+
+  // Going to the chat from the main window shows it where it is.
+  await act(() =>
+    editor.router.navigate({ to: "/$environmentId/$threadId", params: { ...threadRef } }),
+  );
+  await vi.waitFor(() => expect(shownGroups(view.document).join(" ")).toContain(`*[${TABS_CHAT}]`));
+  expect(shownGroups()).toEqual(["*"]);
+  expect(editor.router.history.location.href).toBe(href);
+
+  await act(() => view.close());
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`*[${TABS_CHAT}] Diff`]));
 });
 
 it("shows the same tabs and focused tool after a reload", async () => {

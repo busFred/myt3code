@@ -3,11 +3,15 @@ import { createPortal } from "react-dom";
 
 import { textDirection } from "~/textDirection";
 
+import { useOwnerWindow } from "~/lib/ownerWindow";
+import { usePortalContainer } from "../ui/portal-container";
 import { useThreadContextDragGhost } from "./threadContextDrag";
 
 export function ThreadContextDragGhost() {
   const ghost = useThreadContextDragGhost();
-  if (ghost === null) return null;
+  const view = useOwnerWindow();
+  const container = usePortalContainer();
+  if (ghost?.view !== view) return null;
   return createPortal(
     <div
       aria-hidden="true"
@@ -24,6 +28,6 @@ export function ThreadContextDragGhost() {
         </span>
       ) : null}
     </div>,
-    document.body,
+    container ?? document.body,
   );
 }

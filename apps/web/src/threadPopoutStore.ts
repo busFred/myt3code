@@ -1,6 +1,7 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { AssistantCitation, ScopedThreadRef } from "@t3tools/contracts";
+import type { AssistantCitation, ScopedThreadRef, ThreadPopoutBounds } from "@t3tools/contracts";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
+import type { ComponentType } from "react";
 import { create } from "zustand";
 
 import { isElectron } from "./env";
@@ -8,50 +9,58 @@ import { readAppliedThemeCss, subscribeThemeCss } from "./themeCss";
 import { trackPenPresses } from "./lib/pressPointer";
 
 interface PopoutWindow {
-  /** The thread's key, or the tab key of a tool that has a window of its own. */
+  /** The thread's key, or a pane window's `panes:<id>`. */
   readonly key: string;
   /** The window's name, which is how the desktop app finds it. */
   readonly name: string;
-  readonly threadRef: ScopedThreadRef;
   readonly window: Window;
-  /** Where React draws the chat or tool. */
+  /** Where React draws the window's content. */
   readonly chat: HTMLElement;
   /** Where its menus, popovers, tooltips and dialogs mount. */
   readonly popups: HTMLElement;
   readonly stopMirroringStyles: () => void;
 }
 
-/** One tool of a thread, whose chat stays in the main window. */
-export interface PoppedOutTool {
-  readonly surfaceId: string;
-  readonly View: typeof import("./components/ToolPopoutView").ToolPopoutView;
-  /** Closes the window of a thread that is gone. */
-  readonly onThreadGone: () => void;
+/** What a window with the tab groups of the editor layout shows. */
+export interface PoppedOutPanes {
+  /** Its id in `chatPaneStore`, which owns its groups. */
+  readonly id: number;
+  readonly View: ComponentType<{
+    readonly windowId: number;
+    /** Whether the native window may show what it holds. */
+    readonly named: boolean;
+  }>;
+  /** Whether the window has the thread's chat in a tab, or in a tab the user can see. */
+  readonly holdsChat: (threadRef: ScopedThreadRef, shown?: boolean) => boolean;
+  /** Hears the native window close, however that came about. */
+  readonly onClosed: () => void;
 }
 
 /** What the window shows, which is loaded before the store lists the window. */
 type PopoutContent =
-  | { readonly ChatView: typeof import("./components/ChatView").default; readonly tool: null }
-  | { readonly ChatView: null; readonly tool: PoppedOutTool };
+  | {
+      readonly threadRef: ScopedThreadRef;
+      readonly ChatView: typeof import("./components/ChatView").default;
+      readonly panes: null;
+    }
+  | { readonly threadRef: null; readonly ChatView: null; readonly panes: PoppedOutPanes };
 
-export type ThreadPopout = PopoutWindow & PopoutContent;
-export type ToolPopout = Extract<ThreadPopout, { readonly tool: PoppedOutTool }>;
+export type WindowPopout = PopoutWindow & PopoutContent;
+export type ThreadPopout = Extract<WindowPopout, { readonly panes: null }>;
+export type PanePopout = Extract<WindowPopout, { readonly threadRef: null }>;
 
 /**
- * Threads, and single tools of them, shown in their own window. The window is an empty document this page draws into, so a
- * pop-out shares this page's connections, drafts and thread state instead of starting a client.
- *
- * Desktop only: a browser freezes the frames, timers and resize observers of a covered or
- * background page, which would freeze the pop-outs it draws. The desktop app keeps its page running.
+ * The windows beside the main one, each an empty document this page draws into. Desktop only: a
+ * browser freezes the frames and timers of a covered page, and with it the windows it draws.
  */
 export const useThreadPopoutStore = create<{
-  readonly popouts: ReadonlyArray<ThreadPopout>;
+  readonly popouts: ReadonlyArray<WindowPopout>;
   /**
-   * The quote each pop-out last went to, by thread key. The main window keeps a quote in its URL;
+   * The quote each thread outside the main window last went to, by thread key. The main window keeps a quote in its URL;
    * a pop-out must leave that URL alone.
    */
   readonly citations: Readonly<Record<string, ThreadPopoutCitation>>;
-  /** The pop-out the user last worked in, by thread key; null when that is the main window. */
+  /** The pop-out the user last worked in, by its key; null when that is the main window. */
   readonly workingKey: string | null;
 }>(() => ({ popouts: [], citations: {}, workingKey: null }));
 
@@ -69,10 +78,77 @@ let openedPopouts = 0;
 
 function findThreadPopout(threadRef: ScopedThreadRef): ThreadPopout | undefined {
   const key = scopedThreadKey(threadRef);
-  return useThreadPopoutStore.getState().popouts.find((popout) => popout.key === key);
+  return useThreadPopoutStore
+    .getState()
+    .popouts.find(
+      (popout): popout is ThreadPopout => popout.threadRef !== null && popout.key === key,
+    );
 }
 
-export function useThreadPopout(threadRef: ScopedThreadRef | null): ThreadPopout | undefined {
+/** The pop-out that has the thread's chat: its own window, or one with its tab. */
+function findChatPopout(threadRef: ScopedThreadRef, shown = false): WindowPopout | undefined {
+  return (
+    findThreadPopout(threadRef) ??
+    useThreadPopoutStore
+      .getState()
+      .popouts.find((popout) => popout.panes?.holdsChat(threadRef, shown) === true)
+  );
+}
+
+export const paneWindowKey = (windowId: number) => `panes:${String(windowId)}`;
+
+export function findPanePopout(windowId: number): PanePopout | undefined {
+  const key = paneWindowKey(windowId);
+  return useThreadPopoutStore
+    .getState()
+    .popouts.find((popout): popout is PanePopout => popout.panes !== null && popout.key === key);
+}
+
+/** The native window of a pane window, or this one for the main window's id, 0. */
+export function paneWindowView(windowId: number): Window | undefined {
+  return windowId === 0 ? window : findPanePopout(windowId)?.window;
+}
+
+/** The pane window the user last worked in; 0 is the main window. */
+export function paneWindowInUse(): number {
+  const { popouts, workingKey } = useThreadPopoutStore.getState();
+  return popouts.find((popout) => popout.key === workingKey)?.panes?.id ?? 0;
+}
+
+/** Brings a pane window forward, unless the user is in it already. */
+export function revealPaneWindow(windowId: number): void {
+  if (paneWindowInUse() === windowId) return;
+  if (windowId === 0) void window.desktopBridge?.revealWindow();
+  else {
+    const popout = findPanePopout(windowId);
+    if (popout) revealPopout(popout);
+  }
+}
+
+// The keys of the windows by last use, newest first; null is the main window.
+let usedWindows: ReadonlyArray<string | null> = [null];
+
+/** The main window and the pane windows, last used first. */
+export function paneViewsByUse(): Window[] {
+  const { popouts } = useThreadPopoutStore.getState();
+  const views = [
+    { key: null, view: window },
+    ...popouts
+      .filter(({ panes }) => panes)
+      .map((popout) => ({ key: popout.key, view: popout.window })),
+  ];
+  // A window the user has not worked in yet comes last.
+  const rank = (key: string | null) => usedWindows.indexOf(key) + 1 || Infinity;
+  return views.toSorted((a, b) => rank(a.key) - rank(b.key)).map(({ view }) => view);
+}
+
+function noteWindowUse(key: string | null) {
+  usedWindows = [key, ...usedWindows.filter((entry) => entry !== key)];
+  if (useThreadPopoutStore.getState().workingKey !== key)
+    useThreadPopoutStore.setState({ workingKey: key });
+}
+
+export function useThreadPopout(threadRef: ScopedThreadRef | null): WindowPopout | undefined {
   const key = threadRef === null ? null : scopedThreadKey(threadRef);
   return useThreadPopoutStore((state) => state.popouts.find((popout) => popout.key === key));
 }
@@ -81,7 +157,7 @@ export function useThreadPopout(threadRef: ScopedThreadRef | null): ThreadPopout
  * The pop-out the user is working in, if it is not the main window. The app's dialogs and toasts
  * are hosted once, in the main window's tree; they draw in this window so the user sees them.
  */
-export function useWorkingThreadPopout(): ThreadPopout | undefined {
+export function useWorkingThreadPopout(): WindowPopout | undefined {
   return useThreadPopoutStore((state) =>
     state.popouts.find((popout) => popout.key === state.workingKey),
   );
@@ -91,21 +167,21 @@ let watchingMainWindowFocus = false;
 function watchMainWindowFocus(): void {
   if (watchingMainWindowFocus) return;
   watchingMainWindowFocus = true;
-  window.addEventListener("focus", () => useThreadPopoutStore.setState({ workingKey: null }));
+  window.addEventListener("focus", () => noteWindowUse(null));
 }
 
 export function isThreadPoppedOut(threadRef: ScopedThreadRef): boolean {
   return findThreadPopout(threadRef) !== undefined;
 }
 
-/** The window that shows the thread by itself, if it has one. */
+/** The window that has the thread's chat, when that is not the main one. */
 export function threadPopoutWindow(threadRef: ScopedThreadRef): Window | undefined {
-  return findThreadPopout(threadRef)?.window;
+  return findChatPopout(threadRef)?.window;
 }
 
-/** Whether the user is looking at the thread in its own window. */
+/** Whether the user is looking at the thread outside the main window. */
 export function isThreadPopoutFocused(threadRef: ScopedThreadRef): boolean {
-  return findThreadPopout(threadRef)?.window.document.hasFocus() ?? false;
+  return findChatPopout(threadRef, true)?.window.document.hasFocus() ?? false;
 }
 
 /** Shows a quote of the thread in its own window. */
@@ -119,7 +195,7 @@ export function showThreadPopoutCitation(
 }
 
 /** The pop-out that has the keyboard, if one does. */
-export function focusedThreadPopout(): ThreadPopout | undefined {
+export function focusedThreadPopout(): WindowPopout | undefined {
   return useThreadPopoutStore
     .getState()
     .popouts.find((popout) => popout.window.document.hasFocus());
@@ -143,7 +219,7 @@ export function revealThreadPopout(threadRef: ScopedThreadRef): boolean {
   return popout !== undefined;
 }
 
-export function revealPopout(popout: ThreadPopout): void {
+function revealPopout(popout: WindowPopout): void {
   void window.desktopBridge?.revealThreadPopout(popout.name);
 }
 
@@ -286,41 +362,33 @@ export function openThreadPopout(
   // here makes Rolldown move the main page's modules into extra eagerly loaded chunks.
   loadChat: () => Promise<typeof import("./components/threadPopoutChat")>,
 ): Promise<boolean> {
-  return openPopout(scopedThreadKey(threadRef), threadRef, async () => {
+  return openPopout(scopedThreadKey(threadRef), async () => {
     const { ChatView, ensurePierreIconSprite } = await loadChat();
-    return { content: { ChatView, tool: null }, ensurePierreIconSprite };
+    return { content: { threadRef, ChatView, panes: null }, ensurePierreIconSprite };
   });
 }
 
-/** As `openThreadPopout`, for one tool. */
-export function openToolPopout(
-  key: string,
-  threadRef: ScopedThreadRef,
-  tool: Omit<PoppedOutTool, "View">,
-  loadTool: () => Promise<typeof import("./components/ToolPopoutView")>,
-  /** Takes the tool out of the main window just before this one shows it. False gives up. */
-  take: () => boolean,
+/** As `openThreadPopout`, for a window of tab groups. */
+export function openPanePopout(
+  panes: PoppedOutPanes,
+  ensurePierreIconSprite: (doc: Document) => void,
+  bounds: ThreadPopoutBounds | null,
 ): Promise<boolean> {
+  const content = { threadRef: null, ChatView: null, panes };
   return openPopout(
-    key,
-    threadRef,
-    async () => {
-      const { ToolPopoutView, ensurePierreIconSprite } = await loadTool();
-      const content = { ChatView: null, tool: { ...tool, View: ToolPopoutView } };
-      return { content, ensurePierreIconSprite };
-    },
-    take,
+    paneWindowKey(panes.id),
+    () => Promise.resolve({ content, ensurePierreIconSprite }),
+    bounds ?? undefined,
   );
 }
 
 async function openPopout(
   key: string,
-  threadRef: ScopedThreadRef,
   load: () => Promise<{
     readonly content: PopoutContent;
     readonly ensurePierreIconSprite: (doc: Document) => void;
   }>,
-  take?: () => boolean,
+  bounds?: ThreadPopoutBounds,
 ): Promise<boolean> {
   const open = useThreadPopoutStore.getState().popouts.find((popout) => popout.key === key);
   if (open) {
@@ -342,7 +410,7 @@ async function openPopout(
   try {
     openedPopouts += 1;
     const name = `t3-thread-popout:${openedPopouts}`;
-    await window.desktopBridge?.allowThreadPopout(name);
+    await window.desktopBridge?.allowThreadPopout(name, bounds);
     if (cancelled) return true;
     const child = window.open("about:blank", name, "popup");
     if (child === null) return false;
@@ -367,11 +435,9 @@ async function openPopout(
     if (ready === "closed" || cancelled || child.closed) return true;
     // The chat's file icons point at a sprite, which they find only in their own document.
     ready[0].ensurePierreIconSprite(child.document);
-    if (take?.() === false) return true;
-    const popout: ThreadPopout = {
+    const popout: WindowPopout = {
       key,
       name,
-      threadRef,
       window: child,
       chat: createPopoutContainer(child.document),
       popups: createPopoutContainer(child.document),
@@ -380,17 +446,19 @@ async function openPopout(
     };
     const current = () =>
       useThreadPopoutStore.getState().popouts.find((entry) => entry.name === name);
-    // The user closing the window returns the thread to the main window.
-    child.addEventListener("pagehide", () => closePopout(current()));
+    // The user closing the window returns what it shows to the main window.
+    child.addEventListener("pagehide", () => {
+      const closing = current();
+      closePopout(closing);
+      closing?.panes?.onClosed();
+    });
     watchMainWindowFocus();
-    child.addEventListener("focus", () =>
-      useThreadPopoutStore.setState({ workingKey: current()?.key ?? null }),
-    );
+    child.addEventListener("focus", () => {
+      if (current()) noteWindowUse(key);
+    });
+    useThreadPopoutStore.setState((state) => ({ popouts: [...state.popouts, popout] }));
     // A new window opens in front, but the user can leave it while the chat loads.
-    useThreadPopoutStore.setState((state) => ({
-      popouts: [...state.popouts, popout],
-      workingKey: child.document.hasFocus() ? key : state.workingKey,
-    }));
+    if (child.document.hasFocus()) noteWindowUse(key);
     pending = null;
     return true;
   } finally {
@@ -413,16 +481,7 @@ export function closeThreadPopout(threadRef: ScopedThreadRef): void {
   closePopout(findThreadPopout(threadRef));
 }
 
-/** Points a tool's window at the surface that took the place of its own. */
-export function moveToolPopout(popout: ToolPopout, key: string, surfaceId: string): void {
-  const moved: ToolPopout = { ...popout, key, tool: { ...popout.tool, surfaceId } };
-  useThreadPopoutStore.setState((state) => ({
-    popouts: state.popouts.map((entry) => (entry === popout ? moved : entry)),
-    workingKey: state.workingKey === popout.key ? key : state.workingKey,
-  }));
-}
-
-export function closePopout(popout: ThreadPopout | undefined): void {
+export function closePopout(popout: WindowPopout | undefined): void {
   if (!popout) return;
   useThreadPopoutStore.setState((state) => {
     const { [popout.key]: _citation, ...citations } = state.citations;
@@ -432,6 +491,7 @@ export function closePopout(popout: ThreadPopout | undefined): void {
       workingKey: state.workingKey === popout.key ? null : state.workingKey,
     };
   });
+  usedWindows = usedWindows.filter((key) => key !== popout.key);
   popout.stopMirroringStyles();
   popout.window.close();
 }

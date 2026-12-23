@@ -57,8 +57,13 @@ import { newMessageId } from "~/lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { getClientSettings } from "../../hooks/useSettings";
 import { eventDocument, useOwnerWindow } from "../../lib/ownerWindow";
-import { popOutThread, useReturnToMainWindow } from "../../threadPopoutActions";
-import { threadPopoutsSupported } from "../../threadPopoutStore";
+import {
+  popOutThread,
+  returnThread,
+  threadPopoutsOffered,
+  useReturnToMainWindow,
+} from "../../threadPopoutActions";
+import { threadPopoutWindow } from "../../threadPopoutStore";
 import { composerDraftHasUserContent, useComposerDraftStore } from "../../composerDraftStore";
 import { useEnvironmentScope, useEnvironmentScopeDenied } from "~/state/session";
 import { threadEnvironment } from "../../state/threads";
@@ -784,11 +789,12 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       if (eventDocument(event).querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null)
         return false;
       // An unsent draft has no thread to move.
-      if (!threadPopoutsSupported || !activeThreadShell || !activeThreadRef) return false;
-      if (returnToMainWindow === null && !getClientSettings().threadPopoutWindowsEnabled)
-        return false;
+      if (!activeThreadShell || !activeThreadRef) return false;
+      const elsewhere = threadPopoutWindow(activeThreadRef) !== undefined;
+      if (!elsewhere && !threadPopoutsOffered(getClientSettings())) return false;
       if (event.repeat) return;
       if (returnToMainWindow) returnToMainWindow();
+      else if (elsewhere) returnThread(activeThreadRef);
       else popOutThread(activeThreadRef, messages);
     },
     "thread.regenerateTitle": ({ event }) => {

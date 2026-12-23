@@ -2,16 +2,20 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import {
-  chatPanes,
+  allPaneTabs,
   EMPTY_CHAT_PANE_LAYOUT,
+  MAIN_PANE_WINDOW,
   migrateV1ChatPaneLayout,
   migrateV2ChatPaneLayout,
-  normalizeChatPaneLayout,
+  normalizePaneLayouts,
+  paneWindowIds,
   rememberFocusedChat,
+  setWindowPaneLayout,
+  windowPaneLayout,
   type ChatPaneLayout,
+  type PaneLayouts,
 } from "./chatPaneLayout.logic";
 import { resolveStorage, type StateStorage } from "./lib/storage";
-import { useThreadPopoutStore } from "./threadPopoutStore";
 import { PANE_STORAGE_KEY, readSavedPaneLayout, setPaneDraftOwners } from "./paneDrafts";
 
 function persistedLayout(value: unknown) {
@@ -43,33 +47,42 @@ function paneStorage(): StateStorage {
   };
 }
 
-export const useChatPaneStore = create<{ layout: ChatPaneLayout }>()(
-  persist(() => ({ layout: EMPTY_CHAT_PANE_LAYOUT }), {
+export const useChatPaneStore = create<PaneLayouts>()(
+  persist((): PaneLayouts => ({ layout: EMPTY_CHAT_PANE_LAYOUT, windows: [] }), {
     name: PANE_STORAGE_KEY,
     storage: createJSONStorage(paneStorage),
-    merge: (persisted) => ({ layout: normalizeChatPaneLayout(persistedLayout(persisted)) }),
+    // `windows` is an extra field of the v3 entry. Older versions read past it.
+    merge: (persisted) =>
+      normalizePaneLayouts(
+        persistedLayout(persisted),
+        persisted && typeof persisted === "object" && "windows" in persisted
+          ? persisted.windows
+          : [],
+      ),
   }),
 );
 
-function retainPaneDrafts() {
-  const { layout } = useChatPaneStore.getState();
-  setPaneDraftOwners([
-    ...chatPanes(layout.root).flatMap((pane) => pane.tabs),
-    // A tool in its own window has no tab until the window closes.
-    ...useThreadPopoutStore
-      .getState()
-      .popouts.filter(({ tool }) => tool !== null)
-      .map(({ threadRef }) => ({ kind: "tool" as const, threadRef })),
-  ]);
-}
+const retainPaneDrafts = () => setPaneDraftOwners(allPaneTabs(useChatPaneStore.getState()));
 retainPaneDrafts();
 useChatPaneStore.subscribe(retainPaneDrafts);
-useThreadPopoutStore.subscribe((state, previous) => {
-  if (state.popouts !== previous.popouts) retainPaneDrafts();
-});
 
-export function updateChatPaneLayout(update: (layout: ChatPaneLayout) => ChatPaneLayout) {
-  const { layout } = useChatPaneStore.getState();
-  const next = rememberFocusedChat(update(layout));
-  if (next !== layout) useChatPaneStore.setState({ layout: next });
+export function updatePaneLayouts(update: (layouts: PaneLayouts) => PaneLayouts) {
+  const layouts = useChatPaneStore.getState();
+  const next = update(layouts);
+  if (next === layouts) return;
+  useChatPaneStore.setState(
+    paneWindowIds(next).reduce(
+      (all, id) => setWindowPaneLayout(all, id, rememberFocusedChat(windowPaneLayout(all, id))),
+      next,
+    ),
+  );
+}
+
+export function updateChatPaneLayout(
+  update: (layout: ChatPaneLayout) => ChatPaneLayout,
+  windowId = MAIN_PANE_WINDOW,
+) {
+  updatePaneLayouts((layouts) =>
+    setWindowPaneLayout(layouts, windowId, update(windowPaneLayout(layouts, windowId))),
+  );
 }

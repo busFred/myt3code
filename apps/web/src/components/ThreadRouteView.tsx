@@ -23,6 +23,7 @@ import type { DraftId } from "../composerDraftStore";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { useThreadPopout } from "../threadPopoutStore";
+import { useOwnerWindow } from "../lib/ownerWindow";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -99,6 +100,8 @@ export function ThreadRouteView({
   const navigate = useNavigate();
   const router = useRouter();
   const paneLayout = useVscodeLayout(pane);
+  // The URL is the main window's. A chat that is gone closes its tab in another window.
+  const otherWindow = useOwnerWindow() !== window;
   const quiet = background || unfocused;
   // Matches still name the thread being left while a navigation away from it loads.
   const navigating = useRouterState({ select: (state) => state.isLoading });
@@ -295,6 +298,12 @@ export function ThreadRouteView({
     );
   }
 
+  const closesTab = otherWindow && !quiet && redirect !== null && !draftRedirect;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the tab of a chat that is gone, where the main window leaves its route
+  useEffect(() => {
+    if (closesTab) paneLayout?.closeMissingChatTab(router, target, false);
+  }, [closesTab, paneLayout, router, target]);
+
   if (unfocused && (redirect !== null || renderState === "missing") && view === null) {
     view = (
       <Empty className="flex-1">
@@ -319,7 +328,7 @@ export function ThreadRouteView({
       <BackgroundThreadContext value={quiet}>
         <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
       </BackgroundThreadContext>
-      {quiet ? null : redirect}
+      {quiet || otherWindow ? null : redirect}
     </Container>
   );
 }

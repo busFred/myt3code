@@ -512,21 +512,6 @@ export function reopenPaneTab(
   return openChatTab(layout, tab, "pinned");
 }
 
-/** Closes every tool tab of a thread, for when it is archived or deleted. */
-export function closeThreadToolTabs(
-  layout: ChatPaneLayout,
-  threadRef: ScopedThreadRef,
-): ChatPaneLayout {
-  const threadKey = scopedThreadKey(threadRef);
-  return chatPanes(layout.root).reduce(
-    (next, pane) =>
-      pane.tabs
-        .filter((tab) => tab.kind === "tool" && scopedThreadKey(tab.threadRef) === threadKey)
-        .reduce((next, tab) => removeChatTab(next, pane.id, chatTabKey(tab)), next),
-    layout,
-  );
-}
-
 /** Points a thread's chat tab and tool tabs at another ref, as when its draft is promoted. */
 export function rewriteChatThreadRef(
   layout: ChatPaneLayout,
@@ -697,7 +682,7 @@ export function canAddChatPane(
 
 function nextPaneId(layout: ChatPaneLayout): number {
   const ids = chatPanes(layout.root).map((pane) => pane.id);
-  let id = 1;
+  let id = firstPaneId(paneWindowId(ids[0] ?? 1));
   while (ids.includes(id)) id++;
   return id;
 }
@@ -888,4 +873,177 @@ export function toggleExpandedChatPane(
       : node;
   const expanded = expand(root, size);
   return { ...layout, focusedPaneId: id, maximized: false, root: grew ? expanded : share(root) };
+}
+
+/** The main window's id; every other window has a higher one. */
+export const MAIN_PANE_WINDOW = 0;
+const PANE_IDS_PER_WINDOW = 1000;
+
+const firstPaneId = (windowId: number) => windowId * PANE_IDS_PER_WINDOW + 1;
+
+/** The window a group is in. Each window numbers its groups from its own range. */
+export const paneWindowId = (paneId: number) => Math.floor((paneId - 1) / PANE_IDS_PER_WINDOW);
+
+const PersistedBounds = Schema.Struct({
+  /** Missing where the desktop hides window positions from apps, as Wayland does. */
+  x: Schema.optionalKey(Schema.Finite),
+  y: Schema.optionalKey(Schema.Finite),
+  width: Schema.optionalKey(Schema.Finite),
+  height: Schema.optionalKey(Schema.Finite),
+});
+export type PaneWindowBounds = typeof PersistedBounds.Type;
+
+/** A window beside the main one, with its own groups. It closes with its last tab. */
+export interface PaneWindow {
+  readonly id: number;
+  readonly layout: ChatPaneLayout;
+  readonly bounds: PaneWindowBounds | null;
+}
+
+/** Every window's groups. A tab is in at most one group of one window. */
+export interface PaneLayouts {
+  readonly layout: ChatPaneLayout;
+  readonly windows: ReadonlyArray<PaneWindow>;
+}
+
+const paneTabs = (layout: ChatPaneLayout) => chatPanes(layout.root).flatMap((pane) => pane.tabs);
+
+/** The groups of one window, none when it has closed. */
+export function windowPaneLayout(layouts: PaneLayouts, windowId: number): ChatPaneLayout {
+  if (windowId === MAIN_PANE_WINDOW) return layouts.layout;
+  return layouts.windows.find((entry) => entry.id === windowId)?.layout ?? EMPTY_CHAT_PANE_LAYOUT;
+}
+
+export function paneWindowIds(layouts: PaneLayouts): number[] {
+  return [MAIN_PANE_WINDOW, ...layouts.windows.map((entry) => entry.id)];
+}
+
+export function allPaneTabs(layouts: PaneLayouts): PaneTab[] {
+  return paneWindowIds(layouts).flatMap((id) => paneTabs(windowPaneLayout(layouts, id)));
+}
+
+/** The window that has the tab open. */
+export function findPaneTabWindow(layouts: PaneLayouts, tab: PaneTab): number | undefined {
+  return paneWindowIds(layouts).find((id) => findChatPane(windowPaneLayout(layouts, id), tab));
+}
+
+/** Replaces one window's groups, and closes a window that is left without a tab. */
+export function setWindowPaneLayout(
+  layouts: PaneLayouts,
+  windowId: number,
+  layout: ChatPaneLayout,
+): PaneLayouts {
+  if (windowPaneLayout(layouts, windowId) === layout) return layouts;
+  if (windowId === MAIN_PANE_WINDOW) return { ...layouts, layout };
+  return {
+    ...layouts,
+    windows:
+      paneTabs(layout).length === 0
+        ? layouts.windows.filter((entry) => entry.id !== windowId)
+        : layouts.windows.map((entry) => (entry.id === windowId ? { ...entry, layout } : entry)),
+  };
+}
+
+/** Closes tabs in whichever windows have them. The main window keeps a group to show. */
+export function closePaneTabs(layouts: PaneLayouts, tabs: ReadonlyArray<PaneTab>): PaneLayouts {
+  return tabs.reduce((all, tab) => {
+    const windowId = findPaneTabWindow(all, tab);
+    if (windowId === undefined) return all;
+    const layout = windowPaneLayout(all, windowId);
+    const next = removeChatTab(layout, findChatPane(layout, tab)!.id, chatTabKey(tab));
+    return setWindowPaneLayout(
+      all,
+      windowId,
+      windowId === MAIN_PANE_WINDOW ? keepLastChatPane(next) : next,
+    );
+  }, layouts);
+}
+
+export interface ChatPaneDrop {
+  readonly paneId: number;
+  readonly direction?: ChatPaneDirection;
+  readonly index?: number;
+}
+
+/** Moves a tab into a group, or beside one, of any window. Unchanged when there is no room. */
+export function dropPaneTab(
+  layouts: PaneLayouts,
+  tab: PaneTab,
+  { paneId, direction, index }: ChatPaneDrop,
+  /** The room in the window of `paneId`. */
+  size: ChatPaneSize,
+): PaneLayouts {
+  const windowId = paneWindowId(paneId);
+  const layout = windowPaneLayout(layouts, windowId);
+  const next = direction
+    ? splitChatPane(layout, paneId, tab, direction, size)
+    : moveChatTab(layout, tab, paneId, index);
+  if (next === layout) return layouts;
+  const rest = findChatPane(layout, tab) ? layouts : closePaneTabs(layouts, [tab]);
+  return setWindowPaneLayout(rest, windowId, next);
+}
+
+/** Opens a window with just this tab, which leaves the group it is in. */
+export function openPaneWindow(
+  layouts: PaneLayouts,
+  tab: PaneTab,
+  bounds: PaneWindowBounds | null,
+): PaneLayouts {
+  const id = Math.max(...paneWindowIds(layouts)) + 1;
+  const root = makePane(firstPaneId(id), tab, false);
+  const layout = { ...EMPTY_CHAT_PANE_LAYOUT, root, focusedPaneId: root.id };
+  const rest = closePaneTabs(layouts, [tab]);
+  return { ...rest, windows: [...rest.windows, { id, layout, bounds }] };
+}
+
+/** Closes a window. Its tabs join the main window's focused group, which shows its focused tab. */
+export function closePaneWindow(layouts: PaneLayouts, windowId: number): PaneLayouts {
+  const closing = layouts.windows.find((entry) => entry.id === windowId);
+  if (!closing) return layouts;
+  const focused = focusedChatPane(closing.layout);
+  const shown = (focused && activeChatTab(focused)) ?? paneTabs(closing.layout)[0];
+  const layout = paneTabs(closing.layout).reduce(
+    (next, tab) => openPaneTab(next, tab, { paneId: next.focusedPaneId, reveal: "none" }),
+    layouts.layout,
+  );
+  return {
+    layout: shown ? openChatTab(layout, shown, "route") : layout,
+    windows: layouts.windows.filter((entry) => entry !== closing),
+  };
+}
+
+/** Gives a saved layout's groups ids in their window's range, which old versions did not know. */
+function numberPanesFor(layout: ChatPaneLayout, windowId: number): ChatPaneLayout {
+  const panes = chatPanes(layout.root);
+  if (panes.every((pane) => paneWindowId(pane.id) === windowId)) return layout;
+  const ids = new Map(panes.map((pane, index) => [pane.id, firstPaneId(windowId) + index]));
+  const next = updateNode(layout, (node) =>
+    "id" in node ? { ...node, id: ids.get(node.id)! } : node,
+  );
+  return { ...next, focusedPaneId: ids.get(layout.focusedPaneId!)! };
+}
+
+const decodeWindows = Schema.decodeUnknownOption(
+  Schema.Array(
+    Schema.Struct({ layout: Schema.Unknown, bounds: Schema.optionalKey(Schema.Unknown) }),
+  ),
+);
+const decodeBounds = Schema.decodeUnknownOption(PersistedBounds);
+
+/** Reads saved windows. A broken one is left out, and so is a tab another window has already. */
+export function normalizePaneLayouts(layout: unknown, windows: unknown): PaneLayouts {
+  const main = numberPanesFor(normalizeChatPaneLayout(layout), MAIN_PANE_WINDOW);
+  const loaded: PaneWindow[] = [];
+  const layouts: PaneLayouts = { layout: main, windows: loaded };
+  for (const saved of Option.getOrElse(decodeWindows(windows), () => [])) {
+    const id = loaded.length + 1;
+    let own = numberPanesFor(normalizeChatPaneLayout(saved.layout), id);
+    for (const tab of paneTabs(own)) {
+      if (findPaneTabWindow(layouts, tab) !== undefined)
+        own = removeChatTab(own, findChatPane(own, tab)!.id, chatTabKey(tab));
+    }
+    if (paneTabs(own).length === 0) continue;
+    loaded.push({ id, layout: own, bounds: Option.getOrNull(decodeBounds(saved.bounds)) });
+  }
+  return layouts;
 }

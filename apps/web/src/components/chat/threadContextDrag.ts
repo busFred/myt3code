@@ -1,10 +1,12 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
-import type { ChatPaneDrop } from "../../chatPaneActions";
-import type { PaneTab } from "../../chatPaneLayout.logic";
+import type { ChatPaneDrop, PaneTab } from "../../chatPaneLayout.logic";
+import { isElectron } from "../../env";
+import { eventDocument } from "../../lib/ownerWindow";
+import { paneViewsByUse } from "../../threadPopoutStore";
 import { loadedVscodeLayout } from "../../vscodeLayout";
-import { SidebarPointerSensor } from "../Sidebar.pointer";
+import { type SensorPoint, SidebarPointerSensor } from "../Sidebar.pointer";
 import type { ThreadContextDropRef } from "./threadContextDrop.logic";
 
 export const THREAD_CONTEXT_DROP_EVENT = "t3-thread-context-drop";
@@ -44,6 +46,8 @@ export interface ThreadContextDragGhost {
   readonly y: number;
   readonly title: string;
   readonly count: number;
+  /** The window it is drawn in, which is the one under the pointer. */
+  readonly view: Window;
 }
 
 let ghost: ThreadContextDragGhost | null = null;
@@ -68,7 +72,7 @@ export function useThreadContextDragGhost(): ThreadContextDragGhost | null {
   );
 }
 
-type Point = { x: number; y: number };
+type Point = { readonly x: number; readonly y: number };
 type DropMarker = { element: HTMLElement; attribute: string; value: string };
 type DropTarget =
   | { marker: DropMarker; pane: ChatPaneDrop }
@@ -88,9 +92,80 @@ function setDropMarker(next: DropMarker | null) {
   over = next;
 }
 
-function findDropTarget(point: Point, onPane: boolean, onComposer: boolean): DropTarget | null {
+/** A place in one window, in that window's own coordinates. */
+interface WindowPoint extends Point {
+  readonly view: Window;
+}
+
+const isInside = ({ view, x, y }: WindowPoint) =>
+  x >= 0 && y >= 0 && x <= view.innerWidth && y <= view.innerHeight;
+
+/** Where a point of the screen is in `view`, whose page can be zoomed and have a native frame. */
+function pointInWindow(view: Window, { screenX, screenY }: SensorPoint): WindowPoint {
+  const zoom = window.desktopBridge?.getWindowZoomFactor?.() ?? 1;
+  const side = Math.max(0, (view.outerWidth - view.innerWidth * zoom) / 2);
+  const top = Math.max(0, view.outerHeight - view.innerHeight * zoom - side);
+  return {
+    view,
+    x: (screenX - view.screenX - side) / zoom,
+    y: (screenY - view.screenY - top) / zoom,
+  };
+}
+
+/**
+ * The window under the pointer. The pointer's events go to the window its drag began in, which is
+ * also the one used last, so it is in front of any other. Null outside every window.
+ */
+function windowAt(source: Window, point: SensorPoint): WindowPoint | null {
+  const own = { view: source, x: point.x, y: point.y };
+  if (isInside(own)) return own;
+  if (loadedVscodeLayout()?.windowPositionsKnown() === false) return null;
+  return (
+    paneViewsByUse()
+      .filter((view) => view !== source && !view.document.hidden)
+      .map((view) => pointInWindow(view, point))
+      .find(isInside) ?? null
+  );
+}
+
+const LANDING_MS = 250;
+/** Where a new window holds the pointer that dropped its tab: over its title bar. */
+const NEW_WINDOW_GRIP = { x: 60, y: 15 };
+
+/**
+ * Where the window positions are unknown, the released pointer still enters the window under it,
+ * and that window says where. Null when none hears it.
+ */
+function windowPointerLandsIn(source: Window): Promise<WindowPoint | null> {
+  const views = paneViewsByUse().filter((view) => view !== source);
+  if (views.length === 0) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const finish = (point: WindowPoint | null) => {
+      window.clearTimeout(timer);
+      for (const stop of stops) stop();
+      resolve(point);
+    };
+    const timer = window.setTimeout(() => finish(null), LANDING_MS);
+    const stops = views.map((view) => {
+      const onPointer = (event: PointerEvent) =>
+        finish({ view, x: event.clientX, y: event.clientY });
+      view.document.addEventListener("pointerover", onPointer, true);
+      view.document.addEventListener("pointermove", onPointer, true);
+      return () => {
+        view.document.removeEventListener("pointerover", onPointer, true);
+        view.document.removeEventListener("pointermove", onPointer, true);
+      };
+    });
+  });
+}
+
+function findDropTarget(
+  point: WindowPoint,
+  onPane: boolean,
+  onComposer: boolean,
+): DropTarget | null {
   // A live desktop page is drawn in its own layer over its group, so look under it.
-  const element = document
+  const element = point.view.document
     .elementsFromPoint(point.x, point.y)
     .find((entry) => entry.closest("[data-preview-viewport]") === null);
   const composer = onComposer ? element?.closest<HTMLElement>(`[${DROP_TARGET_ATTRIBUTE}]`) : null;
@@ -143,13 +218,13 @@ function findDropTarget(point: Point, onPane: boolean, onComposer: boolean): Dro
 }
 
 function moveDrag(
-  point: Point,
+  point: WindowPoint,
   label: { title: string; count: number },
   onPane: boolean,
   onComposer: boolean,
 ) {
   setDropMarker(findDropTarget(point, onPane, onComposer)?.marker ?? null);
-  setGhost({ x: point.x, y: point.y, ...label });
+  setGhost({ x: point.x, y: point.y, view: point.view, ...label });
 }
 
 export function moveThreadContextDrag(
@@ -157,7 +232,7 @@ export function moveThreadContextDrag(
   label: { title: string; count: number },
   onPane = false,
 ) {
-  moveDrag(point, label, onPane, true);
+  moveDrag({ ...point, view: window }, label, onPane, true);
 }
 
 export function endThreadContextDrag() {
@@ -172,8 +247,17 @@ export function dropThreadContext(
 ): boolean {
   const threadRef = threads[0];
   if (!threadRef) return false;
-  const target = findDropTarget(point, onPane && threads.length === 1, true);
-  if (!target) return false;
+  return dropThreads({ ...point, view: window }, threads, onPane && threads.length === 1);
+}
+
+function dropThreads(
+  point: WindowPoint,
+  threads: ReadonlyArray<ThreadContextDropRef>,
+  onPane: boolean,
+): boolean {
+  const threadRef = threads[0];
+  const target = findDropTarget(point, onPane, true);
+  if (!threadRef || !target) return false;
   if ("composer" in target) {
     target.composer.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: threads }));
   } else {
@@ -184,6 +268,21 @@ export function dropThreadContext(
 
 function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromSidebar: boolean) {
   if (!event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
+  const source = eventDocument(event).defaultView ?? window;
+  const label = { title, count: 1 };
+  const canDropIn = (view: Window) =>
+    view === window || loadedVscodeLayout()?.staysInMainWindow(target) !== true;
+  const dropTab = (point: WindowPoint) => {
+    const drop = findDropTarget(point, true, false);
+    if (drop && "pane" in drop) loadedVscodeLayout()?.dropChatPaneTab(target, drop.pane);
+  };
+  const dropOutside = (point: SensorPoint) =>
+    loadedVscodeLayout()?.moveTabToNewWindow(
+      target,
+      loadedVscodeLayout()?.windowPositionsKnown() === false
+        ? null
+        : { x: point.screenX - NEW_WINDOW_GRIP.x, y: point.screenY - NEW_WINDOW_GRIP.y },
+    );
   return new SidebarPointerSensor({
     event,
     active: target.kind === "draft" ? target.draftId : target.threadRef.threadId,
@@ -191,27 +290,33 @@ function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromS
       distance: 6,
       onAttach: () => {},
       onFinish: endThreadContextDrag,
-      onDrop: (point) => {
-        if (fromSidebar && target.kind === "server") {
-          return dropThreadContext(point, [target.threadRef], true);
+      onMove: (point) => {
+        const at = windowAt(source, point);
+        if (at && canDropIn(at.view)) moveDrag(at, label, true, fromSidebar);
+        else {
+          setDropMarker(null);
+          setGhost({ x: point.x, y: point.y, view: source, ...label });
         }
-        if (
-          point.x < 0 ||
-          point.y < 0 ||
-          point.x > window.innerWidth ||
-          point.y > window.innerHeight
-        )
-          return loadedVscodeLayout()?.moveTabToNewWindow(target) ?? false;
-        const drop = findDropTarget(point, true, false);
-        if (!drop || !("pane" in drop)) return false;
-        loadedVscodeLayout()?.dropChatPaneTab(target, drop.pane);
+        return true;
+      },
+      onDrop: (point) => {
+        const at = windowAt(source, point);
+        if (fromSidebar && target.kind === "server")
+          return at !== null && dropThreads(at, [target.threadRef], true);
+        if (at) dropTab(at);
+        else if (!isElectron) return false;
+        else if (loadedVscodeLayout()?.windowPositionsKnown() === false)
+          void windowPointerLandsIn(source).then((landed) =>
+            landed ? dropTab(landed) : dropOutside(point),
+          );
+        else dropOutside(point);
         return true;
       },
     },
     onStart: () => {
       if (!fromSidebar) loadedVscodeLayout()?.keepChatPaneTab(target);
     },
-    onMove: (point) => moveDrag(point, { title, count: 1 }, true, fromSidebar),
+    onMove: () => {},
     onPending: () => {},
     onAbort: () => {},
     onCancel: () => {},

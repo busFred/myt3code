@@ -1,17 +1,32 @@
 import { type PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
 import { type SensorProps } from "@dnd-kit/core";
-import { getOwnerDocument, getWindow } from "@dnd-kit/utilities";
+import { eventDocument } from "../lib/ownerWindow";
 import { isPressMove } from "../lib/pressPointer";
+
+/** Where the pointer is in the window the press began in, and on the screen. */
+export type SensorPoint = {
+  readonly x: number;
+  readonly y: number;
+  readonly screenX: number;
+  readonly screenY: number;
+};
+
+const pointOf = (event: PointerEvent): SensorPoint => ({
+  x: event.clientX,
+  y: event.clientY,
+  screenX: event.screenX,
+  screenY: event.screenY,
+});
 
 type Options = {
   distance: number;
   onAttach: (sensor: SidebarPointerSensor) => void;
   onFinish: (started: boolean) => void;
   /** Return true to claim the move and hide this position from sorting. */
-  onMove?: (point: { x: number; y: number }) => boolean;
+  onMove?: (point: SensorPoint) => boolean;
   /** Return true to consume the release and cancel sorting. */
-  onDrop?: (point: { x: number; y: number }) => boolean;
+  onDrop?: (point: SensorPoint) => boolean;
   commitReleasePosition?: boolean;
 };
 
@@ -31,8 +46,9 @@ export class SidebarPointerSensor {
 
   constructor(private readonly props: Omit<SensorProps<Options>, "activeNode" | "context">) {
     this.pointer = props.event as PointerEvent;
-    this.document = getOwnerDocument(this.pointer.target);
-    this.window = getWindow(this.pointer.target);
+    // Not dnd-kit's own lookup: it takes a node another window shows for one of this page's.
+    this.document = eventDocument(this.pointer);
+    this.window = this.document.defaultView ?? window;
     this.document.addEventListener("pointermove", this.move, { passive: false, capture: true });
     this.document.addEventListener("pointerup", this.end, { capture: true });
     this.document.addEventListener("pointercancel", this.pointerCancel, { capture: true });
@@ -61,7 +77,7 @@ export class SidebarPointerSensor {
 
   private move = (event: PointerEvent) => {
     if (this.phase === "finished" || !isPressMove(this.pointer, event)) return;
-    const coordinates = { x: event.clientX, y: event.clientY };
+    const coordinates = pointOf(event);
     // Desktop can report release on the final move. A missed release must not apply a sweep.
     if ((event.buttons & 1) === 0) {
       if (this.phase === "pending" || this.props.options.commitReleasePosition)
@@ -99,7 +115,7 @@ export class SidebarPointerSensor {
   private end = (event: PointerEvent) => {
     if (event.pointerId !== this.pointer.pointerId) return;
     if (this.phase === "dragging") {
-      const point = { x: event.clientX, y: event.clientY };
+      const point = pointOf(event);
       if (this.props.options.onDrop?.(point)) return this.cancel();
       // A fast release can beat React's last pointermove commit. Measure the release before dnd-kit ends.
       if (this.props.options.commitReleasePosition) flushSync(() => this.props.onMove(point));

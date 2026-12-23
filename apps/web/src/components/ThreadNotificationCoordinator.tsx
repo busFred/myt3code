@@ -44,7 +44,11 @@ import {
   type ThreadNotificationKind,
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
-import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
+import {
+  isThreadPopoutFocused,
+  revealThreadPopout,
+  threadPopoutWindow,
+} from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
@@ -216,10 +220,10 @@ export function startThreadNotifications(
       inAppNotificationsEnabled &&
       document.visibilityState === "visible" &&
       document.hasFocus() &&
-      // The main window has only a placeholder for a popped-out thread.
+      // The main window does not show a thread that another window has.
       (active.environmentId !== environmentId ||
         active.threadId !== thread.id ||
-        isThreadPoppedOut(threadRef))
+        threadPopoutWindow(threadRef) !== undefined)
     ) {
       const toastKey = threadKey({ environmentId, threadId: thread.id });
       const toastId: ToastId = toastManager.add({

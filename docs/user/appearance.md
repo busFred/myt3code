@@ -26,14 +26,15 @@ Right-click a tab, or press `Shift+F10` on it, to close it, the others, those to
 
 Drag a chat or tab into another group’s tab bar or center to open it there. Drop it on an edge to split the group in that direction. Alt-click (Option-click on macOS) or choose **Open to the side** to split to the right.
 
-### Move a tab to its own window
+### Use several windows
 
-In the desktop app, turn on **Settings → Labs → Thread pop-out windows**. Then choose **Move to new window** from a tab's menu, or drag the tab out of the window.
+In the desktop app, drag a tab out of the window, or choose **Move to new window** from its menu. The new window has its own groups, tabs, and splits, and everything works there as it does in the main window.
 
-- A chat moves as a [thread pop-out](./thread-sidebar.md#pop-a-thread-out-into-its-own-window-beta).
-- Files, diffs, terminals, devices, issues, pull requests, and linked items each get a window with just that tool. Other tools you open from it appear in the main window.
-- Choose **Return to main window**, or close the window, to bring the tab back. Terminals keep running and file edits are saved.
-- Browser tabs stay in the main window.
+- Drag tabs between windows, onto a tab bar or the edge of a group. **Move to main window** in the tab's menu brings one back.
+- A chat or tool is open in one place. Opening it again brings its window forward. Tools you open from a chat go to that chat's window.
+- Closing a window returns its tabs to the main window. Chats and terminals keep running, and unsaved edits are kept. A window also closes with its last tab.
+- Windows come back when you restart the app, with their tabs, size, and position. On Linux with Wayland, the system decides the position.
+- Browser tabs stay in the main window. Settings and the command palette also open there.
 
 ### Keyboard
 
