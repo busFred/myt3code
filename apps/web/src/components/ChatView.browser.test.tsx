@@ -37,7 +37,8 @@ import { useWorkspaceRevision } from "~/hooks/useWorkspaceRevision";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 import { loadVscodeLayout } from "~/vscodeLayout";
-import { EMPTY_CHAT_PANE_LAYOUT } from "~/chatPaneLayout.logic";
+import { EMPTY_CHAT_PANE_LAYOUT, openChatTab, openPaneWindow } from "~/chatPaneLayout.logic";
+import { startPaneWindows } from "~/paneWindows";
 import { useChatPaneStore } from "~/chatPaneStore";
 import { useClosedViewStore } from "~/closedViewStore";
 import { startWorkspaceFocus } from "~/lib/workspaceFocus";
@@ -1846,6 +1847,34 @@ it("gives a window its own tabs, takes tabs dragged to it, and returns them when
   await act(() => view.close());
   await vi.waitFor(() => expect(shownGroups()).toEqual([`*${TABS_CHAT} [tool.ts] Terminal`]));
   expect(windows()).toEqual([]);
+});
+
+it("opens one window for a saved one when the layout restarts while it opens", async () => {
+  const chat = (id: string) =>
+    ({ kind: "server", threadRef: scopeThreadRef(ENVIRONMENT_ID, ThreadId.make(id)) }) as const;
+  const layout = openChatTab(EMPTY_CHAT_PANE_LAYOUT, chat("restart-main"), "pinned");
+  const saved = openPaneWindow({ layout, windows: [] }, chat("restart-other"), null);
+  useChatPaneStore.setState(saved);
+  using _layouts = {
+    [Symbol.dispose]: () =>
+      useChatPaneStore.setState({ layout: EMPTY_CHAT_PANE_LAYOUT, windows: [] }),
+  };
+  using open = vi.spyOn(window, "open");
+  const opened = () => open.mock.results.map(({ value }) => value as Window);
+  const start = () =>
+    startPaneWindows(
+      () => null,
+      () => {},
+    );
+  // The first stop comes before the native window exists, the second while it gets ready.
+  start()();
+  const stop = start();
+  await vi.waitFor(() => expect(opened()).toHaveLength(1));
+  stop();
+  using _windows = { [Symbol.dispose]: start() };
+  await vi.waitFor(() => expect(useThreadPopoutStore.getState().popouts).toHaveLength(1));
+  await vi.waitFor(() => expect(opened().filter((view) => !view.closed)).toHaveLength(1));
+  expect(useChatPaneStore.getState()).toMatchObject(saved);
 });
 
 it("opens the palette in the window with the keyboard, for the chat that window is on", async () => {

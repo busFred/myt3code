@@ -97,7 +97,8 @@ function findChatPopout(threadRef: ScopedThreadRef, shown = false): WindowPopout
   );
 }
 
-export const paneWindowKey = (windowId: number) => `panes:${String(windowId)}`;
+const PANE_WINDOW_KEY = "panes:";
+export const paneWindowKey = (windowId: number) => `${PANE_WINDOW_KEY}${String(windowId)}`;
 
 export function findPanePopout(windowId: number): PanePopout | undefined {
   const key = paneWindowKey(windowId);
@@ -382,9 +383,8 @@ function stylesLoaded(child: Document): Promise<unknown> {
   );
 }
 
-const opening = new Set<string>();
-// One entry for each open that is still waiting. `closeAllThreadPopouts` calls them.
-const cancelPendingOpens = new Set<() => void>();
+// One entry for each open that is still waiting, by its window's key: how to call it off.
+const opening = new Map<string, () => void>();
 
 /**
  * Opens the thread in its own window, or raises the one it already has. False when the window
@@ -432,16 +432,17 @@ async function openPopout(
   }
   // A second request for the same thread can arrive while the first one waits.
   if (opening.has(key)) return true;
-  opening.add(key);
   let cancelled = false;
   // The window and its style mirror until the store lists them. An open that stops before then
   // closes both.
   let pending: { readonly window: Window; readonly stopMirroringStyles: () => void } | null = null;
   const cancel = () => {
     cancelled = true;
+    // The next open of the same window must not wait for this one.
+    if (opening.get(key) === cancel) opening.delete(key);
     pending?.window.close();
   };
-  cancelPendingOpens.add(cancel);
+  opening.set(key, cancel);
   try {
     openedPopouts += 1;
     const name = `t3-thread-popout:${openedPopouts}`;
@@ -498,15 +499,21 @@ async function openPopout(
     // Also when the chat fails to load, which `popOutThread` reports.
     pending?.stopMirroringStyles();
     pending?.window.close();
-    opening.delete(key);
-    cancelPendingOpens.delete(cancel);
+    if (opening.get(key) === cancel) opening.delete(key);
   }
 }
 
 /** Closes every pop-out. Nothing draws into them once the part of the app that does is gone. */
 export function closeAllThreadPopouts(): void {
-  for (const cancel of cancelPendingOpens) cancel();
+  for (const cancel of opening.values()) cancel();
   for (const popout of useThreadPopoutStore.getState().popouts) closePopout(popout);
+}
+
+/** Closes the windows of tab groups, also those still opening. */
+export function closePanePopouts(): void {
+  for (const [key, cancel] of opening) if (key.startsWith(PANE_WINDOW_KEY)) cancel();
+  for (const popout of useThreadPopoutStore.getState().popouts)
+    if (popout.panes) closePopout(popout);
 }
 
 /** Closes the thread's window, which returns the thread to the main window. */
