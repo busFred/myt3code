@@ -1052,14 +1052,12 @@ function numberPanesFor(layout: ChatPaneLayout, windowId: number): ChatPaneLayou
   return { ...next, focusedPaneId: ids.get(layout.focusedPaneId!)! };
 }
 
-const decodeWindows = Schema.decodeUnknownOption(
-  Schema.Array(
-    Schema.Struct({
-      layout: Schema.Unknown,
-      bounds: Schema.optionalKey(Schema.Unknown),
-      lastToolTabKey: Schema.optionalKey(Schema.Unknown),
-    }),
-  ),
+const decodeWindow = Schema.decodeUnknownOption(
+  Schema.Struct({
+    layout: Schema.Unknown,
+    bounds: Schema.optionalKey(Schema.Unknown),
+    lastToolTabKey: Schema.optionalKey(Schema.Unknown),
+  }),
 );
 const decodeBounds = Schema.decodeUnknownOption(PersistedBounds);
 
@@ -1068,7 +1066,9 @@ export function normalizePaneLayouts(layout: unknown, windows: unknown): PaneLay
   const main = numberPanesFor(normalizeChatPaneLayout(layout), MAIN_PANE_WINDOW);
   const loaded: PaneWindow[] = [];
   const layouts: PaneLayouts = { layout: main, windows: loaded };
-  for (const saved of Option.getOrElse(decodeWindows(windows), () => [])) {
+  for (const entry of Array.isArray(windows) ? windows : []) {
+    const saved = Option.getOrNull(decodeWindow(entry));
+    if (saved === null) continue;
     const id = loaded.length + 1;
     let own = numberPanesFor(normalizeChatPaneLayout(saved.layout), id);
     for (const tab of paneTabs(own)) {

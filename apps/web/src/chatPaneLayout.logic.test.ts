@@ -416,6 +416,8 @@ describe("chat pane layout", () => {
         {
           saved: {
             3: saveWindows([
+              null,
+              { bounds },
               { layout: { root: "broken" } },
               { layout: openChatTab(windowLayout, a, "pinned"), bounds: "broken" },
             ]),
