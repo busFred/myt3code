@@ -3877,6 +3877,7 @@ export default function ChatView(props: ChatViewProps) {
       });
   });
   usePublishThreadChat(embedded ? null : activeThreadRef, {
+    view,
     composerRef,
     draftTarget: composerDraftTarget,
     onAttachFile: canAttachPreviewFile ? onAttachPreviewFile : undefined,
