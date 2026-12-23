@@ -53,6 +53,7 @@ import {
   THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS,
 } from "./chat/threadDetailsPanelStyles";
+import { ToolbarMenuContext } from "./ToolbarOverflow";
 
 export type { NewProjectScriptInput, ProjectScriptActionResult };
 
@@ -92,6 +93,8 @@ export default function ProjectScriptsControl({
 }: ProjectScriptsControlProps) {
   const gt = useGT();
   const messages = useMessages();
+  const toolbarMenu = React.use(ToolbarMenuContext);
+  const presentation = toolbarMenu ? "menu" : "toolbar";
   const isPanel = displayMode === "panel";
   const isHeader = displayMode === "header";
   const ActionGroup = isPanel ? "div" : Group;
@@ -131,6 +134,7 @@ export default function ProjectScriptsControl({
 
   const openEditDialog = (script: ProjectScript) => {
     editorRequestIdRef.current += 1;
+    toolbarMenu?.close();
     setActionsMenuOpen({ scripts: false, imports: false });
     setEditorRequest(editorRequestForScript(script, keybindings));
   };
@@ -271,7 +275,44 @@ export default function ProjectScriptsControl({
 
   return (
     <>
-      {primaryScript ? (
+      {presentation === "menu" ? (
+        <>
+          {primaryScript && (
+            <MenuItem disabled={!onRunScript} onClick={() => onRunScript?.(primaryScript)}>
+              <ScriptIcon icon={primaryScript.icon} className="size-4" />
+              <MenuItemLabel>
+                <T>
+                  Run <Var>{primaryScriptLabel}</Var>
+                </T>
+              </MenuItemLabel>
+              <MenuShortcut>
+                {shortcutLabelForCommand(keybindings, commandForProjectScript(primaryScript.id))}
+              </MenuShortcut>
+            </MenuItem>
+          )}
+          {scripts.length > 0 || importableScripts.length > 0 ? (
+            <MenuSub
+              open={actionsMenuOpen.scripts}
+              onOpenChange={(open) => openActionsMenu({ scripts: open, imports: false })}
+            >
+              <MenuSubTrigger>
+                <ScriptIcon icon="play" className="size-4" />
+                <MenuItemLabel>
+                  <T>Project actions</T>
+                </MenuItemLabel>
+              </MenuSubTrigger>
+              <MenuSubPopup>{scriptItems}</MenuSubPopup>
+            </MenuSub>
+          ) : (
+            <MenuItem onClick={openAddDialog}>
+              <PlusIcon className="size-4" />
+              <MenuItemLabel>
+                <T>Add project action…</T>
+              </MenuItemLabel>
+            </MenuItem>
+          )}
+        </>
+      ) : primaryScript ? (
         <ActionGroup
           role="group"
           aria-label={gt`Project scripts`}

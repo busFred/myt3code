@@ -879,6 +879,7 @@ export default function ChatView(props: ChatViewProps) {
   const branchToolbarRef = useRef<BranchToolbarHandle>(null);
   const composerBranchToolbarRef = useRef<BranchToolbarHandle>(null);
   const headerBranchSelectorRef = useRef<BranchToolbarBranchSelectorHandle>(null);
+  const [headerLinkedItems, setHeaderLinkedItems] = useState<HTMLDivElement | null>(null);
   useImperativeHandle(
     branchToolbarRef,
     () => ({
@@ -4319,14 +4320,16 @@ export default function ChatView(props: ChatViewProps) {
               reserveControlSpace={!vscodeLayout || paneSlots === null}
               trailing={
                 vscodeLayout ? (
-                  <div
-                    className="flex min-w-0 items-center gap-1 [-webkit-app-region:no-drag]"
-                    onContextMenu={(event) => event.stopPropagation()}
-                  >
-                    {headerGitControls ? (
-                      <div className="min-w-0">
+                  <ChatHeaderActions
+                    environmentId={detailsEnvironmentId}
+                    sharedThreadRef={isServerThread ? activeThreadRef : null}
+                    linkedItems={headerLinkedItems}
+                    linkedItemsRef={setHeaderLinkedItems}
+                    branch={
+                      headerGitControls ? (
                         <BranchToolbarBranchSelector
                           displayMode="header"
+                          linkedItemsTarget={headerLinkedItems}
                           ref={headerBranchSelectorRef}
                           forceNewWorktree={multipleModelSelections !== null}
                           environmentId={detailsEnvironmentId}
@@ -4347,21 +4350,20 @@ export default function ChatView(props: ChatViewProps) {
                             : {})}
                           onComposerFocusRequest={scheduleComposerFocusStable}
                         />
-                      </div>
-                    ) : null}
-                    {headerGitControls && gitCwd && activeThreadRef ? (
-                      <ThreadHeaderVisible className="@min-[23rem]/thread-header:block">
+                      ) : null
+                    }
+                    changes={
+                      headerGitControls && gitCwd && activeThreadRef ? (
                         <ThreadHeaderChanges
                           threadRef={activeThreadRef}
                           gitCwd={gitCwd}
                           workspaceMutationId={workspaceRevision.revision}
                           onOpenChanges={openChangesFromThreadPanelStable}
                         />
-                      </ThreadHeaderVisible>
-                    ) : null}
-                    <ThreadHeaderMachineLoad environmentId={detailsEnvironmentId} />
-                    {activeProject && activeProjectScripts.length > 0 ? (
-                      <div className="shrink-0">
+                      ) : null
+                    }
+                    scripts={
+                      activeProject && activeProjectScripts.length > 0 ? (
                         <ProjectScriptsControl
                           displayMode="header"
                           environmentId={detailsEnvironmentId}
@@ -4372,10 +4374,10 @@ export default function ChatView(props: ChatViewProps) {
                           onUpdateScript={updateProjectScriptStable}
                           onDeleteScript={deleteProjectScriptStable}
                         />
-                      </div>
-                    ) : null}
-                    {showOpenInPicker ? (
-                      <div className="shrink-0">
+                      ) : null
+                    }
+                    openIn={
+                      showOpenInPicker ? (
                         <OpenInPicker
                           compact
                           displayMode="header"
@@ -4388,9 +4390,9 @@ export default function ChatView(props: ChatViewProps) {
                           openInCwd={gitCwd}
                           enableShortcut={openInShortcutEnabled}
                         />
-                      </div>
-                    ) : null}
-                  </div>
+                      ) : null
+                    }
+                  />
                 ) : null
               }
               // A pop-out is pinned to its thread, so its project is a label there.

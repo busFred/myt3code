@@ -10,7 +10,7 @@ export function ThreadHeaderVisible({
   className,
 }: {
   children: ReactNode;
-  className: string;
+  className?: string;
 }) {
   const hiddenThread = use(HiddenThreadContext);
   const [visible, setVisible] = useState(false);
@@ -18,7 +18,7 @@ export function ThreadHeaderVisible({
     observeResize(element, ([entry]) => setVisible((entry?.contentRect.width ?? 0) > 0)),
   );
   return (
-    <div ref={observe} className={cn("hidden min-w-px shrink-0", className)}>
+    <div ref={observe} className={cn("min-w-px shrink-0", className)}>
       {visible && !hiddenThread ? children : null}
     </div>
   );

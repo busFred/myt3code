@@ -1,9 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { buildRemoteOpenUrl, EditorId } from "@t3tools/contracts/editor";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { memo, use, useRef } from "react";
 import { BackgroundThreadContext } from "./backgroundThread";
 import type { FileManagerAction } from "./OpenInPicker.logic";
@@ -82,6 +81,7 @@ export const OpenInPicker = memo(function OpenInPicker({
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const inMenu = use(ToolbarMenuContext) !== null;
   const isPanel = displayMode === "panel";
   const ActionGroup = isPanel ? "div" : Group;
   const panelAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -175,9 +175,16 @@ export const OpenInPicker = memo(function OpenInPicker({
           )}
           {options.map(({ label, Icon, value, kind }) => (
             <MenuItem
-              disabled={!openInCwd || !canOpenEditor}
+              disabled={!openInCwd || !canOpenEditor || (inMenu && isEditorUnavailable(value))}
               key={value}
-              onClick={() => setPreferredEditor(value)}
+              onClick={() => {
+                if (inMenu) {
+                  // Opening the folder once does not make the file manager the preferred editor.
+                  void openInEditor(value, displayMode !== "header" || value !== "file-manager");
+                } else {
+                  setPreferredEditor(value);
+                }
+              }}
             >
               <Icon aria-hidden="true" className={getOpenInIconClass(kind)} />
               <MenuItemLabel>{label}</MenuItemLabel>
@@ -197,6 +204,43 @@ export const OpenInPicker = memo(function OpenInPicker({
       )}
     </>
   );
+  // The header's menu goes on with the thread's own entries, which have no icons.
+  const inThreadMenu = displayMode === "header";
+  if (inMenu) {
+    return (
+      <>
+        {primaryOption && (
+          <MenuItem
+            disabled={!openInCwd || !canOpenEditor || isEditorUnavailable(preferredEditor)}
+            onClick={() => openInEditor(preferredEditor)}
+          >
+            {inThreadMenu ? null : (
+              <primaryOption.Icon
+                className={cn("size-4", getOpenInIconClass(primaryOption.kind))}
+              />
+            )}
+            <MenuItemLabel>
+              <T>
+                Open in <Var>{primaryOption.label}</Var>
+              </T>
+            </MenuItemLabel>
+            {openFavoriteEditorShortcutLabel && (
+              <MenuShortcut>{openFavoriteEditorShortcutLabel}</MenuShortcut>
+            )}
+          </MenuItem>
+        )}
+        <MenuSub>
+          <MenuSubTrigger disabled={isHostEditorDenied}>
+            {inThreadMenu ? null : <SquareArrowOutUpRightIcon className="size-4" />}
+            <MenuItemLabel>
+              <T>Open in…</T>
+            </MenuItemLabel>
+          </MenuSubTrigger>
+          <MenuSubPopup>{editorItems}</MenuSubPopup>
+        </MenuSub>
+      </>
+    );
+  }
 
   const primaryControlLabel =
     compact && displayMode === "toolbar" ? gt`Open file in preferred editor` : primaryLabel;
@@ -311,11 +355,7 @@ export const OpenInPicker = memo(function OpenInPicker({
           {editorItems}
         </MenuPopup>
       </Menu>
-      {displayMode === "header" &&
-      preferredEditor !== "file-manager" &&
-      openInCwd &&
-      canOpenEditor &&
-      effectiveEditors.includes("file-manager") ? (
+      {showsOpenFolder ? (
         <SharedTooltipTrigger
           render={
             <Button

@@ -1,4 +1,5 @@
 import {
+  use,
   useEffect,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -14,7 +15,6 @@ import { Spinner } from "~/components/ui/spinner";
 import { Button } from "~/components/ui/button";
 import { Toggle } from "~/components/ui/toggle";
 import diffThemeCss from "~/lib/diffTheme.css?inline";
-import fileLinkRevealCss from "./fileLinkReveal.css?inline";
 import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
@@ -35,8 +35,17 @@ export function FileSurfaceAction(props: {
   readonly onPress: () => void;
   readonly children: ReactNode;
 }) {
+  const inMenu = use(ToolbarMenuContext) !== null;
   const pressed = props.pressed;
   const disabled = props.disabled ?? false;
+  if (inMenu) {
+    return (
+      <MenuItem disabled={disabled} onClick={props.onPress}>
+        {props.children}
+        <MenuItemLabel>{props.label}</MenuItemLabel>
+      </MenuItem>
+    );
+  }
   const focusable = disabled && props.focusableWhenDisabled === true;
   return (
     <SharedTooltipTrigger

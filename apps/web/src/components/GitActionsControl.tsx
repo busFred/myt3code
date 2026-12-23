@@ -26,7 +26,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
-import { memo, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { memo, use, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNowSecond } from "../hooks/useNowSecond";
 import { flushSync } from "react-dom";
@@ -85,7 +85,15 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
-import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import {
+  Menu,
+  MenuItem,
+  MenuItemDetail,
+  MenuItemLabel,
+  MenuPopup,
+  MenuTrigger,
+} from "~/components/ui/menu";
+import { ToolbarMenuContext } from "~/components/ToolbarOverflow";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Textarea } from "~/components/ui/textarea";
@@ -1097,36 +1105,55 @@ export function ThreadHeaderChanges({
     changesBaseRef,
     workspaceMutationId,
   });
+  const inMenu = use(ToolbarMenuContext) !== null;
   if (gitStatus?.isRepo !== true) return null;
   const { insertions = 0, deletions = 0, baseRef = null } = totals ?? {};
+  const label = baseRef ? gt`Changes vs ${{ ref: baseRef }}` : gt`Changes`;
+  const counts = (
+    <>
+      <span
+        aria-hidden
+        className={cn(
+          "font-mono tabular-nums",
+          insertions ? "text-diff-addition-foreground" : "text-muted-foreground",
+        )}
+      >
+        +{formatDiffCount(insertions)}
+      </span>
+      <span
+        aria-hidden
+        className={cn(
+          "font-mono tabular-nums",
+          deletions ? "text-diff-deletion-foreground" : "text-muted-foreground",
+        )}
+      >
+        −{formatDiffCount(deletions)}
+      </span>
+    </>
+  );
+  if (inMenu) {
+    return (
+      <MenuItem
+        onClick={onOpenChanges}
+        aria-label={gt`${{ label }}: ${{ additions: insertions }} additions, ${{ deletions }} deletions`}
+      >
+        <FileDiffIcon />
+        <MenuItemLabel>{label}</MenuItemLabel>
+        <MenuItemDetail>
+          <span className="flex gap-1.5">{counts}</span>
+        </MenuItemDetail>
+      </MenuItem>
+    );
+  }
   return (
     <Tooltip>
       <TooltipTrigger
         render={<Button variant="ghost" size="xs" onClick={onOpenChanges} />}
         aria-label={gt`${{ additions: insertions }} additions, ${{ deletions }} deletions`}
       >
-        <span
-          aria-hidden
-          className={cn(
-            "font-mono tabular-nums",
-            insertions ? "text-diff-addition-foreground" : "text-muted-foreground",
-          )}
-        >
-          +{formatDiffCount(insertions)}
-        </span>
-        <span
-          aria-hidden
-          className={cn(
-            "font-mono tabular-nums",
-            deletions ? "text-diff-deletion-foreground" : "text-muted-foreground",
-          )}
-        >
-          −{formatDiffCount(deletions)}
-        </span>
+        {counts}
       </TooltipTrigger>
-      <TooltipPopup side="bottom">
-        {baseRef ? gt`Changes vs ${{ ref: baseRef }}` : gt`Changes`}
-      </TooltipPopup>
+      <TooltipPopup side="bottom">{label}</TooltipPopup>
     </Tooltip>
   );
 }

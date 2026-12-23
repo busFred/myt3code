@@ -33,6 +33,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type Ref,
 } from "react";
+import { createPortal } from "react-dom";
 
 import {
   useComposerDraftStore,
@@ -54,7 +55,6 @@ import { cn } from "../lib/utils";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./chat/threadDetailsPanelStyles";
 import { ThreadDetailsThreadPrRows } from "./chat/ThreadDetailsPrRows";
 import { ThreadDetailsThreadIssueRows } from "./chat/ThreadDetailsIssueRows";
-import { ThreadHeaderVisible } from "./chat/ThreadHeaderVisible";
 import { parsePullRequestReference } from "@t3tools/client-runtime/pull-request-link-input";
 import { getSourceControlPresentation } from "../sourceControlPresentation";
 import { changeRequestTermKind } from "./pullRequest/changeRequestTerm";
@@ -101,6 +101,8 @@ interface BranchToolbarBranchSelectorProps {
   ref?: Ref<BranchToolbarBranchSelectorHandle>;
   className?: string;
   displayMode?: "toolbar" | "panel" | "header";
+  /** Where the header puts the linked items, so they can leave the row before the branch does. */
+  linkedItemsTarget?: HTMLElement | null;
   environmentId: EnvironmentId;
   threadId: ThreadId;
   draftId?: DraftId;
@@ -131,6 +133,7 @@ export function BranchToolbarBranchSelector({
   ref,
   className,
   displayMode = "toolbar",
+  linkedItemsTarget = null,
   environmentId,
   threadId,
   draftId,
@@ -1053,11 +1056,10 @@ export function BranchToolbarBranchSelector({
         {displayMode === "header" &&
         (prBadge?.kind === "stack" ||
           (prNumber !== undefined && prUrl !== undefined) ||
-          linkedIssues.length > 0) ? (
-          <ThreadHeaderVisible className="items-center gap-1 @min-[29rem]/thread-header:flex">
-            {linkedBadges}
-          </ThreadHeaderVisible>
-        ) : null}
+          linkedIssues.length > 0) &&
+        linkedItemsTarget !== null
+          ? createPortal(linkedBadges, linkedItemsTarget)
+          : null}
         {displayMode === "panel" ? (
           <ThreadDetailsThreadPrRows
             threadRef={threadRef}

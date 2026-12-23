@@ -1,6 +1,6 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 const persisted = vi.hoisted(() => ({ title: "" }));
 const openMenu = vi.hoisted(() => vi.fn());
@@ -26,7 +26,11 @@ vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
 }));
 
 import { render } from "../../../test/render";
+import appCss from "~/index.css?inline";
+import { FileSurfaceAction } from "../files/fileSurfaceChrome";
 import { ChatHeader } from "./ChatHeader";
+import { ChatHeaderActions } from "./ChatHeaderActions";
+import { OpenInPicker } from "./OpenInPicker";
 
 function header(title: string) {
   return (
@@ -90,6 +94,107 @@ it.each(["blur", "Enter"] as const)(
     expect(persisted.title).toBe("My edited title");
   },
 );
+
+it("keeps the title readable in a narrow group and everything else in one menu", async () => {
+  const title = "Fix the updater so it compares versions as numbers";
+  const environmentId = EnvironmentId.make("environment");
+  const openChanges = vi.fn();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
+  const at = (width: number) => (
+    <div className="flex h-9 px-3" style={{ width }}>
+      <ChatHeader
+        activeThreadEnvironmentId={environmentId}
+        activeThreadId={ThreadId.make("thread")}
+        activeThreadTitle={title}
+        isServerThread
+        activeProject={null}
+        originTitle="Release the next version"
+        originDescription="Open parent thread: Release the next version"
+        originThreadEnvironmentId={environmentId}
+        originThreadId={ThreadId.make("parent")}
+        onOpenOrigin={() => {}}
+        rightPanelOpen={false}
+        reserveControlSpace={false}
+        trailing={
+          <ChatHeaderActions
+            environmentId={environmentId}
+            sharedThreadRef={{ environmentId, threadId: ThreadId.make("thread") }}
+            linkedItems={null}
+            linkedItemsRef={null}
+            changes={
+              <FileSurfaceAction label="Changes" onPress={openChanges}>
+                <FileDiffIcon />
+              </FileSurfaceAction>
+            }
+            scripts={
+              <FileSurfaceAction label="Run tests" onPress={() => {}}>
+                <PlayIcon />
+              </FileSurfaceAction>
+            }
+            openIn={
+              <OpenInPicker
+                compact
+                displayMode="header"
+                environmentId={environmentId}
+                openFavoriteEditorShortcutLabel="Ctrl+O"
+                availableEditors={["vscode", "file-manager"]}
+                openInCwd="/workspace"
+              />
+            }
+          />
+        }
+      />
+    </div>
+  );
+  await using screen = await render(at(900));
+  const actions = ["Changes", "Run tests"];
+  for (const name of actions) {
+    await expect.element(screen.getByRole("button", { name })).toBeVisible();
+  }
+  const more = screen.getByRole("button", { name: "More actions" });
+  await expect
+    .element(screen.getByRole("button", { name: "Open in VS Code" }))
+    .not.toBeInTheDocument();
+  const rowsOf = () =>
+    page
+      .getByRole("menuitem")
+      .elements()
+      .map((row) => row.textContent);
+  await more.click();
+  const always = ["Open in VS CodeCtrl+O", "Open in…", "Find in threadCtrl+F", "Rename…"];
+  await vi.waitFor(() => expect(rowsOf()).toEqual(always));
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  // The menu gives its focus back to its button first, which would have ended the rename.
+  await expect.element(page.getByRole("menuitem").first()).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("textbox", { name: "Thread title" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  // The pointer would otherwise rest where the narrow menu opens, and highlight a row there.
+  await screen.getByRole("heading", { name: title }).hover();
+
+  await screen.rerender(at(280));
+  const row = screen.container.querySelector("[data-toolbar-overflow]")!.parentElement!;
+  // The menu button was there before, and the row takes its new width a frame later.
+  await vi.waitFor(() => expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth));
+  await expect.element(more).toBeVisible();
+  expect(
+    screen.getByRole("heading", { name: title }).element().getBoundingClientRect().width,
+  ).toBeGreaterThan(84);
+  for (const name of actions) {
+    await expect.element(screen.getByRole("button", { name })).not.toBeInTheDocument();
+  }
+  (more.element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(rowsOf()).toEqual([...actions, ...always]));
+  await expect.element(page.getByRole("menuitem", { name: "Changes" })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  expect(openChanges).toHaveBeenCalledOnce();
+
+  await screen.rerender(at(900));
+  await expect.element(screen.getByRole("button", { name: "Changes" })).toBeVisible();
+});
 
 it("does not open the current thread's menu when the parent is right-clicked", async () => {
   openMenu.mockClear();
