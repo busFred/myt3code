@@ -300,17 +300,13 @@ export const ChatHeader = memo(function ChatHeader({
       ref={breadcrumbContainerRef}
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
-        trailing && "@container/thread-header",
         reserveControlSpace && (rightPanelOpen ? "pr-10" : "pr-24"),
       )}
       onContextMenu={handleHeaderContextMenu}
     >
       <WorkspaceBreadcrumb
         ariaLabel={gt`Thread breadcrumb`}
-        className={cn(
-          "flex-1 overflow-clip [overflow-clip-margin:2px]",
-          trailing && "min-w-[min(7.5rem,40%)]",
-        )}
+        className={cn("flex-1 overflow-clip [overflow-clip-margin:2px]", trailing && "min-w-52")}
       >
         {activeProject ? (
           <>
@@ -383,7 +379,10 @@ export const ChatHeader = memo(function ChatHeader({
             </WorkspaceBreadcrumbSeparator>
           </>
         ) : null}
-        <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
+        <WorkspaceBreadcrumbItem
+          current
+          className={cn("flex-1", trailing ? "min-w-28" : "min-w-10")}
+        >
           {renamingTitle !== null ? (
             <input
               autoFocus
@@ -415,7 +414,13 @@ export const ChatHeader = memo(function ChatHeader({
                   aria-haspopup="menu"
                   onClick={openMenuFromTitle}
                   onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
-                  className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  className={cn(
+                    "group/thread-title inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    // The title gives way first, but not below what is readable beside the badge.
+                    activeThreadLinkOrigin && activeThreadTitle.length > 12
+                      ? "min-w-24 shrink-[999]"
+                      : "min-w-0",
+                  )}
                 />
               }
               label={<div dir={textDirection(activeThreadTitle)}>{activeThreadTitle}</div>}
@@ -445,7 +450,7 @@ export const ChatHeader = memo(function ChatHeader({
           )}
           {renamingTitle === null && activeThreadLinkOrigin ? (
             <SharedTooltipTrigger
-              render={<Badge variant="info" size="sm" />}
+              render={<Badge variant="info" size="sm" className="ms-1 min-w-0 shrink" />}
               label={
                 <>
                   <T>
@@ -462,7 +467,7 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
-      {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
+      {isServerThread && !trailing ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
       {trailing}
     </div>
   );

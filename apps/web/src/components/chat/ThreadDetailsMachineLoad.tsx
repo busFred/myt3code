@@ -6,6 +6,7 @@ import { use, useState, useSyncExternalStore } from "react";
 
 import { cn } from "../../lib/utils";
 import { useEnvironment } from "../../state/environments";
+import { MenuGroup, MenuGroupLabel, MenuItem, MenuItemDetail, MenuItemLabel } from "../ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { formatBytes } from "../../lib/formatBytes";
 import { environmentHostPressureAtom, environmentPresentations } from "../../state/presentation";
@@ -146,10 +147,10 @@ function DiskTooltip({
 /** CPU, memory and disk on the machine the thread runs on, colored by whether work there stalls. */
 export function ThreadDetailsMachineLoad({
   environmentId,
-  compact = false,
+  display = "panel",
 }: {
   readonly environmentId: EnvironmentId;
-  readonly compact?: boolean;
+  readonly display?: "panel" | "header" | "menu";
 }) {
   const gt = useGT();
   const hiddenThread = use(HiddenThreadContext);
@@ -176,7 +177,15 @@ export function ThreadDetailsMachineLoad({
   const sample = result._tag === "Success" ? result.value : null;
   const [staleSample, setStaleSample] = useState<typeof sample>(null);
   if (!connected && sample !== null && sample !== staleSample) setStaleSample(sample);
-  if (!connected || sample === null || sample === staleSample) return null;
+  if (!connected || sample === null || sample === staleSample) {
+    // A menu row that vanished would leave the menu empty.
+    return display === "menu" ? (
+      <MenuItem disabled>
+        <MenuItemLabel>{gt`Machine load`}</MenuItemLabel>
+        <MenuItemDetail>{gt`Unavailable`}</MenuItemDetail>
+      </MenuItem>
+    ) : null;
+  }
   const snapshot = sample;
   const usedMemory = snapshot.totalMemoryBytes - snapshot.availableMemoryBytes;
   const storage = summarizeHostStorage(snapshot);
@@ -204,7 +213,32 @@ export function ThreadDetailsMachineLoad({
       : gt`Unavailable`,
     tone: toneOf(pressure?.disk),
   };
-  if (compact) {
+  if (display === "menu") {
+    return (
+      <MenuGroup>
+        <MenuGroupLabel>{gt`Machine load`}</MenuGroupLabel>
+        {[cpu, memory, disk].map(({ label, value, tone }) => (
+          <MenuItem key={label} closeOnClick={false}>
+            <MenuItemLabel>{label}</MenuItemLabel>
+            <MenuItemDetail>
+              <span
+                className={
+                  tone === "error"
+                    ? "text-error-foreground"
+                    : tone === "warning"
+                      ? "text-warning-foreground"
+                      : undefined
+                }
+              >
+                {value}
+              </span>
+            </MenuItemDetail>
+          </MenuItem>
+        ))}
+      </MenuGroup>
+    );
+  }
+  if (display === "header") {
     return (
       <HeaderMachineLoad
         environmentId={environmentId}
@@ -287,8 +321,8 @@ export function ThreadDetailsMachineLoad({
 
 export function ThreadHeaderMachineLoad({ environmentId }: { environmentId: EnvironmentId }) {
   return (
-    <ThreadHeaderVisible className="@min-[36rem]/thread-header:flex">
-      <ThreadDetailsMachineLoad environmentId={environmentId} compact />
+    <ThreadHeaderVisible>
+      <ThreadDetailsMachineLoad environmentId={environmentId} display="header" />
     </ThreadHeaderVisible>
   );
 }

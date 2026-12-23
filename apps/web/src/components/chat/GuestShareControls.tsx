@@ -13,7 +13,7 @@ import {
 } from "@t3tools/contracts";
 import { msg, T, useGT, plural, part } from "gt-react";
 import { CheckIcon, CopyIcon, UserIcon } from "lucide-react";
-import { useState } from "react";
+import { use, useState } from "react";
 import { Atom } from "effect/reactivity";
 
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
@@ -36,6 +36,8 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { MenuGroup, MenuGroupLabel, MenuItem, MenuItemLabel } from "../ui/menu";
+import { ToolbarMenuContext } from "../ToolbarOverflow";
 import { useAssetUrls } from "~/assets/assetUrls";
 import { type ChatFileAttachment, isImageAttachment } from "../../types";
 import { buildExpandedImagePreview, type ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -200,24 +202,36 @@ export function GuestShareIndicator({ threadRef }: { readonly threadRef: ScopedT
     label: "stop guest share",
   });
   const [closing, setClosing] = useState(false);
+  const inMenu = use(ToolbarMenuContext) !== null;
   if (share === null) return null;
+  const stopSharing = async () => {
+    setClosing(true);
+    await closeGuestShare({
+      environmentId: threadRef.environmentId,
+      input: { threadId: threadRef.threadId },
+    });
+    setClosing(false);
+  };
+  if (inMenu) {
+    return (
+      <MenuGroup>
+        <MenuGroupLabel>
+          <GuestShareStatus share={share} />
+        </MenuGroupLabel>
+        <MenuItem disabled={closing} onClick={() => void stopSharing()}>
+          <UserIcon />
+          <MenuItemLabel>
+            <T>Stop sharing</T>
+          </MenuItemLabel>
+        </MenuItem>
+      </MenuGroup>
+    );
+  }
   return (
     <div className="flex shrink-0 items-center gap-1 text-muted-foreground text-xs">
       <UserIcon aria-hidden className="size-3.5" />
       <GuestShareStatus share={share} />
-      <Button
-        size="xs"
-        variant="ghost-muted"
-        disabled={closing}
-        onClick={async () => {
-          setClosing(true);
-          await closeGuestShare({
-            environmentId: threadRef.environmentId,
-            input: { threadId: threadRef.threadId },
-          });
-          setClosing(false);
-        }}
-      >
+      <Button size="xs" variant="ghost-muted" disabled={closing} onClick={() => void stopSharing()}>
         <T>Stop sharing</T>
       </Button>
     </div>

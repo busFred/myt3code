@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
+import { ToolbarMenuContext } from "../ToolbarOverflow";
 import {
   AuthOrchestrationOperateScope,
   buildRemoteOpenUrl,
@@ -78,7 +79,6 @@ export const OpenInPicker = memo(function OpenInPicker({
   availableEditors,
   openInCwd,
   openInCwdIsFile = false,
-  presentation = "toolbar",
   compact = false,
   enableShortcut = true,
   displayMode = "toolbar",
@@ -89,7 +89,6 @@ export const OpenInPicker = memo(function OpenInPicker({
   availableEditors: ReadonlyArray<EditorId>;
   openInCwd: string | null;
   openInCwdIsFile?: boolean;
-  presentation?: "toolbar" | "menu";
   compact?: boolean;
   enableShortcut?: boolean;
   displayMode?: "toolbar" | "panel" | "header";
@@ -97,6 +96,7 @@ export const OpenInPicker = memo(function OpenInPicker({
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const inMenu = use(ToolbarMenuContext) !== null;
   const isPanel = displayMode === "panel";
   const ActionGroup = isPanel ? "div" : Group;
   const panelAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -180,27 +180,20 @@ export const OpenInPicker = memo(function OpenInPicker({
   const editorItems = (
     <>
       {unavailableReason !== null ? (
-        <MenuItem density={presentation === "menu" ? "touch" : "default"} disabled>
-          {unavailableReason}
-        </MenuItem>
+        <MenuItem disabled>{unavailableReason}</MenuItem>
       ) : (
         <>
           {options.length === 0 && (
-            <MenuItem density={presentation === "menu" ? "touch" : "default"} disabled>
+            <MenuItem disabled>
               <T>No installed editors found</T>
             </MenuItem>
           )}
           {options.map(({ label, Icon, value, kind }) => (
             <MenuItem
-              density={presentation === "menu" ? "touch" : "default"}
-              disabled={
-                !openInCwd ||
-                !canOpenEditor ||
-                (presentation === "menu" && isEditorUnavailable(value))
-              }
+              disabled={!openInCwd || !canOpenEditor || (inMenu && isEditorUnavailable(value))}
               key={value}
               onClick={() => {
-                if (presentation === "menu") {
+                if (inMenu) {
                   void openInEditor(value);
                 } else {
                   setPreferredEditor(value);
@@ -215,7 +208,7 @@ export const OpenInPicker = memo(function OpenInPicker({
             </MenuItem>
           ))}
           {remote.mode === "remote-links" && !remoteHintSeen && (
-            <MenuItem density={presentation === "menu" ? "touch" : "default"} disabled>
+            <MenuItem disabled>
               {environmentLabel !== null
                 ? gt`Opens over SSH. Needs your key on ${{ environment: environmentLabel }}`
                 : gt`Opens over SSH. Needs your key on this machine`}
@@ -225,12 +218,17 @@ export const OpenInPicker = memo(function OpenInPicker({
       )}
     </>
   );
-  if (presentation === "menu") {
+  const showsOpenFolder =
+    displayMode === "header" &&
+    preferredEditor !== "file-manager" &&
+    openInCwd !== null &&
+    canOpenEditor &&
+    effectiveEditors.includes("file-manager");
+  if (inMenu) {
     return (
       <>
         {primaryOption && (
           <MenuItem
-            density={presentation === "menu" ? "touch" : "default"}
             disabled={!openInCwd || !canOpenEditor || isEditorUnavailable(preferredEditor)}
             onClick={() => openInEditor(preferredEditor)}
           >
@@ -246,7 +244,7 @@ export const OpenInPicker = memo(function OpenInPicker({
           </MenuItem>
         )}
         <MenuSub>
-          <MenuSubTrigger density="touch" disabled={isHostEditorDenied}>
+          <MenuSubTrigger disabled={isHostEditorDenied}>
             <SquareArrowOutUpRightIcon className="size-4" />
             <MenuItemLabel>
               <T>Open in…</T>
@@ -254,6 +252,12 @@ export const OpenInPicker = memo(function OpenInPicker({
           </MenuSubTrigger>
           <MenuSubPopup>{editorItems}</MenuSubPopup>
         </MenuSub>
+        {showsOpenFolder ? (
+          <MenuItem onClick={() => void openInEditor("file-manager", false)}>
+            <FolderOpenIcon className="size-4" />
+            <MenuItemLabel>{gt`Open folder`}</MenuItemLabel>
+          </MenuItem>
+        ) : null}
       </>
     );
   }
@@ -371,11 +375,7 @@ export const OpenInPicker = memo(function OpenInPicker({
           {editorItems}
         </MenuPopup>
       </Menu>
-      {displayMode === "header" &&
-      preferredEditor !== "file-manager" &&
-      openInCwd &&
-      canOpenEditor &&
-      effectiveEditors.includes("file-manager") ? (
+      {showsOpenFolder ? (
         <SharedTooltipTrigger
           render={
             <Button

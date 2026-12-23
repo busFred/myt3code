@@ -1,6 +1,7 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { FileDiffIcon, PlayIcon } from "lucide-react";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 const persisted = vi.hoisted(() => ({ title: "" }));
 const openMenu = vi.hoisted(() => vi.fn());
@@ -22,7 +23,11 @@ vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
 }));
 
 import { render } from "../../../test/render";
+import appCss from "~/index.css?inline";
+import { FileSurfaceAction } from "../files/fileSurfaceChrome";
 import { ChatHeader } from "./ChatHeader";
+import { ChatHeaderActions } from "./ChatHeaderActions";
+import { OpenInPicker } from "./OpenInPicker";
 
 function header(title: string) {
   return (
@@ -85,3 +90,92 @@ it.each(["blur", "Enter"] as const)(
     expect(persisted.title).toBe("My edited title");
   },
 );
+
+it("keeps the title readable in a narrow group and the actions that left in one menu", async () => {
+  const title = "Fix the updater so it compares versions as numbers";
+  const environmentId = EnvironmentId.make("environment");
+  const openChanges = vi.fn();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
+  const at = (width: number) => (
+    <div className="flex h-9 px-3" style={{ width }}>
+      <ChatHeader
+        activeThreadEnvironmentId={environmentId}
+        activeThreadId={ThreadId.make("thread")}
+        activeThreadTitle={title}
+        isServerThread
+        activeProject={null}
+        parentThreadLink={{ threadId: ThreadId.make("parent"), title: "Release the next version" }}
+        onOpenThread={() => {}}
+        rightPanelOpen={false}
+        reserveControlSpace={false}
+        trailing={
+          <ChatHeaderActions
+            environmentId={environmentId}
+            sharedThreadRef={null}
+            branch={
+              <button type="button" className="w-32 min-w-0 truncate">
+                feature/a-long-branch-name
+              </button>
+            }
+            linkedItems={null}
+            linkedItemsRef={null}
+            changes={
+              <FileSurfaceAction label="Changes" onPress={openChanges}>
+                <FileDiffIcon />
+              </FileSurfaceAction>
+            }
+            scripts={
+              <FileSurfaceAction label="Run tests" onPress={() => {}}>
+                <PlayIcon />
+              </FileSurfaceAction>
+            }
+            openIn={
+              <OpenInPicker
+                compact
+                displayMode="header"
+                environmentId={environmentId}
+                openFavoriteEditorShortcutLabel="Ctrl+O"
+                availableEditors={["vscode", "file-manager"]}
+                openInCwd="/workspace"
+              />
+            }
+          />
+        }
+      />
+    </div>
+  );
+  await using screen = await render(at(900));
+  const actions = ["Changes", "Run tests", "Open in VS Code", "Open folder"];
+  for (const name of actions) {
+    await expect.element(screen.getByRole("button", { name })).toBeVisible();
+  }
+  const more = screen.getByRole("button", { name: "More actions" });
+  await expect.element(more).not.toBeInTheDocument();
+
+  await screen.rerender(at(360));
+  await expect.element(more).toBeVisible();
+  const row = screen.container.querySelector("[data-toolbar-overflow]")!.parentElement!;
+  expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+  expect(
+    screen.getByRole("heading", { name: title }).element().getBoundingClientRect().width,
+  ).toBeGreaterThan(84);
+  await expect.element(screen.getByText("feature/a-long-branch-name")).toBeVisible();
+  for (const name of actions) {
+    await expect.element(screen.getByRole("button", { name })).not.toBeInTheDocument();
+  }
+  (more.element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  for (const name of ["Run tests", /^Open in VS Code.*Ctrl\+O/, "Open in…", "Open folder"]) {
+    await expect.element(page.getByRole("menuitem", { name })).toBeVisible();
+  }
+  await expect.element(page.getByRole("menuitem", { name: "Changes" })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  expect(openChanges).toHaveBeenCalledOnce();
+
+  await screen.rerender(at(900));
+  await expect.element(more).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: "Open folder" })).toBeVisible();
+});

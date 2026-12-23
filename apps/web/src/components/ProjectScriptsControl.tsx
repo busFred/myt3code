@@ -58,6 +58,7 @@ import {
   THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS,
   THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS,
 } from "./chat/threadDetailsPanelStyles";
+import { ToolbarMenuContext } from "./ToolbarOverflow";
 
 export type { NewProjectScriptInput, ProjectScriptActionResult };
 
@@ -65,8 +66,6 @@ const NO_FILE_SCRIPTS: ReadonlyArray<T3ProjectFileScript> = [];
 
 interface ProjectScriptsControlProps {
   displayMode?: "toolbar" | "panel" | "header";
-  presentation?: "toolbar" | "menu";
-  onRequestMenuClose?: () => void;
   environmentId: EnvironmentId;
   scripts: ReadonlyArray<ProjectScript>;
   fileScripts?: ReadonlyArray<T3ProjectFileScript>;
@@ -87,8 +86,6 @@ interface ProjectScriptsControlProps {
 
 export default function ProjectScriptsControl({
   displayMode = "toolbar",
-  presentation = "toolbar",
-  onRequestMenuClose,
   environmentId,
   scripts,
   fileScripts = NO_FILE_SCRIPTS,
@@ -101,6 +98,8 @@ export default function ProjectScriptsControl({
 }: ProjectScriptsControlProps) {
   const gt = useGT();
   const messages = useMessages();
+  const toolbarMenu = React.use(ToolbarMenuContext);
+  const presentation = toolbarMenu ? "menu" : "toolbar";
   const isPanel = displayMode === "panel";
   const isHeader = displayMode === "header";
   const ActionGroup = isPanel ? "div" : Group;
@@ -147,7 +146,7 @@ export default function ProjectScriptsControl({
 
   const openEditDialog = (script: ProjectScript) => {
     editorRequestIdRef.current += 1;
-    onRequestMenuClose?.();
+    toolbarMenu?.close();
     setActionsMenuOpen({ presentation, scripts: false, imports: false });
     setEditorRequest(editorRequestForScript(script, keybindings));
   };
@@ -203,7 +202,6 @@ export default function ProjectScriptsControl({
         </MenuGroupLabel>
         {importableScripts.map((fileScript) => (
           <MenuItem
-            density={presentation === "menu" ? "touch" : "default"}
             key={`${fileScript.name} ${fileScript.command}`}
             onClick={() => void importFileScript(fileScript)}
           >
@@ -232,7 +230,6 @@ export default function ProjectScriptsControl({
         );
         return (
           <MenuItem
-            density={presentation === "menu" ? "touch" : "default"}
             key={script.id}
             className="group"
             disabled={!onRunScript}
@@ -286,7 +283,7 @@ export default function ProjectScriptsControl({
         );
       })}
       {importMenuItems}
-      <MenuItem density={presentation === "menu" ? "touch" : "default"} onClick={openAddDialog}>
+      <MenuItem onClick={openAddDialog}>
         <PlusIcon className="size-4" />
         <MenuItemLabel>{isPanel ? gt`Add project script` : gt`Add action`}</MenuItemLabel>
       </MenuItem>
@@ -298,11 +295,7 @@ export default function ProjectScriptsControl({
       {presentation === "menu" ? (
         <>
           {primaryScript && (
-            <MenuItem
-              density={presentation === "menu" ? "touch" : "default"}
-              disabled={!onRunScript}
-              onClick={() => onRunScript?.(primaryScript)}
-            >
+            <MenuItem disabled={!onRunScript} onClick={() => onRunScript?.(primaryScript)}>
               <ScriptIcon icon={primaryScript.icon} className="size-4" />
               <MenuItemLabel>
                 <T>
@@ -319,7 +312,7 @@ export default function ProjectScriptsControl({
               open={actionsMenuOpen.scripts}
               onOpenChange={(open) => openActionsMenu({ scripts: open, imports: false })}
             >
-              <MenuSubTrigger density="touch">
+              <MenuSubTrigger>
                 <ScriptIcon icon="play" className="size-4" />
                 <MenuItemLabel>
                   <T>Project actions</T>
@@ -328,10 +321,7 @@ export default function ProjectScriptsControl({
               <MenuSubPopup>{scriptItems}</MenuSubPopup>
             </MenuSub>
           ) : (
-            <MenuItem
-              density={presentation === "menu" ? "touch" : "default"}
-              onClick={openAddDialog}
-            >
+            <MenuItem onClick={openAddDialog}>
               <PlusIcon className="size-4" />
               <MenuItemLabel>
                 <T>Add project action…</T>

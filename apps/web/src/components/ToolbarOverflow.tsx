@@ -1,0 +1,191 @@
+import { useGT } from "gt-react";
+import { EllipsisIcon } from "lucide-react";
+import {
+  Fragment,
+  createContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+
+import { observeResize } from "~/lib/observeResize";
+import { cn } from "~/lib/utils";
+import { fitToolbar, type ToolbarFit } from "./toolbarOverflow.logic";
+import { Button } from "./ui/button";
+import { Menu, MenuPopup, MenuTrigger } from "./ui/menu";
+import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+
+/** Set inside a toolbar's overflow menu, where an action draws itself as a menu row. */
+export const ToolbarMenuContext = createContext<{ readonly close: () => void } | null>(null);
+
+export interface ToolbarItem {
+  readonly id: string;
+  readonly content: ReactNode;
+  /** Its rows in the menu. Without this the item draws its own under `ToolbarMenuContext`. */
+  readonly menu?: ReactNode;
+  /** Keeps the rows mounted while the menu is closed, for rows that open a dialog. */
+  readonly keepMenuMounted?: boolean;
+}
+
+const ALL_FIT: ToolbarFit = { overflowing: [], tight: false };
+/** Until the menu button has been drawn and measured once. */
+const MENU_BUTTON_WIDTH = 28;
+
+const pixels = (value: string) => Number.parseFloat(value) || 0;
+
+/**
+ * The width the row can give its toolbar: what its other children leave, where one that grows
+ * (a title or a path) counts with its minimum width.
+ */
+function availableWidth(toolbar: HTMLElement, row: HTMLElement): number {
+  const rowStyle = getComputedStyle(row);
+  const gap = pixels(rowStyle.columnGap);
+  let available = row.clientWidth - pixels(rowStyle.paddingLeft) - pixels(rowStyle.paddingRight);
+  for (const child of row.children) {
+    if (child === toolbar || !(child instanceof HTMLElement)) continue;
+    const style = getComputedStyle(child);
+    if (style.display === "none" || style.position === "absolute") continue;
+    available -= gap + (pixels(style.flexGrow) > 0 ? pixels(style.minWidth) : child.offsetWidth);
+  }
+  return available;
+}
+
+/**
+ * The buttons at the end of a header row. The ones that do not fit move into one menu, in
+ * `leaveOrder`; the others stay and may shrink once nothing more can leave. It measures when the
+ * row or a button changes size, never per frame.
+ */
+export function ToolbarOverflow({
+  items,
+  leaveOrder,
+  density = "default",
+  className,
+  ...props
+}: Omit<ComponentProps<"div">, "children" | "ref"> & {
+  items: readonly ToolbarItem[];
+  leaveOrder: readonly string[];
+  density?: "default" | "compact";
+}) {
+  const gt = useGT();
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const widthsRef = useRef(new Map<string, number>());
+  const menuWidthRef = useRef(MENU_BUTTON_WIDTH);
+  const [fit, setFit] = useState(ALL_FIT);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const itemKey = items.map((item) => item.id).join("\n");
+  const orderKey = leaveOrder.join("\n");
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the toolbar's DOM through a ResizeObserver, before the frame paints
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current;
+    const row = toolbar?.parentElement;
+    if (!toolbar || !row) return;
+    const elements = [...toolbar.querySelectorAll<HTMLElement>(":scope > [data-toolbar-item]")];
+    const measure = () => {
+      if (row.clientWidth === 0) return;
+      const available = availableWidth(toolbar, row);
+      const widths = widthsRef.current;
+      for (const element of elements) {
+        const id = element.dataset.toolbarItem!;
+        // An item in the menu keeps the width it had; one that was squeezed keeps its full width.
+        if (element.dataset.overflowing === "true") continue;
+        const width = element.getBoundingClientRect().width;
+        widths.set(
+          id,
+          // A 1px box is a conditional item that shows nothing.
+          width <= 1
+            ? 0
+            : toolbar.dataset.tight === "true"
+              ? Math.max(width, widths.get(id) ?? 0)
+              : width,
+        );
+      }
+      const menuButton = toolbar.querySelector<HTMLElement>(":scope > [data-toolbar-menu]");
+      if (menuButton) menuWidthRef.current = menuButton.getBoundingClientRect().width;
+      const next = fitToolbar({
+        available,
+        gap: pixels(getComputedStyle(toolbar).columnGap),
+        menuWidth: menuWidthRef.current,
+        items: itemKey.split("\n").map((id) => ({ id, width: widths.get(id) ?? 0 })),
+        leaveOrder: orderKey.split("\n"),
+      });
+      setFit((current) =>
+        current.tight === next.tight &&
+        current.overflowing.join("\n") === next.overflowing.join("\n")
+          ? current
+          : next,
+      );
+    };
+    measure();
+    const siblings = [...row.children].filter((child) => child !== toolbar);
+    return observeResize([row, ...siblings, ...elements], measure);
+  }, [itemKey, orderKey]);
+
+  const overflowing = new Set(fit.overflowing);
+  const menuItems = items.filter((item) => overflowing.has(item.id));
+  const menu = { close: () => setMenuOpen(false) };
+  return (
+    <div
+      {...props}
+      ref={toolbarRef}
+      data-toolbar-overflow=""
+      data-tight={fit.tight}
+      className={cn(
+        "flex min-w-0 items-center",
+        density === "compact" ? "gap-1" : "gap-2",
+        !fit.tight && "shrink-0",
+        className,
+      )}
+    >
+      {items.map((item) => (
+        <div
+          key={item.id}
+          data-toolbar-item={item.id}
+          data-overflowing={overflowing.has(item.id)}
+          // Hidden, not removed: shortcuts press these buttons, and their state survives a resize.
+          className={cn(
+            "flex items-center empty:hidden",
+            overflowing.has(item.id) && "hidden",
+            fit.tight ? "min-w-0" : "shrink-0",
+          )}
+        >
+          {item.content}
+        </div>
+      ))}
+      {menuItems.length > 0 ? (
+        <div data-toolbar-menu="" className="flex shrink-0 items-center">
+          <Menu open={menuOpen} onOpenChange={setMenuOpen}>
+            <SharedTooltipTrigger
+              render={
+                <MenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size={density === "compact" ? "icon-xs" : "icon-sm"}
+                      aria-label={gt`More actions`}
+                    />
+                  }
+                />
+              }
+              label={gt`More actions`}
+              disabled={menuOpen}
+            >
+              <EllipsisIcon />
+            </SharedTooltipTrigger>
+            <MenuPopup align="end" keepMounted={menuItems.some((item) => item.keepMenuMounted)}>
+              <ToolbarMenuContext value={menu}>
+                {menuItems.map((item) =>
+                  menuOpen || item.keepMenuMounted ? (
+                    <Fragment key={item.id}>{item.menu ?? item.content}</Fragment>
+                  ) : null,
+                )}
+              </ToolbarMenuContext>
+            </MenuPopup>
+          </Menu>
+        </div>
+      ) : null}
+    </div>
+  );
+}
