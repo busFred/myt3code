@@ -2882,6 +2882,10 @@ code {
       0.75rem + var(--chat-lane-inset-end, 0px) - var(--chat-timeline-gutter, 0px)
     );
   }
+  /* ChatCanvas measures this gutter to place the chat's lane. */
+  [data-chat-canvas] {
+    --chat-lane-gutter: 3rem;
+  }
   /* The gutters answer to the window's width; a narrow group needs that room for its text. */
   [data-chat-pane] [data-chat-narrow] {
     --chat-lane-gutter: 1rem;
