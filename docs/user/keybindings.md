@@ -62,6 +62,8 @@ This layout has no right panel, so these shortcuts act on tabs and groups instea
 
 In a [tool's own window](./appearance.md#move-a-tab-to-its-own-window), `mod+W` returns the tab to the main window.
 
+With the keyboard in the terminal drawer, `mod+W` closes that drawer's terminal, not the chat above it.
+
 Browsers may reserve these keys. In Settings → Keybindings, rebind `thread.jump.1` through `thread.jump.9` and `rightPanel.close` to use other keys.
 
 | Action                         | Command                    | Default               |
