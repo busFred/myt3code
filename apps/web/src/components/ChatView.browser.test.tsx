@@ -1589,6 +1589,45 @@ it("opens tools as tabs beside the chat", async () => {
   await vi.waitFor(() => expect(shownGroups()).toEqual([`*${TABS_CHAT} [Diff]`, "[tool.ts]"]));
 });
 
+it("keeps the tabs and the composer of a 360px group in reach", async () => {
+  const { app, threadRef } = await openChatWithFileLink();
+  await using _app = app;
+  const panels = () => useRightPanelStore.getState();
+  await act(() => panels().open(threadRef, "diff"));
+  await act(() => panels().openFile(threadRef, "src/a-component-with-a-long-name.ts"));
+  await act(() => panels().openFile(threadRef, "src/another-component.ts"));
+  await vi.waitFor(() => expect(shownGroups()).toHaveLength(2));
+  const width = (index: number) => Math.round(group(index).getBoundingClientRect().width);
+
+  // A double-click on a tab leaves the other groups their smallest width.
+  await userEvent.dblClick(page.getByRole("tab", { name: TABS_CHAT }));
+  await vi.waitFor(() => expect(width(1)).toBe(360));
+  await userEvent.click(page.getByRole("button", { name: "Chat pane actions" }).last());
+  await userEvent.click(page.getByRole("menuitemradio", { name: "Diff" }));
+  await vi.waitFor(() =>
+    expect(shownGroups()[1]).toBe("*[Diff] a-component-with-a-long-name.ts another-component.ts"),
+  );
+
+  await userEvent.dblClick(page.getByRole("tab", { name: "Diff" }));
+  await vi.waitFor(() => expect(width(0)).toBe(360));
+  const footer = group(0).querySelector("[data-chat-composer-footer]")!;
+  await vi.waitFor(() => {
+    const row = footer.getBoundingClientRect();
+    const buttons = Array.from(footer.querySelectorAll("button"))
+      .filter((button) => button.checkVisibility({ visibilityProperty: true }))
+      .map((button) => button.getBoundingClientRect())
+      .toSorted((a, b) => a.left - b.left);
+    expect(buttons.length).toBeGreaterThan(2);
+    expect(buttons[0]!.left).toBeGreaterThanOrEqual(row.left);
+    expect(buttons.at(-1)!.right).toBeLessThanOrEqual(row.right);
+    for (const [index, button] of buttons.entries()) {
+      if (index > 0) expect(button.left).toBeGreaterThanOrEqual(buttons[index - 1]!.right);
+    }
+    const model = footer.querySelector("[data-chat-provider-model-picker-label]")!;
+    expect(model.scrollWidth).toBeLessThanOrEqual(model.clientWidth);
+  });
+});
+
 it("gives a terminal tab dragged to an edge its own group", async () => {
   const { app, threadRef } = await openChatWithFileLink();
   await using _app = app;
