@@ -14,6 +14,7 @@ import {
   EMPTY_CHAT_PANE_LAYOUT,
   focusedChatPane,
   focusChatPane,
+  keepPaneTabsUnique,
   lastFocusedChatTab,
   migrateV1ChatPaneLayout,
   migrateV2ChatPaneLayout,
@@ -496,6 +497,21 @@ describe("chat pane layout", () => {
     const closed = closePaneWindow(second, id);
     expect(show(closed)).toEqual([[["a", "diff", "d"]], [["b"]]]);
     expect(activeChatTab(focusedChatPane(closed.layout)!)).toEqual(d);
+  });
+
+  it("keeps a sent draft's thread in the window that had it open already", () => {
+    const draft = { kind: "draft", draftId: DraftId.make("draft") } as const;
+    const withDraft = openChatTab(openChatTab(initial, b, "pinned"), draft, "pinned");
+    const before = openPaneWindow({ layout: withDraft, windows: [] }, draft, null);
+    const sent = {
+      ...before,
+      windows: before.windows.map((entry) => ({
+        ...entry,
+        layout: replaceChatTab(entry.layout, chatTabKey(draft), b),
+      })),
+    };
+    expect(show(sent)).toEqual([[["a", "b"]], [["b"]]]);
+    expect(show(keepPaneTabsUnique(sent, before))).toEqual([[["a", "b"]]]);
   });
 
   it("lets a window of tools work for the thread of the tool used last, else the main chat", () => {

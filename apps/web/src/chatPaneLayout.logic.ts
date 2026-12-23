@@ -994,6 +994,36 @@ export interface ChatPaneDrop {
   readonly index?: number;
 }
 
+/**
+ * Leaves each tab in one window. A draft can become a thread that the user opened in another window
+ * meanwhile; the tab `before` had stays, as when both are in one window.
+ */
+export function keepPaneTabsUnique(layouts: PaneLayouts, before: PaneLayouts): PaneLayouts {
+  if (layouts.windows.length === 0) return layouts;
+  const windowOf = new Map<string, number>();
+  let next = layouts;
+  for (const id of paneWindowIds(layouts)) {
+    for (const tab of paneTabs(windowPaneLayout(layouts, id))) {
+      const key = chatTabKey(tab);
+      const other = windowOf.get(key);
+      if (other === undefined) {
+        windowOf.set(key, id);
+        continue;
+      }
+      const loser = findPaneTabWindow(before, tab) === id ? other : id;
+      if (loser === other) windowOf.set(key, id);
+      const layout = windowPaneLayout(next, loser);
+      const rest = removeChatTab(layout, findChatPane(layout, tab)!.id, key);
+      next = setWindowPaneLayout(
+        next,
+        loser,
+        loser === MAIN_PANE_WINDOW ? keepLastChatPane(rest) : rest,
+      );
+    }
+  }
+  return next;
+}
+
 /** Moves a tab into a group, or beside one, of any window. Unchanged when there is no room. */
 export function dropPaneTab(
   layouts: PaneLayouts,
