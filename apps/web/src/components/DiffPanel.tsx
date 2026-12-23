@@ -20,6 +20,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   Columns2Icon,
+  FileDiffIcon,
   FlaskConicalOffIcon,
   FolderTreeIcon,
   PilcrowIcon,
@@ -100,6 +101,7 @@ import { DiffStatLabel } from "./chat/DiffStatLabel";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
 import { DiffFileTree } from "./diffs/DiffFileTree";
 import { FileExplorerPane } from "./files/FileExplorerPane";
+import { ToolbarMenuRow, ToolbarOverflow, type ToolbarItem } from "./ToolbarOverflow";
 import { diffFileTreeEntries } from "./diffs/diffFileTree.logic";
 import { getDiffHeaderClickAction } from "./diffs/diffHeaderClick";
 import { Button, InlineButton } from "./ui/button";
@@ -124,6 +126,11 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  MenuItem,
+  MenuItemDetail,
+  MenuItemLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
 } from "./ui/menu";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
@@ -158,6 +165,16 @@ const THREAD_FOLDER = "__thread_folder__";
 const NO_GIT_REPOSITORIES: ReturnType<typeof threadChangedRepositories> = Object.freeze([]);
 const NO_TURN_DIFF_SECTIONS: ReadonlyArray<TurnDiffSection> = [];
 const EMPTY_FILE_TREE_ENTRIES: ReturnType<typeof diffFileTreeEntries> = [];
+/** The file tree stays, beside what is compared. */
+const DIFF_TOOLBAR_LEAVE_ORDER = [
+  "layout",
+  "whitespace",
+  "tests",
+  "wrap",
+  "collapse",
+  "refresh",
+  "totals",
+];
 const DIFF_FILE_TREE_STORAGE_KEY = "t3code.diffFileTreeOpen";
 
 const EMPTY_COLLAPSED_DIFF_FILE_KEYS: ReadonlySet<string> = new Set();
@@ -1318,12 +1335,259 @@ export default function DiffPanel({
     }
   };
 
-  // Two pickers leave no room for these in a phone-width panel, where a split view cannot fit anyway.
-  const narrowHeaderHidden =
-    repositorySections.length > 0 ? "@max-[30rem]/diff-header:hidden" : undefined;
+  const toolbarItems: ToolbarItem[] = [];
+  if (codeViewFiles.length > 0 || (isGitSelection && selectedGitSource?.files?.length)) {
+    toolbarItems.push({
+      id: "totals",
+      content: (
+        <DiffStatLabel
+          additions={diffLineStat.additions}
+          deletions={diffLineStat.deletions}
+          className="mr-1 text-2xs"
+          layout="inline"
+        />
+      ),
+      menu: (
+        <MenuItem closeOnClick={false}>
+          <FileDiffIcon />
+          <MenuItemLabel>{gt`Changes`}</MenuItemLabel>
+          <MenuItemDetail>
+            <DiffStatLabel
+              additions={diffLineStat.additions}
+              deletions={diffLineStat.deletions}
+              layout="inline"
+            />
+          </MenuItemDetail>
+        </MenuItem>
+      ),
+    });
+  }
+  if (canRefreshGitDiff) {
+    toolbarItems.push({
+      id: "refresh",
+      content: (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={isRefreshingDiff ? gt`Refreshing diff` : gt`Refresh diff`}
+              onClick={refreshDiffFromUserAction}
+            />
+          }
+          label={isRefreshingDiff ? gt`Refreshing diff…` : gt`Refresh diff`}
+        >
+          <RefreshIcon size="sm" refreshing={isRefreshingDiff} />
+        </SharedTooltipTrigger>
+      ),
+      menu: (
+        <ToolbarMenuRow
+          label={isRefreshingDiff ? gt`Refreshing diff…` : gt`Refresh diff`}
+          icon={<RefreshIcon size="sm" refreshing={isRefreshingDiff} />}
+          onClick={refreshDiffFromUserAction}
+        />
+      ),
+    });
+  }
+  if (diffFileKeys.length > 0) {
+    toolbarItems.push({
+      id: "collapse",
+      content: (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={allDiffFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`}
+              onClick={toggleDiffFileCollapse}
+            />
+          }
+          label={allDiffFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`}
+        >
+          {allDiffFilesCollapsed ? (
+            <ChevronsUpDownIcon className="size-3.5" />
+          ) : (
+            <ChevronsDownUpIcon className="size-3.5" />
+          )}
+        </SharedTooltipTrigger>
+      ),
+      menu: (
+        <ToolbarMenuRow
+          label={allDiffFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`}
+          icon={allDiffFilesCollapsed ? <ChevronsUpDownIcon /> : <ChevronsDownUpIcon />}
+          onClick={toggleDiffFileCollapse}
+        />
+      ),
+    });
+  }
+  const selectDiffLayout = (next: string | undefined) => {
+    if (next === "stacked" || next === "split") updateClientSettings({ diffLayout: next });
+  };
+  toolbarItems.push({
+    id: "layout",
+    content: (
+      <ToggleGroup
+        aria-label={gt`Diff layout`}
+        className="shrink-0"
+        variant="segmented"
+        value={[diffLayout]}
+        onValueChange={(value) => selectDiffLayout(value[0])}
+      >
+        <Toggle aria-label={gt`Stacked diff view`} value="stacked">
+          <Rows3Icon className="size-3.5" />
+        </Toggle>
+        <Toggle aria-label={gt`Split diff view`} value="split">
+          <Columns2Icon className="size-3.5" />
+        </Toggle>
+      </ToggleGroup>
+    ),
+    menu: (
+      <MenuRadioGroup value={diffLayout} onValueChange={selectDiffLayout}>
+        <MenuRadioItem value="stacked" closeOnClick>
+          <span className="flex items-center gap-2">
+            <Rows3Icon />
+            {gt`Stacked diff view`}
+          </span>
+        </MenuRadioItem>
+        <MenuRadioItem value="split" closeOnClick>
+          <span className="flex items-center gap-2">
+            <Columns2Icon />
+            {gt`Split diff view`}
+          </span>
+        </MenuRadioItem>
+      </MenuRadioGroup>
+    ),
+  });
+  toolbarItems.push({
+    id: "wrap",
+    content: (
+      <SharedTooltipTrigger
+        render={
+          <Toggle
+            aria-label={wordWrap ? gt`Disable diff line wrapping` : gt`Enable diff line wrapping`}
+            variant="ghost"
+            size="sm"
+            pressed={wordWrap}
+            onPressedChange={(pressed) => {
+              setWordWrapOverride(Boolean(pressed));
+            }}
+          />
+        }
+        label={wordWrap ? gt`Disable line wrapping` : gt`Enable line wrapping`}
+      >
+        <TextWrapIcon className="size-3.5" />
+      </SharedTooltipTrigger>
+    ),
+    menu: (
+      <ToolbarMenuRow
+        label={wordWrap ? gt`Disable line wrapping` : gt`Enable line wrapping`}
+        icon={<TextWrapIcon />}
+        onClick={() => setWordWrapOverride(!wordWrap)}
+      />
+    ),
+  });
+  toolbarItems.push({
+    id: "whitespace",
+    content: (
+      <SharedTooltipTrigger
+        render={
+          <Toggle
+            aria-label={
+              diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`
+            }
+            variant="ghost"
+            size="sm"
+            pressed={diffIgnoreWhitespace}
+            onPressedChange={(pressed) => {
+              useDiffPanelSessionStore.getState().setIgnoreWhitespace(Boolean(pressed));
+            }}
+          />
+        }
+        label={diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`}
+      >
+        <PilcrowIcon className="size-3.5" />
+      </SharedTooltipTrigger>
+    ),
+    menu: (
+      <ToolbarMenuRow
+        label={diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`}
+        icon={<PilcrowIcon />}
+        onClick={() =>
+          useDiffPanelSessionStore.getState().setIgnoreWhitespace(!diffIgnoreWhitespace)
+        }
+      />
+    ),
+  });
+  const testFilesLabel = hideTestFiles
+    ? gt`${plural(
+        { count: testFileCount },
+        {
+          one: part`Show ${{ count: testFileCount }} hidden test file`,
+          other: part`Show ${{ count: testFileCount }} hidden test files`,
+        },
+      )}`
+    : gt`Hide test files`;
+  if (testFileCount > 0) {
+    toolbarItems.push({
+      id: "tests",
+      content: (
+        <SharedTooltipTrigger
+          render={
+            <Toggle
+              aria-label={gt`Hide test files`}
+              variant="ghost"
+              size="sm"
+              pressed={hideTestFiles}
+              onPressedChange={(pressed) => setHideTestFiles(Boolean(pressed))}
+            />
+          }
+          label={testFilesLabel}
+        >
+          <FlaskConicalOffIcon className="size-3.5" />
+        </SharedTooltipTrigger>
+      ),
+      menu: (
+        <ToolbarMenuRow
+          label={testFilesLabel}
+          icon={<FlaskConicalOffIcon />}
+          onClick={() => setHideTestFiles(!hideTestFiles)}
+        />
+      ),
+    });
+  }
+  if (diffFileKeys.length > 0) {
+    toolbarItems.push({
+      id: "tree",
+      content: (
+        <SharedTooltipTrigger
+          render={
+            <Toggle
+              aria-label={fileTreeOpen ? gt`Hide file tree` : gt`Show file tree`}
+              variant="ghost"
+              size="sm"
+              pressed={fileTreeOpen}
+              onPressedChange={(pressed) => setFileTreeOpen(Boolean(pressed))}
+            />
+          }
+          label={fileTreeOpen ? gt`Hide file tree` : gt`Show file tree`}
+        >
+          <FolderTreeIcon className="size-3.5" />
+        </SharedTooltipTrigger>
+      ),
+    });
+  }
+
   const headerRow = (
     <>
-      <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-3 [-webkit-app-region:no-drag]">
+      <div
+        className={cn(
+          "@container/diff-refs flex min-w-0 grow items-center gap-3 [-webkit-app-region:no-drag]",
+          // What the toolbar leaves for the pickers before its buttons move into the menu.
+          repositorySections.length > 0 ? "basis-64" : "basis-40",
+        )}
+      >
         <DropdownMenu
           onOpenChange={(open) => {
             setScopeMenuOpen(open);
@@ -1746,156 +2010,12 @@ export default function DiffPanel({
           </div>
         )}
       </div>
-      <div
-        className={cn(
-          "flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]",
-          headerCommitSha !== null && "gap-0",
-        )}
-      >
-        {codeViewFiles.length > 0 || (isGitSelection && selectedGitSource?.files?.length) ? (
-          <span className={cn("contents", narrowHeaderHidden)}>
-            <DiffStatLabel
-              additions={diffLineStat.additions}
-              deletions={diffLineStat.deletions}
-              className="mr-1 text-2xs"
-              layout="inline"
-            />
-          </span>
-        ) : null}
-        {canRefreshGitDiff && (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label={isRefreshingDiff ? gt`Refreshing diff` : gt`Refresh diff`}
-                onClick={refreshDiffFromUserAction}
-              />
-            }
-            label={isRefreshingDiff ? gt`Refreshing diff…` : gt`Refresh diff`}
-          >
-            <RefreshIcon size="sm" refreshing={isRefreshingDiff} />
-          </SharedTooltipTrigger>
-        )}
-        {diffFileKeys.length > 0 && (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                aria-label={allDiffFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`}
-                onClick={toggleDiffFileCollapse}
-              />
-            }
-            label={allDiffFilesCollapsed ? gt`Expand all files` : gt`Collapse all files`}
-          >
-            {allDiffFilesCollapsed ? (
-              <ChevronsUpDownIcon className="size-3.5" />
-            ) : (
-              <ChevronsDownUpIcon className="size-3.5" />
-            )}
-          </SharedTooltipTrigger>
-        )}
-        <span className={cn("contents", narrowHeaderHidden)}>
-          <ToggleGroup
-            aria-label={gt`Diff layout`}
-            className="shrink-0"
-            variant="segmented"
-            value={[diffLayout]}
-            onValueChange={(value) => {
-              const next = value[0];
-              if (next === "stacked" || next === "split") {
-                updateClientSettings({ diffLayout: next });
-              }
-            }}
-          >
-            <Toggle aria-label={gt`Stacked diff view`} value="stacked">
-              <Rows3Icon className="size-3.5" />
-            </Toggle>
-            <Toggle aria-label={gt`Split diff view`} value="split">
-              <Columns2Icon className="size-3.5" />
-            </Toggle>
-          </ToggleGroup>
-        </span>
-        <SharedTooltipTrigger
-          render={
-            <Toggle
-              aria-label={wordWrap ? gt`Disable diff line wrapping` : gt`Enable diff line wrapping`}
-              variant="ghost"
-              size="sm"
-              pressed={wordWrap}
-              onPressedChange={(pressed) => {
-                setWordWrapOverride(Boolean(pressed));
-              }}
-            />
-          }
-          label={wordWrap ? gt`Disable line wrapping` : gt`Enable line wrapping`}
-        >
-          <TextWrapIcon className="size-3.5" />
-        </SharedTooltipTrigger>
-        <SharedTooltipTrigger
-          render={
-            <Toggle
-              aria-label={
-                diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`
-              }
-              variant="ghost"
-              size="sm"
-              pressed={diffIgnoreWhitespace}
-              onPressedChange={(pressed) => {
-                useDiffPanelSessionStore.getState().setIgnoreWhitespace(Boolean(pressed));
-              }}
-            />
-          }
-          label={diffIgnoreWhitespace ? gt`Show whitespace changes` : gt`Hide whitespace changes`}
-        >
-          <PilcrowIcon className="size-3.5" />
-        </SharedTooltipTrigger>
-        {testFileCount > 0 && (
-          <SharedTooltipTrigger
-            render={
-              <Toggle
-                aria-label={gt`Hide test files`}
-                variant="ghost"
-                size="sm"
-                pressed={hideTestFiles}
-                onPressedChange={(pressed) => setHideTestFiles(Boolean(pressed))}
-              />
-            }
-            label={
-              hideTestFiles
-                ? gt`${plural(
-                    { count: testFileCount },
-                    {
-                      one: part`Show ${{ count: testFileCount }} hidden test file`,
-                      other: part`Show ${{ count: testFileCount }} hidden test files`,
-                    },
-                  )}`
-                : gt`Hide test files`
-            }
-          >
-            <FlaskConicalOffIcon className="size-3.5" />
-          </SharedTooltipTrigger>
-        )}
-        {diffFileKeys.length > 0 && (
-          <SharedTooltipTrigger
-            render={
-              <Toggle
-                aria-label={fileTreeOpen ? gt`Hide file tree` : gt`Show file tree`}
-                variant="ghost"
-                size="sm"
-                pressed={fileTreeOpen}
-                onPressedChange={(pressed) => setFileTreeOpen(Boolean(pressed))}
-              />
-            }
-            label={fileTreeOpen ? gt`Hide file tree` : gt`Show file tree`}
-          >
-            <FolderTreeIcon className="size-3.5" />
-          </SharedTooltipTrigger>
-        )}
-      </div>
+      <ToolbarOverflow
+        items={toolbarItems}
+        leaveOrder={DIFF_TOOLBAR_LEAVE_ORDER}
+        density="compact"
+        className={cn("[-webkit-app-region:no-drag]", headerCommitSha !== null && "gap-0")}
+      />
     </>
   );
 

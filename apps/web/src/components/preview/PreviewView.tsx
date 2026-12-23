@@ -1041,7 +1041,13 @@ export function PreviewView({
         leadingActions={
           activeProfileId !== browserDefaults.profileId ? (
             <SharedTooltipTrigger
-              render={<Badge variant="outline" className="max-w-28 shrink-0" />}
+              // The address needs its room in a narrow panel; the menu names the profile too.
+              render={
+                <Badge
+                  variant="outline"
+                  className="max-w-28 shrink-0 @max-[26rem]/preview-chrome:hidden"
+                />
+              }
               label={activeProfileName}
             >
               <span className="truncate">{activeProfileName}</span>
