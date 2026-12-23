@@ -14,13 +14,28 @@ To replace the desktop interface with your own build or try live edits, see [Cus
 
 ## Layout
 
-On web and desktop, choose **Settings → Appearance → Layout → VS Code-like** to switch to a sessions list with nested chats. Each group can hold tabs from any session. The shared side pane follows the focused chat. Choose **VS Code Modern** in the theme picker to match VS Code's colors in light or dark mode.
+On web and desktop, choose **Settings → Appearance → Layout → VS Code-like** to switch to a sessions list with nested chats. Each group can hold tabs from any session. There is no right panel: files, diffs, terminals, browsers, and other tools open as tabs beside your chats. Choose **VS Code Modern** in the theme picker to match VS Code's colors in light or dark mode.
 
 The chat header shows the branch, changes, and machine load. Check context use in the composer or hover over **Usage** in the sidebar to see subscription limits.
 
 Click a chat to preview it. The next preview replaces the italic tab. Double-click the row or tab, or send a message, to keep it. Ctrl-click (Command-click on macOS) or middle-click to open a tab and keep it immediately.
 
+Choose **+** in a group's tab bar to open a tool or a new chat in that group. A tool belongs to the group's current chat; hover over its tab to see which one. An empty group lists the same choices. Closing a chat leaves its tools open.
+
+Right-click a tab, or press `Shift+F10` on it, to close it, the others, those to its right, or all tabs in the group. You are asked once before terminals end. The menu also has actions for that kind of tab, such as **Copy path** for a file or **Duplicate** for a browser.
+
 Drag a chat or tab into another group’s tab bar or center to open it there. Drop it on an edge to split the group in that direction. Alt-click (Option-click on macOS) or choose **Open to the side** to split to the right.
+
+### Move a tab to its own window
+
+In the desktop app, turn on **Settings → Labs → Thread pop-out windows**. Then choose **Move to new window** from a tab's menu, or drag the tab out of the window.
+
+- A chat moves as a [thread pop-out](./thread-sidebar.md#pop-a-thread-out-into-its-own-window-beta).
+- Files, diffs, terminals, devices, issues, pull requests, and linked items each get a window with just that tool. Other tools you open from it appear in the main window.
+- Choose **Return to main window**, or close the window, to bring the tab back. Terminals keep running and file edits are saved.
+- Browser tabs stay in the main window.
+
+### Keyboard
 
 The **Chat Pane** keyboard commands use `mod+Alt+Shift`. Add `U` for **New Side Chat**, `O` for **Open to the Side** (starts a new session), `Right` or `Left` for **Focus Next** or **Focus Previous**, `W` for **Close**, and `M` for **Maximize or Restore**. See [Keybindings](./keybindings.md#chat-panes) for command IDs and platform keys.
 

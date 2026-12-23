@@ -67,6 +67,28 @@ is mounted twice, which puts two rules on row components:
   `useState`, or the two copies differ and the text no longer lines up at the seam.
 - A row that acts when it mounts checks `leadingColumn` in its row context, or it acts twice.
 
+## Tool tabs in the VS Code-like layout
+
+The right panel's tools are tabs in chat groups there. A tool tab in the pane layout only points at a
+surface by thread and id. `rightPanelStore` owns the surface: opening, deduplicating, reconciling and
+closing it go through that store, in either layout.
+
+[`toolTabBridge.ts`](../../apps/web/src/toolTabBridge.ts) is the only writer between the two. It
+turns store changes into tabs, and writes the tabs on screen back as each thread's `isOpen` and
+`activeSurfaceId`, so code that reads those still works. The traps:
+
+- Opening a tool from new code means calling `rightPanelStore`. Adding a tab to the layout yourself
+  gives a tab without a surface.
+- `isOpen` is an answer here, not a request. Setting it by hand is undone by the next write-back.
+- Close from code with `closePaneTabByUser`, and move focus with `showPaneTab` or `focusPane`.
+  Changing the layout alone skips the close confirmations or leaves the URL on another thread.
+- Several pages can be visible at once. Only the focused one may answer window-wide actions.
+- A desktop page is drawn in a fixed layer outside its group, so hit tests, presses and moves do not
+  reach the group by themselves.
+- A tool in its own window has no tab. The bridge leaves its surface out of what it follows, and
+  [`toolWindows.ts`](../../apps/web/src/toolWindows.ts) remembers the tab's place until the window
+  closes. A thread's own window draws all of its tools, so theirs close when it opens.
+
 ## Thread pop-out windows
 
 A pop-out is an empty `about:blank` window that the main page draws into with a React portal
