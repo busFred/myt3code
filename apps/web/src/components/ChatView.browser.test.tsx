@@ -1330,7 +1330,12 @@ const TOOL_DIFF = [
 ].join("\n");
 
 /** Runs the app at `path` with one thread, its workspace, and counters for what must run once. */
-async function openAppWithTools(thread: FakeThread, path: string, width = 1600) {
+async function openAppWithTools(
+  thread: FakeThread,
+  path: string,
+  width = 1600,
+  others: ReadonlyArray<FakeThread> = [],
+) {
   await using stack = new AsyncDisposableStack();
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
   useChatPaneStore.setState({ layout: EMPTY_CHAT_PANE_LAYOUT, windows: [] });
@@ -1356,7 +1361,9 @@ async function openAppWithTools(thread: FakeThread, path: string, width = 1600) 
   };
   const counts = { diffReads: 0, previewLists: 0, terminalReconciles: 0 };
 
-  stack.use(installFakeEnvironment([thread], { serverBrowser: true }));
+  stack.use(
+    installFakeEnvironment([thread, ...others], { serverBrowser: true, acceptCommands: true }),
+  );
   stack.use(
     answerRpc(WS_METHODS.projectsReadFile, (input: { readonly relativePath: string }) => {
       const contents = "const fromThreadRef = true;\n";
@@ -1832,6 +1839,10 @@ it("gives a window its own tabs, takes tabs dragged to it, and returns them when
     expect(shownCode(view.document)).toContain("edited");
     expect(writes.at(-1)).toContain("edited");
   }, FIRST_DRAW);
+  // The keyboard goes with the tab.
+  await vi.waitFor(() =>
+    expect(view.document.activeElement?.closest('[data-workspace-area="panel"]')).not.toBeNull(),
+  );
   await act(() => view.close());
   await vi.waitFor(() => expect(shownGroups()).toEqual([`*${TABS_CHAT} [tool.ts] Terminal`]));
   expect(windows()).toEqual([]);
