@@ -59,7 +59,7 @@ export function columnShowingMost(
   let best = Math.min(columnCount - 1, Math.max(LIST_COLUMN, Math.floor(-bottom / columnHeight)));
   for (let column = best + 1; column < columnCount; column += 1)
     if (shownIn(column) > shownIn(best)) best = column;
-  const shown = shownIn(current);
+  const shown = current < columnCount ? shownIn(current) : 0;
   return shown > 0 && shown * PAGE_MOVE_RATIO >= shownIn(best) ? current : best;
 }
 

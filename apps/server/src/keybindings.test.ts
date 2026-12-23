@@ -303,6 +303,26 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
     }).pipe(Effect.provide(layerKeybindings())),
   );
 
+  it.effect("keeps Ctrl+Tab on threads for someone who moved the layout's tab shortcut", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      const threads = { key: "ctrl+tab", command: "thread.next", when: "isDesktop" } as const;
+      yield* writeKeybindingsConfig(keybindingsConfigPath, [
+        threads,
+        { key: "ctrl+j", command: "chatPane.nextRecentTab", when: "vscodeLayout" },
+      ]);
+
+      const keybindings = yield* Keybindings.Keybindings;
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+      assert.deepEqual(
+        (yield* readKeybindingsConfig(keybindingsConfigPath)).filter(
+          (rule) => rule.key === "ctrl+tab",
+        ),
+        [threads],
+      );
+    }).pipe(Effect.provide(layerKeybindings())),
+  );
+
   it.effect("adds Ctrl+Tab to stable configs that already recorded the first migrations", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
@@ -316,7 +336,9 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       const tabRulesAfterSync = Effect.gen(function* () {
         yield* keybindings.syncDefaultKeybindingsOnStartup;
         const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
-        return persisted.filter((rule) => rule.key.endsWith("+tab"));
+        return persisted.filter(
+          (rule) => rule.key.endsWith("+tab") && rule.command.startsWith("thread."),
+        );
       });
       const tabRulesAfterUpgrade = Effect.fnUntraced(function* (rules: readonly KeybindingRule[]) {
         yield* writeKeybindingsConfig(keybindingsConfigPath, rules);
@@ -327,8 +349,8 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
         return yield* tabRulesAfterSync;
       });
       assert.deepEqual(yield* tabRulesAfterUpgrade(saved), [
-        { key: "ctrl+tab", command: "thread.next", when: "isDesktop" },
-        { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop" },
+        { key: "ctrl+tab", command: "thread.next", when: "isDesktop && !vscodeLayout" },
+        { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop && !vscodeLayout" },
       ]);
 
       // Deleting them afterwards sticks.
@@ -337,15 +359,23 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
 
       // A condition the user narrowed is not widened by a second rule.
       const narrowed: readonly KeybindingRule[] = [
-        { key: "ctrl+tab", command: "thread.next", when: "isDesktop && !terminalFocus" },
-        { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop && !terminalFocus" },
+        {
+          key: "ctrl+tab",
+          command: "thread.next",
+          when: "isDesktop && !vscodeLayout && !terminalFocus",
+        },
+        {
+          key: "ctrl+shift+tab",
+          command: "thread.previous",
+          when: "isDesktop && !vscodeLayout && !terminalFocus",
+        },
       ];
       assert.deepEqual(yield* tabRulesAfterUpgrade([...saved, ...narrowed]), narrowed);
 
       // A direction the user moved to another key keeps only that key.
       const remapped: KeybindingRule = { key: "ctrl+alt+y", command: "thread.next" };
       assert.deepEqual(yield* tabRulesAfterUpgrade([...saved, remapped]), [
-        { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop" },
+        { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop && !vscodeLayout" },
       ]);
     }).pipe(Effect.provide(layerKeybindings())),
   );

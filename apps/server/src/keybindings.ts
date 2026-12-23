@@ -113,6 +113,8 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   readonly onlyStock?: true;
   readonly add?: KeybindingRule;
   readonly replaceWith?: KeybindingRule;
+  /** Applies only while this command keeps the key, as `match` still answers it otherwise. */
+  readonly yieldsTo?: KeybindingRule["command"];
 }> = [
   {
     id: "thread.next:ctrl+tab",
@@ -141,11 +143,13 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   {
     id: "thread.next:ctrl+tab:vscodeLayout",
     match: { key: "ctrl+tab", command: "thread.next", when: "isDesktop" },
+    yieldsTo: "chatPane.nextRecentTab",
     replaceWith: defaultKeybinding("thread.next", "ctrl+tab"),
   },
   {
     id: "thread.previous:ctrl+shift+tab:vscodeLayout",
     match: { key: "ctrl+shift+tab", command: "thread.previous", when: "isDesktop" },
+    yieldsTo: "chatPane.previousRecentTab",
     replaceWith: defaultKeybinding("thread.previous", "ctrl+shift+tab"),
   },
   {
@@ -608,9 +612,15 @@ const make = Effect.gen(function* () {
         }
         missingDefaults.push(defaultRule);
       }
+      const keepsKey = (command: KeybindingRule["command"], key: string) =>
+        !existingCommands.has(command) ||
+        customConfig.some(
+          (entry) => entry.command === command && entry.key === key && entry.when !== "false",
+        );
       const matchedDefaults = pendingLateDefaults.filter(
-        ({ match, onlyStock }) =>
+        ({ match, yieldsTo, onlyStock }) =>
           customConfig.some((entry) => isSameKeybindingRule(entry, match)) &&
+          (yieldsTo === undefined || keepsKey(yieldsTo, match.key)) &&
           !(
             onlyStock &&
             customConfig.some(

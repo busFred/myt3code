@@ -44,6 +44,7 @@ vi.mock(import("~/state/projects"), async (original) => {
   };
 });
 
+import { toastManager } from "~/components/ui/toast";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   changeFileSaveSession,
