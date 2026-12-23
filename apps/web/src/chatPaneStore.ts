@@ -4,6 +4,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import {
   allPaneTabs,
   EMPTY_CHAT_PANE_LAYOUT,
+  keepPaneTabsUnique,
   MAIN_PANE_WINDOW,
   migrateV1ChatPaneLayout,
   migrateV2ChatPaneLayout,
@@ -69,7 +70,7 @@ useChatPaneStore.subscribe(retainPaneDrafts);
 
 export function updatePaneLayouts(update: (layouts: PaneLayouts) => PaneLayouts) {
   const layouts = useChatPaneStore.getState();
-  const next = update(layouts);
+  const next = keepPaneTabsUnique(update(layouts), layouts);
   if (next === layouts) return;
   useChatPaneStore.setState(
     rememberFocusedTools(
