@@ -126,6 +126,7 @@ import { AudioPreview, browserCanPlayAudio } from "./AudioPreview";
 import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import { PreviewImage } from "./PreviewImage";
+import { ToolbarOverflow, type ToolbarItem } from "../ToolbarOverflow";
 import FileBrowserPanel from "./FileBrowserPanel";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
@@ -246,6 +247,10 @@ const FILE_EXPLORER_STORAGE_KEY = "t3code.fileExplorerOpen";
 const RENDER_MARKDOWN_STORAGE_KEY = "t3code.renderMarkdown";
 const RENDER_BROWSER_FILE_STORAGE_KEY = "t3code.renderBrowserFile";
 const RENDER_TABLE_STORAGE_KEY = "t3code.renderTable";
+/** Below this the file list covers the text while it is open, instead of sitting beside it. */
+const EXPLORER_BESIDE_MIN_WIDTH = 520;
+/** Saving, a document's own actions and the file list stay in the toolbar. */
+const TOOLBAR_LEAVE_ORDER = ["browser", "open-in", "copy", "wrap", "rendered"];
 type FilePostRender = <LAnnotation>(
   fileContainer: HTMLElement,
   instance: FileInstance<LAnnotation, undefined>,
@@ -1663,8 +1668,10 @@ function FilePreviewPanelContent({
     return projectPath === "." ? null : projectPath;
   };
   // A project file reached through a host folder opens as the project's own, so it stays editable.
-  const openBrowsedFile = (path: string, tabMode?: FileTabMode) =>
+  const openBrowsedFile = (path: string, tabMode?: FileTabMode) => {
+    setExplorerOverContent(false);
     onOpenFile(browseRoot === null ? path : (projectPathOf(path) ?? path), tabMode);
+  };
   // A chat-linked folder reads as a file until its read settles, and a trail only implies a folder.
   const fileManagerAction = fileManagerActionForPath({
     isFolder: relativePath === null || file.isNotFile,
@@ -1673,7 +1680,19 @@ function FilePreviewPanelContent({
   });
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
-  const [explorerOpen, setExplorerOpen] = useState(initialExplorerOpen);
+  const [savedExplorerOpen, setSavedExplorerOpen] = useState(initialExplorerOpen);
+  const [narrow, setNarrow] = useState(false);
+  const [explorerOverContent, setExplorerOverContent] = useState(false);
+  const observePanelWidth = useStableCallback((panel: HTMLDivElement) =>
+    observeResize(panel, () => {
+      if (panel.clientWidth === 0) return;
+      const next = panel.clientWidth < EXPLORER_BESIDE_MIN_WIDTH;
+      setNarrow(next);
+      if (!next) setExplorerOverContent(false);
+    }),
+  );
+  const explorerCovers = narrow && previewPath !== null;
+  const explorerOpen = explorerCovers ? explorerOverContent : savedExplorerOpen;
   const [documentActionsSlot, setDocumentActionsSlot] = useState<HTMLElement | null>(null);
   const showExplorer = shouldShowFileExplorer({
     relativePath: previewPath,
@@ -1967,7 +1986,11 @@ function FilePreviewPanelContent({
   }, [breadcrumbPath, breadcrumbTrail, canReadFiles]);
 
   const toggleExplorer = () => {
-    setExplorerOpen((current) => {
+    if (explorerCovers) {
+      setExplorerOverContent(!explorerOverContent);
+      return;
+    }
+    setSavedExplorerOpen((current) => {
       const next = !current;
       try {
         setLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, next, Schema.Boolean);
@@ -2044,8 +2067,152 @@ function FilePreviewPanelContent({
   };
 
   const showsHeader = breadcrumbPath !== null && breadcrumbTrail !== null;
+  const toolbarItems: ToolbarItem[] = [];
+  if (
+    absolutePath &&
+    (environmentId === primaryEnvironmentId ||
+      environmentId === hostEnvironmentId ||
+      remoteOpenState.mode !== "local-exec")
+  ) {
+    toolbarItems.push({
+      id: "open-in",
+      content: (
+        <OpenInPicker
+          environmentId={environmentId}
+          openFavoriteEditorShortcutLabel={shortcutLabelForCommand(
+            keybindings,
+            "editor.openFavorite",
+          )}
+          availableEditors={availableEditors}
+          enableShortcut={openInShortcutEnabled}
+          openInCwd={absolutePath}
+          openInCwdIsFile={file.isFile}
+          compact
+          fileManagerAction={fileManagerAction}
+        />
+      ),
+    });
+  }
+  if (showsRawText) {
+    toolbarItems.push({
+      id: "wrap",
+      content: (
+        <FileSurfaceAction
+          label={wordWrap ? gt`Disable word wrap` : gt`Enable word wrap`}
+          pressed={wordWrap}
+          onPress={() => setWordWrapOverride(!wordWrap)}
+        >
+          <WrapTextIcon className="size-3.5" />
+        </FileSurfaceAction>
+      ),
+    });
+  }
+  if (canToggleRendered && renderedMode) {
+    toolbarItems.push({
+      id: "rendered",
+      content: (
+        <FileSurfaceAction
+          label={renderedToggleLabel(renderedMode, rendered, m)}
+          pressed={rendered}
+          onPress={() => {
+            const pressed = !rendered;
+            setRenderedPreferred(pressed);
+            setHandledReveal(
+              pressed && relativePath !== null
+                ? { path: relativePath, requestId: revealRequestId }
+                : null,
+            );
+            // The local flag resets on remount; settle the stored reveal so the choice sticks.
+            if (pressed && requestedPath !== null && attachment === undefined) {
+              useRightPanelStore
+                .getState()
+                .settleFileReveal(threadRef, requestedPath, revealRequestId);
+            }
+          }}
+        >
+          {rendered ? (
+            <Code2Icon className="size-3.5" />
+          ) : renderedMode === "table" ? (
+            <Table2Icon className="size-3.5" />
+          ) : (
+            <EyeIcon className="size-3.5" />
+          )}
+        </FileSurfaceAction>
+      ),
+    });
+  }
+  if (copyableContents !== null && previewPath !== null) {
+    toolbarItems.push({
+      id: "copy",
+      content: (
+        <FileSurfaceAction
+          label={isCopied ? gt`Copied` : gt`Copy contents`}
+          onPress={() => copyToClipboard(copyableContents, previewPath)}
+        >
+          {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+        </FileSurfaceAction>
+      ),
+    });
+  }
+  if (showsLargeText && absolutePath && relativePath) {
+    toolbarItems.push({
+      id: "large-file",
+      content: (
+        <LargeFileActions
+          environmentId={environmentId}
+          threadRef={threadRef}
+          absolutePath={absolutePath}
+          draftCwd={draft ? cwd : null}
+          name={relativePath}
+          copyContents={copyLargeText}
+        />
+      ),
+    });
+  }
+  if (canOpenInBrowser) {
+    toolbarItems.push({
+      id: "browser",
+      content: (
+        <FileSurfaceAction label={gt`Open file in preview browser`} onPress={handleOpenInBrowser}>
+          <Globe2 className="size-3.5" />
+        </FileSurfaceAction>
+      ),
+    });
+  }
+  if (handleSave) {
+    toolbarItems.push({
+      id: "save",
+      content: (
+        <FileSurfaceAction label={gt`Save file`} onPress={handleSave}>
+          <DownloadIcon className="size-3.5" />
+        </FileSurfaceAction>
+      ),
+    });
+  }
+  // Document previews render their actions here instead of a second header row.
+  toolbarItems.push({ id: "document", slotRef: setDocumentActionsSlot });
+  if (
+    attachment === undefined &&
+    previewPath !== null &&
+    (!isHostFile || threadBrowseRoot !== null)
+  ) {
+    toolbarItems.push({
+      id: "explorer",
+      content: (
+        <FileSurfaceAction
+          label={explorerOpen ? gt`Hide file explorer` : gt`Show file explorer`}
+          pressed={explorerOpen}
+          onPress={toggleExplorer}
+        >
+          <FolderTree className="size-3.5" />
+        </FileSurfaceAction>
+      ),
+    });
+  }
   const panel = (
     <div
+      ref={observePanelWidth}
+      data-file-panel=""
       className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
       onKeyDownCapture={handleQuoteShortcut}
     >
@@ -2056,7 +2223,7 @@ function FilePreviewPanelContent({
             ref={breadcrumbRef}
             hideScrollbars
             scrollFade
-            className="min-w-0 flex-1"
+            className="min-w-0 grow basis-48 @container/breadcrumbs"
             data-file-breadcrumbs
           >
             <div className="flex h-full w-max min-w-full items-center text-xs">
@@ -2087,106 +2254,7 @@ function FilePreviewPanelContent({
               <T context="verb, unlocks a read-only file">Edit</T>
             </Button>
           ) : null}
-          {absolutePath &&
-          (environmentId === primaryEnvironmentId ||
-            environmentId === hostEnvironmentId ||
-            remoteOpenState.mode !== "local-exec") ? (
-            <OpenInPicker
-              environmentId={environmentId}
-              openFavoriteEditorShortcutLabel={shortcutLabelForCommand(
-                keybindings,
-                "editor.openFavorite",
-              )}
-              availableEditors={availableEditors}
-              enableShortcut={openInShortcutEnabled}
-              openInCwd={absolutePath}
-              openInCwdIsFile={file.isFile}
-              compact
-              fileManagerAction={fileManagerAction}
-            />
-          ) : null}
-          {showsRawText ? (
-            <FileSurfaceAction
-              label={wordWrap ? gt`Disable word wrap` : gt`Enable word wrap`}
-              pressed={wordWrap}
-              onPress={() => setWordWrapOverride(!wordWrap)}
-            >
-              <WrapTextIcon className="size-3.5" />
-            </FileSurfaceAction>
-          ) : null}
-          {canToggleRendered && renderedMode ? (
-            <FileSurfaceAction
-              label={renderedToggleLabel(renderedMode, rendered, m)}
-              pressed={rendered}
-              onPress={() => {
-                const pressed = !rendered;
-                setRenderedPreferred(pressed);
-                setHandledReveal(
-                  pressed && relativePath !== null
-                    ? { path: relativePath, requestId: revealRequestId }
-                    : null,
-                );
-                // The local flag resets on remount; settle the stored reveal so the choice sticks.
-                if (pressed && requestedPath !== null && attachment === undefined) {
-                  useRightPanelStore
-                    .getState()
-                    .settleFileReveal(threadRef, requestedPath, revealRequestId);
-                }
-              }}
-            >
-              {rendered ? (
-                <Code2Icon className="size-3.5" />
-              ) : renderedMode === "table" ? (
-                <Table2Icon className="size-3.5" />
-              ) : (
-                <EyeIcon className="size-3.5" />
-              )}
-            </FileSurfaceAction>
-          ) : null}
-          {copyableContents !== null && previewPath !== null ? (
-            <FileSurfaceAction
-              label={isCopied ? gt`Copied` : gt`Copy contents`}
-              onPress={() => copyToClipboard(copyableContents, previewPath)}
-            >
-              {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
-            </FileSurfaceAction>
-          ) : null}
-          {showsLargeText && absolutePath && relativePath ? (
-            <LargeFileActions
-              environmentId={environmentId}
-              threadRef={threadRef}
-              absolutePath={absolutePath}
-              draftCwd={draft ? cwd : null}
-              name={relativePath}
-              copyContents={copyLargeText}
-            />
-          ) : null}
-          {canOpenInBrowser ? (
-            <FileSurfaceAction
-              label={gt`Open file in preview browser`}
-              onPress={handleOpenInBrowser}
-            >
-              <Globe2 className="size-3.5" />
-            </FileSurfaceAction>
-          ) : null}
-          {handleSave ? (
-            <FileSurfaceAction label={gt`Save file`} onPress={handleSave}>
-              <DownloadIcon className="size-3.5" />
-            </FileSurfaceAction>
-          ) : null}
-          {/* Document previews render their actions here instead of a second header row. */}
-          <div ref={setDocumentActionsSlot} className="contents" />
-          {attachment === undefined &&
-          previewPath !== null &&
-          (!isHostFile || threadBrowseRoot !== null) ? (
-            <FileSurfaceAction
-              label={explorerOpen ? gt`Hide file explorer` : gt`Show file explorer`}
-              pressed={explorerOpen}
-              onPress={toggleExplorer}
-            >
-              <FolderTree className="size-3.5" />
-            </FileSurfaceAction>
-          ) : null}
+          <ToolbarOverflow items={toolbarItems} leaveOrder={TOOLBAR_LEAVE_ORDER} />
         </div>
       ) : null}
       {relativePath && !attachment && !isHostFile && !canWriteFiles && !fileAccess.isPending ? (
@@ -2210,9 +2278,10 @@ function FilePreviewPanelContent({
           )}`}
         </div>
       ) : null}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         <div
           className={cn("min-w-0 flex-1 flex-col overflow-hidden", previewPath ? "flex" : "hidden")}
+          inert={explorerCovers && showExplorer}
         >
           {mayOpenEditor ? (
             // Panel focus lands here and passes to the editor once it attaches. sr-only keeps the
@@ -2419,8 +2488,21 @@ function FilePreviewPanelContent({
           ) : null}
         </div>
         {showExplorer ? (
-          <FileExplorerPane resizable={Boolean(previewPath)}>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <FileExplorerPane
+            resizable={previewPath !== null && !explorerCovers}
+            overContent={explorerCovers}
+          >
+            <div
+              className="flex min-h-0 min-w-0 flex-1 flex-col"
+              onKeyDown={(event) => {
+                if (!explorerCovers || event.key !== "Escape" || event.defaultPrevented) return;
+                setExplorerOverContent(false);
+                event.currentTarget
+                  .closest("[data-file-panel]")
+                  ?.querySelector<HTMLElement>('[data-toolbar-item="explorer"] button')
+                  ?.focus();
+              }}
+            >
               <FileLocationBar
                 key={scopedThreadKey(threadRef)}
                 environmentId={environmentId}

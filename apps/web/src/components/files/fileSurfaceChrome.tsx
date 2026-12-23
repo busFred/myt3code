@@ -14,8 +14,7 @@ import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { Spinner } from "~/components/ui/spinner";
 import { Button } from "~/components/ui/button";
 import { Toggle } from "~/components/ui/toggle";
-import { MenuItem, MenuItemLabel } from "~/components/ui/menu";
-import { ToolbarMenuContext } from "~/components/ToolbarOverflow";
+import { ToolbarMenuContext, ToolbarMenuRow } from "~/components/ToolbarOverflow";
 import { DIFF_SURFACE_THEME_UNSAFE_CSS } from "~/lib/diffRendering";
 import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { cn, isMacPlatform } from "~/lib/utils";
@@ -86,10 +85,12 @@ export function FileSurfaceAction(props: {
   const disabled = props.disabled ?? false;
   if (inMenu) {
     return (
-      <MenuItem disabled={disabled} onClick={props.onPress}>
-        {props.children}
-        <MenuItemLabel>{props.label}</MenuItemLabel>
-      </MenuItem>
+      <ToolbarMenuRow
+        label={props.label}
+        icon={props.children}
+        disabled={disabled}
+        onClick={props.onPress}
+      />
     );
   }
   const focusable = disabled && props.focusableWhenDisabled === true;

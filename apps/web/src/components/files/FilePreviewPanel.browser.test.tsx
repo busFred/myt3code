@@ -8,7 +8,7 @@ import {
 import { AsyncResult } from "effect/reactivity";
 import { type ComponentProps, StrictMode, useSyncExternalStore, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { cdp, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";
 import appCss from "~/index.css?inline";
 import { isMacPlatform } from "~/lib/utils";
@@ -176,7 +176,6 @@ vi.mock(import("~/browser/openFileInPreview"), async (original) => {
 vi.mock(import("./OfficeFilePreview"), () => ({
   OfficeFilePreview: ({ src }: { src: string }) => <div data-testid="office-preview">{src}</div>,
 }));
-vi.mock(import("./FileBreadcrumbs"), () => ({ FileBreadcrumbs: () => <></> }));
 vi.mock(import("./FileBrowserPanel"), () => ({
   default: ({
     cwd,
@@ -331,6 +330,9 @@ function filePreview(
     />
   );
 }
+
+/** A panel wide enough to show the file list beside the file. */
+const besideExplorer = (panel: ReactNode) => <div style={{ width: 800 }}>{panel}</div>;
 
 function documentPreview(workspaceMutationId: string, fileRevision: string) {
   state.file = null;
@@ -823,11 +825,11 @@ describe("workspace image previews", () => {
       fileRevision: "revision-1",
     };
     const image = () => screen.container.querySelector("img[src^='/favicon-16x16.png']");
-    await using screen = await render(filePreview("diagram.png", "mutation-1"));
+    await using screen = await render(besideExplorer(filePreview("diagram.png", "mutation-1")));
     await vi.waitFor(() => expect(image()).not.toBeNull(), { timeout: 5_000 });
     const loaded = image();
 
-    await screen.rerender(filePreview("diagram.png", "mutation-2"));
+    await screen.rerender(besideExplorer(filePreview("diagram.png", "mutation-2")));
     expect(image(), "an unchanged image was remounted").toBe(loaded);
 
     await userEvent.click(screen.getByRole("button", { name: "Refresh workspace files" }));
@@ -894,7 +896,9 @@ describe("workspace browser preview refresh", () => {
       };
     };
 
-    await using screen = await render(filePreview(relativePath, workspaceMutationId));
+    await using screen = await render(
+      besideExplorer(filePreview(relativePath, workspaceMutationId)),
+    );
     const shownIframeSrc = () =>
       screen.container.querySelector('iframe:not([aria-hidden="true"])')?.getAttribute("src");
     await vi.waitFor(() => expect(shownIframeSrc()?.startsWith(v1Url)).toBe(true));
@@ -1461,6 +1465,79 @@ describe("quote shortcut", () => {
       await vi.waitFor(() => expect(state.optimistic?.contents).toContain("x"));
       expect(state.optimistic?.contents).toContain("const beta = 2;");
     }
+  });
+});
+
+describe("a narrow group", () => {
+  it("keeps the file name readable, its actions reachable, and the file list over the text", async () => {
+    using _settings = setup();
+    localStorage.removeItem("t3code.fileExplorerOpen");
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    using _style = { [Symbol.dispose]: () => style.remove() };
+    const relativePath = "apps/web/src/components/MessagesTimeline.tsx";
+    const contents = "const alpha = 1;\n";
+    state.file = { relativePath, contents, byteLength: contents.length, truncated: false };
+    const onOpenFile = vi.fn();
+    const at = (width: number, path = relativePath) => (
+      <div className="flex h-[500px] flex-col" style={{ width }}>
+        {filePreview(path, null, null, threadRef, { onOpenFile })}
+      </div>
+    );
+    await using screen = await render(at(900));
+    const explorer = screen.getByRole("complementary", { name: "File explorer" });
+    const name = screen.getByText("MessagesTimeline.tsx", { exact: true });
+    const wrap = screen.getByRole("button", { name: /word wrap/ });
+    const more = screen.getByRole("button", { name: "More actions" });
+    const inside = (locator: typeof name) => {
+      const label = locator.element();
+      const box = label.getBoundingClientRect();
+      const view = label.closest("[data-file-breadcrumbs]")!.getBoundingClientRect();
+      return (
+        box.left >= view.left && box.right <= view.right && label.scrollWidth <= label.clientWidth
+      );
+    };
+    await expect.element(explorer).toBeVisible();
+    await expect.element(wrap).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "web", exact: true })).toBeVisible();
+    await expect.element(more).not.toBeInTheDocument();
+
+    await screen.rerender(at(360));
+    await expect.element(explorer).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(inside(name)).toBe(true));
+    await expect
+      .element(screen.getByRole("button", { name: "web", exact: true }))
+      .not.toBeInTheDocument();
+    await screen.getByRole("button", { name: "Show parent folders" }).click();
+    await expect.element(page.getByRole("menuitem", { name: "web" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+
+    await screen.getByRole("button", { name: "Show file explorer" }).click();
+    await expect.element(explorer).toBeVisible();
+    expect(explorer.element().getBoundingClientRect().width).toBe(360);
+    await screen.getByRole("button", { name: "notes.md" }).click();
+    expect(onOpenFile).toHaveBeenLastCalledWith("/workspace/notes.md", undefined);
+    await expect.element(explorer).not.toBeInTheDocument();
+
+    // What changes typing stays in the row of a file outside the project.
+    await screen.rerender(at(360, "/etc/network/interfaces.ts"));
+    await expect.element(screen.getByText("Outside project")).toBeVisible();
+    for (const label of ["Edit", "Save file"]) {
+      await expect.element(screen.getByRole("button", { name: label })).toBeVisible();
+    }
+    const row = screen.container.querySelector("[data-surface-subheader]")!;
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    await more.click();
+    for (const label of ["Copy contents", /word wrap/]) {
+      await expect.element(page.getByRole("menuitem", { name: label })).toBeVisible();
+    }
+    await page.getByRole("menuitem", { name: /word wrap/ }).click();
+
+    // The list a wide group had open is still open there.
+    await screen.rerender(at(900));
+    await expect.element(explorer).toBeVisible();
+    await expect.element(more).not.toBeInTheDocument();
   });
 });
 

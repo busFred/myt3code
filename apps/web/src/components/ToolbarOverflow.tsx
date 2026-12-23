@@ -8,13 +8,14 @@ import {
   useState,
   type ComponentProps,
   type ReactNode,
+  type Ref,
 } from "react";
 
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { fitToolbar, type ToolbarFit } from "./toolbarOverflow.logic";
 import { Button } from "./ui/button";
-import { Menu, MenuPopup, MenuTrigger } from "./ui/menu";
+import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "./ui/menu";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 /** Set inside a toolbar's overflow menu, where an action draws itself as a menu row. */
@@ -22,11 +23,29 @@ export const ToolbarMenuContext = createContext<{ readonly close: () => void } |
 
 export interface ToolbarItem {
   readonly id: string;
-  readonly content: ReactNode;
+  readonly content?: ReactNode;
+  /** For an item that another component fills through a portal. */
+  readonly slotRef?: Ref<HTMLDivElement>;
   /** Its rows in the menu. Without this the item draws its own under `ToolbarMenuContext`. */
   readonly menu?: ReactNode;
   /** Keeps the rows mounted while the menu is closed, for rows that open a dialog. */
   readonly keepMenuMounted?: boolean;
+  /** Gives way once nothing more can leave. Other items keep their size. */
+  readonly shrinks?: boolean;
+}
+
+/** One action's row in the menu. */
+export function ToolbarMenuRow({
+  label,
+  icon,
+  ...props
+}: Omit<ComponentProps<typeof MenuItem>, "children"> & { label: string; icon: ReactNode }) {
+  return (
+    <MenuItem {...props}>
+      {icon}
+      <MenuItemLabel>{label}</MenuItemLabel>
+    </MenuItem>
+  );
 }
 
 const ALL_FIT: ToolbarFit = { overflowing: [], tight: false };
@@ -37,7 +56,7 @@ const pixels = (value: string) => Number.parseFloat(value) || 0;
 
 /**
  * The width the row can give its toolbar: what its other children leave, where one that grows
- * (a title or a path) counts with its minimum width.
+ * (a title or a path) counts with its flex basis or its minimum width.
  */
 function availableWidth(toolbar: HTMLElement, row: HTMLElement): number {
   const rowStyle = getComputedStyle(row);
@@ -47,15 +66,19 @@ function availableWidth(toolbar: HTMLElement, row: HTMLElement): number {
     if (child === toolbar || !(child instanceof HTMLElement)) continue;
     const style = getComputedStyle(child);
     if (style.display === "none" || style.position === "absolute") continue;
-    available -= gap + (pixels(style.flexGrow) > 0 ? pixels(style.minWidth) : child.offsetWidth);
+    available -=
+      gap +
+      (pixels(style.flexGrow) > 0
+        ? Math.max(pixels(style.minWidth), pixels(style.flexBasis))
+        : child.offsetWidth);
   }
   return available;
 }
 
 /**
  * The buttons at the end of a header row. The ones that do not fit move into one menu, in
- * `leaveOrder`; the others stay and may shrink once nothing more can leave. It measures when the
- * row or a button changes size, never per frame.
+ * `leaveOrder`; the others stay. It measures when the row or a button changes size, never per
+ * frame.
  */
 export function ToolbarOverflow({
   items,
@@ -125,6 +148,8 @@ export function ToolbarOverflow({
 
   const overflowing = new Set(fit.overflowing);
   const menuItems = items.filter((item) => overflowing.has(item.id));
+  const shrinks = fit.tight && items.some((item) => item.shrinks);
+  const gapClass = density === "compact" ? "gap-1" : "gap-2";
   const menu = { close: () => setMenuOpen(false) };
   return (
     <div
@@ -132,23 +157,20 @@ export function ToolbarOverflow({
       ref={toolbarRef}
       data-toolbar-overflow=""
       data-tight={fit.tight}
-      className={cn(
-        "flex min-w-0 items-center",
-        density === "compact" ? "gap-1" : "gap-2",
-        !fit.tight && "shrink-0",
-        className,
-      )}
+      className={cn("flex min-w-0 items-center", gapClass, !shrinks && "shrink-0", className)}
     >
       {items.map((item) => (
         <div
           key={item.id}
+          ref={item.slotRef}
           data-toolbar-item={item.id}
           data-overflowing={overflowing.has(item.id)}
           // Hidden, not removed: shortcuts press these buttons, and their state survives a resize.
           className={cn(
             "flex items-center empty:hidden",
+            gapClass,
             overflowing.has(item.id) && "hidden",
-            fit.tight ? "min-w-0" : "shrink-0",
+            fit.tight && item.shrinks ? "min-w-0" : "shrink-0",
           )}
         >
           {item.content}
