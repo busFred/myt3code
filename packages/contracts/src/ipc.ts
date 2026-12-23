@@ -1221,6 +1221,11 @@ export interface DesktopBridge {
   /** Whether the app is quitting, so a window that closes was not closed by the user. */
   isQuitting?: () => boolean;
   /**
+   * Whether the main window is on screen. `document.hidden` cannot tell while it draws other
+   * windows: Electron reports a page without background throttling as visible.
+   */
+  isMainWindowShown?: () => boolean;
+  /**
    * The OS locale as a BCP-47 tag, which the renderer cannot read for itself:
    * the packaged app ships only the `en-US` Chromium locale pak, so
    * `navigator.language` and the default `Intl` locale are pinned to `en-US`
