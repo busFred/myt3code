@@ -1,5 +1,6 @@
 import type { LegendListRef } from "@legendapp/list/react";
 import { observeResize } from "~/lib/observeResize";
+import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 
 /**
@@ -169,8 +170,8 @@ function measureLines(row: Element, from: number, to: number): LineBoxes {
         else visit(element, start, end);
       } else if (node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim()) {
         // Text for screen readers only sits in a box of one pixel.
-        if (parent instanceof HTMLElement && parent.offsetWidth <= 1 && parent.offsetHeight <= 1)
-          continue;
+        const { offsetWidth, offsetHeight } = parent as HTMLElement;
+        if (offsetWidth <= 1 && offsetHeight <= 1) continue;
         range.selectNodeContents(node);
         // Inline code draws a chip taller than its text.
         const chip = parent.closest("code:not(pre code)");
@@ -220,9 +221,15 @@ export function createTimelineColumns(onScrollBack: () => void) {
   let hold: { readonly element: Element; readonly top: number; readonly until: number } | null =
     null;
   const heights = new Map<string, number>();
+  /** By row, then by the column whose foot cuts it: a tall row can cross more than one seam. */
   const lineBoxes = new Map<
     string,
-    { readonly height: number; readonly at: number; readonly lines: LineBoxes }
+    Array<{ readonly height: number; readonly at: number; readonly lines: LineBoxes } | undefined>
+  >();
+  /** Where the user scrolled boxes inside a row to, by row and then by element. */
+  const innerScrolls = new Map<
+    string,
+    Map<number, { readonly className: string; readonly top: number; readonly left: number }>
   >();
   const rowIds = new WeakMap<Element, string>();
   const listeners = new Set<() => void>();
@@ -293,7 +300,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
     const range = ranges[column];
     if (rowId === undefined || !range) return [];
     const height = heightOf(index);
-    const known = lineBoxes.get(rowId);
+    const known = lineBoxes.get(rowId)?.[column];
     if (
       known &&
       Math.abs(known.height - height) < 0.5 &&
@@ -304,7 +311,9 @@ export function createTimelineColumns(onScrollBack: () => void) {
       ?.firstElementChild?.children[index - range.first];
     if (!element) return [];
     const lines = measureLines(element, y - LINES_REACH_PX, y + LINES_REACH_PX);
-    lineBoxes.set(rowId, { height, at: y, lines });
+    const boxes = lineBoxes.get(rowId) ?? [];
+    boxes[column] = { height, at: y, lines };
+    lineBoxes.set(rowId, boxes);
     return lines;
   };
 
@@ -317,8 +326,27 @@ export function createTimelineColumns(onScrollBack: () => void) {
     if (row) row.style.clipPath = `inset(${height}px -100vw -100vh -100vw)`;
   };
 
+  /** Also for rows that mount later, in a column or in the list. */
+  const restoreInnerScrolls = (node: HTMLElement) => {
+    if (innerScrolls.size === 0) return;
+    for (const row of node.querySelectorAll<HTMLElement>("[data-timeline-row-id]")) {
+      const scrolls = innerScrolls.get(row.dataset.timelineRowId!);
+      if (!scrolls) continue;
+      const elements = row.querySelectorAll("*");
+      for (const [at, { className, top, left }] of scrolls) {
+        const box = elements[at];
+        if (box?.className !== className || (box.scrollTop === top && box.scrollLeft === left))
+          continue;
+        box.scrollTop = top;
+        box.scrollLeft = left;
+        lineBoxes.delete(row.dataset.timelineRowId!);
+      }
+    }
+  };
+
   const sync = () => {
     if (!scrollNode || !root || layout.columnCount === 0 || layout.rows.length === 0) return;
+    restoreInnerScrolls(scrollNode);
     const viewportHeight = scrollNode.clientHeight;
     root.style.setProperty("--timeline-column-height", `${viewportHeight}px`);
     const viewportTop = scrollNode.getBoundingClientRect().top;
@@ -402,18 +430,18 @@ export function createTimelineColumns(onScrollBack: () => void) {
   const releaseHold = () => {
     hold = null;
   };
-  /** A box that scrolls inside a row shows the same part in every column the row is in. */
+  /** Remembers it for `restoreInnerScrolls`: a box shows the same part in every column. */
   const followInnerScroll = ({ target }: Event) => {
-    if (!(target instanceof Element) || target === scrollNode) return;
+    if (layout.columnCount === 0 || !isElementOfAnyWindow(target) || target === scrollNode) return;
     const row = target.closest<HTMLElement>("[data-timeline-row-id]");
     const rowId = row?.dataset.timelineRowId;
     if (!row || rowId === undefined) return;
-    const at = [...row.querySelectorAll("*")].indexOf(target);
-    for (const copy of scrollNode?.querySelectorAll("[data-timeline-row-id]") ?? []) {
-      if (copy === row || (copy as HTMLElement).dataset.timelineRowId !== rowId) continue;
-      const same = copy.querySelectorAll("*")[at];
-      if (same?.className === target.className) same.scrollTop = target.scrollTop;
-    }
+    const { className, scrollTop: top, scrollLeft: left } = target;
+    const scrolls = innerScrolls.get(rowId) ?? new Map();
+    innerScrolls.set(
+      rowId,
+      scrolls.set([...row.querySelectorAll("*")].indexOf(target), { className, top, left }),
+    );
     lineBoxes.delete(rowId);
     schedule();
   };
@@ -512,8 +540,9 @@ export function createTimelineColumns(onScrollBack: () => void) {
      * disclosure clicked in one of these columns under the pointer instead.
      */
     holdDisclosure: (target: EventTarget) => {
-      const element =
-        target instanceof Element ? target.closest("[aria-expanded]:not([aria-haspopup])") : null;
+      const element = isElementOfAnyWindow(target)
+        ? target.closest("[aria-expanded]:not([aria-haspopup])")
+        : null;
       hold = element && {
         element,
         top: element.getBoundingClientRect().top,
