@@ -36,6 +36,7 @@ import {
   askedPaneId,
   chatPaneGridSize,
   followPaneFocus,
+  forgetClosedPlaces,
   ownerChatKeys,
   paneTabThreadRef,
   readToolSurface,
@@ -726,6 +727,10 @@ export function installChatPaneNavigation(router: AnyRouter) {
   const stops = [
     useRightPanelStore.subscribe((state, previous) => followPanels(router, state, previous)),
     useChatPaneStore.subscribe((state, previous) => {
+      if (state.windows !== previous.windows) {
+        const ids = paneWindowIds(state);
+        for (const { id } of previous.windows) if (!ids.includes(id)) forgetClosedPlaces(id);
+      }
       if (
         (state.layout !== previous.layout || state.windows !== previous.windows) &&
         editorLayoutOn()
