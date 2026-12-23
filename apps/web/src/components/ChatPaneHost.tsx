@@ -183,6 +183,7 @@ import { installWindowPaletteCommands } from "../shortcuts/commandPaletteCommand
 import { isRightPanelShortcutBlockedByContextMenu } from "../shortcuts/rightPanelShortcuts";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./chat/composerFocusRedirect";
 import { ThreadRouteView } from "./ThreadRouteView";
+import { registerOpenFavoriteEditorCommand } from "./chat/OpenInPickerShortcut";
 import { startChatPaneTabDrag } from "./chat/threadContextDrag";
 import { useChatTabMenuEntries, usePaneTabMenu, useToolTabMenuEntries } from "./usePaneTabMenu";
 import { Button } from "./ui/button";
@@ -1378,6 +1379,7 @@ export function PaneWindow({
       registerCommandPaletteWindow({ view, popups, router, composerRef }),
       installWindowPaletteCommands(view, () => ({ vscodeLayout: true })),
       installChatRouteCommands(router, m, view),
+      registerOpenFavoriteEditorCommand(view),
     ];
     return () => {
       for (const stop of stops) stop();

@@ -10,6 +10,7 @@ import {
   TextIcon,
   XIcon,
 } from "lucide-react";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
