@@ -24,6 +24,7 @@ import { readRenderHeights, rememberRenderHeight, renderHeightKey } from "./html
 import { HtmlRenderDialog } from "./HtmlRenderDialog";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useTimelineRowState } from "./timelineRowState";
 
 const MIN_URL_LIFE_MS = 5 * 60_000;
 
@@ -53,6 +54,36 @@ function ExpandedHtmlRender(
   );
 }
 
+const RUNNING_ELEMENTS =
+  "input,select,textarea,button,details,dialog,video,audio,iframe,object,embed,[contenteditable],[popover]";
+const staticPages = new Map<string, Promise<boolean>>();
+
+/** Whether a page only shows something: no script of its own, and nothing a reader can change. */
+async function readIsStatic(src: string): Promise<boolean> {
+  const response = await fetch(src);
+  if (!response.ok) return false;
+  const page = new DOMParser().parseFromString(await response.text(), "text/html");
+  const ownScript = page.querySelector("#t3-theme ~ script");
+  return (
+    [...page.querySelectorAll("script")].every((script) => script === ownScript) &&
+    page.querySelector(RUNNING_ELEMENTS) === null &&
+    [...page.querySelectorAll("*")].every((element) =>
+      element.getAttributeNames().every((name) => !name.startsWith("on")),
+    )
+  );
+}
+
+function isStaticPage(attachmentId: string, src: string): Promise<boolean> {
+  const known = staticPages.get(attachmentId);
+  if (known) return known;
+  const reading = readIsStatic(src).catch(() => {
+    staticPages.delete(attachmentId);
+    return false;
+  });
+  staticPages.set(attachmentId, reading);
+  return reading;
+}
+
 export function HtmlRenderFrame(props: {
   readonly onAskInSideChat?: ((text: string) => boolean) | undefined;
   readonly onCite?: ((text: string) => boolean) | undefined;
@@ -60,6 +91,11 @@ export function HtmlRenderFrame(props: {
   readonly htmlRender: HtmlRenderReference;
   readonly threadRef: ScopedThreadRef | undefined;
   readonly onFullscreenChange?: (fullscreen: boolean) => void;
+  /**
+   * With several columns a page at a seam is mounted twice. Copies of a static page all show it;
+   * any other runs only in the copy that `runs`, as two would each keep their own state.
+   */
+  readonly copies: "one" | "runs" | "waits";
 }) {
   const gt = useGT();
   const { attachmentId, title } = props.htmlRender;
@@ -70,7 +106,11 @@ export function HtmlRenderFrame(props: {
       if (entry) setWidth(entry.contentRect.width);
     });
   };
-  const [contentHeight, setContentHeight] = useState<number>();
+  const [contentHeight, setContentHeight] = useTimelineRowState<number | undefined>(
+    "page-height",
+    undefined,
+  );
+  const [isStatic, setIsStatic] = useTimelineRowState("page-static", false);
   const [remembered] = useState(readRenderHeights);
   const knownHeight =
     contentHeight ?? remembered.get(renderHeightKey(props.environmentId, attachmentId, width));
@@ -90,6 +130,18 @@ export function HtmlRenderFrame(props: {
     setLoaded({ src: assetUrl.url, expiresAt: assetUrl.expiresAt });
   }
   const src = loaded?.src ?? null;
+  const mayRepeat = props.copies !== "one";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the page's file to learn whether showing it twice is safe
+  useEffect(() => {
+    if (!mayRepeat || src === null) return;
+    let left = false;
+    void isStaticPage(attachmentId, src).then((result) => {
+      if (!left) setIsStatic(result);
+    });
+    return () => {
+      left = true;
+    };
+  }, [attachmentId, mayRepeat, setIsStatic, src]);
   const failed = loaded === null && assetUrl._tag === "Failure";
   const refresh = useAssetUrlRefresh(props.environmentId, resource);
   const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
@@ -104,6 +156,17 @@ export function HtmlRenderFrame(props: {
     return () => onFullscreenChange?.(false);
   }, [expanded, onFullscreenChange]);
 
+  if (props.copies === "waits" && !isStatic && !expanded) {
+    return (
+      <div
+        ref={observeBox}
+        className="flex items-center justify-center rounded-lg border border-dashed border-border px-3 text-center text-muted-foreground text-xs"
+        style={{ height }}
+      >
+        <T>This page is open in the column beside this one.</T>
+      </div>
+    );
+  }
   return (
     <div ref={observeBox} className="group/html-render relative" style={{ height }}>
       {src !== null ? (

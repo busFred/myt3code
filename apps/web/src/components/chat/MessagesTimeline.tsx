@@ -1562,6 +1562,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onOpenThread,
     subagentRequests,
     renderHtmlRender,
+    timelineColumns: leadingColumns > 0 ? timelineColumns : null,
     turnItemSource,
     workflowOpening,
     onForkFromRun,

@@ -25,6 +25,7 @@ import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
+import { useRunsPage } from "./TimelineColumns";
 import { McpAppFrame } from "./McpAppFrame";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
@@ -431,6 +432,7 @@ export function HtmlRenderTimelineRow({
   const active = use(ThreadFindTimelineContext)?.activeFindMatch?.entryId === row.id;
   const { onAppFullscreenChange } = ctx;
   const onFullscreenChange = (fullscreen: boolean) => onAppFullscreenChange(row.id, fullscreen);
+  const runs = useRunsPage(ctx.timelineColumns, row.id);
   const { threadRef } = ctx;
   const selectionAction = (action: typeof ctx.onCiteAssistantText) =>
     threadRef && action
@@ -458,6 +460,7 @@ export function HtmlRenderTimelineRow({
           htmlRender={row.htmlRender}
           threadRef={ctx.threadRef ?? undefined}
           onFullscreenChange={onFullscreenChange}
+          copies={ctx.timelineColumns === null ? "one" : runs ? "runs" : "waits"}
         />
       </AssistantCitationSource>
       {/* The highlight observer needs a data-thread-find-text node to notice this row mounting. */}
