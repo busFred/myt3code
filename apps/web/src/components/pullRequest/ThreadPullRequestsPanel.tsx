@@ -200,7 +200,8 @@ function LinkRowImpl({
         onIntent(link);
       }}
       onPointerLeave={(event) => {
-        if (!event.currentTarget.contains(document.activeElement)) onIntent(null);
+        const row = event.currentTarget;
+        if (!row.contains(row.ownerDocument.activeElement)) onIntent(null);
       }}
       onFocus={() => {
         preloadPullRequestDetailPanel();

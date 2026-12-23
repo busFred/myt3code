@@ -7,6 +7,7 @@ import {
   spokenWordAt,
   type ReadAloudCue,
 } from "@t3tools/shared/read-aloud";
+import { eventDocument } from "../lib/ownerWindow";
 import { readAloudController } from "./readAloud";
 
 const BLOCK_HIGHLIGHT = "t3-read-aloud-block";
@@ -353,7 +354,7 @@ function wordAtPoint(id: string, event: MouseEvent) {
     target.closest(UNSPOKEN_SELECTOR)
   )
     return null;
-  const caret = caretAt(event.clientX, event.clientY);
+  const caret = caretAt(eventDocument(event), event.clientX, event.clientY);
   const root = roots.get(id);
   if (!caret || !(caret.node instanceof Text) || !root?.contains(caret.node)) return null;
   const { start, end } = spokenWordAt(caret.node.data, caret.offset);
@@ -371,7 +372,7 @@ function wordAtPoint(id: string, event: MouseEvent) {
     : null;
 }
 
-function caretAt(x: number, y: number) {
+function caretAt(document: Document, x: number, y: number) {
   if ("caretPositionFromPoint" in document) {
     const position = document.caretPositionFromPoint(x, y);
     return position && { node: position.offsetNode, offset: position.offset };
@@ -414,7 +415,7 @@ export function jumpReadAloudOnClick(id: string, markdown: string, event: MouseE
     event.metaKey ||
     event.shiftKey ||
     !readAloudController.isReading(id) ||
-    window.getSelection()?.isCollapsed === false
+    eventDocument(event).getSelection()?.isCollapsed === false
   )
     return null;
   const target = event.target;

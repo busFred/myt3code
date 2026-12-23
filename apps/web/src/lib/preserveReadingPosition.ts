@@ -37,6 +37,7 @@ export function preserveReadingPosition(
   // Seeded by the observer's first report or an earlier scroll, never read here: that would force
   // a layout mid-commit. A resize before either is not corrected.
   let width: number | null = null;
+  const document = scroller.ownerDocument;
   let anchor: { range: Range; top: number; container: Node } | null = null;
   let frame: number | null = null;
 

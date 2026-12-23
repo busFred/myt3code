@@ -69,7 +69,7 @@ export function IssueCommentComposer({
     const pending = beginIssueCommentPost(registry, draftAtom, text);
     if (pending === null) return;
     const form = textareaRef.current?.form;
-    if (form?.contains(document.activeElement)) form.focus({ preventScroll: true });
+    if (form?.contains(form.ownerDocument.activeElement)) form.focus({ preventScroll: true });
     const result = await comment({
       environmentId,
       input: {
@@ -81,7 +81,8 @@ export function IssueCommentComposer({
     flushSync(() =>
       finishIssueCommentPost(registry, draftAtom, pending, result._tag === "Success"),
     );
-    if (document.activeElement === form) textareaRef.current?.focus({ preventScroll: true });
+    if (form && form.ownerDocument.activeElement === form)
+      textareaRef.current?.focus({ preventScroll: true });
     if (result._tag === "Success") refreshIssueLists(environmentId);
     if (result._tag === "Failure") {
       toastManager.add({
