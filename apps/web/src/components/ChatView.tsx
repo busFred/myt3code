@@ -403,7 +403,7 @@ import {
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel, useThreadDetailsTaskFolder } from "./chat/ThreadDetailsPanel";
-import ProjectScriptsControl from "./ProjectScriptsControl";
+import ProjectScriptsControl, { useProjectScriptEditor } from "./ProjectScriptsControl";
 import { ThreadDetailsContext } from "./chat/ThreadDetailsUsage";
 import { ChatHeaderActions } from "./chat/ChatHeaderActions";
 import { ThreadHeaderChanges } from "./GitActionsControl";
@@ -886,6 +886,7 @@ export default function ChatView(props: ChatViewProps) {
   const composerBranchToolbarRef = useRef<BranchToolbarHandle>(null);
   const headerBranchSelectorRef = useRef<BranchToolbarBranchSelectorHandle>(null);
   const [headerLinkedItems, setHeaderLinkedItems] = useState<HTMLDivElement | null>(null);
+  const headerScriptEditor = useProjectScriptEditor();
   useImperativeHandle(
     branchToolbarRef,
     () => ({
@@ -4361,6 +4362,7 @@ export default function ChatView(props: ChatViewProps) {
                           onAddScript={saveProjectScriptStable}
                           onUpdateScript={updateProjectScriptStable}
                           onDeleteScript={deleteProjectScriptStable}
+                          editor={headerScriptEditor}
                         />
                       ) : null
                     }

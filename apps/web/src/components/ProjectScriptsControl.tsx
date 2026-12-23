@@ -82,7 +82,11 @@ interface ProjectScriptsControlProps {
     retryingCreation?: boolean,
   ) => Promise<ProjectScriptActionResult>;
   onDeleteScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
+  /** State kept by the parent, for a control that also draws itself in an overflow menu. */
+  editor?: ReturnType<typeof useProjectScriptEditor>;
 }
+
+export const useProjectScriptEditor = () => useState<ProjectScriptEditorRequest | null>(null);
 
 export default function ProjectScriptsControl({
   displayMode = "toolbar",
@@ -95,6 +99,7 @@ export default function ProjectScriptsControl({
   onAddScript,
   onUpdateScript,
   onDeleteScript,
+  editor,
 }: ProjectScriptsControlProps) {
   const gt = useGT();
   const messages = useMessages();
@@ -121,7 +126,8 @@ export default function ProjectScriptsControl({
     if (menus.scripts || menus.imports) onActionsMenuOpen?.();
     setActionsMenuOpen({ presentation, ...menus });
   };
-  const [editorRequest, setEditorRequest] = useState<ProjectScriptEditorRequest | null>(null);
+  const ownEditor = useProjectScriptEditor();
+  const [editorRequest, setEditorRequest] = editor ?? ownEditor;
   const editorRequestIdRef = React.useRef(0);
 
   const primaryScript =
@@ -508,14 +514,17 @@ export default function ProjectScriptsControl({
         </SharedTooltipTrigger>
       )}
 
-      <ProjectScriptEditorDialog
-        environmentId={environmentId}
-        request={editorRequest}
-        scripts={scripts}
-        onSubmit={submitScript}
-        onDelete={(scriptId) => void onDeleteScript(scriptId)}
-        onClose={() => setEditorRequest(null)}
-      />
+      {/* The menu goes when it closes or everything fits again; the toolbar's copy always stays. */}
+      {toolbarMenu ? null : (
+        <ProjectScriptEditorDialog
+          environmentId={environmentId}
+          request={editorRequest}
+          scripts={scripts}
+          onSubmit={submitScript}
+          onDelete={(scriptId) => void onDeleteScript(scriptId)}
+          onClose={() => setEditorRequest(null)}
+        />
+      )}
     </>
   );
 }
