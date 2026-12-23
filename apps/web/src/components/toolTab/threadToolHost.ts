@@ -9,6 +9,8 @@ import type { ShortcutMatchContext } from "../../keybindings";
 
 /** What a thread's mounted chat lends to its tool tabs. */
 export interface MountedThreadChat {
+  /** The window that shows the chat, whose keys it hears. */
+  readonly view: Window;
   readonly composerRef: ComposerHandleRef;
   /** The draft the composer edits: a queued message's own draft while one is being edited. */
   readonly draftTarget: ScopedThreadRef | DraftId;
@@ -70,18 +72,29 @@ export function usePublishThreadChat(
 ): void {
   const id = useId();
   const threadKey = threadRef === null ? null : scopedThreadKey(threadRef);
-  const { composerRef, draftTarget, onAttachFile, onSendAnnotation, getShortcutContext } = chat;
+  const { view, composerRef, draftTarget, onAttachFile, onSendAnnotation, getShortcutContext } =
+    chat;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- offers the mounted chat to tool tabs, which render outside it
   useLayoutEffect(() => {
     if (threadKey === null) return;
     return publishChat(threadKey, id, {
+      view,
       composerRef,
       draftTarget,
       onAttachFile,
       onSendAnnotation,
       getShortcutContext,
     });
-  }, [threadKey, id, composerRef, draftTarget, onAttachFile, onSendAnnotation, getShortcutContext]);
+  }, [
+    threadKey,
+    id,
+    view,
+    composerRef,
+    draftTarget,
+    onAttachFile,
+    onSendAnnotation,
+    getShortcutContext,
+  ]);
 }
 
 export function useMountedThreadChat(threadRef: ScopedThreadRef): MountedThreadChat | null {

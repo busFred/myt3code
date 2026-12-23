@@ -197,7 +197,7 @@ function ToolSurface({
   });
   useTerminalTabShortcuts(
     // The chat hears only its own window's keys.
-    focused && surface.kind === "terminal" && (chat === null || view !== window),
+    focused && surface.kind === "terminal" && chat?.view !== view,
     view,
     threadRef,
     terminal,
