@@ -32,6 +32,7 @@ import {
   type ChatPaneDirection,
   type ChatPaneLayout,
   type PaneTab,
+  type ToolTab,
 } from "./chatPaneLayout.logic";
 import { updateChatPaneLayout, useChatPaneStore } from "./chatPaneStore";
 import { type ClosedView, useClosedViewStore } from "./closedViewStore";
@@ -163,12 +164,7 @@ export function requestPaneFocus() {
   const pane = focusedChatPane(currentChatPaneLayout());
   const tab = pane && activeChatTab(pane);
   if (!pane || isChatTab(tab)) return;
-  const surface = tab
-    ? selectThreadRightPanelState(
-        useRightPanelStore.getState().byThreadKey,
-        tab.threadRef,
-      ).surfaces.find((entry) => entry.id === tab.surfaceId)
-    : null;
+  const surface = tab && readToolSurface(tab);
   // Asked first: a terminal takes a moment to mount, and focus recovery would pick another group.
   requestWorkspaceFocus({ area: "panel" });
   if (tab && surface?.kind === "terminal") focusTerminal(tab.threadRef, surface.activeTerminalId);
@@ -238,10 +234,7 @@ async function confirmToolTabsClose(tabs: ReadonlyArray<PaneTab>): Promise<boole
   const agentPages: Record<string, { readonly controller: "agent" }> = {};
   for (const tab of tabs) {
     if (isChatTab(tab)) continue;
-    const surface = selectThreadRightPanelState(
-      useRightPanelStore.getState().byThreadKey,
-      tab.threadRef,
-    ).surfaces.find((entry) => entry.id === tab.surfaceId);
+    const surface = readToolSurface(tab);
     if (surface?.kind !== "preview" || surface.resourceId === null) continue;
     const { desktopByTabId } = readThreadPreviewState(tab.threadRef);
     if (desktopByTabId[surface.resourceId]?.controller !== "agent") continue;
@@ -259,6 +252,15 @@ async function confirmToolTabsClose(tabs: ReadonlyArray<PaneTab>): Promise<boole
     (tab) => toolTabClosers.get(chatTabKey(tab))?.terminalLabels() ?? [],
   );
   return first === undefined || (await confirmTerminalClose([first, ...rest], window));
+}
+
+export function readToolSurface(tab: ToolTab): RightPanelSurface | null {
+  return (
+    selectThreadRightPanelState(
+      useRightPanelStore.getState().byThreadKey,
+      tab.threadRef,
+    ).surfaces.find((surface) => surface.id === tab.surfaceId) ?? null
+  );
 }
 
 const closedPlaces = new Map<string, ClosedPaneTab>();
@@ -357,11 +359,9 @@ export function canOpenThreadToSide(target: ThreadRouteTarget): boolean {
 
 export function keepChatPaneTab(target: PaneTab) {
   if (!isChatTab(target)) {
-    const panels = useRightPanelStore.getState();
-    const surface = selectThreadRightPanelState(panels.byThreadKey, target.threadRef).surfaces.find(
-      (entry) => entry.id === target.surfaceId,
-    );
-    if (surface?.kind === "file") panels.keepFile(target.threadRef, surface.relativePath);
+    const surface = readToolSurface(target);
+    if (surface?.kind === "file")
+      useRightPanelStore.getState().keepFile(target.threadRef, surface.relativePath);
     return;
   }
   updateChatPaneLayout(() => pinChatTab(currentChatPaneLayout(), resolvedChatTarget(target)));

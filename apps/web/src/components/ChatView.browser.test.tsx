@@ -44,7 +44,13 @@ import { startWorkspaceFocus } from "~/lib/workspaceFocus";
 import { getRouter } from "~/router";
 import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRequestDetail.logic";
 import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
-import { openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
+import {
+  closeAllThreadPopouts,
+  openThreadPopout,
+  threadPopoutWindow,
+  useThreadPopoutStore,
+} from "~/threadPopoutStore";
+import { openToolWindow } from "~/toolWindows";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
@@ -1694,6 +1700,58 @@ it("closes only the focused group's shown tab, wherever the keyboard is, and reo
   await vi.waitFor(() => expect(shownGroups()).toEqual(["*[tool.ts] Diff"]));
   await reopen();
   await vi.waitFor(() => expect(shownGroups()).toEqual([`*[${TABS_CHAT}]`, "[tool.ts] Diff"]));
+});
+
+it("draws a tool in its own window only, saves its edits, and brings its tab back", async () => {
+  const { app, threadRef } = await openChatWithFileLink();
+  await using _app = app;
+  const writes: string[] = [];
+  using _writes = answerRpc(
+    WS_METHODS.projectsWriteFile,
+    (input: { readonly relativePath: string; readonly contents: string }) =>
+      Effect.sync(() => {
+        writes.push(input.contents);
+        return { relativePath: input.relativePath };
+      }),
+  );
+  const toolTab = (surfaceId: string) => ({ kind: "tool", threadRef, surfaceId }) as const;
+  const windows = () => useThreadPopoutStore.getState().popouts.map((popout) => popout.window);
+  using _windows = { [Symbol.dispose]: closeAllThreadPopouts };
+  const terminals = () =>
+    [document, ...windows().map((view) => view.document)].map(
+      (doc) => doc.querySelectorAll('[data-terminal-owner="right-panel"]').length,
+    );
+  const panel = useRightPanelStore.getState();
+  await act(() => panel.openFile(threadRef, "src/tool.ts"));
+  await act(() => panel.openTerminal(threadRef, TOOL_TERMINAL_ID));
+  const all = [`[${TABS_CHAT}]`, "*tool.ts [Terminal]"];
+  await vi.waitFor(() => expect(shownGroups()).toEqual(all));
+  await vi.waitFor(() => expect(terminals()).toEqual([1]), FIRST_DRAW);
+
+  expect(await openToolWindow(toolTab(`terminal:${TOOL_TERMINAL_ID}`))).toBe(true);
+  await vi.waitFor(() => expect(terminals()).toEqual([0, 1]), FIRST_DRAW);
+  expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*[tool.ts]"]);
+  // Asking for it again shows its window, not a second terminal.
+  await act(() => panel.openTerminal(threadRef, TOOL_TERMINAL_ID));
+  expect(shownGroups()).toEqual([`[${TABS_CHAT}]`, "*[tool.ts]"]);
+
+  await vi.waitFor(() => expect(shownCode(group(1))).toContain("fromThreadRef"), FIRST_DRAW);
+  await userEvent.click(group(1).querySelector("diffs-container")!);
+  await userEvent.keyboard("edited");
+  expect(await openToolWindow(toolTab("file:src/tool.ts"))).toBe(true);
+  await vi.waitFor(() => {
+    expect(shownGroups()).toEqual([`*[${TABS_CHAT}]`]);
+    expect(shownCode(windows()[1]!.document)).toContain("edited");
+    expect(writes.at(-1)).toContain("edited");
+  }, FIRST_DRAW);
+
+  const [terminalWindow, fileWindow] = windows();
+  await act(() => terminalWindow!.close());
+  await vi.waitFor(() => expect(terminals()).toEqual([1, 0]), FIRST_DRAW);
+  await act(() => fileWindow!.close());
+  await vi.waitFor(() => expect(shownGroups()).toHaveLength(2));
+  expect(windows()).toEqual([]);
+  expect(shownGroups().join(" ")).toContain("tool.ts");
 });
 
 it("shows the same tabs and focused tool after a reload", async () => {
