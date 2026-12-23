@@ -7,6 +7,7 @@ import { create } from "zustand";
 
 import { isElectron } from "./env";
 import { readAppliedThemeCss, subscribeThemeCss } from "./themeCss";
+import { addAppWindow, removeAppWindow } from "./lib/appWindows";
 import { trackPenPresses } from "./lib/pressPointer";
 
 interface PopoutWindow {
@@ -491,6 +492,7 @@ async function openPopout(
     });
     watchMainWindowFocus();
     trackWindowUse(child, () => (current() ? key : undefined));
+    addAppWindow(child);
     useThreadPopoutStore.setState((state) => ({ popouts: [...state.popouts, popout] }));
     // A new window opens in front, but the user can leave it while the chat loads.
     if (child.document.hasFocus()) noteWindowUse(key);
@@ -533,6 +535,7 @@ export function closePopout(popout: WindowPopout | undefined): void {
     };
   });
   usedWindows = usedWindows.filter((key) => key !== popout.key);
+  removeAppWindow(popout.window);
   popout.stopMirroringStyles();
   popout.window.close();
 }

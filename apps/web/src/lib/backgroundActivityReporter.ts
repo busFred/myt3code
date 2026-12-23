@@ -1,4 +1,5 @@
 import { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
+import { appHasFocus, listenInAppWindows } from "./appWindows";
 import {
   EnvironmentRpcSubscriptionObserver,
   request,
@@ -144,7 +145,7 @@ function createActivityReport(
     clientId: getClientId(),
     clientKind: resolveClientKind(),
     visible: document.visibilityState === "visible",
-    focused: document.hasFocus(),
+    focused: appHasFocus(),
     recentlyInteracted: wasRecentlyInteracted(lastInteractionAtMs, observedAtMs),
     appState: document.visibilityState === "visible" ? "active" : "background",
     scopes,
@@ -331,6 +332,7 @@ export const layer = Layer.effectDiscard(
       }
     };
     const passiveListenerOptions = { passive: true } as const;
+    let stopListening: ReadonlyArray<() => void> = [];
 
     const syncStateWatchers = Effect.fn("BackgroundActivityReporter.syncStateWatchers")(function* (
       entries: ReadonlyMap<EnvironmentId, { readonly enabled: boolean }>,
@@ -605,13 +607,16 @@ export const layer = Layer.effectDiscard(
       Effect.sync(() => {
         retainedScopeListeners.add(requestReport);
         document.addEventListener("visibilitychange", handleVisibilityChange);
-        window.addEventListener("focus", requestReport);
-        window.addEventListener("blur", requestReport);
         window.addEventListener("online", handleOnline);
-        window.addEventListener("pointermove", recordInteraction);
-        window.addEventListener("keydown", recordInteraction);
-        window.addEventListener("wheel", recordInteraction, passiveListenerOptions);
-        window.addEventListener("touchstart", recordInteraction, passiveListenerOptions);
+        // The user can work in another window of the app and leave the main one alone.
+        stopListening = [
+          listenInAppWindows("focus", requestReport),
+          listenInAppWindows("blur", requestReport),
+          listenInAppWindows("pointermove", recordInteraction),
+          listenInAppWindows("keydown", recordInteraction),
+          listenInAppWindows("wheel", recordInteraction, passiveListenerOptions),
+          listenInAppWindows("touchstart", recordInteraction, passiveListenerOptions),
+        ];
       }),
       () =>
         Effect.sync(() => {
@@ -622,13 +627,8 @@ export const layer = Layer.effectDiscard(
           }
           retainedScopeListeners.delete(requestReport);
           document.removeEventListener("visibilitychange", handleVisibilityChange);
-          window.removeEventListener("focus", requestReport);
-          window.removeEventListener("blur", requestReport);
           window.removeEventListener("online", handleOnline);
-          window.removeEventListener("pointermove", recordInteraction);
-          window.removeEventListener("keydown", recordInteraction);
-          window.removeEventListener("wheel", recordInteraction);
-          window.removeEventListener("touchstart", recordInteraction);
+          for (const stop of stopListening) stop();
         }),
     );
 
