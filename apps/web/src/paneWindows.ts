@@ -21,6 +21,7 @@ import {
 import { updatePaneLayouts, useChatPaneStore } from "./chatPaneStore";
 import { toastManager } from "./components/ui/toast";
 import {
+  closePanePopouts,
   closePopout,
   closeThreadPopout,
   findPanePopout,
@@ -171,7 +172,6 @@ export function startPaneWindows(
   return () => {
     stopped = true;
     for (const stop of stops) stop?.();
-    for (const popout of useThreadPopoutStore.getState().popouts)
-      if (popout.panes) closePopout(popout);
+    closePanePopouts();
   };
 }
