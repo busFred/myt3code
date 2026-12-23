@@ -52,6 +52,8 @@ const listeners = new Set<() => void>();
 function setGhost(next: ThreadContextDragGhost | null) {
   if (ghost === next) return;
   ghost = next;
+  // An embedded page takes the pointer as it enters, so the drag would never hear its release.
+  document.documentElement.toggleAttribute("data-tab-drag", next !== null);
   for (const listener of listeners) listener();
 }
 

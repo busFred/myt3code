@@ -317,6 +317,16 @@ describe("thread navigation helpers", () => {
   });
 });
 
+it("switches tabs, not threads, on Ctrl+Tab in the desktop app's VS Code layout", () => {
+  const command = (vscodeLayout: boolean) =>
+    resolveShortcutCommand(event({ key: "Tab", ctrlKey: true }), DEFAULT_RESOLVED_KEYBINDINGS, {
+      platform: "Linux",
+      context: { isDesktop: true, vscodeLayout, terminalFocus: true },
+    });
+  assert.strictEqual(command(true), "chatPane.nextRecentTab");
+  assert.strictEqual(command(false), "thread.next");
+});
+
 describe("bracket shortcuts on Japanese (JIS) keyboards", () => {
   // Chromium on a JIS keyboard reports the "[" key as code BracketRight and "]" as Backslash.
   const options = { platform: "MacIntel", context: { isDesktop: true } };
