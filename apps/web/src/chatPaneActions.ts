@@ -377,6 +377,12 @@ export function rememberClosedTab(closed: ClosedPaneTab) {
   if (closedPlaces.size > 20) closedPlaces.delete(closedPlaces.keys().next().value!);
 }
 
+/** A later window can get the id of one that closed, and must not get its tabs. */
+export function forgetClosedPlaces(windowId: number) {
+  for (const [key, { paneId }] of closedPlaces)
+    if (paneWindowId(paneId) === windowId) closedPlaces.delete(key);
+}
+
 function rememberClosedChat(closed: ClosedPaneTab | null) {
   if (!closed || !isChatTab(closed.tab)) return;
   const threadRef = paneTabThreadRef(closed.tab);
