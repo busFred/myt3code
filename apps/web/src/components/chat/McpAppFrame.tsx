@@ -38,7 +38,7 @@ import { isElectron } from "~/env";
 
 import { cn, randomUUID } from "~/lib/utils";
 import { listenInAppWindows } from "~/lib/appWindows";
-import { useOwnerWindow } from "~/lib/ownerWindow";
+import { eventDocument, useOwnerWindow } from "~/lib/ownerWindow";
 import { resolveThreadOpenRoute } from "~/lib/sideChatPane";
 import { readThreadShell } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
@@ -69,14 +69,14 @@ const PAGE_ACTIVATION_MS = 5_000;
 
 // Frame input does not bubble here. An app can refocus itself, so focus
 // alone cannot exclude activation from input elsewhere in T3.
-let lastPageInputAt = Number.NEGATIVE_INFINITY;
+const lastPageInputAt = new WeakMap<Window, number>();
 if (typeof window !== "undefined") {
-  const note = () => {
-    lastPageInputAt = performance.now();
-  };
-  if (navigator.userActivation?.isActive) note();
+  const note = (view: Window) => lastPageInputAt.set(view, performance.now());
+  if (navigator.userActivation?.isActive) note(window);
   for (const type of ["pointerdown", "pointerup", "touchend", "keydown"] as const) {
-    listenInAppWindows(type, note, { capture: true });
+    listenInAppWindows(type, (event) => note(eventDocument(event).defaultView ?? window), {
+      capture: true,
+    });
   }
 }
 
@@ -383,7 +383,8 @@ export function McpAppFrame(props: {
           mode === "fullscreen" &&
           (!fullscreenSupported ||
             !frameIsActive() ||
-            performance.now() - lastPageInputAt < PAGE_ACTIVATION_MS ||
+            performance.now() - (lastPageInputAt.get(view) ?? Number.NEGATIVE_INFINITY) <
+              PAGE_ACTIVATION_MS ||
             readLive().props.awaitingUser === true ||
             isConfirmDialogActive() ||
             (otherFullscreen !== null && otherFullscreen !== boxRef.current))

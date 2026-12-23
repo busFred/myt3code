@@ -156,6 +156,7 @@ export function ToolbarOverflow({
 
   const overflowing = new Set(fit.overflowing);
   const menuItems = items.filter((item) => overflowing.has(item.id));
+  if (menuOpen && menuItems.length === 0) setMenuOpen(false);
   const shrinks = fit.tight && items.some((item) => item.shrinks);
   const gapClass = density === "compact" ? "gap-1" : "gap-2";
   const menu = { close: () => setMenuOpen(false) };

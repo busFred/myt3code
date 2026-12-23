@@ -517,6 +517,7 @@ export function closePanePopouts(): void {
   for (const [key, cancel] of opening) if (key.startsWith(PANE_WINDOW_KEY)) cancel();
   for (const popout of useThreadPopoutStore.getState().popouts)
     if (popout.panes) closePopout(popout);
+  useThreadPopoutStore.setState({ citations: {} });
 }
 
 /** Closes the thread's window, which returns the thread to the main window. */
