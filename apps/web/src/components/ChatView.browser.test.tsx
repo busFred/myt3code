@@ -1865,6 +1865,13 @@ it("opens the palette in the window with the keyboard, for the chat that window 
     expect(popout && shownGroups(popout.window.document)).toEqual([`*[Thread ${moved.id}]`]);
     return popout!.window;
   }, FIRST_DRAW);
+  // Each window has a composer of its own: a reply here must not go to the other chat's draft.
+  await page.getByRole("button", { name: "Reply to this response" }).first().click();
+  const replyTo = (id: ThreadId) =>
+    useComposerDraftStore.getState().getComposerDraft(scopeThreadRef(ENVIRONMENT_ID, id))?.replyTo;
+  await vi.waitFor(() => expect(replyTo(shown.id)).toBeTruthy());
+  expect(replyTo(moved.id)).toBeFalsy();
+
   // A tool of the chat has the focus, as when the user reads its diff.
   await act(() => useRightPanelStore.getState().open(threadRef, "diff"));
   await vi.waitFor(() => expect(shownGroups(view.document).join(" ")).toContain("*[Diff]"));

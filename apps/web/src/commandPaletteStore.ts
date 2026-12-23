@@ -7,6 +7,7 @@ import {
   reduceCommandPaletteUiState,
 } from "./components/CommandPalette.logic";
 import { getWorkspaceFocusRequestVersion } from "./lib/workspaceFocus";
+import type { ComposerHandleRef } from "./composerHandleContext";
 import type { AppRouter } from "./router";
 import { workingWindow } from "./threadPopoutStore";
 import { readRouterThread, type ThreadRouteTarget } from "./threadRoutes";
@@ -25,6 +26,8 @@ export interface CommandPaletteWindow {
   readonly view: Window;
   readonly popups: HTMLElement | undefined;
   readonly router: AppRouter;
+  /** The composer of the window's chat in use. */
+  readonly composerRef: ComposerHandleRef;
 }
 
 const paletteWindows = new Map<Window, CommandPaletteWindow>();

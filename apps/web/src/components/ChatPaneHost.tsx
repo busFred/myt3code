@@ -1366,6 +1366,7 @@ export function PaneWindow({
   const appRouter = useRouter();
   const [router] = useState(() => createPaneWindowRouter(appRouter, windowId));
   const view = useOwnerWindow();
+  const composerRef = useRef<ComposerHandleRef["current"]>(null);
   const popups = usePortalContainer();
   const m = useStableCallback(useMessages());
   const covered = useCommandPalettePlace(({ place }) => place?.view === view);
@@ -1374,7 +1375,7 @@ export function PaneWindow({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- gives the native window the palette and new-thread keys, for the thread it is on
   useEffect(() => {
     const stops = [
-      registerCommandPaletteWindow({ view, popups, router }),
+      registerCommandPaletteWindow({ view, popups, router, composerRef }),
       installWindowPaletteCommands(view, () => ({ vscodeLayout: true })),
       installChatRouteCommands(router, m, view),
     ];
@@ -1410,15 +1411,17 @@ export function PaneWindow({
           <div ref={setSlot} className="flex h-full shrink-0" />
         </header>
         <ChatPaneTitleBarSlot value={slot}>
-          <PaneGrid
-            windowId={windowId}
-            stored={stored}
-            reconciled={layout}
-            layout={layout}
-            background={false}
-            route={null}
-            ownerTab={ownerTab}
-          />
+          <ComposerHandleContext value={composerRef}>
+            <PaneGrid
+              windowId={windowId}
+              stored={stored}
+              reconciled={layout}
+              layout={layout}
+              background={false}
+              route={null}
+              ownerTab={ownerTab}
+            />
+          </ComposerHandleContext>
         </ChatPaneTitleBarSlot>
       </div>
     </RouterContextProvider>
