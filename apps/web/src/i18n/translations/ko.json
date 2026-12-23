@@ -5914,8 +5914,6 @@
   "6d29eb163aa86dc7": [["duration"], " 후 만료"],
   "406de2f10fe66c44": "Could not open the window",
   "956e12e8720ed904": "Browser tabs stay in the main window",
-  "61c35c98a37a2611": "Send a message first to move this chat to its own window",
-  "aa0e69dbf5e1ac5e": "This tab stays in the main window",
   "99797fdea4bc157f": "Moving the page to another window would close it.",
   "33097b99f6ffff3b": "이 컴퓨터에서는 파일을 사용할 수 없습니다.",
   "5e082ee6394012c0": "파일을 끌 수 없습니다",
@@ -6959,6 +6957,7 @@
   ],
   "afdcf9a76edcdcff": ["추가 ", ["additions"], "개, 삭제 ", ["deletions"], "개"],
   "3c095d6f2afc03e7": [["ref"], "기준 변경 사항"],
+  "32de28422d07c386": [["label"], ": ", ["additions"], " additions, ", ["deletions"], " deletions"],
   "5a73088ccb8d2596": ["vs ", ["ref"]],
   "9ca614fdc51fd59d": "이 연결로는 소스 제어를 변경할 수 없습니다.",
   "dd20b2bcee55a644": "현재 이 작업을 사용할 수 없습니다.",
@@ -8102,6 +8101,7 @@
   "f438fadd0a448d3c": ["터미널 숨기기(", ["shortcut"], ")"],
   "e78f574e0e98f656": "터미널 숨기기",
   "9b1326a11cfe3308": "이 스레드에는 아직 터미널 세션이 없습니다.",
+  "3d7bbc303ccd2dd1": "More actions",
   "f49a87f1d9610d58": "워크트리 스레드가 시작될 때와 해당 폴더가 복원될 때 실행됩니다",
   "98afc858aabb8604": "스레드의 워크트리가 제거될 때 실행됩니다",
   "7e8476e7306acabe": "이 프로젝트가 워크트리 명령을 실행하도록 허용할까요?",
@@ -8355,6 +8355,7 @@
   "536d19946cd9f550": "현재 제목이 이미 이 스레드들에 적합합니다.",
   "086b6cef06dbbd41": "해당 제목이 이미 각 스레드에 적합합니다.",
   "5de0cd7d92f90532": "Move to new window",
+  "41339bf4aaaa203c": "Move to main window",
   "bb18c870f8f406ed": "Close all in this group",
   "5bbacca51fb6de81": ["SSH 환경을 준비할 수 없습니다: ", ["message"]],
   "7961921fa0027283": "SSH 환경에서 페어링 자격 증명을 발급하지 않았습니다.",
@@ -10217,14 +10218,19 @@
   "f64a73d753a98c7e": "Narrower lines",
   "e50f39694393e49a": "Characters per line",
   "08a82c7c1fc09af5": "Wider lines",
-  "dd8a20dcf78ebf1b": [
+  "5caff306313a8a65": "Allow shorter lines",
+  "6a81e70fc0126a19": "Drop a column sooner",
+  "7954eb44e632bb61": [
     "You asked for ",
     ["count"],
-    " columns. They come back when this chat is wider."
+    " columns. They come back when this chat is wide enough for ",
+    ["chars"],
+    " characters per line."
   ],
   "8e41daacd72f6c87": "Columns",
   "66d2d0c0eaf4bd95": "Line width",
   "12ca24e55e6db774": "As many columns as fit",
+  "d0500a3876955527": "Fewest characters per line",
   "982b56a2f0105737": "Read down each column, then the next. They scroll together.",
   "9ac6bebc42b426de": "재개",
   "426354e32729bb5a": "지우기",
@@ -12163,6 +12169,7 @@
   "bd3814105d61faa7": "부분 작업 영역 색인에 이 폴더의 항목이 없습니다.",
   "ba3207016a512c9f": "이 폴더는 비어 있습니다.",
   "05d9f72f0ecd2ea7": [["folder"], " 탐색"],
+  "0a651a77b725fdb7": "Show parent folders",
   "19a5b23d64e76959": "파일 경로",
   "f51ea2facbb51ec2": [
     {
