@@ -12,11 +12,9 @@ import * as Semaphore from "effect/Semaphore";
 
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
-
-import type { DesktopSnapShotEvent } from "@t3tools/contracts/ipc";
+import type { DesktopSnapShotEvent, ThreadPopoutBounds } from "@t3tools/contracts/ipc";
 import type { DatabaseMigrationProgress } from "@t3tools/contracts/server";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
-
 import * as DesktopAssets from "../app/DesktopAssets.ts";
 import * as DesktopClerk from "../app/DesktopClerk.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
@@ -35,6 +33,7 @@ import {
   QUIT_SHORTCUT_CHANNEL,
   SNAP_SHOT_EVENT_CHANNEL,
   SYSTEM_RESUME_CHANNEL,
+  THREAD_POPOUT_BOUNDS_CHANNEL,
   TRACKPAD_SCROLL_BEGIN_CHANNEL,
   TRACKPAD_SCROLL_END_CHANNEL,
   WINDOW_FULLSCREEN_STATE_CHANNEL,
@@ -174,7 +173,7 @@ export class DesktopWindow extends Context.Service<
     // Electron zoom roles target focused guests; zoomMain must always target the app.
     readonly zoomMain: (direction: MainWindowZoomDirection) => Effect.Effect<void>;
     /** Lets the app's next `window.open("about:blank", name)` become a thread pop-out window. */
-    readonly allowThreadPopout: (name: string) => Effect.Effect<void>;
+    readonly allowThreadPopout: (name: string, bounds?: ThreadPopoutBounds) => Effect.Effect<void>;
     readonly revealThreadPopout: (name: string) => Effect.Effect<void>;
     /** The open thread pop-out window that was admitted under `name`. */
     readonly threadPopout: (name: string) => Effect.Effect<Option.Option<Electron.BrowserWindow>>;
@@ -262,6 +261,25 @@ function normalBoundsOnWindowDisplay(
     width,
     height,
   };
+}
+
+/** A window dropped or saved partly off a screen moves onto it; one off every screen, onto `home`. */
+export function resolveThreadPopoutBounds(
+  requested: ThreadPopoutBounds | undefined,
+  displays: readonly DisplayBounds[],
+  home: DisplayBounds,
+): { readonly x?: number; readonly y?: number; readonly width: number; readonly height: number } {
+  const width = Math.round(Math.min(requested?.width ?? THREAD_POPOUT_SIZE.width, home.width));
+  const height = Math.round(Math.min(requested?.height ?? THREAD_POPOUT_SIZE.height, home.height));
+  if (requested?.x === undefined || requested.y === undefined) return { width, height };
+  const bounds = { x: Math.round(requested.x), y: Math.round(requested.y), width, height };
+  return displayMatching(bounds, displays) === undefined
+    ? {
+        ...bounds,
+        x: Math.round(home.x + (home.width - width) / 2),
+        y: Math.round(home.y + (home.height - height) / 2),
+      }
+    : normalBoundsOnWindowDisplay(bounds, bounds, displays);
 }
 
 function readDisplayBoundsOrEmpty(): readonly DisplayBounds[] {
@@ -462,6 +480,13 @@ function concealPendingQuitWindow(
   window.setOpacity(0);
 }
 
+/** Wayland does not tell an app where its windows are. */
+function windowPositionsKnown(platform: NodeJS.Platform): boolean {
+  return (
+    platform !== "linux" || Electron.app.commandLine.getSwitchValue("ozone-platform") !== "wayland"
+  );
+}
+
 function getWindowTitleBarOptions(
   shouldUseDarkColors: boolean,
   platform: NodeJS.Platform,
@@ -632,7 +657,7 @@ export const make = Effect.gen(function* () {
   let remoteRequestHeaderOwner: Electron.BrowserWindow | null = null;
   // A thread pop-out is an empty window the main renderer draws into, so it shares that page's
   // process and state. One IPC call from the app's top frame buys one window with that name.
-  const allowedThreadPopoutNames = new Set<string>();
+  const allowedThreadPopouts = new Map<string, ThreadPopoutBounds | undefined>();
   const threadPopouts = new Map<string, Electron.BrowserWindow>();
   // The theme as of the last sync, for the title bar of a pop-out opened after it.
   let shouldUseDarkColors = false;
@@ -999,15 +1024,15 @@ export const make = Effect.gen(function* () {
       return { action: "deny" } as const;
     };
     window.webContents.setWindowOpenHandler((details) => {
-      if (details.url !== "about:blank" || !allowedThreadPopoutNames.delete(details.frameName)) {
+      const requested = allowedThreadPopouts.get(details.frameName);
+      if (details.url !== "about:blank" || !allowedThreadPopouts.delete(details.frameName)) {
         return openWebLink(details);
       }
-      const { workAreaSize } = Electron.screen.getDisplayMatching(window.getBounds());
+      const { workArea } = Electron.screen.getDisplayMatching(window.getBounds());
       return {
         action: "allow",
         overrideBrowserWindowOptions: {
-          width: Math.min(THREAD_POPOUT_SIZE.width, workAreaSize.width),
-          height: Math.min(THREAD_POPOUT_SIZE.height, workAreaSize.height),
+          ...resolveThreadPopoutBounds(requested, readDisplayBoundsOrEmpty(), workArea),
           minWidth: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.width,
           minHeight: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.height,
           autoHideMenuBar: true,
@@ -1104,6 +1129,39 @@ export const make = Effect.gen(function* () {
           }
         });
       }
+      onFullscreenChange(popout, (fullscreen) => {
+        if (!fullscreen && environment.platform === "darwin") syncMacosWindowButtons(popout);
+        if (!window.isDestroyed()) {
+          window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, fullscreen, frameName);
+        }
+      });
+      const reportBounds = () => {
+        if (window.isDestroyed() || popout.isDestroyed() || popout.isMinimized()) return;
+        const { x, y, width, height } = settledWindowBounds(
+          popout.isMaximized() || popout.isFullScreen()
+            ? popout.getNormalBounds()
+            : popout.getBounds(),
+          requested,
+        );
+        const bounds: ThreadPopoutBounds = {
+          ...(windowPositionsKnown(environment.platform) ? { x, y } : {}),
+          width,
+          height,
+        };
+        window.webContents.send(THREAD_POPOUT_BOUNDS_CHANNEL, frameName, bounds);
+      };
+      let pendingReport: Fiber.Fiber<void> | undefined;
+      const scheduleReport = () => {
+        if (pendingReport !== undefined) runFork(Fiber.interrupt(pendingReport));
+        pendingReport = runFork(
+          Effect.sleep(MAIN_WINDOW_BOUNDS_PERSIST_DEBOUNCE_MS).pipe(
+            Effect.andThen(Effect.sync(reportBounds)),
+          ),
+        );
+      };
+      reportBounds();
+      popout.on("move", scheduleReport);
+      popout.on("resize", scheduleReport);
       if (environment.platform === "win32") {
         const readPopoutState = makeWindowStateReader(popout, null);
         readPopoutState();
@@ -1694,9 +1752,9 @@ export const make = Effect.gen(function* () {
       }
       yield* zoomWindow(window.value, direction);
     }),
-    allowThreadPopout: Effect.fn("desktop.window.allowThreadPopout")(function* (name) {
+    allowThreadPopout: Effect.fn("desktop.window.allowThreadPopout")(function* (name, bounds) {
       yield* Effect.sync(() => {
-        allowedThreadPopoutNames.add(name);
+        allowedThreadPopouts.set(name, bounds);
       });
     }),
     revealThreadPopout: Effect.fn("desktop.window.revealThreadPopout")(function* (name) {

@@ -7,6 +7,7 @@ import type {
   DesktopPreviewRecordingInputEvent,
   DesktopPreviewTabState,
   DesktopSnapShotEvent,
+  ThreadPopoutBounds,
 } from "@t3tools/contracts/ipc";
 import { exposeClerkBridge } from "@clerk/electron/preload";
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
@@ -154,8 +155,24 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   },
   flushLocalStorage: () => ipcRenderer.invoke(IpcChannels.FLUSH_LOCAL_STORAGE_CHANNEL),
   revealWindow: () => ipcRenderer.invoke(IpcChannels.REVEAL_WINDOW_CHANNEL),
-  allowThreadPopout: (name) => ipcRenderer.invoke(IpcChannels.ALLOW_THREAD_POPOUT_CHANNEL, name),
+  allowThreadPopout: (name, bounds) =>
+    ipcRenderer.invoke(IpcChannels.ALLOW_THREAD_POPOUT_CHANNEL, {
+      name,
+      ...(bounds === undefined ? {} : { bounds }),
+    }),
   revealThreadPopout: (name) => ipcRenderer.invoke(IpcChannels.REVEAL_THREAD_POPOUT_CHANNEL, name),
+  onThreadPopoutBounds: (listener) => {
+    const wrappedListener = (
+      _event: Electron.IpcRendererEvent,
+      name: string,
+      bounds: ThreadPopoutBounds,
+    ) => listener(name, bounds);
+    ipcRenderer.on(IpcChannels.THREAD_POPOUT_BOUNDS_CHANNEL, wrappedListener);
+    return () => {
+      ipcRenderer.removeListener(IpcChannels.THREAD_POPOUT_BOUNDS_CHANNEL, wrappedListener);
+    };
+  },
+  isQuitting: () => ipcRenderer.sendSync(IpcChannels.IS_QUITTING_CHANNEL) === true,
   getPrimaryPasteEnabled: () => primaryPasteEnabled,
   getSystemLocale: () => {
     const result = ipcRenderer.sendSync(IpcChannels.GET_SYSTEM_LOCALE_CHANNEL);

@@ -28,7 +28,7 @@ vi.mock("electron", async (importOriginal) => ({
         bounds: { x: 0, y: 0, width: 1920, height: 1080 },
       },
     ]),
-    getDisplayMatching: vi.fn(() => ({ workAreaSize: { width: 1024, height: 1040 } })),
+    getDisplayMatching: vi.fn(() => ({ workArea: { x: 0, y: 0, width: 1024, height: 1040 } })),
   },
 }));
 
@@ -449,6 +449,20 @@ describe("DesktopWindow", () => {
       DesktopWindow.resolveInitialMainWindowBounds(persistedBounds, [displays[0]!]),
       DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE,
     );
+  });
+
+  it("opens a saved separate window where it was, and on the main screen when that is gone", () => {
+    const saved = { x: 2040, y: 80, width: 1320, height: 880 };
+    const home = { x: 0, y: 0, width: 1920, height: 1080 };
+    const second = { x: 1920, y: 0, width: 2560, height: 1440 };
+
+    assert.deepEqual(DesktopWindow.resolveThreadPopoutBounds(saved, [home, second], home), saved);
+    assert.deepEqual(DesktopWindow.resolveThreadPopoutBounds(saved, [home], home), {
+      x: 300,
+      y: 100,
+      width: 1320,
+      height: 880,
+    });
   });
 
   it("rejects renderer navigations whose origin only serializes as null", () => {
@@ -1311,9 +1325,10 @@ describe("DesktopWindow", () => {
         yield* Effect.promise(() => Promise.resolve());
         yield* Effect.promise(() => Promise.resolve());
 
-        assert.deepEqual(fakeWindow.send.mock.calls, [
-          [QUIT_SHORTCUT_CHANNEL, { state: "down", mode: "hold" }],
-        ]);
+        assert.deepEqual(
+          fakeWindow.send.mock.calls.filter(([channel]) => channel === QUIT_SHORTCUT_CHANNEL),
+          [[QUIT_SHORTCUT_CHANNEL, { state: "down", mode: "hold" }]],
+        );
 
         vi.advanceTimersByTime(QUIT_HOLD_DURATION_MS);
         popoutBeforeInput({ preventDefault: vi.fn() }, { ...keyDown, isAutoRepeat: true });

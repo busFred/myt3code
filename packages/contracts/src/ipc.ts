@@ -37,6 +37,15 @@ export interface ContextMenuItem<T extends string = string> {
   children?: readonly ContextMenuItem<T>[];
 }
 
+export const ThreadPopoutBounds = Schema.Struct({
+  /** Missing where the desktop hides window positions from apps, as Wayland does. */
+  x: Schema.optionalKey(Schema.Finite),
+  y: Schema.optionalKey(Schema.Finite),
+  width: Schema.optionalKey(Schema.Finite),
+  height: Schema.optionalKey(Schema.Finite),
+});
+export type ThreadPopoutBounds = typeof ThreadPopoutBounds.Type;
+
 export type QuitShortcutHintEvent =
   | { readonly state: "down"; readonly mode: Exclude<QuitConfirmationMode, "direct"> }
   | { readonly state: "up" };
@@ -1200,10 +1209,17 @@ export interface DesktopBridge {
   revealWindow: () => Promise<void>;
   /**
    * A thread pop-out is an empty window this page draws into. The main process refuses
-   * `window.open`, so this lets the next `window.open("about:blank", name)` through.
+   * `window.open`, so this lets the next `window.open("about:blank", name)` through. `bounds` is
+   * where to open it; without a place on a connected screen it opens on this window's screen.
    */
-  allowThreadPopout: (name: string) => Promise<void>;
+  allowThreadPopout: (name: string, bounds?: ThreadPopoutBounds) => Promise<void>;
   revealThreadPopout: (name: string) => Promise<void>;
+  /** Hears where each pop-out is: once as it opens, then after the user moves or resizes it. */
+  onThreadPopoutBounds?: (
+    listener: (name: string, bounds: ThreadPopoutBounds) => void,
+  ) => () => void;
+  /** Whether the app is quitting, so a window that closes was not closed by the user. */
+  isQuitting?: () => boolean;
   /**
    * The OS locale as a BCP-47 tag, which the renderer cannot read for itself:
    * the packaged app ships only the `en-US` Chromium locale pak, so
