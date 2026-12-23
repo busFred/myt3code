@@ -559,7 +559,8 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Chat width`]
       : []),
     ...(settings.chatColumns !== DEFAULT_UNIFIED_SETTINGS.chatColumns ||
-    settings.chatColumnsFit !== DEFAULT_UNIFIED_SETTINGS.chatColumnsFit
+    settings.chatColumnsFit !== DEFAULT_UNIFIED_SETTINGS.chatColumnsFit ||
+    settings.chatMinLineWidth !== DEFAULT_UNIFIED_SETTINGS.chatMinLineWidth
       ? [gt`Chat columns`]
       : []),
     ...(settings.htmlPreviewWidth !== DEFAULT_UNIFIED_SETTINGS.htmlPreviewWidth
@@ -794,6 +795,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       chatLineWidth: DEFAULT_UNIFIED_SETTINGS.chatLineWidth,
       chatColumns: DEFAULT_UNIFIED_SETTINGS.chatColumns,
       chatColumnsFit: DEFAULT_UNIFIED_SETTINGS.chatColumnsFit,
+      chatMinLineWidth: DEFAULT_UNIFIED_SETTINGS.chatMinLineWidth,
       htmlPreviewWidth: DEFAULT_UNIFIED_SETTINGS.htmlPreviewWidth,
       effortDisplay: DEFAULT_UNIFIED_SETTINGS.effortDisplay,
       mathRenderingEnabled: DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,

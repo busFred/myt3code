@@ -91,6 +91,7 @@ export function ChatCanvas({
   const requestedColumns = useClientSettings((settings) => settings.chatColumns);
   const fitColumns = useClientSettings((settings) => settings.chatColumnsFit);
   const lineWidth = useClientSettings((settings) => settings.chatLineWidth);
+  const minLineWidth = useClientSettings((settings) => settings.chatMinLineWidth);
   const [timelineElement, registerTimeline] = useState<HTMLElement | null>(null);
   const measurements = useStore(store, (state) => selectCanvasMeasurements(state, rightPanelOpen));
   const detailsCardMeasurement = useStore(store, (state) => state.detailsCardMeasurement);
@@ -172,7 +173,7 @@ export function ChatCanvas({
             : 0,
           ...(columnsEnabled && {
             columns: {
-              request: { columns: requestedColumns, fit: fitColumns, lineWidth },
+              request: { columns: requestedColumns, fit: fitColumns, lineWidth, minLineWidth },
               charWidth: lineWidthProbe.getBoundingClientRect().width / LINE_WIDTH_SAMPLE.length,
             },
           }),
@@ -216,6 +217,7 @@ export function ChatCanvas({
     requestedColumns,
     fitColumns,
     lineWidth,
+    minLineWidth,
   ]);
   const detailsCardInlineOpen = useRightPanelStore((state) =>
     threadRef === null
