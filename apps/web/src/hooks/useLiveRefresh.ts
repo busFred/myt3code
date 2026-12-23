@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useId } from "react";
 
+import { listenInAppWindows } from "../lib/appWindows";
+
 export const LIVE_REFRESH_MIN_INTERVAL_MS = 10_000;
 
 const LIVE_REFRESH_INTERVAL_MS = 5 * 60_000;
@@ -45,6 +47,7 @@ const lastRefreshedAtByView = new Map<string, number>();
 
 let lastInteractedAt = 0;
 const interactionWatchers = new Set<() => void>();
+let stopListening: ReadonlyArray<() => void> = [];
 const INTERACTION_EVENTS = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
 const noteInteraction = () => {
   const now = Date.now();
@@ -56,17 +59,16 @@ const noteInteraction = () => {
 function watchInteraction(resume: () => void): () => void {
   if (interactionWatchers.size === 0) {
     lastInteractedAt = Date.now();
-    for (const event of INTERACTION_EVENTS) {
-      document.addEventListener(event, noteInteraction, { passive: true });
-    }
+    // Captured, so a widget that stops an event does not hide it.
+    stopListening = INTERACTION_EVENTS.map((event) =>
+      listenInAppWindows(event, noteInteraction, { passive: true, capture: true }),
+    );
   }
   interactionWatchers.add(resume);
   return () => {
     interactionWatchers.delete(resume);
     if (interactionWatchers.size > 0) return;
-    for (const event of INTERACTION_EVENTS) {
-      document.removeEventListener(event, noteInteraction);
-    }
+    for (const stop of stopListening) stop();
   };
 }
 
@@ -146,11 +148,11 @@ export function useLiveRefresh(
       }
     } else onArrival();
     syncTimer();
-    window.addEventListener("focus", onArrival);
+    const stopFocus = listenInAppWindows("focus", onArrival);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", onArrival);
+      stopFocus();
       document.removeEventListener("visibilitychange", onVisibilityChange);
       stopWatchingInteraction();
     };

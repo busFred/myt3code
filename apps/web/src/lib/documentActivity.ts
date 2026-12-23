@@ -1,3 +1,5 @@
+import { listenInAppWindows } from "./appWindows";
+
 export interface DocumentActivity {
   readonly visible: boolean;
   readonly focused: boolean;
@@ -80,10 +82,10 @@ export function subscribeDocumentReturn(listener: () => void): () => void {
   const handleVisibilityChange = () => {
     if (document.visibilityState === "visible") listener();
   };
-  window.addEventListener("focus", listener);
+  const stopFocus = listenInAppWindows("focus", listener);
   document.addEventListener("visibilitychange", handleVisibilityChange);
   return () => {
-    window.removeEventListener("focus", listener);
+    stopFocus();
     document.removeEventListener("visibilitychange", handleVisibilityChange);
   };
 }
