@@ -9,6 +9,7 @@ import { T } from "gt-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { useComposerDraftStore } from "../composerDraftStore";
 import { ComposerHandleContext } from "../composerHandleContext";
 import { OwnerWindowContext } from "../lib/ownerWindow";
 import { moveWorkspaceFocus, startWorkspaceFocusIn } from "../lib/workspaceFocus";
@@ -55,7 +56,10 @@ function createPopoutRouter(router: AppRouter): AppRouter {
     const location = router.buildLocation(options);
     const target = useThreadPopoutStore
       .getState()
-      .popouts.find((popout) => isThreadRoutePathname(location.pathname, popout.threadRef));
+      .popouts.find(
+        (popout) =>
+          popout.tool === null && isThreadRoutePathname(location.pathname, popout.threadRef),
+      );
     if (target === undefined) {
       void window.desktopBridge?.revealWindow();
       return router.navigate(options);
@@ -118,7 +122,7 @@ function startPopoutWindow(view: Window): () => void {
 }
 
 function ThreadPopoutWindow({ popout }: { readonly popout: ThreadPopout }) {
-  const { threadRef, ChatView } = popout;
+  const { threadRef, ChatView, tool } = popout;
   const router = useRouter();
   const [popoutRouter] = useState(() => createPopoutRouter(router));
   const shell = useQuietThreadShell(threadRef);
@@ -131,6 +135,7 @@ function ThreadPopoutWindow({ popout }: { readonly popout: ThreadPopout }) {
   const hidden = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom).has(
     threadKey(threadRef),
   );
+  const hasDraft = useComposerDraftStore((store) => store.getDraftSessionByRef(threadRef) !== null);
   // The thread route leaves a thread for the same reasons.
   const gone =
     hidden ||
@@ -139,12 +144,15 @@ function ThreadPopoutWindow({ popout }: { readonly popout: ThreadPopout }) {
       serverThreadExists: shell !== null,
       serverThreadDeleted: shell?.deletedAt != null,
       unlistedThreadDetail: unlistedDetail,
-      draftThreadExists: false,
+      // Only a tool can be in a window before its thread is on the server.
+      draftThreadExists: tool !== null && hasDraft,
     }) === "missing";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the native window once its thread is deleted, archived or hidden by a tag filter
   useEffect(() => {
-    if (gone) closeThreadPopout(threadRef);
-  }, [gone, threadRef]);
+    if (!gone) return;
+    if (tool) tool.onThreadGone();
+    else closeThreadPopout(threadRef);
+  }, [gone, threadRef, tool]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the pop-out window's key scopes and area focus, and stops them when it closes
   useEffect(() => startPopoutWindow(popout.window), [popout.window]);
   const panelAnimations = usePanelAnimationSettings();
@@ -159,19 +167,25 @@ function ThreadPopoutWindow({ popout }: { readonly popout: ThreadPopout }) {
       style={{ "--panel-animation-duration": `${panelAnimations.durationMs}ms` } as CSSProperties}
     >
       {/* React moves a title to the head of the document it is drawn in: the native window's name. */}
-      <title>{broadcasting ? APP_DISPLAY_NAME : shell?.title}</title>
+      {tool && !broadcasting ? null : (
+        <title>{broadcasting ? APP_DISPLAY_NAME : shell?.title}</title>
+      )}
       <RouterContextProvider router={popoutRouter}>
         <OwnerWindowContext value={popout.window}>
           <PortalContainerContext value={popout.popups}>
             <ConfirmDialogHost />
             <SharedTooltipProvider>
-              <ComposerHandleContext value={composerRef}>
-                <ChatView
-                  environmentId={threadRef.environmentId}
-                  threadId={threadRef.threadId}
-                  routeKind="server"
-                />
-              </ComposerHandleContext>
+              {tool ? (
+                <tool.View popout={popout} tool={tool} named={!broadcasting} />
+              ) : (
+                <ComposerHandleContext value={composerRef}>
+                  <ChatView
+                    environmentId={threadRef.environmentId}
+                    threadId={threadRef.threadId}
+                    routeKind="server"
+                  />
+                </ComposerHandleContext>
+              )}
             </SharedTooltipProvider>
           </PortalContainerContext>
         </OwnerWindowContext>
@@ -182,12 +196,12 @@ function ThreadPopoutWindow({ popout }: { readonly popout: ThreadPopout }) {
   );
 }
 
-/** Draws each popped-out thread into its window. */
+/** Draws each popped-out thread or tool into its window. */
 export function ThreadPopoutHost() {
   const popouts = useThreadPopoutStore((state) => state.popouts);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the native windows when a route without the app shell, such as /connect, unmounts this host
   useEffect(() => closeAllThreadPopouts, []);
-  return popouts.map((popout) => <ThreadPopoutWindow key={popout.key} popout={popout} />);
+  return popouts.map((popout) => <ThreadPopoutWindow key={popout.name} popout={popout} />);
 }
 
 /** What the main window shows for a thread that is open in its own window. */

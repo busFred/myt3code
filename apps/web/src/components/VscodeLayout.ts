@@ -22,3 +22,4 @@ export {
   jumpToChatTab,
 } from "../chatPaneActions";
 export { installChatPaneNavigation } from "../toolTabBridge";
+export { moveTabToNewWindow } from "../toolWindows";

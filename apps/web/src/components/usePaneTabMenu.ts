@@ -21,6 +21,7 @@ import {
   type ToolTab,
 } from "../chatPaneLayout.logic";
 import { useChatPaneStore } from "../chatPaneStore";
+import { canMoveToNewWindow, moveTabToNewWindow } from "../toolWindows";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { readLocalApi } from "../localApi";
 import { isPreviewSupportedInRuntime, readThreadPreviewState } from "../previewStateStore";
@@ -56,6 +57,9 @@ export function usePaneTabMenu(pane: ChatPane, tab: PaneTab) {
         ? [{ label: gt`Keep open`, run: () => keepChatPaneTab(tab) }]
         : []),
       ...own,
+      ...(canMoveToNewWindow(tab)
+        ? [{ label: gt`Move to new window`, run: () => void moveTabToNewWindow(tab) }]
+        : []),
       { label: gt`Close`, run: () => closePaneTabByUser(router, pane, tab) },
       {
         label: gt`Close others`,

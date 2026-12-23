@@ -68,7 +68,13 @@ import {
 } from "~/components/chat/preparingComposerImages";
 import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRequestDetail.logic";
 import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
-import { openThreadPopout, threadPopoutWindow } from "~/threadPopoutStore";
+import {
+  closeAllThreadPopouts,
+  openThreadPopout,
+  threadPopoutWindow,
+  useThreadPopoutStore,
+} from "~/threadPopoutStore";
+import { openToolWindow } from "~/toolWindows";
 import {
   CLAUDE_PROVIDER,
   CODEX_PROVIDER,

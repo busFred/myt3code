@@ -39,6 +39,7 @@ import {
   openDraftToSide,
   ownerChatKeys,
   paneTabThreadRef,
+  readToolSurface,
   registerToolTabCloser,
   requestPaneFocus,
   showPaneTab,
@@ -112,7 +113,7 @@ import {
   resolveThreadRouteRenderState,
   type ThreadRouteTarget,
 } from "../threadRoutes";
-import { adoptSavedPanels, readToolSurface } from "../toolTabBridge";
+import { adoptSavedPanels } from "../toolTabBridge";
 import { recallCheckoutIsRepo } from "./ChatView.logic";
 import { ChatPaneSlots, ChatPaneTitleBarSlot, EMPTY_CHAT_PANE_ATOM } from "./ChatPaneTitleBar";
 import { addBrowserSurface } from "./preview/addBrowserSurface";

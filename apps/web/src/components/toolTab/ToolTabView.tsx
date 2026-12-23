@@ -196,7 +196,9 @@ function ToolSurface({
     );
   });
   useTerminalTabShortcuts(
-    focused && surface.kind === "terminal" && chat === null,
+    // The chat hears only its own window's keys.
+    focused && surface.kind === "terminal" && (chat === null || view !== window),
+    view,
     threadRef,
     terminal,
   );
@@ -447,6 +449,7 @@ function useToolTerminal(
 /** A mounted chat runs its thread's terminal keys; without one, the focused terminal tab does. */
 function useTerminalTabShortcuts(
   enabled: boolean,
+  view: Window,
   threadRef: ScopedThreadRef,
   {
     onSplitTerminal,
@@ -461,7 +464,7 @@ function useTerminalTabShortcuts(
   useEffect(() => {
     if (!enabled) return;
     const handle = (run: () => unknown) => (event: KeyboardEvent) => {
-      if (getTerminalFocusOwner() !== "right-panel") return false;
+      if (getTerminalFocusOwner(view.document) !== "right-panel") return false;
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) run();
@@ -476,9 +479,9 @@ function useTerminalTabShortcuts(
         ),
         "terminal.next": handle(() => cycleThreadTerminal(threadRef, "right-panel", "next")),
       },
-      { capture: true },
+      { capture: true, view },
     );
-  }, [enabled, threadRef, onSplitTerminal, onSplitTerminalVertical, onNewTerminal]);
+  }, [enabled, view, threadRef, onSplitTerminal, onSplitTerminalVertical, onNewTerminal]);
 }
 
 function PreviewSessionSync({ threadRef }: { readonly threadRef: ScopedThreadRef }) {

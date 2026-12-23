@@ -8,23 +8,38 @@ import { isElectron } from "./env";
 import { readAppliedThemeCss, subscribeThemeCss } from "./themeCss";
 import { trackPenPresses } from "./lib/pressPointer";
 
-export interface ThreadPopout {
+interface PopoutWindow {
+  /** The thread's key, or the tab key of a tool that has a window of its own. */
   readonly key: string;
   /** The window's name, which is how the desktop app finds it. */
   readonly name: string;
   readonly threadRef: ScopedThreadRef;
   readonly window: Window;
-  /** Where React draws the chat. */
+  /** Where React draws the chat or tool. */
   readonly chat: HTMLElement;
-  /** Where the chat's menus, popovers, tooltips and dialogs mount. */
+  /** Where its menus, popovers, tooltips and dialogs mount. */
   readonly popups: HTMLElement;
-  /** The chat, which `openThreadPopout` loads before it lists the window. */
-  readonly ChatView: typeof import("./components/ChatView").default;
   readonly stopMirroringStyles: () => void;
 }
 
+/** One tool of a thread, whose chat stays in the main window. */
+export interface PoppedOutTool {
+  readonly surfaceId: string;
+  readonly View: typeof import("./components/ToolPopoutView").ToolPopoutView;
+  /** Closes the window of a thread that is gone. */
+  readonly onThreadGone: () => void;
+}
+
+/** What the window shows, which is loaded before the store lists the window. */
+type PopoutContent =
+  | { readonly ChatView: typeof import("./components/ChatView").default; readonly tool: null }
+  | { readonly ChatView: null; readonly tool: PoppedOutTool };
+
+export type ThreadPopout = PopoutWindow & PopoutContent;
+export type ToolPopout = Extract<ThreadPopout, { readonly tool: PoppedOutTool }>;
+
 /**
- * Threads shown in their own window. The window is an empty document this page draws into, so a
+ * Threads, and single tools of them, shown in their own window. The window is an empty document this page draws into, so a
  * pop-out shares this page's connections, drafts and thread state instead of starting a client.
  *
  * Desktop only: a browser freezes the frames, timers and resize observers of a covered or
@@ -125,8 +140,12 @@ export function focusedClipboard(): Clipboard {
  */
 export function revealThreadPopout(threadRef: ScopedThreadRef): boolean {
   const popout = findThreadPopout(threadRef);
-  if (popout) void window.desktopBridge?.revealThreadPopout(popout.name);
+  if (popout) revealPopout(popout);
   return popout !== undefined;
+}
+
+export function revealPopout(popout: ThreadPopout): void {
+  void window.desktopBridge?.revealThreadPopout(popout.name);
 }
 
 interface WindowControlsOverlay extends EventTarget {
@@ -262,14 +281,53 @@ const cancelPendingOpens = new Set<() => void>();
  * could not be made; a request that another one overtakes is not a failure. `popOutThread`
  * reports a failure to the user.
  */
-export async function openThreadPopout(
+export function openThreadPopout(
   threadRef: ScopedThreadRef,
   // The caller imports the chat. The EPUB preview page bundles this store too, and an import()
   // here makes Rolldown move the main page's modules into extra eagerly loaded chunks.
   loadChat: () => Promise<typeof import("./components/threadPopoutChat")>,
 ): Promise<boolean> {
-  if (revealThreadPopout(threadRef)) return true;
-  const key = scopedThreadKey(threadRef);
+  return openPopout(scopedThreadKey(threadRef), threadRef, async () => {
+    const { ChatView, ensurePierreIconSprite } = await loadChat();
+    return { content: { ChatView, tool: null }, ensurePierreIconSprite };
+  });
+}
+
+/** As `openThreadPopout`, for one tool. */
+export function openToolPopout(
+  key: string,
+  threadRef: ScopedThreadRef,
+  tool: Omit<PoppedOutTool, "View">,
+  loadTool: () => Promise<typeof import("./components/ToolPopoutView")>,
+  /** Takes the tool out of the main window just before this one shows it. False gives up. */
+  take: () => boolean,
+): Promise<boolean> {
+  return openPopout(
+    key,
+    threadRef,
+    async () => {
+      const { ToolPopoutView, ensurePierreIconSprite } = await loadTool();
+      const content = { ChatView: null, tool: { ...tool, View: ToolPopoutView } };
+      return { content, ensurePierreIconSprite };
+    },
+    take,
+  );
+}
+
+async function openPopout(
+  key: string,
+  threadRef: ScopedThreadRef,
+  load: () => Promise<{
+    readonly content: PopoutContent;
+    readonly ensurePierreIconSprite: (doc: Document) => void;
+  }>,
+  take?: () => boolean,
+): Promise<boolean> {
+  const open = useThreadPopoutStore.getState().popouts.find((popout) => popout.key === key);
+  if (open) {
+    revealPopout(open);
+    return true;
+  }
   // A second request for the same thread can arrive while the first one waits.
   if (opening.has(key)) return true;
   opening.add(key);
@@ -306,13 +364,11 @@ export async function openThreadPopout(
     // must not load under Suspense instead: React holds a suspended tree back for a moment before
     // it shows it, and the composer's editor is destroyed when its first render is not shown at
     // once.
-    const ready = await Promise.race([
-      Promise.all([loadChat(), stylesLoaded(child.document)]),
-      closed,
-    ]);
+    const ready = await Promise.race([Promise.all([load(), stylesLoaded(child.document)]), closed]);
     if (ready === "closed" || cancelled || child.closed) return true;
     // The chat's file icons point at a sprite, which they find only in their own document.
     ready[0].ensurePierreIconSprite(child.document);
+    if (take?.() === false) return true;
     const popout: ThreadPopout = {
       key,
       name,
@@ -320,13 +376,17 @@ export async function openThreadPopout(
       window: child,
       chat: createPopoutContainer(child.document),
       popups: createPopoutContainer(child.document),
-      ChatView: ready[0].ChatView,
       stopMirroringStyles,
+      ...ready[0].content,
     };
+    const current = () =>
+      useThreadPopoutStore.getState().popouts.find((entry) => entry.name === name);
     // The user closing the window returns the thread to the main window.
-    child.addEventListener("pagehide", () => closeThreadPopout(threadRef));
+    child.addEventListener("pagehide", () => closePopout(current()));
     watchMainWindowFocus();
-    child.addEventListener("focus", () => useThreadPopoutStore.setState({ workingKey: key }));
+    child.addEventListener("focus", () =>
+      useThreadPopoutStore.setState({ workingKey: current()?.key ?? null }),
+    );
     // A new window opens in front, but the user can leave it while the chat loads.
     useThreadPopoutStore.setState((state) => ({
       popouts: [...state.popouts, popout],
@@ -346,12 +406,24 @@ export async function openThreadPopout(
 /** Closes every pop-out. Nothing draws into them once the part of the app that does is gone. */
 export function closeAllThreadPopouts(): void {
   for (const cancel of cancelPendingOpens) cancel();
-  for (const popout of useThreadPopoutStore.getState().popouts) closeThreadPopout(popout.threadRef);
+  for (const popout of useThreadPopoutStore.getState().popouts) closePopout(popout);
 }
 
 /** Closes the thread's window, which returns the thread to the main window. */
 export function closeThreadPopout(threadRef: ScopedThreadRef): void {
-  const popout = findThreadPopout(threadRef);
+  closePopout(findThreadPopout(threadRef));
+}
+
+/** Points a tool's window at the surface that took the place of its own. */
+export function moveToolPopout(popout: ToolPopout, key: string, surfaceId: string): void {
+  const moved: ToolPopout = { ...popout, key, tool: { ...popout.tool, surfaceId } };
+  useThreadPopoutStore.setState((state) => ({
+    popouts: state.popouts.map((entry) => (entry === popout ? moved : entry)),
+    workingKey: state.workingKey === popout.key ? key : state.workingKey,
+  }));
+}
+
+export function closePopout(popout: ThreadPopout | undefined): void {
   if (!popout) return;
   useThreadPopoutStore.setState((state) => {
     const { [popout.key]: _citation, ...citations } = state.citations;

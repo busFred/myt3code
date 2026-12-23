@@ -193,6 +193,13 @@ function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromS
         if (fromSidebar && target.kind === "server") {
           return dropThreadContext(point, [target.threadRef], true);
         }
+        if (
+          point.x < 0 ||
+          point.y < 0 ||
+          point.x > window.innerWidth ||
+          point.y > window.innerHeight
+        )
+          return loadedVscodeLayout()?.moveTabToNewWindow(target) ?? false;
         const drop = findDropTarget(point, true, false);
         if (!drop || !("pane" in drop)) return false;
         loadedVscodeLayout()?.dropChatPaneTab(target, drop.pane);
