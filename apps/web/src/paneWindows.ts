@@ -1,6 +1,6 @@
 import { getMessages, msg } from "gt-react";
 
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   chatPaneGridSize,
@@ -136,6 +136,14 @@ export function startPaneWindows(
         return [paneWindowKey(id), target && paneTabThreadRef(target)] as const;
       }),
     );
+    // A quote is gone to once: a chat that leaves the screen starts afresh when it returns.
+    const { citations } = useThreadPopoutStore.getState();
+    const shownCitations = Object.entries(citations).filter(([key]) => {
+      const ref = parseScopedThreadKey(key);
+      return ref && useChatPaneStore.getState().windows.some(({ id }) => holdsChat(id)(ref, true));
+    });
+    if (shownCitations.length < Object.keys(citations).length)
+      useThreadPopoutStore.setState({ citations: Object.fromEntries(shownCitations) });
     const keyOf = (ref: ScopedThreadRef | null | undefined) => ref && scopedThreadKey(ref);
     const keys = new Set([...Object.keys(paneThreads), ...Object.keys(next)]);
     if ([...keys].some((key) => keyOf(paneThreads[key]) !== keyOf(next[key])))
