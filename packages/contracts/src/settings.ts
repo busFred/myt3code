@@ -379,6 +379,9 @@ export const MAX_CHAT_COLUMNS = 12;
 export const MIN_CHAT_LINE_WIDTH = 50;
 export const MAX_CHAT_LINE_WIDTH = 120;
 export const CHAT_LINE_WIDTH_STEP = 5;
+/** The range for the shortest lines a chat with columns may draw before it drops one. */
+export const LOWEST_CHAT_MIN_LINE_WIDTH = 40;
+export const HIGHEST_CHAT_MIN_LINE_WIDTH = 100;
 /** How many columns a chat splits its messages into, before the pane's width limits them. */
 export const ChatColumns = Schema.Int.check(
   Schema.isBetween({ minimum: 1, maximum: MAX_CHAT_COLUMNS }),
@@ -386,6 +389,9 @@ export const ChatColumns = Schema.Int.check(
 /** Characters per line. */
 export const ChatLineWidth = Schema.Int.check(
   Schema.isBetween({ minimum: MIN_CHAT_LINE_WIDTH, maximum: MAX_CHAT_LINE_WIDTH }),
+);
+export const ChatMinLineWidth = Schema.Int.check(
+  Schema.isBetween({ minimum: LOWEST_CHAT_MIN_LINE_WIDTH, maximum: HIGHEST_CHAT_MIN_LINE_WIDTH }),
 );
 
 /** How wide inline HTML previews grow: "chat" keeps them in the chat column. */
@@ -467,6 +473,10 @@ export const ClientSettingsFields = Schema.Struct({
   /** Null follows chatWidth. */
   chatLineWidth: Schema.NullOr(ChatLineWidth).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  /** Characters per line below which a chat shows fewer columns instead of shorter lines. */
+  chatMinLineWidth: ChatMinLineWidth.pipe(
+    Schema.withDecodingDefault(Effect.succeed(MIN_CHAT_LINE_WIDTH)),
   ),
   htmlPreviewWidth: HtmlPreviewWidth.pipe(
     Schema.withDecodingDefault(Effect.succeed("chat" as const)),

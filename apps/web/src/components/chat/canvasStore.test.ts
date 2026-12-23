@@ -1,3 +1,4 @@
+import { resolveChatColumns } from "./chatColumns";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import {
@@ -178,4 +179,23 @@ describe("chat canvas model", () => {
     expect(store.getState().measurements.narrowestWidth).toBe(900);
     expect(store.getState()).not.toBe(measured);
   });
+});
+
+it("drops a chat column rather than draw lines shorter than the fewest characters allowed", () => {
+  const columns = (available: number, minLineWidth: number, lineWidth = 80) => {
+    const request = { columns: 3, fit: false, lineWidth, minLineWidth };
+    const { count, chars } = resolveChatColumns({
+      request,
+      available,
+      charWidth: 7,
+      presetWidth: 736,
+    });
+    return [count, chars];
+  };
+  expect(columns(1728, 50)).toEqual([3, 80]);
+  expect(columns(1300, 50)).toEqual([3, 55]);
+  expect(columns(1300, 70)).toEqual([2, 80]);
+  expect(columns(1000, 70)).toEqual([1, 80]);
+  // Lines asked for that short are fine.
+  expect(columns(1300, 70, 55)).toEqual([3, 55]);
 });

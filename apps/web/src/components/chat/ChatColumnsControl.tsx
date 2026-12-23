@@ -1,11 +1,13 @@
 import {
   CHAT_LINE_WIDTH_STEP,
+  HIGHEST_CHAT_MIN_LINE_WIDTH,
+  LOWEST_CHAT_MIN_LINE_WIDTH,
   MAX_CHAT_LINE_WIDTH,
   MIN_CHAT_LINE_WIDTH,
 } from "@t3tools/contracts/settings";
 import { T, useGT } from "gt-react";
 import { Columns2Icon, MinusIcon, PlusIcon } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { type CSSProperties, type ReactNode, useId } from "react";
 
 import { updateClientSettings } from "../../hooks/useSettings";
 import { Button } from "../ui/button";
@@ -40,6 +42,7 @@ export function ChatColumnsControl() {
   const gt = useGT();
   const columns = useChatCanvas()?.columns ?? null;
   const menuProps = useComposerMenuProps();
+  const shortestId = useId();
   if (!columns) return null;
   const { count, maxCount, chars, maxChars, request } = columns;
   // A pane with room for one narrow column, such as a phone's, leaves nothing to choose.
@@ -51,6 +54,8 @@ export function ChatColumnsControl() {
     void updateClientSettings({
       chatLineWidth: Math.max(MIN_CHAT_LINE_WIDTH, Math.min(maxChars, next)),
     });
+  const shortest = request.minLineWidth;
+  const setShortest = (chatMinLineWidth: number) => void updateClientSettings({ chatMinLineWidth });
   // A chat width preset can sit between two steps, or past the slider's end.
   const stepDown = Math.ceil(chars / CHAT_LINE_WIDTH_STEP - 1) * CHAT_LINE_WIDTH_STEP;
   const stepUp = Math.floor(chars / CHAT_LINE_WIDTH_STEP + 1) * CHAT_LINE_WIDTH_STEP;
@@ -152,9 +157,35 @@ export function ChatColumnsControl() {
               />
               <T>As many columns as fit</T>
             </label>
+            {request.fit ? null : (
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor={shortestId}>
+                  <T>Fewest characters per line</T>
+                </label>
+                <div className="flex items-center gap-1">
+                  <StepButton
+                    label={gt`Allow shorter lines`}
+                    disabled={shortest <= LOWEST_CHAT_MIN_LINE_WIDTH}
+                    onClick={() => setShortest(shortest - CHAT_LINE_WIDTH_STEP)}
+                  >
+                    <MinusIcon />
+                  </StepButton>
+                  <output id={shortestId} className="w-8 text-center tabular-nums">
+                    {shortest}
+                  </output>
+                  <StepButton
+                    label={gt`Drop a column sooner`}
+                    disabled={shortest >= HIGHEST_CHAT_MIN_LINE_WIDTH}
+                    onClick={() => setShortest(shortest + CHAT_LINE_WIDTH_STEP)}
+                  >
+                    <PlusIcon />
+                  </StepButton>
+                </div>
+              </div>
+            )}
             {missing ? (
               <p role="status" className="text-xs text-muted-foreground">
-                {gt`You asked for ${{ count: request.columns }} columns. They come back when this chat is wider.`}
+                {gt`You asked for ${{ count: request.columns }} columns. They come back when this chat is wide enough for ${{ chars: shortest }} characters per line.`}
               </p>
             ) : count > 1 ? (
               <p className="text-xs text-muted-foreground">

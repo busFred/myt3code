@@ -12,11 +12,13 @@ export interface ChatColumnsRequest {
   readonly fit: boolean;
   /** Null follows the chat width setting. */
   readonly lineWidth: number | null;
+  /** Characters per line below which a column is dropped. A narrower line width asked for wins. */
+  readonly minLineWidth: number;
 }
 
 export interface ChatColumns {
   readonly count: number;
-  /** Columns the pane fits at the narrowest line width. */
+  /** Columns the pane fits at the shortest lines allowed. */
   readonly maxCount: number;
   /** Characters per line. */
   readonly chars: number;
@@ -42,7 +44,7 @@ const clampLineWidth = (chars: number) =>
 const requestedLineWidth = (request: ChatColumnsRequest, charWidth: number, presetWidth: number) =>
   request.lineWidth ?? clampLineWidth(presetWidth / charWidth);
 
-/** Narrows the lines step by step before it drops a column. */
+/** Shortens the lines step by step, down to the shortest allowed, before it drops a column. */
 export function resolveChatColumns({
   request,
   available,
@@ -65,14 +67,12 @@ export function resolveChatColumns({
       ),
     );
   const lineWidth = requestedLineWidth(request, charWidth, presetWidth);
-  const maxCount = fitting(MIN_CHAT_LINE_WIDTH);
+  const shortest = Math.min(request.minLineWidth, lineWidth);
+  const maxCount = fitting(shortest);
   const count = request.fit ? fitting(lineWidth) : Math.min(request.columns, maxCount);
   const widestLine = (columns: number) => {
     let chars = MAX_CHAT_LINE_WIDTH;
-    while (
-      chars > MIN_CHAT_LINE_WIDTH &&
-      spanWidth(columns, columnWidth(chars, charWidth)) > available
-    )
+    while (chars > shortest && spanWidth(columns, columnWidth(chars, charWidth)) > available)
       chars -= CHAT_LINE_WIDTH_STEP;
     return chars;
   };
