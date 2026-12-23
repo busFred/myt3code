@@ -12,6 +12,9 @@ import { createPortal } from "react-dom";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { LIST_COLUMN, type TimelineColumnsController } from "./timelineColumnsController";
 
+const TOP_FADE =
+  "linear-gradient(to bottom, transparent, black var(--workspace-titlebar-scroll-fade-height))";
+
 const TimelineColumnCtx = createContext(LIST_COLUMN);
 const subscribeToNothing = () => () => {};
 
@@ -67,7 +70,7 @@ export function TimelineColumns({
   const ranges = useSyncExternalStore(controller.subscribe, controller.ranges);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- places the columns against the list's laid-out rows before paint
   useLayoutEffect(() => {
-    controller.committed({ rows, columnCount, columnWidth, columnStride });
+    controller.committed({ rows, columnCount, columnWidth });
   });
   return createPortal(
     <div
@@ -78,13 +81,6 @@ export function TimelineColumns({
       className="sticky bottom-0 h-0"
       onClickCapture={(event) => controller.holdDisclosure(event.target)}
     >
-      {topFade ? (
-        <div
-          aria-hidden
-          data-top-inset
-          className="invisible absolute h-(--workspace-titlebar-scroll-fade-height)"
-        />
-      ) : null}
       {Array.from({ length: columnCount }, (_, index) => columnCount - 1 - index).map((column) => {
         const range = ranges[column];
         return (
@@ -93,7 +89,12 @@ export function TimelineColumns({
             className="absolute bottom-0 h-(--timeline-column-height) pb-2 after:absolute after:inset-y-0 after:-end-3 after:border-e after:border-border/60"
             style={{ insetInlineStart: -(column + 1) * columnStride, width: columnWidth }}
           >
-            <div data-timeline-column={column} className="relative h-full overflow-clip">
+            <div
+              data-timeline-column={column}
+              className="relative h-full overflow-clip"
+              // Only the first column has more above its top edge.
+              style={{ maskImage: topFade && column === columnCount - 1 ? TOP_FADE : undefined }}
+            >
               <div className="absolute inset-x-0 bottom-0">
                 <TimelineColumnCtx value={column}>
                   {range

@@ -71,7 +71,6 @@ function placeTimelineColumns({
   seamOffset,
   columnCount,
   columnHeight,
-  topInset,
   previous = [],
 }: {
   readonly rowCount: number;
@@ -81,8 +80,6 @@ function placeTimelineColumns({
   readonly seamOffset: number;
   readonly columnCount: number;
   readonly columnHeight: number;
-  /** The part of a column's top that the title bar's fade makes unreadable. */
-  readonly topInset: number;
   /** The rows each column has now, kept while they still fill it. */
   readonly previous?: ReadonlyArray<TimelineColumnRange>;
 }): TimelineColumnPlacement[] {
@@ -97,7 +94,7 @@ function placeTimelineColumns({
     bottom += heightOf(index);
   }
   for (let column = 0; column < columnCount; column += 1) {
-    const columnBottom = SEAM_OVERLAP_PX - column * (columnHeight - topInset - SEAM_OVERLAP_PX);
+    const columnBottom = SEAM_OVERLAP_PX - column * (columnHeight - SEAM_OVERLAP_PX);
     while (index > 0 && bottom - heightOf(index) >= columnBottom + DRAW_DISTANCE_PX) {
       bottom -= heightOf(index);
       index -= 1;
@@ -146,26 +143,50 @@ const sameRanges = (a: ReadonlyArray<TimelineColumnRange>, b: ReadonlyArray<Time
   a.length === b.length &&
   a.every((range, index) => range.first === b[index]?.first && range.last === b[index]?.last);
 
-/** How far past `y` the text line it cuts through goes; 0 between lines and outside text. */
-function cutLineRemainder(scrollNode: HTMLElement, x: number, y: number): number {
-  const doc = scrollNode.ownerDocument;
-  const position = doc.caretPositionFromPoint?.(x, y);
-  const fallback = position ? null : doc.caretRangeFromPoint?.(x, y);
-  const node = position?.offsetNode ?? fallback?.startContainer;
-  if (!node || node.nodeType !== Node.TEXT_NODE || !scrollNode.contains(node)) return 0;
+/** The top and bottom of each text line in a row, from the row's top. */
+type LineBoxes = ReadonlyArray<readonly [top: number, bottom: number]>;
+
+function measureLines(row: Element): LineBoxes {
+  const doc = row.ownerDocument;
+  const rowTop = row.getBoundingClientRect().top;
   const range = doc.createRange();
-  range.setStart(node, position?.offset ?? fallback?.startOffset ?? 0);
-  range.collapse(true);
-  const line = range.getBoundingClientRect();
-  return line.top < y - 1 && line.bottom > y + 1 ? line.bottom - y : 0;
+  const texts = doc.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+  const lines = new Map<string, readonly [number, number]>();
+  while (texts.nextNode()) {
+    const text = texts.currentNode;
+    const parent = text.parentElement;
+    // Text for screen readers only sits in a box of one pixel.
+    if (!text.nodeValue?.trim() || !parent || (parent.offsetWidth <= 1 && parent.offsetHeight <= 1))
+      continue;
+    range.selectNodeContents(text);
+    // Inline code draws a chip taller than its text.
+    const chip = parent.closest("code:not(pre code)");
+    for (const box of (chip ?? range).getClientRects()) {
+      const line = [box.top - rowTop, box.bottom - rowTop] as const;
+      lines.set(`${Math.round(line[0])}:${Math.round(line[1])}`, line);
+    }
+  }
+  return [...lines.values()];
+}
+
+/** How far past `y` the lines it cuts through go, with lines beside them that this cuts in turn. */
+function cutLineRemainder(lines: LineBoxes, y: number, limit: number): number {
+  let end = y;
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const [top, bottom] of lines) {
+      if (top >= end - 1 || bottom <= end + 1 || bottom - y > limit) continue;
+      end = bottom;
+      grown = true;
+    }
+  }
+  return end - y;
 }
 
 interface TimelineColumnsLayout {
   readonly rows: ReadonlyArray<MessagesTimelineRow>;
   readonly columnCount: number;
   readonly columnWidth: number;
-  /** From one column's start edge to the next one's. */
-  readonly columnStride: number;
 }
 
 /** Follows one mounted list, outside React: scrolling renders only when a column's rows change. */
@@ -173,7 +194,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
   let list: LegendListRef | null = null;
   let scrollNode: HTMLElement | null = null;
   let root: HTMLElement | null = null;
-  let layout: TimelineColumnsLayout = { rows: [], columnCount: 0, columnWidth: 0, columnStride: 0 };
+  let layout: TimelineColumnsLayout = { rows: [], columnCount: 0, columnWidth: 0 };
   let ranges = NO_RANGES;
   let pageColumns: ReadonlyMap<string, number> = new Map();
   let frame: number | null = null;
@@ -182,6 +203,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
   let hold: { readonly element: Element; readonly top: number; readonly until: number } | null =
     null;
   const heights = new Map<string, number>();
+  const lineBoxes = new Map<string, { readonly height: number; readonly lines: LineBoxes }>();
   const rowIds = new WeakMap<Element, string>();
   const listeners = new Set<() => void>();
 
@@ -240,12 +262,36 @@ export function createTimelineColumns(onScrollBack: () => void) {
     return moved;
   };
 
+  /** The lines of a row that a column shows, measured again only once its height changes. */
+  const linesOf = (index: number, columns: ReadonlyArray<HTMLElement>, column: number) => {
+    const rowId = layout.rows[index]?.id;
+    const range = ranges[column];
+    if (rowId === undefined || !range) return [];
+    const height = heightOf(index);
+    const known = lineBoxes.get(rowId);
+    if (known && Math.abs(known.height - height) < 0.5) return known.lines;
+    const element = columns.find((entry) => Number(entry.dataset.timelineColumn) === column)
+      ?.firstElementChild?.children[index - range.first];
+    if (!element) return [];
+    const lines = measureLines(element);
+    lineBoxes.set(rowId, { height, lines });
+    return lines;
+  };
+
+  let clippedRow: HTMLElement | null = null;
+  /** Hides the top of the list's first row, where the column before it ends. */
+  const clipSeamRow = (row: HTMLElement | null, height: number) => {
+    if (clippedRow && clippedRow !== row) clippedRow.style.clipPath = "";
+    clippedRow = row;
+    // A page can run wider than its row, so only the top is hidden.
+    if (row) row.style.clipPath = `inset(${height}px -100vw -100vh -100vw)`;
+  };
+
   const sync = () => {
     if (!scrollNode || !root || layout.columnCount === 0 || layout.rows.length === 0) return;
     const viewportHeight = scrollNode.clientHeight;
     root.style.setProperty("--timeline-column-height", `${viewportHeight}px`);
-    const topInset = root.querySelector<HTMLElement>("[data-top-inset]")?.offsetHeight ?? 0;
-    const viewportTop = scrollNode.getBoundingClientRect().top + topInset;
+    const viewportTop = scrollNode.getBoundingClientRect().top;
     const seam = findSeam(viewportTop);
     // The list has not mounted the rows it scrolled to yet; its next layout calls back.
     if (!seam) {
@@ -263,12 +309,11 @@ export function createTimelineColumns(onScrollBack: () => void) {
       seamOffset: seam.offset,
       columnCount: layout.columnCount,
       columnHeight,
-      topInset,
       previous: ranges,
     });
     const pagesMoved = placePages(seam, placements, {
-      listHeight: viewportHeight - topInset,
-      columnHeight: Math.max(1, columnHeight - topInset - SEAM_OVERLAP_PX),
+      listHeight: viewportHeight,
+      columnHeight: Math.max(1, columnHeight - SEAM_OVERLAP_PX),
       columnCount: layout.columnCount,
     });
     if (!sameRanges(placements, ranges)) {
@@ -278,26 +323,33 @@ export function createTimelineColumns(onScrollBack: () => void) {
       return;
     }
     if (pagesMoved) for (const listener of listeners) listener();
-    const direction = getComputedStyle(root).direction === "rtl" ? -1 : 1;
-    const nextCenters = columns.map((column) => {
-      const box = column.getBoundingClientRect();
-      return box.left + box.width / 2 + direction * layout.columnStride;
-    });
     for (const column of columns) {
       const placement = placements[Number(column.dataset.timelineColumn)];
       const stack = column.firstElementChild;
       if (placement && stack instanceof HTMLElement)
         stack.style.transform = `translateY(${placement.overhang}px)`;
     }
-    for (const [index, column] of columns.entries()) {
-      const repeated = cutLineRemainder(scrollNode, nextCenters[index]!, viewportTop);
-      // The bottom is hidden, not moved, so the rows still scroll smoothly.
-      const hidden =
-        repeated === 0
-          ? SEAM_OVERLAP_PX
-          : Math.max(0, SEAM_OVERLAP_PX - repeated - LINE_LEADING_PX);
-      column.style.clipPath = `inset(0 0 ${hidden}px 0)`;
+    const step = Math.max(1, columnHeight - SEAM_OVERLAP_PX);
+    let row = seam.row;
+    let rowTop = -seam.offset;
+    const cuts = Array.from({ length: layout.columnCount }, (_, index) => {
+      while (row > 0 && rowTop > -index * step) rowTop -= heightOf((row -= 1));
+      const lines = linesOf(row, columns, index);
+      return cutLineRemainder(lines, -index * step - rowTop, SEAM_OVERLAP_PX - LINE_LEADING_PX);
+    });
+    // A line the seam cuts shows whole at the foot of its column, and not again atop the next one.
+    // Both ends are hidden, not moved, so the rows still scroll smoothly.
+    for (const column of columns) {
+      const index = Number(column.dataset.timelineColumn);
+      const cut = cuts[index] ?? 0;
+      const foot = cut === 0 ? SEAM_OVERLAP_PX : SEAM_OVERLAP_PX - cut - LINE_LEADING_PX;
+      column.style.clipPath = `inset(${cuts[index + 1] ?? 0}px 0 ${foot}px 0)`;
     }
+    const listCut = cuts[0] ?? 0;
+    clipSeamRow(
+      listCut > 0 ? (list?.getState().elementAtIndex(seam.row) ?? null) : null,
+      seam.offset + listCut,
+    );
     if (!hold) return;
     if (performance.now() > hold.until || !hold.element.isConnected) {
       hold = null;
@@ -366,6 +418,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
     heightInList: (rowId: string) => list?.getState().sizes.get(rowId),
     attachRoot: (element: HTMLElement | null) => {
       root = element;
+      if (!element) clipSeamRow(null, 0);
     },
     attachRow: (rowId: string) => (element: HTMLElement | null) => {
       if (!element) return;
@@ -382,11 +435,13 @@ export function createTimelineColumns(onScrollBack: () => void) {
     committed: (next: TimelineColumnsLayout) => {
       const previous = layout;
       layout = next;
-      if (next.columnWidth !== previous.columnWidth) heights.clear();
+      if (next.columnWidth !== previous.columnWidth) {
+        heights.clear();
+        lineBoxes.clear();
+      }
       let moved =
         rendering ||
         next.columnCount !== previous.columnCount ||
-        next.columnStride !== previous.columnStride ||
         // Rows came or went above a column, so its range now names other rows.
         ranges.some(
           ({ first, last }) =>
