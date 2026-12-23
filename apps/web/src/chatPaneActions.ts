@@ -28,6 +28,7 @@ import {
   reopenPaneTab,
   resolvePromotedChatTarget,
   splitChatPane,
+  toggleExpandedChatPane,
   type ChatPane,
   type ChatPaneDirection,
   type ChatPaneLayout,
@@ -337,6 +338,12 @@ function resolvedChatTarget(target: ThreadRouteTarget) {
     target,
     useComposerDraftStore.getState().getPromotedDraftRedirect,
   );
+}
+
+/** Keeps a preview tab open; on any other tab, gives its group the most room or shares it again. */
+export function doubleClickPaneTab(pane: ChatPane, tab: PaneTab) {
+  if (pane.previewTabKey === chatTabKey(tab)) return keepChatPaneTab(tab);
+  updateChatPaneLayout((layout) => toggleExpandedChatPane(layout, pane.id, chatPaneGridSize()));
 }
 
 export function chatPaneGridSize() {

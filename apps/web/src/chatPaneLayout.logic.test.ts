@@ -31,6 +31,7 @@ import {
   resizeChatPanes,
   rewriteChatThreadRef,
   splitChatPane,
+  toggleExpandedChatPane,
   type ChatPaneLayout,
   type ToolTab,
 } from "./chatPaneLayout.logic";
@@ -405,5 +406,27 @@ describe("chat pane layout", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("gives a double-clicked group the most room, then shares the room evenly", () => {
+    const beside = splitChatPane(initial, 1, b, "right", size);
+    const layout = splitChatPane(beside, beside.focusedPaneId, c, "down", size);
+    const [, top, bottom] = chatPanes(layout.root);
+    const rects = (next: ChatPaneLayout) =>
+      new Map(
+        chatPaneGeometry(next.root!, size).groups.map(({ pane, rect }) => [
+          pane.id,
+          [Math.round(rect.width), Math.round(rect.height)],
+        ]),
+      );
+    const expanded = toggleExpandedChatPane(layout, bottom!.id, size);
+    expect(rects(expanded).get(bottom!.id)).toEqual([1639, 959]);
+    expect(rects(expanded).get(top!.id)).toEqual([1639, 240]);
+    expect(rects(toggleExpandedChatPane(expanded, top!.id, size)).get(top!.id)).toEqual([
+      1639, 959,
+    ]);
+    const even = toggleExpandedChatPane(expanded, bottom!.id, size);
+    expect(rects(even).get(1)).toEqual([1000, 1200]);
+    expect(toggleExpandedChatPane(initial, 1, size)).toBe(initial);
   });
 });
