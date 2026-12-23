@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   optimisticListeners: new Set<() => void>(),
   writeFile: vi.fn(),
   saveCommand: null as unknown,
+  diskReads: 0,
   assetUrl: { _tag: "Loading" } as import("~/assets/assetUrls").AssetUrlState,
   assetUrlForRevision: null as
     | ((revision: string | null | undefined) => import("~/assets/assetUrls").AssetUrlState)
@@ -80,6 +81,13 @@ vi.mock(import("~/state/projects"), async (original) => {
         ...actual.projectEnvironment.writeHostFile,
         permissionAtom: (() => Atom.make(true)) as never,
       },
+      readFile: (() =>
+        Atom.make(
+          Effect.sync(() => {
+            state.diskReads += 1;
+            return state.file;
+          }),
+        )) as never,
       listEntries: ((target: { input: { cwd: string } }) =>
         Atom.make(
           target.input.cwd === "/missing"
@@ -236,6 +244,8 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
     for (const listener of state.optimisticListeners) listener();
   },
   confirmProjectFileQueryData: () => true,
+  getDraftBase: () => state.file?.contents,
+  getProjectFileContents: () => (state.optimistic ?? state.file)?.contents,
 }));
 
 import { projectEnvironment } from "~/state/projects";
@@ -1455,7 +1465,7 @@ describe("quote shortcut", () => {
 });
 
 describe("browsing outside the project", () => {
-  it("keeps a file read-only until Edit, then saves it through the host path", async () => {
+  it("rereads a file on Edit, then saves it with what the edit started from", async () => {
     using _settings = setup();
     await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
     const relativePath = "/etc/sample.ts";
@@ -1471,7 +1481,12 @@ describe("browsing outside the project", () => {
     await expect.element(screen.getByText("Outside project")).toBeVisible();
     expect(editor()).toBeFalsy();
 
+    // Another program changed the file after it was shown.
+    const newer = "const alpha = 2;\n";
+    state.file = { ...state.file, contents: newer, byteLength: newer.length };
+    state.diskReads = 0;
     await screen.getByRole("button", { name: "Edit" }).click();
+    await vi.waitFor(() => expect(state.diskReads).toBeGreaterThan(0));
     const surface = await vi.waitFor(() => {
       const element = editor();
       expect(element).toBeTruthy();
@@ -1484,7 +1499,7 @@ describe("browsing outside the project", () => {
     await vi.waitFor(() => expect(state.writeFile).toHaveBeenCalled());
     expect(state.writeFile.mock.lastCall?.[0]).toMatchObject({
       environmentId,
-      input: { relativePath, contents: expect.stringContaining("x") },
+      input: { relativePath, contents: expect.stringContaining("x"), previousContents: newer },
     });
     expect(state.saveCommand).toBe(projectEnvironment.writeHostFile);
   });

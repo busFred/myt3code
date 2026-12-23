@@ -506,6 +506,7 @@ export const ProjectFileFailure = Schema.Literals([
   "resolved_path_outside_root",
   "path_not_file",
   "binary_file",
+  "changed_on_disk",
   "operation_failed",
 ]);
 export type ProjectFileFailure = typeof ProjectFileFailure.Type;
@@ -564,6 +565,14 @@ export const ProjectWriteFileInput = Schema.Struct({
   contents: Schema.String,
 });
 export type ProjectWriteFileInput = typeof ProjectWriteFileInput.Type;
+
+/** `relativePath` is an absolute or `~/` path. */
+export const ProjectWriteHostFileInput = Schema.Struct({
+  ...ProjectWriteFileInput.fields,
+  /** What the edit started from, as `projects.readFile` returned it. A file that differs is kept. */
+  previousContents: Schema.String,
+});
+export type ProjectWriteHostFileInput = typeof ProjectWriteHostFileInput.Type;
 
 export const ProjectWriteFileResult = Schema.Struct({
   relativePath: Schema.NonEmptyString,

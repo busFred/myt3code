@@ -51,6 +51,14 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
     void this.persistLatest();
   }
 
+  /** Drops the unsaved draft, so nothing writes it any more. */
+  discard(): void {
+    this.clearTimer();
+    this.retryFailedWrite = false;
+    this.confirmedRevision = this.latestRevision;
+    this.options.onPendingChange(false);
+  }
+
   dispose(): void {
     this.disposed = true;
     this.clearTimer();

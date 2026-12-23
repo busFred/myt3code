@@ -1768,6 +1768,12 @@ function FilePreviewPanelContent({
     (config) => config?.environment.capabilities.hostFileWrites === true,
   );
   const [editingOutsidePath, setEditingOutsidePath] = useState<string | null>(null);
+  const rereadFile = useAtomQueryRunner(projectEnvironment.readFile, { refresh: true });
+  // Nothing watches files outside the project, so what is on screen can be old.
+  const editOutsideFile = async (path: string) => {
+    const result = await rereadFile({ environmentId, input: { cwd, relativePath: path } });
+    if (result._tag === "Success") setEditingOutsidePath(path);
+  };
   const mayEditOutside = isOutsideProject && canWriteHostFiles && hostFileWrites;
   const isWritable = isHostFile
     ? mayEditOutside && editingOutsidePath === previewPath
@@ -2070,7 +2076,7 @@ function FilePreviewPanelContent({
               type="button"
               variant="outline"
               size="xs"
-              onClick={() => setEditingOutsidePath(previewPath)}
+              onClick={() => void editOutsideFile(previewPath)}
             >
               <T context="verb, unlocks a read-only file">Edit</T>
             </Button>

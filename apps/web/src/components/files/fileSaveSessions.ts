@@ -3,6 +3,7 @@ import {
   AuthFilesystemWriteScope,
   AuthTerminalOperateScope,
   type EnvironmentId,
+  ProjectWriteFileError,
 } from "@t3tools/contracts";
 import { isHostPath } from "@t3tools/shared/path";
 import {
@@ -12,6 +13,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { getMessages, msg } from "gt-react";
+import * as Schema from "effect/Schema";
 import { useEffect } from "react";
 
 import { toastManager } from "~/components/ui/toast";
@@ -22,8 +24,12 @@ import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/sta
 
 import { FileSaveCoordinator } from "./fileSaveCoordinator";
 import {
+  clearProjectFileQueryData,
   confirmProjectFileQueryData,
+  getDraftBase,
+  getProjectFileQueryAtom,
   getUnsavedProjectFileQueryData,
+  moveDraftBase,
 } from "./projectFilesQueryState";
 
 export interface FileSaveTarget {
@@ -168,12 +174,18 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       const session = sessions.get(fileSaveKey(target));
       if (session && session.leases > 0) session.coordinator.change(contents);
     },
+    /** Gives up the file's unsaved edits. */
+    discard(target: FileSaveTarget): void {
+      sessions.get(fileSaveKey(target))?.coordinator.discard();
+    },
   };
 }
 
 function fileSaveKey({ environmentId, cwd, relativePath }: FileSaveTarget): string {
   return `${environmentId}\u0000${cwd}\u0000${relativePath}`;
 }
+
+const isProjectWriteFileError = Schema.is(ProjectWriteFileError);
 
 // A file outside the project can be a shell profile, so saving one needs terminal access.
 const writeScopeOf = ({ relativePath }: FileSaveTarget) =>
@@ -195,29 +207,61 @@ const fileSaveSessions = createFileSaveSessions({
       writable = next;
     });
   },
-  persist: ({ environmentId, cwd, relativePath }, contents) =>
-    runAtomCommand(
-      appAtomRegistry,
-      isHostPath(relativePath) ? projectEnvironment.writeHostFile : projectEnvironment.writeFile,
-      { environmentId, input: { cwd, relativePath, contents } },
-    ),
+  persist: async ({ environmentId, cwd, relativePath }, contents) => {
+    const input = { cwd, relativePath, contents };
+    if (!isHostPath(relativePath))
+      return runAtomCommand(appAtomRegistry, projectEnvironment.writeFile, {
+        environmentId,
+        input,
+      });
+    const previousContents = getDraftBase(environmentId, cwd, relativePath) ?? contents;
+    const result = await runAtomCommand(appAtomRegistry, projectEnvironment.writeHostFile, {
+      environmentId,
+      input: { ...input, previousContents },
+    });
+    if (result._tag === "Success") moveDraftBase(environmentId, cwd, relativePath, contents);
+    return result;
+  },
   confirm: ({ environmentId, cwd, relativePath }, contents) =>
     confirmProjectFileQueryData(environmentId, cwd, relativePath, contents),
-  reportFailure: (_target, result, onDismissed) => {
+  reportFailure: (target, result, onDismissed) => {
     let closed = false;
     let dismiss: (() => void) | undefined;
     void getMessages().then((m) => {
       if (closed) return;
-      const reason =
+      const error =
         result._tag === "Failure" && !isAtomCommandInterrupted(result)
-          ? thrownErrorMessage(squashAtomCommandFailure(result), m)
+          ? squashAtomCommandFailure(result)
           : null;
-      const toastId = toastManager.add({
-        type: "error",
-        title: m(msg("Could not save file")),
-        description: reason ?? m(msg("Please try again.")),
-        onRemove: onDismissed,
-      });
+      const toastId = toastManager.add(
+        isProjectWriteFileError(error) && error.failure === "changed_on_disk"
+          ? {
+              type: "error",
+              title: m(msg("This file changed on disk")),
+              description: m(
+                msg(
+                  "Your edits are not saved, so they don't overwrite the newer version. Copy what you need, then reload the file.",
+                ),
+              ),
+              timeout: 0,
+              actionProps: {
+                children: m(msg("Discard my edits and reload")),
+                onClick: () => {
+                  toastManager.close(toastId);
+                  reloadFile(target);
+                },
+              },
+              onRemove: onDismissed,
+            }
+          : {
+              type: "error",
+              title: m(msg("Could not save file")),
+              description:
+                (error === null ? null : thrownErrorMessage(error, m)) ??
+                m(msg("Please try again.")),
+              onRemove: onDismissed,
+            },
+      );
       dismiss = () => toastManager.close(toastId);
     });
     return () => {
@@ -228,6 +272,13 @@ const fileSaveSessions = createFileSaveSessions({
   readUnsaved: ({ environmentId, cwd, relativePath }) =>
     getUnsavedProjectFileQueryData(environmentId, cwd, relativePath)?.contents ?? null,
 });
+
+function reloadFile(target: FileSaveTarget): void {
+  const { environmentId, cwd, relativePath } = target;
+  fileSaveSessions.discard(target);
+  clearProjectFileQueryData(environmentId, cwd, relativePath);
+  appAtomRegistry.refresh(getProjectFileQueryAtom(environmentId, cwd, relativePath));
+}
 
 /** Holds the file's save session while the surface is mounted; the last surface to leave flushes. */
 export function useFileSaveSession(

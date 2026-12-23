@@ -10,6 +10,7 @@ import type {
   ProjectReadFileResult,
   ProjectWriteFileInput,
   ProjectWriteFileResult,
+  ProjectWriteHostFileInput,
 } from "@t3tools/contracts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -126,11 +127,25 @@ export class WorkspaceBinaryFileError extends Schema.TaggedError<WorkspaceBinary
   }
 }
 
+export class WorkspaceFileChangedError extends Schema.TaggedError<WorkspaceFileChangedError>()(
+  "WorkspaceFileChangedError",
+  {
+    workspaceRoot: Schema.String,
+    relativePath: Schema.String,
+    resolvedPath: Schema.String,
+  },
+) {
+  override get message(): string {
+    return `'${this.relativePath}' changed on disk after it was opened, so it was not saved.`;
+  }
+}
+
 export const WorkspaceFileSystemError = Schema.Union([
   WorkspaceFileSystemOperationError,
   WorkspaceFilePathEscapeError,
   WorkspacePathNotFileError,
   WorkspaceBinaryFileError,
+  WorkspaceFileChangedError,
 ]);
 export type WorkspaceFileSystemError = typeof WorkspaceFileSystemError.Type;
 
@@ -159,9 +174,11 @@ export class WorkspaceFileSystem extends Context.Service<
     /**
      * Overwrites an existing file anywhere the server's OS user can write, named by an absolute or
      * `~/` path. It reaches shell profiles, so callers need terminal access, not `filesystem:write`.
+     * Fails when the file no longer holds `previousContents`: it is rarely in Git, so what another
+     * program wrote could not be recovered.
      */
     readonly writeHostFile: (
-      input: ProjectWriteFileInput,
+      input: ProjectWriteHostFileInput,
     ) => Effect.Effect<
       ProjectWriteFileResult,
       WorkspaceFileSystemError | WorkspacePaths.WorkspacePathOutsideRootError
@@ -754,35 +771,46 @@ export const make = Effect.gen(function* () {
     ) {
       return yield* refusal;
     }
-    const keepsBom =
-      !input.contents.startsWith(UTF8_BOM) &&
-      (yield* Effect.promise(() => startsWithUtf8Bom(realTargetPath)));
-    const wrote = yield* Effect.tryPromise({
+    const outcome = yield* Effect.tryPromise({
       try: async () => {
-        // Never creates a file, and truncates only once the open file proves to be a regular one.
+        // Never creates a file, and writes only once the open file proves to be the one edited.
         const handle = await NodeFSP.open(
           realTargetPath,
-          NodeFS.constants.O_WRONLY |
+          NodeFS.constants.O_RDWR |
             (NodeFS.constants.O_NOFOLLOW ?? 0) |
             (NodeFS.constants.O_NONBLOCK ?? 0),
         );
         try {
-          if (!(await handle.stat()).isFile()) return false;
-          await handle.truncate(0);
-          await handle.writeFile(keepsBom ? UTF8_BOM + input.contents : input.contents);
-          return true;
+          if (!(await handle.stat()).isFile()) return "not-file";
+          const current = await handle.readFile();
+          // Decoding drops a BOM, as readFile's does; malformed text never equals what it returned.
+          if (new TextDecoder().decode(current) !== input.previousContents) return "changed";
+          const keepsBom =
+            !input.contents.startsWith(UTF8_BOM) &&
+            current.subarray(0, 3).equals(Buffer.from(UTF8_BOM));
+          const next = Buffer.from(keepsBom ? UTF8_BOM + input.contents : input.contents);
+          // Shortened last, so a save that stops halfway never leaves the file empty.
+          for (let offset = 0; offset < next.length;) {
+            const { bytesWritten } = await handle.write(next, offset, next.length - offset, offset);
+            offset += bytesWritten;
+          }
+          await handle.truncate(next.length);
+          return "written";
         } finally {
           await handle.close();
         }
       },
       catch: operationError("write-file", realTargetPath),
     });
-    if (!wrote) {
-      return yield* new WorkspacePathNotFileError({
+    if (outcome !== "written") {
+      const refused = {
         workspaceRoot: input.cwd,
         relativePath: input.relativePath,
         resolvedPath: realTargetPath,
-      });
+      };
+      return yield* outcome === "changed"
+        ? new WorkspaceFileChangedError(refused)
+        : new WorkspacePathNotFileError(refused);
     }
     return { relativePath: input.relativePath };
   });

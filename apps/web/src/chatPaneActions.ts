@@ -618,8 +618,20 @@ export async function closeChatPane(router: AnyRouter, { id }: ChatPane) {
   const asked = chatPanes(currentChatPaneLayout().root).find((pane) => pane.id === id);
   if (!asked || !(await confirmToolTabsClose(asked.tabs))) return;
   const layout = currentChatPaneLayout();
-  const pane = chatPanes(layout.root).find((entry) => entry.id === id);
-  if (!pane) return;
+  const now = chatPanes(layout.root).find((entry) => entry.id === id);
+  if (!now) return;
+  const askedKeys = new Set(asked.tabs.map(chatTabKey));
+  const joined = now.tabs.filter((tab) => !askedKeys.has(chatTabKey(tab)));
+  // A tab that joined while the question was open was not part of the answer.
+  if (joined.length > 0) {
+    const tabs = now.tabs.filter((tab) => askedKeys.has(chatTabKey(tab)));
+    if (now.activeTabKey !== null && askedKeys.has(now.activeTabKey))
+      await showPaneTab(router, joined[0]!);
+    closeHiddenChats(id, tabs);
+    for (const tab of tabs) toolTabClosers.get(chatTabKey(tab))?.closeConfirmed();
+    return;
+  }
+  const pane = now;
   const tools = pane.tabs.filter((tab) => !isChatTab(tab));
   if (tools.length === 0) {
     const next = keepLastChatPane(removeChatPane(layout, pane.id));

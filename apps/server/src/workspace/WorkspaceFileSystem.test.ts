@@ -432,6 +432,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
           cwd,
           relativePath: target,
           contents: "short\n",
+          previousContents: "a longer first version\n",
         });
 
         // Reading as text would strip the BOM.
@@ -444,6 +445,29 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         if ((yield* HostProcess.Platform) !== "win32") {
           expect((yield* fileSystem.stat(target)).mode & 0o777).toBe(0o700);
         }
+      }),
+    );
+
+    it.effect("keeps a file that another program changed since it was read", () =>
+      Effect.gen(function* () {
+        const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const target = path.join(yield* makeTempDir, "profile");
+        yield* fileSystem.writeFileString(target, "first\nadded by an installer\n");
+
+        const error = yield* workspaceFileSystem
+          .writeHostFile({
+            cwd,
+            relativePath: target,
+            contents: "first, edited\n",
+            previousContents: "first\n",
+          })
+          .pipe(Effect.flip);
+
+        expect(error).toBeInstanceOf(WorkspaceFileSystem.WorkspaceFileChangedError);
+        expect(yield* fileSystem.readFileString(target)).toBe("first\nadded by an installer\n");
       }),
     );
 
@@ -464,7 +488,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
 
         for (const relativePath of [missing, outside, "inside.txt", gitConfig, secret]) {
           const result = yield* workspaceFileSystem
-            .writeHostFile({ cwd, relativePath, contents: "changed" })
+            .writeHostFile({ cwd, relativePath, contents: "changed", previousContents: "kept" })
             .pipe(Effect.exit);
           expect(result._tag, relativePath).toBe("Failure");
         }
@@ -488,7 +512,7 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
         yield* fileSystem.symlink(path.join(config.secretsDir, "linked"), link);
 
         const error = yield* workspaceFileSystem
-          .writeHostFile({ cwd, relativePath: link, contents: "changed" })
+          .writeHostFile({ cwd, relativePath: link, contents: "changed", previousContents: "kept" })
           .pipe(Effect.flip);
 
         expect(error).toBeInstanceOf(WorkspacePaths.WorkspacePathOutsideRootError);
