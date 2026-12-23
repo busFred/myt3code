@@ -209,7 +209,7 @@ import {
   isThreadTriageAction,
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic";
-import { threadPopoutWindow } from "../threadPopoutStore";
+import { isChatInOtherPaneWindow, threadPopoutWindow } from "../threadPopoutStore";
 import { popOutThread, returnThread, threadPopoutsOffered } from "../threadPopoutActions";
 import {
   applySidebarThreadDrop,
@@ -2027,6 +2027,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   ): (() => void) | null => {
     if (readRouteThreadKey(router) !== threadKey) return null;
     const shell = threadByKeyRef.current.get(threadKey);
+    // The URL can still name a chat that left the main window empty; there is nothing to leave.
+    if (shell && isChatInOtherPaneWindow(scopeThreadRef(shell.environmentId, shell.id)))
+      return null;
     const orderedKeys = orderedThreadKeysRef.current;
     const settledKeys = settledThreadKeysRef.current;
     const snoozedKeys = snoozedThreadKeysRef.current;
