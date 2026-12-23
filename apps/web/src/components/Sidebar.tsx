@@ -4607,7 +4607,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               <li
                                 key="pinned-separator"
                                 aria-hidden
-                                className="my-1 h-px list-none bg-sidebar-border"
+                                // Joins the last pinned row's own bottom line into one thicker line.
+                                className="mb-1 h-0.5 list-none bg-sidebar-border"
                               />,
                             );
                           items.push(
