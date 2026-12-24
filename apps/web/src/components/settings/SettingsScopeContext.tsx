@@ -131,6 +131,8 @@ export interface ShortcutChange {
   readonly command: KeybindingCommand;
   readonly add?: KeybindingRule | undefined;
   readonly remove?: KeybindingRule | undefined;
+  /** Goes back to all keys of the preset. */
+  readonly reset?: boolean;
 }
 
 const SettingsScopeContext = createContext<

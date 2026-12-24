@@ -29,6 +29,8 @@ vi.mock(import("./SettingsScopeContext"), async (original) => ({
       serverConfig: {
         keybindings: compileResolvedKeybindingsConfig([
           { command: "composer.sendBackground", key: "mod+alt+enter", when: "false" },
+          { command: "diff.toggle", key: "f9" },
+          { command: "diff.toggle", key: "mod+d", when: "!terminalFocus" },
         ]),
         keybindingsConfigPath: null,
         availableEditors: [],
@@ -50,6 +52,7 @@ const shownCommands = new Set([
   "composer.sendBackground",
   "chat.citeSelection",
   "terminal.toggle",
+  "diff.toggle",
 ]);
 vi.mock(import("./KeybindingsSettings.logic"), async (original) => {
   const logic = await original();
@@ -101,6 +104,32 @@ it("unassigns a default shortcut and restores its condition when one is assigned
           replace: { command: "composer.sendBackground", key: "mod+alt+enter", when: "false" },
         }),
       });
+    },
+  );
+});
+
+it("resets a command by removing all its keys, also from the one that is a default", async () => {
+  const mutate = vi.fn(async () => ({ _tag: "Success", value: [] }));
+  await vi.mocked(atomCommands.useAtomCommand).withImplementation(
+    () => mutate as never,
+    async () => {
+      await using screen = await render(<KeybindingsSettingsPanel />);
+
+      const actions = screen.getByRole("button", { name: /^Actions for Diff/ });
+      await expect.element(actions.last()).toBeVisible();
+      await actions.last().click();
+      await screen.getByRole("menuitem", { name: "Reset to default" }).click();
+      await vi.waitFor(() =>
+        expect(mutate.mock.calls).toEqual([
+          [{ environmentId: "env", input: { command: "diff.toggle", key: "f9" } }],
+          [
+            {
+              environmentId: "env",
+              input: { command: "diff.toggle", key: "mod+d", when: "!terminalFocus" },
+            },
+          ],
+        ]),
+      );
     },
   );
 });
