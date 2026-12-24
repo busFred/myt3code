@@ -506,7 +506,7 @@ export function AppSidebarLayout({
         collapsible="offcanvas"
         className={
           titleBar
-            ? "top-[calc(var(--workspace-topbar-height)+var(--workspace-controls-top))] h-auto"
+            ? "h-auto max-md:mt-[calc(var(--workspace-topbar-height)+var(--workspace-controls-top))] md:top-[calc(var(--workspace-topbar-height)+var(--workspace-controls-top))]"
             : undefined
         }
         data-app-sidebar=""
