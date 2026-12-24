@@ -1,6 +1,8 @@
 import { EnvironmentId, ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as Story from "../testkit/story/Story.ts";
 
@@ -41,6 +43,35 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
           expect(state.storage.targetsByEnv.has(host.environmentId)).toBe(true);
         }),
       ),
+    );
+  });
+
+  it.effect("follows machines another window of the app removed and added", () => {
+    const box = Story.Host.define("env-box", { httpBaseUrl: "https://box.example.test" });
+    return Story.make({ name: "follow-other-window", hosts: [box] })(
+      Story.Client.pair(box),
+      Story.Client.awaitConnected(box),
+      Story.do("the other window removes it, then adds it again", (state) =>
+        Effect.gen(function* () {
+          const { storage } = state;
+          const { entries } = state.registry();
+          const targets = storage.targetsByEnv.get(box.environmentId)!;
+          const listed = (present: boolean) =>
+            SubscriptionRef.changes(entries).pipe(
+              Stream.filter((all) => all.has(box.environmentId) === present),
+              Stream.runHead,
+            );
+
+          storage.targetsByEnv.delete(box.environmentId);
+          storage.savedElsewhere();
+          yield* listed(false);
+
+          storage.targetsByEnv.set(box.environmentId, targets);
+          storage.savedElsewhere();
+          yield* listed(true);
+        }),
+      ),
+      Story.Client.awaitConnected(box),
     );
   });
 
