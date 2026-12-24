@@ -2,7 +2,15 @@ import { DEFAULT_SERVER_SETTINGS, EnvironmentId, type ServerSettings } from "@t3
 import { mSource } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 
-import { differentForText, type EverywhereMachine, settingPlaces } from "./scopes";
+import {
+  changesForPart,
+  differentForText,
+  type EverywhereMachine,
+  placesOfPart,
+  type SettingPart,
+  type SettingPlaces,
+  settingPlaces,
+} from "./scopes";
 
 const SETTING = "laterMessageHoldMinutes";
 const setAt = "2026-12-24T12:00:00.000Z";
@@ -87,9 +95,49 @@ describe("settingPlaces", () => {
   });
 });
 
+describe("a part of a setting", () => {
+  type Style = { mode: string; templates: boolean };
+  const templates: SettingPart = {
+    read: (whole) => (whole as Style).templates,
+    write: (whole, value) => ({ ...(whole as Style), templates: value }) as Style,
+  };
+  const everywhere = { mode: "repo", templates: false };
+  const places: SettingPlaces = {
+    everywhere,
+    machines: [
+      { ...machine("mode", 5), value: { mode: "custom", templates: false } },
+      { ...machine("both", 5), value: { mode: "custom", templates: true } },
+      { ...machine("templates", 5), value: { mode: "repo", templates: true } },
+    ],
+    projects: [],
+    differentFor: ["mode", "both", "templates"],
+  };
+  const scope = (id: string) => ({ kind: "machine", id }) as const;
+
+  it("differs only where that part does", () => {
+    const seen = placesOfPart(places, templates);
+    expect(seen.everywhere).toBe(false);
+    expect(seen.differentFor).toEqual(["both", "templates"]);
+  });
+
+  it("keeps the other parts when it is set everywhere or made the same", () => {
+    expect(changesForPart(places, templates, { kind: "everywhere" }, true)).toEqual([
+      { scope: { kind: "everywhere" }, value: { mode: "repo", templates: true } },
+      { scope: scope("mode"), value: { mode: "custom", templates: true } },
+    ]);
+    expect(changesForPart(places, templates, scope("both"), undefined)).toEqual([
+      { scope: scope("both"), value: { mode: "custom", templates: false } },
+    ]);
+    expect(changesForPart(places, templates, scope("templates"), undefined)).toEqual([
+      { scope: scope("templates"), value: undefined },
+    ]);
+  });
+});
+
 it("shortens a long list of differences", () => {
   expect(differentForText([])).toBeNull();
   const text = (names: string[]) => mSource(differentForText(names) ?? "");
   expect(text(["comsipp", "pgx"])).toBe("Different for comsipp and pgx");
+  expect(text(["comsipp", "pgx", "a"])).toBe("Different for comsipp, pgx and a");
   expect(text(["comsipp", "pgx", "a", "b"])).toBe("Different for comsipp, pgx and 2 more");
 });

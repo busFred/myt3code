@@ -5,9 +5,11 @@ import {
   type ServerSettings,
 } from "@t3tools/contracts";
 import {
+  type EverywhereScope,
   everywhereKey,
   isClientSetting,
   readServerSetting,
+  sameValue,
   valueOnMachine,
 } from "@t3tools/shared/everywhereSettings";
 import type * as Schema from "effect/Schema";
@@ -20,6 +22,8 @@ export interface EverywhereMachine {
   readonly settings: ServerSettings | null;
   /** False on a version that keeps only its own values. */
   readonly keepsEverywhere: boolean;
+  /** The computer this app runs on. */
+  readonly here?: boolean;
 }
 
 export interface EverywhereProject {
@@ -42,11 +46,6 @@ export interface SettingPlaces {
   /** Names for "Different for …", projects first. */
   readonly differentFor: ReadonlyArray<string>;
 }
-
-const same = (left: Schema.Json | undefined, right: Schema.Json | undefined) =>
-  left === undefined || right === undefined
-    ? left === right
-    : canonicalizeJson(left) === canonicalizeJson(right);
 
 /**
  * Before anyone sets a setting everywhere, "everywhere" is what most machines hold, and this
@@ -106,7 +105,7 @@ export function settingPlaces(input: {
     // It follows from the first value set everywhere on; until then, and on an older version,
     // what it holds decides.
     const decides = !machine.keepsEverywhere || shared === undefined;
-    return { ...machine, value: decides && !same(own, everywhere) ? own : undefined };
+    return { ...machine, value: decides && !sameValue(own, everywhere) ? own : undefined };
   });
   const projects = input.projects.map((project) => {
     const chosen = entries[everywhereKey(setting, { kind: "project", key: project.key })];
@@ -121,16 +120,78 @@ export function settingPlaces(input: {
     everywhere,
     machines,
     projects,
-    differentFor: [...projects, ...machines]
-      .filter(({ value }) => value !== undefined)
-      .map(({ label }) => label),
+    differentFor: differentFor(projects, machines),
   };
 }
 
-export function differentForText([first, second, ...rest]: ReadonlyArray<string>) {
+export function differentForText([first, second, third, ...rest]: ReadonlyArray<string>) {
   if (first === undefined) return null;
   if (second === undefined) return msg`Different for ${{ first }}`;
+  if (third === undefined) return msg`Different for ${{ first }} and ${{ second }}`;
   return rest.length === 0
-    ? msg`Different for ${{ first }} and ${{ second }}`
-    : msg`Different for ${{ first }}, ${{ second }} and ${{ more: rest.length }} more`;
+    ? msg`Different for ${{ first }}, ${{ second }} and ${{ third }}`
+    : msg`Different for ${{ first }}, ${{ second }} and ${{ more: rest.length + 1 }} more`;
+}
+
+/** One row's part of a setting that is saved as a whole, such as the style of commit messages. */
+export interface SettingPart {
+  readonly read: (whole: Schema.Json) => Schema.Json;
+  readonly write: (whole: Schema.Json, part: Schema.Json) => Schema.Json;
+}
+
+const differentFor = (
+  projects: ReadonlyArray<EverywhereProject & Difference>,
+  machines: ReadonlyArray<EverywhereMachine & Difference>,
+) =>
+  [...projects, ...machines].filter(({ value }) => value !== undefined).map(({ label }) => label);
+
+/** The same places, seen from one part: a place that differs only in another part is the same. */
+export function placesOfPart(places: SettingPlaces, part: SettingPart): SettingPlaces {
+  const { everywhere } = places;
+  if (everywhere === undefined) return places;
+  const shared = part.read(everywhere);
+  const own = <Place extends Difference>(place: Place): Place => {
+    const value = place.value === undefined ? undefined : part.read(place.value);
+    return { ...place, value: sameValue(value, shared) ? undefined : value };
+  };
+  const projects = places.projects.map(own);
+  const machines = places.machines.map(own);
+  return { everywhere: shared, projects, machines, differentFor: differentFor(projects, machines) };
+}
+
+export interface PlaceChange {
+  readonly scope: EverywhereScope;
+  readonly value: Schema.Json | undefined;
+}
+
+/** What to save, whole by whole, when one part changes; `value` undefined makes it the same again. */
+export function changesForPart(
+  places: SettingPlaces,
+  part: SettingPart,
+  scope: EverywhereScope,
+  value: Schema.Json | undefined,
+): ReadonlyArray<PlaceChange> {
+  const { everywhere } = places;
+  if (everywhere === undefined) return [];
+  const machineScope = ({ id }: EverywhereMachine): EverywhereScope => ({ kind: "machine", id });
+  const projectScope = ({ key }: EverywhereProject): EverywhereScope => ({ kind: "project", key });
+  if (scope.kind !== "everywhere") {
+    const place =
+      scope.kind === "machine"
+        ? places.machines.find(({ id }) => id === scope.id)
+        : places.projects.find(({ key }) => key === scope.key);
+    const whole = part.write(place?.value ?? everywhere, value ?? part.read(everywhere));
+    return [{ scope, value: sameValue(whole, everywhere) ? undefined : whole }];
+  }
+  if (value === undefined) return [];
+  // A place that differs only in another part keeps that and follows this one.
+  const follow = (place: Difference, own: EverywhereScope): ReadonlyArray<PlaceChange> =>
+    place.value !== undefined && sameValue(part.read(place.value), part.read(everywhere))
+      ? [{ scope: own, value: part.write(place.value, value) }]
+      : [];
+  return [
+    { scope, value: part.write(everywhere, value) },
+    ...places.projects.flatMap((place) => follow(place, projectScope(place))),
+    ...places.machines.flatMap((place) => follow(place, machineScope(place))),
+  ];
 }

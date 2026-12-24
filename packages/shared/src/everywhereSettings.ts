@@ -204,9 +204,17 @@ export function keepOwnValues(input: {
   return Object.keys(kept).length === 0 ? input.entries : { ...input.entries, ...kept };
 }
 
-const encodeSettings = Schema.encodeSync(Schema.toCodecJson(ServerSettings)) as (
-  settings: ServerSettings,
-) => { readonly [key: string]: Json | undefined };
+type EncodedSettings = { readonly [key: string]: Json | undefined };
+const encodeSettingsJson = Schema.encodeSync(Schema.toCodecJson(ServerSettings));
+// A settings window reads dozens of settings from the same few objects.
+const encodedSettings = new WeakMap<ServerSettings, EncodedSettings>();
+function encodeSettings(settings: ServerSettings): EncodedSettings {
+  const known = encodedSettings.get(settings);
+  if (known !== undefined) return known;
+  const encoded = encodeSettingsJson(settings) as EncodedSettings;
+  encodedSettings.set(settings, encoded);
+  return encoded;
+}
 const encodeOverrides = (settings: ServerSettings) =>
   (encodeSettings(settings).projectSettingsOverrides ?? {}) as Readonly<Record<string, Json>>;
 const decodePatch = Schema.decodeUnknownOption(Schema.toCodecJson(ServerSettingsPatch));
@@ -239,6 +247,16 @@ const readDefault = settingReader(DEFAULT_SERVER_SETTINGS);
 export const readServerSetting = (settings: ServerSettings, setting: string): Json | undefined =>
   SERVER_SETTINGS.has(setting) ? settingReader(settings)(setting) : undefined;
 
+/** What a project on this server holds of its own, in the same form. */
+export const readProjectSetting = (
+  settings: ServerSettings,
+  projectId: ProjectId,
+  setting: string,
+): Json | undefined =>
+  PROJECT_SETTINGS.has(setting) && settings.projectSettingsOverrides[projectId] !== undefined
+    ? field(encodeOverrides(settings)[projectId], setting)
+    : undefined;
+
 /** The ordinary patch for one setting, as a server without `everywhere` takes it. */
 export function serverSettingPatch(setting: string, value: Json): ServerSettingsPatch | null {
   if (!SERVER_SETTINGS.has(setting)) return null;
@@ -246,7 +264,10 @@ export function serverSettingPatch(setting: string, value: Json): ServerSettings
   return Option.getOrNull(decodePatch(patch));
 }
 
-function projectOverridePatch(setting: string, value: Json): ProjectSettingsOverrides | null {
+export function projectOverridePatch(
+  setting: string,
+  value: Json,
+): ProjectSettingsOverrides | null {
   const id = "project" as ProjectId;
   const patch = decodePatch({ projectSettingsOverrides: { [id]: { [setting]: value } } });
   return Option.getOrNull(patch)?.projectSettingsOverrides?.[id] ?? null;
