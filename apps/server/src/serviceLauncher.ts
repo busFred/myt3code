@@ -30,6 +30,7 @@ import {
   encodeServiceTask,
   parseServiceState,
   serviceTaskIsDisabled,
+  serviceTaskIsHeld,
   serviceUnitBaseDirOf,
   serviceUnitLogPathOf,
   SERVICE_ENV_FILE,
@@ -96,14 +97,17 @@ async function executableHash(file: string) {
   return hash.digest("hex");
 }
 
+// What Windows answers while a program still runs from a directory, or a file in it is open.
+const isLockedError = (cause: unknown) =>
+  ["EPERM", "EACCES", "EBUSY", "ENOTEMPTY"].includes((cause as NodeJS.ErrnoException).code ?? "");
+
 async function retryRuntimeChange(change: () => Promise<void>) {
   for (let attempt = 0; ; attempt++) {
     try {
       await change();
       return;
     } catch (cause) {
-      const code = (cause as NodeJS.ErrnoException).code;
-      if (attempt >= 20 || (code !== "EPERM" && code !== "EACCES" && code !== "EBUSY")) throw cause;
+      if (attempt >= 20 || !isLockedError(cause)) throw cause;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }
@@ -147,6 +151,7 @@ export async function serviceChildProgram(
   baseDir: string,
   version: string,
   platform: NodeJS.Platform,
+  log: (line: string) => void = () => undefined,
 ) {
   const { versionDir, entryPath } = runtimePaths(baseDir, version, platform);
   if (platform !== "win32") return entryPath;
@@ -176,11 +181,11 @@ export async function serviceChildProgram(
   }
 
   // Only the launcher holding the home lock publishes. Rebuild interrupted swaps from versions/.
-  await removeRuntime(staging);
-  await removeRuntime(previous);
-  await checkRuntimeCopySpace(versionDir, staging);
-  hash ??= await executableHash(entryPath);
   try {
+    await removeRuntime(staging);
+    await removeRuntime(previous);
+    await checkRuntimeCopySpace(versionDir, staging);
+    hash ??= await executableHash(entryPath);
     await NodeFSP.cp(versionDir, staging, { recursive: true, preserveTimestamps: true });
     if ((await executableHash(NodePath.join(staging, "t3.exe"))) !== hash) {
       throw new Error("The staged Windows service executable failed verification.");
@@ -197,6 +202,14 @@ export async function serviceChildProgram(
     if (replacing)
       await NodeFSP.rm(previous, { recursive: true, force: true }).catch(() => undefined);
     return program;
+  } catch (cause) {
+    if (!isLockedError(cause)) throw cause;
+    // A program left over from the previous server can keep the copy locked for as long as it
+    // runs. Serving from another path, which Windows Firewall may ask about, beats not serving.
+    log(
+      `[service-launcher] ${current} is still in use (${(cause as NodeJS.ErrnoException).code}). Running t3@${version} from ${versionDir} until the next start.\n`,
+    );
+    return entryPath;
   } finally {
     await NodeFSP.rm(staging, { recursive: true, force: true }).catch(() => undefined);
   }
@@ -248,6 +261,8 @@ export interface ServiceUnit {
   readonly path: string;
   /** systemd and Task Scheduler keep a loaded copy; launchd re-reads the plist at bootstrap. */
   readonly reload: () => Promise<void>;
+  /** Puts back the repeating trigger a command delayed and then died without restoring. */
+  readonly releaseHold?: () => Promise<void>;
 }
 
 const SCHTASKS = () => windowsSystem32Path(process.env, "schtasks.exe");
@@ -280,6 +295,22 @@ export async function registerServiceTask(
     await register(disabledPath);
   } finally {
     await NodeFSP.rm(disabledPath, { force: true });
+  }
+}
+
+export async function releaseHeldServiceTask(
+  unitPath: string,
+  taskName: string,
+  schtasks: (...args: ReadonlyArray<string>) => Promise<{ readonly stdout: string }> = runSchtasks,
+): Promise<void> {
+  const release = await acquireServiceSelectionLock(unitPath);
+  try {
+    const registered = await schtasks("/Query", "/TN", taskName, "/XML");
+    if (serviceTaskIsHeld(registered.stdout)) {
+      await registerServiceTask(unitPath, taskName, schtasks);
+    }
+  } finally {
+    release();
   }
 }
 
@@ -318,7 +349,11 @@ async function serviceUnitFromEnvironment(
     if (!localAppData) return undefined;
     const path = NodePath.win32.join(localAppData, "t3code", unitName);
     const taskName = serviceTaskName(env.USERDOMAIN ?? "", env.USERNAME ?? "");
-    return { path, reload: () => registerServiceTask(path, taskName) };
+    return {
+      path,
+      reload: () => registerServiceTask(path, taskName),
+      releaseHold: () => releaseHeldServiceTask(path, taskName),
+    };
   }
   const home = env.HOME?.trim();
   if (!home) return undefined;
@@ -1422,6 +1457,20 @@ async function tryAcquireSqliteLock(
   }
 }
 
+/** Takes the launcher's lock once it is free: a launcher started meanwhile waits, or gives up. */
+export async function holdServiceLauncherLock(
+  lockPath: string,
+  signal: AbortSignal,
+): Promise<{ readonly close: () => void }> {
+  for (;;) {
+    const lock = await tryAcquireSqliteLock(lockPath);
+    if (lock !== undefined && !signal.aborted) return lock;
+    lock?.close();
+    signal.throwIfAborted();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 export async function serviceLauncherIsRunning(lockPath: string): Promise<boolean> {
   if (!NodeFS.existsSync(lockPath)) return false;
   const lock = await tryAcquireSqliteLock(lockPath);
@@ -1519,6 +1568,7 @@ export class Launcher {
   readonly #onChildSpawn: ((child: NodeChildProcess.ChildProcess) => void) | undefined;
   readonly #removeBackupStaging: ((stagingDir: string) => Promise<void>) | undefined;
   readonly #lockPath: string | undefined;
+  readonly #lockAttempts: number;
   #servingLock: { readonly close: () => void } | undefined;
   readonly #stopChildOverIpc: boolean;
   readonly #platform: NodeJS.Platform;
@@ -1539,6 +1589,7 @@ export class Launcher {
       readonly removeBackupStaging?: (stagingDir: string) => Promise<void>;
       /** Makes this the only launcher for its home; a replacement waits for the one stopping. */
       readonly lockPath?: string;
+      readonly lockAttempts?: number;
       /** Windows `kill()` is TerminateProcess, which skips the server's shutdown finalizers. */
       readonly stopChildOverIpc?: boolean;
       readonly platform?: NodeJS.Platform;
@@ -1555,6 +1606,7 @@ export class Launcher {
     this.#onChildSpawn = options.onChildSpawn;
     this.#removeBackupStaging = options.removeBackupStaging;
     this.#lockPath = options.lockPath;
+    this.#lockAttempts = options.lockAttempts ?? LOCK_ATTEMPTS;
     // oxlint-disable-next-line t3code/no-global-process-runtime -- Standalone launcher has no Effect runtime.
     this.#platform = options.platform ?? process.platform;
     this.#stopChildOverIpc = options.stopChildOverIpc ?? this.#platform === "win32";
@@ -1575,6 +1627,11 @@ export class Launcher {
         if (lock !== undefined) this.#state = await readServiceState(this.#statePath);
         // A stop that arrived before this point leaves nothing to start or recover.
         if (!this.#stopRequested) this.#enqueue(() => this.#recover());
+        void this.#serviceUnit?.releaseHold?.().catch((error: unknown) => {
+          this.#log(
+            `[service-launcher] Could not check the scheduled task's trigger: ${(error as NodeJS.ErrnoException).code ?? "unknown error"}\n`,
+          );
+        });
         await this.#completion.promise;
       } finally {
         if (lock !== undefined) {
@@ -1594,8 +1651,10 @@ export class Launcher {
     for (let attempt = 1; !this.#stopRequested; attempt++) {
       const lock = await tryAcquireSqliteLock(lockPath);
       if (lock !== undefined) return lock;
-      if (attempt >= LOCK_ATTEMPTS) {
-        throw new Error("Another T3 Code service launcher still runs for this T3 home.");
+      if (attempt >= this.#lockAttempts) {
+        throw new Error(
+          "The T3 Code service still runs for this T3 home, or a command keeps it paused.",
+        );
       }
       await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
     }
@@ -1865,7 +1924,9 @@ export class Launcher {
     if (this.#stopping) return;
     let program: string;
     try {
-      program = await serviceChildProgram(this.#baseDir, version, this.#platform);
+      program = await serviceChildProgram(this.#baseDir, version, this.#platform, (line) =>
+        this.#log(line),
+      );
     } catch (cause) {
       if (this.#platform !== "win32" || (cause as NodeJS.ErrnoException).code !== "ENOSPC")
         throw cause;

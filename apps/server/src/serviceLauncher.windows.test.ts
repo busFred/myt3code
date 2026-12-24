@@ -88,4 +88,47 @@ it.layer(NodeServices.layer)("Windows service listener path", (it) => {
         assert.equal(yield* fs.readFileString(program), "1.0.0");
       }),
   );
+
+  it.effect("serves from versions while the stable path stays locked, then returns to it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const runtime = path.join(root, "runtime");
+      const program = path.join(runtime, "current", "t3.exe");
+      const versioned = (version: string) => path.join(runtime, "versions", version, "t3.exe");
+      const log: string[] = [];
+      const activate = (version: string) =>
+        Effect.promise(() => serviceChildProgram(root, version, "win32", (line) => log.push(line)));
+      for (const version of ["1.0.0", "1.1.0"]) {
+        yield* fs.makeDirectory(path.dirname(versioned(version)), { recursive: true });
+        yield* fs.writeFileString(versioned(version), version);
+      }
+      yield* activate("1.0.0");
+
+      const { rename } = yield* Effect.promise(() =>
+        vi.importActual<typeof NodeFSP>("node:fs/promises"),
+      );
+      const locked = vi
+        .spyOn(NodeFSP, "rename")
+        .mockImplementation((from, to) =>
+          String(from) === path.dirname(program)
+            ? Promise.reject(Object.assign(new Error("locked"), { code: "EBUSY" }))
+            : rename(from, to),
+        );
+      try {
+        assert.equal(yield* activate("1.1.0"), versioned("1.1.0"));
+      } finally {
+        locked.mockRestore();
+      }
+      assert.equal(log.length, 1);
+      assert.include(log[0], "still in use (EBUSY)");
+      assert.equal(yield* fs.readFileString(program), "1.0.0");
+      assert.deepEqual((yield* fs.readDirectory(runtime)).toSorted(), ["current", "versions"]);
+
+      assert.equal(yield* activate("1.1.0"), program);
+      assert.equal(yield* fs.readFileString(program), "1.1.0");
+      assert.equal(log.length, 1);
+    }),
+  );
 });
