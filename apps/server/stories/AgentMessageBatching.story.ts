@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { ProviderInstanceId } from "@t3tools/contracts";
 
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 
@@ -96,6 +97,25 @@ describe("Spec: Batching queued agent messages", () => {
       );
     },
   );
+
+  it.effect("keeps messages that name no model together across a model switch", () => {
+    const story = Story.make({ name: "batch-agent-messages-model-switch" });
+    const t1 = Thread.ref("batch-agent-messages-model-switch");
+    return story(
+      Story.runningTurn(t1, "first"),
+      Story.when(Thread.queue(t1, "ALPHA", fromLead("a"))),
+      Story.when(
+        Thread.setModel(t1, { instanceId: ProviderInstanceId.make("codex"), model: "other-model" }),
+      ),
+      Story.when(Thread.queue(t1, "BRAVO", fromLead("b"))),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.call(Provider.applyModelSelection),
+      Story.succeed(Provider.applyModelSelection),
+      Story.turnStarts(t1, /^\[T3 Code: 2 [\s\S]*\nALPHA\n[\s\S]*\nBRAVO$/, {
+        model: "other-model",
+      }),
+    );
+  });
 
   it.effect("runs a queued message someone moved on its own, and its neighbours too", () => {
     const story = Story.make({ name: "batch-agent-messages-reordered" });

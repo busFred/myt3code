@@ -255,7 +255,6 @@ describe("queued agent message batch", () => {
     ["the user's message", { message: { createdBy: "user", senderThreadId: undefined } }],
     ["a message from this thread", { message: { senderThreadId: thread.id } }],
     ["a tool message with no sending thread", { message: { senderThreadId: undefined } }],
-    ["attachments", { message: { attachments: [{ type: "image" }] } }],
     ["a scheduled task", { message: { scheduledTaskId: "scheduled:1" } }],
     ["a monitor wake", { message: { notification: { source: { kind: "monitor" } } } }],
     ["a slash command", { message: { text: "/compact" } }],
@@ -295,6 +294,34 @@ describe("queued agent message batch", () => {
   it("batches deliveries on the thread's selection only with each other", () => {
     const follows = { message: { followsThreadSelection: true } };
     expect(batchOf([follows, follows, {}, follows])).toEqual(["run:0", "run:1"]);
+  });
+
+  it("joins messages with files up to the provider's limit and says whose each file is", () => {
+    const file = (name: string) => ({
+      type: "file",
+      id: name,
+      name,
+      mimeType: "text/plain",
+      sizeBytes: 1,
+    });
+    const files = (count: number) => ({
+      message: { attachments: Array.from({ length: count }, (_, index) => file(`${index}`)) },
+    });
+    expect(batchOf([files(60), files(40), files(1), {}])).toEqual(["run:0", "run:1"]);
+    const run = queued("0", 1) as never;
+    const merged = batchedAgentMessage(
+      [
+        agent("first", { attachments: [file("log.txt"), file("a.png")] }),
+        agent("second"),
+        agent("third", { attachments: [file("log.txt")] }),
+      ].map((message) => ({ run, message })) as never,
+      at("10:02:00"),
+    );
+    expect(merged.attachments.map(({ name }) => name)).toEqual(["log.txt", "a.png", "log.txt"]);
+    expect(merged.text.split("\n").filter((line) => line.includes("files sent"))).toEqual([
+      '[T3 Code: files sent with this message, numbered as attached to this prompt: 1 "log.txt", 2 "a.png".]',
+      '[T3 Code: files sent with this message, numbered as attached to this prompt: 3 "log.txt".]',
+    ]);
   });
 
   it("leaves a steer that fell back to the queue on its own", () => {
