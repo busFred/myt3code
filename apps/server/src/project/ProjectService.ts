@@ -42,6 +42,7 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import { planThreadDeletion } from "../orchestration-v2/ThreadDeletion.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { everywhereProjectKey } from "@t3tools/shared/everywhereSettings";
 import { deletedProjectOverridePatch } from "../provider/ProjectSettingsOverrideSweep.ts";
 import { makeIsManagedWorktreePath } from "../worktreesDirectory.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -542,7 +543,13 @@ export const make = Effect.gen(function* () {
         cause: "The accepted project command did not produce a project row.",
       });
     }
-    return yield* hydrate(row.value);
+    const project = yield* hydrate(row.value);
+    if (project.deletedAt === null) {
+      yield* serverSettings
+        .setProjectKeys([[projectId, everywhereProjectKey({ ...project, projectId })]])
+        .pipe(Effect.ignoreCause({ log: true }));
+    }
+    return project;
   });
 
   const getById: ProjectService["Service"]["getById"] = Effect.fn("ProjectService.getById")(
@@ -935,7 +942,8 @@ export const make = Effect.gen(function* () {
 
   // Best-effort cleanup releases disabled instances kept alive by overrides; crashes have no replay to revisit deletion.
   const clearProjectSettingsOverrides = (projectId: ProjectId) =>
-    serverSettings.getSettings.pipe(
+    serverSettings.setProjectKeys([[projectId, null]]).pipe(
+      Effect.andThen(serverSettings.getSettings),
       Effect.flatMap(({ projectSettingsOverrides }) =>
         serverSettings.updateSettings({
           projectSettingsOverrides: {

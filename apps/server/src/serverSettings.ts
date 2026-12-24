@@ -30,6 +30,7 @@ import {
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
@@ -64,6 +65,11 @@ import {
   fallbackTextGenerationModelSelection,
   isModelSelectionProviderEnabled,
 } from "@t3tools/shared/serverSettings";
+import {
+  type EverywhereHost,
+  keepFileEdits,
+  settleEverywhere,
+} from "@t3tools/shared/everywhereSettings";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import { secretProviderDefinitions } from "./secrets/secretProviderDefinitions.ts";
@@ -429,6 +435,15 @@ export class ServerSettingsService extends Context.Service<
       server: McpServerProjectOverride | null,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
+    /**
+     * The projects here by their key on every machine, so a project's differences reach it; null
+     * forgets one. Forget a deleted project before clearing its overrides, or the clearing would
+     * count as a choice and reach its other copies.
+     */
+    readonly setProjectKeys: (
+      projects: Iterable<readonly [ProjectId, string | null]>,
+    ) => Effect.Effect<void, ServerSettingsError>;
+
     readonly withSettingsSnapshot: <A, E, R>(
       use: (settings: ServerSettings) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | ServerSettingsError, R>;
@@ -503,7 +518,16 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
     getSettings,
     updateSettings: (patch) =>
       updateTestSettings((currentSettings) =>
-        Effect.succeed(applyServerSettingsPatch(currentSettings, patch)),
+        DateTime.now.pipe(
+          Effect.map((now) =>
+            settleEverywhere(
+              currentSettings,
+              applyServerSettingsPatch(currentSettings, patch),
+              patch.everywhere,
+              { machineId: null, projects: new Map(), now: DateTime.toEpochMillis(now) },
+            ),
+          ),
+        ),
       ),
     updateProviderInstance: (mutation, patch = {}) =>
       updateTestSettings((currentSettings) =>
@@ -517,6 +541,7 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
       updateTestSettings((currentSettings) =>
         Effect.succeed(setProjectMcpServer(currentSettings, projectId, name, server)),
       ),
+    setProjectKeys: () => Effect.void,
     withSettingsSnapshot: (use) =>
       writeSemaphore.withPermits(1)(getSettings.pipe(Effect.flatMap(use))),
     // Test settings hold secrets inline, as typed.
@@ -930,6 +955,7 @@ function fallbackTextGenerationProvider(
 }
 
 const ATOMIC_SETTINGS_KEYS: ReadonlySet<string> = new Set([
+  "everywhere",
   "backgroundActivity",
   "automaticGitFetchInterval",
   "providerHealthRefreshInterval",
@@ -1058,7 +1084,7 @@ function foldLegacyProjectSettings(
 }
 
 const make = Effect.gen(function* () {
-  const { settingsPath } = yield* ServerConfig.ServerConfig;
+  const { settingsPath, environmentIdPath } = yield* ServerConfig.ServerConfig;
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const secretStore = yield* ServerSecretStore.ServerSecretStore;
@@ -1190,8 +1216,23 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const projectKeys = new Map<ProjectId, string>();
+  let machineId: string | null = null;
+  // Read from its file: the environment itself is built on these settings.
+  const everywhereHost = Effect.gen(function* () {
+    machineId ??=
+      (yield* fs.readFileString(environmentIdPath).pipe(Effect.orElseSucceed(() => ""))).trim() ||
+      null;
+    return {
+      machineId,
+      projects: projectKeys,
+      now: DateTime.toEpochMillis(yield* DateTime.now),
+      accepts: (setting) => !isManagedSettingPath({ lockedSettings: managed.lockedPaths }, setting),
+    } satisfies EverywhereHost;
+  });
+
   const loadSettingsFromDisk = Effect.gen(function* () {
-    let settings = managed.defaults;
+    let settings: ServerSettings = { ...managed.defaults, joinedEverywhereNew: true };
     let legacyProviders: Readonly<Record<string, unknown>> | undefined;
     let legacySourceControl: Parameters<typeof migrateLegacySourceControlSettings>[1] = {};
     let parseFailure = Option.none<unknown>();
@@ -1306,7 +1347,10 @@ const make = Effect.gen(function* () {
       ? migrateLegacySourceControlSettings(folded, legacySourceControl)
       : { settings: folded, secretMoves: [] };
     const migrated = settingsFileTrusted
-      ? yield* moveInlineSettingsSecrets(sourceControlMigration.settings)
+      ? keepFileEdits(
+          yield* moveInlineSettingsSecrets(sourceControlMigration.settings),
+          yield* everywhereHost,
+        )
       : folded;
     if (
       migrated !== loaded ||
@@ -1637,12 +1681,17 @@ const make = Effect.gen(function* () {
         }
         // An older client echoes a reference as the redacted marker; restore it before vetting so
         // a removed provider's reference is cleared below rather than restored by persistence.
-        const updated = withoutRedirectedSecrets(
+        const updated = settleEverywhere(
           current,
-          withEchoedObservabilityUrls(
+          withoutRedirectedSecrets(
             current,
-            withEchoedSecretReferences(current, yield* update(current)),
+            withEchoedObservabilityUrls(
+              current,
+              withEchoedSecretReferences(current, yield* update(current)),
+            ),
           ),
+          patch.everywhere,
+          yield* everywhereHost,
         );
         // Vet before secrets: a variable the policy hides from clients is not one they removed.
         const vetted = managed.vetWrite(current, yield* normalizeServerSettings(updated), patch);
@@ -1943,6 +1992,20 @@ const make = Effect.gen(function* () {
       updateAndPersistSettings({}, (current) =>
         Effect.succeed(setProjectMcpServer(current, projectId, name, server)),
       ),
+    setProjectKeys: Effect.fn("serverSettings.setProjectKeys")(function* (projects) {
+      let added = false;
+      for (const [projectId, key] of projects) {
+        if (key === null) projectKeys.delete(projectId);
+        else if (projectKeys.get(projectId) !== key) {
+          projectKeys.set(projectId, key);
+          added = true;
+        }
+      }
+      if (!added) return;
+      const { everywhere } = yield* getSettingsFromCache;
+      if (!Object.keys(everywhere).some((key) => key.includes("@project:"))) return;
+      yield* updateAndPersistSettings({}, Effect.succeed);
+    }),
     withSettingsSnapshot,
     readSecretSlot,
     receiveSecretSlot,
