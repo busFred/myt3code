@@ -35,7 +35,13 @@ function setup() {
   };
 }
 
-const element = (name: string) => ({ name }) as unknown as Element;
+const page = (IntersectionObserver: unknown) => ({
+  defaultView: { IntersectionObserver },
+  documentElement: {},
+});
+const mainPage = page(FakeIntersectionObserver);
+const element = (name: string, ownerDocument = mainPage) =>
+  ({ name, ownerDocument }) as unknown as Element;
 
 describe("observeIntersection", () => {
   it("shares one observer across elements with the same root and options", () => {
@@ -59,5 +65,18 @@ describe("observeIntersection", () => {
     expect(shared!.disconnected).toBe(false);
     stopSecond();
     expect(shared!.disconnected).toBe(true);
+  });
+
+  it("observes an element of another window with that window's observer", () => {
+    using _globals = setup();
+    class OtherWindowObserver extends FakeIntersectionObserver {}
+    const stop = observeIntersection(element("main"), () => {});
+    const stopOther = observeIntersection(element("other", page(OtherWindowObserver)), () => {});
+
+    const [main, other] = FakeIntersectionObserver.instances;
+    expect(main).not.toBeInstanceOf(OtherWindowObserver);
+    expect(other).toBeInstanceOf(OtherWindowObserver);
+    stop();
+    stopOther();
   });
 });
