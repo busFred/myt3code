@@ -9,9 +9,9 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
-import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -74,6 +74,8 @@ export interface InMemoryStorage {
   readonly vcsRefsCache: Map<string, VcsListRefsResult>;
   readonly queryCache: Map<string, string>;
   readonly ownedDataCleared: Array<EnvironmentId>;
+  /** Tells the app that another window sharing this storage changed the saved environments. */
+  readonly changeElsewhere: () => void;
   readonly counters: {
     shellSaves: number;
     serverConfigSaves: number;
@@ -82,8 +84,6 @@ export interface InMemoryStorage {
     threadRemoves: number;
     vcsRefsClears: number;
   };
-  /** Tells the client that another of its windows changed the maps above. */
-  readonly savedElsewhere: () => void;
   prRoutingPermissions: ReadonlyArray<StoredPullRequestRoutingPermission>;
   beforeProfileGet?:
     | ((connectionId: string) => Effect.Effect<void, ConnectionAttemptError>)
@@ -137,7 +137,6 @@ const vcsKey = (environmentId: EnvironmentId, cwd: string) => `${environmentId}:
 const queryKey = (environmentId: EnvironmentId, key: string) => `${environmentId}::${key}`;
 
 export const makeInMemoryStorage = (): InMemoryStorage => {
-  const savedElsewhereListeners = new Set<() => void>();
   const targetsByEnv = new Map<EnvironmentId, Array<PersistedConnectionTarget>>();
   const disabledEnvs = new Set<EnvironmentId>();
   const removedEnvs = new Set<EnvironmentId>();
@@ -177,6 +176,7 @@ export const makeInMemoryStorage = (): InMemoryStorage => {
   const vcsRefsCache = new Map<string, VcsListRefsResult>();
   const queryCache = new Map<string, string>();
   const ownedDataCleared: Array<EnvironmentId> = [];
+  const windowListeners = new Set<() => void>();
   const counters = {
     shellSaves: 0,
     serverConfigSaves: 0,
@@ -202,20 +202,15 @@ export const makeInMemoryStorage = (): InMemoryStorage => {
     vcsRefsCache,
     queryCache,
     ownedDataCleared,
+    changeElsewhere: () => {
+      for (const notify of windowListeners) notify();
+    },
     counters,
     prRoutingPermissions: [],
-    savedElsewhere: () => {
-      for (const listener of savedElsewhereListeners) listener();
-    },
     makeLayer: () => {
       const targetStore = Layer.succeed(
         Persistence.ConnectionTargetStore,
         Persistence.ConnectionTargetStore.of({
-          savedElsewhere: Stream.callback<void>((queue) =>
-            Effect.sync(() => {
-              savedElsewhereListeners.add(() => void Queue.offerUnsafe(queue, undefined));
-            }),
-          ),
           list: Effect.sync(() => {
             const all: Array<ConnectionTarget> = [];
             for (const routes of targetsByEnv.values()) {
@@ -226,6 +221,16 @@ export const makeInMemoryStorage = (): InMemoryStorage => {
           listDisabled: Effect.sync(() => Array.from(disabledEnvs)),
           listRemoved: Effect.sync(() => Array.from(removedEnvs)),
           listPinned: Effect.sync(() => Array.from(pinnedEnvs)),
+          changedElsewhere: Stream.callback<void>((queue) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                const notify = () => Queue.offerUnsafe(queue, undefined);
+                windowListeners.add(notify);
+                return notify;
+              }),
+              (notify) => Effect.sync(() => windowListeners.delete(notify)),
+            ),
+          ),
           listLastConnectedRoutes: Effect.sync(
             () => new Map<EnvironmentId, string>(lastConnectedRoutes),
           ),

@@ -1,8 +1,6 @@
 import type { SettingDefinition } from "../registry/types";
 import { useSettingsWindowLocation } from "../location";
 
-const PULSE_CLASS = "settings-search-target-pulse";
-
 /** Scrolls to and marks a row when the window was opened on its setting. */
 export function useSettingTarget(
   setting: SettingDefinition | undefined,
@@ -16,7 +14,9 @@ export function useSettingTarget(
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     row.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
     row.focus({ preventScroll: true });
-    if (!reduceMotion) row.classList.add(PULSE_CLASS);
-    return () => row.classList.remove(PULSE_CLASS);
+    row.dataset.marked = "";
+    return () => {
+      delete row.dataset.marked;
+    };
   };
 }

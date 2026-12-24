@@ -259,16 +259,6 @@ interface EnvironmentServiceScope {
 }
 
 /** @public */
-/** What makes a saved machine's connection a different one: its addresses, not its name. */
-const connectionKey = (entry: ConnectionCatalogEntry) =>
-  connectionRoutes(entry).map((route) => [
-    connectionRouteId(route.target),
-    Option.match(route.profile, {
-      onNone: () => null,
-      onSome: (profile) => ("httpBaseUrl" in profile ? profile.httpBaseUrl : profile.target),
-    }),
-  ]);
-
 export const make = Effect.gen(function* () {
   const registryScope = yield* Scope.Scope;
   const storage = yield* Persistence.ConnectionTargetStore;
@@ -282,6 +272,8 @@ export const make = Effect.gen(function* () {
   const driver = yield* ConnectionDriver.ConnectionDriver;
   const wakeups = yield* ConnectionWakeups.ConnectionWakeups;
   const ssh = yield* ClientCapabilities.SshEnvironmentGateway;
+  const initialPinnedEnvironmentIds = new Set(yield* storage.listPinned);
+  const initialLastConnectedRoutes = yield* storage.listLastConnectedRoutes;
   const loadRoute = Effect.fn("EnvironmentRegistry.loadRoute")(function* (
     target: ConnectionTarget,
   ) {
@@ -291,17 +283,17 @@ export const make = Effect.gen(function* () {
         : Option.none();
     return { target, profile } satisfies ConnectionRoute;
   });
-  const loadSaved = Effect.gen(function* () {
-    const targets = yield* storage.list;
+  /** The saved environments as the store has them now. */
+  const loadStoredEntries = Effect.fn("EnvironmentRegistry.loadStoredEntries")(function* () {
     const disabledEnvironmentIds = new Set(yield* storage.listDisabled);
-    const pinned = new Set(yield* storage.listPinned);
+    const storedPinnedIds = new Set(yield* storage.listPinned);
     const routesByEnvironment = new Map<EnvironmentId, Array<ConnectionTarget>>();
-    for (const target of targets) {
+    for (const target of yield* storage.list) {
       const routes = routesByEnvironment.get(target.environmentId) ?? [];
       routes.push(target);
       routesByEnvironment.set(target.environmentId, routes);
     }
-    const savedEntries = new Map(
+    return new Map(
       yield* Effect.forEach(
         routesByEnvironment,
         Effect.fn("EnvironmentRegistry.loadCatalogEntry")(function* ([environmentId, targets]) {
@@ -322,7 +314,7 @@ export const make = Effect.gen(function* () {
                 target: first.target,
                 profile: first.profile,
                 enabled: !disabledEnvironmentIds.has(environmentId),
-                ...(pinned.has(environmentId) ? { pinned: true } : {}),
+                ...(storedPinnedIds.has(environmentId) ? { pinned: true } : {}),
               },
               routes,
             ),
@@ -331,10 +323,8 @@ export const make = Effect.gen(function* () {
         { concurrency: "unbounded" },
       ),
     );
-    return { entries: savedEntries, pinned };
-  }).pipe(Effect.withSpan("EnvironmentRegistry.loadSaved"));
-  const { entries: initialEntries, pinned: initialPinnedEnvironmentIds } = yield* loadSaved;
-  const initialLastConnectedRoutes = yield* storage.listLastConnectedRoutes;
+  });
+  const initialEntries = yield* loadStoredEntries();
   const entries =
     yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>>(initialEntries);
   const networkStatus = yield* SubscriptionRef.make(yield* connectivity.status);
@@ -624,20 +614,6 @@ export const make = Effect.gen(function* () {
         discard: true,
       },
     );
-    if (storage.savedElsewhere !== undefined) {
-      yield* storage.savedElsewhere.pipe(
-        Stream.runForEach(() =>
-          adoptSaved.pipe(
-            Effect.catch((error) =>
-              Effect.logWarning("Could not follow connections saved in another window.", {
-                error,
-              }),
-            ),
-          ),
-        ),
-        Effect.forkIn(registryScope),
-      );
-    }
   }).pipe(Effect.withSpan("EnvironmentRegistry.start"));
 
   const installEntryLocked = Effect.fn("EnvironmentRegistry.installEntryLocked")(function* (
@@ -665,74 +641,6 @@ export const make = Effect.gen(function* () {
     });
     yield* createServiceScope(entry);
   });
-
-  /**
-   * Follows what another window or tab saved: machines it added, removed, paused or moved to
-   * other addresses. It wrote the catalog and cleared the caches, so nothing is saved here.
-   */
-  const adoptSaved = Effect.gen(function* () {
-    const saved = yield* loadSaved;
-    yield* Ref.set(pinnedEnvironmentIds, saved.pinned);
-    for (const [environmentId, entry] of saved.entries) {
-      yield* withLeaseLock(
-        environmentId,
-        Effect.gen(function* () {
-          if ((yield* Ref.get(platformEnvironmentIds)).has(environmentId)) return;
-          yield* Ref.update(persistedEnvironmentIds, (current) =>
-            new Set(current).add(environmentId),
-          );
-          const current = (yield* SubscriptionRef.get(entries)).get(environmentId);
-          const sameConnection =
-            current !== undefined &&
-            current.enabled === entry.enabled &&
-            Equal.equals(connectionKey(current), connectionKey(entry));
-          if (!sameConnection) return yield* installEntryLocked(entry);
-          // Signed in again over there; the new credential is the one that is read now.
-          const supervisor = (yield* SubscriptionRef.get(serviceScopes)).get(
-            environmentId,
-          )?.supervisor;
-          if (
-            supervisor !== undefined &&
-            (yield* SubscriptionRef.get(supervisor.state)).phase === "blocked"
-          ) {
-            yield* supervisor.retryNow;
-          }
-          if ((current.pinned === true) === (entry.pinned === true)) return;
-          // A pin does not touch the connection, so it stays up.
-          const { pinned: _pinned, ...rest } = current;
-          const next: ConnectionCatalogEntry =
-            entry.pinned === true ? { ...rest, pinned: true } : rest;
-          yield* SubscriptionRef.update(serviceScopes, (scopes) => {
-            const lease = scopes.get(environmentId);
-            return lease === undefined
-              ? scopes
-              : new Map(scopes).set(environmentId, { ...lease, entry: next });
-          });
-          yield* SubscriptionRef.update(entries, (all) => new Map(all).set(environmentId, next));
-        }),
-      );
-    }
-    for (const environmentId of yield* Ref.get(persistedEnvironmentIds)) {
-      if (saved.entries.has(environmentId)) continue;
-      yield* withLeaseLock(
-        environmentId,
-        Effect.gen(function* () {
-          yield* Ref.update(persistedEnvironmentIds, (current) => {
-            const next = new Set(current);
-            next.delete(environmentId);
-            return next;
-          });
-          if ((yield* Ref.get(platformEnvironmentIds)).has(environmentId)) return;
-          yield* SubscriptionRef.update(entries, (current) => {
-            const next = new Map(current);
-            next.delete(environmentId);
-            return next;
-          });
-          yield* closeServiceScope(environmentId);
-        }),
-      );
-    }
-  }).pipe(Effect.withSpan("EnvironmentRegistry.adoptSaved"));
 
   const forgetRoutingTrust = (
     environmentId: EnvironmentId,
@@ -1127,20 +1035,10 @@ export const make = Effect.gen(function* () {
     }
   }, reconcileLock.withPermits(1));
 
-  /** Callers hold its lease lock. */
-  const removeLocked = Effect.fn("EnvironmentRegistry.removeLocked")(function* (
+  /** Takes a removed environment out of this window. Callers hold its lease lock. */
+  const forgetLocked = Effect.fn("EnvironmentRegistry.forgetLocked")(function* (
     environmentId: EnvironmentId,
-    options?: { readonly automatic?: boolean },
   ) {
-    if ((yield* Ref.get(platformEnvironmentIds)).has(environmentId)) {
-      return yield* new PlatformEnvironmentRemovalError({
-        environmentId,
-      });
-    }
-    const entry = yield* getEntry(environmentId);
-
-    yield* pullRequestRoutingPermissions.forget(environmentId);
-    yield* registrations.remove(environmentId, options);
     yield* Ref.update(persistedEnvironmentIds, (current) => {
       const next = new Set(current);
       next.delete(environmentId);
@@ -1173,6 +1071,23 @@ export const make = Effect.gen(function* () {
       ],
       { concurrency: "unbounded", discard: true },
     );
+  });
+
+  /** Callers hold its lease lock. */
+  const removeLocked = Effect.fn("EnvironmentRegistry.removeLocked")(function* (
+    environmentId: EnvironmentId,
+    options?: { readonly automatic?: boolean },
+  ) {
+    if ((yield* Ref.get(platformEnvironmentIds)).has(environmentId)) {
+      return yield* new PlatformEnvironmentRemovalError({
+        environmentId,
+      });
+    }
+    const entry = yield* getEntry(environmentId);
+
+    yield* pullRequestRoutingPermissions.forget(environmentId);
+    yield* registrations.remove(environmentId, options);
+    yield* forgetLocked(environmentId);
 
     for (const route of connectionRoutes(entry)) {
       const profile = Option.getOrNull(route.profile);
@@ -1465,6 +1380,35 @@ export const make = Effect.gen(function* () {
     );
   });
 
+  /** Pins or unpins in this window; the connection stays up. Callers hold its lease lock. */
+  const showPinnedLocked = Effect.fn("EnvironmentRegistry.showPinnedLocked")(function* (
+    environmentId: EnvironmentId,
+    entry: ConnectionCatalogEntry,
+    pinned: boolean,
+  ) {
+    yield* Ref.update(pinnedEnvironmentIds, (current) => {
+      const next = new Set(current);
+      if (pinned) next.add(environmentId);
+      else next.delete(environmentId);
+      return next;
+    });
+    const { pinned: _previousPinned, ...rest } = entry;
+    const next: ConnectionCatalogEntry = pinned ? { ...rest, pinned: true } : rest;
+    const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);
+    if (lease !== undefined) {
+      yield* SubscriptionRef.update(serviceScopes, (current) => {
+        const nextScopes = new Map(current);
+        nextScopes.set(environmentId, { ...lease, entry: next });
+        return nextScopes;
+      });
+    }
+    yield* SubscriptionRef.update(entries, (current) => {
+      const nextEntries = new Map(current);
+      nextEntries.set(environmentId, next);
+      return nextEntries;
+    });
+  });
+
   const setPinned = Effect.fn("EnvironmentRegistry.setPinned")(function* (
     environmentId: EnvironmentId,
     pinned: boolean,
@@ -1477,27 +1421,7 @@ export const make = Effect.gen(function* () {
           return;
         }
         yield* registrations.setPinned(environmentId, pinned);
-        yield* Ref.update(pinnedEnvironmentIds, (current) => {
-          const next = new Set(current);
-          if (pinned) next.add(environmentId);
-          else next.delete(environmentId);
-          return next;
-        });
-        const { pinned: _previousPinned, ...rest } = entry;
-        const next: ConnectionCatalogEntry = pinned ? { ...rest, pinned: true } : rest;
-        const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);
-        if (lease !== undefined) {
-          yield* SubscriptionRef.update(serviceScopes, (current) => {
-            const nextScopes = new Map(current);
-            nextScopes.set(environmentId, { ...lease, entry: next });
-            return nextScopes;
-          });
-        }
-        yield* SubscriptionRef.update(entries, (current) => {
-          const nextEntries = new Map(current);
-          nextEntries.set(environmentId, next);
-          return nextEntries;
-        });
+        yield* showPinnedLocked(environmentId, entry, pinned);
       }).pipe(Effect.uninterruptible),
     );
   });
@@ -1578,6 +1502,74 @@ export const make = Effect.gen(function* () {
       }),
     );
   });
+
+  /** Takes over environments another window saved or removed since this one read the store. */
+  const followStored = Effect.fn("EnvironmentRegistry.followStored")(function* () {
+    const candidates = new Set([
+      ...(yield* Ref.get(persistedEnvironmentIds)),
+      ...(yield* loadStoredEntries()).keys(),
+    ]);
+    yield* Effect.forEach(
+      candidates,
+      (environmentId) =>
+        withLeaseLock(
+          environmentId,
+          Effect.gen(function* () {
+            if ((yield* Ref.get(platformEnvironmentIds)).has(environmentId)) return;
+            // Read under the lock: this window may have saved or removed it itself meanwhile.
+            const stored = (yield* loadStoredEntries()).get(environmentId);
+            const current = (yield* SubscriptionRef.get(entries)).get(environmentId);
+            if (stored === undefined) {
+              if (current !== undefined) yield* forgetLocked(environmentId);
+              return;
+            }
+            if (current === undefined) {
+              yield* Ref.update(persistedEnvironmentIds, (ids) => new Set(ids).add(environmentId));
+              if (stored.pinned === true) {
+                yield* Ref.update(pinnedEnvironmentIds, (ids) => new Set(ids).add(environmentId));
+              }
+              yield* installEntryLocked(stored);
+              return;
+            }
+            // Paused, resumed or moved to other addresses over there. Learned addresses come and go
+            // by themselves, and each window learns them, so they don't restart the connection.
+            const chosenRoutes = (entry: ConnectionCatalogEntry) =>
+              connectionRoutes(entry)
+                .map((route) => connectionRouteId(route.target))
+                .filter((id) => !id.startsWith("learned:"))
+                .join();
+            if (
+              stored.enabled !== current.enabled ||
+              chosenRoutes(stored) !== chosenRoutes(current)
+            ) {
+              yield* installEntryLocked(stored);
+              return;
+            }
+            if ((stored.pinned === true) !== (current.pinned === true)) {
+              yield* showPinnedLocked(environmentId, current, stored.pinned === true);
+            }
+            // The other window may have signed in again where this one's sign-in had ended.
+            const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);
+            if (lease === undefined) return;
+            const { lastFailure } = yield* SubscriptionRef.get(lease.supervisor.state);
+            if (lastFailure?.reason === "authentication") yield* lease.supervisor.retryNow;
+          }),
+        ),
+      { discard: true },
+    );
+  });
+  if (storage.changedElsewhere !== undefined) {
+    yield* storage.changedElsewhere.pipe(
+      Stream.runForEach(() =>
+        followStored().pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Could not follow another window's environments.", { cause }),
+          ),
+        ),
+      ),
+      Effect.forkScoped,
+    );
+  }
 
   return EnvironmentRegistry.of({
     entries,

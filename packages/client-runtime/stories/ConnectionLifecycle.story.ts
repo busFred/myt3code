@@ -4,6 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { BearerConnectionProfile, BearerConnectionTarget } from "../src/connection/index.ts";
+
 import * as Story from "../testkit/story/Story.ts";
 
 const { Auth, Connection } = Story;
@@ -46,29 +48,89 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
     );
   });
 
-  it.effect("follows machines another window of the app removed and added", () => {
-    const box = Story.Host.define("env-box", { httpBaseUrl: "https://box.example.test" });
-    return Story.make({ name: "follow-other-window", hosts: [box] })(
-      Story.Client.pair(box),
-      Story.Client.awaitConnected(box),
-      Story.do("the other window removes it, then adds it again", (state) =>
+  it.effect("follows what another window saves and removes, and writes nothing itself", () => {
+    const host = Story.Host.define("env-kept", { httpBaseUrl: "https://kept.example.test" });
+    const added = EnvironmentId.make("env-added");
+
+    return Story.make({ name: "follow-another-window", hosts: [host] })(
+      Story.Client.pair(host),
+      Story.do("another window adds a machine, then removes the first", (state) =>
         Effect.gen(function* () {
           const { storage } = state;
-          const { entries } = state.registry();
-          const targets = storage.targetsByEnv.get(box.environmentId)!;
-          const listed = (present: boolean) =>
-            SubscriptionRef.changes(entries).pipe(
-              Stream.filter((all) => all.has(box.environmentId) === present),
+          const savedIds = (wanted: ReadonlyArray<EnvironmentId>) =>
+            SubscriptionRef.changes(state.registry().entries).pipe(
+              Stream.map((entries) => [...entries.keys()]),
+              Stream.filter((ids) => ids.join() === wanted.join()),
               Stream.runHead,
             );
+          const target = storage.targetsByEnv.get(host.environmentId)![0]!;
+          if (target._tag !== "BearerConnectionTarget") return expect.unreachable();
+          const profile = storage.profiles.get(target.connectionId)!;
+          if (profile._tag !== "BearerConnectionProfile") return expect.unreachable();
 
+          const connectionId = "bearer:env-added";
+          storage.targetsByEnv.set(added, [
+            new BearerConnectionTarget({ environmentId: added, label: "Added", connectionId }),
+          ]);
+          storage.profiles.set(
+            connectionId,
+            new BearerConnectionProfile({ ...profile, environmentId: added, connectionId }),
+          );
+          storage.changeElsewhere();
+          yield* savedIds([host.environmentId, added]);
+
+          storage.targetsByEnv.delete(host.environmentId);
+          storage.changeElsewhere();
+          yield* savedIds([added]);
+          expect([...storage.targetsByEnv.keys()]).toEqual([added]);
+          expect(storage.removedEnvs.size).toBe(0);
+        }),
+      ),
+    );
+  });
+
+  it.effect("reconnects a machine another window removed and added, paused and resumed", () => {
+    const box = Story.Host.define("env-box", { httpBaseUrl: "https://box.example.test" });
+    return Story.make({ name: "follow-remove-pause-resume", hosts: [box] })(
+      Story.Client.pair(box),
+      Story.Client.awaitConnected(box),
+      Story.do("another window removes it and adds it again", (state) =>
+        Effect.gen(function* () {
+          const { storage } = state;
+          const targets = storage.targetsByEnv.get(box.environmentId)!;
+          const listed = (present: boolean) =>
+            SubscriptionRef.changes(state.registry().entries).pipe(
+              Stream.filter((entries) => entries.has(box.environmentId) === present),
+              Stream.runHead,
+            );
           storage.targetsByEnv.delete(box.environmentId);
-          storage.savedElsewhere();
+          storage.changeElsewhere();
           yield* listed(false);
-
           storage.targetsByEnv.set(box.environmentId, targets);
-          storage.savedElsewhere();
+          storage.changeElsewhere();
           yield* listed(true);
+        }),
+      ),
+      Story.Client.awaitConnected(box),
+      Story.do("another window pauses and pins it", (state) =>
+        Effect.gen(function* () {
+          state.storage.disabledEnvs.add(box.environmentId);
+          state.storage.pinnedEnvs.add(box.environmentId);
+          state.storage.changeElsewhere();
+          const entry = yield* SubscriptionRef.changes(state.registry().entries).pipe(
+            Stream.map((entries) => entries.get(box.environmentId)),
+            Stream.filter((current) => current?.enabled === false),
+            Stream.runHead,
+          );
+          expect(entry).toMatchObject({ value: { enabled: false, pinned: true } });
+        }),
+      ),
+      Story.Client.awaitPhase(box, "available"),
+      Connection.expectTransport(box, { allSocketsClosed: true }),
+      Story.do("another window resumes it", (state) =>
+        Effect.sync(() => {
+          state.storage.disabledEnvs.delete(box.environmentId);
+          state.storage.changeElsewhere();
         }),
       ),
       Story.Client.awaitConnected(box),

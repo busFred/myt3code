@@ -1,26 +1,24 @@
-type SharedTopic = "client-settings" | "connection-catalog";
+const CLIENT_SETTINGS_CHANNEL = "t3code:client-settings";
+let channel: BroadcastChannel | null | undefined;
 
-const channelName = (topic: SharedTopic) => `t3code:changed:${topic}`;
-const channels = new Map<SharedTopic, BroadcastChannel>();
-
-/** One channel per topic and page, since a channel does not hear its own messages. */
-function channelOf(topic: SharedTopic): BroadcastChannel | null {
-  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return null;
-  let channel = channels.get(topic);
+/** One channel for the page, since a channel does not hear its own messages. */
+function clientSettingsChannel(): BroadcastChannel | null {
   if (channel === undefined) {
-    channel = new BroadcastChannel(channelName(topic));
-    channels.set(topic, channel);
+    channel =
+      typeof window === "undefined" || typeof BroadcastChannel === "undefined"
+        ? null
+        : new BroadcastChannel(CLIENT_SETTINGS_CHANNEL);
   }
   return channel;
 }
 
-/** Tells this app's other windows and tabs that something they keep a copy of was saved. */
-export function announceSaved(topic: SharedTopic): void {
-  channelOf(topic)?.postMessage(null);
+/** Tells the desktop app's other windows that this device's settings were saved. */
+export function announceClientSettingsSaved(): void {
+  clientSettingsChannel()?.postMessage(null);
 }
 
-export function onSavedElsewhere(topic: SharedTopic, listener: () => void): () => void {
-  const channel = channelOf(topic);
-  channel?.addEventListener("message", listener);
-  return () => channel?.removeEventListener("message", listener);
+export function onClientSettingsSavedElsewhere(listener: () => void): () => void {
+  const heard = clientSettingsChannel();
+  heard?.addEventListener("message", listener);
+  return () => heard?.removeEventListener("message", listener);
 }

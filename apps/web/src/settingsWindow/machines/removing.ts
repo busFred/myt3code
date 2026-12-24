@@ -2,6 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { isListedMachine } from "~/state/ownMachines";
 import { environmentPresentations } from "~/state/presentation";
 import { serverEnvironment } from "~/state/server";
 
@@ -10,7 +11,7 @@ import { readSharedRemovals } from "./sharedRemovals";
 
 const sharedPublicationsAtom = Atom.make((get) =>
   [...get(environmentPresentations.presentationsAtom)].flatMap(([environmentId, machine]) =>
-    machine.connection.phase === "connected"
+    machine.connection.phase === "connected" && isListedMachine(environmentId, get)
       ? [get(serverEnvironment.configValueAtom(environmentId))?.settings.sharedDeviceSettings]
       : [],
   ),

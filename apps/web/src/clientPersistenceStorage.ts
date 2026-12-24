@@ -1,6 +1,6 @@
 import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts";
 
-import { onSavedElsewhere } from "./lib/otherWindows";
+import { onClientSettingsSavedElsewhere } from "./lib/otherWindows";
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
 
 const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1";
@@ -29,7 +29,7 @@ export function writeBrowserClientSettings(settings: ClientSettings): void {
 export function subscribeClientSettingsSavedElsewhere(onChange: () => void): () => void {
   const stops = [
     subscribeBrowserClientSettingsWrites(onChange),
-    onSavedElsewhere("client-settings", onChange),
+    onClientSettingsSavedElsewhere(onChange),
   ];
   return () => {
     for (const stop of stops) stop();

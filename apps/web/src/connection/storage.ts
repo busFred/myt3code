@@ -48,7 +48,6 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import { announceSaved, onSavedElsewhere } from "../lib/otherWindows";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 
@@ -527,17 +526,6 @@ export interface CatalogBackend {
   readonly quarantine?: (raw: string) => Effect.Effect<void, ConnectionTransientError>;
 }
 
-const catalogSavedElsewhere = Stream.callback<void>((queue) =>
-  Effect.acquireRelease(
-    Effect.sync(() =>
-      onSavedElsewhere("connection-catalog", () => void Queue.offerUnsafe(queue, undefined)),
-    ),
-    (stop) => Effect.sync(stop),
-  ).pipe(Effect.asVoid),
-);
-
-const announceCatalogSaved = Effect.sync(() => announceSaved("connection-catalog"));
-
 function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
   const bridge = window.desktopBridge;
   if (bridge !== undefined) {
@@ -553,7 +541,7 @@ function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
         }).pipe(
           Effect.flatMap((stored) =>
             stored
-              ? announceCatalogSaved
+              ? Effect.void
               : catalogFailure(
                   "save",
                   null,
@@ -568,14 +556,36 @@ function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
     read: readDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY).pipe(
       Effect.map((value) => (typeof value === "string" ? value : null)),
     ),
-    write: (raw) =>
-      writeDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY, raw).pipe(
-        Effect.andThen(announceCatalogSaved),
-      ),
+    write: (raw) => writeDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY, raw),
     quarantine: (raw) =>
       writeDatabaseValue(database, CATALOG_STORE_NAME, `${CATALOG_KEY}:corrupt:${Date.now()}`, raw),
   };
 }
+
+const CATALOG_CHANNEL = "t3code:connection-catalog";
+
+/**
+ * Tells the app's other windows and tabs that the saved environments changed, and hears it from
+ * them. The notice says nothing more: each window reads the store itself.
+ */
+export const catalogWindows = Effect.gen(function* () {
+  const heard = yield* Queue.sliding<void>(1);
+  if (typeof BroadcastChannel === "undefined") {
+    return { announce: Effect.void, changed: Stream.fromQueue(heard) };
+  }
+  const channel = yield* Effect.acquireRelease(
+    Effect.sync(() => new BroadcastChannel(CATALOG_CHANNEL)),
+    (opened) => Effect.sync(() => opened.close()),
+  );
+  channel.addEventListener("message", () => Queue.offerUnsafe(heard, undefined));
+  return {
+    announce: Effect.sync(() => {
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel is scoped to the origin
+      channel.postMessage(null);
+    }),
+    changed: Stream.fromQueue(heard),
+  };
+});
 
 interface CatalogStore {
   readonly read: Effect.Effect<ConnectionCatalogDocumentType, ConnectionTransientError>;
@@ -791,10 +801,9 @@ export const layer = Layer.effectContext(
     });
     const threadWriteOrder = makeThreadCacheWriteOrder();
 
+    const windows = yield* catalogWindows;
     const targetStore = Persistence.ConnectionTargetStore.of({
-      // Read again before anything asks, so routes and credentials come from the new copy too.
-      savedElsewhere: catalogSavedElsewhere.pipe(
-        Stream.debounce("200 millis"),
+      changedElsewhere: windows.changed.pipe(
         Stream.mapEffect(() => catalog.readStored.pipe(Effect.ignore)),
       ),
       list: catalog.read.pipe(
@@ -826,28 +835,40 @@ export const layer = Layer.effectContext(
               (document) => registerConnectionInCatalog(document, registration, routes),
               sshTunnelClaim,
             )
-            .pipe(Effect.mapError((cause) => persistenceError("register-connection", cause)));
+            .pipe(
+              Effect.tap(() => windows.announce),
+              Effect.mapError((cause) => persistenceError("register-connection", cause)),
+            );
         },
       ),
       setRoutes: Effect.fn("Persistence.ConnectionRegistrationStore.setRoutes")(
         function (environmentId, routes) {
           return catalog
             .update((document) => setRoutesInCatalog(document, environmentId, routes))
-            .pipe(Effect.mapError((cause) => persistenceError("set-connection-routes", cause)));
+            .pipe(
+              Effect.tap(() => windows.announce),
+              Effect.mapError((cause) => persistenceError("set-connection-routes", cause)),
+            );
         },
       ),
       remove: Effect.fn("Persistence.ConnectionRegistrationStore.remove")(
         function (environmentId, options) {
           return catalog
             .update((document) => removeConnectionFromCatalog(document, environmentId, options))
-            .pipe(Effect.mapError((cause) => persistenceError("remove-connection", cause)));
+            .pipe(
+              Effect.tap(() => windows.announce),
+              Effect.mapError((cause) => persistenceError("remove-connection", cause)),
+            );
         },
       ),
       setEnabled: Effect.fn("Persistence.ConnectionRegistrationStore.setEnabled")(
         function (environmentId, enabled) {
           return catalog
             .update((document) => setConnectionEnabledInCatalog(document, environmentId, enabled))
-            .pipe(Effect.mapError((cause) => persistenceError("set-connection-enabled", cause)));
+            .pipe(
+              Effect.tap(() => windows.announce),
+              Effect.mapError((cause) => persistenceError("set-connection-enabled", cause)),
+            );
         },
       ),
       forgetRemoved: catalog
@@ -857,7 +878,10 @@ export const layer = Layer.effectContext(
         function (environmentId, pinned) {
           return catalog
             .update((document) => setConnectionPinnedInCatalog(document, environmentId, pinned))
-            .pipe(Effect.mapError((cause) => persistenceError("set-connection-pinned", cause)));
+            .pipe(
+              Effect.tap(() => windows.announce),
+              Effect.mapError((cause) => persistenceError("set-connection-pinned", cause)),
+            );
         },
       ),
       setLastConnectedRoute: Effect.fn(
