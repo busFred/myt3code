@@ -1033,11 +1033,15 @@ describe("Spec: Messages held for later", () => {
                     }),
               ),
             ]),
-        Story.turnStarts(t1, /WAKE/),
-        ...["ALPHA", "BRAVO"].flatMap((text) => [
-          Story.call(Provider.steerTurn, { threadId: t1, text: new RegExp(`${text}$`) }),
-          Story.succeed(Provider.steerTurn),
-        ]),
+        ...(wake === "subagent result"
+          ? [Story.turnStarts(t1, /^(?=[\s\S]*WAKE)[\s\S]*ALPHA[\s\S]*BRAVO/)]
+          : [
+              Story.turnStarts(t1, /WAKE/),
+              ...["ALPHA", "BRAVO"].flatMap((text) => [
+                Story.call(Provider.steerTurn, { threadId: t1, text: new RegExp(`${text}$`) }),
+                Story.succeed(Provider.steerTurn),
+              ]),
+            ]),
         Story.emit(Provider.turnCompleted(t1)),
         // Their time passes without another turn.
         Story.advance("10 minutes"),

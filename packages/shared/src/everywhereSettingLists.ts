@@ -49,6 +49,7 @@ export const SERVER_SETTING_TRAVEL = {
 
   fallbackModelSelection: "shared",
   laterMessageHoldMinutes: "shared",
+  subagentResultHoldMinutes: "shared",
   promptSuggestionsEnabled: "shared",
   snoozePresets: "shared",
   snoozeLimitedThreads: "shared",

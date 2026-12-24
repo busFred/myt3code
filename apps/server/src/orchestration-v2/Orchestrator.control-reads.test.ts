@@ -2856,6 +2856,8 @@ it.effect("records a new thread and delegates work without reading the parent's 
     const copyPath = "file:/delegated-task-reads?vfs=memdb";
     using copy = new NodeSqlite.DatabaseSync(copyPath);
     yield* sql`VACUUM INTO ${copyPath}`;
+    // The result's wake may be queued by now; the history below takes its ordinal.
+    copy.exec("DELETE FROM orchestration_v2_projection_runs WHERE status = 'queued'");
     const reads = statements.filter(
       ([query]) => /^\s*(SELECT|WITH)\b/.test(query) && !query.includes("COUNT(*)"),
     );
