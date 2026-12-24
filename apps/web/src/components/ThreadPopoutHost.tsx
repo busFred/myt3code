@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { ComposerHandleContext } from "../composerHandleContext";
 import { useLayoutMode } from "../hooks/useSettings";
 import { OwnerWindowContext } from "../lib/ownerWindow";
+import { openLimitsWindow } from "../limitsWindow/openLimits";
 import { moveWorkspaceFocus, startWorkspaceFocusIn } from "../lib/workspaceFocus";
 import { usePanelAnimationSettings } from "../panelAnimations";
 import type { AppRouter } from "../router";
@@ -102,6 +103,11 @@ function startPopoutWindow(view: Window, hasPanes: boolean): () => void {
       void window.desktopBridge?.revealWindow();
     };
   }
+  commands["usage.openLimitsWindow"] = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openLimitsWindow(() => void runMainWindowCommand("usage.openLimitsWindow", event));
+  };
   // The main window's handler acts on the thread of its route. This window's panel hears the
   // action instead, and checks what the user may do.
   commands["preview.toggle"] = (event) => {

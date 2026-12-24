@@ -41,6 +41,7 @@ import { DesktopWebLinkCoordinator } from "../components/desktop/DesktopWebLinkC
 import { RunningThreadKeepAlive } from "../components/desktop/RunningThreadKeepAlive";
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
 import { isShellLessPage } from "../components/sidebar/mainAppLocation";
+import { isLimitsWindowPath } from "../limitsWindow/openLimits";
 import { isSettingsWindowPath } from "../settingsWindow/link";
 import { openSettingsWindow } from "../settingsWindow/openSettings";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
@@ -123,6 +124,7 @@ export const Route = createRootRoute({
       authGateState.status === "authenticated" &&
       getDesktopSnapShotBridge() &&
       !isSettingsWindowPath(location.pathname) &&
+      !isLimitsWindowPath(location.pathname) &&
       shouldResumeSnapShotSetupOnStartup() &&
       !openSettingsWindow("/settings/snap-shot")
     ) {

@@ -90,6 +90,7 @@ import {
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
+import { openLimitsWindow } from "../limitsWindow/openLimits";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -2187,6 +2188,18 @@ function OpenCommandPaletteDialog(props: {
     shortcutCommand: "usage.open",
     run: async () => {
       await navigate({ to: "/usage" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:limits-window",
+    searchTerms: ["limits", "usage", "quota", "accounts", "window"],
+    title: gt`Open limits window`,
+    icon: <AppWindowIcon className={ITEM_ICON_CLASS} />,
+    shortcutCommand: "usage.openLimitsWindow",
+    run: async () => {
+      openLimitsWindow(() => void navigate({ to: "/usage" }));
     },
   });
 
