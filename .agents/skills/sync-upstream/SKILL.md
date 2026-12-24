@@ -154,7 +154,7 @@ grep -nE '\*\.deb' .github/workflows/release.yml .github/workflows/release-deskt
 ```
 
 **Links, downloads, updates and issue reports go to the fork.** Expect the fork in
-the download page, the release page, the boot error page (download and issue) and `cliRelease.ts`.
+the download page, the release page, the boot error page (download only: no report link, as the fork has no GitHub issues) and `cliRelease.ts`.
 Upstream may remain only as the accepted old update feed, the "upstream released" notice and two
 links to user docs. The triage agent (`apps/server/src/triage`) still works against upstream.
 
