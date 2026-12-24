@@ -83,21 +83,18 @@ export function useMoveThreadFolder() {
     const status = read._tag === "Success" && "isRepo" in read.value ? read.value : null;
     // An unread status counts as uncommitted edits, so nobody is told that nothing stays behind.
     const clean = status?.isRepo === true && !status.hasWorkingTreeChanges;
-    const staysBehind =
-      status === null || !status.isRepo
-        ? m(msg`Any uncommitted edits stay behind in ${{ folder }}.`)
-        : m(msg`Your uncommitted edits stay behind in ${{ folder }}.`);
     const question =
       to === "worktree"
         ? [
-            m(msg`Move "${{ title: thread.title }}" to a new worktree?`),
-            clean
-              ? m(msg("It starts from the last commit. There are no uncommitted edits."))
-              : `${m(msg("It starts from the last commit."))} ${staysBehind}`,
+            m(msg("Move to a new worktree?")),
+            ...(clean ? [] : [m(msg("Uncommitted edits stay in the project folder."))]),
           ]
         : clean
           ? null
-          : [m(msg`Move "${{ title: thread.title }}" back to the project folder?`), staysBehind];
+          : [
+              m(msg("Move back to the project folder?")),
+              m(msg("Uncommitted edits stay in the worktree.")),
+            ];
     if (question !== null && !(await api.dialogs.confirm(question.join("\n")))) return;
 
     const report = (type: "success" | "warning" | "error", title: string, description?: string) =>
@@ -118,11 +115,7 @@ export function useMoveThreadFolder() {
         input: { threadId, target: { type: "project", projectId: thread.projectId } },
       });
       if (result._tag === "Failure") return failed(result);
-      report(
-        "success",
-        m(msg("Moved back to the project folder")),
-        m(msg("The next message runs there. The worktree stays.")),
-      );
+      report("success", m(msg("Moved back to the project folder")));
       return;
     }
     const result = await toWorktree({ environmentId, input: { threadId } });

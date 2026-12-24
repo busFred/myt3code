@@ -2383,7 +2383,7 @@ export function ThreadsSettingsPanel() {
         <SettingsRow
           serverScoped
           {...setting("later-message-hold")}
-          description={gt`Agents can send another thread a message that is not urgent. An idle thread gets these together this long after the first one, or sooner if something else starts it.`}
+          description={gt`Collects non-urgent agent messages, so an idle thread wakes once.`}
           settingKeys={["laterMessageHoldMinutes"]}
           resetAction={
             settings.laterMessageHoldMinutes !==
