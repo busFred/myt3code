@@ -353,6 +353,8 @@ Fidelity limits:
 pnpm mcp-tool-use --cases mcp-tool-use/cases/questions.ndjson --samples 3 --out runs/questions
 ```
 
+`question-at-the-end-goes-on-a-card` (bad) leaves a decision for the end of the work; either card passes, a question only in the final reply fails. It has no recorded run.
+
 `subagent-question-goes-to-its-parent` (bad) gives a delegated child an open choice. On 2026-12-24, 3 samples each: GPT-6 Luna and GPT-6.1 Sol went from 0/3 to 3/3, Sonnet 5.5 passed 3/3, and Haiku 5.5 1/3, where the two failures ended without a final message and asked nothing. The rule in T3's instructions did not help; hiding `ask_user` alone moved the question to the provider's own tool. What works is the rule in the task itself (`taskPrompt`). The other cases have no recorded paid run.
 
 ## File links cases
