@@ -96,7 +96,7 @@ describe("useThreadContextDrop", () => {
       { environmentId: ENVIRONMENT_ID, threadId: "thread-dropped" as ThreadId },
     ];
     const rect = pane.getBoundingClientRect();
-    const edge = { x: rect.left + rect.width / 2, y: rect.bottom - 22 };
+    const edge = { x: rect.left + rect.width / 2, y: rect.bottom - 22, screenX: 0, screenY: 0 };
     const inside = { ...edge, y: rect.bottom - 26 };
     const label = { title: "Thread", count: 1 };
 

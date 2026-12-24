@@ -37,7 +37,7 @@ export function SettingsWindow() {
       <div className="flex h-dvh min-h-0 w-full bg-background text-foreground max-sm:flex-col">
         <nav
           aria-label={gt`Settings`}
-          className="w-50 shrink-0 overflow-y-auto border-border bg-muted/35 px-2 py-2.5 max-sm:max-h-64 max-sm:w-full max-sm:border-b sm:border-e"
+          className="w-50 shrink-0 select-none overflow-y-auto border-border bg-muted/35 px-2 py-2.5 max-sm:max-h-64 max-sm:w-full max-sm:border-b sm:border-e"
         >
           <Input
             type="search"
