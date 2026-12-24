@@ -7,7 +7,7 @@ import { setRemovalNote, setRemovedMachine } from "@t3tools/shared/everywhereMac
 import { describe, expect, it } from "vite-plus/test";
 
 import { env } from "./fixtures.testkit";
-import type { MachineRemoval } from "./machineRemoval";
+import { type MachineRemoval, removalGoesOn } from "./machineRemoval";
 import { hasNote, noteRemoval, readSharedRemovals, wasTakenBack } from "./sharedRemovals";
 
 const now = Date.parse("2026-12-24T12:00:00.000Z");
@@ -63,10 +63,22 @@ describe("the note about an open removal", () => {
   });
 });
 
-it("holds a removal once the machine was taken back on another device after it began", () => {
+it("signs the machine out where that still waits, though something says that it is back", () => {
   const removed = setRemovedMachine({}, "lost", true, Date.parse(own.startedAt));
   expect(wasTakenBack(removed, own)).toBe(false);
-  expect(wasTakenBack(setRemovedMachine(removed, "lost", false, now), own)).toBe(true);
+  const back = setRemovedMachine(removed, "lost", false, now);
+  expect(wasTakenBack(back, own)).toBe(true);
+  const [b] = own.machines;
+  const removal = {
+    ...own,
+    machines: [b!, { ...b!, environmentId: env("c"), state: "recheck" as const }],
+  };
+  const goesOn = (entries: EverywhereSettings) =>
+    removalGoesOn(removal, wasTakenBack(entries, removal)).map(
+      ({ environmentId }) => environmentId,
+    );
+  expect(goesOn(removed)).toEqual(["b", "c"]);
+  expect(goesOn(back)).toEqual(["b"]);
   expect(
     wasTakenBack(setRemovedMachine({}, "lost", false, Date.parse(own.startedAt) - 1), own),
   ).toBe(false);
