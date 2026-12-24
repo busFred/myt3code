@@ -364,53 +364,77 @@ export function setProjectOnOlderMachines(
   }
 }
 
+export interface EverywhereChange {
+  readonly setting: string;
+  readonly scope: EverywhereScope;
+  readonly value: Json | undefined;
+}
+
 /** Gives one machine or project its own value; `undefined` makes it the same as everywhere. */
 export function setDifference(
   setting: string,
   scope: EverywhereScope,
   value: Json | undefined,
 ): void {
+  setDifferences([{ setting, scope, value }]);
+}
+
+/** Several changes at once, in order, saved and sent as one. */
+export function setDifferences(changes: ReadonlyArray<EverywhereChange>): void {
   const machines = appAtomRegistry.get(everywhereMachinesAtom);
   const now = Date.now();
-  const copy = latestCopy();
-  let { entries } = copy;
-  const before =
-    entries[setting]?.value ??
-    (isClientSetting(setting)
-      ? readClientSetting(setting)
-      : commonValue(setting, machines, thisMachineId()));
+  let copy = latestCopy();
+  const onOlderMachines: Array<() => void> = [];
+  for (const { setting, scope, value } of changes) {
+    let { entries } = copy;
+    const before =
+      entries[setting]?.value ??
+      (isClientSetting(setting)
+        ? readClientSetting(setting)
+        : commonValue(setting, machines, thisMachineId()));
 
-  const target = scope.kind === "machine" ? machines.find(({ id }) => id === scope.id) : undefined;
-  if (target !== undefined && !target.keepsEverywhere && !isClientSetting(setting)) {
-    const next = value === undefined ? before : value;
-    if (next !== undefined) setOlderMachine(target.id, serverSettingPatch(setting, next));
-    return;
-  }
-  if (scope.kind === "everywhere") {
-    // With one machine there is nothing to differ from.
-    const only = machines.length === 1 ? machines[0] : undefined;
-    const own = only && everywhereKey(setting, { kind: "machine", id: only.id });
-    if (only && own && entries[own]?.value !== undefined) {
-      entries = setEverywhereEntry(entries, setting, { kind: "machine", id: only.id }, undefined, {
-        now,
-      });
+    const target =
+      scope.kind === "machine" ? machines.find(({ id }) => id === scope.id) : undefined;
+    if (target !== undefined && !target.keepsEverywhere && !isClientSetting(setting)) {
+      const next = value === undefined ? before : value;
+      if (next !== undefined) {
+        onOlderMachines.push(() => setOlderMachine(target.id, serverSettingPatch(setting, next)));
+      }
+      continue;
     }
-  } else if (entries[setting] === undefined && before !== undefined) {
-    // "The same" needs something to be the same as.
-    entries = setEverywhereEntry(entries, setting, EVERYWHERE, before, { now, base: before });
-  }
-  commit(
-    copyWithChange(copy, setEverywhereEntry(entries, setting, scope, value, { now, base: before })),
-  );
+    if (scope.kind === "everywhere") {
+      // With one machine there is nothing to differ from.
+      const only = machines.length === 1 ? machines[0] : undefined;
+      const own = only && everywhereKey(setting, { kind: "machine", id: only.id });
+      if (only && own && entries[own]?.value !== undefined) {
+        entries = setEverywhereEntry(
+          entries,
+          setting,
+          { kind: "machine", id: only.id },
+          undefined,
+          { now },
+        );
+      }
+    } else if (entries[setting] === undefined && before !== undefined) {
+      // "The same" needs something to be the same as.
+      entries = setEverywhereEntry(entries, setting, EVERYWHERE, before, { now, base: before });
+    }
+    copy = copyWithChange(
+      copy,
+      setEverywhereEntry(entries, setting, scope, value, { now, base: before }),
+    );
 
-  if (scope.kind !== "everywhere" || value === undefined || before === undefined) return;
-  for (const machine of machines) {
-    if (machine.keepsEverywhere || machine.settings === null) continue;
-    const own = commonValue(setting, [machine], null);
-    if (own !== undefined && canonicalizeJson(own) === canonicalizeJson(before)) {
-      setOlderMachine(machine.id, serverSettingPatch(setting, value));
+    if (scope.kind !== "everywhere" || value === undefined || before === undefined) continue;
+    for (const machine of machines) {
+      if (machine.keepsEverywhere || machine.settings === null) continue;
+      const own = commonValue(setting, [machine], null);
+      if (own !== undefined && canonicalizeJson(own) === canonicalizeJson(before)) {
+        onOlderMachines.push(() => setOlderMachine(machine.id, serverSettingPatch(setting, value)));
+      }
     }
   }
+  commit(copy);
+  for (const write of onOlderMachines) write();
 }
 
 /** Follows an app setting, for its row. */
