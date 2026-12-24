@@ -165,6 +165,29 @@ function routeTargetOf(router: AnyRouter) {
   return resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
 }
 
+// The layout saved by the last run shows as it was; later mounts follow the URL they come from.
+let restoresSavedLayout = true;
+let resumedSavedTab = false;
+
+export function takesSavedLayout() {
+  const takes = restoresSavedLayout;
+  restoresSavedLayout = false;
+  return takes;
+}
+
+/**
+ * Goes to the tab that was in front of the main window when the app was last closed. Only for the
+ * first page of a run, and once: a tab whose chat is gone leads back to the page that asks.
+ */
+export function resumeSavedTab(router: AnyRouter): boolean {
+  const pane = focusedChatPane(currentChatPaneLayout());
+  const tab = pane && activeChatTab(pane);
+  if (!restoresSavedLayout || resumedSavedTab || !tab) return false;
+  resumedSavedTab = true;
+  void router.navigate({ ...paneTabLocation(tab), replace: true });
+  return true;
+}
+
 /** Points the URL at the main window's focused tab, while a chat page is open. */
 export function followPaneFocus(
   anyRouter: AnyRouter,

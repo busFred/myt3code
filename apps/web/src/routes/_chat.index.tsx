@@ -17,6 +17,7 @@ import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { pickHomeProject } from "../homeDraft";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { ensureClientSettingsHydrated, getClientSettings } from "../hooks/useSettings";
 import {
   readProject,
   useAllEnvironmentShellsBootstrapped,
@@ -29,6 +30,7 @@ import {
   usePrimaryEnvironment,
 } from "../state/environments";
 import { expectsPrimaryEnvironment, useEnvironmentShellHasSnapshot } from "../state/shell";
+import { loadVscodeLayout } from "../vscodeLayout";
 
 const PRIMARY_STARTUP_TIMEOUT_MS = 5_000;
 
@@ -55,6 +57,12 @@ function IndexDraftLanding() {
   const router = useRouter();
   // Read at effect time; this page can stay mounted while the router is already navigating away.
   const isStillOnIndex = useEffectEvent(() => router.state.location.pathname === "/");
+  const resumeSavedTab = useEffectEvent(async () => {
+    await ensureClientSettingsHydrated();
+    if (getClientSettings().layoutMode !== "vscode") return false;
+    const { layout } = await loadVscodeLayout();
+    return isStillOnIndex() && layout.resumeSavedTab(router);
+  });
   const startedAttemptRef = useRef<number | null>(null);
   const [startState, setStartState] = useState({ failed: false, retryRequest: 0 });
 
@@ -79,7 +87,7 @@ function IndexDraftLanding() {
   const mostRecentProject = waitingForPrimary && !timedOut ? null : homeProject;
   const attempt = startState.retryRequest;
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- goes to the last run's tab, or starts a draft thread in the most recent project, while still on the index
   useEffect(() => {
     // Starting a draft after the user has left would replace the page they picked.
     if (mostRecentProject === null || startedAttemptRef.current === attempt || !isStillOnIndex()) {
