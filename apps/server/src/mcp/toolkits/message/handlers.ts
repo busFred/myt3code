@@ -1,7 +1,7 @@
 import {
   CommandId,
+  isDelegatedAppThread,
   MessageId,
-  type OrchestrationV2AppThread,
   OrchestratorMcpFailure,
   RuntimeRequestId,
   ThreadId,
@@ -20,10 +20,6 @@ import { splitQuestionContext } from "./questionContext.ts";
 import { MessageToolkit } from "./tools.ts";
 
 const SIDE_CHAT_TITLE_MAX = 80;
-
-/** Another agent started the thread and reads its result, on this machine or a linked one. */
-const isSubagentThread = (thread: OrchestrationV2AppThread) =>
-  thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom !== undefined;
 
 /** The card's first frame; the page's own height replaces it once it has loaded. */
 const PAGE_HEIGHT = 480;
@@ -68,7 +64,7 @@ const handlers = {
         });
       }
       const { threads, projection } = yield* readThread();
-      if (isSubagentThread(projection.thread)) {
+      if (isDelegatedAppThread(projection.thread)) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:
@@ -164,7 +160,7 @@ const handlers = {
     Effect.gen(function* () {
       const { threads, projection, scope } = yield* readThread();
       const { thread } = projection;
-      if (thread.lineage.sideChat === true || isSubagentThread(thread)) {
+      if (thread.lineage.sideChat === true || isDelegatedAppThread(thread)) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:

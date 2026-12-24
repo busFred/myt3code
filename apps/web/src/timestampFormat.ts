@@ -288,6 +288,26 @@ export function formatDayAwareTimestamp(
   return `${formatNumericDate(date, messageDay.year === today.year, timeZone)} ${time}`;
 }
 
+const WEEKDAY_FORMAT = new Intl.DateTimeFormat(timestampLocale, {
+  weekday: "short",
+  timeZone: "UTC",
+});
+
+/** A past time with its weekday, or with its date once that weekday is not this week's any more. */
+export function formatWeekdayTimestamp(
+  isoDate: string,
+  timestampFormat: TimestampFormat,
+  nowMs: number,
+): string {
+  const date = parseTimestampDate(isoDate);
+  if (!date) return "";
+  const daysAgo =
+    calendarDay(new Date(nowMs), undefined).index - calendarDay(date, undefined).index;
+  return daysAgo < 7
+    ? `${WEEKDAY_FORMAT.format(wallClockAsUtc(date))} ${formatTime(date, timestampFormat)}`
+    : formatDayAwareTimestamp(isoDate, timestampFormat, nowMs);
+}
+
 /** `timeZone` overrides the system's current zone. */
 export function formatUpcomingTimestamp(
   isoDate: string,

@@ -4954,6 +4954,32 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onToggleOption={onSelectActivePendingUserInputOption}
                     onDismiss={onDismissActivePendingUserInput}
                     onToggle={onTogglePendingUserInput}
+                    onAnswerText={(questionId, text) =>
+                      onChangeActivePendingUserInputCustomAnswer(
+                        questionId,
+                        text,
+                        text.length,
+                        text.length,
+                        false,
+                      )
+                    }
+                    onSubmitAnswer={submitComposerStable}
+                    answerActions={
+                      <ComposerPrimaryActions
+                        compact={false}
+                        canOperateThread={canOperateThread}
+                        pendingAction={pendingPrimaryAction}
+                        isRunning={false}
+                        canInterrupt={false}
+                        isSendBusy={isSendBusy}
+                        sendDisabledReason={primaryActionSendDisabledReason}
+                        isEnvironmentUnavailable={primaryActionEnvironmentUnavailable}
+                        isPreparingWorktree={false}
+                        hasSendableContent={false}
+                        onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
+                        onInterrupt={handleInterruptPrimaryActionStable}
+                      />
+                    }
                   />
                 ) : null}
               </ComposerBanner.Root>
