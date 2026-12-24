@@ -287,7 +287,10 @@ import {
   isAutomaticCompletionRun,
   latestRun as latestThreadRun,
   queuedAgentMessageBatch,
+  overtakenAgentMessage,
   queuedRunsInDeliveryOrder,
+  sameAgentSender,
+  steersWhenReleased,
 } from "./QueuedRunOrder.ts";
 import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
 import {
@@ -1405,8 +1408,8 @@ function dueNow(run: OrchestrationV2Run, now: DateTime.Utc): OrchestrationV2Run 
     : run;
 }
 
-/** Whether an idle thread can start this message in one turn with the results it holds. */
-function canJoinHeldResults(
+/** Whether an idle thread can start this message in one turn with what it holds. */
+function canJoinHeldMessages(
   command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
 ): boolean {
   const source = command.notification?.source;
@@ -3709,9 +3712,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : (yield* projectionStore.getThreadRecords(threadId, ["subagents"], {
               subagentIds: batchTaskIds,
             })).subagents;
+      const overtaken =
+        batch.length === 0 &&
+        storedQueuedMessage?.batchedMessageCount === undefined &&
+        heldForLater.has(headRun.id) &&
+        projection.messages.some(
+          (message) =>
+            storedQueuedMessage !== undefined &&
+            sameAgentSender(message, storedQueuedMessage) &&
+            DateTime.isGreaterThan(message.createdAt, storedQueuedMessage.createdAt) &&
+            !projection.runs.some((run) => run.id === message.runId && run.status === "queued"),
+        );
       const queuedMessage =
         batch.length === 0
-          ? storedQueuedMessage
+          ? overtaken && storedQueuedMessage !== undefined
+            ? overtakenAgentMessage(storedQueuedMessage, now)
+            : storedQueuedMessage
           : batchedAgentMessage(batch, now, {
               resultsText: delegatedCompletionWakeDetail(batchTaskIds, batchTasks),
               notification: joinedWakeNotification(
@@ -4548,7 +4564,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             payload: withdrawnItem(item, now),
           })),
           ...later.releases,
-          ...(batch.length === 0
+          ...(queuedMessage === storedQueuedMessage
             ? []
             : [
                 {
@@ -10133,7 +10149,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (run) => run.status === "queued" && run.queueHeld !== true,
       );
       const now = DateTime.toEpochMillis(yield* DateTime.now);
-      const queuedRuns = pendingRuns.filter((run) => run.explicitQueue !== true);
+      // One held at an idle thread counts too, unless it was sent for later.
+      const queuedRuns = projection.runs.filter(
+        (run) =>
+          (pendingRuns.includes(run) && run.explicitQueue !== true) ||
+          (isRunHeldForLater(run) && run.keepOnSettle === true),
+      );
       if (
         pendingRuns.some(
           (run) =>
@@ -10149,21 +10170,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             queuedRuns.map((run) => run.userMessageId),
           )
           .pipe(mapDispatchError(command));
-        if (
-          [...queuedMessages.values()].some((message) => {
-            if (message.createdBy !== "agent") return false;
-            if (command.linkedSender !== undefined) {
-              return (
-                message.linkedSender?.environmentId === command.linkedSender.environmentId &&
-                message.linkedSender.threadId === command.linkedSender.threadId
-              );
-            }
-            return (
-              message.linkedSender === undefined &&
-              message.senderThreadId === command.senderThreadId
-            );
-          })
-        ) {
+        if ([...queuedMessages.values()].some((message) => sameAgentSender(message, command))) {
           dispatchMode = { type: "queue_after_active" };
         }
       }
@@ -10627,7 +10634,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (yield* subagentStillWorks(command.threadId, delegatedCompletion.taskIds).pipe(
         mapDispatchError(command),
       ));
-    // What would start a turn takes the held results along: it queues with them, due at once.
+    // What would start a turn takes everything held along: it queues with it, due at once. What
+    // cannot share a prompt still comes after its sender's own held messages.
     const joinsHeld =
       idle &&
       !holdsResult &&
@@ -10635,15 +10643,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       queueBehindRun === undefined &&
       startsOrQueuesRun &&
       dispatchMode.type !== "defer_start" &&
-      (delegatedCompletion !== undefined
-        ? heldRuns.length > 0
-        : canJoinHeldResults(command) &&
-          heldRuns.some((run) =>
+      heldRuns.length > 0 &&
+      (delegatedCompletion !== undefined ||
+        canJoinHeldMessages(command) ||
+        heldRuns.some(
+          (run) =>
+            run.keepOnSettle === true &&
             projection.messages.some(
-              (message) =>
-                message.id === run.userMessageId && message.delegatedCompletion !== undefined,
+              (message) => message.id === run.userMessageId && sameAgentSender(message, command),
             ),
-          ));
+        ));
     const shouldQueue =
       heldForLater ||
       holdsResult ||
@@ -10695,6 +10704,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           )
         : [];
     const releasedAt = yield* DateTime.now;
+    for (const held of joinsHeld ? heldRuns : []) {
+      yield* emit(
+        events,
+        command,
+      )({
+        type: "run.updated",
+        threadId: command.threadId,
+        runId: held.id,
+        providerInstanceId: held.providerInstanceId,
+        occurredAt: releasedAt,
+        payload: dueNow(held, releasedAt),
+      });
+    }
     for (const held of heldRunsToRelease) {
       yield* emit(
         events,
