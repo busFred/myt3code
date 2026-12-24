@@ -2078,20 +2078,23 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         ? "waiting"
         : resolveSidebarStatusDot(status, isUnread);
   const NeedsYouIcon = needsYou ? NEEDS_YOU_ICONS[needsYou] : null;
-  const sessionIcon = !props.sessionRow ? null : NeedsYouIcon && projectFavicon ? (
-    <>
-      <NeedsYouIcon
-        aria-hidden
-        className={cn(
-          "mt-0.5 size-3.5 shrink-0",
-          needsYou === "beside" ? "text-info-foreground" : "text-attention-foreground",
-        )}
-      />
-      <SidebarDottedIcon dot={sessionDot} className="mt-px">
-        {projectFavicon}
-      </SidebarDottedIcon>
-    </>
-  ) : null;
+  const sessionIcon =
+    props.sessionRow && NeedsYouIcon ? (
+      <>
+        <NeedsYouIcon
+          aria-hidden
+          className={cn(
+            "mt-0.5 size-3.5 shrink-0",
+            needsYou === "beside" ? "text-info-foreground" : "text-attention-foreground",
+          )}
+        />
+        {projectFavicon ? (
+          <SidebarDottedIcon dot={sessionDot} className="mt-px">
+            {projectFavicon}
+          </SidebarDottedIcon>
+        ) : null}
+      </>
+    ) : null;
   const sessionTime =
     variantAction === "unsnooze" && props.snoozedUntil !== null ? (
       <span className="inline-flex items-center gap-1 text-info-foreground">
