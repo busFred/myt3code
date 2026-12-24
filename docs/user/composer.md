@@ -163,6 +163,8 @@ Queued messages appear at the end of the thread (web/desktop) or above the compo
 
 If you stop the agent or the server restarts, queued messages pause in order. Click **Resume** in an empty composer (or send a new message) to continue. When the provider supports native continuation, **Resume** continues without sending a new prompt.
 
+Agents in other threads can send a message for later when nobody has to act on it right away. If the thread is idle, the message waits in the queue, which shows until when. After 5 minutes the agent gets everything that came in as one turn. If another agent, an automation, or a subagent result starts the thread sooner, the waiting messages join that turn; after a message from you, they follow in a turn of their own. These messages do not pause when the server restarts. Settling or archiving the thread removes them. Change the wait in **Settings → Threads → Queue**.
+
 ## Commands and skills
 
 Type `/` for commands or `$` for skills from the selected environment and provider.

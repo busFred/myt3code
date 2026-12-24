@@ -1,4 +1,6 @@
 import {
+  type ChatAttachment,
+  getProviderAttachmentLimitError,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   startsWithProviderCommand,
   type MessageId,
@@ -97,7 +99,7 @@ export interface QueuedAgentMessage {
   readonly message: OrchestrationV2ConversationMessage;
 }
 
-function runJoinsBatch(run: OrchestrationV2Run, head: OrchestrationV2Run): boolean {
+function runJoinsBatch(run: OrchestrationV2Run): boolean {
   return (
     run.status === "queued" &&
     run.queueHeld !== true &&
@@ -111,8 +113,7 @@ function runJoinsBatch(run: OrchestrationV2Run, head: OrchestrationV2Run): boole
     run.sourcePlanRef === undefined &&
     run.delegatedCompletion === undefined &&
     // A result is asked of one whole turn, so a run that asks for one runs alone.
-    run.outputSchema === undefined &&
-    modelSelectionsEqual(run.modelSelection, head.modelSelection)
+    run.outputSchema === undefined
   );
 }
 
@@ -127,7 +128,6 @@ function messageJoinsBatch(
     (message.linkedSender !== undefined ||
       (message.senderThreadId !== undefined && message.senderThreadId !== threadId)) &&
     message.batchedMessageCount === undefined &&
-    message.attachments.length === 0 &&
     message.context === undefined &&
     message.notification === undefined &&
     message.delegatedCompletion === undefined &&
@@ -144,7 +144,7 @@ function messageJoinsBatch(
 /**
  * The queued messages from other threads that start with `head` as one run: `head` and the ones
  * right behind it, stopping at the first that is not one (such as a person's message), at a run
- * put ahead of its queue, or before the text would pass the provider's prompt limit.
+ * put ahead of its queue, or before the text or files would pass the provider's prompt limits.
  * Empty when there is nothing to merge. `ordered` is the queue in delivery order.
  */
 export function queuedAgentMessageBatch(
@@ -152,10 +152,10 @@ export function queuedAgentMessageBatch(
   head: OrchestrationV2Run,
   ordered: ReadonlyArray<OrchestrationV2Run> = queuedRunsInDeliveryOrder(projection),
 ): ReadonlyArray<QueuedAgentMessage> {
-  if (!runJoinsBatch(head, head)) return [];
+  if (!runJoinsBatch(head)) return [];
   const start = ordered.findIndex((run) => run.id === head.id);
   const next = start === -1 ? undefined : ordered[start + 1];
-  if (next === undefined || !runJoinsBatch(next, head)) return [];
+  if (next === undefined || !runJoinsBatch(next)) return [];
   let messages: ReadonlyMap<MessageId, OrchestrationV2ConversationMessage> | undefined;
   let followsThreadSelection: boolean | undefined;
   let runsWithUserItem: ReadonlySet<OrchestrationV2Run["id"]> | undefined;
@@ -163,14 +163,17 @@ export function queuedAgentMessageBatch(
   const meter = makeExpandedCitationLengthMeter("agent");
   let entryPrefixesLength = 0;
   const batch: Array<QueuedAgentMessage> = [];
+  const attachments: Array<ChatAttachment> = [];
   for (const run of ordered.slice(start)) {
-    if (!runJoinsBatch(run, head)) break;
+    if (!runJoinsBatch(run)) break;
     messages ??= new Map(projection.messages.map((message) => [message.id, message]));
     const message = messages.get(run.userMessageId);
     followsThreadSelection ??= message?.followsThreadSelection === true;
     if (
       message === undefined ||
-      !messageJoinsBatch(message, projection.thread.id, followsThreadSelection)
+      !messageJoinsBatch(message, projection.thread.id, followsThreadSelection) ||
+      // The model recorded when a message that names none was queued says nothing about its turn.
+      (!followsThreadSelection && !modelSelectionsEqual(run.modelSelection, head.modelSelection))
     ) {
       break;
     }
@@ -183,7 +186,9 @@ export function queuedAgentMessageBatch(
     if (runsWithUserItem.has(run.id)) break;
     const count = batch.length + 1;
     const prefixLength = batchEntryPrefix(count, "", message).length;
-    const measured = meter.measure(`${BATCH_SEPARATOR}${batchEntryRest(message)}`);
+    const measured = meter.measure(
+      `${BATCH_SEPARATOR}${batchEntryRest(message, attachments.length)}`,
+    );
     // Every header names the count, so each grows with its digits.
     const length =
       batchHeadline("").length +
@@ -191,7 +196,13 @@ export function queuedAgentMessageBatch(
       prefixLength +
       (count + 1) * String(count).length +
       measured.length;
-    if (batch.length > 0 && length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) break;
+    if (
+      batch.length > 0 &&
+      (length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS ||
+        getProviderAttachmentLimitError([...attachments, ...message.attachments]) !== undefined)
+    )
+      break;
+    attachments.push(...message.attachments);
     measured.keep();
     entryPrefixesLength += prefixLength;
     batch.push({ run, message });
@@ -229,18 +240,31 @@ const batchEntryPrefix = (
   message: OrchestrationV2ConversationMessage,
 ) => `[T3 Code: message ${index} of ${count}, sent ${DateTime.formatIso(message.createdAt)} by `;
 
-const batchEntryRest = (message: OrchestrationV2ConversationMessage) =>
-  `${agentSender(message)}.]\n${framedBody(message.text)}`;
+// Providers list a prompt's files after its text, in order, so each file is named by its place there.
+const batchEntryFiles = (
+  attachments: ReadonlyArray<Pick<ChatAttachment, "name">>,
+  filesBefore: number,
+) =>
+  attachments.length === 0
+    ? ""
+    : `[T3 Code: files sent with this message, numbered as attached to this prompt: ${attachments
+        .map((attachment, index) => `${filesBefore + index + 1} ${JSON.stringify(attachment.name)}`)
+        .join(", ")}.]\n`;
+
+const batchEntryRest = (message: OrchestrationV2ConversationMessage, filesBefore: number) =>
+  `${agentSender(message)}.]\n${batchEntryFiles(message.attachments, filesBefore)}${framedBody(message.text)}`;
 
 function batchedAgentMessagesText(
   messages: ReadonlyArray<OrchestrationV2ConversationMessage>,
 ): string {
+  let files = 0;
   return [
     batchHeadline(messages.length),
-    ...messages.map(
-      (message, index) =>
-        `${batchEntryPrefix(index + 1, messages.length, message)}${batchEntryRest(message)}`,
-    ),
+    ...messages.map((message, index) => {
+      const filesBefore = files;
+      files += message.attachments.length;
+      return `${batchEntryPrefix(index + 1, messages.length, message)}${batchEntryRest(message, filesBefore)}`;
+    }),
   ].join(BATCH_SEPARATOR);
 }
 
@@ -263,6 +287,7 @@ export function batchedAgentMessage(
     ...(sameSender && senderThreadId !== undefined ? { senderThreadId } : {}),
     ...(sameSender && linkedSender !== undefined ? { linkedSender } : {}),
     text: batchedAgentMessagesText(messages),
+    attachments: messages.flatMap((message) => message.attachments),
     batchedMessageCount: messages.length,
     updatedAt,
   };

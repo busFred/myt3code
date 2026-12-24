@@ -113,6 +113,7 @@ interface SendOptions {
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly notification?: OrchestrationV2Notification;
   readonly explicitQueue?: true;
+  readonly holdWhenIdle?: true;
 }
 
 const dispatchMessage = (
@@ -140,6 +141,7 @@ const dispatchMessage = (
   ...(options.scheduledTaskId === undefined ? {} : { scheduledTaskId: options.scheduledTaskId }),
   ...(options.notification === undefined ? {} : { notification: options.notification }),
   ...(options.explicitQueue === undefined ? {} : { explicitQueue: options.explicitQueue }),
+  ...(options.holdWhenIdle === undefined ? {} : { holdWhenIdle: options.holdWhenIdle }),
   dispatchMode,
   createdBy: options.createdBy ?? "user",
   creationSource: options.creationSource ?? "web",
@@ -208,6 +210,17 @@ export const Thread = {
       };
     }),
   }),
+
+  /** An agent's `later` message: waits while the thread is idle. */
+  later: (threadId: ThreadId, text: string, options: SendOptions = {}): CommandBuilder =>
+    Thread.send(threadId, text, {
+      createdBy: "agent",
+      creationSource: "mcp",
+      senderThreadId: Thread.ref("lead"),
+      deliveryIntent: "auto",
+      holdWhenIdle: true,
+      ...options,
+    }),
 
   queue: (threadId: ThreadId, text: string, options: SendOptions = {}): CommandBuilder => ({
     _tag: "CommandBuilder",
@@ -469,6 +482,36 @@ export const Thread = {
         commandId: ctx.nextCommandId("settle"),
         threadId: tid,
         ...(expectedLatestRunId === undefined ? {} : { expectedLatestRunId }),
+      };
+    }),
+  }),
+
+  autoSettle: (threadId: ThreadId): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: "thread.auto-settle",
+    threadId,
+    build: Effect.fn("Story.Thread.autoSettle")(function* (ctx, tid) {
+      return {
+        type: "thread.auto-settle" as const,
+        commandId: ctx.nextCommandId("auto-settle"),
+        threadId: tid,
+        snapshotAt: yield* DateTime.now,
+      };
+    }),
+  }),
+
+  snooze: (threadId: ThreadId, minutes: number): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: `thread.snooze (${minutes} minutes)`,
+    threadId,
+    build: Effect.fn("Story.Thread.snooze")(function* (ctx, tid) {
+      return {
+        type: "thread.snooze" as const,
+        commandId: ctx.nextCommandId("snooze"),
+        threadId: tid,
+        snoozedUntil: IsoDateTime.make(
+          DateTime.formatIso(DateTime.add(yield* DateTime.now, { minutes })),
+        ),
       };
     }),
   }),

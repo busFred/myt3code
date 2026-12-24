@@ -6,6 +6,7 @@ import {
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadReadInput,
   OrchestratorMcpThreadReadResult,
+  type OrchestratorMcpThreadSendInput,
   OrchestratorMcpThreadWaitInput,
   OrchestratorMcpThreadWaitResult,
   type PeerLinkError,
@@ -103,6 +104,15 @@ const BEFORE_POSITION_REFUSAL =
   /^Invalid parameters for tool 't3_thread_read': Unknown arguments? (?:"[^"]+", )*"beforePosition"(?:, "[^"]+")*\. Accepted arguments: /;
 const refusesBeforePosition = (failure: { readonly code: string; readonly message: string }) =>
   failure.code === "invalid_request" && BEFORE_POSITION_REFUSAL.test(failure.message);
+
+// Older peers reject the mode during parameter validation, before they send anything.
+const LATER_MODE_REFUSAL =
+  /^Invalid parameters for tool 't3_thread_send': Expected [^\n]*\n\s*at \["mode"\]/;
+const laterModeUnknownThere = new OrchestratorMcpFailure({
+  code: "invalid_request",
+  message:
+    "Nothing was sent: that environment runs an older T3 Code without mode `later`. Send it with mode `auto` or `queue`, or update T3 Code there.",
+});
 
 /** A newest-page read, retried as the peer always served it when the peer refuses the cursor. */
 const readNewestOrRetry = Effect.fn("PeerForwarding.readNewestOrRetry")(function* <A>(
@@ -275,7 +285,23 @@ const make = Effect.gen(function* () {
     const forwardTool = (
       args: unknown,
     ): Effect.Effect<Tool.Success<typeof tool>, OrchestratorMcpFailure> =>
-      forward(scope, tool.name, tool.parametersSchema, tool.successSchema, environmentId, args);
+      forward<Tool.Success<typeof tool>>(
+        scope,
+        tool.name,
+        tool.parametersSchema,
+        tool.successSchema,
+        environmentId,
+        args,
+      ).pipe(
+        Effect.mapError((failure) =>
+          tool.name === "t3_thread_send" &&
+          (args as OrchestratorMcpThreadSendInput).mode === "later" &&
+          failure.code === "invalid_request" &&
+          LATER_MODE_REFUSAL.test(failure.message)
+            ? laterModeUnknownThere
+            : failure,
+        ),
+      );
     const newest = newestPage(tool.name, params);
     const forwarded: Effect.Effect<
       Tool.Success<typeof tool>,

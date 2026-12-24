@@ -62,6 +62,7 @@ import { toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { AssistantCitationChip } from "./AssistantCitationChip";
+import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ComposerBanner } from "./ComposerBanner";
 import { TimelineRowTimestamp } from "./TimelineRowParts";
 import { useScheduledTaskTitle } from "./TimelineUserMessageRow";
@@ -514,6 +515,7 @@ export function QueuedRunsControl({
   )}`;
   const next = items[0]!;
   const nextPreview = firstLine(previewTextOf(next));
+  const laterAt = workflow?.laterAt ?? null;
   // Pure: a row's sender title needs a thread subscription, which the folded line avoids.
   const nextSender = next.message ? resolveUserMessagePresentation(next.message) : null;
 
@@ -548,12 +550,28 @@ export function QueuedRunsControl({
           >
             {countLabel}
           </button>
-          {open ? null : (
+          {open && laterAt === null ? null : (
             <>
               <ComposerBanner.Separator />
               <span className="flex-none text-muted-foreground">
-                <T>Next:</T>
+                {laterAt === null ? (
+                  <T>Next:</T>
+                ) : (
+                  gt`Waiting until ${{
+                    time: formatUpcomingTimestamp(
+                      DateTime.formatIso(laterAt),
+                      props.timestampFormat,
+                      undefined,
+                      undefined,
+                      messages,
+                    ),
+                  }}`
+                )}
               </span>
+            </>
+          )}
+          {open ? null : (
+            <>
               <QueuedSenderLabels presentation={nextSender} agentTitle={undefined} />
               <span
                 className="min-w-0 truncate text-foreground"

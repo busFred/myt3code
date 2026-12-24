@@ -22,6 +22,7 @@ import {
   type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
@@ -267,6 +268,16 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
       contentContainerClassName="pb-6"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
+      {workflow?.laterAt != null ? (
+        <Text className="px-5 py-3 text-sm text-foreground-muted">
+          {gt`Waiting until ${{
+            time: new Date(DateTime.toEpochMillis(workflow.laterAt)).toLocaleTimeString([], {
+              hour: "numeric",
+              minute: "2-digit",
+            }),
+          }}`}
+        </Text>
+      ) : null}
       {workflow?.isHeld && queuedRuns.length > 0 ? (
         <View className="gap-2 px-5 py-3">
           <Text className="text-sm text-foreground-muted">
