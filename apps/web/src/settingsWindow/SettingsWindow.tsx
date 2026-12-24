@@ -58,7 +58,7 @@ function SettingsWindowContent() {
           <div className="flex min-h-0 flex-1 max-sm:flex-col">
             <nav
               aria-label={gt`Settings`}
-              className="w-50 shrink-0 select-none overflow-y-auto border-border bg-muted/35 px-2 py-2.5 max-sm:max-h-64 max-sm:w-full max-sm:border-b sm:border-e"
+              className="w-52 shrink-0 select-none overflow-y-auto border-border bg-muted/35 px-2 py-2.5 max-sm:max-h-64 max-sm:w-full max-sm:border-b sm:border-e"
             >
               {settingsHaveOwnWindow() ? null : <BackToApp />}
               <Input
