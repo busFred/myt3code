@@ -839,7 +839,10 @@ it.layer(testLayer)("OpenCodeAdapter", (it) => {
           expected,
         );
         assert.strictEqual(terminal.failure?.message, expected);
-        if (failureClass !== undefined) assert.equal(terminal.failure?.class, failureClass);
+        if (failureClass !== undefined) {
+          assert.equal(terminal.failure?.class, failureClass);
+          AdapterHarness.assertRefusedWithoutWork(harness);
+        }
       }),
   );
 

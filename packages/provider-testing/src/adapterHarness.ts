@@ -1,5 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert } from "@effect/vitest";
 import {
   CheckpointId,
   MessageId,
@@ -25,6 +26,7 @@ import type { RuntimeMode, ProviderInteractionMode } from "@t3tools/contracts/pr
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { showsWorkBeforeRefusal } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -1166,3 +1168,24 @@ export const open = Effect.fn("AdapterHarness.open")(function* (
     formatEventLog: () => summarizeAdapterEvents(recorded),
   };
 });
+
+/** A turn its login refused can be taken back only if the adapter reports no work for it. */
+export function assertRefusedWithoutWork(harness: Pick<AdapterHarness, "events">): void {
+  const events = harness.events();
+  const terminal = events.findLast((event) => event.type === "turn.terminal");
+  assert.equal(terminal?.type === "turn.terminal" && terminal.failure?.class, "usage_limit");
+  const refusal = (terminal?.type === "turn.terminal" && terminal.failure?.message) || "";
+  assert.deepEqual(
+    events
+      .filter((event) =>
+        event.type === "turn_item.updated"
+          ? showsWorkBeforeRefusal(event.turnItem, refusal)
+          : event.type === "subagent.updated" ||
+            event.type === "runtime_request.updated" ||
+            event.type === "plan.updated" ||
+            (event.type === "background_work.updated" && event.pending),
+      )
+      .map((event) => event.type),
+    [],
+  );
+}
