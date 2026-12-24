@@ -511,7 +511,9 @@ export const resolveCliAuthConfig = (
       lan: Option.none(),
     },
     cliLogLevel,
-    options,
+    // These commands serve nothing. Looking for a free port would bind the server's own address for
+    // a moment, and Windows Firewall asks about that again for each version's t3.exe.
+    { ...options, selectAutomaticPort: Effect.succeed },
   );
   // Logs go to stdout, where --json and --token-only print, and resolving can
   // log, for example when it sweeps abandoned attachment uploads.

@@ -35,7 +35,12 @@ import { deriveServerPaths } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { acquireServerOwnership } from "../serverOwnership.ts";
 import { resolveLocalOrigin } from "../startupAccess.ts";
-import { DurationFromString, resolveServerConfig, SessionLifetimeFromString } from "./config.ts";
+import {
+  DurationFromString,
+  resolveCliAuthConfig,
+  resolveServerConfig,
+  SessionLifetimeFromString,
+} from "./config.ts";
 
 const deriveExplicitServerPaths = (baseDir: string, devUrl: URL | undefined) =>
   deriveServerPaths(baseDir, devUrl, { baseDirIsExplicit: true });
@@ -496,6 +501,30 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       expect(config.host).toBe("127.0.0.1");
       expect(selected).toEqual(["127.0.0.1"]);
       expect(resolveLocalOrigin(config.host, config.port)).toBe("http://127.0.0.1:50123");
+    }),
+  );
+
+  it.effect("binds nothing for a command that starts no server", () =>
+    Effect.gen(function* () {
+      const baseDir = yield* FileSystem.FileSystem.pipe(
+        Effect.flatMap((fs) => fs.makeTempDirectoryScoped({ prefix: "t3-cli-no-bind-" })),
+      );
+      const config = yield* resolveCliAuthConfig(
+        { baseDir: Option.some(baseDir) },
+        Option.none(),
+      ).pipe(
+        Effect.provide(
+          Layer.merge(
+            Layer.succeed(NetService.NetService, {
+              ...NetService.make(),
+              findAvailablePort: () => Effect.die("looked for a port"),
+            }),
+            ConfigProvider.layer(ConfigProvider.fromEnv({ env: { T3CODE_LAN: "true" } })),
+          ),
+        ),
+      );
+
+      expect(config.host).toBe("0.0.0.0");
     }),
   );
 
