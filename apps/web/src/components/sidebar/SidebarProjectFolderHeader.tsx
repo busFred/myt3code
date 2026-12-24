@@ -177,13 +177,14 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           "pointer-events-none absolute inset-0 rounded-(--control-radius)",
           group.isScratch
             ? "border border-dashed border-sidebar-muted-foreground/50"
-            : rowColors &&
-                cn(
+            : rowColors
+              ? cn(
                   "bg-current opacity-15",
                   projectIconColorClassName(
                     projectAccentColor([group, ...iconFallbacks], rowColors),
                   ),
-                ),
+                )
+              : sessions && "bg-foreground/9 forced-colors:border",
         )}
       />
       <SharedTooltipTrigger
