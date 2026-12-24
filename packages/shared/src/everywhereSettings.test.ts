@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  changedServerSettings,
   EVERYWHERE,
   everywhereProjectKey,
   keepFileEdits,
@@ -15,6 +16,7 @@ import {
   readServerSetting,
   setEverywhereEntry,
   settleEverywhere,
+  withServerSettings,
 } from "./everywhereSettings.ts";
 import { resolveProjectSettings } from "./projectSettings.ts";
 import { applyServerSettingsPatch } from "./serverSettings.ts";
@@ -192,6 +194,24 @@ describe("settleEverywhere", () => {
     expect(Object.keys(target.settings.everywhere)).toEqual(["laterMessageHoldMinutes"]);
     expect(target.settings.laterMessageHoldMinutes).toBe(5);
   });
+});
+
+it("finds what an ordinary patch changes, also inside a group, and shows a set value", () => {
+  const before = DEFAULT_SERVER_SETTINGS;
+  const after = applyServerSettingsPatch(before, {
+    storageCleanup: { logsAfterDays: 14 },
+    fallbackModelSelection: null,
+    ghqCloneLayout: true,
+  });
+  expect(changedServerSettings(before, after)).toEqual([
+    { setting: "ghqCloneLayout", value: true },
+    { setting: "storageCleanup.logsAfterDays", value: 14 },
+  ]);
+  const shown = withServerSettings(before, (setting) =>
+    setting === "storageCleanup.logsAfterDays" ? 14 : undefined,
+  );
+  expect(shown.storageCleanup.logsAfterDays).toBe(14);
+  expect(shown.ghqCloneLayout).toBe(false);
 });
 
 it("lets a project's t3.json win over a value set everywhere, but not over one set before", () => {
