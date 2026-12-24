@@ -2,12 +2,13 @@ import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import {
   isCompactionCommandMessage,
+  isOrchestrationV2WorkActive,
   isRunHeldForLater,
   type OrchestrationV2ProviderCapabilities,
 } from "@t3tools/contracts/orchestrationV2";
 import { copySorted } from "@t3tools/shared/Array";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
-import type * as DateTime from "effect/DateTime";
+import * as DateTime from "effect/DateTime";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -255,6 +256,58 @@ export function getUserQueuedThreadRuns(
   return projection.runs.filter(
     (run) => run.status === "queued" && !automaticCompletionMessageIds.has(run.userMessageId),
   );
+}
+
+export interface HeldSubagentResults {
+  readonly results: number;
+  readonly working: number;
+  readonly until: DateTime.Utc;
+}
+
+/** The subagent results an idle thread holds until others are done, or null when it holds none. */
+export function deriveHeldSubagentResults(
+  projection: Pick<Projection, "runs" | "messages" | "subagents">,
+): HeldSubagentResults | null {
+  const held = projection.runs.filter(isRunHeldForLater);
+  if (held.length === 0 || resolveActiveThreadRun(projection) !== null) return null;
+  const messageIds = new Set(held.map((run) => run.userMessageId));
+  const results = projection.messages.reduce(
+    (count, message) =>
+      messageIds.has(message.id)
+        ? count + (message.delegatedCompletion?.taskIds.length ?? 0)
+        : count,
+    0,
+  );
+  const until = held.reduce<DateTime.Utc | undefined>(
+    (earliest, { heldUntil }) =>
+      earliest === undefined || heldUntil === undefined
+        ? (earliest ?? heldUntil)
+        : DateTime.min(earliest, heldUntil),
+    undefined,
+  );
+  if (results === 0 || until === undefined) return null;
+  return {
+    results,
+    working: projection.subagents.filter(
+      (task) => task.origin === "app_owned" && isOrchestrationV2WorkActive(task.status),
+    ).length,
+    until,
+  };
+}
+
+/** The work a thread still waits on, without finished subagents whose results it only holds. */
+export function withoutHeldSubagentResults<Task extends { readonly taskId: string }>(
+  projection: Pick<Projection, "runs" | "messages" | "subagents"> | null,
+  tasks: ReadonlyArray<Task>,
+): ReadonlyArray<Task> {
+  if (projection === null || deriveHeldSubagentResults(projection) === null) return tasks;
+  const ended = new Set<string>(
+    projection.subagents
+      .filter((task) => !isOrchestrationV2WorkActive(task.status))
+      .map((task) => task.id),
+  );
+  const working = tasks.filter((task) => !ended.has(task.taskId));
+  return working.length === 0 ? tasks : working;
 }
 
 export function deriveThreadQueueWorkflowState(

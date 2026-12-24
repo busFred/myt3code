@@ -111,6 +111,8 @@ import {
   workflowOpeningParentThreadId,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
+  deriveHeldSubagentResults,
+  withoutHeldSubagentResults,
   getUserQueuedThreadRuns,
   hasPendingMergeBack,
   threadCanSteer,
@@ -381,6 +383,7 @@ import {
   isThreadErrorBannerDismissedForSession,
   shouldShowThreadErrorBanner,
 } from "./chat/ThreadErrorBanner";
+import { HeldResultsControl } from "./chat/HeldResultsControl";
 import { QueuedRunsControl, type QueuedRunsControlHandle } from "./chat/QueuedRunsControl";
 import { useThreadLinkedPullRequest } from "./pullRequest/useThreadLinkedPullRequest";
 import { useProactivePanels } from "../hooks/useProactivePanels";
