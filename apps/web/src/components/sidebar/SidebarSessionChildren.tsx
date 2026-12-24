@@ -26,6 +26,7 @@ import * as Option from "effect/Option";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  BanIcon,
   BotIcon,
   CalendarClockIcon,
   CheckIcon,
@@ -37,7 +38,9 @@ import {
   type LucideIcon,
   MessageSquareIcon,
   MessagesSquareIcon,
+  PauseIcon,
   ServerIcon,
+  TerminalIcon,
 } from "lucide-react";
 import { serverEnvironment } from "~/state/server";
 import { environmentSummaries } from "~/state/presentation";
@@ -480,6 +483,16 @@ const TASK_STEP_ICON = {
 
 const TASK_STEP_PLACE = <span className="absolute start-2.75 top-1.75 inline-flex" />;
 
+/** A state at the end of a row: an icon, with its words in the hint and for screen readers. */
+function RowState(props: { icon: LucideIcon; label: string }) {
+  return (
+    <SharedTooltipTrigger render={<span className="flex h-4.5 items-center" />} label={props.label}>
+      <props.icon aria-hidden className="size-3.5" />
+      <span className="sr-only">{props.label}</span>
+    </SharedTooltipTrigger>
+  );
+}
+
 /** A side chat or subagent: the same dot, title and time as a session's own row. */
 function SessionThreadRow(props: {
   thread: EnvironmentThreadShell;
@@ -846,12 +859,21 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
               rowKey={`${groupKey}:${tab.ownerKey}:${tab.tabId}`}
               groupKey={groupKey}
               title={tab.title ?? gt`Browser`}
-              status={[
-                tab.agent ? gt({ context: "an agent controls this browser tab" })`Agent` : null,
-                ownerTitle(tab.ownerKey),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              status={
+                tab.agent || ownerTitle(tab.ownerKey) !== null ? (
+                  <RowState
+                    icon={tab.agent ? BotIcon : MessageSquareIcon}
+                    label={[
+                      tab.agent
+                        ? gt({ context: "an agent controls this browser tab" })`Agent`
+                        : null,
+                      ownerTitle(tab.ownerKey),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                ) : null
+              }
               onClick={(event) => openBrowserTab(event, tab)}
             />
           )}
@@ -876,14 +898,19 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                 title={gt({
                   context: "a dev server's name and address",
                 })`${{ name }} · localhost:${{ port: server.port }}`}
-                status={[
-                  server.terminal === null
-                    ? gt({ context: "who started a dev server" })`Agent`
-                    : gt({ context: "who started a dev server" })`Terminal`,
-                  ownerTitle(ownerKey),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                status={
+                  <RowState
+                    icon={server.terminal === null ? BotIcon : TerminalIcon}
+                    label={[
+                      server.terminal === null
+                        ? gt({ context: "who started a dev server" })`Agent`
+                        : gt({ context: "who started a dev server" })`Terminal`,
+                      ownerTitle(ownerKey),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                }
                 onClick={(event) => void openServer(event, entry)}
               />
             );
@@ -929,16 +956,20 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
               groupKey={groupKey}
               title={task.title}
               status={
-                task.blockedByPolicy ??
-                (task.enabled ? (
-                  task.nextRunAt ? (
-                    <ScheduledRelativeLabel value={task.nextRunAt} />
-                  ) : null
-                ) : task.pausedWhileSettled === true ? (
-                  <T context="automation state">paused while settled</T>
-                ) : (
-                  <T context="automation state">paused</T>
-                ))
+                task.blockedByPolicy !== undefined ? (
+                  <RowState icon={BanIcon} label={task.blockedByPolicy} />
+                ) : !task.enabled ? (
+                  <RowState
+                    icon={PauseIcon}
+                    label={
+                      task.pausedWhileSettled === true
+                        ? gt({ context: "automation state" })`paused while the thread is settled`
+                        : gt({ context: "automation state" })`paused`
+                    }
+                  />
+                ) : task.nextRunAt ? (
+                  <ScheduledRelativeLabel value={task.nextRunAt} />
+                ) : null
               }
               onClick={() =>
                 session &&
