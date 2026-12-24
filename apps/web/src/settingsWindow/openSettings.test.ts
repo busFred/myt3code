@@ -15,6 +15,8 @@ function appAt(path: string) {
     "/archive",
     "/settings/voice",
     "/settings/archived",
+    "/settings/projects",
+    "/projects/$projectKey",
     "/settings-window/$page",
   ];
   const router = createRouter({
@@ -42,6 +44,16 @@ describe("installSettingsNavigation", () => {
     await app.router.navigate({ to: "/settings/voice", hash: "voice-raw-audio" });
     await app.router.navigate({ href: "/settings/voice#voice-raw-audio" });
     expect(app.openSettingsWindow.mock.calls).toEqual([[VOICE], [VOICE]]);
+    expect(app.router.state.location.pathname).toBe("/");
+  });
+
+  it("opens a project's settings without leaving the chat", async () => {
+    using app = appAt("/");
+    await app.router.load();
+    await app.router.navigate({ to: "/projects/$projectKey", params: { projectKey: "a/b c" } });
+    const [[path]] = app.openSettingsWindow.mock.calls as unknown as [[string]];
+    const from = new URL(path, "http://app").searchParams.get("from") ?? "";
+    expect(new URL(from, "http://app").searchParams.get("project")).toBe("a/b c");
     expect(app.router.state.location.pathname).toBe("/");
   });
 

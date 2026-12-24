@@ -1057,7 +1057,7 @@ export const make = Effect.gen(function* () {
       }
     });
 
-    const quitShortcutHandler = makeQuitShortcutHandler({
+    const quitShortcut = makeQuitShortcutHandler({
       platform: environment.platform,
       getMode: () =>
         runPromise(
@@ -1085,10 +1085,25 @@ export const make = Effect.gen(function* () {
         void runPromise(electronApp.quit);
       },
     });
+    const appShortcuts: typeof quitShortcut = (event, input) => {
+      quitShortcut(event, input);
+      // Off macOS the menu gets a key only if the page leaves it, and a focused terminal does not.
+      if (environment.platform === "darwin" || input.type !== "keyDown" || input.isAutoRepeat)
+        return;
+      if (!input.control || input.alt || input.shift || input.meta || input.key !== ",") return;
+      event.preventDefault();
+      runFork(
+        openSettings().pipe(
+          Effect.catch((error) =>
+            logWindowWarning("failed to open settings", { message: error.message }),
+          ),
+        ),
+      );
+    };
     dressAppWindow = (appWindow) => {
       installContextMenu(appWindow, appWindow.webContents);
       appWindow.webContents.setWindowOpenHandler(openWebLink);
-      appWindow.webContents.on("before-input-event", quitShortcutHandler);
+      appWindow.webContents.on("before-input-event", appShortcuts);
     };
     window.webContents.on("did-create-window", (popout, { frameName, options }) => {
       threadPopouts.set(frameName, popout);
@@ -1143,7 +1158,7 @@ export const make = Effect.gen(function* () {
       popout.on("resize", scheduleReport);
       popout.webContents.setWindowOpenHandler(openWebLink);
       // A focused pop-out must not let the quit shortcut skip its confirmation.
-      popout.webContents.on("before-input-event", quitShortcutHandler);
+      popout.webContents.on("before-input-event", appShortcuts);
       // The document must stay the empty one the app draws into.
       popout.webContents.on("will-navigate", (event, url) => {
         event.preventDefault();
@@ -1188,7 +1203,7 @@ export const make = Effect.gen(function* () {
         if (window.isDestroyed() || !contents.isFocused() || contents.focusedFrame === null) {
           return;
         }
-        quitShortcutHandler(inputEvent, input);
+        appShortcuts(inputEvent, input);
         if (window.isDestroyed()) return;
         altMenuTap?.onKey(input);
       });
@@ -1199,7 +1214,7 @@ export const make = Effect.gen(function* () {
       }
     });
     window.webContents.on("before-input-event", (event, input) => {
-      quitShortcutHandler(event, input);
+      appShortcuts(event, input);
       if (window.isDestroyed()) return;
       altMenuTap?.onKey(input);
       // Cmd/Ctrl+W reaches the renderer; DevTools uses the native menu shortcut.
@@ -1761,6 +1776,13 @@ export const make = Effect.gen(function* () {
     isQuitting: () => Effect.runSyncWith(context)(Ref.get(desktopState.quitting)),
   });
 
+  const openSettings = Effect.fn("desktop.window.openSettings")(function* (path?: string) {
+    if (yield* Ref.get(desktopState.quitting)) return;
+    // Its page waits for the local server like the main window's; before that one, the splash shows.
+    if (Option.isNone(yield* electronWindow.main) && (yield* waitingForBackend)) return;
+    yield* settingsWindow.open(path);
+  });
+
   const limitsTitle = () => m(msg("Limits"));
   const limitsWindow = makeAppPageWindow({
     ...pageWindow({
@@ -1864,12 +1886,7 @@ export const make = Effect.gen(function* () {
       const popout = yield* Effect.sync(() => threadPopouts.get(name));
       return Option.filter(Option.fromNullishOr(popout), (open) => !open.isDestroyed());
     }),
-    openSettings: Effect.fn("desktop.window.openSettings")(function* (path) {
-      if (yield* Ref.get(desktopState.quitting)) return;
-      // Its page waits for the local server like the main window's; before that one, the splash shows.
-      if (Option.isNone(yield* electronWindow.main) && (yield* waitingForBackend)) return;
-      yield* settingsWindow.open(path);
-    }),
+    openSettings,
     openLimits: Effect.fn("desktop.window.openLimits")(function* () {
       if (yield* Ref.get(desktopState.quitting)) return;
       if (Option.isNone(yield* electronWindow.main) && (yield* waitingForBackend)) return;

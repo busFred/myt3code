@@ -96,6 +96,14 @@ export function installSettingsNavigation(router: AnyRouter): void {
       options.href === undefined
         ? router.buildLocation(options as never)
         : { href: options.href, pathname: options.href.split(/[?#]/)[0] ?? "" };
+    // This address only redirects to settings, and the app would stay on it.
+    const project = /^\/projects\/([^/]+)\/?$/.exec(target.pathname)?.[1];
+    if (project !== undefined)
+      return router.navigate({
+        to: "/settings/projects",
+        search: { project: decodeURIComponent(project), machine: undefined },
+        replace: options.replace,
+      } as never);
     const inSettings = isSettingsWindowPath(router.state.location.pathname);
     if (isArchivePath(target.pathname)) {
       if (!inSettings || !settingsHaveOwnWindow()) return navigate({ href: "/archive" } as never);
