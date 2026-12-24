@@ -4515,6 +4515,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               group={folder.group}
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
+                              shownThreads={vscodeLayout ? folder.threads : undefined}
                               onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
                               draggedProject={draggedProject}
                               onDropProject={dropProject}

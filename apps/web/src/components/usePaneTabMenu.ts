@@ -30,7 +30,8 @@ import { useChatPaneStore } from "../chatPaneStore";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { readLocalApi } from "../localApi";
 import { isPreviewSupportedInRuntime, readThreadPreviewState } from "../previewStateStore";
-import { useEnvironmentSupportsServerBrowser } from "../state/entities";
+import { useSideChatMenu } from "../hooks/useThreadActionMenu";
+import { readThreadShell, useEnvironmentSupportsServerBrowser } from "../state/entities";
 import { useEnvironmentScope } from "../state/session";
 import { copyWorkspaceFilePath } from "./chat/useRightPanelActions";
 import { previewBridge } from "./preview/previewBridge";
@@ -41,6 +42,7 @@ import { useToolThread } from "./toolTab/ToolTabView";
 
 interface TabMenuEntry {
   readonly label: string;
+  readonly destructive?: boolean | undefined;
   readonly disabled?: boolean;
   readonly run: () => void;
 }
@@ -81,11 +83,14 @@ export function usePaneTabMenu(pane: ChatPane, tab: PaneTab) {
       },
       { label: gt`Close all in this group`, run: () => void closeChatPane(router, pane) },
     ];
-    const items = entries.map(({ label, disabled = false }, index): ContextMenuItem => ({
-      id: String(index),
-      label,
-      disabled,
-    }));
+    const items = entries.map(
+      ({ label, disabled = false, destructive }, index): ContextMenuItem => ({
+        id: String(index),
+        label,
+        disabled,
+        ...(destructive ? { destructive } : {}),
+      }),
+    );
     const chosen = await api.contextMenu.show(
       items,
       { x: event.clientX, y: event.clientY },
@@ -99,7 +104,20 @@ export function usePaneTabMenu(pane: ChatPane, tab: PaneTab) {
 export function useChatTabMenuEntries(pane: ChatPane, tab: PaneTab) {
   const gt = useGT();
   const windowId = paneWindowId(pane.id);
+  const { readSideChatMenu } = useSideChatMenu();
+  const readSideChatEntries = (): ReadonlyArray<TabMenuEntry> => {
+    if (tab.kind !== "server") return [];
+    if (readThreadShell(tab.threadRef)?.lineage.sideChat !== true) return [];
+    const menu = readSideChatMenu(tab.threadRef);
+    return (menu?.items ?? []).map(({ id, label, disabled, destructive }) => ({
+      label,
+      destructive,
+      ...(disabled ? { disabled } : {}),
+      run: () => void menu?.run(id),
+    }));
+  };
   return (): ReadonlyArray<TabMenuEntry> => [
+    ...readSideChatEntries(),
     {
       label: gt`Open to the side`,
       disabled:

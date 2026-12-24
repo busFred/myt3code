@@ -9,9 +9,38 @@ import {
   deriveSessionBrowserTabs,
   deriveSessionServers,
   deriveSidebarSessionChildren,
+  groupSessionThreads,
   reuseUnchangedLists,
   sameSessionServer,
 } from "./sidebarSessionChildren.logic";
+
+it("folds away settled side chats and finished subagents, never one that still waits", () => {
+  const child = (id: string, sideChat: boolean, overrides: object = {}) => {
+    const thread = makeThreadFixture({
+      id: ThreadId.make(id),
+      lineage: {
+        parentThreadId: ThreadId.make("session"),
+        rootThreadId: ThreadId.make("session"),
+        relationshipToParent: sideChat ? "fork" : "subagent",
+        ...(sideChat ? { sideChat: true } : {}),
+      },
+    });
+    return { ...thread, source: { ...thread.source, ...overrides } };
+  };
+  const { sideChats, subagents } = groupSessionThreads([
+    child("idle-chat", true),
+    { ...child("settled-chat", true), settledOverride: "settled" as const },
+    child("finished-agent", false),
+    child("working-agent", false, { activityRunStatus: "running" }),
+    child("asking-agent", false, { pendingRuntimeRequest: { id: "request" } }),
+  ]);
+  const ids = (threads: readonly { readonly id: string }[]) => threads.map(({ id }) => id);
+  expect([ids(sideChats.open), ids(sideChats.settled)]).toEqual([["idle-chat"], ["settled-chat"]]);
+  expect([ids(subagents.open), ids(subagents.settled)]).toEqual([
+    ["working-agent", "asking-agent"],
+    ["finished-agent"],
+  ]);
+});
 
 describe("deriveSidebarSessionChildren", () => {
   it("groups child kinds under the closest listed session, including linked environments", () => {

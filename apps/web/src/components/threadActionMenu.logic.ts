@@ -10,6 +10,7 @@ export type ThreadActionMenuId =
   | "popout"
   | "new-thread-on-branch"
   | "turn-into-project"
+  | "turn-into-session"
   | "project-settings"
   | "pin"
   | "unpin"
@@ -141,6 +142,8 @@ export interface ThreadActionMenuState {
   readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
+  /** A side chat, on a server that can make it a session of its own. */
+  readonly canTurnIntoSession?: boolean;
   /** Only for the open thread's menu: elsewhere these shortcuts would act on another thread. */
   readonly shortcutLabel?: (command: KeybindingCommand) => string | null;
 }
@@ -340,6 +343,24 @@ function submenuOrSingle(
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   if (children.length <= 1) return children;
   return [{ ...item, children }];
+}
+
+/** What a side chat's right-click menu keeps of the thread menu, in this order. */
+export function sideChatMenuItems(
+  items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
+  resolve: MessageResolver = mSource,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  return joinMenuGroups([
+    items.flatMap((item) =>
+      item.id === "settle"
+        ? [{ ...item, label: resolve(msg({ context: "verb, settle the thread" })`Settle`) }]
+        : item.id === "unsettle"
+          ? [{ ...item, label: resolve(msg({ context: "verb, un-settle the thread" })`Un-settle`) }]
+          : [],
+    ),
+    items.filter((item) => item.id === "turn-into-session"),
+    items.filter((item) => item.id === "delete"),
+  ]);
 }
 
 /** Without the operate scope, disable what needs it. A submenu is disabled when all its entries are. */
@@ -668,6 +689,15 @@ export function buildThreadActionMenuItems(
             label: resolve(msg("Turn into project")),
             icon: "folder-plus",
             disabled: state.isRunning,
+          },
+        ]
+      : []),
+    ...(state.canTurnIntoSession
+      ? [
+          {
+            id: "turn-into-session" as const,
+            label: resolve(msg("Turn into a session")),
+            icon: "git-fork",
           },
         ]
       : []),

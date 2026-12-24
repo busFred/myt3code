@@ -162,6 +162,11 @@ import {
 } from "./SidebarThreadHostPressure";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import {
+  resolveSidebarStatusDot,
+  SidebarDottedIcon,
+  type SidebarStatusDot,
+} from "./SidebarStatusDot";
+import {
   resolveSidebarRowLines,
   sidebarRowItemFlexClassName,
   type SidebarRowItemId,
@@ -330,6 +335,37 @@ export function SidebarProviderStack(props: {
   );
 }
 
+/** The agent a row belongs to, with the row's status dot. */
+export function SidebarAgentIcon(props: {
+  dot: SidebarStatusDot | null;
+  provider: SidebarProviderEntry | null;
+}) {
+  const { provider } = props;
+  return (
+    <SidebarDottedIcon dot={props.dot} className="mt-px">
+      {provider ? (
+        <ProviderInstanceIcon
+          driverKind={provider.driverKind}
+          displayName={provider.displayName}
+          acpRegistryAgentId={provider.acpRegistryAgentId}
+          acpRegistryIconUrl={provider.acpRegistryIconUrl}
+          iconClassName="size-4"
+        />
+      ) : (
+        <BotIcon aria-hidden className="size-4 text-icon-muted" />
+      )}
+    </SidebarDottedIcon>
+  );
+}
+
+export function SidebarRowTime(props: { children: ReactNode }) {
+  return (
+    <span className="ml-auto shrink-0 text-xs leading-4.5 font-normal tabular-nums text-secondary-label">
+      {props.children}
+    </span>
+  );
+}
+
 function SidebarThreadTooltip({
   thread,
   project,
@@ -345,6 +381,7 @@ function SidebarThreadTooltip({
   branchMismatch,
   terminalStatus,
   terminalProcessCount,
+  statusLines,
 }: {
   thread: SidebarThreadSummary;
   project: ProjectFaviconProject | null;
@@ -363,6 +400,8 @@ function SidebarThreadTooltip({
   } | null;
   terminalStatus: TerminalStatusIndicator | null;
   terminalProcessCount: number;
+  /** What a session row shows only as a dot. */
+  statusLines?: ReactNode;
 }) {
   const driverKind = providerEntry?.driverKind ?? null;
   const worktreePath = thread.worktreePath?.trim();
@@ -388,6 +427,7 @@ function SidebarThreadTooltip({
           ) : null
         }
       >
+        {statusLines}
         {projectDisplayName ? (
           <div className="flex min-w-0 items-center gap-2">
             {project ? (
@@ -1265,6 +1305,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
     : formatModelSlugName(thread.modelSelection.model);
 
+  const runningSubagents = thread.runningSubagentCount ?? 0;
+  const subagentsLabel = gt`${plural(
+    { count: runningSubagents },
+    {
+      one: part`${n} subagent running`,
+      other: part`${n} subagents running`,
+    },
+  )}`;
+  // The status takes the time's place, wherever the layout puts the time.
+  const statusNode = pendingSync ? (
+    <PendingSyncLabel />
+  ) : topStatus ? (
+    <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
+  ) : null;
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
   const detailsTooltip = (
     <SidebarThreadTooltip
@@ -1282,6 +1336,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       branchMismatch={branchMismatch}
       terminalStatus={terminalStatus}
       terminalProcessCount={terminalProcessCount}
+      statusLines={
+        props.sessionRow ? (
+          <>
+            {statusNode ? <div>{statusNode}</div> : null}
+            {runningSubagents > 0 ? <div>{subagentsLabel}</div> : null}
+          </>
+        ) : null
+      }
     />
   );
 
@@ -1434,6 +1496,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
             : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
     shouldRecede &&
+      !props.sessionRow &&
       (status === "preparing" || status === "working") &&
       "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
     isFileDragOver && "ring-1 ring-inset ring-primary/70",
@@ -1479,6 +1542,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     title: thread.title,
     statusLabel: pendingSync ? gt`Pending` : (topStatus?.label ?? null),
     projectDisplayName: props.projectDisplayName,
+    // A session row shows these only in its tooltip.
+    details: props.sessionRow
+      ? [props.environmentLabel, runningSubagents > 0 ? subagentsLabel : null]
+      : [],
     isActive: props.isActive,
   });
 
@@ -1516,7 +1583,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         "min-w-0 text-start transition-opacity motion-reduce:transition-none",
         props.sessionRow ? "text-sm leading-4.5" : "text-sm",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
-        shouldRecede ? "font-normal" : "font-medium",
+        shouldRecede && !props.sessionRow ? "font-normal" : "font-medium",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
           : variant !== "slim" || props.sessionRow
@@ -1736,14 +1803,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     />
   );
   const activityTime = <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />;
-  const runningSubagents = thread.runningSubagentCount ?? 0;
-  const subagentsLabel = gt`${plural(
-    { count: runningSubagents },
-    {
-      one: part`${n} subagent running`,
-      other: part`${n} subagents running`,
-    },
-  )}`;
   const subagentsBadge =
     runningSubagents > 0 ? (
       <SharedTooltipTrigger
@@ -1761,12 +1820,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {runningSubagents}
       </SharedTooltipTrigger>
     ) : null;
-  // The status takes the time's place, wherever the layout puts the time.
-  const statusNode = pendingSync ? (
-    <PendingSyncLabel />
-  ) : topStatus ? (
-    <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
-  ) : null;
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
@@ -1965,18 +2018,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
   // The pin sits after a leading project icon, where it sat before the line could be arranged.
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
-  // Session rows show the status on their second line, like the VS Code extension's list.
-  const sessionStatus =
-    props.sessionRow && topStatus ? (
-      <span
-        className={cn("inline-flex shrink-0 items-center gap-1 font-medium", topStatus.className)}
-      >
-        <TopStatusIcon icon={topStatus.icon} className="size-3" />
-        {topStatus.label}
-      </span>
-    ) : null;
-  // Session rows have no time slot on the title line, so line 2 shows the wake time, Woke, or
-  // the settled time in the time's place.
+  const sessionIcon = props.sessionRow ? (
+    <SidebarAgentIcon
+      dot={pendingSync ? "waiting" : resolveSidebarStatusDot(status, isUnread)}
+      provider={providerEntry}
+    />
+  ) : null;
   const sessionTime =
     variantAction === "unsnooze" && props.snoozedUntil !== null ? (
       <span className="inline-flex items-center gap-1 text-info-foreground">
@@ -1988,50 +2035,30 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ) : (
       activityTime
     );
-  const metaLine =
-    bottomFolds && !props.sessionRow ? null : (
-      <div
-        className={cn(
-          // A kept line holds its height with nothing on it. Session rows always keep it, so every
-          // row in the list has the same height.
-          "flex min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
-          props.sessionRow ? "h-4" : "mt-0.5 min-h-4",
-          // Clipped across only: the line can be shorter than the badge's reach below the icon.
-          LINE_BADGE_ROOM_CLASS_NAME,
-          titleLine === "bottom" &&
-            !inFolderVariant &&
-            (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
-        )}
-      >
-        {props.sessionRow && props.section === "pinned" && props.project ? (
-          <span className="inline-flex min-w-0 shrink items-center gap-1 truncate">
-            {projectFavicon}
-            <span className="truncate">{props.projectDisplayName}</span>
-          </span>
-        ) : null}
-        {props.sessionRow ? (
-          <>
-            {pendingSync ? <PendingSyncLabel /> : sessionStatus}
-            {/* Project folders already name the project, so their rows name the machine instead. */}
-            {props.section !== "pinned" && props.environmentLabel !== null ? (
-              <span className="inline-flex min-w-0 shrink items-center gap-1 truncate">
-                {environmentIcon}
-                <span className="truncate">{props.environmentLabel}</span>
-              </span>
-            ) : null}
-            <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 tabular-nums">
-              {sessionTime}
-              {subagentsBadge}
-              <span aria-hidden className="pointer-events-none inline-flex items-center">
-                {providerIcon}
-              </span>
-            </span>
-          </>
-        ) : (
-          renderLine("bottom", tokensFor("bottom"))
-        )}
-      </div>
-    );
+  const sessionProject = props.sessionRow && props.section === "pinned" ? props.project : null;
+  const metaLine = (props.sessionRow ? sessionProject === null : bottomFolds) ? null : (
+    <div
+      className={cn(
+        // A kept line holds its height with nothing on it.
+        "flex min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
+        props.sessionRow ? "h-4 ps-6" : "mt-0.5 min-h-4",
+        // Clipped across only: the line can be shorter than the badge's reach below the icon.
+        LINE_BADGE_ROOM_CLASS_NAME,
+        titleLine === "bottom" &&
+          !inFolderVariant &&
+          (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
+      )}
+    >
+      {props.sessionRow ? (
+        <>
+          {projectFavicon}
+          <span className="truncate">{props.projectDisplayName}</span>
+        </>
+      ) : (
+        renderLine("bottom", tokensFor("bottom"))
+      )}
+    </div>
+  );
   const titleLineItems = renderLine("middle", tokensFor("middle"));
   // Matches the rendered height so content-visibility reserves the right space before a row paints.
   // A growing title is hinted at one line: a card that has not painted yet can be one line short.
@@ -2069,16 +2096,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     // sizes the content box, so the surface's hint leaves out its own block padding.
     const skipOffscreenClassName = cn(
       "[content-visibility:auto]",
-      metaLine !== null && multiline
-        ? props.sessionRow
-          ? "[contain-intrinsic-size:auto_--spacing(9.75)]"
+      // A session row's hint counts its padding too, unless it is an outline row.
+      props.sessionRow
+        ? metaLine !== null
+          ? outline
+            ? "[contain-intrinsic-size:auto_--spacing(8.75)]"
+            : "[contain-intrinsic-size:auto_--spacing(11.25)]"
           : outline
+            ? "[contain-intrinsic-size:auto_--spacing(4.5)]"
+            : "[contain-intrinsic-size:auto_--spacing(7)]"
+        : metaLine !== null && multiline
+          ? outline
             ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
             : "[contain-intrinsic-size:auto_--spacing(13.5)]"
-        : outline
-          ? "[contain-intrinsic-size:auto_--spacing(6)]"
-          : props.sessionRow
-            ? "[contain-intrinsic-size:auto_--spacing(7)]"
+          : outline
+            ? "[contain-intrinsic-size:auto_--spacing(6)]"
             : "[contain-intrinsic-size:auto_--spacing(9)]",
     );
     // Outline rows show no time, so the hover controls take their own room instead of covering
@@ -2177,7 +2209,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 multiline
                   ? cn(
                       "flex flex-col justify-center px-2.5",
-                      props.sessionRow ? "gap-px py-0.75" : "py-1.5",
+                      props.sessionRow ? "gap-px py-1.25" : "py-1.5",
                     )
                   : cn("flex items-center gap-2.5 px-2.5", props.sessionRow ? "h-7" : "h-9"),
                 // Lines titles up with the folder name, past its chevron and icon.
@@ -2205,7 +2237,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <div
             className={
               multiline
-                ? cn("flex min-w-0 items-center gap-2.5", props.sessionRow ? "min-h-4.5" : "h-6")
+                ? cn(
+                    "flex min-w-0",
+                    props.sessionRow ? "items-start gap-2" : "h-6 items-center gap-2.5",
+                  )
                 : "contents"
             }
           >
@@ -2227,7 +2262,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             )}
             {outline && !props.sessionRow ? projectFavicon : null}
-            {props.sessionRow ? null : draftIndicator}
+            {props.sessionRow ? sessionIcon : draftIndicator}
             {title}
             {props.sessionRow ? null : outline ? (
               // The title keeps most of the line: a long machine name truncates first.
@@ -2253,7 +2288,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <span className="ml-auto flex shrink-0 items-center">
                   <JumpHintBadge label={jumpHintLabel} />
                 </span>
-              ) : null
+              ) : (
+                <SidebarRowTime>{sessionTime}</SidebarRowTime>
+              )
             ) : (
               <span
                 className={cn(

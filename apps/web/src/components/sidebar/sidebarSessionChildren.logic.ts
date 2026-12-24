@@ -4,6 +4,7 @@ import { deriveThreadRelationshipGraph } from "@t3tools/client-runtime/state/thr
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import {
   isListedThreadLineage,
+  isLiveSubagentShell,
   type DiscoveredLocalServer,
   type EnvironmentId,
   type OrchestrationV2PlanStep,
@@ -113,6 +114,28 @@ export function deriveSidebarSessionChildren(
     );
   }
   return { childrenBySession, sessionByChild };
+}
+
+/**
+ * A session's side chats and subagents, each split into the open ones and the rest. A subagent
+ * nobody settled is over once it can neither need the user nor hold its parent.
+ */
+export function groupSessionThreads(threads: readonly EnvironmentThreadShell[]) {
+  const sideChats = {
+    open: [] as EnvironmentThreadShell[],
+    settled: [] as EnvironmentThreadShell[],
+  };
+  const subagents = {
+    open: [] as EnvironmentThreadShell[],
+    settled: [] as EnvironmentThreadShell[],
+  };
+  for (const thread of threads) {
+    const sideChat = thread.lineage.sideChat === true;
+    const settled =
+      thread.settledOverride === "settled" || (!sideChat && !isLiveSubagentShell(thread.source));
+    (sideChat ? sideChats : subagents)[settled ? "settled" : "open"].push(thread);
+  }
+  return { sideChats, subagents };
 }
 
 function pageTitle(navStatus: { readonly url: string; readonly title: string }) {
