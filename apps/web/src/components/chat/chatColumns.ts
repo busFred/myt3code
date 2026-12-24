@@ -3,17 +3,24 @@ import {
   MAX_CHAT_COLUMNS,
   MAX_CHAT_LINE_WIDTH,
   MIN_CHAT_LINE_WIDTH,
+  type ChatColumnsWhenNarrow,
 } from "@t3tools/contracts/settings";
 
 export const CHAT_COLUMN_GAP = 24;
+/** Shorter lines hold two or three words, so even a chat that keeps its columns drops one here. */
+const SHORTEST_KEPT_LINE_WIDTH = 20;
 
 export interface ChatColumnsRequest {
   readonly columns: number;
   readonly fit: boolean;
   /** Null follows the chat width setting. */
   readonly lineWidth: number | null;
-  /** Characters per line below which a column is dropped. A narrower line width asked for wins. */
+  /**
+   * Characters per line below which columns do not fit, unless the chat keeps them. A narrower line
+   * width asked for wins.
+   */
   readonly minLineWidth: number;
+  readonly whenNarrow: ChatColumnsWhenNarrow;
 }
 
 export interface ChatColumns {
@@ -44,7 +51,7 @@ const clampLineWidth = (chars: number) =>
 const requestedLineWidth = (request: ChatColumnsRequest, charWidth: number, presetWidth: number) =>
   request.lineWidth ?? clampLineWidth(presetWidth / charWidth);
 
-/** Shortens the lines step by step, down to the shortest allowed, before it drops a column. */
+/** Shortens the lines step by step, down to the shortest allowed, before it drops columns. */
 export function resolveChatColumns({
   request,
   available,
@@ -67,9 +74,16 @@ export function resolveChatColumns({
       ),
     );
   const lineWidth = requestedLineWidth(request, charWidth, presetWidth);
-  const shortest = Math.min(request.minLineWidth, lineWidth);
+  const shortest = Math.min(
+    request.whenNarrow === "keep" ? SHORTEST_KEPT_LINE_WIDTH : request.minLineWidth,
+    lineWidth,
+  );
   const maxCount = fitting(shortest);
-  const count = request.fit ? fitting(lineWidth) : Math.min(request.columns, maxCount);
+  const count = request.fit
+    ? fitting(lineWidth)
+    : request.whenNarrow === "one" && request.columns > maxCount
+      ? 1
+      : Math.min(request.columns, maxCount);
   const widestLine = (columns: number) => {
     let chars = MAX_CHAT_LINE_WIDTH;
     while (chars > shortest && spanWidth(columns, columnWidth(chars, charWidth)) > available)

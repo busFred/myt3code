@@ -48,10 +48,10 @@ The **Chat Pane** keyboard commands use `mod+Alt+Shift`. Add `U` for **New Side 
 
 ## Message columns
 
-On web and desktop, a wide chat can show its messages in columns, like a newspaper. Select the columns button below the composer (for example **2 × 65**: two columns, 65 characters per line) to set the number of columns and the line width, or turn on **As many columns as fit**.
+On web and desktop, a wide chat can show its messages in columns, like a newspaper. Select the columns button below the composer (for example **2 × 65**: two columns, 65 characters per line) to set the number of columns and the line width. It changes only that tab; choose **Every chat** there to change them all, or **Reset** to go back to your settings.
 
 - Read down a column, then continue at the top of the next. The newest message is at the bottom of the last column, and all columns scroll together.
-- If a chat is too narrow, its lines get shorter first, down to the **Fewest characters per line** you set, then it shows fewer columns. Your choice returns when there is room. Each split pane decides for itself.
+- If a chat is too narrow, it keeps its columns and shortens its lines. In **Settings → Look → Chat** you can have it go straight to one column or take away one at a time instead, and set the shortest line. Your choice returns when there is room. Each split pane decides for itself.
 - The line width replaces **Settings → Appearance → Chat width**. Choose a chat width there to go back to it.
 - The button is part of the [composer context](#composer-context). If you don't see it in a started thread, turn that on.
 

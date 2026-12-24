@@ -408,6 +408,14 @@ export const ChatMinLineWidth = Schema.Int.check(
   Schema.isBetween({ minimum: LOWEST_CHAT_MIN_LINE_WIDTH, maximum: HIGHEST_CHAT_MIN_LINE_WIDTH }),
 );
 
+/** What a chat does when its columns do not fit: shorter lines, one column, or one fewer at a time. */
+export const ChatColumnsWhenNarrow = Schema.Literals(["keep", "one", "fewer"]);
+export type ChatColumnsWhenNarrow = typeof ChatColumnsWhenNarrow.Type;
+
+/** What the columns button in a chat changes unless the user switches it there. */
+export const ChatColumnsButtonScope = Schema.Literals(["tab", "every"]);
+export type ChatColumnsButtonScope = typeof ChatColumnsButtonScope.Type;
+
 /** How wide inline HTML previews grow: "chat" keeps them in the chat column. */
 export const HtmlPreviewWidth = Schema.Literals(["chat", "wide", "full"]);
 export type HtmlPreviewWidth = typeof HtmlPreviewWidth.Type;
@@ -488,7 +496,13 @@ export const ClientSettingsFields = Schema.Struct({
   chatLineWidth: Schema.NullOr(ChatLineWidth).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
-  /** Characters per line below which a chat shows fewer columns instead of shorter lines. */
+  chatColumnsWhenNarrow: ChatColumnsWhenNarrow.pipe(
+    Schema.withDecodingDefault(Effect.succeed("keep" as const)),
+  ),
+  chatColumnsButtonScope: ChatColumnsButtonScope.pipe(
+    Schema.withDecodingDefault(Effect.succeed("tab" as const)),
+  ),
+  /** Characters per line below which a chat that does not keep its columns has too little room. */
   chatMinLineWidth: ChatMinLineWidth.pipe(
     Schema.withDecodingDefault(Effect.succeed(MIN_CHAT_LINE_WIDTH)),
   ),
