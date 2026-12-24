@@ -37,9 +37,7 @@ read those. Apps and linked servers carry newer values to machines that were off
   needs the same rights as an ordinary write of its setting.
 - **Connecting gives an app power over a server, never a server over the app's other machines.** A
   `power` setting leaves an app only if it was chosen there, and a link's answer never carries one.
-  Apps read and write settings only on machines that are the user's own (`isOwnMachine`): the app's
-  own machine, and the ones the user confirmed on that device. A server picks the rights it gives
-  an app, so full rights there never make it one of theirs.
+  Apps read and write settings only on machines that are the user's own (`isOwnMachine`).
 
 ## Durable intent and side effects
 

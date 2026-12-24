@@ -73,6 +73,9 @@ model.
   on a listed session groups one device's sign-ins across machines; it proves the same key, not
   whose device it is. Which computer an unproven client is on is the user's word, kept on that
   device, and only changes where the row is shown.
+- **Full rights on a server never make it the user's own.** The server picks them. `isOwnMachine` is
+  the app's own machine and the ones the user confirmed on that device; nothing else gives settings
+  to the app or gets them from it.
 - **A connected machine is believed only about itself.** Any server can be hostile, so what one
   reports never decides about another: the app's own key comes from its key store, a removal takes
   the removed machine's word for its links and nobody else's, and only the app's own machine's
