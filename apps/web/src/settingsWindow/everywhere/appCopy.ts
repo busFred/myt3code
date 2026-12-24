@@ -4,12 +4,15 @@ import {
   isSharedDeviceSettingTimeAllowed,
 } from "@t3tools/contracts";
 import {
+  EVERYWHERE,
   everywhereKey,
   isPowerEntry,
   newerEntries,
   parseEverywhereKey,
   sameValue,
+  setEverywhereEntry,
 } from "@t3tools/shared/everywhereSettings";
+import type * as Schema from "effect/Schema";
 
 /** A choice made in this app about a setting that gives power. */
 export interface MadeHere {
@@ -32,6 +35,50 @@ const sameEntry = (left: EverywhereEntry | undefined, right: EverywhereEntry | u
   left.setAt === right.setAt &&
   sameValue(left.value, right.value) &&
   sameValue(left.base, right.base);
+
+/**
+ * What this app may act on: an entry that gives power counts only when it was chosen in this app or
+ * one of the user's own machines, `published`, holds the same one now.
+ */
+export function entriesToTrust(
+  { entries, madeHere }: AppCopy,
+  published: ReadonlyArray<EverywhereSettings>,
+): EverywhereSettings {
+  return Object.fromEntries(
+    Object.entries(entries).filter(
+      ([key, entry]) =>
+        !isPowerEntry(key) ||
+        sameEntry(madeHere[key]?.entry, entry) ||
+        published.some((held) => sameEntry(held[key], entry)),
+    ),
+  );
+}
+
+/**
+ * What this app takes from its entries. One that decides here but is not trusted leaves things as
+ * they are, so that a value kept on this machine never gives way to the one for everywhere.
+ */
+export function valueToApply(
+  entries: EverywhereSettings,
+  trusted: EverywhereSettings,
+  setting: string,
+  machineId: string | null,
+): Schema.Json | undefined {
+  const own =
+    machineId === null ? undefined : everywhereKey(setting, { kind: "machine", id: machineId });
+  return trusted[own !== undefined && entries[own]?.value !== undefined ? own : setting]?.value;
+}
+
+/** A value for everywhere that nobody chose: what the machines have when the first one differs. */
+export const filledIn = (
+  { entries, madeHere }: AppCopy,
+  setting: string,
+  value: Schema.Json,
+  now: number,
+): AppCopy => ({
+  entries: setEverywhereEntry(entries, setting, EVERYWHERE, value, { now, base: value }),
+  madeHere,
+});
 
 /** `entries` after a change made in this app; without this, an entry counts as received. */
 export function copyWithChange(copy: AppCopy, entries: EverywhereSettings): AppCopy {
