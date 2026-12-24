@@ -178,6 +178,16 @@ describe("delegate launches behind a usage limit", () => {
         until: Date.parse(resetAt),
         nextTryAt: 10 * 60_000,
       });
+      const held = yield* launches.waitingFor(codex, RunAttemptId.make("b"), "gpt");
+      // People and agents read these, so they stay one line and two short sentences.
+      assert.match(
+        DelegateLaunches.launchWaitLabel(held!, () => "TIME"),
+        /^Waiting: [\w ]+ usage limit until TIME\. Next try TIME\.$/,
+      );
+      assert.match(
+        DelegateLaunches.launchWaitReason(held!),
+        /^Held by a [\w ]+ usage limit until [\dTZ:-]+\. Next try [\dTZ:-]+, or sooner once any turn on this login gets an answer\.$/,
+      );
       yield* TestClock.adjust("599 seconds");
       assert.deepEqual(started, ["a"]);
       assert.isUndefined(yield* launches.waitingFor(codex, RunAttemptId.make("a"), "gpt"));

@@ -129,7 +129,7 @@ import {
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import { DelegateLaunches, describeLaunchWait } from "../orchestration-v2/DelegateLaunches.ts";
+import { DelegateLaunches, launchWaitReason } from "../orchestration-v2/DelegateLaunches.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -2370,9 +2370,7 @@ const make = Effect.gen(function* () {
       ...(launchWait === undefined
         ? {}
         : {
-            startHeldBy: describeLaunchWait(launchWait, (at) =>
-              DateTime.formatIso(DateTime.makeUnsafe(at)),
-            ),
+            startHeldBy: launchWaitReason(launchWait),
           }),
       workState,
       hasPendingChildRuns: hasPendingChildRuns(childControls, childRun),
