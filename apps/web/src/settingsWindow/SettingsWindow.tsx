@@ -171,7 +171,7 @@ function BackToApp() {
 }
 
 const NAV_ITEM_CLASS =
-  "flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-start text-sm outline-none hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current=page]:bg-foreground/12 pointer-coarse:min-h-11";
+  "flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-start text-sm outline-none hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current=page]:bg-foreground/12 forced-colors:aria-[current=page]:outline-2 forced-colors:aria-[current=page]:outline-solid forced-colors:aria-[current=page]:-outline-offset-2 pointer-coarse:min-h-11";
 
 /** A group with one page of the same name opens that page itself. */
 function isSinglePage(group: SettingsGroupDefinition): boolean {

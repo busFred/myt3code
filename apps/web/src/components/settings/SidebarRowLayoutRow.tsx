@@ -741,7 +741,9 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
               aria-pressed={showsEnvironments === value}
               onClick={() => setSeveral(value)}
             >
-              {value ? gt`Multiple environments` : gt`One environment`}
+              <span className="forced-colors:in-aria-pressed:underline">
+                {value ? gt`Multiple environments` : gt`One environment`}
+              </span>
             </Button>
           ))}
           <Button

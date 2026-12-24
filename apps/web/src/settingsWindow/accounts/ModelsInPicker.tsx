@@ -157,7 +157,7 @@ export function ModelsInPicker({
                     <span
                       role="img"
                       aria-label={gt`Has its own list`}
-                      className="ms-1.5 inline-block size-1.5 rounded-full bg-primary align-[2px]"
+                      className="ms-1.5 inline-block size-1.5 rounded-full bg-primary align-[2px] forced-colors:bg-[Highlight]"
                     />
                   ) : null}
                 </span>

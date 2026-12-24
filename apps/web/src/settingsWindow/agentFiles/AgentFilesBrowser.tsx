@@ -258,7 +258,7 @@ function TreeRowButton({
           aria-current={
             document !== undefined && document.key === tabs.current ? "true" : undefined
           }
-          className="flex w-full cursor-pointer items-center gap-1 rounded-sm px-1.25 py-0.75 text-start whitespace-nowrap outline-none hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-disabled:cursor-default aria-disabled:text-muted-foreground aria-[current=true]:bg-foreground/12 pointer-coarse:min-h-11"
+          className="flex w-full cursor-pointer items-center gap-1 rounded-sm px-1.25 py-0.75 text-start whitespace-nowrap outline-none hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-disabled:cursor-default aria-disabled:text-muted-foreground aria-[current=true]:bg-foreground/12 forced-colors:aria-[current=true]:outline-2 forced-colors:aria-[current=true]:outline-solid forced-colors:aria-[current=true]:-outline-offset-2 pointer-coarse:min-h-11"
           style={{ paddingInlineStart: 5 + row.depth * 13 }}
           onContextMenu={(event) => void showMenu(event)}
           onClick={() => {
@@ -363,7 +363,7 @@ function TabButton({
       className={cn(
         "group flex shrink-0 items-center border-e border-border pe-1",
         selected
-          ? "border-t-2 border-t-primary bg-background text-foreground"
+          ? "border-t-2 border-t-primary bg-background text-foreground forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
           : "border-t-2 border-t-transparent text-muted-foreground",
       )}
     >
@@ -384,7 +384,10 @@ function TabButton({
         onClick={onClose}
       >
         {unsaved ? (
-          <span aria-hidden className="size-2 rounded-full bg-current group-hover:hidden" />
+          <span
+            aria-hidden
+            className="size-2 rounded-full bg-current group-hover:hidden forced-colors:bg-[Highlight]"
+          />
         ) : null}
         <XIcon
           aria-hidden
