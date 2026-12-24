@@ -11,6 +11,8 @@ import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as EverywhereSync from "./EverywhereSync.ts";
 import * as PeerClientPairing from "./PeerClientPairing.ts";
 import * as PeerSettingsSecretCopy from "./PeerSettingsSecretCopy.ts";
 
@@ -32,6 +34,7 @@ export const layer = HttpApiBuilder.group(
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
     const issuer = yield* PeerClientPairing.PeerClientPairingIssuer;
     const secretReceiver = yield* PeerSettingsSecretCopy.PeerSettingsSecretReceiver;
+    const serverSettings = yield* ServerSettings.ServerSettingsService;
 
     /** The link session making this request, and the request. */
     const linkCaller = Effect.gen(function* () {
@@ -133,6 +136,36 @@ export const layer = HttpApiBuilder.group(
                 }),
             ),
           );
+        }),
+      )
+      .handle(
+        "everywhere",
+        Effect.fn("environment.peerLink.everywhere")(function* (args) {
+          yield* noStore;
+          const { caller } = yield* linkCaller;
+          const entries = yield* EverywhereSync.receive(caller, args.payload.entries).pipe(
+            Effect.provideService(ServerSettings.ServerSettingsService, serverSettings),
+            Effect.catchTags({
+              ServerSettingsError: (error) =>
+                Effect.logError("Could not save settings a linked environment sent.", {
+                  operation: error.operation,
+                }).pipe(
+                  Effect.andThen(
+                    Effect.fail(
+                      new EnvironmentHttpInternalServerError({
+                        message: "The settings could not be saved.",
+                      }),
+                    ),
+                  ),
+                ),
+            }),
+          );
+          if (entries === undefined) {
+            return yield* new EnvironmentHttpForbiddenError({
+              message: "Only a full-access link exchanges settings.",
+            });
+          }
+          return { entries };
         }),
       );
   }),

@@ -31,6 +31,7 @@ import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
+import { EverywhereSettings, ReadableEverywhereSettings } from "./everywhereSettings.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
 import {
   EnvironmentMachineKind,
@@ -1953,6 +1954,10 @@ export const ServerSettings = Schema.Struct({
   sharedDeviceSettings: ReadableSharedDeviceSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
+  /** Values for everywhere and their differences; the other fields hold what applies here. */
+  everywhere: ReadableEverywhereSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  /** Installed with `everywhere`: a setting still at its default takes the value from there. */
+  joinedEverywhereNew: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   environmentIcon: ForwardCompatibleNullable(EnvironmentMachineKind).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -2712,6 +2717,8 @@ export const ServerSettingsPatch = Schema.Struct({
   ),
   defaultSidebarRowLayoutSetAt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
   sharedDeviceSettings: Schema.optionalKey(SharedDeviceSettings),
+  /** Merged per entry, the newest wins; it also changes the settings the entries name. */
+  everywhere: Schema.optionalKey(EverywhereSettings),
   environmentIcon: Schema.optionalKey(Schema.NullOr(EnvironmentMachineKind)),
   environmentName: Schema.optionalKey(EnvironmentName),
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(ThreadEnvMode)),
@@ -2826,8 +2833,13 @@ export function requiredScopesForServerSettingsPatch(
     patch.removeProjectMcpServer !== undefined || patch.setProjectMcpServer !== undefined;
   let changesSettings = false;
   let changesAccess = false;
+  // An entry changes the setting it names, so it takes what writing that setting takes.
+  const everywhereScopes = Object.entries(patch.everywhere ?? {}).flatMap(([key, { value }]) => {
+    const [setting = ""] = key.split(/[@.]/, 1);
+    return requiredScopesForServerSettingsPatch({ [setting]: value ?? null });
+  });
   for (const [key, value] of Object.entries(patch)) {
-    if (value === undefined) continue;
+    if (value === undefined || key === "everywhere") continue;
     if (key === "requireConnectDeviceApproval" || key === "enablePreviewTunnel") {
       changesAccess = true;
     } else if (
@@ -2859,13 +2871,16 @@ export function requiredScopesForServerSettingsPatch(
   ) {
     changesProviders = true;
   }
-  return [
-    ...(changesSettings || (!changesProviders && !changesAccess) ? [AuthSettingsWriteScope] : []),
+  const scopes = [
+    ...(changesSettings || (!changesProviders && !changesAccess && everywhereScopes.length === 0)
+      ? [AuthSettingsWriteScope]
+      : []),
     ...(changesProviders ? [AuthProvidersManageScope] : []),
     ...(changesAccess ? [AuthAccessWriteScope] : []),
     // Saving a script is choosing a command for the host to run, wherever the patch carries it.
     ...(carriesProjectScripts(patch) ? [AuthOrchestrationOperateScope] : []),
   ];
+  return everywhereScopes.length === 0 ? scopes : [...new Set([...scopes, ...everywhereScopes])];
 }
 
 /** Host-executed project scripts require settings-write authority in addition to orchestration:operate. */

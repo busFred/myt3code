@@ -32,6 +32,9 @@ const UNMANAGEABLE_KEYS: ReadonlySet<string> = new Set([
   "projectAgentBrowserAccessOverrides",
   "projectAutoPullOverrides",
   "projectScriptOverrides",
+  "everywhere",
+  "joinedEverywhereNew",
+  "ownMachines",
   "telemetryTier",
   "telemetryTierUpdatedAt",
 ]);

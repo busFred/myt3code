@@ -467,6 +467,8 @@ export function applyServerSettingsPatch(
     projectAutoPullOverrides: _legacyAutoPull,
     projectScriptOverrides: _legacyScripts,
     sharedDeviceSettings: sharedDeviceSettingsPatch,
+    // Settled by the server after this patch: settleEverywhere.
+    everywhere: _everywhere,
     ...patchForMerge
   } = patch;
   let codexMcpToolApprovals = current.codexMcpToolApprovals;
