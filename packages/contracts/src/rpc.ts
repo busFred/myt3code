@@ -540,6 +540,7 @@ import {
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
+import { WorktreeMcpSetupScriptStatus } from "./worktreeMcp.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -554,6 +555,7 @@ export const WS_METHODS = {
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
+  threadsMoveToNewWorktree: "threads.moveToNewWorktree",
 
   shellOpenInEditor: "shell.openInEditor",
 
@@ -1915,6 +1917,21 @@ const WsThreadsMoveWorkspaceRpc = Rpc.make(WS_METHODS.threadsMoveWorkspace, {
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
+export const ThreadMoveToNewWorktreeResult = Schema.Struct({
+  worktreePath: TrimmedNonEmptyString,
+  branch: TrimmedNonEmptyString,
+  setupScript: WorktreeMcpSetupScriptStatus,
+  /** Set when a repository the project only contains could not get its worktree. */
+  leftOutDetail: Schema.optionalKey(Schema.String),
+});
+export type ThreadMoveToNewWorktreeResult = typeof ThreadMoveToNewWorktreeResult.Type;
+
+const WsThreadsMoveToNewWorktreeRpc = Rpc.make(WS_METHODS.threadsMoveToNewWorktree, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: ThreadMoveToNewWorktreeResult,
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
 const WsShellOpenInEditorRpc = Rpc.make(WS_METHODS.shellOpenInEditor, {
   payload: LaunchEditorInput,
   error: Schema.Union([ExternalLauncherError, EnvironmentAuthorizationError]),
@@ -2973,6 +2990,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
+  WsThreadsMoveToNewWorktreeRpc,
   WsProjectsWriteFileRpc,
   WsProjectsWriteHostFileRpc,
   WsProjectsMutateRpc,

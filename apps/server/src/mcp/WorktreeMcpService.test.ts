@@ -95,6 +95,8 @@ interface HarnessOptions {
   readonly dispatchGate?: Effect.Effect<void>;
   readonly existingBranchWorktreePath?: string | null;
   readonly worktreeBaseMissing?: boolean;
+  /** Leaves the thread without a run. */
+  readonly idle?: boolean;
 }
 
 const makeHarness = (options: HarnessOptions = {}) => {
@@ -266,6 +268,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
         createdBy: "user",
         creationSource: "web",
       });
+      if (options.idle === true) return;
       yield* orchestrator.dispatch({
         type: "message.dispatch",
         commandId: CommandId.make("seed:run:worktree"),
@@ -590,6 +593,66 @@ describe("t3_worktree_handoff", () => {
       const result = yield* runHandoff(harness, input);
       expect(harness.createWorktree).toHaveBeenCalledWith(expect.objectContaining({ path: null }));
       expect(result.worktreePath).toBe("/worktrees/project/feature/elsewhere");
+    });
+  });
+});
+
+describe("moving a thread to a new worktree from a client", () => {
+  const move = (harness: ReturnType<typeof makeHarness>) =>
+    Effect.gen(function* () {
+      const service = yield* WorktreeMcpService.WorktreeMcpService;
+      const result = yield* service.moveToNewWorktree(threadId);
+      return { result, status: yield* service.status(harness.scope) };
+    }).pipe(Effect.provide(harness.layer));
+
+  it.effect("names the branch after the thread, sends nothing and runs the setup script", () => {
+    const createWorktree = vi.fn((input: { readonly newRefName?: string | undefined }) =>
+      Effect.succeed({ worktree: { path: process.cwd(), refName: input.newRefName ?? "" } }),
+    );
+    const harness = makeHarness({
+      idle: true,
+      projectNewWorktreesStartFromOrigin: true,
+      git: {
+        createWorktree,
+        listLocalBranchNames: () => Effect.succeed(["dev", "t3/worktree-test-thread"]),
+        currentBranch: () => Effect.succeed("t3/worktree-test-thread-2"),
+      },
+    });
+    return Effect.gen(function* () {
+      const { result, status } = yield* move(harness);
+      expect(createWorktree).toHaveBeenCalledWith(
+        expect.objectContaining({ refName: "dev", newRefName: "t3/worktree-test-thread-2" }),
+      );
+      expect(harness.fetchWorktreeBaseCommit).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        worktreePath: process.cwd(),
+        branch: "t3/worktree-test-thread-2",
+        setupScript: { status: "started", scriptName: "Setup", terminalId: "setup-terminal" },
+      });
+      expect(harness.dispatch.mock.calls.map(([command]) => command)).toEqual([
+        expect.objectContaining({
+          type: "thread.workspace.move",
+          branch: "t3/worktree-test-thread-2",
+          worktreePath: process.cwd(),
+        }),
+      ]);
+      expect(harness.runForThread).toHaveBeenCalledTimes(1);
+      expect(status).toMatchObject({
+        worktreePath: process.cwd(),
+        branch: "t3/worktree-test-thread-2",
+      });
+    });
+  });
+
+  it.effect("creates nothing while the agent works", () => {
+    const harness = makeHarness();
+    return Effect.gen(function* () {
+      const exit = yield* Effect.exit(move(harness));
+      expectTypedFailure(exit, {
+        code: "invalid_request",
+        message: "Finish or stop the thread's current work before moving it.",
+      });
+      expect(harness.createWorktree).not.toHaveBeenCalled();
     });
   });
 });

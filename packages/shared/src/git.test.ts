@@ -14,6 +14,7 @@ import {
   resolveAutoFeatureBranchName,
   sanitizeFeatureBranchName,
   WORKTREE_BRANCH_PREFIX,
+  buildWorktreeBranchNameFromTitle,
 } from "./git.ts";
 
 describe("normalizeGitRemoteUrl", () => {
@@ -304,6 +305,20 @@ describe("resolveAutoFeatureBranchName", () => {
       expect(resolveAutoFeatureBranchName(existingNames, preferredBranch)).toBe(expected);
     },
   );
+});
+
+describe("buildWorktreeBranchNameFromTitle", () => {
+  it.each([
+    ["Fix a/b login", ["main"], "semantic", "fix-a-b-login"],
+    ["Fix login", ["fix-login", "fix-login-2/part"], "semantic", "fix-login-3"],
+    ["Fix login", ["main"], "static", "me/fix-login"],
+    ["Fix login", ["me"], "static", "me-fix-login"],
+    ["Fix login", ["main"], "custom", "fix-login"],
+  ] as const)("%s beside %j in %s naming becomes %s", (title, existing, mode, expected) => {
+    expect(
+      buildWorktreeBranchNameFromTitle(title, existing, { mode, prefix: "me", instructions: "" }),
+    ).toBe(expected);
+  });
 });
 
 describe("formatGeneratedBranchName", () => {
