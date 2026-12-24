@@ -64,6 +64,7 @@ export default function SessionsSendingMessages() {
             { value: "turn", label: gt`Whole turn` },
           ]}
         />
+        <SwitchRow id="remind-unasked-questions" setting="remindUnaskedQuestions" />
         <SwitchRow id="prompt-suggestions" setting="promptSuggestionsEnabled" />
       </Section>
     </Page>
