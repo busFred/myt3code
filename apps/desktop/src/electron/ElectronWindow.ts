@@ -126,6 +126,9 @@ export class ElectronWindow extends Context.Service<
     /** The settings window: the app's own page in a window of its own, trusted like the main one. */
     readonly settings: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly setSettings: (window: Electron.BrowserWindow) => Effect.Effect<void>;
+    /** The limits window, trusted for the same reason. */
+    readonly limits: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
+    readonly setLimits: (window: Electron.BrowserWindow) => Effect.Effect<void>;
     readonly clearMain: (window: Option.Option<Electron.BrowserWindow>) => Effect.Effect<void>;
     readonly prepareReveal: (window: Electron.BrowserWindow) => Effect.Effect<boolean>;
     readonly reveal: (window: Electron.BrowserWindow) => Effect.Effect<void>;
@@ -156,6 +159,7 @@ export const make = Effect.gen(function* () {
   yield* Effect.addFinalizer(() => Effect.sync(() => windowsForegroundFocus?.close()));
   const mainWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
   const settingsWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+  const limitsWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
   const auxiliaryWindows = new WeakSet<Electron.BrowserWindow>();
   const titleBarOverlayWindows = new WeakSet<Electron.BrowserWindow>();
 
@@ -184,13 +188,16 @@ export const make = Effect.gen(function* () {
         }),
     }).pipe(Effect.orDie);
 
-  const liveMain = Effect.gen(function* () {
-    const main = yield* Ref.get(mainWindowRef);
-    if (Option.isNone(main) || (yield* isWindowDestroyed(main.value))) {
+  const liveWindow = Effect.fnUntraced(function* (
+    ref: Ref.Ref<Option.Option<Electron.BrowserWindow>>,
+  ) {
+    const window = yield* Ref.get(ref);
+    if (Option.isNone(window) || (yield* isWindowDestroyed(window.value))) {
       return Option.none<Electron.BrowserWindow>();
     }
-    return main;
+    return window;
   });
+  const liveMain = liveWindow(mainWindowRef);
 
   // `destroy()` skips `beforeunload`, where the page saves pending drafts.
   const closeMain = Effect.gen(function* () {
@@ -278,14 +285,13 @@ export const make = Effect.gen(function* () {
     setMain: Effect.fn("ElectronWindow.setMain")(function (window) {
       return Ref.set(mainWindowRef, Option.some(window));
     }),
-    settings: Effect.gen(function* () {
-      const settings = yield* Ref.get(settingsWindowRef);
-      return Option.isSome(settings) && !(yield* isWindowDestroyed(settings.value))
-        ? settings
-        : Option.none<Electron.BrowserWindow>();
-    }),
+    settings: liveWindow(settingsWindowRef),
     setSettings: Effect.fn("ElectronWindow.setSettings")(function (window) {
       return Ref.set(settingsWindowRef, Option.some(window));
+    }),
+    limits: liveWindow(limitsWindowRef),
+    setLimits: Effect.fn("ElectronWindow.setLimits")(function (window) {
+      return Ref.set(limitsWindowRef, Option.some(window));
     }),
     clearMain: Effect.fn("ElectronWindow.clearMain")(function (window) {
       return Ref.update(mainWindowRef, (current) => {

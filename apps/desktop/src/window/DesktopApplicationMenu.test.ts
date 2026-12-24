@@ -119,6 +119,8 @@ const layerDesktopWindow = (selectedAction: Deferred.Deferred<string>) =>
     dispatchSnapShotEvent: () => Effect.void,
     allowThreadPopout: () => Effect.void,
     openSettings: () => Deferred.succeed(selectedAction, "open-settings").pipe(Effect.asVoid),
+    openLimits: () => Effect.void,
+    fitLimits: () => Effect.void,
     setSettingsUnsaved: () => Effect.void,
     answerSettingsClose: () => Effect.void,
     confirmSettingsClose: Effect.succeed(true),

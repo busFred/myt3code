@@ -194,7 +194,8 @@ export const layer = (ipcMain: DesktopIpcMain) =>
         Effect.gen(function* () {
           return (
             sentBy(yield* electronWindow.main, event) ||
-            sentBy(yield* electronWindow.settings, event)
+            sentBy(yield* electronWindow.settings, event) ||
+            sentBy(yield* electronWindow.limits, event)
           );
         }),
       );

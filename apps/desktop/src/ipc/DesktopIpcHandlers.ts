@@ -74,6 +74,9 @@ import {
   allowThreadPopout,
   revealThreadPopout,
   openSettingsWindow,
+  openLimitsWindow,
+  fitLimitsWindow,
+  closeSettingsWindow,
   setSettingsWindowUnsaved,
   answerSettingsWindowClose,
   pickFolder,
@@ -208,6 +211,9 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(allowThreadPopout);
   yield* ipc.handle(revealThreadPopout);
   yield* ipc.handle(openSettingsWindow);
+  yield* ipc.handle(openLimitsWindow);
+  yield* ipc.handle(fitLimitsWindow);
+  yield* ipc.handle(closeSettingsWindow);
   yield* ipc.handle(setSettingsWindowUnsaved);
   yield* ipc.handle(answerSettingsWindowClose);
   yield* ipc.handle(syncHtmlFullscreen);
