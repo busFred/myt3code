@@ -259,6 +259,8 @@ export function getUserQueuedThreadRuns(
 }
 
 export interface HeldSubagentResults {
+  /** One of the held results; sending it now sends everything held, and no paused message. */
+  readonly runId: Run["id"];
   readonly results: number;
   readonly working: number;
   readonly until: DateTime.Utc;
@@ -285,8 +287,15 @@ export function deriveHeldSubagentResults(
         : DateTime.min(earliest, heldUntil),
     undefined,
   );
-  if (results === 0 || until === undefined) return null;
+  const resultMessageIds = new Set(
+    projection.messages
+      .filter((message) => message.delegatedCompletion !== undefined)
+      .map((message) => message.id),
+  );
+  const first = held.find((run) => resultMessageIds.has(run.userMessageId));
+  if (results === 0 || until === undefined || first === undefined) return null;
   return {
+    runId: first.id,
     results,
     working: projection.subagents.filter(
       (task) => task.origin === "app_owned" && isOrchestrationV2WorkActive(task.status),

@@ -148,6 +148,27 @@ describe("Spec: Results held for an idle parent", () => {
     },
   );
 
+  it.effect("sends held results now without resuming a person's paused message", () => {
+    const { parent, children, steps } = threeAtWork("held-send-now");
+    const [a, b] = children;
+    return Story.make({ name: "held-send-now" })(
+      ...steps,
+      Story.when(Thread.send(parent, "two")),
+      Story.turnStarts(parent, "two"),
+      Story.when(Thread.queue(parent, "PAUSED")),
+      Story.emit(Provider.turnFailed(parent, { message: "broken" })),
+      Story.runs(parent, ["completed", "failed", "queued:held"]),
+      ...finishes(a, "RESULT_A"),
+      ...finishes(b, "RESULT_B"),
+      Story.runs(parent, ["completed", "failed", "queued:held", "queued:held"]),
+      Story.when(Thread.startQueued(parent, 1)),
+      Story.turnStarts(parent, /RESULT_A[\s\S]*RESULT_B/),
+      Story.runs(parent, ["completed", "failed", "queued:held", "running"]),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.runs(parent, ["completed", "failed", "queued:held", "completed"]),
+    );
+  });
+
   it.effect("leaves a person's turn alone and follows it at once", () => {
     const { parent, children, steps } = threeAtWork("held-user");
     const [a, b] = children;
