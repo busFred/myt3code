@@ -286,7 +286,10 @@ export const make = Effect.fn("desktop.sshPasswordPrompts.make")(function* (
   const request: DesktopSshPasswordPrompts["Service"]["request"] = Effect.fn(
     "desktop.sshPasswordPrompts.request",
   )(function* (input) {
-    const window = yield* electronWindow.main;
+    // The question belongs in the window the user added or opened the machine in.
+    const settings = yield* electronWindow.settings;
+    const window =
+      Option.isSome(settings) && settings.value.isFocused() ? settings : yield* electronWindow.main;
     if (Option.isNone(window)) {
       return yield* new DesktopSshPromptWindowUnavailableError({
         destination: input.destination,
