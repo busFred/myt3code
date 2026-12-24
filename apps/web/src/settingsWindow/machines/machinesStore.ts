@@ -1,0 +1,66 @@
+import { EnvironmentId } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { Atom } from "effect/reactivity";
+
+import {
+  readLocalStorageValue,
+  subscribeLocalStorageKey,
+  writeLocalStorageValue,
+} from "~/hooks/useLocalStorage";
+
+import { linkPairKey, type LinkPair } from "./machineLinks";
+import { type MachineRemoval, MachineRemovals } from "./machineRemoval";
+
+/** One stored value, followed across windows: the settings window and the app share it. */
+function stored<T, E>(name: string, initial: T, schema: Schema.Codec<T, E>) {
+  const key = `t3code:${name}`;
+  const read = () => readLocalStorageValue(key, initial, schema);
+  return {
+    read,
+    update: (change: (current: T) => T) =>
+      writeLocalStorageValue(key, change, initial, schema, { keepRejected: true }),
+    atom: Atom.make<T>((get) => {
+      get.addFinalizer(subscribeLocalStorageKey(key, () => get.setSelf(read())));
+      return read();
+    }).pipe(Atom.withLabel(name)),
+  };
+}
+
+const NO_REMOVALS: ReadonlyArray<MachineRemoval> = [];
+
+/** Removals this device started. See `MachineRemoval` for why they stay here. */
+export const removalStore = stored("machine-removals", NO_REMOVALS, MachineRemovals);
+
+export const changeRemoval = (id: string, change: (removal: MachineRemoval) => MachineRemoval) =>
+  removalStore.update((removals) =>
+    removals.map((removal) => (removal.id === id ? change(removal) : removal)),
+  );
+
+/** The machines the user confirmed as theirs on this device. Null until they were asked. */
+export const mineStore = stored(
+  "my-machines",
+  null as ReadonlyArray<EnvironmentId> | null,
+  Schema.NullOr(Schema.Array(EnvironmentId)),
+);
+
+/** Which computer the user says a client belongs to, by client id. Changes what is shown only. */
+export const saidStore = stored(
+  "machine-clients",
+  {} as Readonly<Record<string, EnvironmentId>>,
+  Schema.Record(Schema.String, EnvironmentId),
+);
+
+const LinkPairs = Schema.Array(Schema.Struct({ from: EnvironmentId, to: EnvironmentId }));
+
+/** Links the user asked for that a machine was off for, or that failed. Tried again on connect. */
+export const openLinksStore = stored(
+  "machine-links-open",
+  [] as ReadonlyArray<LinkPair>,
+  LinkPairs,
+);
+
+export const setLinkOpen = (pair: LinkPair, open: boolean) =>
+  openLinksStore.update((pairs) => {
+    const others = pairs.filter((candidate) => linkPairKey(candidate) !== linkPairKey(pair));
+    return open ? [...others, pair] : others;
+  });

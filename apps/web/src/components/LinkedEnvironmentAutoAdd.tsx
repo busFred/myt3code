@@ -28,6 +28,7 @@ import {
   useClientSettingsHydrated,
 } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { isBeingRemoved } from "../settingsWindow/machines/removing";
 import { peerLinkEnvironment, usePeerLinkHosts } from "../state/peerLinks";
 
 const quiet = { reportFailure: false, reportDefect: false } as const;
@@ -94,7 +95,8 @@ const autoAdd = createLinkedEnvironmentAutoAdder(
 const isWanted = (environmentId: EnvironmentId) =>
   getClientSettings().autoAddLinkedEnvironments &&
   !readEntries().has(environmentId) &&
-  !readRemoved().includes(environmentId);
+  !readRemoved().includes(environmentId) &&
+  !isBeingRemoved(environmentId);
 
 function AutoAddFrom({
   environmentId,
@@ -144,7 +146,7 @@ function LinkPairedMachines({ enabled }: { readonly enabled: boolean }) {
       state && {
         ...state,
         enabled,
-        excluded: (id) => skipAutoLink(state.source, id),
+        excluded: (id) => skipAutoLink(state.source, id) || isBeingRemoved(id),
       },
     );
   }, [enabled, state, sync]);
