@@ -5113,6 +5113,9 @@ export function useComposerThreadDraft(threadRef: ComposerThreadTarget): Compose
   });
 }
 
+export const readComposerThreadDraft = (threadRef: ComposerThreadTarget) =>
+  getComposerDraftState(useComposerDraftStore.getState(), threadRef) ?? EMPTY_THREAD_DRAFT;
+
 function computeUnsentDraftKeys(
   state: Pick<ComposerDraftStoreState, "draftsByThreadKey" | "draftThreadsByThreadKey">,
 ): ReadonlySet<string> {

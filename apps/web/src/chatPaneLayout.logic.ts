@@ -967,7 +967,8 @@ export function paneWindowOwnerTab(layouts: PaneLayouts, windowId: number): Pane
   return (
     tools.find((tab) => chatTabKey(tab) === entry?.lastToolTabKey) ??
     tools[0] ??
-    lastFocusedChatTab(layouts.layout)
+    // A workspace's empty group must not work for a thread of the main window.
+    (entry?.workspaceId === undefined ? lastFocusedChatTab(layouts.layout) : null)
   );
 }
 

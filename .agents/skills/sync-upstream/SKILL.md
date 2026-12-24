@@ -248,4 +248,14 @@ grep -n 'Keybindings.layerWithPresets' apps/server/src/server.ts
 vp test run packages/shared/src/keybindingPresets.test.ts apps/server/src/keybindings.test.ts
 ```
 
+**Workspace windows:** a session can be open in the main window and in each workspace at once. New code
+that asks for "the window of this thread" must say from which window. Expect passing tests, and only
+`chatPaneActions.ts` and `toolTabBridge.ts` for the second line:
+
+```bash
+vp test run apps/web/src/chatPaneLayout.logic.test.ts apps/web/src/toolTabBridge.test.ts
+git grep -l 'findPaneTabWindow(' -- apps/web/src ':!*.test.*' ':!*.logic.ts'
+vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'in the main window and in a workspace'
+```
+
 When the owner decides something new like this, add it here in the same commit.
