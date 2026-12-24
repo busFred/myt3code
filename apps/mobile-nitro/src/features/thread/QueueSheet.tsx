@@ -27,7 +27,6 @@ import {
 import { markdownMathRanges } from "@t3tools/shared/markdownMath";
 import { T3UIKit } from "app-t3uikit";
 import * as Cause from "effect/Cause";
-import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import { msg, plural, part } from "gt-i18n";
 import { useEffect, useRef, useState } from "react";
@@ -185,18 +184,6 @@ function ThreadQueue(props: { readonly target: QueueTarget }) {
 
   return (
     <ScrollPage paddingHorizontal={20} paddingTop={8} paddingBottom={24} background={theme.sheet}>
-      {workflow?.laterAt != null ? (
-        <Text key="later" fontSize={14} color={theme.muted} layout={{ paddingTop: 12 }}>
-          {m(
-            msg`Waiting until ${{
-              time: new Date(DateTime.toEpochMillis(workflow.laterAt)).toLocaleTimeString([], {
-                hour: "numeric",
-                minute: "2-digit",
-              }),
-            }}`,
-          )}
-        </Text>
-      ) : null}
       {workflow?.isHeld && queuedRuns.length > 0 ? (
         <View key="held" layout={{ gap: 8, paddingTop: 12, paddingBottom: 12 }}>
           <Text fontSize={14} color={theme.muted}>

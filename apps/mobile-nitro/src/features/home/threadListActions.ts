@@ -46,7 +46,7 @@ import { showThreadUndoNotice } from "./threadUndoNotice.ts";
 // native menus and swipes, outside React.
 
 type Thread = EnvironmentThreadShell;
-type ListAction = "archive" | "delete" | "settle" | "unsettle" | "promote";
+type ListAction = "archive" | "delete" | "settle" | "unsettle";
 
 const threadKey = (thread: Pick<Thread, "environmentId" | "id">) =>
   `${thread.environmentId}:${thread.id}`;
@@ -56,7 +56,6 @@ const ACTION_FAILURE_TITLES: Record<ListAction, string> = {
   delete: msg("Could not delete thread"),
   settle: msg("Could not settle thread"),
   unsettle: msg("Could not un-settle thread"),
-  promote: msg("Could not turn the side chat into a session"),
 };
 
 const ACTION_FAILURES: Record<ListAction, string> = {
@@ -64,7 +63,6 @@ const ACTION_FAILURES: Record<ListAction, string> = {
   delete: msg("The thread could not be deleted."),
   settle: msg("The thread could not be settled."),
   unsettle: msg("The thread could not be un-settled."),
-  promote: msg("The side chat could not be turned into a session."),
 };
 
 function failureText(cause: Cause.Cause<unknown>, fallback: string): string {
@@ -178,9 +176,7 @@ async function executeAction(
               ? threadEnvironment.settle
               : action === "archive"
                 ? threadEnvironment.archive
-                : action === "promote"
-                  ? threadEnvironment.promoteSideChat
-                  : threadEnvironment.delete,
+                : threadEnvironment.delete,
             target,
             { reportFailure: false },
           );
@@ -386,17 +382,6 @@ export async function settleThread(input: Thread) {
 
 export function unsettleThread(thread: Thread) {
   return executeAction("unsettle", liveThread(thread));
-}
-
-export function promoteSideChat(thread: Thread) {
-  return executeAction("promote", liveThread(thread));
-}
-
-export function supportsSideChatPromotion(thread: Thread) {
-  return (
-    appAtomRegistry.get(environmentServerConfigsAtom).get(thread.environmentId)?.environment
-      .capabilities.sideChatPromotion === true
-  );
 }
 
 const SNOOZE_UNITS = [

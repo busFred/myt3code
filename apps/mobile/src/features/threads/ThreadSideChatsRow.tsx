@@ -7,15 +7,12 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import { cn } from "../../lib/cn";
-import {
-  environmentSupportsSideChatPromotion,
-  useThreadListActions,
-} from "../home/useThreadListActions";
+import { useThreadListActions } from "../home/useThreadListActions";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
 
 /**
  * The thread's side chats. Each opens as a normal thread, so its approvals and questions can be
- * answered from the phone; a long press settles one, makes it a session, or deletes it.
+ * answered from the phone; a long press deletes one.
  */
 export function ThreadSideChatsRow(props: {
   readonly sideChats: ReadonlyArray<EnvironmentThreadShell>;
@@ -23,8 +20,7 @@ export function ThreadSideChatsRow(props: {
 }) {
   const { sideChats } = props;
   const openLinkedThread = useOpenLinkedThread();
-  const { confirmDeleteThread, promoteSideChat, settleThread, unsettleThread } =
-    useThreadListActions();
+  const { confirmDeleteThread } = useThreadListActions();
   const gt = useGT();
   if (sideChats.length === 0) return null;
   return (
@@ -56,29 +52,12 @@ export function ThreadSideChatsRow(props: {
         <View className="flex-row gap-1 pr-4">
           {sideChats.map((sideChat) => {
             const needs = resolveThreadRequest(sideChat);
-            const settled = sideChat.settledOverride === "settled";
             return (
               <Menu
                 key={sideChat.id}
                 shouldOpenOnLongPress
                 title={sideChat.title}
                 actions={[
-                  settled
-                    ? {
-                        id: "unsettle",
-                        title: gt`Un-settle side chat`,
-                        image: "arrow.uturn.backward",
-                      }
-                    : { id: "settle", title: gt`Settle side chat`, image: "checkmark" },
-                  ...(environmentSupportsSideChatPromotion(sideChat.environmentId)
-                    ? [
-                        {
-                          id: "promote",
-                          title: gt`Turn into a session`,
-                          image: "arrow.triangle.branch" as const,
-                        },
-                      ]
-                    : []),
                   {
                     id: "delete",
                     title: gt`Delete side chat`,
@@ -87,9 +66,6 @@ export function ThreadSideChatsRow(props: {
                   },
                 ]}
                 onPressAction={({ nativeEvent }) => {
-                  if (nativeEvent.event === "settle") void settleThread(sideChat);
-                  if (nativeEvent.event === "unsettle") void unsettleThread(sideChat);
-                  if (nativeEvent.event === "promote") void promoteSideChat(sideChat);
                   if (nativeEvent.event === "delete") confirmDeleteThread(sideChat);
                 }}
               >
