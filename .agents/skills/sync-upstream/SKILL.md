@@ -123,6 +123,15 @@ git grep -nE 'i18n:(check|generate|translate)' -- '*package.json' .github script
 grep -n '^- English only' AGENTS.md
 ```
 
+**Settings apply everywhere, with differences:** a new upstream setting goes into `SERVER_SETTINGS`
+or into the reasons it stays out; an app setting travels unless `STAYS_HERE` names it. Expect passing
+tests, and read upstream's new setting names against both lists:
+
+```bash
+vp test run packages/shared/src/everywhereSettings.test.ts apps/web/src/settingsWindow/everywhere/scopes.test.ts
+git diff OLD NEW -- packages/contracts/src/settings.ts | grep -E '^\+  [a-zA-Z]+: '
+```
+
 **Stable releases only:** no nightly choice in a settings page or menu. Expect `= false` once, the
 two places that read it, and two `value="nightly"` options, both in `SettingsPanels.tsx` behind it:
 
