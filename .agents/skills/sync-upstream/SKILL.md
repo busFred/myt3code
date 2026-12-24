@@ -310,9 +310,11 @@ grep -n 'Restart the service and update the desktop app' apps/server/src/cli/upd
 ```
 
 **Project colors:** no two projects share a color until all 17 are used, and only the icon shows it
-unless the user picks the rows too. Expect passing tests and `"icon" as const` as the default:
+unless the user picks the rows too. Without that, project rows have a plain gray band, because colored
+neighbors clash. Expect passing tests, `"icon" as const` as the default and one line for the band:
 
 ```bash
+grep -n 'bg-foreground/9' apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
 grep -A2 'projectColorMode:' packages/contracts/src/settings.ts
 vp test run apps/web/src/projectIdentity.test.ts
 ```
