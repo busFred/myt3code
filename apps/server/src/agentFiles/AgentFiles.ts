@@ -56,7 +56,8 @@ const MAX_FOLDER_ENTRIES = 1_500;
 const MAX_FOLDER_DEPTH = 10;
 const MAX_IMPORT_FILES = 2_000;
 const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
-const UNLISTED_NAMES = new Set(["node_modules", "__pycache__", ".venv", ".DS_Store"]);
+// `.in_use` is where Claude marks a plugin version its sessions run.
+const UNLISTED_NAMES = new Set(["node_modules", "__pycache__", ".venv", ".DS_Store", ".in_use"]);
 const SKILL_FILE = "SKILL.md";
 
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettings);

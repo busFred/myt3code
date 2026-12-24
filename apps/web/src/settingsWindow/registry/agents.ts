@@ -58,8 +58,71 @@ export const AGENTS_GROUP = {
         },
       ],
     },
-    { id: "agents-skills", name: msg("Skills"), sections: [] },
-    { id: "agents-instructions", name: msg("Instructions"), sections: [] },
+    {
+      id: "agents-skills",
+      name: msg("Skills"),
+      sections: [
+        {
+          id: "skills-files",
+          name: "",
+          settings: [
+            {
+              id: "skill-files",
+              name: msg("Skills"),
+              help: msg("Read and edit the files of your skills and plugins."),
+            },
+          ],
+        },
+        {
+          id: "skills-create",
+          name: "",
+          screen: "create",
+          settings: [{ id: "skill-create", name: msg("Create a skill") }],
+        },
+        {
+          id: "skills-import",
+          name: "",
+          screen: "import",
+          settings: [
+            {
+              id: "skill-import",
+              name: msg("Import a skill folder"),
+              help: msg("Copies a folder with a SKILL.md into your own skills."),
+            },
+          ],
+        },
+        {
+          id: "skills-link",
+          name: "",
+          screen: "link",
+          settings: [
+            {
+              id: "skill-link",
+              name: msg("Link a skills repo"),
+              help: msg("Shows your own copy of a skills or plugin repo, so you can edit it."),
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "agents-instructions",
+      name: msg("Instructions"),
+      sections: [
+        {
+          id: "instructions-files",
+          name: "",
+          settings: [
+            {
+              id: "instruction-files",
+              name: msg("Instructions"),
+              help: msg("What every session of an agent is told first."),
+              keywords: ["CLAUDE.md", "AGENTS.md", "GEMINI.md"],
+            },
+          ],
+        },
+      ],
+    },
     {
       id: "agents-tools",
       name: msg("Tools"),
