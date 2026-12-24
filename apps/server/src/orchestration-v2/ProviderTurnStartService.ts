@@ -99,6 +99,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { restartSteerPrompt } from "./restartSteerPrompt.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { planRefusedTryWithdrawal } from "./refusedLimitTry.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import {
@@ -3523,6 +3524,18 @@ export const layer: Layer.Layer<
             }),
           ),
         loadUnsettledWork: runControls.loadUnsettledWork,
+        // A delegated run waits for its launch, so it can also wait again.
+        ...(admissionValid === undefined && run.limitTryOfRunId === undefined
+          ? {}
+          : {
+              withdrawRefusedTry: (refused) =>
+                withdrawRefusedTry({
+                  ...refused,
+                  run: runningRun,
+                  rootNode: runningRootNode,
+                  attempt: runningAttempt,
+                }),
+            }),
         message: {
           messageId: message.id,
           text: userText,
@@ -3541,6 +3554,81 @@ export const layer: Layer.Layer<
         runtimePolicy: resolvedRuntimePolicy,
       });
     });
+
+    const withdrawRefusedTry = Effect.fn("ProviderTurnStartService.withdrawRefusedTry")(
+      function* (
+        input: Pick<
+          Parameters<typeof planRefusedTryWithdrawal>[0],
+          "run" | "rootNode" | "attempt" | "providerThread" | "restoredHandoffs" | "refusal"
+        >,
+      ) {
+        const { run, attempt } = input;
+        const own = yield* projectionStore.getThreadRecords(
+          run.threadId,
+          ["messages", "turnItems", "subagents", "providerSessions"],
+          {
+            messageRunIds: [run.id],
+            messageRoles: ["assistant"],
+            turnItemRunIds: [run.id],
+            subagentRunIds: [run.id],
+          },
+        );
+        const { runs } = yield* projectionStore.getThreadRecords(run.threadId, ["runs"], {
+          runStatuses: ["queued"],
+        });
+        const plan = planRefusedTryWithdrawal({
+          ...input,
+          records: { ...own, runs },
+          promptItemId: idAllocator.derive.userTurnItem({ messageId: run.userMessageId }),
+          nextAttemptId: idAllocator.derive.runAttempt({
+            runId: run.id,
+            attemptOrdinal: attempt.attemptOrdinal + 1,
+          }),
+          now: yield* DateTime.now,
+        });
+        if (plan === undefined) return false;
+        const signal = (name: string) =>
+          idAllocator.derive.runSignalTurnItem({ runId: run.id, signal: name });
+        const { committed } = yield* eventSink.writeIfRunCurrent({
+          threadId: run.threadId,
+          runId: run.id,
+          activeAttemptId: attempt.id,
+          expectedStatus: "running",
+          // A Stop that came first stands.
+          unlessInterruptRequested: {
+            requestId: signal("interrupt-request"),
+            resultId: signal("interrupt-result"),
+          },
+          keepStoredContextUsage: true,
+          commandId: plan.commandId,
+          events: yield* Effect.forEach(plan.events, (event) =>
+            Effect.map(
+              idAllocator.allocate.event({ threadId: run.threadId }),
+              (id): OrchestrationV2DomainEvent => ({ ...event, id }) as OrchestrationV2DomainEvent,
+            ),
+          ),
+          effects: plan.effects,
+          // The queue takes over a steer that was not read yet.
+          cancelUnsettledEffects: {
+            effectTypes: ["provider-turn.steer"],
+            reason: `Run ${run.id} was refused by its usage limit.`,
+          },
+        });
+        return committed;
+      },
+      (effect, { run }) =>
+        effect.pipe(
+          Effect.catchCauseIf(
+            (cause) => !Cause.hasInterruptsOnly(cause),
+            (cause) =>
+              Effect.logWarning("Could not take back a turn its usage limit refused", {
+                runId: run.id,
+                cause,
+              }).pipe(Effect.as(false)),
+          ),
+          Effect.orDie,
+        ),
+    );
 
     /** Shows in the thread that a usage limit keeps its run from starting. */
     const recordLaunchWait = Effect.fn("ProviderTurnStartService.recordLaunchWait")(
@@ -3567,7 +3655,7 @@ export const layer: Layer.Layer<
               payload: {
                 id: idAllocator.derive.runSignalTurnItem({
                   runId: run.id,
-                  signal: `launch-held:${attemptId}`,
+                  signal: "launch-held",
                 }),
                 threadId: run.threadId,
                 runId: run.id,

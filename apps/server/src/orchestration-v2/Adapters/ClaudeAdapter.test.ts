@@ -6048,6 +6048,8 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
         terminal.failure.class,
         row.seconds > 0 || row.proxy ? "usage_limit" : "provider_error",
       );
+      if (terminal.failure.class === "usage_limit")
+        AdapterHarness.assertRefusedWithoutWork(h.harness);
       if (row.seconds > 0) {
         const modelReset = DateTime.formatIso(
           DateTime.makeUnsafe(DateTime.toEpochMillis(now) + row.seconds * 1_000),

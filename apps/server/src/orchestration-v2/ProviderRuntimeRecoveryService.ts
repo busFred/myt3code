@@ -32,6 +32,7 @@ import {
 } from "./RestartContinuation.ts";
 import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
 import { queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
+import { MAX_OVERDUE_ARM_MS } from "./usageLimitRecovery.ts";
 import {
   endOrphanedNativeSubagent,
   endRunlessRootTurns,
@@ -260,6 +261,8 @@ export const make = Effect.gen(function* () {
       trigger: "startup" | "shutdown",
       continueAfterRestart: boolean,
       stoppedThisPass: ReadonlyMap<string, RecoverySession> = new Map(),
+      /** A usage limit stopped the thread, so what its queue holds waits for that to end. */
+      limited = false,
     ) {
       const now = yield* DateTime.now;
       const projection = yield* rewindUnacceptedRuns(stored);
@@ -431,6 +434,13 @@ export const make = Effect.gen(function* () {
       const bufferedMessageIds = new Set(
         queuedMessages.filter(isBufferedProviderNotification).map((message) => message.id),
       );
+      const unattendedMessageIds = new Set(
+        queuedMessages
+          .filter(
+            (message) => message.createdBy !== "user" || message.scheduledTaskId !== undefined,
+          )
+          .map((message) => message.id),
+      );
       const retryableMessageIds = new Set(
         queuedMessages
           .filter(
@@ -592,6 +602,8 @@ export const make = Effect.gen(function* () {
           continue;
         }
         if (run.queueHeld === true && retryableRuns.length === 0) continue;
+        // Its queue starts only once the limit ends, not at boot, and nobody is there to resume it.
+        if (limited && unattendedMessageIds.has(run.userMessageId)) continue;
         events.push({
           id: yield* allocateEventId(),
           type: "run.updated",
@@ -1118,24 +1130,27 @@ export const make = Effect.gen(function* () {
   const reconcile = Effect.fn("ProviderRuntimeRecoveryService.reconcile")(function* (
     trigger: "startup" | "shutdown",
   ) {
+    const now = yield* DateTime.now;
+    const limited = yield* projections
+      .getLimitRecoveryCandidates({
+        now,
+        autoResume: false,
+        snooze: false,
+        limitsAfter: DateTime.subtract(now, { milliseconds: MAX_OVERDUE_ARM_MS }),
+      })
+      .pipe(
+        Effect.mapError(
+          (cause) => new ProviderRuntimeRecoveryError({ operation: "read-projections", cause }),
+        ),
+      );
+    const limitedThreadIds = new Set(limited.map((thread) => thread.id));
     if (trigger === "startup" && Option.isSome(launches)) {
       // Check the current allowance before resending a parked child on this instance.
-      const now = yield* DateTime.now;
-      const limited = yield* projections
-        .getLimitRecoveryCandidates({
-          now,
-          autoResume: false,
-          snooze: false,
-          activeLimitsOnly: true,
-        })
-        .pipe(
-          Effect.mapError(
-            (cause) => new ProviderRuntimeRecoveryError({ operation: "read-projections", cause }),
-          ),
-        );
       for (const thread of limited) {
+        const { usageLimitResetAt: resetAt } = thread;
+        if (resetAt != null && Date.parse(resetAt) <= DateTime.toEpochMillis(now)) continue;
         yield* launches.value.observe(thread.providerInstanceId, {
-          resetAt: thread.usageLimitResetAt ?? null,
+          resetAt: resetAt ?? null,
           model: thread.latestRunModel,
           updatedAt: thread.latestRunCompletedAt ?? thread.updatedAt,
         });
@@ -1176,7 +1191,13 @@ export const make = Effect.gen(function* () {
             continueAfterRestart !== null &&
             resolveProjectSettings(continueAfterRestart, projection.thread.projectId).settings
               .continueThreadsAfterServerUpdate;
-          const result = yield* reconcileProjection(projection, trigger, enabled, stoppedThisPass);
+          const result = yield* reconcileProjection(
+            projection,
+            trigger,
+            enabled,
+            stoppedThisPass,
+            limitedThreadIds.has(threadId),
+          );
           for (const session of projection.providerSessions) {
             if (session.status !== "stopped" && session.status !== "error") {
               stoppedThisPass.set(session.id, session);

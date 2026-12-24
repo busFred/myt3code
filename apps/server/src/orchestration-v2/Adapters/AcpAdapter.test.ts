@@ -900,6 +900,7 @@ describe("AcpAdapter", () => {
       assert.equal(t1.terminal.failure?.class, "usage_limit");
       assert.include(t1.terminal.failure?.message ?? "", "Rate limit exceeded for mistral");
       if (t1.terminal.status === "failed") assert.equal(t1.terminal.retry?.attempt, 2);
+      AdapterHarness.assertRefusedWithoutWork(acp.harness);
     }).pipe(Effect.provide(layerTest)),
   );
 

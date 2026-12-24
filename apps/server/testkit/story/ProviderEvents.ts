@@ -518,6 +518,39 @@ export const ProviderEvents = {
         };
       }),
     ),
+  /** The session reports an error of its own, as OpenCode and Muse do before a failed turn ends. */
+  sessionError: (threadId: ThreadId, message: string) =>
+    builder(
+      threadId,
+      `session error ${JSON.stringify(clip(message, 28))}`,
+      Effect.fn("Story.Provider.sessionError")(function* (turn, ctx) {
+        const { providerSessions } = yield* projectionOf(ctx.orchestrator, turn.threadId);
+        const session = providerSessions.at(-1);
+        if (session === undefined)
+          return yield* new StepFailed({
+            message: `Provider.sessionError: ${turn.threadId} has no session`,
+          });
+        return {
+          events: [
+            {
+              type: "provider_session.updated",
+              driver: turn.driver,
+              providerSession: {
+                ...session,
+                status: "error",
+                lastError: message,
+                updatedAt: yield* DateTime.now,
+              },
+            },
+          ],
+          ingested: (event) =>
+            event.type === "provider-session.updated" &&
+            event.threadId === turn.threadId &&
+            event.payload.lastError === message,
+        };
+      }),
+    ),
+
   /** The root turn fails; `childTurnsContinue` leaves its native children running. */
   turnFailed: (
     threadId: ThreadId,
@@ -575,7 +608,13 @@ export const ProviderEvents = {
               ...(input.childTurnsContinue === true ? { childTurnsContinue: true } : {}),
             },
           ],
-          ingested: runIs(turn, "failed"),
+          // A refused try goes back to where it came from instead of failing.
+          ingested: (event) =>
+            runIs(turn, "failed")(event) ||
+            (input.class === "usage_limit" &&
+              event.type === "run.updated" &&
+              event.payload.id === turn.runId &&
+              ["cancelled", "queued", "starting"].includes(event.payload.status)),
         };
       }),
     ),

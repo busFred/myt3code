@@ -348,6 +348,8 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
             creationSource: "mcp",
           }),
         ),
+        // It did some work first, so it fails instead of waiting for its launch again.
+        Story.emit(Provider.commandItem(child, { id: "ls", command: "ls", status: "completed" })),
         Story.emit(
           Provider.turnFailed(child, {
             message: "Usage limit reached",
