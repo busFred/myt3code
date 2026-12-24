@@ -52,12 +52,16 @@ import {
   CircleCheckIcon,
   CircleDashedIcon,
   CircleDotDashedIcon,
+  CircleQuestionMarkIcon,
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
   GripVerticalIcon,
+  HandIcon,
+  MessageSquareIcon,
   PinIcon,
   PinOffIcon,
+  ShieldCheckIcon,
   SquarePenIcon,
   TerminalIcon,
   Undo2Icon,
@@ -162,11 +166,10 @@ import {
   SidebarThreadHostPressureLine,
 } from "./SidebarThreadHostPressure";
 import { MiddleTruncate } from "../ui/middle-truncate";
-import {
-  resolveSidebarStatusDot,
-  SidebarDottedIcon,
-  type SidebarStatusDot,
-} from "./SidebarStatusDot";
+import { SESSION_ROW_START } from "./sessionRowStart";
+import { SECTION_SEPARATOR_CLASS_NAME, SidebarSectionLine } from "./SidebarSectionLine";
+import type { NeedsYouKind } from "./needsYou.logic";
+import { resolveSidebarStatusDot, SidebarDottedIcon, SidebarRowDot } from "./SidebarStatusDot";
 import {
   resolveSidebarRowLines,
   sidebarRowItemFlexClassName,
@@ -333,29 +336,6 @@ export function SidebarProviderStack(props: {
       })}
       {current}
     </span>
-  );
-}
-
-/** The agent a row belongs to, with the row's status dot. */
-export function SidebarAgentIcon(props: {
-  dot: SidebarStatusDot | null;
-  provider: SidebarProviderEntry | null;
-}) {
-  const { provider } = props;
-  return (
-    <SidebarDottedIcon dot={props.dot} className="mt-px">
-      {provider ? (
-        <ProviderInstanceIcon
-          driverKind={provider.driverKind}
-          displayName={provider.displayName}
-          acpRegistryAgentId={provider.acpRegistryAgentId}
-          acpRegistryIconUrl={provider.acpRegistryIconUrl}
-          iconClassName="size-4"
-        />
-      ) : (
-        <BotIcon aria-hidden className="size-4 text-icon-muted" />
-      )}
-    </SidebarDottedIcon>
   );
 }
 
@@ -929,8 +909,51 @@ export function ThreadTopStatusLabel(props: {
   );
 }
 
+const NEEDS_YOU_ICONS = {
+  approval: ShieldCheckIcon,
+  input: CircleQuestionMarkIcon,
+  beside: CircleQuestionMarkIcon,
+  action: HandIcon,
+  request: MessageSquareIcon,
+} satisfies Record<NeedsYouKind, typeof HandIcon>;
+
+function needsYouLabel(gt: ReturnType<typeof useGT>, kind: NeedsYouKind) {
+  switch (kind) {
+    case "approval":
+      return gt`Needs your approval`;
+    case "input":
+      return gt`Asks a question and waits`;
+    case "beside":
+      return gt`Asks a question and goes on`;
+    case "action":
+      return gt`Waits for something only you can do`;
+    case "request":
+      return gt`A guest's message waits for you`;
+  }
+}
+
+// The edge is a border, the one part of these colors a contrast theme keeps.
+function needsYouSurfaceClassName(kind: NeedsYouKind, current: boolean) {
+  return cn(
+    "text-sidebar-foreground before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:border-s-3",
+    kind === "beside"
+      ? cn(
+          "before:border-info",
+          current ? "bg-info/40 ring-1 ring-inset ring-info" : "bg-info/20 hover:bg-info/28",
+        )
+      : cn(
+          "before:border-attention-edge",
+          current
+            ? "bg-attention/50 ring-1 ring-inset ring-attention-edge"
+            : "bg-attention/26 hover:bg-attention/36",
+        ),
+  );
+}
+
 type SidebarThreadRowProps = {
   sessionRow?: boolean;
+  /** What the session waits for, on its row in the Needs you section. */
+  needsYou?: NeedsYouKind | undefined;
   /** The color of the project folder this row sits in. */
   projectColor?: ProjectIconColor | undefined;
   onMovePin?: ((key: string, over: string | number, preview?: boolean) => boolean) | undefined;
@@ -1324,6 +1347,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     },
   )}`;
   const sectionLabel = props.sectionNeedsUser ? gt`A thread in its sections needs you` : null;
+  const { needsYou } = props;
+  const waitLabel = needsYou ? needsYouLabel(gt, needsYou) : null;
   // The status takes the time's place, wherever the layout puts the time.
   const statusNode = pendingSync ? (
     <PendingSyncLabel />
@@ -1350,7 +1375,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       statusLines={
         props.sessionRow ? (
           <>
-            {statusNode ? <div>{statusNode}</div> : null}
+            {waitLabel ? (
+              <div className="font-medium">{waitLabel}</div>
+            ) : statusNode ? (
+              <div>{statusNode}</div>
+            ) : null}
             {runningSubagents > 0 ? <div>{subagentsLabel}</div> : null}
             {sectionLabel ? <div>{sectionLabel}</div> : null}
           </>
@@ -1495,18 +1524,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     variantAction === "unsettle" &&
       !props.isActive &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
-    props.isActive
-      ? cn(
-          "text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
-          props.sessionRow ? "bg-sidebar-row-selected" : "bg-sidebar-row-active",
-        )
-      : isSelected || props.sweepAction !== null
-        ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
-        : hasUnsentDraft
-          ? cn(draftSurfaceClassName, "text-sidebar-foreground")
-          : shouldRecede
-            ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-            : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
+    props.isActive &&
+      "forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
+    needsYou
+      ? needsYouSurfaceClassName(needsYou, props.isActive || isSelected)
+      : props.isActive
+        ? cn(
+            "text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70",
+            props.sessionRow ? "bg-sidebar-row-selected" : "bg-sidebar-row-active",
+          )
+        : isSelected || props.sweepAction !== null
+          ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
+          : hasUnsentDraft
+            ? cn(draftSurfaceClassName, "text-sidebar-foreground")
+            : shouldRecede
+              ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+              : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
     shouldRecede &&
       !props.sessionRow &&
       (status === "preparing" || status === "working") &&
@@ -1552,11 +1585,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
-    statusLabel: pendingSync ? gt`Pending` : (topStatus?.label ?? null),
+    statusLabel: pendingSync ? gt`Pending` : (waitLabel ?? topStatus?.label ?? null),
     projectDisplayName: props.projectDisplayName,
     // A session row shows these only in its tooltip.
     details: props.sessionRow
-      ? [props.environmentLabel, runningSubagents > 0 ? subagentsLabel : null, sectionLabel]
+      ? [
+          providerEntry?.displayName ?? null,
+          props.environmentLabel,
+          runningSubagents > 0 ? subagentsLabel : null,
+          sectionLabel,
+        ]
       : [],
     isActive: props.isActive,
   });
@@ -2030,18 +2068,33 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
   // The pin sits after a leading project icon, where it sat before the line could be arranged.
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
-  const sessionIcon = props.sessionRow ? (
-    <SidebarAgentIcon
-      dot={
-        props.sectionNeedsUser
-          ? "attention"
-          : pendingSync
-            ? "waiting"
-            : resolveSidebarStatusDot(status, isUnread)
-      }
-      provider={providerEntry}
-    />
-  ) : null;
+  const sessionDot = needsYou
+    ? needsYou === "beside"
+      ? "working"
+      : "attention"
+    : props.sectionNeedsUser
+      ? "attention"
+      : pendingSync
+        ? "waiting"
+        : resolveSidebarStatusDot(status, isUnread);
+  const NeedsYouIcon = needsYou ? NEEDS_YOU_ICONS[needsYou] : null;
+  const sessionIcon =
+    props.sessionRow && NeedsYouIcon ? (
+      <>
+        <NeedsYouIcon
+          aria-hidden
+          className={cn(
+            "mt-0.5 size-3.5 shrink-0",
+            needsYou === "beside" ? "text-info-foreground" : "text-attention-foreground",
+          )}
+        />
+        {projectFavicon ? (
+          <SidebarDottedIcon dot={sessionDot} className="mt-px">
+            {projectFavicon}
+          </SidebarDottedIcon>
+        ) : null}
+      </>
+    ) : null;
   const sessionTime =
     variantAction === "unsnooze" && props.snoozedUntil !== null ? (
       <span className="inline-flex items-center gap-1 text-info-foreground">
@@ -2053,13 +2106,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ) : (
       activityTime
     );
-  const sessionProject = props.sessionRow && props.section === "pinned" ? props.project : null;
+  const sessionProject =
+    props.sessionRow && props.section === "pinned" && !needsYou ? props.project : null;
   const metaLine = (props.sessionRow ? sessionProject === null : bottomFolds) ? null : (
     <div
       className={cn(
         // A kept line holds its height with nothing on it.
         "flex min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
-        props.sessionRow ? "h-4 ps-6" : "mt-0.5 min-h-4",
+        props.sessionRow ? "h-4" : "mt-0.5 min-h-4",
         // Clipped across only: the line can be shorter than the badge's reach below the icon.
         LINE_BADGE_ROOM_CLASS_NAME,
         titleLine === "bottom" &&
@@ -2090,6 +2144,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
   const inProjectFolder = props.sessionRow && props.navigationParent?.startsWith("folder:");
+  const inSection = props.sessionRow && props.navigationParent?.includes(":group:section:");
+  const rowPlace = variant === "outline" ? "group" : inProjectFolder || inSection ? "line" : "edge";
   const nestedChats = props.SessionControls ? (
     <props.SessionControls
       sessionKey={threadKey}
@@ -2102,7 +2158,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       sectionReveal={props.sectionReveal ?? null}
       sectionRevealKey={props.sectionRevealKey ?? null}
       familyMounted={props.isActive}
-      inProjectFolder={!!inProjectFolder}
+      place={rowPlace}
+      // Needs you stays short, and opens only what holds the thread that asks.
+      startsOpen={needsYou === undefined || props.sectionNeedsUser === true}
+      buttonAtEnd={needsYou !== undefined}
       providerEntries={props.sessionProviderEntries ?? NO_PROVIDER_ENTRIES}
       onNavigate={props.onThreadClick}
     />
@@ -2160,7 +2219,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           (outline || props.sessionRow) && "relative",
           // Rows paint only inside their own box, so the list's 1px gap moves inside the row and
           // the project guide runs unbroken from row to row.
-          props.sessionRow && "group/thread-item -mb-px border-b border-sidebar-border pb-px",
+          props.sessionRow && "group/thread-item",
+          inSection
+            ? SECTION_SEPARATOR_CLASS_NAME
+            : props.sessionRow && "-mb-px border-b border-sidebar-border pb-px",
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
             props.groupTint &&
@@ -2184,6 +2246,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 : "bg-sidebar-border",
             )}
           />
+        ) : inSection ? (
+          <SidebarSectionLine />
+        ) : null}
+        {props.sessionRow && !needsYou ? (
+          <SidebarRowDot dot={sessionDot} className={SESSION_ROW_START[rowPlace].dot} />
         ) : null}
         {outline && props.dragInGroup !== false ? (
           // One opacity group: the rail and the branch share pixels where they meet, and two
@@ -2234,14 +2301,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     )
                   : cn("flex items-center gap-2.5 px-2.5", props.sessionRow ? "h-7" : "h-9"),
                 // Lines titles up with the folder name, past its chevron and icon.
-                // Session rows step in just past their chats chevron, under the project icon.
-                outline
-                  ? "ps-3"
+                needsYou
+                  ? cn("ps-2", nestedChats !== null && "pe-6")
                   : props.sessionRow
-                    ? inProjectFolder
-                      ? "ps-6.5"
-                      : "ps-5"
-                    : inFolder && "ps-9",
+                    ? SESSION_ROW_START[rowPlace].title
+                    : outline
+                      ? "ps-3"
+                      : inFolder && "ps-9",
               )}
               onClick={handleClick}
               onAuxClick={props.sessionRow ? handleClick : undefined}
