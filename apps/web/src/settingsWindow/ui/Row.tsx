@@ -62,13 +62,14 @@ function RowWithDifferences({
   readonly binding: RowBinding;
 }) {
   const m = useMessages();
-  const { places, set } = useEverywhereSetting(binding.setting, binding.part);
+  const { places, set, standard } = useEverywhereSetting(binding.setting, binding.part);
   const { setting, name, note } = props;
   const differs = setting?.differs;
   const differences = useDifferences({
     name: setting === undefined ? (typeof name === "string" ? name : "") : m(setting.name),
     kind: binding.kind,
     places,
+    standard,
     of:
       differs === "project" || differs === "computer"
         ? differs

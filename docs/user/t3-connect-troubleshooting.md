@@ -7,7 +7,7 @@ A T3 Connect connection passes through four stages:
 3. **The host's tunnel** (`cloudflared`) forwards the request to the host.
 4. **T3 Code on the host** answers.
 
-When a connection fails, open **Settings → Machines → My machines** and select the machine: **Status** says what went wrong. On the host itself, run `t3 connect status` or check **Anywhere, with T3 Connect** in **Settings → Machines → Network**.
+When a connection fails, open **Settings → Machines → My machines** and select the machine. **Status** says what went wrong, and **Why?** shows the steps on the way, the one that failed, and what to try. **Copy diagnostics** there copies it all. On the host itself, run `t3 connect status` or check **Anywhere, with T3 Connect** in **Settings → Machines → Network**.
 
 ## The host's tunnel is offline
 
@@ -53,7 +53,7 @@ The issue is on the client device's network:
 - **Link not yet applied**: Restart T3 Code on the host (`t3 service restart` or restart desktop app).
 - **Expired session**: Sign out of T3 Connect and sign back in.
 - **Waiting for device approval**: Approve the displayed code from an existing device or run `t3 auth connect-device approve <code>` on the host ([Approve new devices](./remote-access.md#approve-new-devices)).
-- **Machine limit reached**: Deregister an unused host or [link a paid T3 Chat account](./remote-access.md#more-machines-with-t3-chat), then restart the host.
+- **Machine limit reached**: Take an unused host off your account or [link a paid T3 Chat account](./remote-access.md#more-machines-with-t3-chat), then restart the host.
 
 ## The clock is off
 
@@ -67,7 +67,7 @@ Update T3 Code on the host machine ([Updating T3 Code](./updating.md)).
 
 | Error                                            | Fix                                                                                                                           |
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `environment_link_limit_exceeded` / tunnel limit | Deregister an unused host or link a paid T3 Chat account, then restart the host.                                              |
+| `environment_link_limit_exceeded` / tunnel limit | Take an unused host off your account or link a paid T3 Chat account, then restart the host.                                   |
 | `auth_invalid` / `invalid_bearer`                | Run `t3 connect login` (or `t3 connect logout && t3 connect`), then restart the server.                                       |
 | Expired or invalid link proof                    | Sync system clock, update T3 Code, and restart.                                                                               |
 | HTTP 403 (unrecognized)                          | If device approval is on, update the client and approve it; otherwise check proxies/firewalls and save any Cloudflare Ray ID. |

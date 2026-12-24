@@ -15,7 +15,7 @@ export function useAccountIdleCompaction({
   settings,
 }: OpenAccount): EverywhereSetting {
   const name = "accountIdleCompaction";
-  const { places: all, set } = useEverywhereSetting(accountSettingKey(name, instanceId));
+  const { places: all, set, standard } = useEverywhereSetting(accountSettingKey(name, instanceId));
   const { editConfig } = useAccountOnMachines(instanceId, driver);
   const write = (ids: ReadonlyArray<string>, mode: Schema.Json | undefined) =>
     void editConfig(ids as ReadonlyArray<EnvironmentId>, "idleCompaction", () => mode);
@@ -30,6 +30,7 @@ export function useAccountIdleCompaction({
         differentFor: [],
       },
       set: (_scope, mode) => write([environmentId], mode),
+      standard,
     };
   }
 
@@ -46,6 +47,7 @@ export function useAccountIdleCompaction({
   };
   return {
     places,
+    standard,
     set: (scope: EverywhereScope, mode: Schema.Json | undefined) => {
       set(scope, mode);
       // An older version is written to directly.

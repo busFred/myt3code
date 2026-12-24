@@ -15,6 +15,7 @@ import { useState } from "react";
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { useCloudLinkController } from "~/cloud/useCloudLinkController";
+import { retryClerkLoad, useClerkLoadFailed } from "~/components/clerk/clerkLoadFailure";
 import { useT3ConnectAuthPrompt } from "~/components/clerk/useT3ConnectAuthPrompt";
 import { useCopyMcpUrl } from "~/components/settings/SavedEnvironmentRows";
 import { requestConfirmDialog } from "~/confirmDialog";
@@ -22,64 +23,94 @@ import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { isLocalEnvironmentDisabled } from "~/localEnvironment";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { authEnvironment } from "~/state/auth";
-import {
-  type EnvironmentPresentation,
-  useEnvironments,
-  usePrimaryEnvironment,
-} from "~/state/environments";
+import { type EnvironmentPresentation, useEnvironments } from "~/state/environments";
 import { useEnvironmentScope } from "~/state/session";
 
-import { usePrimaryMcpUrl } from "../machines/usePrimaryMcpUrl";
+import { useSettingsWindowLocation } from "../location";
+import { ConnectAccountScreen } from "../machines/ConnectAccountScreen";
+import { useMcpUrl } from "../machines/useMcpUrl";
+import { useNetworkMachine } from "../machines/useNetworkMachine";
 import { machineListAtom } from "../machines/machinesState";
 import { useDesktopNetwork } from "../machines/useDesktopNetwork";
-import { ButtonControl, SwitchControl } from "../ui/controls";
+import { ButtonControl, SelectControl, SwitchControl } from "../ui/controls";
 import { Page } from "../ui/Page";
 import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
 
 export default function MachinesNetwork() {
-  const primary = usePrimaryEnvironment();
+  const gt = useGT();
+  const { screen } = useSettingsWindowLocation();
+  const { machines, machine, isHere, choose } = useNetworkMachine();
+  if (screen?.name === "account" && hasCloudPublicConfig()) return <ConnectAccountScreen />;
+  const several = machines.length > 1 && machine !== undefined;
   return (
     <Page id="machines-network">
-      {primary === null ? (
+      {several ? (
+        <div className="mt-2.5 flex items-center gap-2 text-sm">
+          <T context="before the name of a machine">On</T>
+          <SelectControl
+            label={gt`Machine`}
+            value={machine.environmentId}
+            options={machines.map(({ environmentId, label }) => ({ value: environmentId, label }))}
+            onChange={choose}
+          />
+        </div>
+      ) : null}
+      {machine === undefined ? (
         <Row
           name={<T>No machine here</T>}
           help={<T>This app runs no T3 Code server, so there is nothing to reach.</T>}
         />
       ) : (
-        <NetworkOf environment={primary} />
+        <NetworkOf
+          key={machine.environmentId}
+          environment={machine}
+          isHere={isHere}
+          named={several}
+        />
       )}
-      <OutsideAgents />
     </Page>
   );
 }
 
-function NetworkOf({ environment }: { readonly environment: EnvironmentPresentation }) {
+function NetworkOf({
+  environment,
+  isHere,
+  named,
+}: {
+  readonly environment: EnvironmentPresentation;
+  readonly isHere: boolean;
+  /** The page says which machine this is. */
+  readonly named: boolean;
+}) {
   const { environmentId } = environment;
   const canReadRelay = useEnvironmentScope(environmentId, AuthRelayReadScope);
   const connect = hasCloudPublicConfig() && canReadRelay;
+  // The desktop app changes only the server it runs itself.
   const canMaintain =
     useEnvironmentScope(environmentId, AuthEnvironmentMaintainScope) &&
+    isHere &&
     window.desktopBridge !== undefined &&
     !isLocalEnvironmentDisabled();
   return (
     <>
       {canMaintain || connect ? (
-        <Section id="network-reach">
+        <Section id="network-reach" ofOneMachine={named}>
           {canMaintain ? <LocalNetwork environment={environment} /> : null}
           {connect ? <Connect environmentId={environmentId} part="reach" /> : null}
         </Section>
       ) : null}
       {environment.serverConfig?.settings.requireConnectDeviceApproval !== undefined ? (
-        <Section id="network-joining">
+        <Section id="network-joining" ofOneMachine={named}>
           <Joining environment={environment} />
         </Section>
       ) : null}
-      <Section id="network-others">
+      <Section id="network-others" ofOneMachine={named}>
         <LocalPages environment={environment} />
-        <McpAddress environment={environment} />
+        <McpAddress environment={environment} isHere={isHere} />
         {connect ? <Connect environmentId={environmentId} part="others" /> : null}
       </Section>
+      <OutsideAgents environment={environment} />
     </>
   );
 }
@@ -152,6 +183,8 @@ function Connect({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const { openScreen } = useSettingsWindowLocation();
+  const loadFailed = useClerkLoadFailed();
   const controller = useCloudLinkController(environmentId);
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
   const { presentationById } = useEnvironments();
@@ -204,16 +237,25 @@ function Connect({
                 : (denial ?? gt`Your other devices reach it from anywhere.`))
         }
         control={
-          isSignedIn === false ? (
+          loadFailed ? (
+            <ButtonControl onClick={retryClerkLoad}>
+              <T>Try again</T>
+            </ButtonControl>
+          ) : isSignedIn === false ? (
             signIn
           ) : (
-            <SwitchControl
-              checked={tunnel}
-              disabled={
-                locked || needsRelayConfiguration(target) || (!tunnel && denial !== undefined)
-              }
-              onChange={() => void change(target)}
-            />
+            <>
+              <ButtonControl disabled={isSignedIn !== true} onClick={() => openScreen("account")}>
+                <T>Account</T>
+              </ButtonControl>
+              <SwitchControl
+                checked={tunnel}
+                disabled={
+                  locked || needsRelayConfiguration(target) || (!tunnel && denial !== undefined)
+                }
+                onChange={() => void change(target)}
+              />
+            </>
           )
         }
       />
@@ -294,8 +336,14 @@ function LocalPages({ environment }: { readonly environment: EnvironmentPresenta
   );
 }
 
-function McpAddress({ environment }: { readonly environment: EnvironmentPresentation }) {
-  const url = usePrimaryMcpUrl(environment.entry);
+function McpAddress({
+  environment,
+  isHere,
+}: {
+  readonly environment: EnvironmentPresentation;
+  readonly isHere: boolean;
+}) {
+  const url = useMcpUrl(environment, isHere);
   const { copyToClipboard } = useCopyMcpUrl();
   if (url === null) return null;
   return (
@@ -311,20 +359,18 @@ function McpAddress({ environment }: { readonly environment: EnvironmentPresenta
   );
 }
 
-/** Agents outside T3 Code that signed in, on every machine this app may read. */
-function OutsideAgents() {
+/** Agents outside T3 Code that signed in on this machine. */
+function OutsideAgents({ environment }: { readonly environment: EnvironmentPresentation }) {
   const gt = useGT();
-  const { outsideAgents } = useAtomValue(machineListAtom);
-  const { presentationById } = useEnvironments();
-  const signOut = async (
-    environmentId: EnvironmentId,
-    sessionId: AuthSessionId,
-    name: string,
-    machine: string,
-  ) => {
-    const confirmed = await requestConfirmDialog(gt`Sign out ${{ name }} on ${{ machine }}?`, {
-      variant: "destructive",
-    });
+  const { environmentId, label } = environment;
+  const outsideAgents = useAtomValue(machineListAtom).outsideAgents.filter(
+    (agent) => agent.environmentId === environmentId,
+  );
+  const signOut = async (sessionId: AuthSessionId, name: string) => {
+    const confirmed = await requestConfirmDialog(
+      gt`Sign out ${{ name }} on ${{ machine: label }}?`,
+      { variant: "destructive" },
+    );
     if (confirmed !== true) return;
     await runAtomCommand(appAtomRegistry, authEnvironment.revokeClient, {
       environmentId,
@@ -334,24 +380,20 @@ function OutsideAgents() {
   if (outsideAgents.length === 0) return null;
   return (
     <Section title={<T>Outside agents signed in</T>}>
-      {outsideAgents.map(({ environmentId, session, name }) => {
-        const machine = presentationById.get(environmentId)?.entry.target.label ?? "";
-        return (
-          <Row
-            key={`${environmentId}:${session.sessionId}`}
-            name={name}
-            help={gt`On ${{ machine }}`}
-            control={
-              <ButtonControl
-                variant="destructive-outline"
-                onClick={() => void signOut(environmentId, session.sessionId, name, machine)}
-              >
-                <T>Sign out</T>
-              </ButtonControl>
-            }
-          />
-        );
-      })}
+      {outsideAgents.map(({ session, name }) => (
+        <Row
+          key={session.sessionId}
+          name={name}
+          control={
+            <ButtonControl
+              variant="destructive-outline"
+              onClick={() => void signOut(session.sessionId, name)}
+            >
+              <T>Sign out</T>
+            </ButtonControl>
+          }
+        />
+      ))}
     </Section>
   );
 }
