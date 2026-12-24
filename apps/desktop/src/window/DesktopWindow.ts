@@ -323,6 +323,14 @@ function readDisplayWorkAreasOrEmpty(): readonly DisplayBounds[] {
   }
 }
 
+function onFullscreenChange(
+  window: Electron.BrowserWindow,
+  listener: (fullscreen: boolean) => void,
+) {
+  window.on("enter-full-screen", () => listener(true));
+  window.on("leave-full-screen", () => listener(false));
+}
+
 function windowBoundsEqual(
   left: DesktopAppSettings.DesktopWindowBounds,
   right: DesktopAppSettings.DesktopWindowBounds,
@@ -1167,25 +1175,12 @@ export const make = Effect.gen(function* () {
       // timers and resize observers, which would freeze every pop-out it draws.
       holdBackgroundThrottlingOff(window.webContents, "thread-popouts", true);
       popout.webContents.setZoomLevel(window.webContents.getZoomLevel());
-      if (environment.platform === "darwin") {
-        syncMacosWindowButtons(popout);
-        // The page that draws the pop-out runs in this window, so it hears the pop-out's state here.
-        // A pop-out opened from a full screen window starts full screen without an enter event.
-        // The page subscribes in the same task as `window.open`, so this message cannot beat it.
-        if (popout.isFullScreen()) {
-          window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, true, frameName);
-        }
-        popout.on("enter-full-screen", () => {
-          if (!window.isDestroyed()) {
-            window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, true, frameName);
-          }
-        });
-        popout.on("leave-full-screen", () => {
-          syncMacosWindowButtons(popout);
-          if (!window.isDestroyed()) {
-            window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, false, frameName);
-          }
-        });
+      if (environment.platform === "darwin") syncMacosWindowButtons(popout);
+      // The page that draws the pop-out runs in this window, so it hears the pop-out's state here.
+      // A pop-out opened from a full screen window starts full screen without an enter event.
+      // The page subscribes in the same task as `window.open`, so this message cannot beat it.
+      if (popout.isFullScreen()) {
+        window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, true, frameName);
       }
       onFullscreenChange(popout, (fullscreen) => {
         if (!fullscreen && environment.platform === "darwin") syncMacosWindowButtons(popout);
@@ -1385,14 +1380,11 @@ export const make = Effect.gen(function* () {
         if (direction === "left" && history.canGoBack()) history.goBack();
         else if (direction === "right" && history.canGoForward()) history.goForward();
       });
-      window.on("enter-full-screen", () => {
-        window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, true);
-      });
-      window.on("leave-full-screen", () => {
-        syncMacosWindowButtons(window);
-        window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, false);
-      });
     }
+    onFullscreenChange(window, (fullscreen) => {
+      if (!fullscreen && environment.platform === "darwin") syncMacosWindowButtons(window);
+      window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, fullscreen);
+    });
 
     let developmentLoadRetryIndex = 0;
     let developmentLoadRetryFiber: Fiber.Fiber<void, never> | undefined;
