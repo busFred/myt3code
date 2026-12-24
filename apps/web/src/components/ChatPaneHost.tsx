@@ -31,6 +31,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  Fragment,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -420,13 +421,10 @@ function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boole
   );
 }
 
-function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) {
+/** A chat tab's icon with its session's status. */
+function ChatTabStatusIcon({ tab }: { tab: ThreadRouteTarget }) {
   const gt = useGT();
-  const router = useRouter();
-  const title = usePaneTabTitle(tab);
   const ref = tab.kind === "server" ? tab.threadRef : null;
-  const [renaming, setRenaming] = useState(false);
-  const menuEntries = useChatTabMenuEntries(tab, () => setRenaming(true));
   const status = useAtomValue(
     ref ? environmentThreadShells.threadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
     (shell) => (shell ? resolveThreadListRowStatus(shell) : "ready"),
@@ -460,6 +458,27 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
     ready: gt`Done`,
   }[status];
   return (
+    <SharedTooltipTrigger
+      render={<span className="relative inline-flex shrink-0" />}
+      label={label}
+      side="bottom"
+      disabled={dot === null}
+    >
+      <SidebarDottedIcon dot={dot} className="size-3.5">
+        <PaneTabIcon tab={tab} />
+      </SidebarDottedIcon>
+      {dot ? <span className="sr-only">{label}</span> : null}
+    </SharedTooltipTrigger>
+  );
+}
+
+function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) {
+  const router = useRouter();
+  const title = usePaneTabTitle(tab);
+  const ref = tab.kind === "server" ? tab.threadRef : null;
+  const [renaming, setRenaming] = useState(false);
+  const menuEntries = useChatTabMenuEntries(tab, () => setRenaming(true));
+  return (
     <PaneTabFrame
       pane={pane}
       tab={tab}
@@ -477,17 +496,7 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
         ) : null
       }
     >
-      <SharedTooltipTrigger
-        render={<span className="relative inline-flex shrink-0" />}
-        label={label}
-        side="bottom"
-        disabled={dot === null}
-      >
-        <SidebarDottedIcon dot={dot} className="size-3.5">
-          <PaneTabIcon tab={tab} />
-        </SidebarDottedIcon>
-        {dot ? <span className="sr-only">{label}</span> : null}
-      </SharedTooltipTrigger>
+      <ChatTabStatusIcon tab={tab} />
       <PaneTabTitle pane={pane} tab={tab} title={title} />
     </PaneTabFrame>
   );
@@ -760,6 +769,46 @@ function OtherPaneItem({ pane, tab }: { pane: ChatPane; tab: PaneTab | null }) {
   );
 }
 
+/** The tabs of the groups that have no room now, beside the shown group's own. */
+function OtherPaneTabs({ panes, before }: { panes: readonly ChatPane[]; before: boolean }) {
+  const gt = useGT();
+  return panes.map((pane) => {
+    if (pane.tabs.length === 0) return null;
+    const line = <span aria-hidden className="mx-1 my-1.5 w-px shrink-0 bg-border" />;
+    return (
+      <Fragment key={pane.id}>
+        {before ? null : line}
+        <div
+          role="group"
+          aria-label={gt`Another group`}
+          className="flex shrink-0 items-stretch gap-0.5"
+        >
+          {pane.tabs.map((tab) => (
+            <OtherPaneTab key={chatTabKey(tab)} tab={tab} />
+          ))}
+        </div>
+        {before ? line : null}
+      </Fragment>
+    );
+  });
+}
+
+function OtherPaneTab({ tab }: { tab: PaneTab }) {
+  const router = useRouter();
+  const title = usePaneTabTitle(tab);
+  return (
+    <button
+      type="button"
+      onClick={() => void showPaneTab(router, tab)}
+      onPointerDown={(event) => startChatPaneTabDrag(event.nativeEvent, tab, title)}
+      className="flex min-h-7 min-w-0 max-w-56 shrink-0 cursor-pointer select-none items-center gap-1.5 px-2 text-sm text-muted-foreground hover:bg-(--surface-raised) focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      {isChatTab(tab) ? <ChatTabStatusIcon tab={tab} /> : <ToolTabIcon tab={tab} />}
+      <span className="truncate">{title}</span>
+    </button>
+  );
+}
+
 /** The group's tabs as menu rows, for a strip that cannot show them all. */
 function HiddenTabsMenu({ pane }: { pane: ChatPane }) {
   const gt = useGT();
@@ -895,6 +944,8 @@ function PaneGroup({
     { context: { rightPanelOpen: true, terminalFocus: false } },
   );
   const tabStrip = useRef<HTMLDivElement>(null);
+  const place = panes.indexOf(pane);
+  const withoutRoom = singleGroup && !maximized && focused;
   const [tabsHidden, setTabsHidden] = useState(false);
   const actions = (
     <Menu
@@ -971,47 +1022,53 @@ function PaneGroup({
       >
         <div
           ref={tabStrip}
-          role="tablist"
-          aria-label={gt`Open tabs`}
           data-chat-pane-tabs=""
           className="flex min-w-0 gap-0.5 self-end overflow-x-auto [scrollbar-width:none]"
-          onKeyDown={(event) => {
-            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-            if (
-              !(event.target instanceof HTMLElement) ||
-              event.target.getAttribute("role") !== "tab"
-            )
-              return;
-            const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-            const { tabs } = pane;
-            const index = tabs.findIndex((tab) => chatTabKey(tab) === pane.activeTabKey);
-            const next =
-              event.key === "Home"
-                ? 0
-                : event.key === "End"
-                  ? tabs.length - 1
-                  : direction
-                    ? (index + direction + tabs.length) % tabs.length
-                    : -1;
-            const tab = tabs[next];
-            if (tab === undefined) return;
-            event.preventDefault();
-            event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
-            void showPaneTab(router, tab, { moveKeyboard: false });
-          }}
         >
-          {pane.tabs.map((tab) =>
-            tab.kind === "tool" ? (
-              <ToolPaneTab
-                key={chatTabKey(tab)}
-                pane={pane}
-                tab={tab}
-                lastChatThreadKey={lastChatThreadKey}
-              />
-            ) : (
-              <ChatPaneTab key={chatTabKey(tab)} pane={pane} tab={tab} />
-            ),
-          )}
+          {withoutRoom ? <OtherPaneTabs panes={panes.slice(0, place)} before /> : null}
+          <div
+            role="tablist"
+            aria-label={gt`Open tabs`}
+            className="flex shrink-0 gap-0.5"
+            onKeyDown={(event) => {
+              if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              if (
+                !(event.target instanceof HTMLElement) ||
+                event.target.getAttribute("role") !== "tab"
+              )
+                return;
+              const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+              const { tabs } = pane;
+              const index = tabs.findIndex((tab) => chatTabKey(tab) === pane.activeTabKey);
+              const next =
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? tabs.length - 1
+                    : direction
+                      ? (index + direction + tabs.length) % tabs.length
+                      : -1;
+              const tab = tabs[next];
+              if (tab === undefined) return;
+              event.preventDefault();
+              event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+              void showPaneTab(router, tab, { moveKeyboard: false });
+            }}
+          >
+            {pane.tabs.map((tab) =>
+              tab.kind === "tool" ? (
+                <ToolPaneTab
+                  key={chatTabKey(tab)}
+                  pane={pane}
+                  tab={tab}
+                  lastChatThreadKey={lastChatThreadKey}
+                />
+              ) : (
+                <ChatPaneTab key={chatTabKey(tab)} pane={pane} tab={tab} />
+              ),
+            )}
+          </div>
+          {withoutRoom ? <OtherPaneTabs panes={panes.slice(place + 1)} before={false} /> : null}
         </div>
         <Menu open={menuOpen} onOpenChange={onMenuOpenChange}>
           <SharedTooltipTrigger

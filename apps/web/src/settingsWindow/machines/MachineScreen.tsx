@@ -35,7 +35,7 @@ import { type LinkPairOutcome, linkPairKey, planLinks } from "./machineLinks";
 import type { ComputerRow } from "./machineList";
 import { nameList } from "./MachineListSection";
 import { confirmMine, linkMachinesAtom, machineListAtom, runLinks } from "./machinesState";
-import { mineStore, saidStore } from "./machinesStore";
+import { mineStore, sayComputer } from "./machinesStore";
 import { blockText } from "./linkTexts";
 import { removingAtom } from "./removing";
 
@@ -151,9 +151,7 @@ function SignedInFrom({ row }: { readonly row: ComputerRow }) {
           control={
             by === "said" ? (
               <>
-                <ButtonControl
-                  onClick={() => saidStore.update(({ [device.id]: _gone, ...others }) => others)}
-                >
+                <ButtonControl onClick={() => sayComputer(device.id, null)}>
                   <T>Not from here</T>
                 </ButtonControl>
                 <ButtonControl onClick={() => openScreen("client", device.id)}>
@@ -184,6 +182,7 @@ function MachineConnection({
   const [busy, setBusy] = useState(false);
   const [outcomes, setOutcomes] = useState<ReadonlyMap<string, LinkPairOutcome>>(new Map());
   const mismatch = resolveServerConfigVersionMismatch(environment.serverConfig, m);
+  const isMine = mine?.includes(row.environmentId) === true;
   const chosen = new Set([...(mine ?? []), row.environmentId]);
   const plan = planLinks({ machines, chosen, removing, around: row.environmentId });
   const labelOf = (id: EnvironmentId) =>
@@ -194,7 +193,7 @@ function MachineConnection({
   const link = async () => {
     setBusy(true);
     setOutcomes(new Map());
-    confirmMine([row.environmentId]);
+    confirmMine([...chosen]);
     await runLinks(plan, (pair, outcome) =>
       setOutcomes((current) => new Map(current).set(linkPairKey(pair), outcome)),
     ).finally(() => setBusy(false));
@@ -221,9 +220,11 @@ function MachineConnection({
         <Row
           name={<T>Your other machines</T>}
           help={
-            others.length === 0
-              ? gt`Linked with all of them, both ways.`
-              : gt`Not fully linked with ${{ machines: nameList(others, m) }}.`
+            !isMine
+              ? gt`Not on your list, so it gets none of your settings and no links.`
+              : others.length === 0
+                ? gt`Linked with all of them, both ways.`
+                : gt`Not fully linked with ${{ machines: nameList(others, m) }}.`
           }
           note={
             [...outcomes].some(([, outcome]) => outcome.kind !== "done") ? (
@@ -246,9 +247,13 @@ function MachineConnection({
             ) : undefined
           }
           control={
-            others.length === 0 ? undefined : (
+            isMine && others.length === 0 ? undefined : (
               <ButtonControl disabled={busy || !online} onClick={() => void link()}>
-                {busy ? gt`Linking…` : gt({ context: "verb, link this machine" })`Link`}
+                {busy
+                  ? gt`Linking…`
+                  : isMine
+                    ? gt({ context: "verb, link this machine" })`Link`
+                    : gt`This is mine`}
               </ButtonControl>
             )
           }

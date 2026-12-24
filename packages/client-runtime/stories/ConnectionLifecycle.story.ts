@@ -1,6 +1,10 @@
 import { EnvironmentId, ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+
+import { BearerConnectionProfile, BearerConnectionTarget } from "../src/connection/index.ts";
 
 import * as Story from "../testkit/story/Story.ts";
 
@@ -39,6 +43,47 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
           );
           expect(revoked).toBe(false);
           expect(state.storage.targetsByEnv.has(host.environmentId)).toBe(true);
+        }),
+      ),
+    );
+  });
+
+  it.effect("follows what another window saves and removes, and writes nothing itself", () => {
+    const host = Story.Host.define("env-kept", { httpBaseUrl: "https://kept.example.test" });
+    const added = EnvironmentId.make("env-added");
+
+    return Story.make({ name: "follow-another-window", hosts: [host] })(
+      Story.Client.pair(host),
+      Story.do("another window adds a machine, then removes the first", (state) =>
+        Effect.gen(function* () {
+          const { storage } = state;
+          const savedIds = (wanted: ReadonlyArray<EnvironmentId>) =>
+            SubscriptionRef.changes(state.registry().entries).pipe(
+              Stream.map((entries) => [...entries.keys()]),
+              Stream.filter((ids) => ids.join() === wanted.join()),
+              Stream.runHead,
+            );
+          const target = storage.targetsByEnv.get(host.environmentId)![0]!;
+          if (target._tag !== "BearerConnectionTarget") return expect.unreachable();
+          const profile = storage.profiles.get(target.connectionId)!;
+          if (profile._tag !== "BearerConnectionProfile") return expect.unreachable();
+
+          const connectionId = "bearer:env-added";
+          storage.targetsByEnv.set(added, [
+            new BearerConnectionTarget({ environmentId: added, label: "Added", connectionId }),
+          ]);
+          storage.profiles.set(
+            connectionId,
+            new BearerConnectionProfile({ ...profile, environmentId: added, connectionId }),
+          );
+          storage.changeElsewhere();
+          yield* savedIds([host.environmentId, added]);
+
+          storage.targetsByEnv.delete(host.environmentId);
+          storage.changeElsewhere();
+          yield* savedIds([added]);
+          expect([...storage.targetsByEnv.keys()]).toEqual([added]);
+          expect(storage.removedEnvs.size).toBe(0);
         }),
       ),
     );

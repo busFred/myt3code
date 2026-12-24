@@ -29,7 +29,7 @@ import {
   machineListAtom,
   runLinks,
 } from "./machinesState";
-import { mineStore, saidStore } from "./machinesStore";
+import { markAsked, mineStore, saidStore } from "./machinesStore";
 import { TickRow } from "./RemoveScreen";
 import { removingAtom } from "./removing";
 
@@ -112,7 +112,9 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
         machine.environmentId,
         machine.environmentId === added ||
           machine.environmentId === local ||
-          linkedAlready(machine.environmentId),
+          (mine === null
+            ? linkedAlready(machine.environmentId)
+            : mine.includes(machine.environmentId)),
       )
         ? [machine.environmentId]
         : [],
@@ -145,6 +147,7 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
       ...Object.fromEntries(ticked.map(({ device, environmentId }) => [device.id, environmentId])),
     }));
     confirmMine([...chosen]);
+    markAsked(machines.map((machine) => machine.environmentId));
     await run(nextPlan);
     await keepSignedIn([
       ...computers.flatMap((row) =>
@@ -221,7 +224,7 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
       title={gt`These are my machines`}
       help={
         added === undefined
-          ? gt`Everything ticked can use everything else ticked, with full access and no end date, until you remove it.`
+          ? gt`Everything ticked can use everything else ticked, with full access and no end date, until you remove it. Your settings are kept the same on them, and on no others.`
           : gt`${{ machine: labelOf(added) }} is added. Link it with the others: each can then use the others, with full access and no end date, until you remove it.`
       }
       footer={
@@ -231,7 +234,7 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
           </Button>
           <ButtonControl
             onClick={() => {
-              if (mine === null) mineStore.update((current) => current ?? []);
+              markAsked(machines.map((machine) => machine.environmentId));
               go({ page: "machines-list" });
             }}
           >
