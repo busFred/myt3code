@@ -124,7 +124,7 @@ export const MACHINES_GROUP = {
             {
               id: "connect-device-approval",
               name: msg("Ask before something new joins"),
-              help: msg("On top of the code."),
+              help: msg("For T3 Connect sign-ins. Codes are not asked about."),
               differs: "never",
             },
           ],

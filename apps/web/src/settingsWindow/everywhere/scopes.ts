@@ -159,6 +159,40 @@ export function placesOfPart(places: SettingPlaces, part: SettingPart): SettingP
   return { everywhere: shared, projects, machines, differentFor: differentFor(projects, machines) };
 }
 
+/** Several settings that one row shows, as one value: an object by setting name. */
+export function placesTogether(
+  names: ReadonlyArray<string>,
+  each: ReadonlyArray<SettingPlaces>,
+): SettingPlaces {
+  const [first] = each;
+  const everywhere = each.map((places) => places.everywhere);
+  if (first === undefined || everywhere.some((value) => value === undefined)) {
+    return first === undefined || first.everywhere === undefined
+      ? { everywhere: undefined, machines: [], projects: [], differentFor: [] }
+      : { ...first, everywhere: undefined };
+  }
+  const join = (values: ReadonlyArray<Schema.Json | undefined>) =>
+    values.every((value) => value === undefined)
+      ? undefined
+      : Object.fromEntries(
+          names.map((name, index) => [name, values[index] ?? everywhere[index] ?? null]),
+        );
+  const machines = first.machines.map((machine, index) => ({
+    ...machine,
+    value: join(each.map((places) => places.machines[index]?.value)),
+  }));
+  const projects = first.projects.map((project, index) => ({
+    ...project,
+    value: join(each.map((places) => places.projects[index]?.value)),
+  }));
+  return {
+    everywhere: Object.fromEntries(names.map((name, index) => [name, everywhere[index] ?? null])),
+    machines,
+    projects,
+    differentFor: differentFor(projects, machines),
+  };
+}
+
 export interface PlaceChange {
   readonly scope: EverywhereScope;
   readonly value: Schema.Json | undefined;

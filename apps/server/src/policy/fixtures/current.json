@@ -62,6 +62,11 @@
     "hideTaggedThreads": { "value": false, "locked": true },
     "idleCompaction": { "value": "off", "locked": true },
     "keepAwakeWhileAgentsWork": { "value": true, "locked": true },
+    "keybindingPreset": { "value": "vscode", "locked": true },
+    "keybindingProfiles": {
+      "value": { "linux": [{ "key": "mod+shift+p", "command": "commandPalette.toggle" }] },
+      "locked": true
+    },
     "mcpGatewayEnabled": { "value": false, "locked": true },
     "mcpServers": { "value": {}, "locked": true },
     "newWorktreesStartFromOrigin": { "value": true, "locked": true },

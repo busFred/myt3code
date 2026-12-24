@@ -16,7 +16,7 @@ import {
 } from "../../hooks/useProjectGroupUpdate";
 import { Navigate, useLocation, useNavigate } from "@tanstack/react-router";
 import { InfoIcon, Trash2Icon } from "lucide-react";
-import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { type ComponentType, lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
@@ -176,12 +176,29 @@ function sameProjectSelection(a: ProjectSelection | null, b: ProjectSelection): 
   );
 }
 
+/** A project and what can be done with it, for a screen that draws it its own way. */
+export interface ProjectView {
+  readonly group: SidebarProjectSnapshot;
+  readonly canEdit: boolean;
+  readonly rename: (title: string) => void;
+  /** The copy whose files an icon is picked from. */
+  readonly filesOf: SidebarProjectGroupMember;
+  readonly pickOutside: (() => Promise<string | null>) | undefined;
+  readonly setIcon: ((input: ProjectGroupUpdate | typeof defaultProjectIcon) => void) | undefined;
+  readonly organize: ((input: ProjectGroupUpdate) => void) | undefined;
+  /** Asks first. */
+  readonly remove: (members: ReadonlyArray<SidebarProjectGroupMember>) => void;
+}
+
 export function ProjectSettingsPanel({
   projectKey,
   environmentId = null,
   checkoutKey = null,
   unavailable,
+  View,
 }: {
+  /** Draws the project instead, as in the settings window. */
+  View?: ComponentType<ProjectView>;
   projectKey: string;
   environmentId?: EnvironmentId | null;
   checkoutKey?: string | null;
@@ -261,6 +278,7 @@ export function ProjectSettingsPanel({
       group={scopedGroup}
       allMembers={selected.memberProjects}
       hasOtherMembers={members.length < selected.memberProjects.length}
+      View={View}
     />
   );
 }
@@ -269,7 +287,9 @@ function ProjectDetail({
   group,
   allMembers,
   hasOtherMembers,
+  View,
 }: {
+  View: ComponentType<ProjectView> | undefined;
   group: SidebarProjectSnapshot;
   /** Pin and archive belong to the whole project, even when one machine is picked. */
   allMembers: ReadonlyArray<SidebarProjectGroupMember>;
@@ -453,6 +473,27 @@ function ProjectDetail({
       });
     }
   };
+
+  if (View) {
+    return (
+      <View
+        group={group}
+        canEdit={canEditGroup}
+        rename={(title) => void updateAllMembers({ title }, gt`Failed to rename project`)}
+        filesOf={filePickerProject}
+        pickOutside={
+          pickProjectFavicon ? () => pickProjectFavicon(filePickerProject.workspaceRoot) : undefined
+        }
+        setIcon={isSavingFavicon ? undefined : (input) => void setProjectIcon(input)}
+        organize={
+          canOrganize && !isOrganizing
+            ? (input) => void organize(input, gt`Failed to change the project`)
+            : undefined
+        }
+        remove={(members) => void removeMembers(members)}
+      />
+    );
+  }
 
   const checkoutsByEnvironment = new Map<EnvironmentId, SidebarProjectGroupMember[]>();
   for (const member of group.memberProjects) {

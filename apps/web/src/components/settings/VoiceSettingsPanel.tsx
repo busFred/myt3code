@@ -539,7 +539,7 @@ export function ProjectDictionaryRow() {
       description={
         isProjectScope
           ? gt`Used by everyone who dictates in ${{ label: scope.scope.label }}.`
-          : gt`Used by everyone who dictates on this environment.`
+          : gt`Used by everyone who dictates on this machine.`
       }
     >
       <div className="mt-3 pb-2">

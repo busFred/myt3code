@@ -46,8 +46,16 @@ const writeScopedSettings = createScopedSettingsWriter(readSettings);
 export function useScopedSettings<T = UnifiedSettings>(
   selector?: (settings: UnifiedSettings) => T,
 ): T {
-  const { target } = useSettingsScope();
-  return useMergedSettings(target?.settings ?? DEFAULT_SERVER_SETTINGS, selector);
+  const { target, everywhere } = useSettingsScope();
+  return useMergedSettings<T>(
+    target?.settings ?? DEFAULT_SERVER_SETTINGS,
+    everywhere === undefined
+      ? selector
+      : (settings) => {
+          const shown = { ...settings, ...everywhere.clientValues };
+          return selector ? selector(shown) : (shown as T);
+        },
+  );
 }
 
 export function useScopedSettingsMixed(keys: readonly (keyof ServerSettings)[]): boolean {
@@ -151,15 +159,18 @@ function useRunScopedPlan() {
 
 export function useUpdateScopedSettings() {
   const m = useMessages();
-  const { scope, environments, deviceOnly } = useSettingsScope();
+  const { scope, environments, deviceOnly, everywhere } = useSettingsScope();
   const run = useRunScopedPlan();
   /** `onFailed` runs when any target rejects or drops the patch, so a draft can fall back. */
-  return (patch: ScopedSettingsPatch, options?: { readonly onFailed?: () => void }) =>
+  return (requested: ScopedSettingsPatch, options?: { readonly onFailed?: () => void }) => {
+    const patch = everywhere === undefined ? requested : everywhere.save(requested);
+    if (everywhere !== undefined && Object.keys(patch).length === 0) return;
     run(
       environments,
       (current) => planScopedSettingsPatch(scope, current, patch, { deviceOnly }, m),
       options?.onFailed,
     );
+  };
 }
 
 /** Returns the save that gives every target `source`'s value, or null when none would. */

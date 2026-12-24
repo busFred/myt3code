@@ -459,9 +459,9 @@ function ProjectScriptEditorForm({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{isEditing ? <T>Edit Action</T> : <T>Add Action</T>}</DialogTitle>
+        <DialogTitle>{isEditing ? <T>Edit action</T> : <T>New action</T>}</DialogTitle>
         <DialogDescription>
-          <T>Actions are project-scoped commands you can run from the top bar or keybindings.</T>
+          <T>A command you start with one click or a shortcut.</T>
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
@@ -524,7 +524,7 @@ function ProjectScriptEditorForm({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="script-keybinding">
-                <T>Keybinding</T>
+                <T>Shortcut</T>
               </Label>
               <Input
                 data-keybinding-capture=""
@@ -537,8 +537,8 @@ function ProjectScriptEditorForm({
               />
               <p className="text-xs text-muted-foreground">
                 <T>
-                  Press a shortcut. Use <code>Backspace</code> to clear. Shortcuts are
-                  environment-wide. Projects using the same action share its shortcut.
+                  Press the keys. <code>Backspace</code> clears them. Projects with the same action
+                  share them.
                 </T>
               </p>
             </div>
@@ -557,7 +557,7 @@ function ProjectScriptEditorForm({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="script-preview-url">
-                <T>Preview URL (optional)</T>
+                <T>Web page (optional)</T>
               </Label>
               <Input
                 id="script-preview-url"
@@ -566,12 +566,12 @@ function ProjectScriptEditorForm({
                 onChange={(event) => setPreviewUrl(event.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                <T>Open this URL in the in-app preview when this action runs.</T>
+                <T>Opens here while the action runs.</T>
               </p>
             </div>
             <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
               <span>
-                <T>Run automatically on worktree creation</T>
+                <T>Run it when a worktree is made</T>
               </span>
               <Switch
                 checked={runOnWorktreeCreate}
@@ -594,7 +594,7 @@ function ProjectScriptEditorForm({
             </label>
             <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
               <span>
-                <T>Run in the thread's worktree when the thread settles</T>
+                <T>Run it when a session settles</T>
               </span>
               <Switch
                 checked={runOnSettle}
@@ -603,7 +603,7 @@ function ProjectScriptEditorForm({
             </label>
             <label className="flex items-center justify-between gap-3 rounded-md border border-border/70 px-3 py-2 text-sm dark:border-transparent dark:bg-white/[0.035]">
               <span>
-                <T>Stop this action when the thread settles</T>
+                <T>Stop it when the session settles</T>
               </span>
               <Switch
                 checked={stopOnSettle}
@@ -616,7 +616,7 @@ function ProjectScriptEditorForm({
               }`}
             >
               <span>
-                <T>Open preview automatically when this action runs</T>
+                <T>Open the web page by itself</T>
               </span>
               <Switch
                 checked={autoOpenPreview}

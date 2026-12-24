@@ -65,6 +65,7 @@ import {
   fallbackTextGenerationModelSelection,
   isModelSelectionProviderEnabled,
 } from "@t3tools/shared/serverSettings";
+import { accountSettingField, parseAccountSetting } from "@t3tools/shared/everywhereAccounts";
 import {
   type EverywhereHost,
   keepFileEdits,
@@ -794,6 +795,7 @@ function decodeSettingsFile(
           usageHistoryRetentionDays: "unlimited",
           requireConnectDeviceApproval: true,
           enablePreviewTunnel: false,
+          allowLinkedAgents: false,
           enableAgentBrowserAccess: false,
           defaultRuntimeMode: "approval-required",
           sidebarAutoSettleAfterDays: null,
@@ -1227,7 +1229,17 @@ const make = Effect.gen(function* () {
       machineId,
       projects: projectKeys,
       now: DateTime.toEpochMillis(yield* DateTime.now),
-      accepts: (setting) => !isManagedSettingPath({ lockedSettings: managed.lockedPaths }, setting),
+      accepts: (setting) => {
+        const account = parseAccountSetting(setting);
+        const path = account === null ? setting : accountSettingField(account.name);
+        if (isManagedSettingPath({ lockedSettings: managed.lockedPaths }, path)) return false;
+        return (
+          account?.name !== "accountIdleCompaction" ||
+          managedProviders.lockedInstanceFields["claudeAgent"]?.includes(
+            "config.idleCompaction",
+          ) !== true
+        );
+      },
     } satisfies EverywhereHost;
   });
 

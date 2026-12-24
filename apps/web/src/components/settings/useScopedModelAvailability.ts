@@ -29,7 +29,9 @@ export function useScopedModelDisabledReason(
   requireCheckoutInvestigation = false,
 ) {
   const gt = useGT();
-  const { targets } = useSettingsScope();
+  const { targets: selected, target, everywhere } = useSettingsScope();
+  // A value for everywhere may name an account some machine lacks; it falls back there.
+  const targets = everywhere !== undefined && target !== null ? [target] : selected;
   const { environments } = useEnvironments();
   const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   return (instanceId: ProviderInstanceId, model: string): string | null => {

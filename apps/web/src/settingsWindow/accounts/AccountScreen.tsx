@@ -1,9 +1,5 @@
-import {
-  type EnvironmentId,
-  type ProviderInstanceId,
-  resolveIdleCompaction,
-} from "@t3tools/contracts";
-import type * as Schema from "effect/Schema";
+import { type EnvironmentId, type ProviderInstanceId } from "@t3tools/contracts";
+import { EVERYWHERE } from "@t3tools/shared/everywhereSettings";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -24,8 +20,7 @@ import {
 } from "~/components/settings/providerStatus";
 import { ensureLocalApi } from "~/localApi";
 import { normalizeProviderAccentColor } from "~/providerInstances";
-import { useProjects, useServerConfigs } from "~/state/entities";
-import { usePrimaryEnvironmentId } from "~/state/environments";
+import { useProjects } from "~/state/entities";
 
 import { type SettingKind, SettingValueControl } from "../everywhere/settingKinds";
 import { useDifferences } from "../everywhere/useDifferences";
@@ -39,11 +34,11 @@ import { AccountLimits } from "./AccountLimits";
 import { accountName } from "./AccountIcon";
 import { AccountSignIn } from "./AccountSignIn";
 import { screenItem } from "./accountRef";
-import { idlePlaces } from "./idlePlaces";
 import { ModelsInPicker } from "./ModelsInPicker";
 import { ReusedRows } from "./ReusedRows";
 import { type OpenAccount, useAccount } from "./useAccount";
-import { accountConfig, useAccountOnMachines } from "./useAccountOnMachines";
+import { useAccountIdleCompaction } from "./useAccountIdleCompaction";
+import { accountConfig } from "./useAccountOnMachines";
 import { type ModelListScope, useModelLists } from "./useModelLists";
 
 const NO_FIELDS: ReadonlySet<string> = new Set();
@@ -232,7 +227,12 @@ function Models({ open: { account, environmentId } }: { readonly open: OpenAccou
       />
       {driver === "antigravity" ? null : (
         <div className="mt-3">
-          <ButtonControl onClick={() => openModel(scope)}>
+          <ButtonControl
+            disabled={lists.machines.some(
+              (machine) => machine.environmentId === scope && !machine.connected,
+            )}
+            onClick={() => openModel(scope)}
+          >
             <T>Add a model by name</T>
           </ButtonControl>
         </div>
@@ -244,26 +244,7 @@ function Models({ open: { account, environmentId } }: { readonly open: OpenAccou
 function LongSessions({ open }: { readonly open: OpenAccount }) {
   const gt = useGT();
   const m = useMessages();
-  const { account } = open;
-  const { targets, editConfig } = useAccountOnMachines(account.instanceId, account.driver);
-  const configs = useServerConfigs();
-  const hereId = usePrimaryEnvironmentId();
-  const places = idlePlaces(
-    targets.flatMap(({ environmentId, label }) => {
-      const settings = configs.get(environmentId)?.settings;
-      return settings === undefined
-        ? []
-        : [{ id: environmentId, label, mode: resolveIdleCompaction(settings, account.instanceId) }];
-    }),
-    hereId,
-  );
-  const save = (ids: ReadonlyArray<EnvironmentId>, mode: Schema.Json | undefined) =>
-    void editConfig(ids, "idleCompaction", () => mode);
-  const setEverywhere = (mode: Schema.Json) =>
-    save(
-      places.machines.filter(({ value }) => value === undefined).map(({ id }) => id),
-      mode,
-    );
+  const { places, set } = useAccountIdleCompaction(open);
   const kind: SettingKind = {
     kind: "choice",
     options: [
@@ -277,9 +258,7 @@ function LongSessions({ open }: { readonly open: OpenAccount }) {
     kind,
     places,
     of: "machine",
-    onChange: (scope, mode) => {
-      if (scope.kind === "machine") save([scope.id as EnvironmentId], mode ?? places.everywhere);
-    },
+    onChange: set,
   });
   return (
     <Section id="account-sessions">
@@ -289,7 +268,11 @@ function LongSessions({ open }: { readonly open: OpenAccount }) {
       <Row
         id="compact-idle-threads"
         control={
-          <SettingValueControl kind={kind} value={places.everywhere} onChange={setEverywhere} />
+          <SettingValueControl
+            kind={kind}
+            value={places.everywhere}
+            onChange={(mode) => set(EVERYWHERE, mode)}
+          />
         }
         more={more}
         note={note}

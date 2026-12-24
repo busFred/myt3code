@@ -114,6 +114,15 @@ Upstream brings these back. After the rebase, run each check from the repo root,
 and paste the output into the report. A renamed file or test means finding the new name and
 updating the check here, not skipping it.
 
+**One machine list, driven by the owner's app:** no server decides who belongs to "My machines",
+and only the client that started a removal finishes it by itself. Expect both files, and no route
+or RPC in the server that names a machine list:
+
+```bash
+ls apps/web/src/settingsWindow/machines/{machineRemoval,sharedRemovals}.ts
+git grep -nE 'my-machines|myMachines|machineRemoval' -- apps/server/src packages/contracts/src
+```
+
 **English only:** no web or desktop catalogs, no catalog scripts, the line in `AGENTS.md`. Expect
 one line, from `AGENTS.md`:
 
@@ -131,6 +140,16 @@ passing checks and tests:
 ```bash
 vp run check packages/shared/src/everywhereSettingLists.ts
 vp test run packages/shared/src/everywhereSettings.test.ts apps/web/src/settingsWindow/everywhere/appCopy.test.ts
+```
+
+**Settings are a window of their own, one set of pages:** the desktop app opens a separate window,
+a browser a separate tab, and upstream's `/settings/*` pages only lead there. The test fails for each
+setting upstream added: give it a row in `settingsWindow/registry/`, or a reason in
+`droppedSettings.ts`. Expect passing tests and one line:
+
+```bash
+vp test run apps/web/src/settingsWindow/registry.test.ts apps/web/src/settingsWindow/openSettings.test.ts apps/desktop/src/window/SettingsWindow.test.ts
+grep -n 'beforeLoad: redirectSettingsEntry' apps/web/src/routes/_chat.settings.tsx
 ```
 
 **Stable releases only:** no nightly choice in a settings page or menu. Expect `= false` once, the

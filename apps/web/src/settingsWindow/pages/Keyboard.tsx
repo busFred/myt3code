@@ -1,12 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  type DesktopCloseWindowBehavior,
-  DesktopCloseWindowBehaviorSchema,
-  type KeybindingCommand,
-} from "@t3tools/contracts";
-import * as Schema from "effect/Schema";
+import { type KeybindingCommand } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
 
 import { KeybindingsSettingsPanel } from "~/components/settings/KeybindingsSettings";
 import { isElectron } from "~/env";
@@ -16,9 +10,10 @@ import { primaryServerKeybindingsAtom } from "~/state/server";
 
 import { useSettingsWindowLocation } from "../location";
 import { Panel } from "../PanelRows";
+import { EverywhereRow } from "../everywhere/EverywhereRow";
 import { SelectRow } from "../rows";
 import { KeybindingPresetRow, SaveKeybindingProfileRow } from "../rows/KeyboardRows";
-import { ButtonControl, SelectControl, ValueText } from "../ui/controls";
+import { ButtonControl, ValueText } from "../ui/controls";
 import { Page } from "../ui/Page";
 import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
@@ -89,51 +84,10 @@ export default function Keyboard() {
             { value: "direct", label: gt`Right away` },
           ]}
         />
-        <CloseWindowRow />
+        {window.desktopBridge?.setCloseWindowBehavior ? (
+          <EverywhereRow id="close-window-behavior" />
+        ) : null}
       </Section>
     </Page>
-  );
-}
-
-const isCloseWindowBehavior = Schema.is(DesktopCloseWindowBehaviorSchema);
-
-function CloseWindowRow() {
-  const gt = useGT();
-  const bridge = window.desktopBridge;
-  const [behavior, setBehavior] = useState(() => bridge?.getCloseWindowBehavior?.() ?? "ask");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (!bridge?.setCloseWindowBehavior) return null;
-  const options: { value: DesktopCloseWindowBehavior; label: string }[] = [
-    ...(bridge.supportsTray === true ? [{ value: "tray" as const, label: gt`Keep running` }] : []),
-    { value: "app-only", label: gt`Quit, agents keep working` },
-    { value: "app-and-service", label: gt`Quit everything` },
-    { value: "ask", label: gt`Ask` },
-  ];
-  const save = async (value: DesktopCloseWindowBehavior) => {
-    if (!isCloseWindowBehavior(value) || !bridge.setCloseWindowBehavior) return;
-    setSaving(true);
-    setError(null);
-    try {
-      await bridge.setCloseWindowBehavior(value);
-      setBehavior(value);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : gt`Couldn't change this setting.`);
-    }
-    setSaving(false);
-  };
-  return (
-    <Row
-      id="close-window-behavior"
-      note={error ? <span className="text-destructive">{error}</span> : null}
-      control={
-        <SelectControl
-          value={behavior}
-          options={options}
-          disabled={saving}
-          onChange={(value) => void save(value)}
-        />
-      }
-    />
   );
 }

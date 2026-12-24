@@ -39,6 +39,9 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   layout command still runs only with a person's approval of its text, and for an agent only from
   a thread in Full access, both checked in
   [`TaskFolders`](../../apps/server/src/workspace/TaskFolders.ts) at every run.
+- **`allowLinkedAgents` is a preference.** Off, `/mcp` answers link sessions with the same 403 as a
+  managed policy that turns links off. The other link routes still work, so a full-access link can
+  still sign a client in here: it keeps agents away, not a hostile machine.
 - **The receiving side owns the deadline.** The linking side stores the `T3-Link-Expires-At` each
   call returns, earlier or later, only while the link still holds the token it was for, and never
   extends a link on its own. A call goes out even after the stored expiry passes, so a renewal
