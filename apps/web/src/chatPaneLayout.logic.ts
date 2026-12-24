@@ -1186,6 +1186,32 @@ export function closeWorkspaceWindows(
   };
 }
 
+/** Closes chats in one workspace, whether its windows are open or closed. */
+export function closeWorkspaceChats(
+  layouts: PaneLayouts,
+  workspaceId: string,
+  chatKeys: ReadonlySet<string>,
+): PaneLayouts {
+  const isLeaving = (tab: PaneTab) => isChatTab(tab) && chatKeys.has(chatTabKey(tab));
+  let next = layouts;
+  for (const { id, workspaceId: owner, layout } of layouts.windows) {
+    if (owner !== workspaceId) continue;
+    for (const tab of paneTabs(layout).filter(isLeaving)) next = closePaneTabIn(next, tab, [id]);
+  }
+  const closed = layouts.closedWorkspaces?.[workspaceId];
+  if (!closed?.some(({ layout }) => paneTabs(layout).some(isLeaving))) return next;
+  const windows = closed.map((entry) => ({
+    ...entry,
+    layout: paneTabs(entry.layout)
+      .filter(isLeaving)
+      .reduce(
+        (layout, tab) => removeChatTab(layout, findChatPane(layout, tab)!.id, chatTabKey(tab)),
+        entry.layout,
+      ),
+  }));
+  return { ...next, closedWorkspaces: { ...next.closedWorkspaces, [workspaceId]: windows } };
+}
+
 /** Gives a saved layout's groups ids in their window's range, which old versions did not know. */
 function numberPanesFor(layout: ChatPaneLayout, windowId: number): ChatPaneLayout {
   const panes = chatPanes(layout.root);
