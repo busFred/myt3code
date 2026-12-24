@@ -24,9 +24,9 @@ export function ReusedRows({ children }: { readonly children: ReactNode }) {
  */
 const PLAIN_WORDS: ReadonlyMap<
   ReactNode,
-  { readonly name: Msg | string; readonly help: Msg | string }
+  { readonly name: Msg | string; readonly help?: Msg | string }
 > = new Map([
-  ["Installation", { name: msg("Program"), help: msg("T3 Code can install it for you.") }],
+  ["Installation", { name: msg("Installation") }],
   ["Binary path", { name: msg("Program file"), help: msg("T3 Code takes care of it.") }],
   [
     "CODEX_HOME path",
@@ -54,7 +54,7 @@ function ReusedRow({
   const m = useMessages();
   const words = PLAIN_WORDS.get(ownTitle);
   const title = words ? m(words.name) : ownTitle;
-  const description = words ? m(words.help) : ownDescription;
+  const description = words ? words.help && m(words.help) : ownDescription;
   return (
     // Reused controls size themselves by the width of this container.
     <div className="@container/settings-row">
