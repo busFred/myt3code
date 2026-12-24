@@ -166,32 +166,28 @@ export function TextControl({
   );
 }
 
-/** Several lines, for a `wide` row. Saves when the field loses focus. */
+/** Several lines, for a `wide` row of a screen with a Save button. */
 export function TextAreaControl({
   value,
-  onCommit,
+  onDraft,
   placeholder,
   label,
   disabled,
 }: ControlProps & {
   readonly value: string;
-  readonly onCommit: (value: string) => void;
+  readonly onDraft: (value: string) => void;
   readonly placeholder?: string;
 }) {
   const labelProps = useRowLabel(label);
-  const [draft, setDraft] = useState<string | null>(null);
   return (
     <Textarea
       className="w-full"
+      dir="auto"
       rows={4}
       placeholder={placeholder}
       disabled={disabled}
-      value={draft ?? value}
-      onChange={(event) => setDraft(event.currentTarget.value)}
-      onBlur={() => {
-        if (draft !== null && draft !== value) onCommit(draft);
-        setDraft(null);
-      }}
+      value={value}
+      onChange={(event) => onDraft(event.currentTarget.value)}
       {...labelProps}
     />
   );

@@ -6,6 +6,7 @@ import { cn } from "~/lib/utils";
 import { type SettingId, settingDefinition, settingFitsThisComputer } from "../registry";
 import type { SettingDefinition } from "../registry/types";
 import { RowLabelContext } from "./rowLabel";
+import { useSettingsSearch } from "../searchContext";
 import { SectionOfOneMachine } from "./sectionMachine";
 import { useSettingTarget } from "./settingTarget";
 
@@ -34,7 +35,9 @@ interface RowProps {
 /** One setting: its name, a line of help, and its control on the right. */
 export function Row({ id, ...props }: RowProps) {
   const setting = id === undefined ? undefined : settingDefinition(id);
+  const search = useSettingsSearch();
   if (setting !== undefined && !settingFitsThisComputer(setting)) return null;
+  if (search && (id === undefined || !search.ids.has(id))) return null;
   return <VisibleRow {...props} setting={setting} />;
 }
 
@@ -55,11 +58,12 @@ function VisibleRow({
   const nameId = useId();
   const helpId = useId();
   const targetRef = useSettingTarget(setting, anchor);
+  const countRow = useSettingsSearch()?.countRow;
   const ofOneMachine = use(SectionOfOneMachine);
   const shownHelp = help ?? (setting?.help === undefined ? undefined : m(setting.help));
   return (
     <div
-      ref={targetRef}
+      ref={countRow ?? targetRef}
       id={setting?.id ?? anchor}
       tabIndex={-1}
       data-slot="setting-row"
