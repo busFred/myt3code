@@ -16,6 +16,7 @@ export {
   isChatOpenInPanes,
   draftsApartFrom,
   restoreClosedTab,
+  resumeSavedTab,
   canOpenThreadToSide,
   openThreadInChatPane,
   openThreadToSide,

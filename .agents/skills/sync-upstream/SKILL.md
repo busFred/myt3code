@@ -220,6 +220,14 @@ vp test run apps/web/src/chatPaneLayout.logic.test.ts apps/web/src/toolTabBridge
 vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'opens tools as tabs beside the chat|gives a window its own tabs'
 ```
 
+**After a restart** every separate window is back, and the tab used last is in front, not a new
+thread. Expect `!== false` in the first line and two lines from the second:
+
+```bash
+grep -n 'isQuitting: ' apps/desktop/src/preload.ts
+grep -n 'resumeSavedTab' apps/web/src/routes/_chat.index.tsx
+```
+
 **Side chats** (settle, turn into a session), **sections by label, question cards that don't block,
 "send later", Choose… for updates.** Expect passing tests, none skipped by a changed name:
 

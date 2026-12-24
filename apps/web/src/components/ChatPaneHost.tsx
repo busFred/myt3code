@@ -44,12 +44,12 @@ import {
   closeMissingChatTab,
   closeMissingToolTabs,
   closePaneTabByUser,
+  doubleClickPaneTab,
+  findChatWindow,
   focusPane,
   followPaneFocus,
   jumpToChatTab,
   openChatInWindow,
-  doubleClickPaneTab,
-  findChatWindow,
   openChatPaneTarget,
   openDraftToSide,
   ownerChatKeys,
@@ -60,8 +60,9 @@ import {
   showPaneTab,
   showTabInOtherWindow,
   showThreadChat,
-  windowThread,
   splitEmptyPane,
+  takesSavedLayout,
+  windowThread,
 } from "../chatPaneActions";
 import {
   activeChatTab,
@@ -1313,15 +1314,6 @@ function PaneSplitter({
       }}
     />
   );
-}
-
-// The layout saved by the last run shows as it was; later mounts follow the URL they come from.
-let restoresSavedLayout = true;
-
-function takesSavedLayout() {
-  const takes = restoresSavedLayout;
-  restoresSavedLayout = false;
-  return takes;
 }
 
 interface SyncedRoute {
