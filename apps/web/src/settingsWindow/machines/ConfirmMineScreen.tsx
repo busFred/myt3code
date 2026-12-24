@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type EnvironmentId, isNeverExpiring } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { useEnvironments } from "~/state/environments";
@@ -14,12 +14,14 @@ import { Section } from "../ui/Section";
 import { SubScreen } from "../ui/SubScreen";
 import { blockText } from "./linkTexts";
 import {
+  type FirstTicks,
+  firstTicks,
+  isTicked,
   type LinkMachine,
   type LinkPairOutcome,
   linkPairKey,
   type LinkPairPlan,
   planLinks,
-  tickedAtFirst,
 } from "./machineLinks";
 import {
   type ComputerRow,
@@ -39,6 +41,9 @@ import {
 import { markAsked, mineStore, saidStore } from "./machinesStore";
 import { TickRow } from "./RemoveScreen";
 import { removingAtom } from "./removing";
+
+/** How long Confirm waits for machines that are connecting. */
+const READ_WAIT_MS = 5_000;
 
 const ends = (device: MachineClient) =>
   device.places.some(({ session }) => session !== null && !isNeverExpiring(session.expiresAt));
@@ -95,7 +100,19 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
   const sources = useAtomValue(machineSourcesAtom);
   const localList =
     (local === null ? null : presentationById.get(local)?.serverConfig?.settings.ownMachines) ?? [];
+  /** Set once every machine was read, or the wait is over. Nothing is ticked by itself after that. */
+  const [start, setStart] = useState<{
+    readonly first: FirstTicks;
+    readonly machines: ReadonlyArray<EnvironmentId>;
+    readonly apps: ReadonlySet<string>;
+  } | null>(null);
   const [openedAt] = useState(() => Date.now());
+  const [waited, setWaited] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a machine that never answers must not block the button for good
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), READ_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [running, setRunning] = useState(false);
   const [plan, setPlan] = useState<ReadonlyArray<LinkPairPlan> | null>(null);
@@ -105,25 +122,16 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
   // Off is fine: it is linked later. A limited sign-in or a managed machine is never offered.
   const notOffered = (machine: LinkMachine) =>
     machine.online && (machine.limited || !machine.canLink);
-  const isPicked = (key: string, initial = true) => picked.get(key) ?? initial;
+  const isPicked = (key: string) => picked.get(key) ?? start?.apps.has(key) === true;
+  const ticked = offered.filter(
+    (machine) =>
+      isTicked(start?.first ?? null, picked, machine.environmentId) &&
+      // One that can't be changed here keeps the place it has.
+      (!notOffered(machine) || mine?.includes(machine.environmentId) === true),
+  );
+  const confirmed = new Set(ticked.map((machine) => machine.environmentId));
   const chosen = new Set(
-    offered.flatMap((machine) =>
-      !notOffered(machine) &&
-      isPicked(
-        machine.environmentId,
-        tickedAtFirst({
-          environmentId: machine.environmentId,
-          local,
-          added,
-          mine,
-          localList,
-          sources,
-          nowMillis: openedAt,
-        }),
-      )
-        ? [machine.environmentId]
-        : [],
-    ),
+    ticked.flatMap((machine) => (notOffered(machine) ? [] : [machine.environmentId])),
   );
   const nextPlan = planLinks({ machines, chosen, removing });
   const computers = rows.filter((row): row is ComputerRow => row.type === "computer");
@@ -134,13 +142,46 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
     const name = computers.find((row) => row.environmentId === environmentId)?.name;
     return environmentId === null || name === undefined ? [] : [{ device, environmentId, name }];
   });
+  const isConnecting = (id: EnvironmentId) => {
+    const phase = presentationById.get(id)?.connection.phase;
+    return phase === "connecting" || phase === "reconnecting";
+  };
+  if (
+    start === null &&
+    (waited ||
+      offered.every(
+        (machine) =>
+          !isConnecting(machine.environmentId) &&
+          (!machine.online || machine.limited || machine.links !== null),
+      ))
+  ) {
+    setStart({
+      first: firstTicks({
+        local,
+        added,
+        mine,
+        localList,
+        // One that can't be linked now is not ticked later either.
+        sources: sources.filter(({ environmentId }) =>
+          offered.some(
+            (machine) => machine.environmentId === environmentId && !notOffered(machine),
+          ),
+        ),
+        nowMillis: openedAt,
+      }),
+      machines: machines.map((machine) => machine.environmentId),
+      apps: new Set(suggested.map(({ device }) => device.id)),
+    });
+  }
+  /** The machines the user was asked about here. Others are offered later. */
+  const asked = added === undefined ? (start?.machines ?? []) : [added];
   const flip = (key: string, on: boolean) => setPicked((current) => new Map(current).set(key, on));
   const labelOf = (id: EnvironmentId) =>
     machines.find((machine) => machine.environmentId === id)?.label ?? id;
 
   const kept = signInsToKeep({
     computers,
-    tickedPhones: phones.flatMap(({ device }) => (isPicked(device.id, false) ? [device] : [])),
+    tickedPhones: phones.flatMap(({ device }) => (isPicked(device.id) ? [device] : [])),
     chosen,
   });
   /** Whether confirming keeps an app of this computer signed in that would be signed out. */
@@ -159,18 +200,16 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
     ).finally(() => setRunning(false));
   };
   const confirm = async () => {
-    const ticked = suggested.filter(({ device }) => isPicked(device.id));
+    const apps = suggested.filter(({ device }) => isPicked(device.id));
     saidStore.update((said) => ({
       ...said,
-      ...Object.fromEntries(ticked.map(({ device, environmentId }) => [device.id, environmentId])),
+      ...Object.fromEntries(apps.map(({ device, environmentId }) => [device.id, environmentId])),
     }));
     confirmMine(
-      [...chosen],
-      offered.flatMap((machine) =>
-        notOffered(machine) || chosen.has(machine.environmentId) ? [] : [machine.environmentId],
-      ),
+      [...confirmed],
+      offered.flatMap(({ environmentId }) => (confirmed.has(environmentId) ? [] : [environmentId])),
     );
-    markAsked(machines.map((machine) => machine.environmentId));
+    markAsked([...asked, ...confirmed]);
     if (nextPlan.length === 0) go({ page: "machines-list" });
     else await run(nextPlan);
     await keepSignedIn(kept);
@@ -247,33 +286,47 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
       }
       footer={
         <>
-          <Button size="sm" disabled={chosen.size === 0} onClick={() => void confirm()}>
+          <Button
+            size="sm"
+            disabled={start === null || confirmed.size === 0}
+            onClick={() => void confirm()}
+          >
             <T>Confirm</T>
           </Button>
           <ButtonControl
             onClick={() => {
-              markAsked(machines.map((machine) => machine.environmentId));
+              markAsked(asked);
               go({ page: "machines-list" });
             }}
           >
             <T>Not now</T>
           </ButtonControl>
+          {start === null ? (
+            <p role="status" className="self-center text-sm text-muted-foreground">
+              <T>Reading your machines. This takes a few seconds.</T>
+            </p>
+          ) : null}
         </>
       }
     >
       <Section title={<T>Computers</T>}>
         {offered.map((machine) => {
           const blocked = notOffered(machine);
-          const phase = presentationById.get(machine.environmentId)?.connection.phase;
-          const connecting = phase === "connecting" || phase === "reconnecting";
+          const connecting = isConnecting(machine.environmentId);
           const managed =
             presentationById.get(machine.environmentId)?.serverConfig?.managedPolicy !== undefined;
           return (
             <TickRow
               key={machine.environmentId}
               name={machine.label}
-              disabled={blocked}
-              checked={chosen.has(machine.environmentId)}
+              disabled={blocked || start === null}
+              checked={confirmed.has(machine.environmentId)}
+              note={
+                confirmed.has(machine.environmentId) &&
+                start?.first.byLinks.has(machine.environmentId) === true ? (
+                  <T>Already linked both ways. Untick it if it isn't yours.</T>
+                ) : undefined
+              }
               onChange={(on) => flip(machine.environmentId, on)}
               help={
                 blocked
@@ -322,7 +375,7 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
                   end date.
                 </T>
               }
-              checked={isPicked(device.id, false)}
+              checked={isPicked(device.id)}
               onChange={(on) => flip(device.id, on)}
             />
           ))}
