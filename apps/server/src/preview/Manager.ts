@@ -11,8 +11,9 @@ import {
   type PreviewAdjustInput,
   FILL_PREVIEW_VIEWPORT,
   PreviewSessionLookupError,
-  type PreviewSessionSnapshot,
+  PreviewSessionSnapshot,
 } from "@t3tools/contracts";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import {
   isPreviewUrlNormalizationError,
   newPreviewTabId,
@@ -22,12 +23,17 @@ import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import { PreviewControlRequiredError } from "@t3tools/contracts";
+
+import * as ServerConfig from "../config.ts";
 
 export class PreviewManager extends Context.Service<
   PreviewManager,
@@ -82,7 +88,11 @@ interface ManagerState {
   readonly revision: number;
 }
 
-const initialState: ManagerState = { sessions: new Map(), revision: 0 };
+const SAVED_PAGES_FILE = "browser-pages.json";
+const SAVE_DELAY = "500 millis";
+const SavedPages = Schema.fromJsonString(Schema.Array(PreviewSessionSnapshot));
+const decodeSavedPages = Schema.decodeUnknownEffect(SavedPages);
+const encodeSavedPages = Schema.encodeEffect(SavedPages);
 
 type PreviewEventDraft = PreviewEvent extends infer Event
   ? Event extends { readonly revision: number }
@@ -130,8 +140,66 @@ const currentIsoTimestamp = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 export const make = Effect.gen(function* PreviewManagerMake() {
   const random = yield* SecureRandom.SecureRandom;
   const serverEpoch = yield* random.uuidV4();
-  const stateRef = yield* SynchronizedRef.make<ManagerState>(initialState);
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const config = yield* ServerConfig.ServerConfig;
+  const savedPagesPath = path.join(config.stateDir, SAVED_PAGES_FILE);
+  // A page that a desktop app draws outlives this server, unlike one in the server's own browser.
+  // An agent's hidden tab is of no use without the agent that opened it.
+  const isKept = (snapshot: PreviewSessionSnapshot) =>
+    snapshot.reveal !== false &&
+    (snapshot.runtime !== "server" ||
+      (config.desktopBrowserFd !== undefined && snapshot.headless !== true));
+  const restored = (yield* fileSystem.readFileString(savedPagesPath).pipe(
+    Effect.flatMap(decodeSavedPages),
+    Effect.catch((cause) =>
+      cause._tag === "PlatformError" && cause.reason._tag === "NotFound"
+        ? Effect.succeed([])
+        : Effect.logWarning("Could not read the saved browser pages", { cause }).pipe(
+            Effect.as([]),
+          ),
+    ),
+  )).filter(isKept);
+  const stateRef = yield* SynchronizedRef.make<ManagerState>({
+    sessions: new Map(
+      restored.map((snapshot) => [
+        compositeKey(snapshot.threadId, snapshot.tabId),
+        { threadId: snapshot.threadId, tabId: snapshot.tabId, snapshot },
+      ]),
+    ),
+    revision: 0,
+  });
   const eventsPubSub = yield* PubSub.unbounded<PreviewEvent>();
+  // A desktop app keeps its tabs through a restart and closes those the server does not know.
+  let savedPages = yield* encodeSavedPages(restored).pipe(Effect.orDie);
+  const savePages = Effect.fn("PreviewManager.savePages")(
+    function* () {
+      const { sessions } = yield* SynchronizedRef.get(stateRef);
+      const pages = [...sessions.values()].flatMap(({ snapshot }) => {
+        if (!isKept(snapshot)) return [];
+        const {
+          automationOwner: _owner,
+          reveal: _reveal,
+          revealRequest: _revealRequest,
+          ...page
+        } = snapshot;
+        return [page];
+      });
+      const contents = yield* encodeSavedPages(pages);
+      if (contents === savedPages) return;
+      yield* writeFileStringAtomically({ filePath: savedPagesPath, contents });
+      savedPages = contents;
+    },
+    Effect.catch((cause) => Effect.logWarning("Could not save the browser pages", { cause })),
+    Effect.provideService(FileSystem.FileSystem, fileSystem),
+    Effect.provideService(Path.Path, path),
+  );
+  yield* Effect.addFinalizer(savePages);
+  yield* Stream.fromSubscription(yield* PubSub.subscribe(eventsPubSub)).pipe(
+    Stream.debounce(SAVE_DELAY),
+    Stream.runForEach(savePages),
+    Effect.forkScoped,
+  );
   const events: Stream.Stream<PreviewEvent> = Stream.fromPubSub(eventsPubSub);
   const beforeClose = new Set<
     (snapshots: ReadonlyArray<PreviewSessionSnapshot>) => Effect.Effect<void>
@@ -192,8 +260,8 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   const open: PreviewManager["Service"]["open"] = Effect.fn("PreviewManager.open")(
     function* (input) {
       const runtime = input.runtime;
-      // Persisted client surfaces must not bind to a different tab after a server restart.
-      const tabId = `${newPreviewTabId()}${runtime === "server" ? `_${serverEpoch}` : ""}`;
+      // A saved tab must not be taken for a new one after a server restart.
+      const tabId = `${newPreviewTabId()}_${serverEpoch}`;
       const updatedAt = yield* currentIsoTimestamp;
       const snapshot: PreviewSessionSnapshot = {
         threadId: input.threadId,
