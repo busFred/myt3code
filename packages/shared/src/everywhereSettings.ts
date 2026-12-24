@@ -161,7 +161,10 @@ export function setEverywhereEntry(
       ? [Date.parse(entry.setAt) + 1]
       : [],
   );
-  const base = scope.kind === "everywhere" ? (entries[setting]?.base ?? options.base) : undefined;
+  // Null is a value here too.
+  const first = entries[setting]?.base;
+  const base =
+    scope.kind !== "everywhere" ? undefined : first === undefined ? options.base : first;
   return {
     ...entries,
     [key]: {
