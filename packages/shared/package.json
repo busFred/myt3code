@@ -262,6 +262,14 @@
       "types": "./src/projectScripts.ts",
       "import": "./src/projectScripts.ts"
     },
+    "./everywhereSettingLists": {
+      "types": "./src/everywhereSettingLists.ts",
+      "import": "./src/everywhereSettingLists.ts"
+    },
+    "./everywhereSettings": {
+      "types": "./src/everywhereSettings.ts",
+      "import": "./src/everywhereSettings.ts"
+    },
     "./projectSettings": {
       "types": "./src/projectSettings.ts",
       "import": "./src/projectSettings.ts"

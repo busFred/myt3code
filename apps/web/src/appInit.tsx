@@ -1,3 +1,4 @@
+import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import {
   scopedThreadKey,
   scopeProjectRef,
@@ -26,6 +27,7 @@ import { startThreadNotifications } from "./components/ThreadNotificationCoordin
 import { startGitHubStarPromptSync } from "./components/GitHubStarPrompt";
 import { startAgentOpenedPreviews } from "./components/preview/agentOpenedPreviews";
 import { requestUpdateChoice } from "./components/sidebar/updateChoiceRequest";
+import { openCommandPalette } from "./commandPaletteBus";
 import { startMainAppLocationTracking } from "./components/sidebar/mainAppLocation";
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
 import { resolveServerBackedAppDisplayName, resolveWindowTitle } from "./branding.logic";
@@ -35,6 +37,7 @@ import {
   subscribeDraftThreadPromotion,
   useComposerDraftStore,
 } from "./composerDraftStore";
+import { startEverywhereSettings } from "./settingsWindow/everywhere/everywhereStore";
 import { startDefaultThemeAdoption } from "./hooks/useDefaultTheme";
 import { startEnvironmentThemeRepaint } from "./hooks/useEnvironmentTheme";
 import { startThemeBackground } from "./themeBackground";
@@ -45,7 +48,6 @@ import {
   isClientSettingsHydrated,
   subscribeClientSettingsHydration,
   startModelPreferencesMigration,
-  startSharedDeviceSettingsAdoption,
   subscribeClientSettings,
 } from "./hooks/useSettings";
 import { syncBrowserChromeTheme } from "./hooks/useTheme";
@@ -309,14 +311,16 @@ export function startAppServices(): AppRouter {
 
   startClientAppearance(router);
   startI18n();
-  startHostEnvironmentLookup();
+  const hostLookup = startHostEnvironmentLookup();
   appAtomRegistry.subscribe(primaryRelayTracingAllowedAtom, setServerRelayTelemetry, {
     immediate: true,
   });
   startEnvironmentThemeRepaint();
   startThemeBackground();
   startBrowserChromeThemeSync(router);
-  startSharedDeviceSettingsAdoption();
+  void startEverywhereSettings(hostLookup).catch((error) =>
+    console.error("Settings that apply everywhere did not start.", safeErrorLogAttributes(error)),
+  );
   startSshPasswordPromptQueue();
   // Alerts, drafts, previews and the rest run once, in the window that shows the app.
   if (!isSettingsWindowPage()) startMainWindowServices(router);
@@ -354,7 +358,13 @@ function startMainWindowServices(router: AppRouter): void {
   startWorkspaceFocus(router);
   startThreadVisitedMigration(appAtomRegistry);
   answerSettingsWindows((request) => {
-    if (request.kind === "choose-updates") requestUpdateChoice();
-    else void router.navigate({ href: request.href });
+    switch (request.kind) {
+      case "choose-updates":
+        return requestUpdateChoice();
+      case "add-project":
+        return openCommandPalette({ open: "add-project" });
+      case "open":
+        return void router.navigate({ href: request.href });
+    }
   });
 }

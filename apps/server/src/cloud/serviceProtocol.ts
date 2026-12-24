@@ -60,6 +60,25 @@ export const disabledServiceTask = (taskXml: string): string =>
     ? taskXml
     : taskXml.replace("  </Settings>", "    <Enabled>false</Enabled>\n  </Settings>");
 
+/** When a task's repeating trigger starts counting: long past, so it fires every minute. */
+export const SERVICE_TASK_START = "2000-01-01T00:00:00";
+const START_BOUNDARY = /<StartBoundary>([^<]*)<\/StartBoundary>/;
+
+/**
+ * A task whose repeating trigger waits until `startAt`. Unlike a disabled one it starts the
+ * service again by itself when the process that paused it dies.
+ */
+export const heldServiceTask = (taskXml: string, startAt: Date): string =>
+  taskXml.replace(
+    START_BOUNDARY,
+    `<StartBoundary>${startAt.toISOString().slice(0, 19)}+00:00</StartBoundary>`,
+  );
+
+export const serviceTaskIsHeld = (taskXml: string): boolean => {
+  const start = START_BOUNDARY.exec(taskXml)?.[1];
+  return start !== undefined && start !== SERVICE_TASK_START;
+};
+
 export function serviceUnitEnvironmentValueOf(
   contents: string,
   name: "T3CODE_HOME" | "T3CODE_INSTALL_BIN_DIR",

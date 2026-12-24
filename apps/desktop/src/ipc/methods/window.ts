@@ -656,6 +656,18 @@ const sentBySettingsWindow = Effect.fnUntraced(function* (
   return Option.isSome(window) && window.value.webContents.id === event?.sender.id;
 });
 
+export const closeSettingsWindow = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.CLOSE_SETTINGS_WINDOW_CHANNEL,
+  payload: Schema.Undefined,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.closeSettingsWindow")(function* (_input, event) {
+    const window = yield* (yield* ElectronWindow.ElectronWindow).settings;
+    if (Option.isSome(window) && window.value.webContents.id === event?.sender.id) {
+      window.value.close();
+    }
+  }),
+});
+
 export const setSettingsWindowUnsaved = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.SET_SETTINGS_WINDOW_UNSAVED_CHANNEL,
   payload: Schema.Boolean,

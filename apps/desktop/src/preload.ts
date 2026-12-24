@@ -166,6 +166,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.on(IpcChannels.SETTINGS_WINDOW_NAVIGATE_CHANNEL, handler);
     return () => ipcRenderer.removeListener(IpcChannels.SETTINGS_WINDOW_NAVIGATE_CHANNEL, handler);
   },
+  closeSettingsWindow: () => ipcRenderer.invoke(IpcChannels.CLOSE_SETTINGS_WINDOW_CHANNEL),
   setSettingsWindowUnsaved: (unsaved) =>
     ipcRenderer.invoke(IpcChannels.SET_SETTINGS_WINDOW_UNSAVED_CHANNEL, unsaved),
   onSettingsWindowClose: (listener) => {

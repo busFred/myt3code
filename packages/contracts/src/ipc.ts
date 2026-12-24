@@ -1202,6 +1202,8 @@ export interface DesktopBridge {
   openSettingsWindow?: (path?: string) => Promise<void>;
   /** In the settings window: hears where a link in another window wants it to go. */
   onSettingsWindowNavigate?: (listener: (path: string) => void) => () => void;
+  /** In the settings window: closes it as its title bar button does, so it can ask first. */
+  closeSettingsWindow?: () => Promise<void>;
   /** In the settings window: whether closing it now would lose edits. */
   setSettingsWindowUnsaved?: (unsaved: boolean) => Promise<void>;
   /** In the settings window: closing it, or quitting, waits for `answerSettingsWindowClose`. */

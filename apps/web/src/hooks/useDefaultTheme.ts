@@ -7,6 +7,7 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { localEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { environmentServerConfigsAtom, themeServerSettingsAtom } from "../state/server";
 import { getThemeDefinition, singleAppearanceOf, subscribeToCustomThemes } from "../themePalette";
+import { adoptAsOf } from "../settingsWindow/everywhere/everywhereStore";
 import { getClientSettings, persistClientSettingsUpdate } from "./useSettings";
 import { getThemeSnapshot, setAppearanceMode, setTheme } from "./useTheme";
 
@@ -110,7 +111,10 @@ function adoptDefaultAppearance(): boolean {
     resolves: true,
   });
   if (generation === null || defaultAppearance === "") return true;
-  return setAppearanceMode(defaultAppearance) && writeAppliedGeneration(storageKey, generation);
+  return (
+    adoptAsOf(defaultAppearanceSetAt, () => setAppearanceMode(defaultAppearance)) &&
+    writeAppliedGeneration(storageKey, generation)
+  );
 }
 
 // The newest set queued, so repeated config pushes do not queue it again while it saves.
@@ -150,7 +154,8 @@ function adoptDefaults(): void {
   // Mode first, so a newer single-appearance theme can still set its own mode
   // and the stock theme keeps the adopted mode rather than the one before it.
   if (!adoptDefaultAppearance()) return;
-  adoptDefaultTheme();
+  const { defaultThemeSetAt } = appAtomRegistry.get(themeServerSettingsAtom);
+  adoptAsOf(defaultThemeSetAt, adoptDefaultTheme);
 }
 
 /**

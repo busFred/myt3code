@@ -23,6 +23,7 @@ export const SYSTEM_RESUME_CHANNEL = "desktop:system-resume";
 export const TRACKPAD_SCROLL_BEGIN_CHANNEL = "desktop:trackpad-scroll-begin";
 export const TRACKPAD_SCROLL_END_CHANNEL = "desktop:trackpad-scroll-end";
 export const OPEN_SETTINGS_WINDOW_CHANNEL = "desktop:open-settings-window";
+export const CLOSE_SETTINGS_WINDOW_CHANNEL = "desktop:close-settings-window";
 export const SETTINGS_WINDOW_NAVIGATE_CHANNEL = "desktop:settings-window-navigate";
 export const SETTINGS_WINDOW_CLOSE_CHANNEL = "desktop:settings-window-close";
 export const SET_SETTINGS_WINDOW_UNSAVED_CHANNEL = "desktop:set-settings-window-unsaved";

@@ -123,6 +123,16 @@ git grep -nE 'i18n:(check|generate|translate)' -- '*package.json' .github script
 grep -n '^- English only' AGENTS.md
 ```
 
+**Settings apply everywhere, with differences:** the type check fails until each new upstream setting
+is sorted in `everywhereSettingLists.ts`. A setting that decides what runs, what agents may do or
+what is deleted is `power`: no connected machine may reach the others through the app. Expect
+passing checks and tests:
+
+```bash
+vp run check packages/shared/src/everywhereSettingLists.ts
+vp test run packages/shared/src/everywhereSettings.test.ts apps/web/src/settingsWindow/everywhere/appCopy.test.ts
+```
+
 **Stable releases only:** no nightly choice in a settings page or menu. Expect `= false` once, the
 two places that read it, and two `value="nightly"` options, both in `SettingsPanels.tsx` behind it:
 

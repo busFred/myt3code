@@ -556,6 +556,35 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       }
     }),
   );
+
+  // On Windows the wrapper stops the service, and with it an update an agent started there.
+  it.effect.each([false, true])(
+    "publishes a new version without the wrapper for replacing one, reinstall %s",
+    (replaceExisting) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-publish-" });
+        let swaps = 0;
+
+        const installed = yield* ensurePinnedRuntimeInstalled({
+          baseDir,
+          version,
+          fs,
+          path,
+          platform: "linux",
+          arch: "x64",
+          httpClient: releaseHttpClient(yield* validChecksums, []),
+          runner: extractingRunner(fs, path),
+          validate: () => Effect.void,
+          replaceExisting,
+          aroundReplace: (swap) => Effect.suspend(() => ((swaps += 1), swap)),
+        });
+
+        assert.equal(yield* fs.readFileString(installed.entryPath), "#!/bin/sh\n");
+        assert.equal(swaps, 0);
+      }),
+  );
 });
 
 it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
@@ -759,6 +788,21 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
       assert.isFalse(yield* fs.exists(path.join(versionsDir, "1.1.0")));
       assert.isTrue(yield* fs.exists(target));
     }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
+  );
+
+  it.effect("keeps a version the Windows service serves while its stable path is locked", () =>
+    Effect.gen(function* () {
+      const { baseDir, versionsDir } = yield* setup(["1.0.0", "1.1.0"]);
+      const removed = yield* prunePinnedRuntimes({ baseDir, keep: ["2.0.0"] }).pipe(
+        Effect.provideService(
+          ProcessRunner.ProcessRunner,
+          lsofRunner(`"${versionsDir}/1.0.0/t3.exe" serve\n`),
+        ),
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.Environment, {}),
+      );
+      assert.deepEqual(removed, ["1.1.0"]);
+    }),
   );
 
   it.effect("matches a Windows shim whatever its casing", () =>
