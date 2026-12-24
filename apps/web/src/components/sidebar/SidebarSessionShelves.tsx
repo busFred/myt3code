@@ -166,7 +166,7 @@ function ArchiveFolder(props: {
                   contextMenuSourceOf(event),
                 );
               }}
-              className="flex min-w-0 flex-1 cursor-pointer flex-col py-1 text-start text-xs outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+              className="flex min-w-0 flex-1 cursor-pointer select-none flex-col py-1 text-start text-xs outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <span className="line-clamp-2 w-full font-medium wrap-anywhere" dir="auto">
                 {thread.title}

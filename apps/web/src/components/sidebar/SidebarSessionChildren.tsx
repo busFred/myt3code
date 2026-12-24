@@ -346,7 +346,7 @@ const threadRowKey = (thread: EnvironmentThreadShell) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
 const CHILD_ROW_CLASS =
-  "flex w-full cursor-pointer items-start gap-2 rounded-md py-1.25 ps-1 pe-2.5 text-start text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  "flex w-full cursor-pointer items-start gap-2 rounded-md py-1.25 ps-1 pe-2.5 text-start text-sidebar-foreground outline-none select-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 const CHILD_TITLE_CLASS = "line-clamp-2 min-w-0 flex-1 break-words";
 
 type SessionItemRowProps = {
