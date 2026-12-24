@@ -134,6 +134,19 @@ function isPlainPrompt(message: OrchestrationV2ConversationMessage): boolean {
   );
 }
 
+/** Whether a held message can go into a running turn: its text alone is what the sender asked. */
+export function steersWhenReleased(
+  run: OrchestrationV2Run,
+  message: OrchestrationV2ConversationMessage | undefined,
+): boolean {
+  return (
+    message !== undefined &&
+    isPlainPrompt(message) &&
+    runJoinsBatch({ ...run, queueHeld: false }) &&
+    run.explicitQueue !== true
+  );
+}
+
 /** A finished delegated task or another notice T3 Code wrote itself, whose text is the prompt. */
 export function isServerWake(message: OrchestrationV2ConversationMessage): boolean {
   const source = message.notification?.source;
@@ -426,6 +439,33 @@ function batchedAgentMessagesText(
       return `${batchEntryPrefix(index + 1, messages.length, message)}${batchEntryRest(message, filesBefore)}`;
     }),
   ].join(BATCH_SEPARATOR);
+}
+
+/** Whether both came from the same agent, here or in a linked environment. */
+export function sameAgentSender(
+  left: Pick<OrchestrationV2ConversationMessage, "createdBy" | "senderThreadId" | "linkedSender">,
+  right: Pick<OrchestrationV2ConversationMessage, "createdBy" | "senderThreadId" | "linkedSender">,
+): boolean {
+  return (
+    left.createdBy === "agent" &&
+    right.createdBy === "agent" &&
+    left.senderThreadId === right.senderThreadId &&
+    left.linkedSender?.environmentId === right.linkedSender?.environmentId &&
+    left.linkedSender?.threadId === right.linkedSender?.threadId
+  );
+}
+
+/** A `later` message that its sender's newer ones passed, with the time that puts it in order. */
+export function overtakenAgentMessage(
+  message: OrchestrationV2ConversationMessage,
+  updatedAt: DateTime.Utc,
+): OrchestrationV2ConversationMessage {
+  return {
+    ...message,
+    text: `[T3 Code: sent ${DateTime.formatIso(message.createdAt)}, before newer messages you already have, by ${agentSender(message)}.]\n${framedBody(message.text)}`,
+    batchedMessageCount: 1,
+    updatedAt,
+  };
 }
 
 /** The delegated tasks whose results a batch carries. */

@@ -812,7 +812,7 @@ function UserTimelineRow({
   const promptLink = promptLinkFor(plainText);
   const foldSummary = !folded
     ? ""
-    : row.message.batchedMessageCount === undefined
+    : (row.message.batchedMessageCount ?? 1) === 1
       ? composerFileLinksToPlainText(
           plainText
             .split(/\r?\n/)

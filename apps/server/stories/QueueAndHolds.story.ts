@@ -1044,7 +1044,8 @@ describe("Spec: Messages held for later", () => {
                     }),
               ),
             ]),
-        ...(wake === "subagent result"
+        // Only a scheduled prompt keeps to itself.
+        ...(wake !== "scheduled run"
           ? [Story.turnStarts(t1, /^(?=[\s\S]*WAKE)[\s\S]*ALPHA[\s\S]*BRAVO/)]
           : [
               Story.turnStarts(t1, /WAKE/),
@@ -1059,6 +1060,75 @@ describe("Spec: Messages held for later", () => {
       );
     },
   );
+
+  it.effect(
+    "an urgent message is read after its sender's held one, in one prompt or its own turn",
+    () => {
+      const t1 = Thread.ref("order-urgent");
+      const t2 = Thread.ref("order-urgent-fresh");
+      return Story.make({ name: "order-urgent" })(
+        ...[t1, t2].flatMap(idle),
+        Story.when(Thread.later(t1, "FIRST", { keepOnSettle: true })),
+        Story.advance("1 minute"),
+        Story.when(Thread.send(t1, "URGENT", auto)),
+        Story.turnStarts(t1, batchOf("FIRST", "URGENT")),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.when(Thread.later(t2, "FIRST", { keepOnSettle: true })),
+        Story.advance("1 minute"),
+        Story.when(Thread.send(t2, "FRESH", { ...auto, freshContext: true })),
+        Story.call(Provider.unloadThread, { threadId: t2 }),
+        Story.succeed(Provider.unloadThread),
+        Story.turnStarts(t2, /FIRST$/),
+        Story.emit(Provider.turnCompleted(t2)),
+        Story.turnStarts(t2, /FRESH$/),
+        Story.emit(Provider.turnCompleted(t2)),
+        Story.advance("10 minutes"),
+      );
+    },
+  );
+
+  it.effect(
+    "a second message does not overtake its sender's held one behind a person's turn",
+    () => {
+      const t1 = Thread.ref("order-behind-user");
+      const other = { ...auto, senderThreadId: Thread.ref("other") };
+      return Story.make({ name: "order-behind-user" })(
+        ...idle(t1),
+        Story.when(Thread.later(t1, "FIRST", { keepOnSettle: true })),
+        Story.when(Thread.send(t1, "USER")),
+        Story.turnStarts(t1, "USER"),
+        Story.advance("1 minute"),
+        Story.when(Thread.send(t1, "SECOND", auto)),
+        // Another sender's message has nothing to overtake.
+        Story.when(Thread.send(t1, "OTHER", other)),
+        Story.call(Provider.steerTurn, { threadId: t1, text: /OTHER$/ }),
+        Story.succeed(Provider.steerTurn),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, batchOf("FIRST", "SECOND")),
+        Story.emit(Provider.turnCompleted(t1)),
+      );
+    },
+  );
+
+  it.effect("a message for later that a newer one passed says when it was sent", () => {
+    const t1 = Thread.ref("order-later");
+    return Story.make({ name: "order-later" })(
+      ...idle(t1),
+      Story.when(Thread.later(t1, "REPORT")),
+      Story.when(Thread.send(t1, "USER")),
+      Story.turnStarts(t1, "USER"),
+      Story.advance("1 minute"),
+      Story.when(Thread.send(t1, "NEWER", auto)),
+      Story.call(Provider.steerTurn, { threadId: t1, text: /NEWER$/ }),
+      Story.succeed(Provider.steerTurn),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(
+        t1,
+        /^\[T3 Code: sent 1970-01-01T00:00:00\.000Z, before newer messages you already have, by the agent in T3 thread "thread:lead"\.\]\nREPORT$/,
+      ),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
 
   it.effect("starts held messages as one turn after a person's turn, also past a restart", () => {
     const t1 = Thread.ref("later-after");
