@@ -3,6 +3,7 @@ import {
   classifyCodexManagedError,
   isCodexRejectedAudioInput,
 } from "../provider/CodexManagedErrors.ts";
+import { usageLimitBlockedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
@@ -3534,6 +3535,26 @@ export const layer: Layer.Layer<
       });
     });
 
+    /** Nobody typed this start, and it follows a run that its login's usage limit stopped. */
+    const returnsFromLimit = Effect.fn("ProviderTurnStartService.returnsFromLimit")(function* (
+      run: OrchestrationV2Run,
+    ) {
+      if (!(yield* launches.recovering(run.providerInstanceId, run.modelSelection.model)))
+        return false;
+      const { runs, turnItems } = yield* projectionStore.getThreadRecords(
+        run.threadId,
+        ["runs", "turnItems"],
+        { turnItemTypes: ["error"], turnItemStatuses: ["failed"] },
+      );
+      return (
+        usageLimitBlockedRun(
+          runs.filter((other) => other.id !== run.id),
+          turnItems,
+          null,
+        ) !== null
+      );
+    });
+
     /** Shows in the thread that a usage limit keeps its run from starting. */
     const recordLaunchWait = Effect.fn("ProviderTurnStartService.recordLaunchWait")(
       function* (
@@ -3609,7 +3630,8 @@ export const layer: Layer.Layer<
           // holds it; the provider turn runs after it is released.
           const { thread } = yield* projectionStore.getThreadRecords(input.threadId, []);
           let admission;
-          if (input.launchSlot && isDelegatedAppThread(thread)) {
+          if (input.launchSlot) {
+            const delegated = isDelegatedAppThread(thread);
             const { runs, messages } = yield* projectionStore.getThreadRecords(
               input.threadId,
               ["runs", "messages"],
@@ -3625,8 +3647,12 @@ export const layer: Layer.Layer<
               run?.status === "starting" &&
               attemptId != null &&
               messages.some(
-                (message) => message.id === run.userMessageId && message.createdBy === "agent",
-              )
+                (message) =>
+                  message.id === run.userMessageId &&
+                  (message.createdBy === "agent" ||
+                    (!delegated && message.scheduledTaskId !== undefined)),
+              ) &&
+              (delegated || (yield* returnsFromLimit(run)))
             ) {
               admission = yield* launches.acquire(
                 run.providerInstanceId,

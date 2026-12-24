@@ -273,7 +273,8 @@ import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
-import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import { limitRecoveryCommand, snoozedPastLimit } from "./usageLimitRecovery.ts";
+import * as DelegateLaunches from "./DelegateLaunches.ts";
 
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
@@ -531,6 +532,8 @@ export interface OrchestratorV2DispatchResult {
 
 export interface OrchestratorV2Shape {
   readonly resumeQueuedRuns: Effect.Effect<number, OrchestratorV2Error>;
+  /** Starts the thread's next queued run, if nothing holds its queue. */
+  readonly startQueue: (threadId: ThreadId) => Effect.Effect<void, OrchestratorV2Error>;
   /** Threads holding messages for later: the ones waiting now, then each as it gets another. */
   readonly laterMessageThreads: Stream.Stream<ThreadId, OrchestratorV2Error>;
   /**
@@ -1337,15 +1340,15 @@ function instanceDisabledForProject(
 }
 
 /**
- * The provider's latest run stopped on its usage limit and nothing ran after it.
+ * The provider's latest run, when it stopped on its usage limit and nothing ran after it.
  * With `now` (automatic starts), a run on another provider since does not lift
  * a reported reset still in the future; an unknown reset is lifted, as transient 429s are.
  */
-function usageLimitHoldsQueue(
+function runHoldingQueueOnLimit(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems" | "providerSessions">,
   providerInstanceId: ModelSelection["instanceId"],
   now?: DateTime.Utc,
-): boolean {
+): OrchestrationV2Run | null {
   let latestSession: OrchestrationV2ThreadProjection["providerSessions"][number] | undefined;
   for (const session of projection.providerSessions) {
     if (
@@ -1361,11 +1364,11 @@ function usageLimitHoldsQueue(
     projection.turnItems,
     latestSession?.lastError ?? null,
   );
-  if (limited === null) return false;
-  if (latestExecutedRun(projection.runs)?.id === limited.id) return true;
-  if (now === undefined) return false;
+  if (limited === null) return null;
+  if (latestExecutedRun(projection.runs)?.id === limited.id) return limited;
+  if (now === undefined) return null;
   const resetAt = latestRootProviderFailure(limited, projection.turnItems)?.resetAt;
-  return resetAt != null && Date.parse(resetAt) > DateTime.toEpochMillis(now);
+  return resetAt != null && Date.parse(resetAt) > DateTime.toEpochMillis(now) ? limited : null;
 }
 
 function pullRequestSnapshotEndsWatch(
@@ -2016,6 +2019,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .pipe(Effect.map((policy) => policy.cwd));
   const threadForkService = yield* ThreadForkServiceV2;
   const threadDispatch = yield* ThreadCommandExecutor.ThreadCommandExecutor;
+  const launches = yield* DelegateLaunches.DelegateLaunches;
+  /** Whether nothing shows yet that the login takes work again after this run hit its limit. */
+  const limitStillHolds = (limited: OrchestrationV2Run | null) =>
+    limited?.completedAt == null
+      ? Effect.succeed(limited !== null)
+      : launches
+          .limitEnded(
+            limited.providerInstanceId,
+            limited.modelSelection.model,
+            DateTime.toEpochMillis(limited.completedAt),
+          )
+          .pipe(Effect.map((ended) => !ended));
   // Usage snapshots repeat the running turn. Once the queue is empty, only parking
   // another steer under the thread lock can give this attempt something to deliver.
   const checkedSteers = new Map<
@@ -3076,10 +3091,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       };
       // A limited provider would fail and consume every waiting message.
       if (
-        usageLimitHoldsQueue(
-          projection,
-          queuedRun.providerInstanceId,
-          options?.userStarted === true ? undefined : yield* DateTime.now,
+        yield* limitStillHolds(
+          runHoldingQueueOnLimit(
+            projection,
+            queuedRun.providerInstanceId,
+            options?.userStarted === true ? undefined : yield* DateTime.now,
+          ),
         )
       ) {
         return;
@@ -8750,14 +8767,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         recovery.requestId !== command.usageLimitRecoveryRequestId ||
         recovery.runId !== run.id ||
         recovery.resetAt !== failure.resetAt ||
-        Date.parse(recovery.resetAt) > DateTime.toEpochMillis(now) ||
+        (Date.parse(recovery.resetAt) > DateTime.toEpochMillis(now) &&
+          (yield* limitStillHolds(run))) ||
         projection.thread.archivedAt !== null ||
         projection.thread.deletedAt !== null ||
         projection.thread.settledOverride === "settled" ||
         projection.thread.providerInstanceId !== run.providerInstanceId ||
         projection.runtimeRequests.some(isBlockingRuntimeRequest) ||
-        (projection.thread.snoozedUntil != null &&
-          DateTime.toEpochMillis(projection.thread.snoozedUntil) > DateTime.toEpochMillis(now))
+        snoozedPastLimit(projection.thread, now)
       ) {
         yield* emit(
           events,
@@ -8773,9 +8790,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             recovery.runId === command.usageLimitContinuationOfRunId &&
             (projection.thread.providerInstanceId !== run?.providerInstanceId ||
               projection.runtimeRequests.some(isBlockingRuntimeRequest) ||
-              (projection.thread.snoozedUntil != null &&
-                DateTime.toEpochMillis(projection.thread.snoozedUntil) >
-                  DateTime.toEpochMillis(now)))
+              snoozedPastLimit(projection.thread, now))
               ? { limitRecovery: { ...recovery, requestId: command.commandId } }
               : {}),
           },
@@ -14931,8 +14946,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           });
     const heldBehindLimit =
       limitRecords !== null &&
-      userRuns.every((run) =>
-        usageLimitHoldsQueue({ ...limitRecords, runs: projection.runs }, run.providerInstanceId),
+      userRuns.every(
+        (run) =>
+          runHoldingQueueOnLimit(
+            { ...limitRecords, runs: projection.runs },
+            run.providerInstanceId,
+          ) !== null,
       );
     if (userRuns.length > 0 && !heldBehindLimit) {
       return "has a queued run";
@@ -19284,7 +19303,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               turnItemRunId: latest.id,
             },
           );
-          if (usageLimitHoldsQueue({ ...failure, runs }, nextInstanceId)) {
+          if (
+            yield* limitStillHolds(runHoldingQueueOnLimit({ ...failure, runs }, nextInstanceId))
+          ) {
             return yield* new OrchestratorDispatchError({
               commandId: command.commandId,
               commandType: command.type,
@@ -20712,6 +20733,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   return OrchestratorV2.of({
     resumeQueuedRuns,
+    startQueue: Effect.fn("Orchestrator.startQueue")((threadId) =>
+      threadDispatch
+        .withLock(threadId, startNextQueuedRun(threadId))
+        .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause }))),
+    ),
     laterMessageThreads,
     deliverLaterMessages,
     recoverDelegatedTasks,
@@ -20996,6 +21022,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 export const layer: Layer.Layer<
   OrchestratorV2,
   never,
+  | DelegateLaunches.DelegateLaunches
   | BackgroundCompactions
   | CheckpointServiceV2
   | FileSystem.FileSystem
