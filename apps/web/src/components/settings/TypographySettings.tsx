@@ -69,7 +69,7 @@ function useFontDefaultFamilies() {
   };
 }
 
-function InterfaceFontRow({ preview }: { preview?: ReactNode }) {
+export function InterfaceFontRow({ preview }: { preview?: ReactNode }) {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
@@ -104,7 +104,7 @@ function InterfaceFontRow({ preview }: { preview?: ReactNode }) {
   );
 }
 
-function PromptFontRow() {
+export function PromptFontRow() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
@@ -139,7 +139,7 @@ function PromptFontRow() {
   );
 }
 
-function CodeFontRow({
+export function CodeFontRow({
   title,
   resetLabel,
   description,
@@ -186,7 +186,7 @@ function CodeFontRow({
   );
 }
 
-function TerminalFontRow() {
+export function TerminalFontRow() {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();

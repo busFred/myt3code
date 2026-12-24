@@ -5,6 +5,7 @@ import { createContext, type ReactNode, use, useState } from "react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { SettingsEditorCategory } from "./SettingsEditorContext";
 import { useSettingsSearchTargetId } from "./settingsLayout";
+import { SettingsPresenterContext } from "./settingsPresenter";
 
 const AdvancedSettingsOpenContext = createContext(true);
 
@@ -36,6 +37,8 @@ export function AdvancedSettings({
     setSeenSearchTargetId(searchTargetId);
     if (searchTargetId !== null && targetIds.includes(searchTargetId)) setOpen(true);
   }
+  // The settings window has no folds.
+  if (use(SettingsPresenterContext)) return children;
 
   return (
     <Collapsible
