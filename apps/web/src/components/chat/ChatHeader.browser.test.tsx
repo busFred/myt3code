@@ -18,11 +18,22 @@ vi.mock(import("../../state/use-orchestration-command"), async (importOriginal) 
     }) as never,
 }));
 vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
-  useThreadActionMenu: ({ threadRef }) => ({
-    openMenu: () => openMenu(threadRef?.threadId),
+  useThreadActionMenu: ((input: {
+    threadRef: { threadId: string } | null;
+    onStartRename: () => void;
+  }) => ({
+    openMenu: () => openMenu(input.threadRef?.threadId),
     closeMenu: () => {},
-    readMenu: () => null,
-  }),
+    readMenu: () => ({
+      items: [
+        { id: "find", label: "Find in thread", detail: "Ctrl+F" },
+        { id: "rename", label: "Rename…", separatorBefore: true },
+      ],
+      run: async (id: string) => {
+        if (id === "rename") input.onStartRename();
+      },
+    }),
+  })) as never,
 }));
 
 import { render } from "../../../test/render";
