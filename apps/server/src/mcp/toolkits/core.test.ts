@@ -214,6 +214,9 @@ const layerCoreSupport = (options: CoreSupportOptions = {}) => {
     layerScheduledTasks,
     DocumentText.layer.pipe(Layer.provide(layerSupport)),
     FetchHttpClient.layer,
+    // A question card stores the pages its context shows.
+    ThreadViewers.layer,
+    PreviewBrowser.layer.pipe(Layer.provide(Layer.merge(layerSupport, FetchHttpClient.layer))),
   );
 };
 
@@ -539,6 +542,66 @@ it.effect(
     );
   },
 );
+
+it.effect("ask_user stores a card's context and says how long a refused text is", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const ask = (input: Record<string, unknown>) =>
+      server
+        .callTool({ name: "ask_user", arguments: input })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+    const question = { question: "Cents or dollars?" };
+    const long = yield* ask({ questions: [question], assumption: "x".repeat(401) }).pipe(
+      Effect.exit,
+    );
+    expect(JSON.stringify(long)).toContain("401 characters long, the limit is 400");
+    expect(declaredFailure(yield* ask({ context: "Why", questions: [question] }))).toMatchObject({
+      message: expect.stringContaining("`assumption`"),
+    });
+    expect(dispatched).toEqual([]);
+
+    yield* ask({ context: "# Why\n\n| a | b |", questions: [question], assumption: "Cents." });
+    expect(dispatched).toMatchObject([
+      {
+        type: "user_input_request.record",
+        questions: [{ question: "Cents or dollars?\n\nUntil you answer: Cents." }],
+        context: [{ type: "markdown", markdown: "# Why\n\n| a | b |" }],
+      },
+    ]);
+    const closed = yield* ask({ itemId: "turn-item:ask-user:gone", context: "New" });
+    expect(declaredFailure(closed)).toMatchObject({
+      message: expect.stringContaining("no open card"),
+    });
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerMessageToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provideMerge(McpProviderSessions.layer),
+        Layer.provide(
+          layerCoreSupport({
+            seedThreads: [
+              {
+                ...McpToolAccessTestkit.liveThreadShell(threadId),
+                activeRunId: RunId.make("run:mcp-core"),
+              },
+            ],
+            wrapThreads: () => ({
+              dispatch: (command) =>
+                Effect.sync(() => {
+                  dispatched.push(command);
+                  return { sequence: dispatched.length, storedEvents: [] };
+                }),
+            }),
+          }),
+        ),
+      ),
+    ),
+  );
+});
 
 const historyReads = (
   reads: Array<string>,

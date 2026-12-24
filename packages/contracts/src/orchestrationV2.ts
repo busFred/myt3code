@@ -48,6 +48,7 @@ import {
   NonBlankString,
   TrimmedNonEmptyString,
   TurnItemId,
+  ForwardCompatibleArray,
 } from "./baseSchemas.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import { AssetImageDimensions } from "./assets.ts";
@@ -1792,6 +1793,21 @@ export const OrchestrationV2PlanStep = Schema.Struct({
 });
 export type OrchestrationV2PlanStep = typeof OrchestrationV2PlanStep.Type;
 
+/** A part of what a question card shows above its question: text, or a page as `html_render` shows. */
+export const OrchestrationV2QuestionContextPart = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("markdown"), markdown: Schema.String }),
+  Schema.Struct({
+    type: Schema.Literal("html"),
+    attachmentId: Schema.String,
+    title: Schema.String,
+    height: Schema.Number,
+    heights: Schema.optional(Schema.Array(Schema.Tuple([Schema.Int, Schema.Int]))),
+  }),
+]);
+export type OrchestrationV2QuestionContextPart = typeof OrchestrationV2QuestionContextPart.Type;
+
+const OrchestrationV2QuestionContext = ForwardCompatibleArray(OrchestrationV2QuestionContextPart);
+
 export const OrchestrationV2UserInputQuestion = Schema.Struct({
   id: TrimmedNonEmptyString,
   header: TrimmedNonEmptyString,
@@ -1810,6 +1826,8 @@ export const OrchestrationV2UserInputQuestion = Schema.Struct({
   allowCustomAnswer: Schema.optional(Schema.Boolean),
   initialAnswer: Schema.optional(Schema.String),
   required: Schema.optional(Schema.Boolean),
+  /** What only this question needs, next to the card's own `context`. */
+  context: Schema.optional(OrchestrationV2QuestionContext),
 });
 export type OrchestrationV2UserInputQuestion = typeof OrchestrationV2UserInputQuestion.Type;
 
@@ -2292,6 +2310,17 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       questions: Schema.Array(OrchestrationV2UserInputQuestion),
       questionAnswer: Schema.optional(UserInputAttachmentAnswerPayload),
       responseMode: Schema.optional(Schema.Literal("message")),
+      context: Schema.optional(OrchestrationV2QuestionContext),
+      /** What the user asked in the chat while the card was open, and the agent's answers. */
+      replies: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            runId: RunId,
+            question: Schema.String,
+            answer: OrchestrationV2QuestionContext,
+          }),
+        ),
+      ),
     }),
     Schema.Struct({
       ...base,
@@ -4452,6 +4481,15 @@ const OrchestrationV2InternalCommand = Schema.Union([
     requestId: RuntimeRequestId,
     turnItemId: TurnItemId,
     questions: Schema.NonEmptyArray(OrchestrationV2UserInputQuestion),
+    context: Schema.optional(OrchestrationV2QuestionContext),
+  }),
+  /** Replaces the context of an open card its agent does not wait on. */
+  Schema.Struct({
+    type: Schema.Literal("user_input_request.context.replace"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    turnItemId: TurnItemId,
+    context: OrchestrationV2QuestionContext,
   }),
   /**
    * Records or updates a link an agent asked the user to make. Internal so no
