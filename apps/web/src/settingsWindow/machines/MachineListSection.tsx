@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
 
 import { useEnvironments } from "~/state/environments";
 import { resolveServerConfigVersionMismatch } from "~/versionSkew";
@@ -12,7 +11,7 @@ import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
 import { type MachineRemoval, removalWaitsFor } from "./machineRemoval";
 import { linkMachinesAtom, machineListAtom } from "./machinesState";
-import { mineStore, removalStore } from "./machinesStore";
+import { askedStore, markAsked, mineStore, removalStore } from "./machinesStore";
 import { sharedRemovalsAtom } from "./removing";
 import type { SharedRemoval } from "./sharedRemovals";
 
@@ -35,6 +34,7 @@ export function MachineListSection() {
   const { rows, unclaimedLinks } = useAtomValue(machineListAtom);
   const removals = useAtomValue(removalStore.atom);
   const shared = useAtomValue(sharedRemovalsAtom);
+  const mine = useAtomValue(mineStore.atom);
   const { presentationById } = useEnvironments();
   const removing = new Set(
     [...removals, ...shared].flatMap(({ environmentId }) =>
@@ -91,11 +91,13 @@ export function MachineListSection() {
             detail={
               row.thisComputer
                 ? gt`This machine`
-                : !row.saved
-                  ? gt`Not connected here`
-                  : resolveServerConfigVersionMismatch(config, m) !== null
-                    ? gt`Update ready`
-                    : undefined
+                : mine !== null && row.saved && !mine.includes(row.environmentId)
+                  ? gt`Not one of yours`
+                  : !row.saved
+                    ? gt`Not connected here`
+                    : resolveServerConfigVersionMismatch(config, m) !== null
+                      ? gt`Update ready`
+                      : undefined
             }
             onOpen={() => openScreen("machine", row.environmentId)}
           />
@@ -152,25 +154,38 @@ function OpenRemovalRow({
   );
 }
 
-/** Offered while a computer that could be fully linked was not confirmed, until put off. */
+/** Offered while the user was not asked about a computer yet: all of them at first, new ones later. */
 function ConfirmMineRow() {
+  const gt = useGT();
+  const m = useMessages();
   const { openScreen } = useSettingsWindowLocation();
   const machines = useAtomValue(linkMachinesAtom);
   const mine = useAtomValue(mineStore.atom);
-  const [putOff, setPutOff] = useState(false);
-  if (mine !== null || putOff || machines.length < 2) return null;
+  const asked = useAtomValue(askedStore.atom);
+  const open = machines.filter(
+    ({ environmentId }) => !asked.includes(environmentId) && mine?.includes(environmentId) !== true,
+  );
+  if (open.length === 0 || machines.length < 2) return null;
   return (
     <Row
-      name={<T>These are my machines</T>}
-      help={<T>Links them with each other, both ways, with no end date.</T>}
+      name={
+        mine === null
+          ? gt`These are my machines`
+          : gt`New: ${{
+              machines: nameList(
+                open.map(({ label }) => label),
+                m,
+              ),
+            }}`
+      }
+      help={
+        mine === null
+          ? gt`Links them with each other, both ways, with no end date.`
+          : gt`Say whether it is yours. Until then it gets none of your settings.`
+      }
       control={
         <>
-          <ButtonControl
-            onClick={() => {
-              setPutOff(true);
-              mineStore.update((current) => current ?? []);
-            }}
-          >
+          <ButtonControl onClick={() => markAsked(open.map(({ environmentId }) => environmentId))}>
             <T>Not now</T>
           </ButtonControl>
           <ButtonControl onClick={() => openScreen("confirm")}>

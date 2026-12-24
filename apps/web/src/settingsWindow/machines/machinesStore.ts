@@ -36,12 +36,25 @@ export const changeRemoval = (id: string, change: (removal: MachineRemoval) => M
     removals.map((removal) => (removal.id === id ? change(removal) : removal)),
   );
 
-/** The machines the user confirmed as theirs on this device. Null until they were asked. */
+/**
+ * The machines the user confirmed as theirs on this device. Null until they confirmed a list:
+ * putting it off, or adding one machine, does not decide about the others.
+ */
 export const mineStore = stored(
   "my-machines",
   null as ReadonlyArray<EnvironmentId> | null,
   Schema.NullOr(Schema.Array(EnvironmentId)),
 );
+
+/** Machines the user was asked about, so a list put off or left unticked is not offered again. */
+export const askedStore = stored(
+  "my-machines-asked",
+  [] as ReadonlyArray<EnvironmentId>,
+  Schema.Array(EnvironmentId),
+);
+
+export const markAsked = (ids: ReadonlyArray<EnvironmentId>) =>
+  askedStore.update((asked) => [...new Set([...asked, ...ids])]);
 
 /** Which computer the user says a client belongs to, by client id. Changes what is shown only. */
 export const saidStore = stored(
