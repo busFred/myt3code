@@ -28,7 +28,7 @@ export function useShownComposerDraft(target: ComposerThreadTarget): ComposerThr
     const stops = [
       useComposerDraftStore.subscribe(() => {
         if (workingWindow() === view) update();
-        else timer ??= window.setTimeout(update, ELSEWHERE_DELAY_MS);
+        else if (timer === undefined) timer = window.setTimeout(update, ELSEWHERE_DELAY_MS);
       }),
       useThreadPopoutStore.subscribe(() => {
         if (timer !== undefined && workingWindow() === view) update();
