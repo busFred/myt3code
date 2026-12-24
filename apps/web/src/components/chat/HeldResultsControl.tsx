@@ -8,8 +8,8 @@ import { deriveHeldSubagentResults } from "@t3tools/client-runtime/state/thread-
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import * as DateTime from "effect/DateTime";
-import { msg, part, plural, T, useGT, useMessages } from "gt-react";
-import { ArrowUpIcon, Clock3Icon } from "lucide-react";
+import { msg, part, plural, useGT, useMessages } from "gt-react";
+import { Clock3Icon, SendHorizontalIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useQuietThreadProjection } from "../../state/entities";
@@ -17,6 +17,7 @@ import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastManager } from "../ui/toast";
 import { ComposerBanner } from "./ComposerBanner";
 
@@ -103,16 +104,21 @@ export function HeldResultsControl(props: {
         </ComposerBanner.Content>
         {props.canSendNow ? (
           <ComposerBanner.Actions className="flex-nowrap">
-            <Button
-              size="xs"
-              variant="ghost-muted"
-              disabled={busy}
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() => void sendNow()}
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label={gt`Send now`}
+                  disabled={busy}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => void sendNow()}
+                />
+              }
+              label={gt`Start a turn with these results`}
             >
-              <ArrowUpIcon />
-              <T>Send now</T>
-            </Button>
+              <SendHorizontalIcon />
+            </SharedTooltipTrigger>
           </ComposerBanner.Actions>
         ) : null}
       </ComposerBanner.Row>
