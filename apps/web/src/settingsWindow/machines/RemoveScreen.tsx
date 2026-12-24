@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, type M, msg } from "gt-react";
 import { type ReactNode, useId, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
+import { toastManager } from "~/components/ui/toast";
 import { useEnvironments } from "~/state/environments";
 
 import { useSettingsWindowLocation } from "../location";
@@ -16,7 +17,9 @@ import { findClient } from "./ClientScreen";
 import { cameThrough, type ComputerRow, isStrayLink, type MachineClient } from "./machineList";
 import { nameList, OpenRemovalScreenBody } from "./MachineListSection";
 import { useKeepReason } from "./MachineScreen";
+import { removalGoesOn } from "./machineRemoval";
 import {
+  answerTakenBack,
   canFinishRemovalOn,
   finishRemovals,
   machineListAtom,
@@ -27,6 +30,7 @@ import {
 } from "./machinesState";
 import { removalStore } from "./machinesStore";
 import { sharedRemovalsAtom, takenBackAtom } from "./removing";
+import { useReadWait } from "./useReadWait";
 
 /** A row with a tick, for things the user chooses from. */
 export function TickRow({
@@ -127,9 +131,13 @@ function RemoveForm({
       ),
     ),
   ];
-  const [names, setNames] = useState<ReadonlySet<string>>(
-    () => new Set(linkNames.filter((saysFrom) => saysFrom === name)),
-  );
+  const [pickedNames, setPickedNames] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const isPicked = (saysFrom: string) => pickedNames.get(saysFrom) ?? saysFrom === name;
+  // Its sign-ins are known only from these lists: without them it would stay signed in somewhere.
+  const waited = useReadWait();
+  const isReading =
+    !waited &&
+    sources.some((source) => source.online && (source.access === null || source.links === null));
   const openToConnect = useAtomValue(openToConnectAtom);
   const [askConnect, setAskConnect] = useState(true);
   const [also, setAlso] = useState<ReadonlySet<string>>(new Set());
@@ -169,15 +177,16 @@ function RemoveForm({
           <Button
             size="sm"
             variant="destructive"
-            disabled={blocked || own.some((device) => device.thisClient)}
+            disabled={blocked || isReading || own.some((device) => device.thisClient)}
             onClick={() => {
-              startRemoval({
+              const isMarked = startRemoval({
                 name,
                 computer,
                 clients: [...own, ...through.filter((device) => also.has(device.id))],
-                linkNames: linkNames.filter((saysFrom) => names.has(saysFrom)),
+                linkNames: linkNames.filter(isPicked),
                 askConnect: askConnect && openToConnect.length > 0,
               });
+              if (!isMarked) sayNotMarked(name, m);
               go({ page: "machines-list" });
             }}
           >
@@ -186,6 +195,11 @@ function RemoveForm({
           <ButtonControl onClick={() => go({ page: "machines-list" })}>
             <T>Cancel</T>
           </ButtonControl>
+          {isReading && !blocked ? (
+            <p role="status" className="self-center text-sm text-muted-foreground">
+              <T>Reading your machines. This takes a few seconds.</T>
+            </p>
+          ) : null}
         </>
       }
     >
@@ -224,8 +238,8 @@ function RemoveForm({
                   ? undefined
                   : gt`${{ machines: nameList(claimers(saysFrom), m) }} says one of them is its own. Any machine can say that.`
               }
-              checked={names.has(saysFrom)}
-              onChange={(on) => setNames(flip(names, saysFrom, on))}
+              checked={isPicked(saysFrom)}
+              onChange={(on) => setPickedNames((current) => new Map(current).set(saysFrom, on))}
             />
           ))}
         </Section>
@@ -285,9 +299,20 @@ function RemoveForm({
   );
 }
 
+function sayNotMarked(name: string, m: M) {
+  toastManager.add({
+    type: "error",
+    title: m(msg("Your other devices don't know")),
+    description: m(
+      msg`There was no room to note that ${{ name }} was removed. It is signed out, but your other devices still count it as yours. Remove it on each of them too.`,
+    ),
+  });
+}
+
 /** A removal under way: this device's own, or one another device started. */
 export function OpenRemovalScreen({ id }: { readonly id: string }) {
   const gt = useGT();
+  const m = useMessages();
   const { go, openScreen } = useSettingsWindowLocation();
   const own = useAtomValue(removalStore.atom).find((removal) => removal.id === id);
   const shared = useAtomValue(sharedRemovalsAtom).find((removal) => removal.id === id);
@@ -300,6 +325,10 @@ export function OpenRemovalScreen({ id }: { readonly id: string }) {
   const target = removal.environmentId;
   const inList = rows.some((row) => row.type === "computer" && row.environmentId === target);
   const isTakenBack = own !== undefined && takenBack.has(own.id);
+  const answer = (isMine: boolean) => {
+    if (!answerTakenBack(id, isMine)) sayNotMarked(removal.name, m);
+    go({ page: "machines-list" });
+  };
   const stop = (
     <ButtonControl
       onClick={() => {
@@ -315,10 +344,7 @@ export function OpenRemovalScreen({ id }: { readonly id: string }) {
       title={gt`Removing ${{ name: removal.name }}`}
       help={
         isTakenBack ? (
-          <T>
-            You added it again on another device, so nothing more is signed out. Stop here, or
-            remove it again from the list.
-          </T>
+          gt`${{ name: removal.name }} was added again on another device. Is that right? If you did not do that, keep it removed. Until you answer, it counts as removed here.`
         ) : (
           <T>
             Until every machine has signed it out, it may still get in to your other machines
@@ -327,21 +353,34 @@ export function OpenRemovalScreen({ id }: { readonly id: string }) {
         )
       }
       footer={
-        <>
-          {isTakenBack ? null : own !== undefined ? (
-            <ButtonControl onClick={() => void finishRemovals()}>
-              <T>Try again now</T>
+        isTakenBack ? (
+          <>
+            <Button size="sm" onClick={() => answer(false)}>
+              <T>Keep it removed</T>
+            </Button>
+            <ButtonControl onClick={() => answer(true)}>
+              <T>Yes, it's mine</T>
             </ButtonControl>
-          ) : target !== null && inList ? (
-            <ButtonControl onClick={() => openScreen("remove", target)}>
-              <T>Finish it here</T>
-            </ButtonControl>
-          ) : null}
-          {stop}
-        </>
+          </>
+        ) : (
+          <>
+            {own !== undefined ? (
+              <ButtonControl onClick={() => void finishRemovals()}>
+                <T>Try again now</T>
+              </ButtonControl>
+            ) : target !== null && inList ? (
+              <ButtonControl onClick={() => openScreen("remove", target)}>
+                <T>Finish it here</T>
+              </ButtonControl>
+            ) : null}
+            {stop}
+          </>
+        )
       }
     >
-      <OpenRemovalScreenBody removal={removal} />
+      {isTakenBack && removalGoesOn(own, true).length === 0 ? null : (
+        <OpenRemovalScreenBody removal={removal} />
+      )}
       {own === undefined ? (
         <Row
           name={<T>Started on another of your devices</T>}

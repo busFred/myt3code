@@ -8,6 +8,8 @@ import type { EnvironmentId } from "@t3tools/contracts";
 export interface OwnListChange {
   readonly add: ReadonlyArray<EnvironmentId>;
   readonly drop: ReadonlyArray<EnvironmentId>;
+  /** Dropped because they were removed, which counts only until the user takes one back. */
+  readonly removed?: ReadonlyArray<EnvironmentId>;
 }
 export type OwnListChanges = Readonly<Record<EnvironmentId, OwnListChange>>;
 
@@ -36,6 +38,12 @@ export function withOwnListChanges(waiting: OwnListChanges, changes: OwnListChan
         : {
             add: [...new Set([...without(earlier.add, change.drop), ...change.add])],
             drop: [...new Set([...without(earlier.drop, change.add), ...change.drop])],
+            removed: [
+              ...new Set([
+                ...without(earlier.removed ?? [], change.add),
+                ...(change.removed ?? []),
+              ]),
+            ],
           };
   }
   return next;
@@ -80,7 +88,8 @@ export function withoutMachines(
           id,
           {
             add: without(change.add, gone),
-            drop: [...new Set([...change.drop, ...gone])],
+            drop: change.drop,
+            removed: [...new Set([...(change.removed ?? []), ...gone])],
           },
         ],
       ];

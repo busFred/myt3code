@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type EnvironmentId, isNeverExpiring } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { useEnvironments } from "~/state/environments";
@@ -41,9 +41,7 @@ import {
 import { markAsked, mineStore, saidStore } from "./machinesStore";
 import { TickRow } from "./RemoveScreen";
 import { removedMachinesAtom, removingAtom } from "./removing";
-
-/** How long Confirm waits for machines that are connecting. */
-const READ_WAIT_MS = 5_000;
+import { useReadWait } from "./useReadWait";
 
 const ends = (device: MachineClient) =>
   device.places.some(({ session }) => session !== null && !isNeverExpiring(session.expiresAt));
@@ -107,12 +105,7 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
     readonly machines: ReadonlyArray<EnvironmentId>;
     readonly apps: ReadonlySet<string>;
   } | null>(null);
-  const [waited, setWaited] = useState(false);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a machine that never answers must not block the button for good
-  useEffect(() => {
-    const timer = setTimeout(() => setWaited(true), READ_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, []);
+  const waited = useReadWait();
   const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [running, setRunning] = useState(false);
   const [plan, setPlan] = useState<ReadonlyArray<LinkPairPlan> | null>(null);

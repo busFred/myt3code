@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { connectLinkedMachine } from "~/components/LinkedEnvironmentAutoAdd";
 import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { lookedAroundAtom } from "~/state/ownMachines";
 import { environmentPresentations } from "~/state/presentation";
 import { environmentSession, sessionHasScope } from "~/state/session";
 
@@ -105,6 +106,7 @@ export function MachinesCoordinator() {
   const expired = useAtomValue(expiredKeyAtom);
   const ownLists = useAtomValue(ownListsReadyAtom);
   const toDrop = useAtomValue(toDropAtom);
+  const lookedAround = useAtomValue(lookedAroundAtom);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- another device removes a machine, and this one learns of it from a server
   useEffect(() => {
@@ -132,8 +134,8 @@ export function MachinesCoordinator() {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- links wait for machines that connect on their own
   useEffect(() => {
-    if (hasOpenLinks && ready !== "") void retryOpenLinks(true);
-  }, [ready, hasOpenLinks]);
+    if (hasOpenLinks && ready !== "" && lookedAround) void retryOpenLinks(true);
+  }, [ready, hasOpenLinks, lookedAround]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a host ends a sign-in on its own time, and the machine to ask may connect later
   useEffect(() => {

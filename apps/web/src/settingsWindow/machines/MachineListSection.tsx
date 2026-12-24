@@ -14,7 +14,7 @@ import { isStrayLink } from "./machineList";
 import { type MachineRemoval, removalWaitsFor } from "./machineRemoval";
 import { linkMachinesAtom, machineListAtom } from "./machinesState";
 import { askedStore, markAsked, mineStore, removalStore } from "./machinesStore";
-import { removedMachinesAtom, removingAtom, sharedRemovalsAtom } from "./removing";
+import { removedMachinesAtom, removingAtom, sharedRemovalsAtom, takenBackAtom } from "./removing";
 import type { SharedRemoval } from "./sharedRemovals";
 
 /** Names in a sentence, as many as fit a line. */
@@ -40,6 +40,7 @@ export function MachineListSection() {
   const { presentationById } = useEnvironments();
   const removing = useAtomValue(removingAtom);
   const removed = useAtomValue(removedMachinesAtom);
+  const takenBack = useAtomValue(takenBackAtom);
   // A link that names no computer of the list still gives access, so it gets a row.
   const known = new Set(
     [
@@ -118,6 +119,7 @@ export function MachineListSection() {
           key={removal.id}
           name={removal.name}
           waiting={removalWaitsFor(removal).map(({ label }) => label)}
+          isTakenBack={takenBack.has(removal.id)}
           onOpen={() => openScreen("removal", removal.id)}
         />
       ))}
@@ -137,10 +139,12 @@ export function MachineListSection() {
 function OpenRemovalRow({
   name,
   waiting,
+  isTakenBack = false,
   onOpen,
 }: {
   readonly name: string;
   readonly waiting: ReadonlyArray<string>;
+  readonly isTakenBack?: boolean;
   readonly onOpen: () => void;
 }) {
   const gt = useGT();
@@ -149,7 +153,11 @@ function OpenRemovalRow({
     <ListRow
       name={name}
       dot={{ on: false, label: gt`Being removed` }}
-      detail={gt`Still has access to ${{ machines: nameList(waiting, m) }}`}
+      detail={
+        isTakenBack
+          ? gt`Added again on another device. Is that right?`
+          : gt`Still has access to ${{ machines: nameList(waiting, m) }}`
+      }
       onOpen={onOpen}
     />
   );
