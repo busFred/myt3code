@@ -121,7 +121,7 @@ const clientId = (environmentId: EnvironmentId, session: AuthClientSession) =>
     : keyClientId(session.proofKeyThumbprint);
 
 /** Whether a session may do everything a normal pairing gives. */
-export const isFullSession = (session: AuthClientSession) =>
+const isFullSession = (session: AuthClientSession) =>
   AuthStandardClientScopes.every((scope) =>
     sessionGrantsScope({ ...session, authenticated: true }, scope),
   );
