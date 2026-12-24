@@ -37,6 +37,7 @@ import {
 } from "./threadPullRequest.ts";
 import { secretRequestPageUrl } from "./secretRequest.ts";
 import { hasOnlyPairedSurrogates } from "./threadMetadataMcp.ts";
+import { ThreadSection } from "./threadTags.ts";
 import { LastThreadTitleRegeneration, ThreadTitleRegeneration } from "./threadTitle.ts";
 import {
   ThreadGroup,
@@ -504,6 +505,8 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   /** Absent from linked environments that predate it. */
   pinned: Schema.optional(Schema.Boolean),
   group: Schema.optional(ThreadGroup),
+  /** The sections this thread owns (`key`), or the one it is listed in (`key` and `name`). */
+  section: Schema.optional(ThreadSection),
   /** Absent from linked environments that predate it. */
   blockedOnThreadWait: Schema.optional(Schema.Boolean),
   /** Absent from linked environments that predate it. */
@@ -617,6 +620,8 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   /** Absent from linked environments that predate it. */
   pinned: Schema.optional(Schema.Boolean),
   group: Schema.optional(ThreadGroup),
+  /** The sections this thread owns (`key`), or the one it is listed in (`key` and `name`). */
+  section: Schema.optional(ThreadSection),
   /** Absent from linked environments that predate it. */
   blockedOnThreadWait: Schema.optional(Schema.Boolean),
   /** Absent from linked environments that predate it. */

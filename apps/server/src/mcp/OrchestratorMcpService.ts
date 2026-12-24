@@ -1105,6 +1105,11 @@ function threadSnooze(
   };
 }
 
+function threadSectionField(thread: Pick<OrchestrationV2ThreadShell, "tags">) {
+  const section = threadSectionOf(thread.tags);
+  return section === null ? {} : { section };
+}
+
 // Providers report whole shell commands here; uncut, one row can outgrow THREAD_RESULT_MAX_BYTES.
 function backgroundTaskDescription(description: string): string {
   if (description.length <= DEFAULT_THREAD_ITEM_MAX_CHARS) return description;
@@ -1208,6 +1213,7 @@ function listItemFromShell(
     ...threadSnooze(shell, nowMs),
     pinned: shell.pinnedAt != null,
     ...(scope.threadGroups === true && shell.group ? { group: shell.group } : {}),
+    ...threadSectionField(shell),
     ...threadBackgroundWork(shell),
     waitingForInput:
       shell.pendingRuntimeRequest !== null && shell.pendingRuntimeRequest.blocking !== false,
@@ -1418,6 +1424,7 @@ function threadDetail(
     ...threadSnooze(shell, nowMs),
     ...(shell.pinnedAt != null ? { pinned: true } : {}),
     ...(scope.threadGroups === true && shell.group ? { group: shell.group } : {}),
+    ...threadSectionField(shell),
     ...(backgroundWork.blockedOnThreadWait ? { blockedOnThreadWait: true } : {}),
     ...(pendingBackgroundTasks.length === 0 ? {} : { pendingBackgroundTasks }),
     createdAt: DateTime.formatIso(projection.thread.createdAt),

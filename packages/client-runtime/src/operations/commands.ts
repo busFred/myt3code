@@ -622,6 +622,26 @@ function simpleThreadCommand(
   );
 }
 
+export interface LeaveThreadSectionInput extends ThreadCommandInput {
+  readonly tags: ReadonlyArray<string> | undefined;
+}
+/** Takes a thread out of the section it is listed in, or ends the sections it owns. */
+export const leaveThreadSection = Effect.fn("EnvironmentCommands.leaveThreadSection")(function* (
+  input: LeaveThreadSectionInput,
+) {
+  const commandId = yield* allocateCommandId(input);
+  let result = { sequence: 0 };
+  for (const [index, change] of sectionTagChanges(input.tags, null).entries()) {
+    result = yield* dispatch({
+      type: "thread.tag.set",
+      commandId: CommandId.make(`${commandId}:${index}`),
+      threadId: input.threadId,
+      ...change,
+    });
+  }
+  return result;
+});
+
 export const deleteThread = Effect.fn("EnvironmentCommands.deleteThread")(function* (
   input: DeleteThreadInput,
 ) {

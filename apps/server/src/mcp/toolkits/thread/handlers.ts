@@ -6,9 +6,10 @@ import {
   type RunId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2ThreadProjection,
-  OrchestrationV2Command,
+import {
+  type OrchestrationV2ThreadProjection,
+  type OrchestrationV2Command,
+  isListedThreadLineage,
 } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import type { ProviderUserInputAnswers } from "@t3tools/contracts/providerPolicy";
@@ -528,6 +529,36 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         return yield* threads
           .closeThread({ ...common, action: input.action, byOwnAgent })
           .pipe(Effect.mapError(dispatchFailure));
+      }
+      if (input.action === "set_section" || input.action === "clear_section") {
+        const section =
+          input.action === "set_section" ? yield* required(input.section, "section") : null;
+        const { lineage, tags } = projection.thread;
+        if (section !== null && !isListedThreadLineage(lineage)) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "A subagent or side chat is listed under its parent and cannot use sections.",
+          });
+        }
+        const changes = sectionTagChanges(tags, section);
+        if (changes.length === 0) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "This thread is in no section and owns none.",
+          });
+        }
+        let sequence = 0;
+        for (const change of changes) {
+          ({ sequence } = yield* threads
+            .dispatch({
+              type: "thread.tag.set",
+              commandId: yield* newCommandId(),
+              threadId: projection.thread.id,
+              ...change,
+            })
+            .pipe(Effect.mapError(dispatchFailure)));
+        }
+        return { sequence };
       }
       let command: OrchestrationV2Command;
       switch (input.action) {

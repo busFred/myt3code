@@ -61,8 +61,11 @@ const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
       "unarchive",
       "mark_unread",
       "promote_side_chat",
+      "set_section",
+      "clear_section",
     ]),
     snoozedUntil: Schema.optional(IsoDateTime),
+    section: Schema.optional(ThreadSection),
   }),
   success: Schema.Union([
     OrchestrationV2DispatchCommandResult,
