@@ -38,6 +38,7 @@ import { ModelsInPicker } from "./ModelsInPicker";
 import { ReusedRows } from "./ReusedRows";
 import { type OpenAccount, useAccount } from "./useAccount";
 import { useAccountIdleCompaction } from "./useAccountIdleCompaction";
+import { useAccountInProjects } from "./useAccountInProjects";
 import { accountConfig } from "./useAccountOnMachines";
 import { type ModelListScope, useModelLists } from "./useModelLists";
 
@@ -442,11 +443,22 @@ function AgentSessions({
   );
 }
 
-function UseIt({ open: { account, machineLabel, save, remove } }: { readonly open: OpenAccount }) {
+function UseIt({ open }: { readonly open: OpenAccount }) {
+  const { account, machineLabel, save, remove } = open;
   const gt = useGT();
   const { back } = useSettingsWindowLocation();
   const { instance, enabled, isDefault, driver } = account;
   const name = accountName(account);
+  const inProjects = useAccountInProjects(open);
+  const { more, note } = useDifferences({
+    name: gt`Use ${{ name }} in T3 Code`,
+    kind: { kind: "switch" },
+    places: inProjects.places,
+    of: "project",
+    onChange: (scope, value) => {
+      if (scope.kind === "project") inProjects.set(scope.key, value);
+    },
+  });
   // Claude and Codex always have a first account, which can only go back to how it was.
   const staysListed = isDefault && (driver === "claudeAgent" || driver === "codex");
   const leave = async () => {
@@ -476,6 +488,8 @@ function UseIt({ open: { account, machineLabel, save, remove } }: { readonly ope
             }}
           />
         }
+        more={driver === "grok" ? null : more}
+        note={note}
       />
       <Row
         name={staysListed ? gt`Back to the standard settings` : gt`Remove from T3 Code`}

@@ -52,11 +52,11 @@ export function DatabaseStorageNotice({
   return (
     <SettingsSection id="storage-database" title={gt`Database`}>
       <SettingsRow
-        title={gt`Reclaim freed database space`}
+        title={gt`Free up database space`}
         description={
           recommendations.every((recommendation) => recommendation.reclaimable)
-            ? gt`These databases still hold space freed by history cleanup.`
-            : gt`These databases still hold space freed by history cleanup. If a machine shows a command, run it there. It restarts the background service. Quit the desktop app first if it hosts the environment.`
+            ? gt`Old history is gone, but the databases still take up its space.`
+            : gt`Old history is gone, but the databases still take up its space. If a machine shows a command, run it there. It restarts the background service. Quit the desktop app there first if it runs T3 Code's server.`
         }
       />
       {recommendations.map(({ environmentId, status, reclaimable }) => {
@@ -116,7 +116,7 @@ function ReclaimRow({
     if (result._tag === "Success") {
       toastManager.add({
         type: "success",
-        title: gt`Reclaiming ${{ amount }} on ${{ environment: label }}`,
+        title: gt`Freeing up ${{ amount }} on ${{ environment: label }}`,
         description: gt`T3 Code there restarts and is back in about ${{ minutes }} min.`,
       });
       return;
@@ -126,7 +126,7 @@ function ReclaimRow({
     const error = squashAtomCommandFailure(result);
     toastManager.add({
       type: "error",
-      title: gt`Could not reclaim space on ${{ environment: label }}`,
+      title: gt`Could not free up space on ${{ environment: label }}`,
       description:
         error instanceof Error
           ? (thrownErrorMessage(error, m) ?? error.message)
@@ -151,14 +151,14 @@ function ReclaimRow({
             disabled={restarting}
             onClick={() => setConfirming(true)}
           >
-            {restarting ? gt`Restarting…` : gt`Reclaim`}
+            {restarting ? gt`Restarting…` : gt`Free up`}
           </Button>
           <AlertDialog open={confirming} onOpenChange={setConfirming}>
             <AlertDialogPopup>
               <AlertDialogHeader>
                 <AlertDialogTitle>
                   <T>
-                    Reclaim <Var>{amount}</Var> on <Var>{label}</Var>?
+                    Free up <Var>{amount}</Var> on <Var>{label}</Var>?
                   </T>
                 </AlertDialogTitle>
                 <AlertDialogDescription>
@@ -174,7 +174,7 @@ function ReclaimRow({
                   <T>Cancel</T>
                 </AlertDialogClose>
                 <Button onClick={() => void start()}>
-                  <T>Restart and reclaim</T>
+                  <T>Restart and free up</T>
                 </Button>
               </AlertDialogFooter>
             </AlertDialogPopup>
