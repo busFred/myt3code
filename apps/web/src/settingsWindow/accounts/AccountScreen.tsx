@@ -1,9 +1,9 @@
 import {
   type EnvironmentId,
-  type IdleCompactionMode,
   type ProviderInstanceId,
   resolveIdleCompaction,
 } from "@t3tools/contracts";
+import type * as Schema from "effect/Schema";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -25,9 +25,13 @@ import {
 import { ensureLocalApi } from "~/localApi";
 import { normalizeProviderAccentColor } from "~/providerInstances";
 import { useProjects, useServerConfigs } from "~/state/entities";
+import { usePrimaryEnvironmentId } from "~/state/environments";
 
+import { type SettingKind, SettingValueControl } from "../everywhere/settingKinds";
+import { useDifferences } from "../everywhere/useDifferences";
 import { useSettingsWindowLocation } from "../location";
-import { ButtonControl, SelectControl, SwitchControl, TextControl } from "../ui/controls";
+import { settingDefinition } from "../registry";
+import { ButtonControl, SwitchControl, TextControl } from "../ui/controls";
 import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
 import { SubScreen } from "../ui/SubScreen";
@@ -35,6 +39,7 @@ import { AccountLimits } from "./AccountLimits";
 import { accountName } from "./AccountIcon";
 import { AccountSignIn } from "./AccountSignIn";
 import { screenItem } from "./accountRef";
+import { idlePlaces } from "./idlePlaces";
 import { ModelsInPicker } from "./ModelsInPicker";
 import { ReusedRows } from "./ReusedRows";
 import { type OpenAccount, useAccount } from "./useAccount";
@@ -238,19 +243,44 @@ function Models({ open: { account, environmentId } }: { readonly open: OpenAccou
 
 function LongSessions({ open }: { readonly open: OpenAccount }) {
   const gt = useGT();
-  const { account, settings } = open;
+  const m = useMessages();
+  const { account } = open;
   const { targets, editConfig } = useAccountOnMachines(account.instanceId, account.driver);
-  const mode = resolveIdleCompaction(settings, account.instanceId);
   const configs = useServerConfigs();
-  const different = targets.filter((target) => {
-    const other = configs.get(target.environmentId)?.settings;
-    return other !== undefined && resolveIdleCompaction(other, account.instanceId) !== mode;
+  const hereId = usePrimaryEnvironmentId();
+  const places = idlePlaces(
+    targets.flatMap(({ environmentId, label }) => {
+      const settings = configs.get(environmentId)?.settings;
+      return settings === undefined
+        ? []
+        : [{ id: environmentId, label, mode: resolveIdleCompaction(settings, account.instanceId) }];
+    }),
+    hereId,
+  );
+  const save = (ids: ReadonlyArray<EnvironmentId>, mode: Schema.Json | undefined) =>
+    void editConfig(ids, "idleCompaction", () => mode);
+  const setEverywhere = (mode: Schema.Json) =>
+    save(
+      places.machines.filter(({ value }) => value === undefined).map(({ id }) => id),
+      mode,
+    );
+  const kind: SettingKind = {
+    kind: "choice",
+    options: [
+      { value: "onReturn", label: gt`When you return` },
+      { value: "beforeCacheExpires", label: gt`Before the cache expires` },
+      { value: "off", label: gt`Never` },
+    ],
+  };
+  const { more, note } = useDifferences({
+    name: m(settingDefinition("compact-idle-threads").name),
+    kind,
+    places,
+    of: "machine",
+    onChange: (scope, mode) => {
+      if (scope.kind === "machine") save([scope.id as EnvironmentId], mode ?? places.everywhere);
+    },
   });
-  const options: ReadonlyArray<{ readonly value: IdleCompactionMode; readonly label: string }> = [
-    { value: "onReturn", label: gt`When you return` },
-    { value: "beforeCacheExpires", label: gt`Before the cache expires` },
-    { value: "off", label: gt`Never` },
-  ];
   return (
     <Section id="account-sessions">
       <ReusedRows>
@@ -259,25 +289,10 @@ function LongSessions({ open }: { readonly open: OpenAccount }) {
       <Row
         id="compact-idle-threads"
         control={
-          <SelectControl
-            value={mode}
-            options={options}
-            onChange={(next) =>
-              void editConfig(
-                targets.map((target) => target.environmentId),
-                "idleCompaction",
-                () => next,
-              )
-            }
-          />
+          <SettingValueControl kind={kind} value={places.everywhere} onChange={setEverywhere} />
         }
-        note={
-          different.length > 0 ? (
-            <span className="text-muted-foreground">
-              {gt`Different on ${{ machines: different.map(({ label }) => label).join(", ") }}`}
-            </span>
-          ) : undefined
-        }
+        more={more}
+        note={note}
       />
     </Section>
   );
