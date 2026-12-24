@@ -2145,7 +2145,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
   const inProjectFolder = props.sessionRow && props.navigationParent?.startsWith("folder:");
   const inSection = props.sessionRow && props.navigationParent?.includes(":group:section:");
-  const rowPlace = variant === "outline" ? "group" : inProjectFolder || inSection ? "line" : "edge";
+  const rowPlace = variant === "outline" ? "group" : "list";
   const nestedChats = props.SessionControls ? (
     <props.SessionControls
       sessionKey={threadKey}
@@ -2161,7 +2161,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       place={rowPlace}
       // Needs you stays short, and opens only what holds the thread that asks.
       startsOpen={needsYou === undefined || props.sectionNeedsUser === true}
-      buttonAtEnd={needsYou !== undefined}
       providerEntries={props.sessionProviderEntries ?? NO_PROVIDER_ENTRIES}
       onNavigate={props.onThreadClick}
     />
@@ -2240,10 +2239,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute inset-y-0 start-2 z-10 w-0.5",
+              // A border, as contrast themes drop backgrounds.
+              "pointer-events-none absolute inset-y-0 start-2 z-10 border-s-2",
               props.projectColor
-                ? cn("bg-current opacity-50", projectIconColorClassName(props.projectColor))
-                : "bg-sidebar-border",
+                ? cn("border-current opacity-50", projectIconColorClassName(props.projectColor))
+                : "border-sidebar-border",
             )}
           />
         ) : inSection ? (
@@ -2264,11 +2264,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}
           >
-            {props.lastInGroup ? null : (
-              <span className="absolute inset-y-0 start-0 w-px bg-current" />
+            {props.lastInGroup && !props.sessionRow ? null : (
+              <span className="absolute inset-y-0 start-0 border-s border-current" />
             )}
-            {/* Meets the middle of the title line at any interface font size. */}
-            <span className="absolute start-0 top-0 h-[calc(--spacing(4.5)+1px)] w-full rounded-es border-s border-b border-current" />
+            {/* Meets the middle of the title line at any interface font size. A session row has its dot there. */}
+            {props.sessionRow ? null : (
+              <span className="absolute start-0 top-0 h-[calc(--spacing(4.5)+1px)] w-full rounded-es border-s border-b border-current" />
+            )}
           </span>
         ) : null}
         <ThreadHoverCardTrigger
@@ -2304,7 +2306,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 needsYou
                   ? cn("ps-2", nestedChats !== null && "pe-6")
                   : props.sessionRow
-                    ? SESSION_ROW_START[rowPlace].title
+                    ? cn(SESSION_ROW_START[rowPlace].title, nestedChats !== null && "pe-6")
                     : outline
                       ? "ps-3"
                       : inFolder && "ps-9",
