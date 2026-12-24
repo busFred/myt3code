@@ -376,7 +376,8 @@ export function settleEverywhere(
       known,
       entries,
       machineId: host.machineId,
-      read: settingReader(after),
+      // An app's setting is not the server's to answer for.
+      read: (setting) => readServerSetting(after, setting),
       defaultOf: after.joinedEverywhereNew ? readDefault : undefined,
     });
   }
