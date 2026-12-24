@@ -31,6 +31,7 @@ import { isElectron } from "./env";
 import { isEditableFocused } from "./lib/editableFocus";
 import { projectScriptIdFromCommand } from "./projectScripts";
 import { getKeyboardLayoutMap } from "@t3tools/shared/keyboardLayout";
+import { isWindowsPlatform } from "./lib/utils";
 
 // Older servers persisted the previous defaults as overrides. Keep remaps in place.
 const legacyShortcuts = new Map(
@@ -129,6 +130,8 @@ function resolveContext(options: ShortcutMatchOptions | undefined): ShortcutMatc
     isDesktop: isElectron,
     editableFocus: false,
     isMac: isMacPlatform(resolvePlatform(options)),
+    isWindows: isWindowsPlatform(resolvePlatform(options)),
+    isLinux: /linux/i.test(resolvePlatform(options)),
     ...options?.context,
   };
 }
@@ -426,7 +429,7 @@ export function formatShortcutLabel(
   return isMacPlatform(platform) ? parts.join("") : parts.join("+");
 }
 
-const PLATFORM_WHEN_IDENTIFIERS = new Set(["isMac", "isDesktop", "isWeb"]);
+const PLATFORM_WHEN_IDENTIFIERS = new Set(["isMac", "isWindows", "isLinux", "isDesktop", "isWeb"]);
 
 /**
  * The focus or panel state the latest rule for a command that can apply here requires, so a

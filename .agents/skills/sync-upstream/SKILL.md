@@ -228,4 +228,14 @@ git ls-files 'apps/web/src/assets/notification-*.mp3' | grep -cE 'bus-bell|meow'
 vp test run apps/web/src/notificationSettings.test.ts apps/web/src/lib/soundLevels.test.ts
 ```
 
+**Shortcuts start from VS Code's keys**, and the user's own changes stay over any preset. New upstream
+defaults arrive by themselves; check that none takes a key of `VSCODE_KEYBINDINGS`. Expect `"vscode"`,
+one use of `layerWithPresets` in `server.ts`, and passing tests:
+
+```bash
+grep -A2 'keybindingPreset: KeybindingPreset' packages/contracts/src/settings.ts
+grep -n 'Keybindings.layerWithPresets' apps/server/src/server.ts
+vp test run packages/shared/src/keybindingPresets.test.ts apps/server/src/keybindings.test.ts
+```
+
 When the owner decides something new like this, add it here in the same commit.
