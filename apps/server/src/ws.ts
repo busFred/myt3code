@@ -4441,6 +4441,7 @@ const layerWsRpc = (
           [WS_METHODS.agentFilesWrite]: (input) => agentFiles.write(input),
           [WS_METHODS.agentFilesCreateSkill]: (input) => agentFiles.createSkill(input),
           [WS_METHODS.agentFilesImportSkill]: (input) => agentFiles.importSkill(input),
+          [WS_METHODS.agentFilesRemove]: (input) => agentFiles.remove(input),
           [WS_METHODS.agentFilesLinkRepository]: (input) => agentFiles.linkRepository(input),
           [WS_METHODS.agentFilesUnlinkRepository]: (input) => agentFiles.unlinkRepository(input),
           [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {

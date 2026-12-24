@@ -51,6 +51,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.agentFilesWrite]: "workspace",
   [WS_METHODS.agentFilesCreateSkill]: "workspace",
   [WS_METHODS.agentFilesImportSkill]: "workspace",
+  [WS_METHODS.agentFilesRemove]: "workspace",
   [WS_METHODS.agentFilesLinkRepository]: "workspace",
   [WS_METHODS.agentFilesUnlinkRepository]: "workspace",
   [WS_METHODS.serverUpdateProvider]: "server",

@@ -17,6 +17,7 @@ import {
   AgentSkillFiles,
   SkillAddedResult,
   SkillCreateInput,
+  SkillFileRemoveInput,
   SkillImportInput,
   SkillRepositoryInput,
 } from "./agentFiles.ts";
@@ -681,6 +682,7 @@ export const WS_METHODS = {
   agentFilesWrite: "agentFiles.write",
   agentFilesCreateSkill: "agentFiles.createSkill",
   agentFilesImportSkill: "agentFiles.importSkill",
+  agentFilesRemove: "agentFiles.remove",
   agentFilesLinkRepository: "agentFiles.linkRepository",
   agentFilesUnlinkRepository: "agentFiles.unlinkRepository",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
@@ -1114,6 +1116,12 @@ const WsAgentFilesCreateSkillRpc = Rpc.make(WS_METHODS.agentFilesCreateSkill, {
 const WsAgentFilesImportSkillRpc = Rpc.make(WS_METHODS.agentFilesImportSkill, {
   payload: SkillImportInput,
   success: SkillAddedResult,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesRemoveRpc = Rpc.make(WS_METHODS.agentFilesRemove, {
+  payload: SkillFileRemoveInput,
+  success: Schema.Void,
   error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
 });
 
@@ -2951,6 +2959,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsAgentFilesWriteRpc,
   WsAgentFilesCreateSkillRpc,
   WsAgentFilesImportSkillRpc,
+  WsAgentFilesRemoveRpc,
   WsAgentFilesLinkRepositoryRpc,
   WsAgentFilesUnlinkRepositoryRpc,
   WsServerUpdateProviderRpc,
