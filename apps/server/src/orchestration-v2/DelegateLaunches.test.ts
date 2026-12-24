@@ -1,0 +1,214 @@
+import { assert, describe, it } from "@effect/vitest";
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ProviderThreadId,
+  RunAttemptId,
+  type ServerProvider,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
+
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as DelegateLaunches from "./DelegateLaunches.ts";
+
+const codex = ProviderInstanceId.make("codex");
+const resetAt = "1970-01-05T00:00:00.000Z";
+const slot = { capacity: 10, release: Effect.void };
+
+const login = (checkedAt: string, usedPercent?: number): ServerProvider =>
+  ({
+    instanceId: codex,
+    driver: ProviderDriverKind.make("codex"),
+    auth: { status: "authenticated", type: "apiKey" },
+    checkedAt,
+    models: [],
+    ...(usedPercent === undefined
+      ? {}
+      : {
+          usageLimits: { checkedAt, windows: [{ id: "primary", usedPercent, resetsAt: resetAt }] },
+        }),
+  }) as unknown as ServerProvider;
+
+/** A service whose login reports what `reports` holds, and the launches it let through. */
+const setup = Effect.fnUntraced(function* () {
+  const reports = yield* SubscriptionRef.make<ReadonlyArray<ServerProvider>>([
+    login("1970-01-01T00:00:00.000Z"),
+  ]);
+  const layer = DelegateLaunches.layer.pipe(
+    Layer.provide(ProviderInstanceRegistry.layerEmpty),
+    Layer.provide(
+      Layer.effect(
+        ProviderRegistry.ProviderRegistry,
+        Effect.map(ProviderRegistry.ProviderRegistry, (empty) => ({
+          ...empty,
+          getProviders: SubscriptionRef.get(reports),
+          streamChanges: SubscriptionRef.changes(reports).pipe(Stream.drop(1)),
+        })),
+      ).pipe(Layer.provide(ProviderRegistry.layerEmpty)),
+    ),
+  );
+  const launches = yield* DelegateLaunches.DelegateLaunches.pipe(
+    Effect.provide(yield* Layer.build(layer)),
+  );
+  const started: Array<string> = [];
+  const refuse = Effect.fnUntraced(function* (attempt: string, model = "gpt") {
+    yield* launches.observe(
+      codex,
+      {
+        id: TurnItemId.make(`limit:${attempt}`),
+        providerThreadId: ProviderThreadId.make(attempt),
+        startedAt: yield* DateTime.now,
+        updatedAt: yield* DateTime.now,
+        status: "failed",
+        failure: {
+          class: "usage_limit",
+          code: "usageLimitExceeded",
+          message: "You've hit your usage limit.",
+          resetAt,
+          retryable: false,
+        },
+      } as never,
+      { timedRetries: new Map(), model },
+    );
+    yield* launches.finish(RunAttemptId.make(attempt), false);
+  });
+  /** A delegated run that launches once it may and then stays open. */
+  const delegate = (attempt: string, options: { parent?: string; model?: string } = {}) =>
+    launches
+      .acquire(
+        codex,
+        ThreadId.make(options.parent ?? "parent"),
+        RunAttemptId.make(attempt),
+        slot,
+        options.model ?? "gpt",
+      )
+      .pipe(
+        Effect.flatMap(({ valid }) => valid),
+        Effect.map((valid) => assert.isTrue(valid)),
+        Effect.andThen(launches.accepted(RunAttemptId.make(attempt))),
+        Effect.andThen(Effect.sync(() => started.push(attempt))),
+        Effect.andThen(Effect.never),
+        Effect.forkScoped,
+      );
+  /** A direct run on the login gets an answer to a request made `ago`. */
+  const answer = Effect.fnUntraced(function* (model: string, ago: Duration.Input) {
+    yield* launches.answered(codex, {
+      model,
+      requestedAt: DateTime.toEpochMillis(yield* DateTime.now) - Duration.toMillis(ago),
+    });
+  });
+  return { launches, reports, started, refuse, delegate, answer };
+});
+
+describe("delegate launches behind a usage limit", () => {
+  it.effect("start again once any run on the login gets an answer", () =>
+    Effect.gen(function* () {
+      const { started, refuse, delegate, answer } = yield* setup();
+      yield* TestClock.adjust("1 hour");
+      yield* refuse("first");
+      yield* delegate("a", { parent: "one" });
+      yield* delegate("b", { parent: "two" });
+      // An answer to a request from before the limit proves nothing.
+      yield* answer("gpt", "2 minutes");
+      yield* TestClock.adjust("5 minutes");
+      assert.deepEqual(started, []);
+      yield* answer("gpt", "1 minute");
+      yield* TestClock.adjust("1 minute");
+      assert.sameMembers(started, ["a", "b"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("try one launch at growing intervals while no report confirms the limit", () =>
+    Effect.gen(function* () {
+      const { launches, started, refuse, delegate, answer } = yield* setup();
+      yield* refuse("first");
+      yield* delegate("a", { parent: "one" });
+      yield* delegate("b", { parent: "two" });
+      yield* delegate("c", { parent: "one" });
+      yield* TestClock.adjust("1 second");
+      assert.deepEqual(yield* launches.waitingFor(codex, RunAttemptId.make("b"), "gpt"), {
+        kind: "usage_limit",
+        provider: "Codex",
+        until: Date.parse(resetAt),
+        nextTryAt: 10 * 60_000,
+      });
+      yield* TestClock.adjust("599 seconds");
+      assert.deepEqual(started, ["a"]);
+      assert.isUndefined(yield* launches.waitingFor(codex, RunAttemptId.make("a"), "gpt"));
+      // While that one runs the others wait for it, and its refusal starts a longer wait.
+      yield* TestClock.adjust("5 minutes");
+      yield* refuse("a");
+      yield* TestClock.adjust("29 minutes");
+      assert.deepEqual(started, ["a"]);
+      yield* TestClock.adjust("1 minute");
+      assert.deepEqual(started, ["a", "b"]);
+      yield* TestClock.adjust("1 minute");
+      yield* answer("gpt", "30 seconds");
+      yield* TestClock.adjust("1 minute");
+      assert.deepEqual(started, ["a", "b", "c"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("let the next launch test the limit when the first ends without an answer", () =>
+    Effect.gen(function* () {
+      const { launches, started, refuse, delegate } = yield* setup();
+      yield* refuse("first");
+      yield* delegate("a", { parent: "one" });
+      yield* delegate("b", { parent: "two" });
+      yield* TestClock.adjust("1 second");
+      yield* TestClock.adjust("10 minutes");
+      yield* launches.finish(RunAttemptId.make("a"), false);
+      yield* TestClock.adjust("10 seconds");
+      assert.deepEqual(started, ["a", "b"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("wait for the reset once a usage report confirms the limit", () =>
+    Effect.gen(function* () {
+      const { reports, started, refuse, delegate } = yield* setup();
+      yield* refuse("first");
+      yield* delegate("a");
+      yield* TestClock.adjust("5 minutes");
+      yield* SubscriptionRef.set(reports, [login("1970-01-01T00:05:00.000Z", 100)]);
+      yield* TestClock.adjust("2 days");
+      assert.deepEqual(started, []);
+      yield* TestClock.adjust("2 days");
+      assert.deepEqual(started, ["a"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keep a model's own limit when another model answers", () =>
+    Effect.gen(function* () {
+      const { started, refuse, delegate, answer } = yield* setup();
+      yield* refuse("first", "limited");
+      yield* delegate("limited", { model: "limited" });
+      yield* delegate("other", { model: "other", parent: "two" });
+      yield* TestClock.adjust("1 minute");
+      yield* answer("other", "30 seconds");
+      yield* TestClock.adjust("1 minute");
+      assert.deepEqual(started, ["other"]);
+      yield* answer("limited", "30 seconds");
+      yield* TestClock.adjust("1 minute");
+      assert.deepEqual(started, ["other", "limited"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("do not trust a stored reset after a restart", () =>
+    Effect.gen(function* () {
+      const { launches, started, delegate } = yield* setup();
+      yield* launches.observe(codex, { resetAt, model: "gpt", updatedAt: yield* DateTime.now });
+      yield* delegate("a");
+      yield* TestClock.adjust("1 minute");
+      assert.deepEqual(started, ["a"]);
+    }).pipe(Effect.scoped),
+  );
+});
