@@ -21,6 +21,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
@@ -43,10 +44,19 @@ const SETTLE = Duration.seconds(1);
 /** Between two rounds of fetching, however often another machine says that something changed. */
 const REST = Duration.seconds(5);
 
-/** That another machine said something changed. */
+/** What this server hears from the user's other machines while it runs. */
 export class EverywhereChanges extends Context.Service<
   EverywhereChanges,
-  { readonly told: Effect.Effect<void>; readonly next: Effect.Effect<void> }
+  {
+    /** Asks for a round of fetching. */
+    readonly told: Effect.Effect<void>;
+    readonly next: Effect.Effect<void>;
+    /**
+     * The session each of them has here for its link, as it named it over this side's own link.
+     * Without that, a session here only carries a name its maker chose.
+     */
+    readonly sessions: Map<EnvironmentId, AuthSessionId>;
+  }
 >()("t3/peer/EverywhereSync/EverywhereChanges") {}
 
 export const layerChanges = Layer.effect(
@@ -54,6 +64,7 @@ export const layerChanges = Layer.effect(
   Effect.map(Queue.sliding<void>(1), (queue) => ({
     told: Queue.offer(queue, undefined).pipe(Effect.asVoid),
     next: Queue.take(queue),
+    sessions: new Map<EnvironmentId, AuthSessionId>(),
   })),
 );
 
@@ -64,17 +75,6 @@ const acceptsFullLinks = ({ managedPolicy }: ServerSettings.ServerSettingsServic
     (maxRuntimeMode === undefined || maxRuntimeMode === "full-access")
   );
 };
-
-/**
- * Whether a linking environment may read the values for everywhere, or say that its own changed.
- * A full-access link's agents already run as this machine's user and could read its settings, so
- * this shows them nothing new. The link's session names no machine that could be trusted, so
- * nothing it sends is ever kept.
- */
-export const mayAsk = (
-  settings: ServerSettings.ServerSettingsService["Service"],
-  caller: EnvironmentAuth.McpClientSession,
-): boolean => acceptsFullLinks(settings) && caller.peerLink && caller.access === "full-access";
 
 /**
  * Whether the machine that names `sessionId` as its link's session has full access here, by this
@@ -93,6 +93,59 @@ const hasFullAccessHere = Effect.fn("EverywhereSync.hasFullAccessHere")(function
       session.client.label?.startsWith(PeerLinks.LINK_CLIENT_NAME_PREFIX) === true &&
       mcpClientScopes("full-access").every((scope) => session.scopes.includes(scope)),
   );
+});
+
+/** Without those another of the user's machines says were removed. */
+const readOwnMachines = Effect.gen(function* () {
+  const settings = yield* ServerSettings.ServerSettingsService;
+  const { everywhere, ownMachines } = yield* settings.getSettings;
+  return ownMachines.filter((id) => !isRemovedMachine(everywhere, id));
+});
+
+const isFullLink = (caller: EnvironmentAuth.McpClientSession) =>
+  ServerSettings.ServerSettingsService.pipe(
+    Effect.map(
+      (settings) =>
+        acceptsFullLinks(settings) && caller.peerLink && caller.access === "full-access",
+    ),
+  );
+
+/**
+ * The values for everywhere, for a link of one of the user's own machines; undefined refuses.
+ * `asker` is only the caller's word. Until this side has asked that machine for its session, the
+ * answer holds no entries, only what it needs to know this side by, and this side asks at once.
+ */
+export const answer = Effect.fn("EverywhereSync.answer")(function* (
+  caller: EnvironmentAuth.McpClientSession,
+  asker: EnvironmentId | undefined,
+) {
+  if (asker === undefined || !(yield* isFullLink(caller))) return undefined;
+  if (!(yield* readOwnMachines).includes(asker)) return undefined;
+  const links = yield* PeerLinks.PeerLinks;
+  const { sessions, told } = yield* EverywhereChanges;
+  const link = Option.getOrUndefined(
+    yield* links.get(asker).pipe(Effect.orElseSucceed(() => Option.none())),
+  );
+  const isProven = sessions.get(asker) === caller.sessionId;
+  // Without a full link there, asking would not prove it either.
+  if (!isProven && link?.access === "full-access") yield* told;
+  const settings = yield* ServerSettings.ServerSettingsService;
+  return {
+    entries: isProven ? (yield* settings.getSettings).everywhere : {},
+    ...(link?.peerSessionId === undefined ? {} : { linkSessionId: link.peerSessionId }),
+  };
+});
+
+/** Takes the word of one of the user's own machines that something changed there. */
+export const hear = Effect.fn("EverywhereSync.hear")(function* (
+  caller: EnvironmentAuth.McpClientSession,
+) {
+  const { sessions, told } = yield* EverywhereChanges;
+  const own = yield* readOwnMachines;
+  const isOwn = own.some((id) => sessions.get(id) === caller.sessionId);
+  if (!isOwn || !(yield* isFullLink(caller))) return false;
+  yield* told;
+  return true;
 });
 
 const connect = Effect.fnUntraced(function* (environmentId: EnvironmentId) {
@@ -116,11 +169,13 @@ const connect = Effect.fnUntraced(function* (environmentId: EnvironmentId) {
   };
 });
 
-/** Without those another of the user's machines says were removed. */
-const readOwnMachines = Effect.gen(function* () {
-  const settings = yield* ServerSettings.ServerSettingsService;
-  const { everywhere, ownMachines } = yield* settings.getSettings;
-  return ownMachines.filter((id) => !isRemovedMachine(everywhere, id));
+const tell = Effect.fn("EverywhereSync.tell")(function* (environmentId: EnvironmentId) {
+  const peer = yield* connect(environmentId);
+  if (peer !== undefined) {
+    yield* peer.peerLink
+      .everywhereChanged({ headers: peer.headers, payload: {} })
+      .pipe(peer.timeout);
+  }
 });
 
 /**
@@ -142,6 +197,13 @@ export const fetchFrom = Effect.fn("EverywhereSync.fetchFrom")(function* (
     })
     .pipe(peer.timeout);
   const mayGivePower = yield* hasFullAccessHere(linkSessionId);
+  const { sessions } = yield* EverywhereChanges;
+  if (linkSessionId === undefined || !mayGivePower) sessions.delete(environmentId);
+  else if (sessions.get(environmentId) !== linkSessionId) {
+    sessions.set(environmentId, linkSessionId);
+    // It may have asked before this side knew it.
+    yield* tell(environmentId).pipe(Effect.ignoreCause({ log: "Debug" }));
+  }
   const settings = yield* ServerSettings.ServerSettingsService;
   const { everywhere } = yield* settings.getSettings;
   const newer = Object.fromEntries(
@@ -152,15 +214,6 @@ export const fetchFrom = Effect.fn("EverywhereSync.fetchFrom")(function* (
   // It may have been removed while it answered.
   if (Object.keys(newer).length === 0 || !(yield* readOwnMachines).includes(environmentId)) return;
   yield* settings.updateSettings({ everywhere: newer });
-});
-
-const tell = Effect.fn("EverywhereSync.tell")(function* (environmentId: EnvironmentId) {
-  const peer = yield* connect(environmentId);
-  if (peer !== undefined) {
-    yield* peer.peerLink
-      .everywhereChanged({ headers: peer.headers, payload: {} })
-      .pipe(peer.timeout);
-  }
 });
 
 /** Keeps the settings service told which project here is which project everywhere. */

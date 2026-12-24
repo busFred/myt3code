@@ -228,62 +228,72 @@ const layerProjectServiceDependencies = Layer.mergeAll(
   Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
-it.effect("a retry finishes saving project actions after a settings write failure", () =>
-  Effect.gen(function* () {
-    const settings = yield* ServerSettings.ServerSettingsService;
-    let failWrite = true;
-    const service = yield* ProjectService.make.pipe(
-      Effect.provideService(ServerSettings.ServerSettingsService, {
-        ...settings,
-        updateSettings: (patch) =>
-          Effect.suspend(() => {
-            if (failWrite) {
-              failWrite = false;
-              return Effect.fail(
-                new ServerSettingsError({
-                  settingsPath: "/synthetic/settings.json",
-                  operation: "write-file",
-                  cause: new Error("Temporary settings write failure"),
-                }),
-              );
-            }
-            return settings.updateSettings(patch);
-          }),
-      }),
-    );
-    const projectId = ProjectId.make("project:settings-retry");
-    yield* service.create({
-      commandId: CommandId.make("command:settings-retry:create"),
-      projectId,
-      title: "Settings retry",
-      workspaceRoot: "/work/settings-retry",
-    });
-    const scripts = [
-      {
-        id: "setup",
-        name: "Setup",
-        command: "pnpm install",
-        icon: "configure" as const,
-        runOnWorktreeCreate: true,
-      },
-    ];
-    const input = {
-      commandId: CommandId.make("command:settings-retry:update"),
-      projectId,
-      scripts,
-    };
-    const error = yield* service.update(input).pipe(Effect.flip);
-    assert.equal(error._tag, "ProjectOperationError");
-    const retried = yield* service.update(input);
-    assert.deepEqual(resolveProjectScripts(yield* settings.getSettings, retried), scripts);
-  }).pipe(
-    Effect.provide(
-      Layer.merge(
-        layerProjectServiceDependencies,
-        ServerSettings.layerTest({ projectSettingsFolded: true }),
+it.effect.each([
+  { operation: "write-file" as const, tag: "ProjectOperationError" },
+  // The caller hears why and what it lacks, not only that something failed.
+  { operation: "share-project-setting" as const, tag: "ProjectInvalidError" },
+])(
+  "a retry finishes saving project actions after the settings refused with $operation",
+  (refusal) =>
+    Effect.gen(function* () {
+      const settings = yield* ServerSettings.ServerSettingsService;
+      let failWrite = true;
+      const service = yield* ProjectService.make.pipe(
+        Effect.provideService(ServerSettings.ServerSettingsService, {
+          ...settings,
+          updateSettings: (patch) =>
+            Effect.suspend(() => {
+              if (failWrite) {
+                failWrite = false;
+                return Effect.fail(
+                  new ServerSettingsError({
+                    settingsPath: "/synthetic/settings.json",
+                    operation: refusal.operation,
+                    cause: new Error("Temporary settings write failure"),
+                  }),
+                );
+              }
+              return settings.updateSettings(patch);
+            }),
+        }),
+      );
+      const projectId = ProjectId.make("project:settings-retry");
+      yield* service.create({
+        commandId: CommandId.make("command:settings-retry:create"),
+        projectId,
+        title: "Settings retry",
+        workspaceRoot: "/work/settings-retry",
+      });
+      const scripts = [
+        {
+          id: "setup",
+          name: "Setup",
+          command: "pnpm install",
+          icon: "configure" as const,
+          runOnWorktreeCreate: true,
+        },
+      ];
+      const input = {
+        commandId: CommandId.make("command:settings-retry:update"),
+        projectId,
+        scripts,
+      };
+      const error = yield* service.update(input).pipe(Effect.flip);
+      assert.equal(error._tag, refusal.tag);
+      if (error._tag === "ProjectInvalidError") {
+        assert.include(error.message, "other machines");
+        assert.equal(error.requiredScope, "access:write");
+      }
+      const retried = yield* service.update(input);
+      assert.deepEqual(resolveProjectScripts(yield* settings.getSettings, retried), scripts);
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          layerProjectServiceDependencies,
+          ServerSettings.layerTest({ projectSettingsFolded: true }),
+        ),
       ),
     ),
-  ),
 );
 
 const waitForProject = Effect.fn("ProjectServiceTest.waitForProject")(function* (

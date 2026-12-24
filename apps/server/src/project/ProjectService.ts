@@ -514,7 +514,11 @@ export const make = Effect.gen(function* () {
             ),
       )
       .pipe(
-        Effect.mapError((cause) => (isProjectInvalidError(cause) ? cause : dispatchError(cause))),
+        Effect.mapError((error) => {
+          // What `beforeCommit` refuses comes wrapped as a failed write.
+          const cause = error._tag === "EventSinkWriteError" ? error.cause : error;
+          return isProjectInvalidError(cause) ? cause : dispatchError(error);
+        }),
       );
     if (outcome === null) return;
     if ("refused" in outcome) return yield* Effect.failCause(outcome.refused);
