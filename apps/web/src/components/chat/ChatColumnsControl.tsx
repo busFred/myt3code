@@ -191,7 +191,7 @@ export function ChatColumnsControl() {
             )}
             {missing ? (
               <p role="status" className="text-xs text-muted-foreground">
-                {gt`You asked for ${{ count: request.columns }} columns. They come back when this chat is wide enough for ${{ chars: shortest }} characters per line.`}
+                {gt`Too narrow for ${{ count: request.columns }} columns.`}
               </p>
             ) : count > 1 ? (
               <p className="text-xs text-muted-foreground">

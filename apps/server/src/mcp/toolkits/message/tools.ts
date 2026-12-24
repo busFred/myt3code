@@ -47,24 +47,24 @@ const cardText = (maxLength: number) => TrimmedNonEmptyString.check(Schema.isMax
 
 const AskUserTool = Tool.make("ask_user", {
   description:
-    "Show the user a question card without waiting. Returns at once: go on with your assumption. The answer comes later as a message that repeats the question; a dismissed card sends nothing. If you cannot safely go on without the answer, use your blocking question tool instead.",
+    "Show the user a question card without waiting. Keep it short: one or two plain sentences, options of a few words. Returns at once: go on with your assumption. The answer comes later as a message that repeats the question; a dismissed card sends nothing. If you cannot safely go on without the answer, use your blocking question tool instead.",
   parameters: Schema.Struct({
     questions: Schema.Array(
       Schema.Struct({
-        question: cardText(SEND_TO_USER_MAX_LENGTH),
+        question: cardText(600),
         header: Schema.optional(cardText(40)).annotate({ description: "1-3 words." }),
         options: Schema.optional(
           Schema.Array(
             Schema.Struct({
-              label: cardText(200),
-              description: Schema.optional(cardText(500)),
+              label: cardText(80),
+              description: Schema.optional(cardText(150)),
             }),
           ).check(Schema.isMaxLength(9)),
         ).annotate({ description: "The user can always type an answer instead." }),
         multiSelect: Schema.optional(Schema.Boolean),
       }),
     ).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
-    assumption: cardText(1_000).annotate({
+    assumption: cardText(200).annotate({
       description: "What you do until they answer. Shown on the card.",
     }),
   }),

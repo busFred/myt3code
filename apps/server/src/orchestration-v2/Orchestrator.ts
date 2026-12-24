@@ -302,9 +302,7 @@ function messageQuestionReply(
   question: OrchestrationV2UserInputQuestion,
   answer: string | undefined,
 ): string {
-  const options = question.options.map(({ label, description }) =>
-    description === label ? label : `${label} (${description})`,
-  );
+  const options = question.options.map(({ label }) => label);
   const asked = [
     question.question,
     ...(options.length === 0 ? [] : [`Options: ${options.join(" · ")}`]),
@@ -7471,9 +7469,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return yield* reject(`Thread ${command.threadId} is not a side chat.`);
       }
       if (guestShareIsLive(thread.guestShare, yield* DateTime.now)) {
-        return yield* reject(
-          "This side chat has a guest link, and as a session it would show the guest the main thread's messages. Close the link first.",
-        );
+        return yield* reject("Close this side chat's guest link first.");
       }
       // Opened during the parent's first turn: only a side chat's first turn can build its context
       // without a finished run to fork from. A held or cancelled message has not started one.

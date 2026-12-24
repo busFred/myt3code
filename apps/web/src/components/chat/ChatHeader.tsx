@@ -303,7 +303,7 @@ export const ChatHeader = memo(function ChatHeader({
       {activeThreadLinkOrigin ? (
         <div>
           <T>
-            Started by an agent on <Var>{activeThreadLinkOrigin}</Var> through a linked environment.
+            Started by an agent on <Var>{activeThreadLinkOrigin}</Var>
           </T>
         </div>
       ) : null}

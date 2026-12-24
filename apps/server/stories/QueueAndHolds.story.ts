@@ -352,7 +352,7 @@ describe("Spec: Queue and Holds", () => {
             "",
             "> Which database?",
             ">",
-            "> Options: SQLite (One file) · Postgres",
+            "> Options: SQLite · Postgres",
             ">",
             "> Asked in item item:ask",
           ].join("\n"),
