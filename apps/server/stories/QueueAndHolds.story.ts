@@ -588,34 +588,130 @@ describe("Spec: Messages held for later", () => {
     },
   );
 
-  it.effect.each(["a person's turn", "an agent that cannot take steers"] as const)(
-    "starts held messages as one turn after %s",
-    (after) => {
-      const t1 = Thread.ref("later-after");
+  it.effect("starts held messages as one turn after a person's turn, also past a restart", () => {
+    const t1 = Thread.ref("later-after");
+    const t2 = Thread.ref("later-after-restart");
+    return Story.make({ name: "later-after" })(
+      ...[t1, t2].flatMap(idle),
+      Story.when(Thread.later(t1, "ALPHA"), Thread.later(t1, "BRAVO")),
+      Story.when(Thread.later(t2, "ALPHA"), Thread.later(t2, "BRAVO")),
+      Story.when(Thread.send(t1, "WAKE")),
+      Story.turnStarts(t1, "WAKE"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, batchOf("ALPHA", "BRAVO")),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(Thread.send(t2, "WAKE")),
+      Story.turnStarts(t2, "WAKE"),
+      Story.reconcile("startup"),
+      Story.turnStarts(t2, /^Continue where you left off/),
+      Story.emit(Provider.turnCompleted(t2)),
+      Story.turnStarts(t2, batchOf("ALPHA", "BRAVO")),
+      Story.emit(Provider.turnCompleted(t2)),
+    );
+  });
+
+  it.effect.each(["agent message", "scheduled run"] as const)(
+    "puts held messages into the prompt of an %s when the agent takes none mid-turn",
+    (wake) => {
+      const t1 = Thread.ref("later-no-steer");
       return Story.make({
-        name: `later-after-${after}`,
+        name: `later-no-steer-${wake}`,
         providers: {
           codex: {
             driver: "codex",
-            ...(after === "a person's turn"
-              ? {}
-              : { capabilities: { turns: { supportsActiveSteering: false } } }),
+            capabilities: { turns: { supportsActiveSteering: false } },
           },
         },
       })(
         ...idle(t1),
         Story.when(Thread.later(t1, "ALPHA"), Thread.later(t1, "BRAVO")),
+        Story.advance("1 minute"),
         Story.when(
-          after === "a person's turn" ? Thread.send(t1, "WAKE") : Thread.send(t1, "WAKE", auto),
+          Thread.send(
+            t1,
+            "WAKE",
+            wake === "agent message" ? auto : { scheduledTaskId: ScheduledTaskId.make("task:w") },
+          ),
         ),
-        Story.turnStarts(t1, /WAKE$/),
-        Story.runs(t1, ["completed", "queued", "queued", "running"]),
+        Story.turnStarts(t1, batchOf("ALPHA", "BRAVO", "WAKE")),
         Story.emit(Provider.turnCompleted(t1)),
-        Story.turnStarts(t1, batchOf("ALPHA", "BRAVO")),
-        Story.emit(Provider.turnCompleted(t1)),
+        Story.advance("10 minutes"),
       );
     },
   );
+
+  it.effect("starts one turn for due messages when batching the queue is off", () => {
+    const t1 = Thread.ref("later-unbatched");
+    return Story.make({
+      name: "later-unbatched",
+      settings: { batchQueuedAgentMessages: false },
+    })(
+      ...idle(t1),
+      Story.when(Thread.later(t1, "ALPHA"), Thread.later(t1, "BRAVO")),
+      Story.advance("5 minutes"),
+      Story.turnStarts(t1, batchOf("ALPHA", "BRAVO")),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("starts at once instead of waiting while a merge from a fork is pending", () => {
+    const t1 = Thread.ref("later-merge");
+    const fork = Thread.ref("later-merge-fork");
+    return Story.make({ name: "later-merge" })(
+      ...idle(t1),
+      Story.when(Thread.fork(t1, fork)),
+      Story.when(Thread.send(fork, "FORK")),
+      Story.call(Provider.forkThread, { threadId: fork }),
+      Story.succeed(Provider.forkThread),
+      Story.turnStarts(fork, "FORK"),
+      Story.emit(Provider.turnCompleted(fork)),
+      Story.when(Thread.mergeBack(fork, t1)),
+      Story.when(Thread.later(t1, "ALPHA")),
+      Story.turnStarts(t1, /ALPHA$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("delivers due messages after one failed try, and after dying before the start", () => {
+    const failing = Thread.ref("later-retry");
+    const crashed = Thread.ref("later-crash");
+    let failRead = false;
+    let dieBeforeStart = false;
+    return Story.make({
+      name: "later-retry",
+      wrapProjectionStore: (store) => ({
+        ...store,
+        getHeldQueuedRuns: Effect.fn("test.getHeldQueuedRuns")(function* (threadId) {
+          if (failRead) {
+            failRead = false;
+            return yield* new ProjectionStore.ProjectionStoreReadError({ threadId });
+          }
+          return yield* store.getHeldQueuedRuns(threadId);
+        }),
+        canStartQueuedRun: Effect.fn("test.canStartQueuedRun")(function* (threadId) {
+          if (dieBeforeStart) {
+            dieBeforeStart = false;
+            return false;
+          }
+          return yield* store.canStartQueuedRun(threadId);
+        }),
+      }),
+    })(
+      ...[failing, crashed].flatMap(idle),
+      Story.when(Thread.later(failing, "ALPHA")),
+      Story.projection(failing, () => void (failRead = true)),
+      Story.advance("5 minutes"),
+      Story.advance("1 minute"),
+      Story.turnStarts(failing, /ALPHA$/),
+      Story.emit(Provider.turnCompleted(failing)),
+      Story.when(Thread.later(crashed, "BRAVO")),
+      Story.projection(crashed, () => void (dieBeforeStart = true)),
+      Story.advance("5 minutes"),
+      Story.reconcile("startup"),
+      Story.turnStarts(crashed, /BRAVO$/),
+      Story.emit(Provider.turnCompleted(crashed)),
+    );
+  });
 
   it.effect.each([
     { when: "on time", down: "2 minutes", rest: "3 minutes" },

@@ -302,7 +302,9 @@ export function deriveThreadQueueWorkflowState(
     activeRun,
     queuedRuns,
     isHeld: hasPausedQueue(projection),
-    laterAt: projection.runs.find(isRunHeldForLater)?.heldUntil ?? null,
+    // During a turn they are due already: they join it or start the next one.
+    laterAt:
+      activeRun === null ? (projection.runs.find(isRunHeldForLater)?.heldUntil ?? null) : null,
     canSendNow:
       activeRun === null &&
       projection.thread.archivedAt == null &&

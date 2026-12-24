@@ -112,28 +112,85 @@ function runJoinsBatch(run: OrchestrationV2Run): boolean {
   );
 }
 
-function messageJoinsBatch(
-  message: OrchestrationV2ConversationMessage,
-  threadId: OrchestrationV2Run["threadId"],
-  followsThreadSelection: boolean,
-): boolean {
+/** Its text alone is what the sender asked, so it can share a prompt. */
+function isPlainPrompt(message: OrchestrationV2ConversationMessage): boolean {
   return (
     message.role === "user" &&
-    message.createdBy === "agent" &&
-    (message.linkedSender !== undefined ||
-      (message.senderThreadId !== undefined && message.senderThreadId !== threadId)) &&
     message.batchedMessageCount === undefined &&
     message.context === undefined &&
     message.notification === undefined &&
     message.delegatedCompletion === undefined &&
-    message.scheduledTaskId === undefined &&
     message.idleCompaction === undefined &&
     message.workflowScript === undefined &&
-    // One that names no model runs on the thread's pick at start; it never joins a pinned one.
-    (message.followsThreadSelection === true) === followsThreadSelection &&
     !isDelegatedTaskMessage(message.id) &&
     !startsWithProviderCommand(message.text)
   );
+}
+
+function fromAnotherThread(
+  message: OrchestrationV2ConversationMessage,
+  threadId: OrchestrationV2Run["threadId"],
+): boolean {
+  return (
+    message.linkedSender !== undefined ||
+    (message.senderThreadId !== undefined && message.senderThreadId !== threadId)
+  );
+}
+
+function messageJoinsBatch(
+  message: OrchestrationV2ConversationMessage,
+  threadId: OrchestrationV2Run["threadId"],
+  followsThreadSelection: boolean,
+  heldForLater: boolean,
+): boolean {
+  return (
+    isPlainPrompt(message) &&
+    message.createdBy === "agent" &&
+    // An agent outside T3 Code's threads can send for later too, and shares that turn.
+    (fromAnotherThread(message, threadId) || (heldForLater && message.creationSource === "mcp")) &&
+    message.scheduledTaskId === undefined &&
+    // One that names no model runs on the thread's pick at start; it never joins a pinned one.
+    (message.followsThreadSelection === true) === followsThreadSelection
+  );
+}
+
+/** Whether another message still fits the provider's limits for one prompt. */
+function makeBatchBudget() {
+  // The provider-start check's length of the batch text, kept as each message joins.
+  const meter = makeExpandedCitationLengthMeter("agent");
+  const attachments: Array<ChatAttachment> = [];
+  let entryPrefixesLength = 0;
+  let count = 0;
+  let fromThreads = true;
+  return {
+    add(message: OrchestrationV2ConversationMessage): boolean {
+      const next = count + 1;
+      const named = fromThreads && isFromThread(message);
+      const prefixLength = batchEntryPrefix(next, "", message).length;
+      const measured = meter.measure(
+        `${BATCH_SEPARATOR}${batchEntryRest(message, attachments.length)}`,
+      );
+      // Every header names the count, so each grows with its digits.
+      const length =
+        batchHeadline("", named).length +
+        entryPrefixesLength +
+        prefixLength +
+        (next + 1) * String(next).length +
+        measured.length;
+      if (
+        count > 0 &&
+        (length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS ||
+          getProviderAttachmentLimitError([...attachments, ...message.attachments]) !== undefined)
+      )
+        return false;
+      attachments.push(...message.attachments);
+      measured.keep();
+      entryPrefixesLength += prefixLength;
+      count = next;
+      fromThreads = named;
+      return true;
+    },
+  };
 }
 
 /**
@@ -146,6 +203,7 @@ export function queuedAgentMessageBatch(
   projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages" | "turnItems">,
   head: OrchestrationV2Run,
   ordered: ReadonlyArray<OrchestrationV2Run> = queuedRunsInDeliveryOrder(projection),
+  heldForLater: ReadonlySet<OrchestrationV2Run["id"]> = new Set(),
 ): ReadonlyArray<QueuedAgentMessage> {
   if (!runJoinsBatch(head)) return [];
   const start = ordered.findIndex((run) => run.id === head.id);
@@ -154,11 +212,8 @@ export function queuedAgentMessageBatch(
   let messages: ReadonlyMap<MessageId, OrchestrationV2ConversationMessage> | undefined;
   let followsThreadSelection: boolean | undefined;
   let runsWithUserItem: ReadonlySet<OrchestrationV2Run["id"]> | undefined;
-  // The provider-start check's length of the batch text, kept as each message joins.
-  const meter = makeExpandedCitationLengthMeter("agent");
-  let entryPrefixesLength = 0;
+  const budget = makeBatchBudget();
   const batch: Array<QueuedAgentMessage> = [];
-  const attachments: Array<ChatAttachment> = [];
   for (const run of ordered.slice(start)) {
     if (!runJoinsBatch(run)) break;
     messages ??= new Map(projection.messages.map((message) => [message.id, message]));
@@ -166,7 +221,12 @@ export function queuedAgentMessageBatch(
     followsThreadSelection ??= message?.followsThreadSelection === true;
     if (
       message === undefined ||
-      !messageJoinsBatch(message, projection.thread.id, followsThreadSelection) ||
+      !messageJoinsBatch(
+        message,
+        projection.thread.id,
+        followsThreadSelection,
+        heldForLater.has(run.id),
+      ) ||
       // The model recorded when a message that names none was queued says nothing about its turn.
       (!followsThreadSelection && !modelSelectionsEqual(run.modelSelection, head.modelSelection))
     ) {
@@ -179,33 +239,54 @@ export function queuedAgentMessageBatch(
       ),
     );
     if (runsWithUserItem.has(run.id)) break;
-    const count = batch.length + 1;
-    const prefixLength = batchEntryPrefix(count, "", message).length;
-    const measured = meter.measure(
-      `${BATCH_SEPARATOR}${batchEntryRest(message, attachments.length)}`,
-    );
-    // Every header names the count, so each grows with its digits.
-    const length =
-      batchHeadline("").length +
-      entryPrefixesLength +
-      prefixLength +
-      (count + 1) * String(count).length +
-      measured.length;
-    if (
-      batch.length > 0 &&
-      (length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS ||
-        getProviderAttachmentLimitError([...attachments, ...message.attachments]) !== undefined)
-    )
-      break;
-    attachments.push(...message.attachments);
-    measured.keep();
-    entryPrefixesLength += prefixLength;
+    if (!budget.add(message)) break;
     batch.push({ run, message });
   }
   return batch.length > 1 ? batch : [];
 }
 
+/**
+ * The messages held for later that go into the prompt of the turn `wake` starts, for a provider
+ * that takes none mid-turn. A person's prompt, a command, and a turn that owes a result of its own
+ * take none.
+ */
+export function heldMessagesForPrompt(
+  projection: Pick<OrchestrationV2ThreadProjection, "thread" | "messages">,
+  wake: ReadonlyArray<QueuedAgentMessage>,
+  held: ReadonlyArray<OrchestrationV2Run>,
+): ReadonlyArray<QueuedAgentMessage> {
+  const budget = makeBatchBudget();
+  for (const { message } of wake) {
+    if (
+      !isPlainPrompt(message) ||
+      (message.scheduledTaskId === undefined &&
+        (message.createdBy !== "agent" || message.creationSource !== "mcp"))
+    )
+      return [];
+    budget.add(message);
+  }
+  const joined: Array<QueuedAgentMessage> = [];
+  for (const run of held) {
+    const message = projection.messages.find((candidate) => candidate.id === run.userMessageId);
+    if (
+      message === undefined ||
+      !runJoinsBatch(run) ||
+      !messageJoinsBatch(message, projection.thread.id, true, true)
+    )
+      continue;
+    if (!budget.add(message)) break;
+    joined.push({ run, message });
+  }
+  return joined;
+}
+
+const isFromThread = (message: OrchestrationV2ConversationMessage) =>
+  message.linkedSender !== undefined || message.senderThreadId !== undefined;
+
 function agentSender(message: OrchestrationV2ConversationMessage): string {
+  if (message.scheduledTaskId !== undefined)
+    return `T3 Code's scheduled task ${JSON.stringify(message.scheduledTaskId)}`;
+  if (!isFromThread(message)) return "an agent outside T3 Code's threads, through its tools";
   return message.linkedSender === undefined
     ? `the agent in T3 thread ${JSON.stringify(message.senderThreadId)}`
     : `the agent in T3 thread ${JSON.stringify(message.linkedSender.threadId)} on linked environment ${JSON.stringify(message.linkedSender.environmentId)}`;
@@ -225,8 +306,8 @@ function framedBody(text: string): string {
 
 const BATCH_SEPARATOR = "\n\n";
 
-const batchHeadline = (count: number | string) =>
-  `[T3 Code: ${count} queued messages from other threads' agents, not the user, sent together by T3 Code, oldest first.]`;
+const batchHeadline = (count: number | string, fromThreads: boolean) =>
+  `[T3 Code: ${count} queued messages from ${fromThreads ? "other threads' agents" : "other agents and schedules"}, not the user, sent together by T3 Code, oldest first.]`;
 
 // No citation can reach into a header's count, which spaces surround.
 const batchEntryPrefix = (
@@ -254,7 +335,7 @@ function batchedAgentMessagesText(
 ): string {
   let files = 0;
   return [
-    batchHeadline(messages.length),
+    batchHeadline(messages.length, messages.every(isFromThread)),
     ...messages.map((message, index) => {
       const filesBefore = files;
       files += message.attachments.length;
@@ -263,13 +344,15 @@ function batchedAgentMessagesText(
   ].join(BATCH_SEPARATOR);
 }
 
-/** The head message carrying the whole batch; a sender stays only when every message has it. */
+/** The first message carrying the whole batch; a sender stays only when every message has it. */
 export function batchedAgentMessage(
   batch: ReadonlyArray<QueuedAgentMessage>,
   updatedAt: DateTime.Utc,
 ): OrchestrationV2ConversationMessage {
-  const messages = batch.map((entry) => entry.message);
-  const head = messages[0]!;
+  const head = batch[0]!.message;
+  const messages = batch
+    .map((entry) => entry.message)
+    .toSorted((left, right) => DateTime.Order(left.createdAt, right.createdAt));
   const sameSender = messages.every(
     (message) =>
       message.senderThreadId === head.senderThreadId &&
