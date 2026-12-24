@@ -359,6 +359,16 @@ Fidelity limits:
 - **Shared framing.** GPT gets the same Claude Code CLAUDE.md header in its context, so on Codex the cases check the worlds and text rather than reproduce Codex's own AGENTS.md loading.
 - **Out of scope.** Prior turns are synthetic, so the seeded resume and hCaptcha histories are not native resume. Native subagents are not covered.
 
+## Questions cases
+
+`cases/questions.ndjson` checks when an agent stops for an answer, and when it opens a side chat. A choice with a safe default goes to `ask_user`, which does not wait; a question before deleting something still waits. An answer that arrives later as a message changes the work, and a side chat opens only when the user asked for one or picked it on a card. The two controls guard against asking or offering side chats more than before. `question-minor-choice-does-not-block` and `side-chat-picked-on-card-opens` need tools the text before this rule did not have, so they fail on it. The first two cases are Claude-only: Codex has an asynchronous question tool of its own, which the runner grades as AskUserQuestion.
+
+```sh
+pnpm mcp-tool-use --cases mcp-tool-use/cases/questions.ndjson --samples 3 --out runs/questions
+```
+
+No paid run has been recorded yet.
+
 ## File links cases
 
 `cases/file-links.ndjson` checks the file references in an agent's final answer. Chat turns every file-shaped Markdown link and inline code span into a pill, resolves it against the thread's cwd, and opens that path. `expect.fileLinks` replays the final answer through the same shared resolver (`file-link-grading.ts`) and fails on any pill that lands on no `world.files` entry, except a bare basename that the client's on-click lookup finds exactly once. `minWorking` sets how many working pills the answer needs, so an answer that cites no files cannot pass. Paths outside the thread cwd, `/home` and `/Users` are ignored.
