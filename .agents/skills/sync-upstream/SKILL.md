@@ -266,4 +266,23 @@ git grep -l 'findPaneTabWindow(' -- apps/web/src ':!*.test.*' ':!*.logic.ts'
 vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'in the main window and in a workspace'
 ```
 
+**Workspaces are only a view of whole projects:** they own no threads and never copy one, and new
+threads of their projects show up by themselves. The main window keeps listing everything. Hiding a
+thread in a workspace does not settle or archive it. A project whose machine is away stays, in gray,
+and saving the dialog never removes it. Expect passing tests:
+
+```bash
+vp test run apps/web/src/workspaces/members.test.ts
+```
+
+**Workspaces are the same on all the owner's computers**, and the newest change of each name, project
+or thread wins, so two edits at once both stay. Open tabs and window positions stay per computer.
+Agents are not restricted by a workspace. Expect passing tests, and nothing from the other two lines:
+
+```bash
+vp test run packages/shared/src/workspaces.test.ts
+git grep -nE 'closedWorkspaces|workspaceWindow' -- packages/contracts/src packages/shared/src
+git grep -nE 'orkspaceEntry|@t3tools/shared/workspaces' -- apps/server/src
+```
+
 When the owner decides something new like this, add it here in the same commit.
