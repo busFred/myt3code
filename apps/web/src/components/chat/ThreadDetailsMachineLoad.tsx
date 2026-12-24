@@ -357,10 +357,10 @@ function HeaderMachineLoad({
         {meters.map(({ label, shortLabel, fill, tone }) => (
           <span key={label} className="flex items-center gap-1 whitespace-nowrap" aria-hidden>
             {shortLabel ?? label}
-            <span className="h-1 w-6 bg-muted-foreground/25">
+            <span className="h-1 w-6 bg-muted-foreground/25 forced-colors:outline">
               <span
                 className={cn(
-                  "block h-full",
+                  "block h-full forced-colors:bg-[Highlight]",
                   tone === "error"
                     ? "bg-error"
                     : tone === "warning"

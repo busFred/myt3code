@@ -868,6 +868,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   :focus-visible {
     outline: 2px solid;
   }
+
+  /* An icon with a color of its own keeps the look's color, so Dark's are white on a white theme. */
+  svg {
+    color: inherit;
+  }
 }
 
 @layer components {
