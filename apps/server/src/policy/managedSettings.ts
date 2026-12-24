@@ -29,6 +29,7 @@ const UNMANAGEABLE_KEYS: ReadonlySet<string> = new Set([
   "projectScriptOverrides",
   "everywhere",
   "joinedEverywhereNew",
+  "ownMachines",
 ]);
 
 /**
