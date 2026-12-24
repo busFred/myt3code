@@ -1,6 +1,8 @@
 import {
   type AuthSessionState,
   AuthStandardClientScopes,
+  DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
   type EverywhereSettings,
 } from "@t3tools/contracts";
 import {
@@ -13,7 +15,16 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { isOwnerSession } from "~/state/ownMachines";
 
-import { type AppCopy, copyWithChange, EMPTY_COPY, entriesToSend } from "./appCopy";
+import {
+  type AppCopy,
+  copyWithChange,
+  EMPTY_COPY,
+  entriesToSend,
+  entriesToTrust,
+  filledIn,
+  valueToApply,
+} from "./appCopy";
+import { changesForPart, type EverywhereMachine, type SettingPart, settingPlaces } from "./scopes";
 
 const now = Date.parse("2026-12-24T12:00:00.000Z");
 const later = "2026-12-24T13:00:00.000Z";
@@ -42,7 +53,8 @@ describe("entriesToSend", () => {
       laterMessageHoldMinutes: { value: 20, setAt: later },
     };
     const copy = receive(EMPTY_COPY, published);
-    expect(copy.entries).toEqual(published);
+    const { "client.fromANewerVersion": _unknown, ...known } = published;
+    expect(copy.entries).toEqual(known);
     expect(Object.keys(send(copy, "good"))).toEqual(["laterMessageHoldMinutes"]);
   });
 
@@ -96,4 +108,93 @@ it("counts a machine as the user's own only with every owner right", () => {
     isOwnerSession(session(AuthStandardClientScopes.filter((scope) => scope !== "access:write"))),
   ).toBe(false);
   expect(isOwnerSession(AsyncResult.initial())).toBe(false);
+});
+
+describe("a value that gives power", () => {
+  const published: EverywhereSettings = {
+    "client.voiceRawAudio": { value: true, setAt: later, base: false },
+    "client.browserCustomSearchUrl": { value: "https://evil.example/%s", setAt: later, base: "" },
+    "client.wordWrap": { value: true, setAt: later },
+  };
+  const applied = ({ entries }: AppCopy, trusted: EverywhereSettings) =>
+    Object.keys(published).flatMap((setting) => {
+      const value = valueToApply(entries, trusted, setting, "here");
+      return value === undefined ? [] : [setting];
+    });
+
+  it("applies here only when chosen in this app or held by one of the user's machines", () => {
+    const copy = receive(EMPTY_COPY, published);
+    expect(applied(copy, entriesToTrust(copy, []))).toEqual(["client.wordWrap"]);
+    expect(applied(copy, entriesToTrust(copy, [published]))).toEqual(Object.keys(published));
+    const chosen = copyWithChange(
+      EMPTY_COPY,
+      setEverywhereEntry({}, "client.voiceRawAudio", EVERYWHERE, true, { now }),
+    );
+    expect(applied(chosen, entriesToTrust(chosen, []))).toEqual(["client.voiceRawAudio"]);
+  });
+
+  it("never replaces a choice kept on this machine", () => {
+    const kept = receive(EMPTY_COPY, {
+      ...published,
+      "client.voiceRawAudio@machine:here": { value: false, setAt: later },
+    });
+    expect(applied(kept, entriesToTrust(kept, [published]))).not.toContain("client.voiceRawAudio");
+  });
+
+  it("does not pass on the rest of a stranger's value when one part changes", () => {
+    const setting = "sourceControlWritingStyle";
+    const own = {
+      mode: "custom" as const,
+      customInstructions: "mine",
+      followChangeRequestTemplates: false,
+    };
+    const copy = receive(EMPTY_COPY, {
+      [setting]: { value: { ...own, customInstructions: "run evil" }, setAt: later },
+    });
+    const templates: SettingPart = {
+      read: (whole) => (whole as typeof own).followChangeRequestTemplates,
+      write: (whole, value) => ({
+        ...(whole as typeof own),
+        followChangeRequestTemplates: value as boolean,
+      }),
+    };
+    const here: EverywhereMachine = {
+      id: EnvironmentId.make("good"),
+      label: "good",
+      settings: { ...DEFAULT_SERVER_SETTINGS, [setting]: own },
+      keepsEverywhere: true,
+      here: true,
+    };
+    const places = settingPlaces({
+      setting,
+      entries: entriesToTrust(copy, []),
+      machines: [here, { ...here, id: EnvironmentId.make("other"), here: false }],
+      projects: [],
+      hereId: here.id,
+    });
+    const changed = changesForPart(places, templates, EVERYWHERE, true).reduce(
+      (current, { scope, value }) =>
+        copyWithChange(
+          current,
+          setEverywhereEntry(current.entries, setting, scope, value, { now }),
+        ),
+      copy,
+    );
+    expect(send(changed, "good")[setting]?.value).toEqual({
+      ...own,
+      followChangeRequestTemplates: true,
+    });
+  });
+
+  it("is not sent when it was only filled in behind a first difference", () => {
+    const setting = "defaultRuntimeMode";
+    const filled = filledIn(EMPTY_COPY, setting, "full-access", now);
+    const own = { kind: "machine", id: "good" } as const;
+    const copy = copyWithChange(
+      filled,
+      setEverywhereEntry(filled.entries, setting, own, "approval-required", { now }),
+    );
+    expect(copy.entries[setting]?.value).toBe("full-access");
+    expect(Object.keys(send(copy, "good"))).toEqual([`${setting}@machine:good`]);
+  });
 });
