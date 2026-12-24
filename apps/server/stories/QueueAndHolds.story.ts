@@ -388,6 +388,29 @@ describe("Spec: Queue and Holds", () => {
     );
   });
 
+  it.effect(
+    "an agent's answer waits its turn while the asking agent waits on another question",
+    () => {
+      const story = Story.make({ name: "queue-open-question-blocked" });
+      const t1 = Thread.ref("queue-open-question-blocked");
+      return story(
+        Story.runningTurn(t1, "first"),
+        Story.when(Thread.askWithoutWaiting(t1, "ask-card", { question: "Color?", options: [] })),
+        Story.emit(Provider.userInputRequest(t1, { id: "ask-blocking" })),
+        Story.when(
+          Thread.respond(t1, "ask-card", {
+            answers: { "0": "Blue" },
+            createdBy: "agent",
+            creationSource: "mcp",
+          }),
+        ),
+        Story.runs(t1, ["running", "queued"]),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, /Blue/),
+      );
+    },
+  );
+
   it.effect("a question asked and answered in one turn reaches the running agent", () => {
     const story = Story.make({ name: "queue-open-question-steer" });
     const t1 = Thread.ref("queue-open-question-steer");

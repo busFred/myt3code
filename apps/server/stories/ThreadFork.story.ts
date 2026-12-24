@@ -253,6 +253,7 @@ describe("Spec: Thread Fork, Side Chats & Merge Back", () => {
     const second = Thread.ref("settle-newer-parent");
     const held = Thread.ref("settle-held");
     const newer = Thread.ref("settle-newer");
+    const reopened = Thread.ref("settle-reopened");
     const open = (thread: typeof parent) =>
       Story.projection(thread, (p) => assert.notEqual(p.thread.settledOverride, "settled"));
     return story(
@@ -270,12 +271,17 @@ describe("Spec: Thread Fork, Side Chats & Merge Back", () => {
       // Automatic settlement dates itself back, here to before the side chat was last used.
       Story.runningTurn(second, "more parent work"),
       Story.emit(Provider.turnCompleted(second)),
+      Story.when(Thread.fork(second, reopened, { sideChat: true })),
+      Story.when(Thread.settle(reopened)),
+      Story.when(Thread.unsettle(reopened)),
       Story.advance("10 minutes"),
       Story.turnStarts(held, /a report for later/),
       Story.when(Thread.fork(second, newer, { sideChat: true })),
       Story.when(Thread.autoSettle(second, { settledMsAgo: 60_000 })),
       Story.projection(second, (p) => assert.equal(p.thread.settledOverride, "settled")),
       open(newer),
+      // The user reopened this one, as automatic settlement respects for any thread.
+      open(reopened),
     );
   });
 

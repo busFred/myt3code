@@ -39,6 +39,7 @@ import {
 import { resolveBackgroundThreadRequest } from "./backgroundThreadAnnouncement";
 import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import {
+  blockingSubagentRequest,
   createThreadNotificationGate,
   isSnoozedForNotification,
   resolveNotificationStatus,

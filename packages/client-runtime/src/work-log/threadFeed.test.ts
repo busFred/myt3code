@@ -869,6 +869,11 @@ describe("buildThreadFeed", () => {
     };
     const feed = buildThreadFeed([projected(question, 0), projected(reply, 1)]);
     expect(feed).toHaveLength(1);
+    const byAgent = buildThreadFeed([
+      projected(question, 0),
+      projected({ ...reply, createdBy: "agent" }, 1),
+    ]);
+    expect(byAgent.map((entry) => entry.type)).toEqual(["activity-group", "message"]);
     expect(feed[0]).toMatchObject({
       type: "activity-group",
       activities: [{ workEntry: { questionAnswer: question.questionAnswer } }],

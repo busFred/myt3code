@@ -598,6 +598,13 @@ export const makeThreadFind = Effect.fn("makeThreadFind")(function* (
             sourceLength: segments.reduce((sum, text) => sum + text.length, 0),
           });
         }
+        // An agent's answer keeps its own message, as the timeline shows it.
+        for (const payload of payloads) {
+          if (payload.type !== "user_message" || !foldedAnswerRunIds.has(payload.entryId)) continue;
+          const { item } = yield* decode(payload);
+          if (item.type === "user_message" && item.createdBy === "agent")
+            foldedAnswerRunIds.delete(payload.entryId);
+        }
         // The timeline hides an empty reply's fallback when its run shows an HTML render or MCP app.
         const embeddedResultRunIds = new Set<OrchestrationV2TurnItem["runId"]>();
         for (const payload of toolPayloads) {
