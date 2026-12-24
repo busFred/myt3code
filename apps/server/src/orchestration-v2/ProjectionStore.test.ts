@@ -10223,6 +10223,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             settledOverride: sqlShell.settledOverride,
             pendingRuntimeRequest: null,
             limitRecovery: sqlShell.limitRecovery,
+            continuedRunId: null,
             snoozedUntil: sqlShell.snoozedUntil,
           });
         } else assert.isUndefined(candidate);
