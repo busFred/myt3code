@@ -2487,7 +2487,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       assert.equal(answered.messages.length, 1);
       assert.equal(
         answered.messages[0]?.text,
-        `Which color?\nAnswer: Blue\n\nWhich sizes?\nAnswer: None selected\n\n(Answers the question in item ${itemId} of this thread.)`,
+        `Blue\n\n> Which color?\n\nNone selected\n\n> Which sizes?\n>\n> Asked in item ${itemId}`,
       );
       assert.equal(answered.messages[0]?.role, "user");
       assert.equal(answered.runs.length, 1);
@@ -2608,7 +2608,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       assert.equal(answered.messages.length, 1);
       assert.equal(
         answered.messages[0]?.text,
-        `Which color?\n\nWhich sizes?\nAnswer: Small\n\n(Answers the question in item ${itemId} of this thread.)`,
+        `> Which color?\n\nSmall\n\n> Which sizes?\n>\n> Asked in item ${itemId}`,
       );
       assert.deepEqual(answered.messages[0]?.attachments, [screenshot]);
     }).pipe(Effect.provide(Layer.fresh(layerTest))),

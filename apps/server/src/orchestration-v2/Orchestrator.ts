@@ -330,13 +330,17 @@ function messageQuestionReply(
   answer: string | undefined,
 ): string {
   const options = question.options.map(({ label, description }) =>
-    description === label ? `- ${label}` : `- ${label}: ${description}`,
+    description === label ? label : `${label} (${description})`,
   );
-  return [
+  const asked = [
     question.question,
-    ...(options.length === 0 ? [] : ["Options:", ...options]),
-    ...(answer === undefined ? [] : [`Answer: ${answer}`]),
-  ].join("\n");
+    ...(options.length === 0 ? [] : [`Options: ${options.join(" · ")}`]),
+  ].join("\n\n");
+  const quoted = asked
+    .split("\n")
+    .map((line) => (line === "" ? ">" : `> ${line}`))
+    .join("\n");
+  return answer === undefined ? quoted : `${answer}\n\n${quoted}`;
 }
 
 export class OrchestratorDispatchError extends Schema.TaggedError<OrchestratorDispatchError>()(
@@ -14581,7 +14585,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             cause: "Enter an answer before sending.",
           });
         }
-        replies.push(`(Answers the question in item ${approvalTurnItem.id} of this thread.)`);
+        replies[replies.length - 1] += `\n>\n> Asked in item ${approvalTurnItem.id}`;
       }
 
       if (
