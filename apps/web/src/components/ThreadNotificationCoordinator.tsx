@@ -56,6 +56,7 @@ import {
   resolveSidebarProjectScope,
 } from "../sidebarProjectGrouping";
 import { useUiStateStore } from "../uiStateStore";
+import { loadedVscodeLayout } from "../vscodeLayout";
 import { environmentProjects } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
 
@@ -65,6 +66,10 @@ interface NotificationState extends ThreadNotificationObservation {
   readonly thread: EnvironmentThreadShell;
   readonly status: ThreadListStatus;
 }
+
+/** Shows a thread that only windows beside the main one have. */
+const showInOwnWindow = (router: AnyRouter, threadRef: ScopedThreadRef) =>
+  revealThreadPopout(threadRef) || loadedVscodeLayout()?.showOpenChat(router, threadRef) === true;
 
 type ToastId = ReturnType<typeof toastManager.add>;
 
@@ -325,7 +330,7 @@ export function startThreadNotifications(
           children: m(msg("Open thread")),
           onClick: () => {
             toastManager.close(toastId);
-            if (revealThreadPopout(threadRef)) return;
+            if (showInOwnWindow(router, threadRef)) return;
             openThread();
           },
         },
@@ -355,7 +360,7 @@ export function startThreadNotifications(
       notification.addEventListener("click", () => {
         notification.close();
         forgetNotification(tag, notification);
-        if (revealThreadPopout(threadRef)) return;
+        if (showInOwnWindow(router, threadRef)) return;
         window.focus();
         void window.desktopBridge?.revealWindow().catch(() => undefined);
         openThread();

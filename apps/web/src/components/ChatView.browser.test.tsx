@@ -75,6 +75,8 @@ import {
   useThreadPopoutStore,
 } from "~/threadPopoutStore";
 import { moveTabToNewWindow } from "~/chatPaneActions";
+import { useTerminalUiStateStore } from "~/terminalUiStateStore";
+import { createWorkspace, deleteWorkspace, openWorkspaceWindow } from "~/workspaces";
 import {
   CLAUDE_PROVIDER,
   CODEX_PROVIDER,

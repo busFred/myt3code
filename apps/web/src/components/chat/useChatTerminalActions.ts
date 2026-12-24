@@ -43,6 +43,7 @@ import {
   focusActivePanelTerminal,
   focusTerminal,
 } from "../../lib/terminalFocus";
+import { bringTerminalDrawerHere } from "../../terminalDrawerPlace";
 import { useTerminalUiStateStore } from "../../terminalUiStateStore";
 import {
   LAST_INVOKED_SCRIPT_BY_PROJECT_KEY,
@@ -147,6 +148,13 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
   const setTerminalOpenStable = useStableCallback(setTerminalOpen);
   const toggleTerminalVisibility = () => {
     if (!activeThreadRef) return;
+    if (
+      terminalUiState.terminalOpen &&
+      bringTerminalDrawerHere(scopedThreadKey(activeThreadRef), view)
+    ) {
+      focusActiveDrawerTerminal(activeThreadRef);
+      return;
+    }
     const nextOpen = !terminalUiState.terminalOpen;
     if (
       nextOpen &&

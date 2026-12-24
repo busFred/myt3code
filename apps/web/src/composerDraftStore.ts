@@ -546,7 +546,19 @@ export type ComposerContextInsertionHandler = (
   references: ReadonlyArray<ComposerContextReference>,
   options?: { readonly focus?: boolean | undefined },
 ) => boolean;
-const contextInsertionHandlers = new Map<string, ComposerContextInsertionHandler>();
+interface ContextInsertionPlace {
+  readonly insert: ComposerContextInsertionHandler;
+  /** Whether its composer is in the window the user works in. */
+  readonly isInUse: () => boolean;
+}
+// By draft; a chat open in two windows has a composer in each.
+const contextInsertionPlaces = new Map<string, ReadonlyArray<ContextInsertionPlace>>();
+const contextInsertionHandlers = {
+  get: (threadKey: string): ComposerContextInsertionHandler | undefined => {
+    const places = contextInsertionPlaces.get(threadKey) ?? [];
+    return (places.find(({ isInUse }) => isInUse()) ?? places.at(-1))?.insert;
+  },
+};
 
 export interface ComposerThreadDraftState {
   prompt: string;
@@ -861,7 +873,8 @@ interface ComposerDraftStoreState {
   ) => void;
   setContextInsertionHandler: (
     threadRef: ComposerThreadTarget,
-    handler: ComposerContextInsertionHandler | null,
+    handler: ComposerContextInsertionHandler,
+    isInUse?: () => boolean,
   ) => (() => void) | undefined;
   setReviewComments: (
     threadRef: ComposerThreadTarget,
@@ -4537,15 +4550,16 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             };
           });
         },
-        setContextInsertionHandler: (threadRef, handler) => {
+        setContextInsertionHandler: (threadRef, insert, isInUse = () => true) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef);
           if (!threadKey) return;
-          if (handler) contextInsertionHandlers.set(threadKey, handler);
-          else contextInsertionHandlers.delete(threadKey);
+          const place = { insert, isInUse };
+          const places = () => contextInsertionPlaces.get(threadKey) ?? [];
+          contextInsertionPlaces.set(threadKey, [...places(), place]);
           return () => {
-            if (contextInsertionHandlers.get(threadKey) === handler) {
-              contextInsertionHandlers.delete(threadKey);
-            }
+            const left = places().filter((entry) => entry !== place);
+            if (left.length > 0) contextInsertionPlaces.set(threadKey, left);
+            else contextInsertionPlaces.delete(threadKey);
           };
         },
         setReviewComments: (threadRef, comments) => {

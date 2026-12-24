@@ -9,6 +9,7 @@ import {
   type TimelineLatestRun,
 } from "./MessagesTimeline.logic";
 import type { ThreadFindPositionReader } from "./threadFind";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { attachThreadFindTimeline } from "./threadFindStore";
 import { readThreadFindPosition } from "./threadFindPosition";
 
@@ -41,6 +42,7 @@ export function useThreadFindPositionReader({
   readonly contentInsetEndAdjustment: number;
 }) {
   const m = useMessages();
+  const view = useOwnerWindow();
   // Layout effect so a find opened right after a thread switch reads this viewport.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches the timeline viewport's position reader to the thread find registry
   useLayoutEffect(() => {
@@ -99,13 +101,14 @@ export function useThreadFindPositionReader({
         contentInsetEndAdjustment,
       );
     };
-    return attachThreadFindTimeline({ threadKey, readPosition: read, navigate });
+    return attachThreadFindTimeline({ threadKey, view, readPosition: read, navigate });
   }, [
     contentInsetEndAdjustment,
     m,
     findFoldRunIds,
     isWorking,
     navigate,
+    view,
     threadKey,
     latestRun,
     rows,

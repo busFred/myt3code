@@ -40,7 +40,7 @@ import { titleRegenerationToast } from "../components/threadTitleRegenerationToa
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { popOutThread, returnThread, threadPopoutsOffered } from "../threadPopoutActions";
-import { threadPopoutWindow } from "../threadPopoutStore";
+import { isChatMovedOut } from "../threadPopoutStore";
 import { useVscodeLayout } from "../vscodeLayout";
 import { shortcutLabelForCommand } from "../keybindings";
 import { appAtomRegistry } from "../rpc/atomRegistry";

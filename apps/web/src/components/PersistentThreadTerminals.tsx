@@ -2,17 +2,22 @@ import { AuthTerminalOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopeProjectRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
-import { useMessages } from "gt-react";
+import { useMessages, T, useGT } from "gt-react";
 import { memo, Suspense, useEffect } from "react";
+import { cn } from "~/lib/utils";
+import { useOwnerWindow } from "~/lib/ownerWindow";
+import { bringHere, usePlaceElsewhere } from "~/onePlace";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { lazyPanel } from "../lib/lazyPanel";
 import type { TerminalContextSelection } from "../lib/terminalContext";
 import { focusActiveDrawerTerminal, focusTerminal } from "../lib/terminalFocus";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
+import { bringTerminalDrawerHere, useTerminalDrawerElsewhere } from "~/terminalDrawerPlace";
 import {
   selectThreadRightPanelState,
   useRightPanelStore,
@@ -24,6 +29,7 @@ import { useKnownTerminalSessions, useTerminalDrawerSessions } from "../state/te
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadTerminalActions } from "./terminal/useThreadTerminalActions";
 import { resolveTerminalWorktreePath } from "./ChatView.logic";
+import { Button } from "./ui/button";
 
 const ThreadTerminalDrawer = lazyPanel(() => import("./ThreadTerminalDrawer"));
 export const preloadThreadTerminalDrawer = ThreadTerminalDrawer.preload;
@@ -72,6 +78,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   onAddTerminalContext,
 }: PersistentThreadTerminalDrawerProps) {
   const messages = useMessages();
+  const gt = useGT();
   const canOperateTerminal = useEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope);
   const terminalActions = useThreadTerminalActions(threadRef);
   const serverWorkspace = useThreadWorkspace(threadRef);
@@ -85,7 +92,11 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   const terminalUiState = useTerminalUiStateStore((state) =>
     selectThreadTerminalUiState(state.terminalUiStateByThreadKey, threadRef),
   );
-  const visible = active && terminalUiState.terminalOpen;
+  const open = active && terminalUiState.terminalOpen;
+  const threadKey = scopedThreadKey(threadRef);
+  const view = useOwnerWindow();
+  const elsewhere = useTerminalDrawerElsewhere(threadKey, open);
+  const visible = open && elsewhere === null;
   const metadata = useTerminalDrawerSessions(threadRef.environmentId, threadId);
   const knownTerminalSessions = metadata?.sessions;
   const snapshotId = metadata?.snapshotId;
@@ -200,6 +211,27 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
 
   if (!project || (!terminalUiState.terminalOpen && !active) || !cwd) {
     return null;
+  }
+  if (open && elsewhere !== null) {
+    return (
+      <div className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-1.5 text-sm text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate">
+          {elsewhere === window
+            ? gt`The terminal is in the main window.`
+            : gt`The terminal is in ${{ window: elsewhere.document.title }}.`}
+        </span>
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => {
+            bringTerminalDrawerHere(threadKey, view);
+            focusActiveDrawerTerminal(threadRef);
+          }}
+        >
+          <T>Show here</T>
+        </Button>
+      </div>
+    );
   }
 
   return (

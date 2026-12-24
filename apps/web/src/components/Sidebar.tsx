@@ -199,7 +199,7 @@ import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHand
 import {
   buildThreadRouteParams,
   resolveActiveThreadRouteRef,
-  resolveThreadRouteTarget,
+  readRouterThread,
 } from "../threadRoutes";
 import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
@@ -213,7 +213,8 @@ import {
   isThreadTriageAction,
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic";
-import { isChatInOtherPaneWindow, threadPopoutWindow } from "../threadPopoutStore";
+import { isChatInOtherPaneWindow, isChatMovedOut, paneWindowIdOf } from "../threadPopoutStore";
+import { useOwnerWindow } from "../lib/ownerWindow";
 import { popOutThread, returnThread, threadPopoutsOffered } from "../threadPopoutActions";
 import {
   applySidebarThreadDrop,
@@ -1090,7 +1091,7 @@ const NO_THREAD_SECTIONS: readonly never[] = [];
 
 // Continuations that outlive a render read the open thread from the router.
 function readRouteThreadKey(router: AnyRouter): string | null {
-  const target = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
+  const target = readRouterThread(router);
   const draft =
     target?.kind === "draft"
       ? useComposerDraftStore.getState().getDraftSession(target.draftId)
@@ -1117,6 +1118,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = useSidebarLookups(excludedEnvironmentIds);
   const delegatedUnderParent = useDelegatedUnderParent();
   const router = useRouter();
+  // The main window, or a workspace's own.
+  const view = useOwnerWindow();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const composerRef = useComposerHandleContext();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -1213,7 +1216,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Read matches, not location, so this agrees with the params routeTarget reads.
   const routeUtilityPathname = useMatches({
     select: (matches) =>
-      matches.find((match) => isSidebarUtilityPage(match.pathname))?.pathname ?? null,
+      (view === window &&
+        matches.find((match) => isSidebarUtilityPage(match.pathname))?.pathname) ||
+      null,
   });
   const routeDraftThread = useComposerDraftStore((store) =>
     routeTarget?.kind === "draft" ? store.getDraftSession(routeTarget.draftId) : null,
@@ -2031,6 +2036,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           event.metaKey || event.ctrlKey || event.button === 1 || event.type === "dblclick"
             ? "pinned"
             : "preview",
+          paneWindowIdOf(view),
         );
       return;
     }
@@ -2048,7 +2054,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (routeThreadKey === threadKey) {
       if (isTrailingDoubleClick(event.detail)) return;
       // Staying on the same route skips the usual thread-entry focus effect.
-      if (event.detail === 1 && !isMobile && !window.matchMedia("(pointer: coarse)").matches) {
+      if (event.detail === 1 && !isMobile && !view.matchMedia("(pointer: coarse)").matches) {
         const { terminalOpen } = selectThreadTerminalUiState(
           useTerminalUiStateStore.getState().terminalUiStateByThreadKey,
           threadRef,
@@ -2089,7 +2095,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (readRouteThreadKey(router) !== threadKey) return null;
     const shell = threadByKeyRef.current.get(threadKey);
     // The URL can still name a chat that left the main window empty; there is nothing to leave.
-    if (shell && isChatInOtherPaneWindow(scopeThreadRef(shell.environmentId, shell.id)))
+    if (
+      view === window &&
+      shell &&
+      isChatInOtherPaneWindow(scopeThreadRef(shell.environmentId, shell.id))
+    )
       return null;
     const orderedKeys = orderedThreadKeysRef.current;
     const settledKeys = settledThreadKeysRef.current;
@@ -2347,7 +2357,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const pointerOutsideThreadList = (point: { x: number; y: number }) => {
     // Another window can be below or above this one, in line with the list.
-    if (point.y < 0 || point.y > window.innerHeight) return true;
+    if (point.y < 0 || point.y > view.innerHeight) return true;
     // Search results replace the thread list, so only one of them is mounted.
     const bounds = (threadListRef.current ?? searchResultsListRef.current)?.getBoundingClientRect();
     return bounds !== undefined && (point.x < bounds.left || point.x > bounds.right);
@@ -2383,10 +2393,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         endThreadContextDrag();
         return false;
       }
-      moveThreadContextDragGhost(point, {
-        title: folderMove.thread.title.trim() || gt`Thread`,
-        count: 1,
-      });
+      moveThreadContextDragGhost(
+        point,
+        {
+          title: folderMove.thread.title.trim() || gt`Thread`,
+          count: 1,
+        },
+        null,
+        view,
+      );
       return true;
     }
     restoreDragScroll();
@@ -2401,6 +2416,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       point,
       { title, count: threads.length },
       vscodeLayout && threads.length === 1 ? threadRef : null,
+      view,
     );
     return true;
   };
@@ -2422,6 +2438,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       point,
       contextDragThreads(),
       vscodeLayout && key !== null && parseScopedThreadKey(key) !== null,
+      view,
     );
     return true;
   };
@@ -3671,7 +3688,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           messages,
         );
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
-        const wasPoppedOut = threadPopoutWindow(threadRef) !== undefined;
+        const wasPoppedOut = isChatMovedOut(threadRef);
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             buildSidebarThreadMenuItems(
@@ -3957,18 +3974,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       if (layout) {
         event.preventDefault();
         event.stopPropagation();
-        layout.jumpToChatTab(router, jumpIndex);
+        layout.jumpToChatTab(router, jumpIndex, paneWindowIdOf(view));
         return;
       }
       navigateToRowKey(orderedRowKeys[jumpIndex] ?? null);
     };
     const onCaptureKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, true);
     const onBubbleKeyDown = (event: KeyboardEvent) => onWindowKeyDown(event, false);
-    window.addEventListener("keydown", onCaptureKeyDown, true);
-    window.addEventListener("keydown", onBubbleKeyDown);
+    view.addEventListener("keydown", onCaptureKeyDown, true);
+    view.addEventListener("keydown", onBubbleKeyDown);
     return () => {
-      window.removeEventListener("keydown", onCaptureKeyDown, true);
-      window.removeEventListener("keydown", onBubbleKeyDown);
+      view.removeEventListener("keydown", onCaptureKeyDown, true);
+      view.removeEventListener("keydown", onBubbleKeyDown);
     };
   }, [
     draftIdByRowKey,
@@ -3981,6 +3998,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     threadByKey,
     layout,
     router,
+    view,
     vscodeLayout,
   ]);
 

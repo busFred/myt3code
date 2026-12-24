@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from 
 import type { ChatPaneDrop, PaneTab } from "../../chatPaneLayout.logic";
 import { isElectron } from "../../env";
 import { eventDocument } from "../../lib/ownerWindow";
-import { paneViewsByUse } from "../../threadPopoutStore";
+import { paneViewsByUse, paneWindowIdOf } from "../../threadPopoutStore";
 import { loadedVscodeLayout } from "../../vscodeLayout";
 import { type SensorPoint, SidebarPointerSensor } from "../Sidebar.pointer";
 import type { ThreadContextDropRef } from "./threadContextDrop.logic";
@@ -265,10 +265,11 @@ export function moveThreadContextDrag(
   point: SensorPoint,
   label: { title: string; count: number },
   paneThread: ScopedThreadRef | null = null,
+  /** The window whose list the threads are dragged out of. */
+  view: Window = window,
 ) {
-  if (paneThread)
-    tabDrag(window, { kind: "server", threadRef: paneThread }, true).move(point, label);
-  else moveDrag({ ...point, view: window }, label, null, true);
+  if (paneThread) tabDrag(view, { kind: "server", threadRef: paneThread }, true).move(point, label);
+  else moveDrag({ ...point, view }, label, null, true);
 }
 
 export function endThreadContextDrag() {
@@ -280,12 +281,13 @@ export function dropThreadContext(
   point: SensorPoint,
   threads: ReadonlyArray<ThreadContextDropRef>,
   onPane = false,
+  view: Window = window,
 ): boolean {
   const threadRef = threads[0];
   if (!threadRef) return false;
   if (onPane && threads.length === 1)
-    return tabDrag(window, { kind: "server", threadRef }, true).drop(point);
-  return dropThreads({ ...point, view: window }, threads, false);
+    return tabDrag(view, { kind: "server", threadRef }, true).drop(point);
+  return dropThreads({ ...point, view }, threads, false);
 }
 
 function dropThreads(
@@ -309,6 +311,7 @@ function tabDrag(source: Window, target: PaneTab, fromSidebar: boolean) {
   const layout = loadedVscodeLayout();
   // Asked once per drag for a tab, as the main window cannot go away in the middle of it.
   const mainShown = source === window || window.desktopBridge?.isMainWindowShown?.() !== false;
+  const from = paneWindowIdOf(source);
   const staysInMain = layout?.staysInMainWindow(target) === true;
   const canHaveWindow = layout?.canMoveToNewWindow(target) === true && !staysInMain;
   const isShown = (view: Window) => (view === window ? mainShown : !view.document.hidden);
@@ -316,7 +319,7 @@ function tabDrag(source: Window, target: PaneTab, fromSidebar: boolean) {
     if (fromSidebar && target.kind === "server")
       return dropThreads(point, [target.threadRef], true);
     const drop = findDropTarget(point, true, false);
-    if (drop && "pane" in drop) layout?.dropChatPaneTab(target, drop.pane);
+    if (drop && "pane" in drop) layout?.dropChatPaneTab(target, drop.pane, from);
     return true;
   };
   const moveToNewWindow = (at: Point) =>

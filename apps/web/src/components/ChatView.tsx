@@ -601,6 +601,7 @@ export default function ChatView(props: ChatViewProps) {
   // A chat whose tool tab has the focus keeps its shortcuts, not the keyboard.
   const takesFocus = !inactivePane && paneSlots?.focused !== false;
   const view = useOwnerWindow();
+  const workspaceId = useWorkspaceWindow();
   // A thread pop-out draws the whole workspace in its own window. It is pinned to its thread:
   // only the main window's chat follows the app's route and takes app-wide actions.
   const poppedOut = !embedded && view !== window;
@@ -3447,7 +3448,7 @@ export default function ChatView(props: ChatViewProps) {
     composerRef,
     branchToolbarRef,
     closeThreadFind: () => {
-      if (activeThreadKey !== null) closeThreadFindIn(activeThreadKey);
+      if (activeThreadKey !== null) closeThreadFindIn(activeThreadKey, view);
       focusComposerStable();
     },
     commands: {
@@ -4400,7 +4401,7 @@ export default function ChatView(props: ChatViewProps) {
               enabled: threadFindEnabled,
             }}
             store={chatCanvasStore}
-            chatKey={routeThreadKey}
+            chatKey={workspaceId === null ? routeThreadKey : `${workspaceId} ${routeThreadKey}`}
             rightPanelOpen={rightPanelOpen}
             threadRef={detailsCardThread}
             preview={canvasPreview}

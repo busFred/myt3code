@@ -81,6 +81,7 @@ import {
   openPaneTab,
   paneWindowId,
   paneWindowOwnerTab,
+  paneWindowSpace,
   reconcilePromotedChatPanes,
   resizeChatPanes,
   resolvePromotedChatTarget,
@@ -109,6 +110,8 @@ import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { APP_DISPLAY_NAME } from "../branding";
+import { WorkspaceFrame } from "../workspaces/WorkspaceFrame";
+import { WorkspaceWindowContext } from "../workspaces/windows";
 import { isElectron } from "../env";
 import { showLinkedCitation } from "../lib/assistantCitationNavigation";
 import { observeResize } from "../lib/observeResize";
@@ -714,9 +717,11 @@ function ToolPaneTab({
 function TabOwnerWatch({
   threadRef,
   hasTools,
+  windowId,
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly hasTools: boolean;
+  readonly windowId: number;
 }) {
   const router = useRouter();
   const shell = useQuietThreadShell(threadRef);
@@ -743,9 +748,9 @@ function TabOwnerWatch({
     }) === "missing";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops the tabs of a thread the server no longer has
   useEffect(() => {
-    if (missing) closeMissingChatTab(router, { kind: "server", threadRef }, true);
+    if (missing) closeMissingChatTab(router, { kind: "server", threadRef }, true, windowId);
     else if (hidden) closeMissingToolTabs(router, threadRef);
-  }, [hidden, missing, router, threadRef]);
+  }, [hidden, missing, router, threadRef, windowId]);
   return null;
 }
 
@@ -1346,7 +1351,10 @@ export function ChatPaneHost({
   const routeKey = chatTabKey(routeTarget);
   const reconciled = reconcilePromotedChatPanes(stored, resolvePromotion);
   const openElsewhere = useChatPaneStore((state) =>
-    state.windows.some((entry) => findChatPane(entry.layout, routeTarget) !== undefined),
+    state.windows.some(
+      (entry) =>
+        entry.workspaceId === undefined && findChatPane(entry.layout, routeTarget) !== undefined,
+    ),
   );
   const layout = reconciled.root
     ? reconciled
@@ -1472,6 +1480,10 @@ export function PaneWindow({
   }, [m, popups, router, view]);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const stored = useChatPaneStore((state) => windowPaneLayout(state, windowId));
+  const workspaceId = useChatPaneStore((state) => paneWindowSpace(state, windowId));
+  const isHome = useChatPaneStore(
+    (state) => state.windows.find((entry) => entry.id === windowId)?.isHome === true,
+  );
   const resolvePromotion = promotionIn(
     useComposerDraftStore((state) => state.promotedDraftRedirects),
   );
@@ -1480,37 +1492,60 @@ export function PaneWindow({
   if (layout.root === null) return null;
   const pane = focusedChatPane(layout);
   const tab = pane && activeChatTab(pane);
+  const grid = (
+    <PaneGrid
+      windowId={windowId}
+      stored={stored}
+      reconciled={layout}
+      layout={layout}
+      background={false}
+      route={null}
+      ownerTab={ownerTab}
+    />
+  );
+  const announcement = tab ? <RecentTabAnnouncement tab={tab} /> : null;
+  if (workspaceId !== null && isHome) {
+    const owner = chatPaneOwner(layout, pane!, ownerTab);
+    return (
+      <RouterContextProvider router={router}>
+        <WorkspaceWindowContext value={workspaceId}>
+          <div className="contents" inert={inert}>
+            <ComposerHandleContext value={composerRef}>
+              <WorkspaceFrame
+                workspaceId={workspaceId}
+                named={named}
+                target={tab && isChatTab(tab) ? tab : owner && { kind: "server", threadRef: owner }}
+              >
+                <div className="sr-only">{announcement}</div>
+                {grid}
+              </WorkspaceFrame>
+            </ComposerHandleContext>
+          </div>
+        </WorkspaceWindowContext>
+      </RouterContextProvider>
+    );
+  }
   return (
     <RouterContextProvider router={router}>
-      <div className="contents" inert={inert}>
-        {named ? tab ? <PaneWindowTitle tab={tab} /> : <title>{APP_DISPLAY_NAME}</title> : null}
-        <header
-          data-chat-pane-title-bar=""
-          className={cn(
-            "drag-region flex h-(--workspace-topbar-height) shrink-0 items-center justify-between gap-2 bg-(--app-chrome-background) px-3 text-sm",
-            isElectron && "wco:pr-(--workspace-native-controls-inset)",
-            COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
-          )}
-        >
-          <span className="min-w-0 truncate font-medium">
-            {tab ? <RecentTabAnnouncement tab={tab} /> : null}
-          </span>
-          <div ref={setSlot} className="flex h-full shrink-0" />
-        </header>
-        <ChatPaneTitleBarSlot value={slot}>
-          <ComposerHandleContext value={composerRef}>
-            <PaneGrid
-              windowId={windowId}
-              stored={stored}
-              reconciled={layout}
-              layout={layout}
-              background={false}
-              route={null}
-              ownerTab={ownerTab}
-            />
-          </ComposerHandleContext>
-        </ChatPaneTitleBarSlot>
-      </div>
+      <WorkspaceWindowContext value={workspaceId}>
+        <div className="contents" inert={inert}>
+          {named ? tab ? <PaneWindowTitle tab={tab} /> : <title>{APP_DISPLAY_NAME}</title> : null}
+          <header
+            data-chat-pane-title-bar=""
+            className={cn(
+              "drag-region flex h-(--workspace-topbar-height) shrink-0 items-center justify-between gap-2 bg-(--app-chrome-background) px-3 text-sm select-none",
+              isElectron && "wco:pr-(--workspace-native-controls-inset)",
+              COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+            )}
+          >
+            <span className="min-w-0 truncate font-medium">{announcement}</span>
+            <div ref={setSlot} className="flex h-full shrink-0" />
+          </header>
+          <ChatPaneTitleBarSlot value={slot}>
+            <ComposerHandleContext value={composerRef}>{grid}</ComposerHandleContext>
+          </ChatPaneTitleBarSlot>
+        </div>
+      </WorkspaceWindowContext>
     </RouterContextProvider>
   );
 }
@@ -1529,7 +1564,7 @@ function createPaneWindowRouter(router: AppRouter, windowId: number): AppRouter 
   const navigate = (options: NavigateOptions) => {
     const location = router.buildLocation(options);
     const target = resolveThreadRouteTarget(router.matchRoutes(location).at(-1)?.params ?? {});
-    if (target === null || findChatWindow(target) === MAIN_PANE_WINDOW) {
+    if (target === null || findChatWindow(target, windowId) === MAIN_PANE_WINDOW) {
       revealPaneWindow(MAIN_PANE_WINDOW);
       return router.navigate(options);
     }
@@ -1811,7 +1846,7 @@ function PaneGrid({
         </div>
       </div>
       {[...tabOwners].map(([key, { threadRef, hasTools }]) => (
-        <TabOwnerWatch key={key} threadRef={threadRef} hasTools={hasTools} />
+        <TabOwnerWatch key={key} threadRef={threadRef} hasTools={hasTools} windowId={windowId} />
       ))}
       {!background && owner && !panes.some(isLive) ? (
         <HiddenChatDrawerButton owner={owner} windowId={windowId} />

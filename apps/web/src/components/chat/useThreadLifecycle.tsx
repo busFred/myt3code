@@ -66,7 +66,7 @@ import {
   threadPopoutsOffered,
   useReturnToMainWindow,
 } from "../../threadPopoutActions";
-import { threadPopoutWindow } from "../../threadPopoutStore";
+import { isChatMovedOut } from "../../threadPopoutStore";
 import { composerDraftHasUserContent, useComposerDraftStore } from "../../composerDraftStore";
 import { useEnvironmentScope, useEnvironmentScopeDenied } from "~/state/session";
 import { readLinkedThreadOpen } from "../../state/linkedThreadView";
@@ -837,7 +837,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         return false;
       // An unsent draft has no thread to move.
       if (!activeThreadShell || !activeThreadRef) return false;
-      const elsewhere = threadPopoutWindow(activeThreadRef) !== undefined;
+      const elsewhere = isChatMovedOut(activeThreadRef);
       if (!elsewhere && !threadPopoutsOffered(getClientSettings())) return false;
       if (event.repeat) return;
       if (returnToMainWindow) returnToMainWindow();
