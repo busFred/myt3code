@@ -95,16 +95,20 @@ const fits = (key: string, entry: EverywhereEntry) =>
     ? bytes(entry) <= MAX_WORKSPACE_VALUE_BYTES
     : KEY.test(key) && bytes(entry) <= MAX_VALUE_BYTES);
 
-/** What a workspace is comes before what is in it, and its projects before single threads. */
-const workspaceRank = (key: string) => {
+/**
+ * What finds room first: values for everywhere, which are few, before differences, of which there
+ * can be any number. What a workspace is, then its projects, then single threads.
+ */
+const rankOf = (key: string) => {
   const parsed = parseWorkspaceEntryKey(key);
-  if (parsed === null || "fact" in parsed) return 0;
+  if (parsed === null) return key.includes("@") ? 1 : 0;
+  if ("fact" in parsed) return 0;
   return parsed.member === "project" ? 1 : 2;
 };
 const byRankThenNewest = (
   [leftKey, left]: readonly [string, EverywhereEntry],
   [rightKey, right]: readonly [string, EverywhereEntry],
-) => workspaceRank(leftKey) - workspaceRank(rightKey) || right.setAt.localeCompare(left.setAt);
+) => rankOf(leftKey) - rankOf(rightKey) || right.setAt.localeCompare(left.setAt);
 const SHARES = [
   { ofWorkspaces: false, entries: MAX_ENTRIES, bytes: MAX_TOTAL_BYTES },
   { ofWorkspaces: true, entries: MAX_WORKSPACE_ENTRIES, bytes: MAX_WORKSPACE_BYTES },
