@@ -162,6 +162,8 @@ export function useProjectScriptSettings(
       settings = result.value;
       savedSettings.set(environmentId, settings);
       onSettingsSaved?.();
+      // Shortcuts are kept by operating system: the first machine's reach the others like it.
+      if (shared && index > 0) continue;
       const changedIds = scriptId
         ? [scriptId]
         : current
@@ -193,6 +195,21 @@ export function useProjectScriptSettings(
                   (script) => script.id === id,
                 ),
             ));
+        const removed =
+          previous && (next ? previous.key !== next.key : !retainedElsewhere)
+            ? previous
+            : undefined;
+        if (
+          command &&
+          (next || removed) &&
+          shared?.changeShortcut(environmentId, {
+            command,
+            add: next ?? undefined,
+            remove: removed,
+          })
+        ) {
+          continue;
+        }
         const bindingResult = next
           ? await upsertKeybinding({
               environmentId,
