@@ -76,16 +76,21 @@ model.
 - **Full rights on a server never make it the user's own.** The server picks them. `isOwnMachine` is
   the app's own machine and the ones the user confirmed on that device; nothing else gives settings
   to the app or gets them from it.
+- **A removal is remembered for good.** `machine.removed` entries travel with `everywhere`, so a
+  device that was off for months drops the machine too, before it shares anything: at the start an
+  app shares with others only once the confirmed machines on their way have answered or had ten
+  seconds. A mark only takes a machine off, a machine's word about itself never counts, and only the
+  user's own tick or adding it by code takes one back.
 - **A connected machine is believed only about itself.** Any server can be hostile, so what one
   reports never decides about another: the app's own key comes from its key store, a removal takes
-  the removed machine's word for its links and nobody else's, and only the app's own machine's
-  records tick a machine before the user confirmed one.
-  Links tick only on the first look through all machines, never beside one being added, and
-  nothing ticks by itself once Confirm can be pressed: rows arrive while the screen is open.
+  the removed machine's word for its links and nobody else's, and links never tick a machine in
+  "These are my machines". Nothing ticks by itself once Confirm can be pressed: rows arrive while
+  the screen is open.
 - **A removal is finished by the client that started it.** It keeps the record on its own device
-  and counts a machine as done only after reading that machine's lists again. The copy in
-  `sharedDeviceSettings` can be written or erased by any machine, so other clients only show it
-  and stop linking that machine by themselves; acting on it takes a click. When a waiting machine
+  and counts a machine as done only after reading that machine's lists again. The note in `everywhere`
+  can be written or erased by any confirmed machine, so other clients only show it and stop linking
+  that machine by themselves; acting on it takes a click, and anyone can stop it, as its device may
+  be gone. When a waiting machine
   is done, the others are read once more, since the removed one could come back through it.
   Without `requireConnectDeviceApproval` a removed T3 Connect device signs straight back in, so
   the removal offers to turn it on.

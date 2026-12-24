@@ -10,10 +10,11 @@ import { ButtonControl } from "../ui/controls";
 import { ListRow } from "../ui/ListRow";
 import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
+import { isStrayLink } from "./machineList";
 import { type MachineRemoval, removalWaitsFor } from "./machineRemoval";
 import { linkMachinesAtom, machineListAtom } from "./machinesState";
 import { askedStore, markAsked, mineStore, removalStore } from "./machinesStore";
-import { sharedRemovalsAtom } from "./removing";
+import { removedMachinesAtom, removingAtom, sharedRemovalsAtom } from "./removing";
 import type { SharedRemoval } from "./sharedRemovals";
 
 /** Names in a sentence, as many as fit a line. */
@@ -32,16 +33,13 @@ export function MachineListSection() {
   const gt = useGT();
   const m = useMessages();
   const { openScreen } = useSettingsWindowLocation();
-  const { rows, unclaimedLinks } = useAtomValue(machineListAtom);
+  const { rows, links } = useAtomValue(machineListAtom);
   const removals = useAtomValue(removalStore.atom);
   const shared = useAtomValue(sharedRemovalsAtom);
   const mine = useAtomValue(mineStore.atom);
   const { presentationById } = useEnvironments();
-  const removing = new Set(
-    [...removals, ...shared].flatMap(({ environmentId }) =>
-      environmentId === null ? [] : [environmentId],
-    ),
-  );
+  const removing = useAtomValue(removingAtom);
+  const removed = useAtomValue(removedMachinesAtom);
   // A link that names no computer of the list still gives access, so it gets a row.
   const known = new Set(
     [
@@ -50,7 +48,7 @@ export function MachineListSection() {
       ...shared,
     ].map((entry) => (typeof entry === "string" ? entry : entry.name)),
   );
-  const strays = [...new Set(unclaimedLinks.map(({ saysFrom }) => saysFrom))].filter(
+  const strays = [...new Set(links.filter(isStrayLink).map(({ saysFrom }) => saysFrom))].filter(
     (name) => !known.has(name),
   );
   const status = (online: boolean) => ({
@@ -92,13 +90,15 @@ export function MachineListSection() {
             detail={
               row.thisComputer
                 ? gt`This machine`
-                : mine !== null && row.saved && !mine.includes(row.environmentId)
-                  ? gt`Not one of yours`
-                  : !row.saved
-                    ? gt`Not connected here`
-                    : resolveServerConfigVersionMismatch(config, m) !== null
-                      ? gt`Update ready`
-                      : undefined
+                : removed.has(row.environmentId)
+                  ? gt`Removed`
+                  : mine !== null && row.saved && !mine.includes(row.environmentId)
+                    ? gt`Not one of yours`
+                    : !row.saved
+                      ? gt`Not connected here`
+                      : resolveServerConfigVersionMismatch(config, m) !== null
+                        ? gt`Update ready`
+                        : undefined
             }
             onOpen={() => openScreen("machine", row.environmentId)}
           />
@@ -219,6 +219,8 @@ export function OpenRemovalScreenBody({
           help={
             "state" in machine && machine.state === "recheck" ? (
               <T>Signed out there. It is checked once more, as it could have come back.</T>
+            ) : "waiting" in removal ? (
+              <T>Signed out when the device that started this reaches it.</T>
             ) : (
               <T>Signed out as soon as this app reaches it.</T>
             )

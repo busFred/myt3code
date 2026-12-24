@@ -17,7 +17,9 @@ import {
   listsLoaded,
   machineSourcesAtom,
   ownListsReadyAtom,
+  dropRemovedMachines,
   retryOpenLinks,
+  toDropAtom,
   writeOwnLists,
 } from "./machinesState";
 import { mineStore, openLinksStore, removalStore } from "./machinesStore";
@@ -102,6 +104,12 @@ export function MachinesCoordinator() {
   const hasOpenLinks = useAtomValue(openLinksStore.atom, (pairs) => pairs.length > 0);
   const expired = useAtomValue(expiredKeyAtom);
   const ownLists = useAtomValue(ownListsReadyAtom);
+  const toDrop = useAtomValue(toDropAtom);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- another device removes a machine, and this one learns of it from a server
+  useEffect(() => {
+    if (toDrop !== "") dropRemovedMachines();
+  }, [toDrop]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- servers connect on their own, and the list may be confirmed in the settings window
   useEffect(() => {

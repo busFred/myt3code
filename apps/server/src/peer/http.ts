@@ -3,6 +3,7 @@ import {
   EnvironmentHttpForbiddenError,
   EnvironmentHttpInternalServerError,
   EnvironmentHttpUnauthorizedError,
+  type ServerSettingsError,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -13,6 +14,7 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as EverywhereSync from "./EverywhereSync.ts";
 import * as PeerClientPairing from "./PeerClientPairing.ts";
+import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerSettingsSecretCopy from "./PeerSettingsSecretCopy.ts";
 
 // The response is a credential.
@@ -33,8 +35,6 @@ export const layer = HttpApiBuilder.group(
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
     const issuer = yield* PeerClientPairing.PeerClientPairingIssuer;
     const secretReceiver = yield* PeerSettingsSecretCopy.PeerSettingsSecretReceiver;
-    const serverSettings = yield* ServerSettings.ServerSettingsService;
-    const everywhereChanges = yield* EverywhereSync.EverywhereChanges;
 
     /** The link session making this request, and the request. */
     const linkCaller = Effect.gen(function* () {
@@ -59,14 +59,22 @@ export const layer = HttpApiBuilder.group(
       return { caller, request };
     });
 
-    const everywhereCaller = Effect.gen(function* () {
-      const { caller } = yield* linkCaller;
-      if (!EverywhereSync.mayAsk(serverSettings, caller)) {
-        return yield* new EnvironmentHttpForbiddenError({
-          message: "Only a full-access link shares settings.",
-        });
-      }
+    const notShared = new EnvironmentHttpForbiddenError({
+      message: "Only a full-access link of this environment's own machines shares settings.",
     });
+    const everywhereFailed = (error: ServerSettingsError) =>
+      Effect.logError("Could not read the settings a linked environment asked for.", {
+        operation: error.operation,
+      }).pipe(
+        Effect.andThen(
+          Effect.fail(
+            new EnvironmentHttpInternalServerError({ message: "The settings could not be read." }),
+          ),
+        ),
+      );
+    const everywhereContext = yield* Effect.context<
+      EverywhereSync.EverywhereChanges | PeerLinks.PeerLinks | ServerSettings.ServerSettingsService
+    >();
 
     return handlers
       .handle(
@@ -125,31 +133,26 @@ export const layer = HttpApiBuilder.group(
       )
       .handle(
         "everywhere",
-        Effect.fn("environment.peerLink.everywhere")(function* () {
+        Effect.fn("environment.peerLink.everywhere")(function* (args) {
           yield* noStore;
-          yield* everywhereCaller;
-          const { everywhere } = yield* serverSettings.getSettings.pipe(
-            Effect.tapError((error) =>
-              Effect.logError("Could not read the settings a linked environment asked for.", {
-                operation: error.operation,
-              }),
-            ),
-            Effect.mapError(
-              () =>
-                new EnvironmentHttpInternalServerError({
-                  message: "The settings could not be read.",
-                }),
-            ),
+          const { caller } = yield* linkCaller;
+          const answer = yield* EverywhereSync.answer(caller, args.payload.environmentId).pipe(
+            Effect.provide(everywhereContext),
+            Effect.catchTags({ ServerSettingsError: everywhereFailed }),
           );
-          return { entries: everywhere };
+          return answer ?? (yield* notShared);
         }),
       )
       .handle(
         "everywhereChanged",
         Effect.fn("environment.peerLink.everywhereChanged")(function* () {
           yield* noStore;
-          yield* everywhereCaller;
-          yield* everywhereChanges.told;
+          const { caller } = yield* linkCaller;
+          const isHeard = yield* EverywhereSync.hear(caller).pipe(
+            Effect.provide(everywhereContext),
+            Effect.catchTags({ ServerSettingsError: everywhereFailed }),
+          );
+          if (!isHeard) return yield* notShared;
           return {};
         }),
       );

@@ -369,18 +369,18 @@ function mirrorDocumentStyles(child: Document): () => void {
 }
 
 /**
- * Marks the pop-out's body while macOS draws its window buttons over the page, which it does
- * except in full screen. A new pop-out starts windowed unless it opens from a full screen window;
+ * Marks the pop-out's body in full screen, and while macOS draws its window buttons over the page,
+ * which it does except there. A new pop-out starts windowed unless it opens from a full screen window;
  * then the desktop app sends its state once at creation. The root's attributes are this page's,
  * which `mirrorDocumentStyles` copies over.
  */
 function trackWindowButtons(child: Document, name: string): () => void {
-  if (!isMacPlatform(navigator.platform)) return () => {};
-  child.body.toggleAttribute("data-popout-window-buttons", true);
+  const mac = isMacPlatform(navigator.platform);
+  child.body.toggleAttribute("data-popout-window-buttons", mac);
   const onChange = window.desktopBridge?.onWindowFullscreenStateChange;
   if (typeof onChange !== "function") return () => {};
   return onChange((fullscreen) => {
-    child.body.toggleAttribute("data-popout-window-buttons", !fullscreen);
+    child.body.toggleAttribute("data-popout-window-buttons", mac && !fullscreen);
     child.body.toggleAttribute("data-window-fullscreen", fullscreen);
   }, name);
 }

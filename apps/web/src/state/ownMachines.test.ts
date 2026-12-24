@@ -1,17 +1,129 @@
-import { EnvironmentId } from "@t3tools/contracts";
-import { expect, it } from "vite-plus/test";
+import {
+  type AuthSessionState,
+  AuthStandardClientScopes,
+  EnvironmentId,
+  type EverywhereSettings,
+  machineEntryKey,
+} from "@t3tools/contracts";
+import { setRemovedMachine } from "@t3tools/shared/everywhereMachines";
+import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
-import { countsAsMine } from "./ownMachines";
+import { createMemoryStorage } from "../lib/storage";
+import {
+  everywhereEntriesAtom,
+  everywhereLoadedAtom,
+} from "../settingsWindow/everywhere/copyAtoms";
+import { ownListsReadyAtom } from "../settingsWindow/machines/machinesState";
+import { mineStore, ownListChangesStore } from "../settingsWindow/machines/machinesStore";
+import { countsAsMine, isOwnMachine } from "./ownMachines";
+import { environmentPresentations } from "./presentation";
+import { localEnvironmentIdAtom } from "./primaryEnvironment";
+import { serverEnvironment } from "./server";
+import { environmentSession } from "./session";
 
-const [local, other] = [EnvironmentId.make("local"), EnvironmentId.make("other")];
+const [local, a, x] = ["local", "a", "x"].map((id) => EnvironmentId.make(id)) as [
+  EnvironmentId,
+  EnvironmentId,
+  EnvironmentId,
+];
+
+const now = Date.parse("2026-12-24T12:00:00.000Z");
+beforeEach(() => {
+  vi.stubGlobal(
+    "window",
+    Object.assign(new EventTarget(), { localStorage: createMemoryStorage() }),
+  );
+  mineStore.update(() => [local, a, x]);
+  ownListChangesStore.update(() => ({ [a]: { add: [], drop: [x] } }));
+  vi.useFakeTimers({ now });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 it("counts only the app's own machine as the user's until they confirmed a list", () => {
   const mine = (list: ReadonlyArray<EnvironmentId> | null, isDesktopApp = false) =>
-    [local, other].filter((environmentId) =>
+    [local, a].filter((environmentId) =>
       countsAsMine({ environmentId, local, isDesktopApp, mine: list }),
     );
   expect(mine(null)).toEqual([local]);
-  expect(mine([local, other])).toEqual([local, other]);
-  expect(mine([other])).toEqual([other]);
-  expect(mine([other], true)).toEqual([local, other]);
+  expect(mine([local, a])).toEqual([local, a]);
+  expect(mine([a])).toEqual([a]);
+  expect(mine([a], true)).toEqual([local, a]);
+});
+
+/** An app that confirmed all three; `published` is what connected machines hold, by id. */
+function app(input: {
+  readonly published: Readonly<Record<string, EverywhereSettings>>;
+  readonly connecting?: ReadonlyArray<EnvironmentId>;
+  readonly switchedOff?: ReadonlyArray<EnvironmentId>;
+  readonly own?: EverywhereSettings;
+  readonly scopes?: AuthSessionState["scopes"];
+}) {
+  const machine = (phase: string, enabled = true) => ({
+    connection: { phase },
+    entry: { enabled },
+    serverConfig: {},
+  });
+  const presentations = new Map([
+    ...Object.keys(input.published).map((id) => [id, machine("connected")] as const),
+    ...(input.switchedOff ?? []).map((id) => [id, machine("available", false)] as const),
+    ...(input.connecting ?? []).map((id) => [id, machine("connecting")] as const),
+  ]);
+  const session = { authenticated: true, scopes: input.scopes ?? AuthStandardClientScopes };
+  const values: Array<readonly [Atom.Atom<unknown>, unknown]> = [];
+  const set = (atom: Atom.Atom<unknown>, value: unknown) => values.push([atom, value]);
+  set(localEnvironmentIdAtom, local);
+  set(everywhereLoadedAtom, true);
+  set(everywhereEntriesAtom, input.own ?? {});
+  set(environmentPresentations.presentationsAtom, presentations);
+  for (const [id, everywhere] of Object.entries(input.published)) {
+    const environmentId = EnvironmentId.make(id);
+    set(environmentPresentations.presentationAtom(environmentId), machine("connected"));
+    set(environmentSession.sessionStateAtom(environmentId), AsyncResult.success(session));
+    set(serverEnvironment.configValueAtom(environmentId), {
+      environment: { capabilities: { ownMachines: true } },
+      settings: { everywhere, ownMachines: [] },
+    });
+  }
+  const registry = AtomRegistry.make({ initialValues: values });
+  // Kept, or a value read once would be worked out for real the next time.
+  for (const [atom] of values) registry.mount(atom);
+  return <A>(atom: Atom.Atom<A>) => registry.get(atom);
+}
+
+const removed = (id: string, at = now) => setRemovedMachine({}, id, true, at);
+
+it("does not count a machine removed on another device, from the moment one server says so", () => {
+  const get = app({ published: { local: {}, a: removed("x"), x: {} } });
+  expect(isOwnMachine(x, get)).toBe(false);
+  expect(isOwnMachine(a, get)).toBe(true);
+});
+
+it("believes no machine about itself, and takes a machine back only by a newer word", () => {
+  const taken = removed("x", now - 1000);
+  const back = setRemovedMachine(taken, "x", false, now);
+  expect(isOwnMachine(x, app({ published: { local: {}, x: back, a: {} }, own: taken }))).toBe(
+    false,
+  );
+  expect(isOwnMachine(x, app({ published: { local: {}, x: {}, a: back }, own: taken }))).toBe(true);
+  expect(Object.keys(back)).toEqual([machineEntryKey({ fact: "removed", machineId: "x" })]);
+});
+
+it("shares nothing with others while a confirmed machine is still on its way at the start", () => {
+  const get = app({ published: { local: {}, x: {} }, connecting: [a] });
+  expect(isOwnMachine(x, get)).toBe(false);
+  expect(isOwnMachine(local, get)).toBe(true);
+  expect(isOwnMachine(x, app({ published: { local: {}, x: {} }, switchedOff: [a] }))).toBe(true);
+  // Not even in the list of saved machines yet.
+  expect(isOwnMachine(x, app({ published: { local: {}, x: {} } }))).toBe(false);
+  expect(isOwnMachine(x, app({ published: { local: {}, a: {}, x: {} } }))).toBe(true);
+});
+
+it("keeps a list change waiting where the server would hide its list from this app", () => {
+  const limited = AuthStandardClientScopes.filter((scope) => scope !== "terminal:operate");
+  expect(app({ published: { a: {} }, scopes: limited })(ownListsReadyAtom)).toBe("");
+  expect(app({ published: { a: {} } })(ownListsReadyAtom)).toBe("a");
 });

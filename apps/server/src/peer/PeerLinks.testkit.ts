@@ -5,11 +5,13 @@ import {
   EnvironmentId,
   type AuthMcpClientAccess,
   type ExecutionEnvironmentDescriptor,
+  type PeerLink,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -21,6 +23,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as AuthHttp from "../auth/http.ts";
+import * as SessionStore from "../auth/SessionStore.ts";
 import * as McpOAuth from "../auth/McpOAuth.ts";
 import * as McpOAuthHttp from "../auth/mcpOAuthHttp.ts";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -93,6 +96,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
     const bearers = yield* Ref.make<ReadonlyArray<string>>([]);
     const probes = yield* Ref.make(0);
     const asleep = yield* Ref.make(false);
+    const linkBack = yield* Ref.make(Option.none<PeerLink>());
     const tunnelHostname = yield* Ref.make<string | undefined>(undefined);
     const unanswered = yield* Queue.unbounded<void>();
     const wake = yield* Deferred.make<void>();
@@ -134,6 +138,8 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
           })),
         ),
     });
+    const changes = yield* Layer.build(EverywhereSync.layerChanges);
+    const layerLinkBack = Layer.mock(PeerLinks.PeerLinks)({ get: () => Ref.get(linkBack) });
     const layerRoutes = Layer.mergeAll(
       HttpApiBuilder.layer(PeerTestApi).pipe(
         Layer.provide(
@@ -145,7 +151,8 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
           PeerHttp.layer.pipe(
             Layer.provide(PeerClientPairing.layerIssuer),
             Layer.provide(PeerSettingsSecretCopy.layerReceiver),
-            Layer.provide(EverywhereSync.layerChanges),
+            Layer.provide(Layer.succeedContext(changes)),
+            Layer.provide(layerLinkBack),
           ),
         ),
         Layer.provide(layerCloudLink),
@@ -178,11 +185,16 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
     return {
       url,
       auth,
+      sessionStore: Context.get(authContext, SessionStore.SessionStore),
       settings: Context.get(authContext, ServerSettings.ServerSettingsService),
       descriptor,
       bearers,
       /** How often its descriptor was asked for, as a probe of whether it answers. */
       probes,
+      /** What it hears from its other machines. */
+      changes: Context.get(changes, EverywhereSync.EverywhereChanges),
+      /** Its own link to whoever asks, as it has it stored. */
+      linkBack,
       /** While set, its descriptor never answers, as a machine that is asleep. */
       asleep,
       /** One entry per descriptor request it left unanswered while asleep. */

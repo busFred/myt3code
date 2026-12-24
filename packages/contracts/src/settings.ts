@@ -2764,6 +2764,7 @@ export const EVERYWHERE_ENTRY_FIELDS = {
   accountIdleCompaction: "providerInstances",
   shortcut: "keybindingProfiles",
   workspace: "hideTaggedThreads",
+  machine: "ownMachines",
 } as const satisfies Readonly<Record<string, keyof ServerSettings>>;
 
 /**
