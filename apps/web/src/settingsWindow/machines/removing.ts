@@ -9,17 +9,28 @@ import { serverEnvironment } from "~/state/server";
 import { removalStore } from "./machinesStore";
 import { readSharedRemovals } from "./sharedRemovals";
 
-const sharedPublicationsAtom = Atom.make((get) =>
+const connectedSettingsAtom = Atom.make((get) =>
   [...get(environmentPresentations.presentationsAtom)].flatMap(([environmentId, machine]) =>
-    machine.connection.phase === "connected" && isListedMachine(environmentId, get)
-      ? [get(serverEnvironment.configValueAtom(environmentId))?.settings.sharedDeviceSettings]
+    machine.connection.phase === "connected"
+      ? [
+          {
+            environmentId,
+            settings: get(serverEnvironment.configValueAtom(environmentId))?.settings
+              .sharedDeviceSettings,
+          },
+        ]
       : [],
   ),
-).pipe(Atom.withLabel("machines:shared-publications"));
+).pipe(Atom.withLabel("machines:connected-settings"));
 
 /** Removals another of the user's devices is still finishing. */
 export const sharedRemovalsAtom = Atom.make((get) =>
-  readSharedRemovals(get(sharedPublicationsAtom), get(removalStore.atom), Date.now()),
+  readSharedRemovals(
+    get(connectedSettingsAtom),
+    (environmentId) => isListedMachine(environmentId, get),
+    get(removalStore.atom),
+    Date.now(),
+  ),
 ).pipe(Atom.withLabel("machines:shared-removals"));
 
 /**

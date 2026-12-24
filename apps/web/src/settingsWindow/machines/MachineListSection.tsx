@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
 
 import { useEnvironments } from "~/state/environments";
+import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { resolveServerConfigVersionMismatch } from "~/versionSkew";
 
 import { useSettingsWindowLocation } from "../location";
@@ -162,10 +163,15 @@ function ConfirmMineRow() {
   const machines = useAtomValue(linkMachinesAtom);
   const mine = useAtomValue(mineStore.atom);
   const asked = useAtomValue(askedStore.atom);
+  const local = useAtomValue(localEnvironmentIdAtom);
+  // The app's own machine counts as the user's without asking.
   const open = machines.filter(
-    ({ environmentId }) => !asked.includes(environmentId) && mine?.includes(environmentId) !== true,
+    ({ environmentId }) =>
+      environmentId !== local &&
+      !asked.includes(environmentId) &&
+      mine?.includes(environmentId) !== true,
   );
-  if (open.length === 0 || machines.length < 2) return null;
+  if (open.length === 0) return null;
   return (
     <Row
       name={
@@ -180,7 +186,7 @@ function ConfirmMineRow() {
       }
       help={
         mine === null
-          ? gt`Links them with each other, both ways, with no end date.`
+          ? gt`Links them with each other, both ways, with no end date. Until you say so, your settings are not shared with them.`
           : gt`Say whether it is yours. Until then it gets none of your settings.`
       }
       control={

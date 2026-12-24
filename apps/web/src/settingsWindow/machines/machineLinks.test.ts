@@ -1,8 +1,13 @@
-import { type EnvironmentId, NEVER_EXPIRES_AT_MILLIS } from "@t3tools/contracts";
+import {
+  AuthSessionId,
+  type EnvironmentId,
+  mcpClientScopes,
+  NEVER_EXPIRES_AT_MILLIS,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import { at, env, link } from "./fixtures.testkit";
+import { at, env, link, linkSession, source } from "./fixtures.testkit";
 import {
   linkedOutcome,
   type LinkMachine,
@@ -10,6 +15,7 @@ import {
   linkPairKey,
   planLinks,
   runLinkPlan,
+  tickedAtFirst,
 } from "./machineLinks";
 
 const never = DateTime.makeUnsafe(NEVER_EXPIRES_AT_MILLIS);
@@ -116,5 +122,59 @@ describe("runLinkPlan", () => {
     expect(linkedOutcome({ access: "full-access", expiresAt: at }, at.epochMilliseconds).kind).toBe(
       "failed",
     );
+  });
+});
+
+describe("tickedAtFirst", () => {
+  const theirs = (id: string, access: Parameters<typeof mcpClientScopes>[0] = "full-access") => ({
+    ...linkSession(id, "h"),
+    scopes: mcpClientScopes(access),
+    permissions: mcpClientScopes(access),
+    expiresAt: never,
+  });
+  const claims = (id: string) => ({
+    links: [link("local", { peerSessionId: AuthSessionId.make(id) })],
+  });
+  const ticked = (over: Partial<Parameters<typeof tickedAtFirst>[0]>) =>
+    tickedAtFirst({
+      environmentId: env("h"),
+      local: env("local"),
+      added: undefined,
+      mine: null,
+      localList: [],
+      sources: [],
+      nowMillis: DateTime.toEpochMillis(at),
+      ...over,
+    });
+
+  it("is only for machines the app's own machine has full links with, both ways", () => {
+    const toH = { links: [link("h")] };
+    expect(
+      ticked({ sources: [source("local", [theirs("s")], toH), source("h", [], claims("s"))] }),
+    ).toBe(true);
+    // What the other machine says of itself, with nothing here that bears it out.
+    expect(ticked({ sources: [source("local", [], toH), source("h", [], claims("s"))] })).toBe(
+      false,
+    );
+    expect(
+      ticked({ sources: [source("local", [theirs("s")]), source("h", [], claims("s"))] }),
+    ).toBe(false);
+    // One way only: such as a shared server.
+    expect(ticked({ sources: [source("local", [theirs("s")], toH), source("h", [])] })).toBe(false);
+    expect(
+      ticked({
+        sources: [source("local", [theirs("s", "auto")], toH), source("h", [], claims("s"))],
+      }),
+    ).toBe(false);
+  });
+
+  it("follows the confirmed lists, and never ticks one the user left out", () => {
+    const sources = [
+      source("local", [theirs("s")], { links: [link("h")] }),
+      source("h", [], claims("s")),
+    ];
+    expect(ticked({ sources, mine: [env("local")] })).toBe(false);
+    expect(ticked({ mine: [env("h")] })).toBe(true);
+    expect(ticked({ localList: [env("h")] })).toBe(true);
   });
 });

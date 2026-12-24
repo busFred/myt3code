@@ -1,10 +1,14 @@
 import {
   type EnvironmentId,
   isNeverExpiring,
+  mcpClientScopes,
   type PeerLink,
   type PeerLinkSummary,
+  sessionGrantsScope,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+
+import { linkSessionName, linkState, type MachineSource } from "./machineList";
 
 /** What this client knows of a machine it could link. */
 export interface LinkMachine {
@@ -40,6 +44,55 @@ export type LinkPairPlan = LinkPair &
     | { readonly action: "keep"; readonly link: PeerLinkSummary }
     | { readonly action: "none"; readonly blocked: LinkPairBlock }
   );
+
+/**
+ * Whether the app's own machine has full links with `other` in both directions, by its own
+ * records. `other` only names its link's session, whose random id is part of the link itself:
+ * naming one that this machine lists as a full link shows that it holds it.
+ */
+function linkedBothWays(local: MachineSource, other: MachineSource, nowMillis: number): boolean {
+  if (linkState(local, other.environmentId) !== "full") return false;
+  const named = new Set(
+    (other.links ?? []).flatMap((link) =>
+      link.environmentId === local.environmentId && link.peerSessionId !== undefined
+        ? [link.peerSessionId]
+        : [],
+    ),
+  );
+  return (local.access?.clientSessions ?? []).some(
+    (session) =>
+      named.has(session.sessionId) &&
+      linkSessionName(session) !== null &&
+      DateTime.toEpochMillis(session.expiresAt) > nowMillis &&
+      mcpClientScopes("full-access").every((scope) =>
+        sessionGrantsScope({ ...session, authenticated: true }, scope),
+      ),
+  );
+}
+
+/**
+ * Whether "These are my machines" starts with a machine ticked. A machine's own claims never
+ * count: ticking gives it full links to the others.
+ */
+export function tickedAtFirst(input: {
+  readonly environmentId: EnvironmentId;
+  readonly local: EnvironmentId | null;
+  /** Just added on purpose. */
+  readonly added: EnvironmentId | undefined;
+  readonly mine: ReadonlyArray<EnvironmentId> | null;
+  /** What the app's own machine has as the user's machines, confirmed on another device. */
+  readonly localList: ReadonlyArray<EnvironmentId>;
+  readonly sources: ReadonlyArray<MachineSource>;
+  readonly nowMillis: number;
+}): boolean {
+  const { environmentId, local, mine, sources } = input;
+  if (environmentId === local || environmentId === input.added) return true;
+  if (mine?.includes(environmentId) || input.localList.includes(environmentId)) return true;
+  if (mine !== null) return false;
+  const own = sources.find((source) => source.environmentId === local);
+  const other = sources.find((source) => source.environmentId === environmentId);
+  return own !== undefined && other !== undefined && linkedBothWays(own, other, input.nowMillis);
+}
 
 export const linkPairKey = ({ from, to }: LinkPair) => `${from}>${to}`;
 

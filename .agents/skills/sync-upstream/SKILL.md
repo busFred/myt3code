@@ -115,11 +115,13 @@ and paste the output into the report. A renamed file or test means finding the n
 updating the check here, not skipping it.
 
 **One machine list, driven by the owner's app:** no server decides who belongs to "My machines",
-and only the client that started a removal finishes it by itself. Expect both files, and no route
-or RPC in the server that names a machine list:
+and only the client that started a removal finishes it by itself. A machine is the owner's only
+once they confirmed it on that device, never because it gives the app every right. Expect both
+files, the rule, and no route or RPC in the server that names a machine list:
 
 ```bash
 ls apps/web/src/settingsWindow/machines/{machineRemoval,sharedRemovals}.ts
+git grep -n 'export const countsAsMine' -- apps/web/src/state/ownMachines.ts
 git grep -nE 'my-machines|myMachines|machineRemoval' -- apps/server/src packages/contracts/src
 ```
 

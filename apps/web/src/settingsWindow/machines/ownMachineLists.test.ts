@@ -1,0 +1,50 @@
+import { expect, it } from "vite-plus/test";
+
+import { env } from "./fixtures.testkit";
+import {
+  changedOwnList,
+  changesForConfirmed,
+  changesForRemoved,
+  type OwnListChanges,
+  withOwnListChanges,
+} from "./ownMachineLists";
+
+const [a, b, c, shared, elsewhere] = ["a", "b", "c", "shared", "elsewhere"].map(env) as [
+  ReturnType<typeof env>,
+  ReturnType<typeof env>,
+  ReturnType<typeof env>,
+  ReturnType<typeof env>,
+  ReturnType<typeof env>,
+];
+const after = (changes: OwnListChanges, id: typeof a, current: ReadonlyArray<typeof a>) => {
+  const change = changes[id];
+  return change === undefined ? current : (changedOwnList(current, change) ?? current);
+};
+
+it("writes the ticked machines to each other, and nothing to one left unticked", () => {
+  const changes = changesForConfirmed({ mine: [a, b], unticked: [shared], before: [] });
+  expect(after(changes, a, [])).toEqual([b]);
+  // `elsewhere` was confirmed on another device, which this one knows nothing of.
+  expect(after(changes, b, [shared, elsewhere])).toEqual([elsewhere, a]);
+  expect(changes[shared]).toBeUndefined();
+  expect(changedOwnList([b], changes[a]!)).toBeNull();
+});
+
+it("parts a machine that is no longer ticked from the others, both ways", () => {
+  const changes = changesForConfirmed({ mine: [a, b], unticked: [c], before: [a, b, c] });
+  expect(after(changes, a, [b, c])).toEqual([b]);
+  expect(after(changes, c, [a, b])).toEqual([]);
+});
+
+it("never brings a removed machine back through a change that still waited", () => {
+  const waiting = changesForConfirmed({ mine: [a, b, c], unticked: [], before: [] });
+  const changes = changesForRemoved(waiting, [a, b], c);
+  expect(after(changes, a, [c])).toEqual([b]);
+  expect(changes[c]).toBeUndefined();
+  // Added again later: that is the last word.
+  const again = withOwnListChanges(
+    changes,
+    changesForConfirmed({ mine: [a, b, c], unticked: [], before: [a, b] }),
+  );
+  expect(after(again, a, [b])).toEqual([b, c]);
+});

@@ -19,14 +19,21 @@ import {
   linkPairKey,
   type LinkPairPlan,
   planLinks,
+  tickedAtFirst,
 } from "./machineLinks";
-import { type ComputerRow, type MachineClient, suggestComputer } from "./machineList";
+import {
+  type ComputerRow,
+  type MachineClient,
+  signInsToKeep,
+  suggestComputer,
+} from "./machineList";
 import { nameList } from "./MachineListSection";
 import {
   confirmMine,
   keepSignedIn,
   linkMachinesAtom,
   machineListAtom,
+  machineSourcesAtom,
   runLinks,
 } from "./machinesState";
 import { markAsked, mineStore, saidStore } from "./machinesStore";
@@ -47,7 +54,7 @@ function usePlanText(machines: ReadonlyArray<LinkMachine>) {
       ),
       m,
     );
-  return (id: EnvironmentId, plan: ReadonlyArray<LinkPairPlan>) => {
+  return (id: EnvironmentId, plan: ReadonlyArray<LinkPairPlan>, keepsApp: boolean) => {
     const own = plan.filter((step) => step.from === id || step.to === id);
     const outgoing = own.flatMap((step) =>
       step.action === "link" && step.from === id ? [step.to] : [],
@@ -64,6 +71,7 @@ function usePlanText(machines: ReadonlyArray<LinkMachine>) {
         ? []
         : [gt`Agents on ${{ machines: names(incoming) }} can then work on it`]),
       ...(kept ? [gt`Its links no longer end`] : []),
+      ...(keepsApp ? [gt`Its app stays signed in, with no end date`] : []),
     ];
     return parts.length === 0 ? gt`Nothing changes.` : `${parts.join(". ")}.`;
   };
@@ -84,6 +92,10 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
   const { presentationById } = useEnvironments();
   const local = useAtomValue(localEnvironmentIdAtom);
   const planText = usePlanText(machines);
+  const sources = useAtomValue(machineSourcesAtom);
+  const localList =
+    (local === null ? null : presentationById.get(local)?.serverConfig?.settings.ownMachines) ?? [];
+  const [openedAt] = useState(() => Date.now());
   const [picked, setPicked] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [running, setRunning] = useState(false);
   const [plan, setPlan] = useState<ReadonlyArray<LinkPairPlan> | null>(null);
@@ -93,28 +105,21 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
   // Off is fine: it is linked later. A limited sign-in or a managed machine is never offered.
   const notOffered = (machine: LinkMachine) =>
     machine.online && (machine.limited || !machine.canLink);
-  // Ticked from the start only where a full link shows it already belongs with the others: a
-  // server this app merely signed in to, such as a shared one, takes a tick of the user's own.
-  const linkedAlready = (id: EnvironmentId) =>
-    machines.some((machine) =>
-      machine.links?.some(
-        (link) =>
-          link.access === "full-access" &&
-          link.status !== "expired" &&
-          (machine.environmentId === id || link.environmentId === id),
-      ),
-    );
   const isPicked = (key: string, initial = true) => picked.get(key) ?? initial;
   const chosen = new Set(
     offered.flatMap((machine) =>
       !notOffered(machine) &&
       isPicked(
         machine.environmentId,
-        machine.environmentId === added ||
-          machine.environmentId === local ||
-          (mine === null
-            ? linkedAlready(machine.environmentId)
-            : mine.includes(machine.environmentId)),
+        tickedAtFirst({
+          environmentId: machine.environmentId,
+          local,
+          added,
+          mine,
+          localList,
+          sources,
+          nowMillis: openedAt,
+        }),
       )
         ? [machine.environmentId]
         : [],
@@ -133,6 +138,19 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
   const labelOf = (id: EnvironmentId) =>
     machines.find((machine) => machine.environmentId === id)?.label ?? id;
 
+  const kept = signInsToKeep({
+    computers,
+    tickedPhones: phones.flatMap(({ device }) => (isPicked(device.id, false) ? [device] : [])),
+    chosen,
+  });
+  /** Whether confirming keeps an app of this computer signed in that would be signed out. */
+  const keepsApp = (id: EnvironmentId) =>
+    signInsToKeep({
+      computers: computers.filter((row) => row.environmentId === id),
+      tickedPhones: [],
+      chosen,
+    }).length > 0;
+
   const run = async (steps: ReadonlyArray<LinkPairPlan>) => {
     setRunning(true);
     setPlan((current) => current ?? steps);
@@ -146,16 +164,16 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
       ...said,
       ...Object.fromEntries(ticked.map(({ device, environmentId }) => [device.id, environmentId])),
     }));
-    confirmMine([...chosen]);
-    markAsked(machines.map((machine) => machine.environmentId));
-    await run(nextPlan);
-    await keepSignedIn([
-      ...computers.flatMap((row) =>
-        chosen.has(row.environmentId) ? row.clients.map(({ device }) => device) : [],
+    confirmMine(
+      [...chosen],
+      offered.flatMap((machine) =>
+        notOffered(machine) || chosen.has(machine.environmentId) ? [] : [machine.environmentId],
       ),
-      ...ticked.flatMap(({ device, environmentId }) => (chosen.has(environmentId) ? [device] : [])),
-      ...phones.flatMap(({ device }) => (isPicked(device.id) ? [device] : [])),
-    ]);
+    );
+    markAsked(machines.map((machine) => machine.environmentId));
+    if (nextPlan.length === 0) go({ page: "machines-list" });
+    else await run(nextPlan);
+    await keepSignedIn(kept);
   };
 
   if (plan !== null) {
@@ -229,7 +247,7 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
       }
       footer={
         <>
-          <Button size="sm" disabled={chosen.size < 2} onClick={() => void confirm()}>
+          <Button size="sm" disabled={chosen.size === 0} onClick={() => void confirm()}>
             <T>Confirm</T>
           </Button>
           <ButtonControl
@@ -268,7 +286,7 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
                     ? gt`Connecting…`
                     : !machine.online
                       ? gt`Off now. It is linked when this app reaches it.`
-                      : planText(machine.environmentId, nextPlan)
+                      : planText(machine.environmentId, nextPlan, keepsApp(machine.environmentId))
               }
             />
           );
@@ -280,7 +298,12 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
             <TickRow
               key={device.id}
               name={gt`${{ app: device.name }} is on ${{ computer: name }}`}
-              help={<T>Going by its name. Only shows it under that computer.</T>}
+              help={
+                <T>
+                  Going by a name it chose itself. This only shows it under that computer; its
+                  sign-in stays as it is.
+                </T>
+              }
               checked={isPicked(device.id)}
               onChange={(on) => flip(device.id, on)}
             />
@@ -293,8 +316,13 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
             <TickRow
               key={device.id}
               name={device.name}
-              help={<T>Its sign-ins no longer end by themselves.</T>}
-              checked={isPicked(device.id)}
+              help={
+                <T>
+                  It chose this name itself. If ticked, it stays signed in on your machines, with no
+                  end date.
+                </T>
+              }
+              checked={isPicked(device.id, false)}
               onChange={(on) => flip(device.id, on)}
             />
           ))}

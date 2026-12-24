@@ -6,7 +6,7 @@ import {
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
-import { linkSessionName, linkSessionOwners, type MachineSource } from "./machineList";
+import { linkSessionName, linkSessionOwners, type MachineSource, ownKeysOn } from "./machineList";
 
 /**
  * `waiting`: not signed out there yet. `recheck`: it was, but the removed one could have come
@@ -68,33 +68,28 @@ export function removalWork(
   removal: MachineRemoval,
   source: MachineSource,
   sources: ReadonlyArray<MachineSource>,
+  appKey: string | null,
 ): RemovalWork | null {
   const { access, links } = source;
   if (access === null || (removal.environmentId !== null && links === null)) return null;
   const picked = new Set(
     removal.machines.find((machine) => machine.environmentId === source.environmentId)?.sessionIds,
   );
-  const ownKeys = new Set(
-    sources.flatMap((machine) =>
-      (machine.access?.clientSessions ?? []).flatMap((session) =>
-        session.current && session.proofKeyThumbprint !== undefined
-          ? [session.proofKeyThumbprint]
-          : [],
-      ),
-    ),
-  );
+  const ownKeys = ownKeysOn(source, appKey);
   const keys = new Set(removal.keys.filter((key) => !ownKeys.has(key)));
-  const owners = linkSessionOwners(sources, source.environmentId);
+  // What the removed computer itself says, so that no other machine can say it is theirs.
+  const itsLinks = linkSessionOwners(
+    sources.filter((machine) => machine.environmentId === removal.environmentId),
+    source.environmentId,
+  );
   const sessionIds = access.clientSessions.flatMap((session) => {
     if (session.current || DESKTOP_APP_SESSION_SUBJECTS.includes(session.subject)) return [];
     if (picked.has(session.sessionId)) return [session.sessionId];
     if (session.subject === MCP_CLIENT_SESSION_SUBJECT) {
-      const owner = owners.get(session.sessionId);
       const name = linkSessionName(session);
+      // A name the user ticked goes, whoever says the link is theirs: any machine can say so.
       const matches =
-        owner === undefined
-          ? name !== null && removal.linkNames.includes(name)
-          : owner === removal.environmentId;
+        itsLinks.has(session.sessionId) || (name !== null && removal.linkNames.includes(name));
       return matches ? [session.sessionId] : [];
     }
     return session.proofKeyThumbprint !== undefined && keys.has(session.proofKeyThumbprint)
@@ -149,6 +144,8 @@ export const removalWaitsFor = (removal: MachineRemoval) =>
 
 /** What the runner does on a machine, with this client's own sign-in there. */
 export interface RemovalOps {
+  /** The key this app signs with, so that it never signs itself out. */
+  readonly appKey: () => Promise<string | null>;
   /** Every machine's lists as they are now, read again for `environmentId`. */
   readonly read: (environmentId: EnvironmentId) => Promise<ReadonlyArray<MachineSource>>;
   /** Cancels every unspent code there. Which machine asked for one is not known. */
@@ -174,6 +171,7 @@ export async function runRemovalOn(
   ops: RemovalOps,
 ): Promise<{ readonly clean: boolean; readonly found: boolean }> {
   let found = false;
+  const appKey = await ops.appKey();
   if (removal.environmentId !== null)
     await ops.refuseAutoLink(environmentId, removal.environmentId);
   if (removal.askConnect) await ops.askBeforeConnect(environmentId);
@@ -182,7 +180,7 @@ export async function runRemovalOn(
   for (let pass = 0; pass < REMOVAL_PASSES; pass += 1) {
     const sources = await ops.read(environmentId);
     const source = sources.find((machine) => machine.environmentId === environmentId);
-    const work = source === undefined ? null : removalWork(removal, source, sources);
+    const work = source === undefined ? null : removalWork(removal, source, sources, appKey);
     if (work === null) return { clean: false, found };
     if (isRemovalWorkDone(work)) return { clean: true, found };
     found = true;
