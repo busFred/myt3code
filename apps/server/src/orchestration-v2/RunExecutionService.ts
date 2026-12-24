@@ -746,6 +746,14 @@ export interface RunExecutionServiceV2StartRootRunInput {
     readonly restoredHandoffs: ReadonlyArray<OrchestrationV2ContextHandoff>;
   }) => Effect.Effect<boolean, never>;
   /**
+   * For a turn that ends well and leaves a question no card asks: reads, under the thread's lock,
+   * the events that queue one more turn. They commit with the turn's end.
+   */
+  readonly planQuestionReminder?: () => Effect.Effect<
+    Effect.Effect<ReadonlyArray<OrchestrationV2DomainEvent>, never> | undefined,
+    never
+  >;
+  /**
    * Stored rows of a thread's unsettled work. Work a dead runtime left is ended from these, since
    * Stop may have settled it after the snapshots this run holds.
    */
@@ -880,6 +888,8 @@ export const layer: Layer.Layer<
         // Stored root tool calls still open when the provider runtime was lost; nothing else ends them.
         readonly lostToolCalls?: ReadonlyArray<OrchestrationV2TurnItem>;
         readonly restoredHandoffs?: ReadonlyArray<OrchestrationV2ContextHandoff>;
+        /** Queues the turn that follows by itself. */
+        readonly nextRunEvents?: ReadonlyArray<OrchestrationV2DomainEvent>;
         readonly terminal: ProviderTerminalEvent;
         readonly completedAt?: DateTime.Utc;
         readonly failureItemPersisted: boolean;
@@ -1178,6 +1188,7 @@ export const layer: Layer.Layer<
               payload: finalizedProviderThread,
             },
             ...restoredHandoffEvents,
+            ...(input.nextRunEvents ?? []),
           ],
         } satisfies Parameters<typeof eventSink.writeWithEffects>[0];
         if (input.writeIfRunCurrent !== undefined) {
@@ -1510,7 +1521,10 @@ export const layer: Layer.Layer<
           }
           const openSubagents = yield* Ref.get(openRunOwnedSubagents);
           const writeTerminal = Effect.fnUntraced(
-            function* (settledTerminal: ProviderTerminalEvent) {
+            function* (
+              settledTerminal: ProviderTerminalEvent,
+              nextRunEvents: ReadonlyArray<OrchestrationV2DomainEvent> = [],
+            ) {
               const restoredHandoffs =
                 settledTerminal.promptDropped === true &&
                 input.loadDroppedInlineHandoffs !== undefined
@@ -1547,6 +1561,7 @@ export const layer: Layer.Layer<
                 ...(abandonedProviderTurn === undefined ? {} : { abandonedProviderTurn }),
                 ...(restoredHandoffs === undefined ? {} : { restoredHandoffs }),
                 terminal: settledTerminal,
+                nextRunEvents,
                 failureItemPersisted: settledTerminal.status === "failed",
                 refreshAfterTurn,
               });
@@ -1564,7 +1579,25 @@ export const layer: Layer.Layer<
           // as a stored Stop request, so a racing Stop stays authoritative.
           const handedOff = terminal.status === "interrupted" && (yield* workspaceHandedOff);
           if (!handedOff || !(yield* writeTerminal({ ...terminal, status: "completed" }))) {
-            yield* writeTerminal(terminal);
+            // A turn with a reason was ended by a hook, which wants no more of it.
+            const readReminder =
+              terminal.status === "completed" && terminal.reason === undefined
+                ? yield* input.planQuestionReminder?.() ?? Effect.undefined
+                : undefined;
+            yield* readReminder === undefined
+              ? writeTerminal(terminal)
+              : threadCommands.withLock(
+                  input.run.threadId,
+                  Effect.flatMap(readReminder, (events) =>
+                    writeTerminal(terminal, events).pipe(
+                      // The turn must end even if its reminder cannot be stored.
+                      Effect.catchCauseIf(
+                        (cause) => events.length > 0 && !Cause.hasInterruptsOnly(cause),
+                        () => writeTerminal(terminal),
+                      ),
+                    ),
+                  ),
+                );
           }
           if (isRunOwnedSubagentTerminalStatus(terminal.status) && !childTurnsContinue(terminal)) {
             yield* Ref.set(openRunOwnedSubagents, emptyOpenRunOwnedSubagentProjection());

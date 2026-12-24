@@ -390,6 +390,10 @@
       "types": "./src/paletteSearch.ts",
       "import": "./src/paletteSearch.ts"
     },
+    "./unaskedQuestion": {
+      "types": "./src/unaskedQuestion.ts",
+      "import": "./src/unaskedQuestion.ts"
+    },
     "./threadPullRequests": {
       "types": "./src/threadPullRequests.ts",
       "import": "./src/threadPullRequests.ts"

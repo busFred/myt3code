@@ -1822,6 +1822,8 @@ export const ServerSettings = Schema.Struct({
   subagentResultHoldMinutes: SubagentResultHoldMinutes.pipe(
     Schema.withDecodingDefault(Effect.succeed(5)),
   ),
+  /** Sends an agent back once when its reply asks the user something and no question card does. */
+  remindUnaskedQuestions: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   snoozePresets: SnoozePresetSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SNOOZE_PRESETS)),
   ),
@@ -2639,6 +2641,7 @@ export const ServerSettingsPatch = Schema.Struct({
   holdAgentMessages: Schema.optionalKey(Schema.Boolean),
   laterMessageHoldMinutes: Schema.optionalKey(LaterMessageHoldMinutes),
   subagentResultHoldMinutes: Schema.optionalKey(SubagentResultHoldMinutes),
+  remindUnaskedQuestions: Schema.optionalKey(Schema.Boolean),
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),
   hideTaggedThreads: Schema.optionalKey(Schema.Boolean),
   guestSharingEnabled: Schema.optionalKey(Schema.Boolean),
