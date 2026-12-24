@@ -1029,7 +1029,7 @@ export function BranchToolbarBranchSelector({
               displayMode === "panel" ? (
                 <ThreadDetailsControl part="select" />
               ) : (
-                <ComposerControl size="xs" />
+                <ComposerControl size="xs" className={displayMode === "header" ? "px-1" : ""} />
               )
             }
             className="min-w-0 max-w-full active:scale-100"

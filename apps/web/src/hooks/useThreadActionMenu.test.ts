@@ -50,6 +50,10 @@ vi.mock("react", () => ({
   useMemo: (factory: () => unknown) => factory(),
   useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
 }));
+vi.mock("../components/chat/guestShareAvailability", () => ({ canShareWithGuestAtom: vi.fn() }));
+vi.mock("../rpc/atomRegistry", () => ({ appAtomRegistry: { get: vi.fn() } }));
+vi.mock("../keybindings", () => ({ shortcutLabelForCommand: vi.fn() }));
+vi.mock("../state/server", () => ({ primaryServerKeybindingsAtom: {} }));
 vi.mock("../chatPaneActions", () => ({ openThreadToSide: vi.fn() }));
 vi.mock("../threadPopoutActions", () => ({
   popOutThread: vi.fn(),

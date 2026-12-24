@@ -137,6 +137,15 @@ On web and desktop, subagents, side chats, and [threads on linked machines](./re
 - From a right-panel tab, choose **Open in main view** to promote it.
 - On mobile, they open in the inspector where available, or full screen otherwise.
 
+## Move a thread between the project folder and a worktree
+
+In the VS Code-like layout on web and desktop, click the folder icon beside the branch in the chat header.
+
+- **Move to a new worktree…** creates a worktree on a new branch named after the thread, starting from the last local commit, and runs the project's setup script.
+- **Move back to the project folder** returns the thread to the project's own folder. The worktree and its branch stay.
+
+Uncommitted edits stay behind in the old folder; you are asked first when there are some. The next message you send runs in the new folder. Nothing is sent for you. You cannot move a thread while its agent works, or into a worktree when the project is not a Git repository. The entry is hidden while the thread's machine runs an older version.
+
 ## Pop a thread out into its own window (beta)
 
 The VS Code-like layout has [windows with several tabs](./appearance.md#use-several-windows) instead, and needs no setting for them.
@@ -160,6 +169,6 @@ Ask a quick side question about a thread without polluting its history. A side c
 - Side chats stay in their original project. To continue in another project, choose **Fork from this response** under a reply, then move the new thread. On web and desktop, **Context from** links back to the thread that supplied the side chat's context.
 - **Find later**: Listed under **Side chats** in thread details (web/desktop) or above the composer (mobile); hidden from the main sidebar.
 - **Bring results back**: Click **Add to chat** in the side chat, or `@`-mention its title in the parent composer (not readable by external OpenCode servers).
-- **Settle** (web/desktop): Right-click a side chat, in a list or on its tab, and choose **Settle**. On mobile, long-press it. In the VS Code-like layout, settled side chats fold into a **Settled** line under their session.
+- **Settle** (web/desktop): Right-click a side chat, in a list or on its tab, and choose **Settle**. On mobile, long-press it. In the VS Code-like layout, settled side chats fold into a **Settled** line under their session, and the same menu also renames a side chat, marks it unread, and copies its link.
 - **Turn into a session**: Choose **Turn into a session** from the same menu to list a side chat as a thread of its own. It keeps its conversation, shows the parent thread's messages up to where it started, and links back to the parent. Close its [guest link](./guest-links.md) first, if it has one. Settling, archiving, or deleting the parent no longer affects it. A session cannot be turned back into a side chat.
 - **Lifecycle**: Closing an unused side chat deletes it. Settling, archiving, or deleting the parent thread does the same to its side chats, except that a side chat stays open when you settle the parent while the side chat is running, waits for you or has messages waiting to be delivered. Un-settling the parent reopens the side chats that settled with it. Sending a message to a settled parent reopens only the parent.

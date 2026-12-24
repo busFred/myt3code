@@ -51,9 +51,11 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
+import { HeaderThreadMenuContext } from "./ThreadMenuRows";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface ChatHeaderProps {
+  /** What follows the title in the VS Code-like layout, whose ⋯ menu holds the thread's menu. */
   trailing?: React.ReactNode;
   reserveControlSpace?: boolean;
   activeThreadEnvironmentId: EnvironmentId;
@@ -198,6 +200,7 @@ export const ChatHeader = memo(function ChatHeader({
   ]);
   const renameCommittedRef = useRef(false);
   const titleButtonRef = useRef<HTMLButtonElement>(null);
+  const titleHeadingRef = useRef<HTMLHeadingElement>(null);
   const startRename = () => {
     if (
       !isServerThread ||
@@ -213,7 +216,7 @@ export const ChatHeader = memo(function ChatHeader({
   };
   const closeRename = () => {
     flushSync(() => setRenaming(null));
-    titleButtonRef.current?.focus({ preventScroll: true });
+    (titleButtonRef.current ?? titleHeadingRef.current)?.focus({ preventScroll: true });
   };
   const commitRename = (title: string) => {
     setRenaming(null);
@@ -241,7 +244,7 @@ export const ChatHeader = memo(function ChatHeader({
       }
     });
   };
-  const { openMenu, closeMenu } = useThreadActionMenu({
+  const { openMenu, closeMenu, readMenu } = useThreadActionMenu({
     threadRef: isServerThread ? activeThreadRef : null,
     projectCwd: activeProjectCwd,
     onStartRename: startRename,
@@ -321,17 +324,31 @@ export const ChatHeader = memo(function ChatHeader({
       />
     </>
   ) : null;
+  const titleTooltip = (
+    <>
+      <div dir={textDirection(activeThreadTitle)}>{activeThreadTitle}</div>
+      {activeThreadLinkOrigin ? (
+        <div>
+          <T>
+            Started by an agent on <Var>{activeThreadLinkOrigin}</Var> through a linked environment.
+          </T>
+        </div>
+      ) : null}
+    </>
+  );
   return (
     <div
       ref={breadcrumbContainerRef}
       className={cn(
-        "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
+        "flex min-w-0 flex-1 items-center",
+        trailing ? "gap-2" : "gap-2 sm:gap-3",
         reserveControlSpace && (rightPanelOpen ? "pr-10" : "pr-24"),
       )}
       onContextMenu={handleHeaderContextMenu}
     >
       <WorkspaceBreadcrumb
         ariaLabel={gt`Thread breadcrumb`}
+        density={trailing ? "compact" : "default"}
         className={cn("flex-1 overflow-clip [overflow-clip-margin:2px]", trailing && "min-w-52")}
       >
         {activeProject ? (
@@ -435,6 +452,21 @@ export const ChatHeader = memo(function ChatHeader({
               onFocus={(event) => event.currentTarget.select()}
               onKeyDown={handleRenameKeyDown}
             />
+          ) : isServerThread && trailing ? (
+            <SharedTooltipTrigger
+              render={
+                <h2
+                  ref={titleHeadingRef}
+                  tabIndex={-1}
+                  dir={textDirection(activeThreadTitle)}
+                  onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
+                  className="min-w-0 max-w-full outline-hidden"
+                />
+              }
+              label={titleTooltip}
+            >
+              <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
+            </SharedTooltipTrigger>
           ) : isServerThread ? (
             <SharedTooltipTrigger
               render={
@@ -448,19 +480,7 @@ export const ChatHeader = memo(function ChatHeader({
                   className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 />
               }
-              label={
-                <>
-                  <div dir={textDirection(activeThreadTitle)}>{activeThreadTitle}</div>
-                  {activeThreadLinkOrigin ? (
-                    <div>
-                      <T>
-                        Started by an agent on <Var>{activeThreadLinkOrigin}</Var> through a linked
-                        environment.
-                      </T>
-                    </div>
-                  ) : null}
-                </>
-              }
+              label={titleTooltip}
             >
               <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
                 <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
@@ -488,7 +508,7 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread && !trailing ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
-      {trailing}
+      <HeaderThreadMenuContext value={readMenu}>{trailing}</HeaderThreadMenuContext>
     </div>
   );
 });

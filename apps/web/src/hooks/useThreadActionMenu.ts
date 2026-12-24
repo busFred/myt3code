@@ -5,7 +5,7 @@ import {
   useSetThreadGroups,
 } from "../components/ThreadGroupDialog";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { requestCustomSnooze } from "../components/customSnoozeDialogStore";
 import { openGuestShareDialog } from "../components/chat/guestShareDialogState";
 import {
@@ -25,6 +25,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { pickSnoozePreset, resolveSnoozePresets } from "../components/Sidebar.snooze";
 import {
+  buildSharedThreadMenuItems,
   buildThreadActionMenuItems,
   sideChatMenuItems,
   canMarkLatestRunUnread,
@@ -33,13 +34,18 @@ import {
   type ThreadActionMenuId,
   type ThreadActionMenuState,
 } from "../components/threadActionMenu.logic";
+import { canShareWithGuestAtom } from "../components/chat/guestShareAvailability";
+import { isListedInSection } from "../components/sidebar/listedInSection";
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { popOutThread, returnThread, threadPopoutsOffered } from "../threadPopoutActions";
 import { threadPopoutWindow } from "../threadPopoutStore";
 import { useVscodeLayout } from "../vscodeLayout";
-import { buildThreadRouteParams } from "../threadRoutes";
+import { shortcutLabelForCommand } from "../keybindings";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { primaryServerKeybindingsAtom } from "../state/server";
+import { buildThreadRouteParams, readRouterThread } from "../threadRoutes";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspace, openThreadWorkspaceDialog } from "../state/threadWorkspace";
@@ -79,6 +85,18 @@ function failureToast(title: string, error: unknown, m: M) {
       description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
     }),
   );
+}
+
+/** What the place that opens the menu adds to it. */
+export interface ThreadMenuPlace {
+  /** Omitted where no inline title editor is rendered; the rename item is then disabled. */
+  readonly onStartRename?: (() => void) | undefined;
+  readonly onFind?: ((threadRef: ScopedThreadRef) => void) | undefined;
+  readonly shortcutLabel?: ThreadActionMenuState["shortcutLabel"];
+  /** The menu belongs to the thread's own tab, so opening to the side moves that tab. */
+  readonly ofOpenTab?: boolean;
+  /** The command palette draws icons and keeps its own order in both layouts. */
+  readonly forPalette?: boolean;
 }
 
 export function useThreadActionMenu(input: {
@@ -141,7 +159,7 @@ export function useThreadActionMenu(input: {
 
   const readMenuOf = (
     threadRef: ScopedThreadRef | null,
-    shortcutLabel?: ThreadActionMenuState["shortcutLabel"],
+    { onStartRename, onFind, shortcutLabel, ofOpenTab, forPalette }: ThreadMenuPlace = {},
   ) => {
     if (threadRef === null) return null;
     const thread = readThreadShell(threadRef);
@@ -160,53 +178,92 @@ export function useThreadActionMenu(input: {
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId, m);
     const groups = joinableGroups([thread]);
     // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
-    const wasPoppedOut = threadPopoutWindow(threadRef) !== undefined;
-    const items = buildThreadActionMenuItems(
-      {
-        canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
-        canTriage: threadTriagePermitted(threadRef.environmentId),
-        canFind: onFind !== undefined,
-        // With Labs off, an open window still offers its way back.
-        canPopout: popoutsOffered || wasPoppedOut,
-        isPoppedOut: wasPoppedOut,
-        canRename: onStartRename !== undefined,
-        ...(groups ? { grouped: !!thread.group, groups } : {}),
-        branch: thread.branch ?? null,
-        isPinned: thread.pinnedAt != null,
-        isSettled: supports.settlement && thread.settledOverride === "settled",
-        autoSettleEnabled: thread.autoSettleDisabledAt == null,
-        isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
-        canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
-        isRegeneratingTitle,
-        isRunning: !threadRuntimeCanArchive(thread.runtime),
-        hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
-        supports,
-        snoozePresets,
-        canShareWithGuest,
-        canMoveWorkspace: canMoveThreadWorkspace(thread),
-        canContinueElsewhere:
-          threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
-        canTurnIntoProject: canTurnThreadIntoProject(threadRef),
-        canLeaveSection: layout !== null && threadSectionOf(thread.source.tags)?.name !== undefined,
-        canTurnIntoSession:
-          isSideChat && readEnvironmentSupportsSideChatPromotion(threadRef.environmentId),
-        ...(shortcutLabel ? { shortcutLabel } : {}),
-      },
-      m,
-    );
-    const layoutItems = layout
-      ? [
+    const wasPoppedOut = isChatMovedOut(threadRef);
+    const shared = layout !== null && forPalette !== true;
+    const inSection = shared
+      ? (isListedInSection(threadRef) ?? threadSectionOf(thread.source.tags)?.name !== undefined)
+      : layout !== null && threadSectionOf(thread.source.tags)?.name !== undefined;
+    const tabToSide =
+      ofOpenTab === true ? layout?.readTabToSide({ kind: "server", threadRef }) : undefined;
+    const openThread = shared ? readRouterThread(router) : null;
+    const isOpenThread =
+      openThread?.kind === "server" &&
+      scopedThreadKey(openThread.threadRef) === scopedThreadKey(threadRef);
+    const menuState: ThreadActionMenuState = {
+      canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
+      canTriage: threadTriagePermitted(threadRef.environmentId),
+      canFind: onFind !== undefined,
+      // With Labs off, an open window still offers its way back.
+      canPopout: popoutsOffered || wasPoppedOut,
+      isPoppedOut: wasPoppedOut,
+      canRename: onStartRename !== undefined,
+      ...(groups ? { grouped: !!thread.group, groups } : {}),
+      branch: thread.branch ?? null,
+      isPinned: thread.pinnedAt != null,
+      isSettled: supports.settlement && thread.settledOverride === "settled",
+      autoSettleEnabled: thread.autoSettleDisabledAt == null,
+      isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
+      canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
+      isRegeneratingTitle,
+      isRunning: !threadRuntimeCanArchive(thread.runtime),
+      hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
+      // A pin has no place to show while the thread's section lists it.
+      supports: shared && inSection ? { ...supports, pinning: false } : supports,
+      snoozePresets,
+      canShareWithGuest: shared
+        ? appAtomRegistry.get(canShareWithGuestAtom(threadRef.environmentId))
+        : canShareWithGuest,
+      canMoveWorkspace: canMoveThreadWorkspace(thread),
+      canContinueElsewhere:
+        threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
+      canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+      canLeaveSection: inSection,
+      canTurnIntoSession:
+        isSideChat && readEnvironmentSupportsSideChatPromotion(threadRef.environmentId),
+      ...(shared
+        ? isOpenThread
+          ? {
+              shortcutLabel: (command) =>
+                shortcutLabelForCommand(appAtomRegistry.get(primaryServerKeybindingsAtom), command),
+            }
+          : {}
+        : shortcutLabel
+          ? { shortcutLabel }
+          : {}),
+    };
+    const canOpenToSide =
+      layout !== null &&
+      (tabToSide ? !tabToSide.disabled : layout.canOpenThreadToSide({ kind: "server", threadRef }));
+    const items = shared
+      ? buildSharedThreadMenuItems(
           {
-            id: "open-to-side" as const,
-            label: m(msg("Open to the side")),
-            disabled: !layout.canOpenThreadToSide({ kind: "server", threadRef }),
+            ...menuState,
+            isSideChat,
+            canOpenToSide,
+            confirmsDelete: confirmThreadDelete,
+            workspaceItems:
+              isSideChat || !workspacesOffered
+                ? []
+                : workspaceMenuItems([threadRef], windowWorkspaceId, m),
           },
-          ...items,
-        ]
-      : items;
+          m,
+        )
+      : [
+          ...(layout
+            ? [
+                {
+                  id: "open-to-side" as const,
+                  label: m(msg("Open to the side")),
+                  disabled: !canOpenToSide,
+                },
+              ]
+            : []),
+          ...buildThreadActionMenuItems(menuState, m),
+        ];
     const run = async (action: ThreadActionMenuId) => {
       if (action === "open-to-side") {
-        layout?.openThreadToSide({ kind: "server", threadRef });
+        if (tabToSide) tabToSide.run();
+        else layout?.openThreadToSide({ kind: "server", threadRef });
         return;
       }
       const api = readLocalApi();
@@ -501,12 +558,12 @@ export function useThreadActionMenu(input: {
           return;
       }
     };
-    return { items: layoutItems, run };
+    return { items, run };
   };
 
   /** The thread's menu as of now, and a runner for its actions. Null until the thread loads. */
-  const readMenu = (shortcutLabel?: ThreadActionMenuState["shortcutLabel"]) =>
-    readMenuOf(threadRef, shortcutLabel);
+  const readMenu = (place: ThreadMenuPlace = {}) =>
+    readMenuOf(threadRef, { onStartRename, onFind, ...place });
 
   const showMenu = (
     readItems: () => ReturnType<typeof readMenu>,
@@ -525,14 +582,22 @@ export function useThreadActionMenu(input: {
         );
         return;
       }
-      const clicked = await settlePromise(() => api.contextMenu.show(menu.items, position, source));
+      const clicked = await settlePromise(() =>
+        api.contextMenu.show(menu.items, position, source, ...(layout ? [{ minWidth: 176 }] : [])),
+      );
       if (clicked._tag === "Failure" || clicked.value === null) return;
       await menu.run(clicked.value);
     })();
   };
 
   const openMenu = (position: { x: number; y: number }, source?: ContextMenuSource) => {
-    if (threadRef !== null) showMenu(() => readMenu(shortcutLabel), position, source);
+    if (threadRef === null) return;
+    showMenu(
+      // Finding text belongs to the header's ⋯ menu in the layout that has one.
+      () => readMenu(layout ? { onFind: undefined, ofOpenTab: true } : { shortcutLabel }),
+      position,
+      source,
+    );
   };
 
   const closeMenu = () => {
@@ -542,25 +607,33 @@ export function useThreadActionMenu(input: {
   return { openMenu, closeMenu, readMenu, readMenuOf, showMenu };
 }
 
-/** The right-click menu of a side chat, for a list or a tab: settle, make it a session, delete. */
+/**
+ * The right-click menu of a side chat in a list or a tab. The VS Code-like layout shows its one
+ * thread menu; the native layout keeps settling, making it a session and deleting.
+ */
 export function useSideChatMenu() {
   const m = useMessages();
+  const shared = useVscodeLayout(useClientSettings((s) => s.layoutMode === "vscode")) !== null;
   const { readMenuOf, showMenu } = useThreadActionMenu({
     threadRef: null,
     projectCwd: null,
     canShareWithGuest: false,
   });
-  const readSideChatMenu = (threadRef: ScopedThreadRef) => {
-    const menu = readMenuOf(threadRef);
-    return menu && { ...menu, items: sideChatMenuItems(menu.items, m) };
+  const readSideChatMenu = (threadRef: ScopedThreadRef, place?: ThreadMenuPlace) => {
+    const menu = readMenuOf(threadRef, place);
+    return menu && (shared ? menu : { ...menu, items: sideChatMenuItems(menu.items, m) });
   };
   return {
     readSideChatMenu,
-    openSideChatMenu: (threadRef: ScopedThreadRef, event: ReactMouseEvent) => {
+    openSideChatMenu: (
+      threadRef: ScopedThreadRef,
+      event: ReactMouseEvent,
+      place?: ThreadMenuPlace,
+    ) => {
       event.preventDefault();
       event.stopPropagation();
       showMenu(
-        () => readSideChatMenu(threadRef),
+        () => readSideChatMenu(threadRef, place),
         { x: event.clientX, y: event.clientY },
         contextMenuSourceOf(event),
       );

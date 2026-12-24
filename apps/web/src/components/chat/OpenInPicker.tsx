@@ -17,9 +17,8 @@ import {
   useRemoteOpenState,
 } from "../../remoteOpen";
 import { environmentCatalog } from "../../connection/catalog";
-import { ChevronDownIcon, FolderOpenIcon, SquareArrowOutUpRightIcon } from "lucide-react";
+import { ChevronDownIcon, SquareArrowOutUpRightIcon } from "lucide-react";
 
-import { Button } from "../ui/button";
 import { Group, GroupSeparator } from "../ui/group";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuShortcut, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -355,21 +354,6 @@ export const OpenInPicker = memo(function OpenInPicker({
           {editorItems}
         </MenuPopup>
       </Menu>
-      {showsOpenFolder ? (
-        <SharedTooltipTrigger
-          render={
-            <Button
-              aria-label={gt`Open folder`}
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => void openInEditor("file-manager", false)}
-            />
-          }
-          label={gt`Open folder`}
-        >
-          <FolderOpenIcon aria-hidden />
-        </SharedTooltipTrigger>
-      ) : null}
     </ActionGroup>
   );
 });

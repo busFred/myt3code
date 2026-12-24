@@ -6,33 +6,31 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { previewRuntimeTabId } from "../browser/previewRuntimeTabId";
 import {
   canMoveToNewWindow,
-  chatPaneGridSize,
   closeChatPane,
   closeOtherPaneTabs,
   closePaneTabByUser,
-  dropChatPaneTab,
   keepChatPaneTab,
   moveTabToMainWindow,
   moveTabToNewWindow,
   openInPane,
+  readTabToSide,
 } from "../chatPaneActions";
 import {
-  canAddChatPane,
   type ChatPane,
   chatTabKey,
   MAIN_PANE_WINDOW,
   type PaneTab,
   paneWindowId,
   type ToolTab,
-  windowPaneLayout,
 } from "../chatPaneLayout.logic";
-import { useChatPaneStore } from "../chatPaneStore";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { readLocalApi } from "../localApi";
 import { isPreviewSupportedInRuntime, readThreadPreviewState } from "../previewStateStore";
-import { useSideChatMenu } from "../hooks/useThreadActionMenu";
-import { readThreadShell, useEnvironmentSupportsServerBrowser } from "../state/entities";
+import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
+import type { ThreadActionMenuId } from "./threadActionMenu.logic";
+import { useEnvironmentSupportsServerBrowser } from "../state/entities";
 import { useEnvironmentScope } from "../state/session";
+import type { ThreadRouteTarget } from "../threadRoutes";
 import { copyWorkspaceFilePath } from "./chat/useRightPanelActions";
 import { previewBridge } from "./preview/previewBridge";
 import { previewTabIdOf, tabMuteMenuItem } from "./RightPanelTabs";
@@ -40,12 +38,34 @@ import { useAddBrowserTab } from "./toolTab/useAddBrowserTab";
 import { useToolSurface } from "./toolTab/toolTabLabel";
 import { useToolThread } from "./toolTab/ToolTabView";
 
-interface TabMenuEntry {
-  readonly label: string;
-  readonly destructive?: boolean | undefined;
-  readonly disabled?: boolean;
+type TabMenuEntry = Omit<ContextMenuItem, "id" | "children"> & {
+  readonly children?: ReadonlyArray<TabMenuEntry>;
+  /** Not called for an entry that only opens its children. */
   readonly run: () => void;
+};
+
+/** Gives each entry its place as its id, and finds the entry of an id again. */
+function menuOfEntries(entries: ReadonlyArray<TabMenuEntry>) {
+  const byId = new Map<string, TabMenuEntry>();
+  const itemsOf = (list: ReadonlyArray<TabMenuEntry>, prefix: string): ContextMenuItem[] =>
+    list.map((entry, index) => {
+      const id = `${prefix}${index}`;
+      byId.set(id, entry);
+      const { children, run: _run, ...item } = entry;
+      return { ...item, id, ...(children ? { children: itemsOf(children, `${id}.`) } : {}) };
+    });
+  return { items: itemsOf(entries, ""), run: (id: string) => byId.get(id)?.run() };
 }
+
+const threadEntries = (
+  items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>,
+  run: (id: ThreadActionMenuId) => void,
+): ReadonlyArray<TabMenuEntry> =>
+  items.map(({ id, children, ...item }) => ({
+    ...item,
+    ...(children ? { children: threadEntries(children, run) } : {}),
+    run: () => run(id),
+  }));
 
 /** Opens a tab's menu: what its kind offers, then the ways to close it and the tabs around it. */
 export function usePaneTabMenu(pane: ChatPane, tab: PaneTab) {
@@ -63,14 +83,23 @@ export function usePaneTabMenu(pane: ChatPane, tab: PaneTab) {
       ...(pane.previewTabKey === key
         ? [{ label: gt`Keep open`, run: () => keepChatPaneTab(tab) }]
         : []),
-      ...own,
-      ...(canMoveToNewWindow(tab)
+      ...own.map((entry, index) =>
+        index === 0 && pane.previewTabKey === key && tab.kind === "server"
+          ? { ...entry, separatorBefore: true }
+          : entry,
+      ),
+      // A thread's own menu moves its chat to a window and back.
+      ...(tab.kind !== "server" && canMoveToNewWindow(tab)
         ? [{ label: gt`Move to new window`, run: () => moveTabToNewWindow(tab) }]
         : []),
-      ...(paneWindowId(pane.id) === MAIN_PANE_WINDOW
+      ...(tab.kind === "server" || paneWindowId(pane.id) === MAIN_PANE_WINDOW
         ? []
         : [{ label: gt`Move to main window`, run: () => moveTabToMainWindow(tab) }]),
-      { label: gt`Close`, run: () => closePaneTabByUser(router, pane, tab) },
+      {
+        label: gt`Close`,
+        separatorBefore: tab.kind === "server",
+        run: () => closePaneTabByUser(router, pane, tab),
+      },
       {
         label: gt`Close others`,
         disabled: others.length === 0,
@@ -83,54 +112,39 @@ export function usePaneTabMenu(pane: ChatPane, tab: PaneTab) {
       },
       { label: gt`Close all in this group`, run: () => void closeChatPane(router, pane) },
     ];
-    const items = entries.map(
-      ({ label, disabled = false, destructive }, index): ContextMenuItem => ({
-        id: String(index),
-        label,
-        disabled,
-        ...(destructive ? { destructive } : {}),
-      }),
-    );
+    const menu = menuOfEntries(entries);
     const chosen = await api.contextMenu.show(
-      items,
+      menu.items,
       { x: event.clientX, y: event.clientY },
       contextMenuSourceOf(event),
     );
-    if (chosen !== null) entries[Number(chosen)]?.run();
+    if (chosen !== null) menu.run(chosen);
   };
 }
 
-/** What a chat tab offers besides closing. */
-export function useChatTabMenuEntries(pane: ChatPane, tab: PaneTab) {
+/** What a chat tab offers besides closing: its thread's own menu, or a draft's one entry. */
+export function useChatTabMenuEntries(tab: ThreadRouteTarget, onRename: () => void) {
   const gt = useGT();
-  const windowId = paneWindowId(pane.id);
-  const { readSideChatMenu } = useSideChatMenu();
-  const readSideChatEntries = (): ReadonlyArray<TabMenuEntry> => {
-    if (tab.kind !== "server") return [];
-    if (readThreadShell(tab.threadRef)?.lineage.sideChat !== true) return [];
-    const menu = readSideChatMenu(tab.threadRef);
-    return (menu?.items ?? []).map(({ id, label, disabled, destructive }) => ({
-      label,
-      destructive,
-      ...(disabled ? { disabled } : {}),
-      run: () => void menu?.run(id),
-    }));
+  const { readMenuOf } = useThreadActionMenu({
+    threadRef: null,
+    projectCwd: null,
+    canShareWithGuest: false,
+  });
+  return (): ReadonlyArray<TabMenuEntry> => {
+    const menu =
+      tab.kind === "server"
+        ? readMenuOf(tab.threadRef, { onStartRename: onRename, ofOpenTab: true })
+        : null;
+    if (menu) return threadEntries(menu.items, (id) => void menu.run(id));
+    const toSide = readTabToSide(tab);
+    return [
+      {
+        label: gt`Open to the side`,
+        disabled: toSide?.disabled ?? true,
+        run: () => toSide?.run(),
+      },
+    ];
   };
-  return (): ReadonlyArray<TabMenuEntry> => [
-    ...readSideChatEntries(),
-    {
-      label: gt`Open to the side`,
-      disabled:
-        pane.tabs.length < 2 ||
-        !canAddChatPane(
-          windowPaneLayout(useChatPaneStore.getState(), windowId),
-          pane.id,
-          "right",
-          chatPaneGridSize(windowId),
-        ),
-      run: () => dropChatPaneTab(tab, { paneId: pane.id, direction: "right" }),
-    },
-  ];
 }
 
 /** What a tool tab offers besides closing, by its kind. */

@@ -185,6 +185,7 @@ import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./chat/composerFocusRedir
 import { ThreadRouteView } from "./ThreadRouteView";
 import { registerOpenFavoriteEditorCommand } from "./chat/OpenInPickerShortcut";
 import { startChatPaneTabDrag } from "./chat/threadContextDrag";
+import { ThreadTitleInput } from "./ThreadTitleInput";
 import { useChatTabMenuEntries, usePaneTabMenu, useToolTabMenuEntries } from "./usePaneTabMenu";
 import { Button } from "./ui/button";
 import {
@@ -409,6 +410,8 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
   const router = useRouter();
   const title = usePaneTabTitle(tab);
   const ref = tab.kind === "server" ? tab.threadRef : null;
+  const [renaming, setRenaming] = useState(false);
+  const menuEntries = useChatTabMenuEntries(tab, () => setRenaming(true));
   const status = useAtomValue(
     ref ? environmentThreadShells.threadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
     (shell) => (shell ? resolveThreadListRowStatus(shell) : "ready"),
@@ -434,7 +437,17 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
       tab={tab}
       title={title}
       onClose={() => void closeChatTab(router, pane, tab)}
-      menuEntries={useChatTabMenuEntries(pane, tab)}
+      menuEntries={menuEntries}
+      nameInput={
+        renaming && ref ? (
+          <ThreadTitleInput
+            threadRef={ref}
+            title={title}
+            onDone={() => setRenaming(false)}
+            className="mx-1 w-40"
+          />
+        ) : null
+      }
     >
       <SharedTooltipTrigger
         render={<span className="relative inline-flex shrink-0" />}

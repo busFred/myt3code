@@ -513,6 +513,22 @@ export function canOpenThreadToSide(target: ThreadRouteTarget): boolean {
   );
 }
 
+/** Moving an open tab into a group of its own beside its group. Null for a tab that is not open. */
+export function readTabToSide(tab: PaneTab) {
+  const layouts = currentPaneLayouts();
+  const target = isChatTab(tab) ? resolvedChatTarget(tab) : tab;
+  const windowId = findPaneTabWindow(layouts, target);
+  if (windowId === undefined) return null;
+  const layout = windowPaneLayout(layouts, windowId);
+  const pane = findChatPane(layout, target);
+  if (!pane) return null;
+  return {
+    disabled:
+      pane.tabs.length < 2 || !canAddChatPane(layout, pane.id, "right", chatPaneGridSize(windowId)),
+    run: () => dropChatPaneTab(target, { paneId: pane.id, direction: "right" }),
+  };
+}
+
 export function keepChatPaneTab(target: PaneTab) {
   if (!isChatTab(target)) {
     const surface = readToolSurface(target);

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 
 import {
+  buildSharedThreadMenuItems,
   buildSidebarThreadMenuItems,
   buildThreadActionMenuItems,
   type ThreadActionMenuState,
@@ -112,6 +113,57 @@ describe("buildSidebarThreadMenuItems", () => {
       "continue-elsewhere",
       "archive",
       "delete",
+    ]);
+  });
+});
+
+describe("buildSharedThreadMenuItems", () => {
+  it("leaves out what a thread cannot do and keeps the order of the rest", () => {
+    const shared = {
+      ...baseState,
+      canFind: true,
+      branch: "main",
+      grouped: false,
+      canMoveWorkspace: true,
+      canContinueElsewhere: true,
+      canShareWithGuest: true,
+      canOpenToSide: true,
+      confirmsDelete: true,
+    };
+    const ids = (state: Parameters<typeof buildSharedThreadMenuItems>[0]) =>
+      buildSharedThreadMenuItems(state).map((item) =>
+        item.separatorBefore ? `| ${item.id}` : item.id,
+      );
+    expect(ids({ ...shared, isSideChat: false })).toEqual([
+      "find",
+      "| open-to-side",
+      "| pin",
+      "snooze",
+      "settle",
+      "mark-unread",
+      "| rename",
+      "regenerate-title",
+      "group",
+      "move-workspace",
+      "auto-settle",
+      "| new-thread-on-branch",
+      "continue-elsewhere",
+      "share-guest",
+      "copy-thread",
+      "copy",
+      "| archive",
+      "delete",
+    ]);
+    expect(ids({ ...shared, canFind: false, isSideChat: true, canTurnIntoSession: true })).toEqual([
+      "open-to-side",
+      "| settle",
+      "mark-unread",
+      "| rename",
+      "regenerate-title",
+      "turn-into-session",
+      "| copy-thread",
+      "copy",
+      "| delete",
     ]);
   });
 });

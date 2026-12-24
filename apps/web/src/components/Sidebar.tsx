@@ -152,6 +152,8 @@ import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { useVscodeLayout } from "../vscodeLayout";
+import { registerListedInSection } from "./sidebar/listedInSection";
+import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
@@ -1133,7 +1135,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     requestThreadGroupUnpinConfirmation,
     requestThreadsUnpinConfirmation,
     turnThreadIntoProject,
-    leaveThreadSection,
     reorderPinnedThread,
     reorderActiveThread,
     markThreadUnread,
@@ -3591,18 +3592,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
-  const leaveSection = async (thread: EnvironmentThreadShell) => {
-    const result = await leaveThreadSection(thread);
-    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
-    toastManager.add(
-      stackedThreadToast({
-        type: "error",
-        title: gt`Could not show the thread in the project list`,
-        description:
-          thrownErrorMessage(squashAtomCommandFailure(result), messages) ?? gt`An error occurred.`,
-      }),
-    );
-  };
+  const { readMenuOf, showMenu } = useThreadActionMenu({
+    threadRef: null,
+    projectCwd: null,
+    canShareWithGuest: false,
+  });
+  const readListedInSection = useStableCallback((threadRef: ScopedThreadRef) =>
+    placement.homeByThread.has(scopedThreadKey(threadRef)),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this sidebar's sections in the module-level lookup every thread menu reads
+  useEffect(() => registerListedInSection(readListedInSection), [readListedInSection]);
 
   const handleThreadContextMenu = useStableCallback(
     (
@@ -3625,6 +3624,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           await handleMultiSelectContextMenu(position, source);
           return;
         }
+        if (vscodeLayout) {
+          showMenu(
+            () =>
+              readMenuOf(
+                threadRef,
+                fromSearch
+                  ? {}
+                  : {
+                      onStartRename: () => {
+                        const title = readThreadShell(threadRef)?.title;
+                        if (title !== undefined) startThreadRename(threadRef, title);
+                      },
+                    },
+              ),
+            position,
+            source,
+          );
+          return;
+        }
         // Search results also reach threads in collapsed shelves, which are not rendered rows.
         const thread =
           threadByKeyRef.current.get(threadKey) ??
@@ -3639,7 +3657,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const isSettled = settledThreadKeysRef.current.has(threadKey);
         const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
         const isPinned = thread.pinnedAt != null;
-        const listedInSection = placement.homeByThread.has(threadKey);
         const snoozePresets = resolveSnoozePresets(
           new Date(),
           timestampFormat,
@@ -3657,9 +3674,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   AuthOrchestrationOperateScope,
                 ),
                 canTriage: threadTriagePermitted(threadRef.environmentId),
-                ...(vscodeLayout
-                  ? { canOpenToSide: layout.canOpenThreadToSide({ kind: "server", threadRef }) }
-                  : {}),
                 ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
                   ? { grouped: !!thread.group }
                   : {}),
@@ -3689,11 +3703,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 supports: {
                   settlement: configLoaded,
                   snooze: configLoaded,
-                  // A pin has no place to show while the thread's section lists it.
-                  pinning: configLoaded && !listedInSection,
+                  pinning: configLoaded,
                   titleRegeneration: configLoaded,
                 },
-                canLeaveSection: listedInSection,
                 snoozePresets,
                 confirmsDelete: confirmThreadDelete,
               },
@@ -3725,17 +3737,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         switch (clicked.value) {
-          case "open-to-side":
-            layout?.openThreadToSide({ kind: "server", threadRef });
-            return;
           case "group":
             openThreadGroupDialog({ kind: "add", threads: [thread] });
             return;
           case "ungroup":
             void setThreadGroups(ungrouped([thread]));
-            return;
-          case "leave-section":
-            void leaveSection(thread);
             return;
           case "popout":
             if (wasPoppedOut) returnThread(threadRef);
