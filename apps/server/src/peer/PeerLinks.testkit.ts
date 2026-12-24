@@ -8,6 +8,7 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -91,6 +92,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
     const bearers = yield* Ref.make<ReadonlyArray<string>>([]);
     const probes = yield* Ref.make(0);
     const asleep = yield* Ref.make(false);
+    const linkBack = yield* Ref.make(Option.none<PeerLink>());
     const tunnelHostname = yield* Ref.make<string | undefined>(undefined);
     const unanswered = yield* Queue.unbounded<void>();
     const wake = yield* Deferred.make<void>();
@@ -132,6 +134,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
           })),
         ),
     });
+    const layerLinkBack = Layer.mock(PeerLinks.PeerLinks)({ get: () => Ref.get(linkBack) });
     const layerRoutes = Layer.mergeAll(
       HttpApiBuilder.layer(PeerTestApi).pipe(
         Layer.provide(
@@ -144,6 +147,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
             Layer.provide(PeerClientPairing.layerIssuer),
             Layer.provide(PeerSettingsSecretCopy.layerReceiver),
             Layer.provide(EverywhereSync.layerChanges),
+            Layer.provide(layerLinkBack),
           ),
         ),
         Layer.provide(layerCloudLink),
@@ -181,6 +185,8 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
       bearers,
       /** How often its descriptor was asked for, as a probe of whether it answers. */
       probes,
+      /** Its own link to whoever asks, as it has it stored. */
+      linkBack,
       /** While set, its descriptor never answers, as a machine that is asleep. */
       asleep,
       /** One entry per descriptor request it left unanswered while asleep. */

@@ -3,6 +3,8 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
+import { AuthSessionId, EnvironmentId } from "./baseSchemas.ts";
+
 const MAX_ENTRIES = 4_000;
 const MAX_KEY_LENGTH = 640;
 const MAX_VALUE_BYTES = 64 * 1024;
@@ -211,6 +213,15 @@ export const ReadableEverywhereSettings = Schema.Record(Schema.String, Schema.Un
   ),
 );
 
+/** Who asks, only for finding this machine's own link to it. */
+export const PeerLinkEverywhereRequest = Schema.Struct({
+  environmentId: Schema.optionalKey(EnvironmentId),
+});
+
 /** What a machine that links here fetches, to keep what is newer. */
-export const PeerLinkEverywhereResponse = Schema.Struct({ entries: ReadableEverywhereSettings });
+export const PeerLinkEverywhereResponse = Schema.Struct({
+  entries: ReadableEverywhereSettings,
+  /** The session this machine's link to the asking one has there, which that one can look up. */
+  linkSessionId: Schema.optionalKey(AuthSessionId),
+});
 export type PeerLinkEverywhereResponse = typeof PeerLinkEverywhereResponse.Type;

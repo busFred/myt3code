@@ -136,13 +136,14 @@ export function failEnvironmentInvalidRequest(reason: EnvironmentRequestInvalidR
   );
 }
 
-export function failEnvironmentScopeRequired(requiredScope: AuthEnvironmentScope) {
+export function failEnvironmentScopeRequired(requiredScope: AuthEnvironmentScope, detail?: string) {
   return currentEnvironmentTraceId.pipe(
     Effect.flatMap((traceId) =>
       Effect.fail(
         new EnvironmentScopeRequiredError({
           code: "insufficient_scope",
           ...authScopeRequiredResponse(requiredScope),
+          ...(detail === undefined ? {} : { detail }),
           traceId,
         }),
       ),

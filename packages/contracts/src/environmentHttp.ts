@@ -109,7 +109,7 @@ import {
   EnvironmentSpeechStatus,
   EnvironmentSpeechTranscriptionResult,
 } from "./speech.ts";
-import { PeerLinkEverywhereResponse } from "./everywhereSettings.ts";
+import { PeerLinkEverywhereRequest, PeerLinkEverywhereResponse } from "./everywhereSettings.ts";
 import { PeerLinkClientPairingCredential, PeerLinkClientPairingRequest } from "./peerLink.ts";
 import {
   PeerLinkSettingsSecretRequest,
@@ -1357,7 +1357,7 @@ class EnvironmentPeerLinkHttpApi extends HttpApiGroup.make("peerLink")
   .add(
     HttpApiEndpoint.post("everywhere", "/api/peer-link/everywhere", {
       headers: OptionalBearerHeaders,
-      payload: Schema.Struct({}),
+      payload: PeerLinkEverywhereRequest,
       success: PeerLinkEverywhereResponse,
       error: [
         EnvironmentHttpUnauthorizedError,

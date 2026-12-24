@@ -115,7 +115,12 @@ export class ProjectNotEmptyError extends Schema.TaggedError<ProjectNotEmptyErro
 /** A change the project's rules refuse, such as an invalid script ID: the caller's input is wrong, nothing failed. */
 export class ProjectInvalidError extends Schema.TaggedError<ProjectInvalidError>()(
   "ProjectInvalidError",
-  { projectId: ProjectId, detail: Schema.String },
+  {
+    projectId: ProjectId,
+    detail: Schema.String,
+    /** Refused for a right the caller lacks. */
+    requiredScope: Schema.optionalKey(AuthEnvironmentScope),
+  },
 ) {
   override get message(): string {
     return this.detail;
