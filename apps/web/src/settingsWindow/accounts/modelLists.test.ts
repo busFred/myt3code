@@ -17,9 +17,11 @@ import {
   modelsOutOfPicker,
   moveModel,
   putModelIn,
+  putModelsBack,
   readModelList,
   resolveModelLists,
   starModel,
+  takeAllModelsOut,
   takeModelOut,
 } from "./modelLists";
 
@@ -55,6 +57,23 @@ const read = (settings: ServerSettings, of = models) =>
   readModelList(resolveModelPreferences(settings), claude, of);
 
 describe("model list edits", () => {
+  it("brings back the same picker after everything was taken out and added again", () => {
+    const own = model("mine", true);
+    const all = [...models, own];
+    const before = moveModel(starModel(empty, "sonnet", true), "haiku", "opus", all);
+    const out = takeAllModelsOut(before, all);
+    expect(shown(out, all)).toEqual(["mine"]);
+    expect(
+      shown(
+        putModelsBack(
+          out,
+          models.map(({ slug }) => slug),
+        ),
+        all,
+      ),
+    ).toEqual(shown(before, all));
+  });
+
   it("survives a save on a server and leaves other accounts alone", () => {
     const other = ProviderInstanceId.make("claude_work");
     const before: ServerSettings = {

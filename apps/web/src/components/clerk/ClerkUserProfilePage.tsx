@@ -1,9 +1,10 @@
 import { T } from "gt-react";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useContext } from "react";
 
 import { cn } from "../../lib/utils";
+import { SettingsPresenterContext } from "../settings/settingsPresenter";
 import { Button } from "../ui/button";
 
 export function ClerkUserProfilePage({
@@ -19,6 +20,14 @@ export function ClerkUserProfilePage({
   readonly description?: ReactNode;
   readonly title: ReactNode;
 }) {
+  const presenter = useContext(SettingsPresenterContext);
+  if (presenter !== null) {
+    return (
+      <presenter.Section title={title} description={description} action={action}>
+        <div className="mt-2">{children}</div>
+      </presenter.Section>
+    );
+  }
   return (
     <div className={cn("w-full min-w-0 text-foreground", className)}>
       <header className="flex flex-col gap-3 pb-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:pr-8">

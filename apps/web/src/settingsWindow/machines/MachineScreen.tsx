@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusText } from "@t3tools/client-runtime/connection";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  atomCommandFailureMessage,
+  isAtomCommandInterrupted,
+  runAtomCommand,
+} from "@t3tools/client-runtime/state/runtime";
 import {
   AuthAccessWriteScope,
   AuthSettingsWriteScope,
@@ -13,10 +17,15 @@ import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { ENVIRONMENT_MACHINE_KIND_LABELS } from "~/components/EnvironmentMachineIcon";
+import { useConnectionDiagnosis } from "~/components/settings/ConnectionDiagnosisDetails";
+import { toastManager } from "~/components/ui/toast";
+import { requestConfirmDialog } from "~/confirmDialog";
 import { environmentCatalog } from "~/connection/catalog";
+import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { type EnvironmentPresentation, useEnvironments } from "~/state/environments";
+import { forgetRemovedEnvironment, rememberRemovedEnvironment } from "~/state/pairedMachineLinks";
 import { useEnvironmentScope } from "~/state/session";
 import { resolveServerConfigVersionMismatch } from "~/versionSkew";
 
@@ -34,8 +43,9 @@ import { SubScreen } from "../ui/SubScreen";
 import { type LinkPairOutcome, linkPairKey, planLinks } from "./machineLinks";
 import type { ComputerRow } from "./machineList";
 import { nameList } from "./MachineListSection";
+import { removalWaitsFor } from "./machineRemoval";
 import { confirmMine, linkMachinesAtom, machineListAtom, runLinks } from "./machinesState";
-import { mineStore, sayComputer } from "./machinesStore";
+import { mineStore, openLinksStore, removalStore, sayComputer } from "./machinesStore";
 import { blockText } from "./linkTexts";
 import { removingAtom } from "./removing";
 
@@ -58,13 +68,15 @@ export function MachineScreen({ environmentId }: { readonly environmentId: Envir
       help={
         environment === undefined
           ? gt`Another machine links to it, but this app is not connected to it.`
-          : connectionStatusText(environment.connection, m)
+          : environment.entry.enabled
+            ? connectionStatusText(environment.connection, m)
+            : gt`Switched off in this app.`
       }
     >
       {environment === undefined ? null : <MachineBasics environment={environment} />}
       <SignedInFrom row={row} />
       {environment === undefined ? null : <MachineConnection environment={environment} row={row} />}
-      <RemoveRow row={row} />
+      <RemoveRow row={row} environment={environment} />
     </SubScreen>
   );
 }
@@ -181,6 +193,7 @@ function MachineConnection({
   const mine = useAtomValue(mineStore.atom);
   const [busy, setBusy] = useState(false);
   const [outcomes, setOutcomes] = useState<ReadonlyMap<string, LinkPairOutcome>>(new Map());
+  const { diagnosis } = useConnectionDiagnosis(environment);
   const mismatch = resolveServerConfigVersionMismatch(environment.serverConfig, m);
   const isMine = mine?.includes(row.environmentId) === true;
   const chosen = new Set([...(mine ?? []), row.environmentId]);
@@ -201,18 +214,30 @@ function MachineConnection({
   const online = environment.connection.phase === "connected";
   return (
     <Section title={<T>Connection</T>}>
-      {online ? null : (
+      {canLeave(environment) ? <UseHere environment={environment} /> : null}
+      {online || !environment.entry.enabled ? null : (
         <Row
           name={<T>Status</T>}
-          help={connectionStatusText(environment.connection, m)}
+          help={diagnosis?.headline ?? connectionStatusText(environment.connection, m)}
           control={
-            <ButtonControl
-              onClick={() =>
-                void runAtomCommand(appAtomRegistry, environmentCatalog.retryNow, row.environmentId)
-              }
-            >
-              <T>Try again</T>
-            </ButtonControl>
+            <>
+              {diagnosis === null ? null : (
+                <ButtonControl onClick={() => openScreen("why", row.environmentId)}>
+                  <T context="button, opens the reason a machine can't be reached">Why?</T>
+                </ButtonControl>
+              )}
+              <ButtonControl
+                onClick={() =>
+                  void runAtomCommand(
+                    appAtomRegistry,
+                    environmentCatalog.retryNow,
+                    row.environmentId,
+                  )
+                }
+              >
+                <T>Try again</T>
+              </ButtonControl>
+            </>
           }
         />
       )}
@@ -294,7 +319,98 @@ function MachineConnection({
   );
 }
 
-function RemoveRow({ row }: { readonly row: ComputerRow }) {
+/** The app's own machine has no connection of its own to end. */
+const canLeave = ({ entry }: EnvironmentPresentation) =>
+  entry.target._tag !== "PrimaryConnectionTarget" && !isDesktopLocalConnectionTarget(entry.target);
+
+function UseHere({ environment }: { readonly environment: EnvironmentPresentation }) {
+  const gt = useGT();
+  const m = useMessages();
+  const { environmentId, entry } = environment;
+  const setEnabled = async (enabled: boolean) => {
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      environmentCatalog.setEnabled,
+      { environmentId, enabled },
+      { reportFailure: false },
+    );
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    toastManager.add({
+      type: "error",
+      title: gt`Not changed`,
+      description: atomCommandFailureMessage(result, m),
+    });
+  };
+  return (
+    <Row
+      name={<T>Use it in this app</T>}
+      help={<T>Off, it stays in your list and keeps its access.</T>}
+      control={<SwitchControl checked={entry.enabled} onChange={(on) => void setEnabled(on)} />}
+    />
+  );
+}
+
+/** Takes a machine out of this app only. Nothing is signed out, so no removal is recorded. */
+function ForgetHere({ environment }: { readonly environment: EnvironmentPresentation }) {
+  const gt = useGT();
+  const m = useMessages();
+  const { go } = useSettingsWindowLocation();
+  const { environmentId, label } = environment;
+  // Only this app finishes a removal it started, so it has to keep reaching the machines left.
+  const waiting = useAtomValue(removalStore.atom).find((removal) =>
+    removalWaitsFor(removal).some((machine) => machine.environmentId === environmentId),
+  );
+  const forget = async () => {
+    const sure = await requestConfirmDialog(
+      gt`Forget ${{ machine: label }} on this device? It keeps its access to your other machines.`,
+      { variant: "destructive" },
+    );
+    if (sure !== true) return;
+    // First, so that nothing adds it again by itself while it goes.
+    rememberRemovedEnvironment(environmentId);
+    const result = await runAtomCommand(appAtomRegistry, environmentCatalog.remove, environmentId, {
+      reportFailure: false,
+    });
+    if (result._tag === "Success") {
+      openLinksStore.update((pairs) =>
+        pairs.filter(({ from, to }) => from !== environmentId && to !== environmentId),
+      );
+      return go({ page: "machines-list" });
+    }
+    forgetRemovedEnvironment(environmentId);
+    if (isAtomCommandInterrupted(result)) return;
+    toastManager.add({
+      type: "error",
+      title: gt`Not forgotten`,
+      description: atomCommandFailureMessage(result, m),
+    });
+  };
+  return (
+    <Row
+      name={<T>Forget it on this device only</T>}
+      help={
+        waiting === undefined ? (
+          <T>It keeps its access to your other machines. To end that, remove it.</T>
+        ) : (
+          gt`Removing ${{ name: waiting.name }} still waits for this machine. Finish or stop that first.`
+        )
+      }
+      control={
+        <ButtonControl disabled={waiting !== undefined} onClick={() => void forget()}>
+          <T context="verb, takes a machine out of this app">Forget</T>
+        </ButtonControl>
+      }
+    />
+  );
+}
+
+function RemoveRow({
+  row,
+  environment,
+}: {
+  readonly row: ComputerRow;
+  readonly environment: EnvironmentPresentation | undefined;
+}) {
   const gt = useGT();
   const { openScreen } = useSettingsWindowLocation();
   const reason = useKeepReason(row);
@@ -317,6 +433,9 @@ function RemoveRow({ row }: { readonly row: ComputerRow }) {
           </ButtonControl>
         }
       />
+      {environment !== undefined && canLeave(environment) ? (
+        <ForgetHere environment={environment} />
+      ) : null}
     </Section>
   );
 }

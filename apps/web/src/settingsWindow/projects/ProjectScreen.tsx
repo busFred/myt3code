@@ -117,6 +117,15 @@ function ProjectRows(view: ProjectView) {
             </ButtonControl>
           }
         />
+        <Row
+          name={gt`Tools`}
+          help={gt`MCP servers agents get in this project.`}
+          control={
+            <ButtonControl onClick={() => openScreen("tools", group.projectKey)}>
+              <T>Manage</T>
+            </ButtonControl>
+          }
+        />
         <Panel>
           {group.memberProjects.map(({ environmentId, id, environmentLabel }) => (
             <ProjectSourceControlAccountRow

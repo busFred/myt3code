@@ -179,7 +179,7 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
   const editDisabledReason =
     writeDisabledReason ??
     (canManage && projectScoped
-      ? gt`These servers apply to the whole environment. Select All projects to change them.`
+      ? gt`These servers are for every project. Change them on the Tools page.`
       : undefined);
   const policy = useManagedPolicy(environmentId);
   // A locked server keeps its sign-in too: removing it would sign out, then fail to save.

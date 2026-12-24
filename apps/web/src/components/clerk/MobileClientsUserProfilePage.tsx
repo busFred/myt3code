@@ -107,7 +107,7 @@ function EmptyMobileClients() {
       </EmptyMedia>
       <EmptyHeader>
         <EmptyTitle>
-          <T>No mobile clients</T>
+          <T>No phones yet</T>
         </EmptyTitle>
         <EmptyDescription>
           <T>
@@ -130,8 +130,8 @@ export function MobileClientsUserProfilePage() {
 
   return (
     <ClerkUserProfilePage
-      title={gt`Mobile clients`}
-      description={gt`Mobile devices that get notifications from your environments.`}
+      title={gt`Phones and tablets`}
+      description={gt`They get notifications from your machines.`}
       action={
         <ClerkUserProfileRefreshButton
           isPending={devicesState.isPending}
@@ -147,7 +147,7 @@ export function MobileClientsUserProfilePage() {
           >
             <div>
               <p className="font-medium text-destructive-foreground">
-                <T>Could not load mobile clients</T>
+                <T>Could not load your phones</T>
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">{devicesState.error}</p>
             </div>

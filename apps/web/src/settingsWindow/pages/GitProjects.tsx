@@ -2,6 +2,7 @@ import { part, plural, T, useGT } from "gt-react";
 
 import { ProjectRepositoriesSettings } from "~/components/settings/ProjectRepositoriesSettings";
 import { ThreadsSettingsPanel } from "~/components/settings/SettingsPanels";
+import { useSettingsScope } from "~/components/settings/SettingsScopeContext";
 import { useSettingsProjectGroups } from "~/components/settings/useSettingsProjectGroups";
 import { ProjectFavicon } from "~/components/ProjectFavicon";
 
@@ -15,6 +16,7 @@ import { OneMachine } from "../machineScope";
 import { Panel, PanelContent, PanelRows } from "../PanelRows";
 import { ActionsScreen } from "../projects/ActionsScreen";
 import { ProjectScreen } from "../projects/ProjectScreen";
+import { ToolsScreen } from "../projects/ToolsScreen";
 import { AddButton } from "../ui/AddButton";
 import { ButtonControl } from "../ui/controls";
 import { ListRow } from "../ui/ListRow";
@@ -31,6 +33,9 @@ export default function GitProjects() {
     return <ProjectScreen projectKey={screen.item} />;
   }
   if (screen?.name === "repositories") return <RepositoriesScreen projectKey={screen.item} />;
+  if (screen?.name === "tools" && screen.item !== undefined) {
+    return <ToolsScreen projectKey={screen.item} />;
+  }
   if (screen?.name === "actions") return <ActionsScreen item={screen.item} />;
   if (screen?.name === "words" && screen.item !== undefined) {
     return (
@@ -115,12 +120,30 @@ export default function GitProjects() {
               <PanelRows ids={["add-project-starts-in"]}>
                 <ThreadsSettingsPanel />
               </PanelRows>
+              <ImportProjects />
             </>
           )}
         </OneMachine>
         <EverywhereRow id="ghq-clone-layout" />
       </Section>
     </Page>
+  );
+}
+
+/** What the Welcome page brings in, for the machine picked above. */
+function ImportProjects() {
+  const { environment } = useSettingsScope();
+  return environment === null ? null : (
+    <Row
+      id="import-projects"
+      control={
+        <ButtonControl
+          onClick={() => void openInMainWindow(`/welcome#projects:${environment.environmentId}`)}
+        >
+          <T context="verb, opens a page">Open</T>
+        </ButtonControl>
+      }
+    />
   );
 }
 

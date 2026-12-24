@@ -23,6 +23,7 @@ import {
   mergeEverywhere,
   newerEntries,
   projectOverridePatch,
+  readDefault,
   serverSettingPatch,
   setEverywhereEntry,
   valueOnMachine,
@@ -76,6 +77,15 @@ export function readClientSetting(setting: string): Json | undefined {
   return clientSettingChecks.has(key)
     ? (getClientSettings()[key as keyof ClientSettings] as Json)
     : undefined;
+}
+
+/** T3 Code's own value of a setting, to go back to. */
+export function standardValue(setting: string): Json | undefined {
+  if (!isClientSetting(setting)) return readDefault(setting);
+  const key = clientKey(setting);
+  return isLocalKey(key)
+    ? localSetting(key).standard
+    : (DEFAULT_CLIENT_SETTINGS[key as keyof ClientSettings] as Json | undefined);
 }
 
 const startValues = new Map<string, Json>();

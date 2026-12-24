@@ -36,10 +36,13 @@ import {
   modelsOutOfPicker,
   moveModel,
   putModelIn,
+  putModelsBack,
   starModel,
+  takeAllModelsOut,
   takeModelOut,
 } from "./modelLists";
 import type { ModelListScope } from "./useModelLists";
+import { SectionHeading } from "../ui/Section";
 
 type ModelListEdit = (list: ModelList, models: ReadonlyArray<ServerProviderModel>) => ModelList;
 
@@ -115,6 +118,17 @@ export function ModelsInPicker({
 
   return (
     <div>
+      <SectionHeading
+        action={
+          shown.some((model) => !model.isCustom) ? (
+            <Button size="micro" variant="link" onClick={() => save(takeAllModelsOut)}>
+              <T context="button, takes every model out of the picker">Remove all</T>
+            </Button>
+          ) : null
+        }
+      >
+        <T>Models in the picker</T>
+      </SectionHeading>
       {machines.length > 1 ? (
         <>
           <ToggleGroup
@@ -234,9 +248,23 @@ export function ModelsInPicker({
       )}
 
       <div className="mt-3 mb-1.5 flex items-center justify-between gap-2.5">
-        <h3 className="text-sm font-semibold text-muted-foreground">
-          {gt`Not in the picker (${{ count: rest.length }})`}
-        </h3>
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-semibold text-muted-foreground">
+            {gt`Not in the picker (${{ count: rest.length }})`}
+          </h3>
+          {found.length === 0 ? null : (
+            <Button
+              size="micro"
+              variant="link"
+              onClick={() => {
+                const slugs = found.map(({ slug }) => slug);
+                save((now) => putModelsBack(now, slugs));
+              }}
+            >
+              {wanted === "" ? <T>Add all</T> : <T>Add these</T>}
+            </Button>
+          )}
+        </div>
         <div className="w-47.5 max-w-[55%]">
           <Input
             size="compact"

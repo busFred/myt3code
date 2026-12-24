@@ -28,6 +28,7 @@ import {
   readClientSetting,
   setDifference,
   setProjectOnOlderMachines,
+  standardValue,
   subscribeClientSetting,
 } from "./everywhereStore";
 import {
@@ -100,6 +101,8 @@ export interface EverywhereSetting {
   readonly places: SettingPlaces;
   /** Saves a value for everywhere, a machine or a project; undefined makes it the same again. */
   readonly set: (scope: EverywhereScope, value: Schema.Json | undefined) => void;
+  /** T3 Code's own value; undefined where it has none. */
+  readonly standard: Schema.Json | undefined;
 }
 
 /**
@@ -163,9 +166,17 @@ export function useEverywhereSetting(
       saveOne(name, scope, values?.[name]);
     }
   };
-  if (part === undefined) return { places: whole, set: save };
+  const standards = names.map(standardValue);
+  const standard =
+    typeof setting === "string"
+      ? standards[0]
+      : standards.includes(undefined)
+        ? undefined
+        : (Object.fromEntries(names.map((name, index) => [name, standards[index]])) as Schema.Json);
+  if (part === undefined) return { places: whole, set: save, standard };
   return {
     places: placesOfPart(whole, part),
+    standard: part.read(standard ?? null),
     set: (scope, value) => {
       for (const change of changesForPart(whole, part, scope, value)) {
         save(change.scope, change.value);
