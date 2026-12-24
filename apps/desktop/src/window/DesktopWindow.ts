@@ -310,10 +310,10 @@ function readDisplayWorkAreasOrEmpty(): readonly DisplayBounds[] {
 }
 
 /**
- * The bounds to save for a pop-out. At a display scale like 125 % a window reads back up to 2 px
+ * The bounds to save for a window. At a display scale like 125 % a window reads back up to 2 px
  * off what it was given, so saving that would change the window a little on every restart.
  */
-function settledPopoutBounds(
+function settledWindowBounds(
   actual: DisplayBounds,
   requested: Partial<DisplayBounds>,
 ): DisplayBounds {
@@ -801,6 +801,9 @@ export const make = Effect.gen(function* () {
       return Option.none();
     }
 
+    // See `popout.setBounds` below: a restored window would come back larger each time.
+    if (restoredPersistedBounds) window.setBounds(persistedBounds);
+
     if (isWsl) WslImagePaste.trackWslImagePaste(window.webContents);
     pendingMainReveals.set(window, Effect.void);
     yield* rendererHistory.register(window.webContents, { surface: "main" });
@@ -815,6 +818,7 @@ export const make = Effect.gen(function* () {
       restoredPersistedBounds
         ? { bounds: persistedBounds, isMaximized: persistedSettings.mainWindowMaximized }
         : null,
+      (bounds) => (restoredPersistedBounds ? settledWindowBounds(bounds, persistedBounds) : bounds),
     );
     const fallbackWindowBounds = boundsPersistenceEnabled
       ? null
