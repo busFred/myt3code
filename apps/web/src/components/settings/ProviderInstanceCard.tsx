@@ -246,7 +246,7 @@ export function deriveProviderModelsForDisplay(input: {
   return [...serverModels, ...customModels];
 }
 
-function ProviderAuthEmail(props: { readonly email: string | undefined }) {
+export function ProviderAuthEmail(props: { readonly email: string | undefined }) {
   const gt = useGT();
   const email = props.email?.trim();
   if (!email) return null;
@@ -313,14 +313,14 @@ function ProviderVersionUpdateAction(props: {
   );
 }
 
-function readProviderEnvironmentVariable(
+export function readProviderEnvironmentVariable(
   environment: ReadonlyArray<ProviderInstanceEnvironmentVariable> | undefined,
   name: string,
 ): ProviderInstanceEnvironmentVariable | undefined {
   return environment?.find((variable) => variable.name === name);
 }
 
-function providerEnvironmentWithoutNames(
+export function providerEnvironmentWithoutNames(
   environment: ReadonlyArray<ProviderInstanceEnvironmentVariable> | undefined,
   names: ReadonlySet<string>,
 ): ReadonlyArray<ProviderInstanceEnvironmentVariable> {
@@ -373,7 +373,7 @@ export function nextProviderEnvironmentWithFieldSecret(
     : [...others, { name: field.name, value: secret, sensitive: true }];
 }
 
-function ProviderEnvironmentFieldRow(props: {
+export function ProviderEnvironmentFieldRow(props: {
   readonly field: ProviderEnvironmentField;
   readonly variable: ProviderInstanceEnvironmentVariable | undefined;
   readonly idPrefix: string;

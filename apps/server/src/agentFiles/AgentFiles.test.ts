@@ -249,6 +249,55 @@ it.effect("creates and imports skills without replacing one or copying links", (
   ),
 );
 
+it.effect("deletes the user's own skills only, and never through a link", () =>
+  withHome(({ home, agentFiles, put, link, text }) =>
+    Effect.gen(function* () {
+      const remove = (file: string) => failureOf(agentFiles.remove({ path: `${home}/${file}` }));
+      const cached = ".codex/plugins/cache/shop/writer/1.0.0/skills/notes";
+      yield* put(`${cached}/SKILL.md`, SKILL);
+      yield* put("work/notes/SKILL.md", "work");
+      yield* put(".claude/CLAUDE.md", "rules");
+      yield* put(".claude/skills/notes/SKILL.md", SKILL);
+      yield* put(".claude/skills/notes/a.md", "a");
+      yield* link("work/notes", ".claude/skills/notes/shared");
+      yield* link("work/notes", ".claude/skills/outside");
+      yield* link(cached, ".claude/skills/plugin");
+      yield* link(".claude/skills/notes", ".agents/skills/notes");
+
+      const codex = (yield* agentFiles.skills).repositories[0];
+      assert.deepInclude(codex, { name: "shop", agent: "Codex", editable: false });
+
+      for (const file of [
+        ".claude/skills",
+        ".claude/CLAUDE.md",
+        ".claude/skills/../CLAUDE.md",
+        "work/notes",
+        `${cached}/SKILL.md`,
+        ".claude/skills/outside/SKILL.md",
+        ".claude/skills/notes/shared/SKILL.md",
+        ".claude/skills/plugin/SKILL.md",
+        ".agents/skills/notes/SKILL.md",
+      ]) {
+        assert.strictEqual(yield* remove(file), "outside", file);
+      }
+      assert.strictEqual(yield* remove(".claude/skills/outside"), "allowed");
+      assert.strictEqual(yield* remove(".claude/skills/plugin"), "allowed");
+      assert.strictEqual(yield* remove(".claude/skills/notes/a.md"), "allowed");
+      assert.strictEqual(yield* remove(".claude/skills/notes"), "allowed");
+      assert.strictEqual(yield* text("work/notes/SKILL.md"), "work");
+      assert.strictEqual(yield* text(`${cached}/SKILL.md`), SKILL);
+
+      // The link that led to the deleted skill stays listed, so it can go too.
+      const left = (yield* agentFiles.skills).ownSkills;
+      assert.deepStrictEqual(
+        left.map(({ location }) => location),
+        ["~/.agents/skills/notes"],
+      );
+      assert.strictEqual(yield* remove(".agents/skills/notes"), "allowed");
+    }),
+  ),
+);
+
 it.effect("shows the text each agent gets from T3 Code", () =>
   withHome(({ agentFiles }) =>
     Effect.gen(function* () {

@@ -6,6 +6,7 @@ import { cn } from "~/lib/utils";
 import { type SettingId, settingDefinition, settingFitsThisComputer } from "../registry";
 import type { SettingDefinition } from "../registry/types";
 import { RowLabelContext } from "./rowLabel";
+import { useSettingsSearch } from "../searchContext";
 import { SectionOfOneMachine } from "./sectionMachine";
 import { useSettingTarget } from "./settingTarget";
 
@@ -23,12 +24,20 @@ interface RowProps {
   readonly note?: ReactNode;
   /** Puts a tall control, such as a text box or a list, below the name at full width. */
   readonly wide?: boolean;
+  /** Another id links may name the row by, for a row the registry does not list. */
+  readonly anchor?: string | undefined;
+  /** Beside the name, such as a reset button. */
+  readonly badge?: ReactNode;
+  /** Full-width content below the row, such as a preview or a list. */
+  readonly children?: ReactNode;
 }
 
 /** One setting: its name, a line of help, and its control on the right. */
 export function Row({ id, ...props }: RowProps) {
   const setting = id === undefined ? undefined : settingDefinition(id);
+  const search = useSettingsSearch();
   if (setting !== undefined && !settingFitsThisComputer(setting)) return null;
+  if (search && (id === undefined || !search.ids.has(id))) return null;
   return <VisibleRow {...props} setting={setting} />;
 }
 
@@ -37,25 +46,30 @@ function VisibleRow({
   name,
   help,
   control,
-  indent = setting?.indent === true,
+  indent: ownIndent,
   more,
   note,
   wide = false,
+  anchor,
+  badge,
+  children,
 }: Omit<RowProps, "id"> & { readonly setting: SettingDefinition | undefined }) {
+  const indent = ownIndent ?? setting?.indent === true;
   const m = useMessages();
   const nameId = useId();
   const helpId = useId();
-  const targetRef = useSettingTarget(setting);
+  const targetRef = useSettingTarget(setting, anchor);
+  const countRow = useSettingsSearch()?.countRow;
   const ofOneMachine = use(SectionOfOneMachine);
   const shownHelp = help ?? (setting?.help === undefined ? undefined : m(setting.help));
   return (
     <div
-      ref={targetRef}
-      id={setting?.id}
+      ref={countRow ?? targetRef}
+      id={setting?.id ?? anchor}
       tabIndex={-1}
       data-slot="setting-row"
       className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border py-2.5 outline-none",
+        "@container/settings-row flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border py-2.5 outline-none",
         indent && "ps-6",
       )}
     >
@@ -69,6 +83,7 @@ function VisibleRow({
               <T>this computer only</T>
             </span>
           ) : null}
+          {badge}
         </div>
         {shownHelp ? (
           <p id={helpId} className="mt-px text-xs leading-4.25 text-muted-foreground">
@@ -88,6 +103,7 @@ function VisibleRow({
         <div className="flex w-6.5 shrink-0 justify-center">{more}</div>
       </RowLabelContext>
       {note ? <div className="order-2 basis-full text-xs">{note}</div> : null}
+      {children ? <div className="order-3 min-w-0 basis-full">{children}</div> : null}
     </div>
   );
 }

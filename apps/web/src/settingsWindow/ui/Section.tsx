@@ -1,7 +1,10 @@
 import { useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
+import { cn } from "~/lib/utils";
+
 import { type SettingsSectionId, settingsSectionDefinition } from "../registry";
+import { useSettingsSearch } from "../searchContext";
 import { SectionOfOneMachine } from "./sectionMachine";
 
 /**
@@ -24,18 +27,39 @@ export function Section({
   readonly children: ReactNode;
 }) {
   const m = useMessages();
+  const searching = useSettingsSearch() !== null;
   const heading = title ?? (id === undefined ? "" : m(settingsSectionDefinition(id).name));
   return (
-    <section>
+    <section
+      className={cn(
+        "has-[>[data-slot=section-rows]:empty]:hidden",
+        // In search results a section without a matching row has nothing to show.
+        searching && "hidden has-data-[slot=setting-row]:block",
+      )}
+    >
       {heading === "" && !action ? (
         <div className="h-3" />
       ) : (
-        <div className="mt-5 mb-0.5 flex flex-wrap items-center gap-2">
-          <h2 className="text-sm font-semibold text-muted-foreground">{heading}</h2>
-          {action}
-        </div>
+        <SectionHeading action={action}>{heading}</SectionHeading>
       )}
-      <SectionOfOneMachine value={ofOneMachine}>{children}</SectionOfOneMachine>
+      <div data-slot="section-rows">
+        <SectionOfOneMachine value={ofOneMachine}>{children}</SectionOfOneMachine>
+      </div>
     </section>
+  );
+}
+
+export function SectionHeading({
+  action,
+  children,
+}: {
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="mt-5 mb-0.5 flex flex-wrap items-center gap-2">
+      <h2 className="text-sm font-semibold text-muted-foreground">{children}</h2>
+      {action}
+    </div>
   );
 }
