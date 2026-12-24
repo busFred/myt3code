@@ -1457,6 +1457,12 @@ function TerminalSessionViewport({
       <div
         ref={attachContainer}
         tabIndex={-1}
+        // Focus restored to this wrapper would ignore typing.
+        onFocus={(event) => {
+          if (event.target !== event.currentTarget) return;
+          if (readEnvironmentScope(environmentId, AuthTerminalOperateScope))
+            terminalRef.current?.focus();
+        }}
         className="relative h-full w-full overflow-hidden bg-(--terminal-background)"
       />
       {find.open ? (
