@@ -30,6 +30,7 @@ import {
 } from "./machinesState";
 import { removalStore } from "./machinesStore";
 import { sharedRemovalsAtom, takenBackAtom } from "./removing";
+import { useReadWait } from "./useReadWait";
 
 /** A row with a tick, for things the user chooses from. */
 export function TickRow({
@@ -130,9 +131,13 @@ function RemoveForm({
       ),
     ),
   ];
-  const [names, setNames] = useState<ReadonlySet<string>>(
-    () => new Set(linkNames.filter((saysFrom) => saysFrom === name)),
-  );
+  const [pickedNames, setPickedNames] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const isPicked = (saysFrom: string) => pickedNames.get(saysFrom) ?? saysFrom === name;
+  // Its sign-ins are known only from these lists: without them it would stay signed in somewhere.
+  const waited = useReadWait();
+  const isReading =
+    !waited &&
+    sources.some((source) => source.online && (source.access === null || source.links === null));
   const openToConnect = useAtomValue(openToConnectAtom);
   const [askConnect, setAskConnect] = useState(true);
   const [also, setAlso] = useState<ReadonlySet<string>>(new Set());
@@ -172,13 +177,13 @@ function RemoveForm({
           <Button
             size="sm"
             variant="destructive"
-            disabled={blocked || own.some((device) => device.thisClient)}
+            disabled={blocked || isReading || own.some((device) => device.thisClient)}
             onClick={() => {
               const isMarked = startRemoval({
                 name,
                 computer,
                 clients: [...own, ...through.filter((device) => also.has(device.id))],
-                linkNames: linkNames.filter((saysFrom) => names.has(saysFrom)),
+                linkNames: linkNames.filter(isPicked),
                 askConnect: askConnect && openToConnect.length > 0,
               });
               if (!isMarked) sayNotMarked(name, m);
@@ -190,6 +195,11 @@ function RemoveForm({
           <ButtonControl onClick={() => go({ page: "machines-list" })}>
             <T>Cancel</T>
           </ButtonControl>
+          {isReading && !blocked ? (
+            <p role="status" className="self-center text-sm text-muted-foreground">
+              <T>Reading your machines. This takes a few seconds.</T>
+            </p>
+          ) : null}
         </>
       }
     >
@@ -228,8 +238,8 @@ function RemoveForm({
                   ? undefined
                   : gt`${{ machines: nameList(claimers(saysFrom), m) }} says one of them is its own. Any machine can say that.`
               }
-              checked={names.has(saysFrom)}
-              onChange={(on) => setNames(flip(names, saysFrom, on))}
+              checked={isPicked(saysFrom)}
+              onChange={(on) => setPickedNames((current) => new Map(current).set(saysFrom, on))}
             />
           ))}
         </Section>
