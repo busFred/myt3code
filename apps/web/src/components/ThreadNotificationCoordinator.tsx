@@ -1,9 +1,8 @@
 import { getMessages, msg, mSource } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
-import {
-  type EnvironmentThreadShell,
-  type PendingSubagentRequest,
-  presentThreadShell,
+import type {
+  EnvironmentThreadShell,
+  PendingSubagentRequest,
 } from "@t3tools/client-runtime/state/models";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import type { AnyRouter } from "@tanstack/react-router";
@@ -34,13 +33,11 @@ import {
   unlockNotificationAudio,
 } from "../threadNotifications";
 import { resolveBackgroundThreadRequest } from "./backgroundThreadAnnouncement";
-import {
-  resolveThreadListStatus,
-  type ThreadListStatus,
-} from "@t3tools/client-runtime/state/thread-status";
+import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import {
   createThreadNotificationGate,
   isSnoozedForNotification,
+  resolveNotificationStatus,
   type ThreadNotificationKind,
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
@@ -329,9 +326,11 @@ export function startThreadNotifications(
         next.set(rawThread.id, prior);
         continue;
       }
-      const thread = presentThreadShell(environmentId, rawThread, subagentRequest);
-      let status = resolveThreadListStatus(thread);
-      if (status === "ready" && thread.latestRun?.status === "failed") status = "failed";
+      const { thread, status, finished } = resolveNotificationStatus(
+        environmentId,
+        rawThread,
+        subagentRequest,
+      );
       const needsAttention =
         status === "input" ||
         status === "action" ||
@@ -339,7 +338,10 @@ export function startThreadNotifications(
         status === "approval" ||
         status === "failed" ||
         status === "limited";
-      const requestId = needsAttention ? resolveBackgroundThreadRequest(thread).requestId : null;
+      const requestId =
+        needsAttention && status !== "failed" && status !== "limited"
+          ? resolveBackgroundThreadRequest(thread).requestId
+          : null;
       // Queued messages become the latest run while a request stays pending, so a request
       // with an id is keyed by that id alone and announces once.
       const attention = !needsAttention
@@ -347,8 +349,7 @@ export function startThreadNotifications(
         : requestId !== null
           ? `${status}:${requestId}`
           : `${thread.latestRun?.runId ?? ""}:${status}`;
-      const completed = status === "ready" && thread.latestRun?.status === "completed";
-      const settled = completed && !monitorHoldsWakeCompletion(rawThread);
+      const settled = finished && !monitorHoldsWakeCompletion(rawThread);
       const parsedCompletedAt = Date.parse(thread.latestRun?.completedAt ?? "");
       const completedAt = Number.isFinite(parsedCompletedAt) ? parsedCompletedAt : null;
       const state = {

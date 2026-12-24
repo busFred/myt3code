@@ -1,6 +1,7 @@
 import {
   type ChatAttachment,
   type CommandId,
+  GuestShareId,
   IsoDateTime,
   type MessageId,
   type ModelSelection,
@@ -489,7 +490,10 @@ export const Thread = {
     }),
   }),
 
-  autoSettle: (threadId: ThreadId): CommandBuilder => ({
+  autoSettle: (
+    threadId: ThreadId,
+    options: { readonly settledMsAgo?: number } = {},
+  ): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: "thread.auto-settle",
     threadId,
@@ -499,6 +503,13 @@ export const Thread = {
         commandId: ctx.nextCommandId("auto-settle"),
         threadId: tid,
         snapshotAt: yield* DateTime.now,
+        ...(options.settledMsAgo === undefined
+          ? {}
+          : {
+              settledAt: DateTime.subtract(yield* DateTime.now, {
+                milliseconds: options.settledMsAgo,
+              }),
+            }),
       };
     }),
   }),
@@ -542,6 +553,25 @@ export const Thread = {
         commandId: ctx.nextCommandId("promote"),
         threadId: tid,
       }),
+  }),
+
+  openGuestLink: (threadId: ThreadId, minutes: number): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: `thread.guest-share.open (${minutes} minutes)`,
+    threadId,
+    build: Effect.fn("Story.Thread.openGuestLink")(function* (ctx, tid) {
+      const commandId = ctx.nextCommandId("guest-link");
+      return {
+        type: "thread.guest-share.open" as const,
+        commandId,
+        threadId: tid,
+        shareId: GuestShareId.make(commandId),
+        host: "box.example",
+        expiresAt: IsoDateTime.make(
+          DateTime.formatIso(DateTime.add(yield* DateTime.now, { minutes })),
+        ),
+      };
+    }),
   }),
 
   /** `as` names the child thread so later steps can address it before its id is known. */
@@ -654,6 +684,8 @@ export const Thread = {
       readonly decision?: ProviderApprovalDecision;
       readonly answers?: ProviderUserInputAnswers;
       readonly feedback?: string;
+      readonly createdBy?: "user" | "agent";
+      readonly creationSource?: "web" | "mcp";
     },
   ): CommandBuilder => ({
     _tag: "CommandBuilder",

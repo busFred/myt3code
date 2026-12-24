@@ -201,6 +201,7 @@ import { EventSinkV2 } from "./EventSink.ts";
 import {
   decideGuestMessageSend,
   guestShareAfterCancelledSend,
+  guestShareIsLive,
   releasedGuestAttachmentIds,
   withoutGuestAttribution,
   decideGuestShareCommand,
@@ -780,10 +781,10 @@ function wakeWorkStartedAt(
 
 const threadPullRequestLinksEqual = Schema.toEquivalence(Schema.NullOr(ThreadLinkedPullRequest));
 
-/** Unfinished runs (including queued) or open requests block moving a thread to another project. */
+/** Unfinished runs (including queued) or blocking requests keep a thread's project and tools. */
 export function threadHasUnfinishedWork(records: {
   readonly runs: ReadonlyArray<{ readonly status: string }>;
-  readonly runtimeRequests: ReadonlyArray<{ readonly status: string }>;
+  readonly runtimeRequests: ReadonlyArray<Parameters<typeof isBlockingRuntimeRequest>[0]>;
 }): boolean {
   return (
     records.runs.some(
@@ -793,7 +794,7 @@ export function threadHasUnfinishedWork(records: {
         run.status !== "cancelled" &&
         run.status !== "interrupted" &&
         run.status !== "rolled_back",
-    ) || records.runtimeRequests.some((request) => request.status === "pending")
+    ) || records.runtimeRequests.some(isBlockingRuntimeRequest)
   );
 }
 
@@ -7067,7 +7068,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   /**
    * Side chats settle with their parent and share its time, which un-settle finds them by. One
-   * that runs or waits for the user stays open.
+   * that runs, waits for the user, still has messages to deliver or was used since then stays open.
    */
   const settleSideChats = Effect.fn("Orchestrator.settleSideChats")(function* (
     command: Extract<
@@ -7082,21 +7083,32 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (event) => event.type === "thread.settled" && event.threadId === command.threadId,
     );
     if (settled?.type !== "thread.settled" || settled.payload.settledAt === null) return;
+    const { settledAt } = settled.payload;
     for (const threadId of sideChatIds) {
       const shell = yield* projectionStore.getThreadShell(threadId).pipe(mapDispatchError(command));
       if (
         shell === null ||
         shell.archivedAt !== null ||
         shell.settledOverride === "settled" ||
-        threadShellNeedsUser(shell)
+        threadShellNeedsUser(shell) ||
+        [
+          shell.createdAt,
+          shell.latestUserMessageAt,
+          shell.latestRunRequestedAt,
+          shell.latestRunCompletedAt,
+        ].some((at) => at != null && DateTime.isGreaterThan(at, settledAt))
       )
         continue;
+      const { runs } = yield* projectionStore
+        .getThreadRecords(threadId, ["runs"], { runStatuses: ["queued"] })
+        .pipe(mapDispatchError(command));
+      if (runs.length > 0) continue;
       yield* dispatchThreadMutation(
         {
           type: "thread.settle",
           commandId: CommandId.make(`${command.commandId}:side-chat:${threadId}`),
           threadId,
-          settledAt: settled.payload.settledAt,
+          settledAt,
         },
         events,
         effects,
@@ -7441,9 +7453,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandType: command.type,
           cause,
         });
-      const { thread, runs } = yield* loadProjectionForCommand(command, ["runs"], {
-        turnItemTypes: [],
-      });
+      const { thread, contextTransfers } = yield* loadProjectionForCommand(
+        command,
+        ["contextTransfers"],
+        { contextTransferStatuses: ["pending"] },
+      );
       if (thread.deletedAt !== null || thread.archivedAt !== null) {
         return yield* reject(
           `Thread ${command.threadId} is ${thread.deletedAt === null ? "archived" : "deleted"}.`,
@@ -7452,9 +7466,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (thread.lineage.sideChat !== true) {
         return yield* reject(`Thread ${command.threadId} is not a side chat.`);
       }
-      // Opened during the parent's first turn: only a side chat's first message can build its
-      // context without a finished run to fork from.
-      if (thread.forkedFrom === null && runs.length === 0) {
+      if (guestShareIsLive(thread.guestShare, yield* DateTime.now)) {
+        return yield* reject(
+          "This side chat has a guest link, and as a session it would show the guest the main thread's messages. Close the link first.",
+        );
+      }
+      // Opened during the parent's first turn: only a side chat's first turn can build its context
+      // without a finished run to fork from. A held or cancelled message has not started one.
+      if (
+        thread.forkedFrom === null &&
+        contextTransfers.some(
+          (transfer) => transfer.type === "fork" && transfer.targetThreadId === thread.id,
+        )
+      ) {
         return yield* reject("Send a message in this side chat before turning it into a session.");
       }
       const parent =
@@ -14027,8 +14051,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           messageId: MessageId.make(`async-answer:${command.requestId}`),
           text: replies.join("\n\n"),
           attachments: Object.values(command.attachmentsByQuestionId ?? {}).flat(),
-          createdBy: "user" as const,
-          creationSource: "server" as const,
+          createdBy: command.createdBy ?? ("user" as const),
+          creationSource: command.creationSource ?? ("server" as const),
           ...(answerModel === undefined ? {} : { modelSelection: answerModel }),
           dispatchMode,
         };
@@ -18273,13 +18297,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const taskCancelled =
       resultRun !== undefined &&
       cancelCoversRun(childControls, resultTask?.cancelledRunId, resultRun);
-    if (
-      resultRun === undefined ||
-      (taskCancelled ? cancelAwaitsWork : progress.state !== "result_available")
-    )
-      return;
-    const status = delegatedTaskTerminalStatus(runOutcome(resultRun));
-    if (status !== "interrupted" && status !== "cancelled" && !taskCancelled) return;
+    if (resultRun === undefined || cancelAwaitsWork) return;
+    // A card outlives Stop; only cancelling its task says nobody needs the answer.
+    if (!taskCancelled) return;
     if (
       yield* childAwaitsFollowUp(
         childControls,

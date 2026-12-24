@@ -7,6 +7,7 @@ import {
   type OrchestrationV2LinkOrigin,
   type OrchestratorMcpThreadImportInput,
   type OrchestratorMcpThreadImportResult,
+  sectionTagChanges,
   type ProviderInteractionMode,
   ProjectId,
   type RunId,
@@ -147,6 +148,9 @@ const make = Effect.gen(function* () {
             projectId: input.projectId,
             title: input.title,
             ...(input.group ? { group: input.group } : {}),
+            ...(input.section
+              ? { tags: sectionTagChanges([], input.section).map(({ tag }) => tag) }
+              : {}),
             providerInstanceId: input.modelSelection.instanceId,
             modelSelection: input.modelSelection,
             runtimeMode: input.runtimeMode,

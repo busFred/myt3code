@@ -438,6 +438,29 @@ it.effect("captures send_to_user results for providers that drop MCP outputs", (
   ),
 );
 
+it.effect("an agent cannot answer a question its own thread asked", () =>
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const result = yield* server
+      .callTool({
+        name: "t3_pending_request",
+        arguments: { action: "respond", threadId, requestId: "own", answers: { "0": "Yes" } },
+      })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        Effect.provideService(McpSchema.McpServerClient, client),
+      );
+    expect(declaredFailure(result)).toMatchObject({
+      code: "capability_denied",
+      message: expect.stringContaining("this thread asked"),
+    });
+  }).pipe(
+    Effect.provide(
+      layerThreadServer({ seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)] }),
+    ),
+  ),
+);
+
 it.effect(
   "open_side_chat asks the question in a fork of the calling thread, not of a subagent",
   () => {

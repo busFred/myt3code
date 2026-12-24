@@ -1,3 +1,12 @@
+import type { EnvironmentId, OrchestrationV2ThreadShell } from "@t3tools/contracts";
+import {
+  type PendingSubagentRequest,
+  presentThreadShell,
+} from "@t3tools/client-runtime/state/models";
+import {
+  resolveThreadListStatus,
+  type ThreadListStatus,
+} from "@t3tools/client-runtime/state/thread-status";
 import {
   effectiveSnoozed,
   type ThreadSnoozeShell,
@@ -16,6 +25,36 @@ export interface ThreadNotificationObservation {
   readonly completedAt: number | null;
   /** The latest run answers a background-work progress wake, like a Monitor line. */
   readonly backgroundWake: boolean;
+}
+
+/**
+ * What a thread notifies about. A question the agent doesn't wait on stays open after the run ends,
+ * so the run's own ending counts beside it: `finished` announces it, and a failure replaces it.
+ */
+export function resolveNotificationStatus(
+  environmentId: EnvironmentId,
+  shell: OrchestrationV2ThreadShell,
+  subagentRequest: PendingSubagentRequest | null,
+) {
+  const statusOf = (raw: OrchestrationV2ThreadShell) => {
+    const thread = presentThreadShell(environmentId, raw, subagentRequest);
+    const status = resolveThreadListStatus(thread);
+    return {
+      thread,
+      status:
+        status === "ready" && thread.latestRun?.status === "failed" ? ("failed" as const) : status,
+    };
+  };
+  const { thread, status } = statusOf(shell);
+  const outcome: ThreadListStatus =
+    shell.pendingRuntimeRequest?.blocking === false
+      ? statusOf({ ...shell, pendingRuntimeRequest: null }).status
+      : status;
+  return {
+    thread,
+    status: outcome === "failed" || outcome === "limited" ? outcome : status,
+    finished: outcome === "ready" && thread.latestRun?.status === "completed",
+  };
 }
 
 /** Matches the push relay's completion confirmation: a final wake can start right after a progress wake. */

@@ -13,6 +13,8 @@ import {
   type ProjectId,
   type RuntimeMode,
   type ThreadGroup,
+  type ThreadSection,
+  threadSectionOf,
   type ThreadHandoffOption,
   type ThreadHandoffProjectChoice,
   type ThreadId,
@@ -144,10 +146,14 @@ const movedBranch = (handoffId: string, index: number, from: string | null) => {
   return `${HandoffGit.MOVED_BRANCH_PREFIX}${handoffId.slice(0, 8)}/${index + 1}-${slug || "subagent"}`;
 };
 
-// An older peer can omit the group, but must not silently lose the branches.
-const refusesArgument = (failure: OrchestratorMcpFailure, name: string) =>
+// An older peer can omit the group and the section, but must not silently lose the branches.
+// PeerForwarding puts its own sentence before the peer's refusal.
+export const refusesArgument = (
+  failure: Pick<OrchestratorMcpFailure, "code" | "message">,
+  name: string,
+) =>
   failure.code === "invalid_request" &&
-  /^Invalid parameters for tool 't3_thread_import': Unknown arguments? (.+?)\. Accepted arguments: /
+  /Invalid parameters for tool 't3_thread_import': Unknown arguments? (.+?)\. Accepted arguments: /
     .exec(failure.message)?.[1]
     ?.split(", ")
     .includes(`"${name}"`) === true;
@@ -784,18 +790,33 @@ const make = Effect.gen(function* () {
         ...(subagentBranches.length === 0 ? {} : { subagentBranches }),
         ...(bundle === undefined ? {} : { bundle }),
       };
-      const importWith = (args: typeof importArgs & { readonly group?: ThreadGroup }) =>
-        forwarding.call(scope, ProjectToolkit.tools.t3_thread_import, handoff.environmentId, args);
-      const group = thread.group;
-      const importThere = group
-        ? importWith({ ...importArgs, group }).pipe(
-            Effect.catchIf(
-              (error) =>
-                refusesArgument(error, "group") && !refusesArgument(error, "subagentBranches"),
-              () => importWith(importArgs),
-            ),
-          )
-        : importWith(importArgs);
+      const importWith = (places: {
+        readonly group?: ThreadGroup;
+        readonly section?: ThreadSection;
+      }) =>
+        forwarding.call(scope, ProjectToolkit.tools.t3_thread_import, handoff.environmentId, {
+          ...importArgs,
+          ...places,
+        });
+      const section = threadSectionOf(thread.tags);
+      const places = {
+        ...(thread.group ? { group: thread.group } : {}),
+        ...(section === null ? {} : { section }),
+      };
+      const importThere = importWith(places).pipe(
+        Effect.catchIf(
+          (error) =>
+            (refusesArgument(error, "group") || refusesArgument(error, "section")) &&
+            !refusesArgument(error, "subagentBranches"),
+          (error) => {
+            const { group, section } = places;
+            return importWith({
+              ...(group && !refusesArgument(error, "group") ? { group } : {}),
+              ...(section && !refusesArgument(error, "section") ? { section } : {}),
+            });
+          },
+        ),
+      );
       // Persist the fence before sending an import whose reply may be lost.
       if (handoff.confirmingImport !== true) {
         yield* setHandoff(

@@ -530,6 +530,24 @@ it.effect("a change to a thread's tool overrides waits for its work and replaces
     assert.deepEqual(yield* outbox.listByCommandId(busy), []);
 
     yield* request("resolved");
+    // A card the agent does not wait on is no work in progress.
+    yield* projections.apply({
+      id: EventId.make("request:tool-overrides:open-card"),
+      type: "runtime-request.updated",
+      threadId,
+      occurredAt: now,
+      payload: {
+        id: RuntimeRequestId.make("tool-overrides-open-card"),
+        nodeId: NodeId.make("node:tool-overrides-open-card"),
+        providerTurnId: null,
+        nativeRequestRef: null,
+        kind: "user_input",
+        status: "pending",
+        responseCapability: { type: "message" },
+        createdAt: now,
+        resolvedAt: null,
+      },
+    });
     const changed = CommandId.make("tool-overrides:changed");
     yield* setOverrides(changed);
     assert.deepEqual((yield* projections.getThreadProjection(threadId)).thread.toolOverrides, {

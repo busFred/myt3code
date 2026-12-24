@@ -36,6 +36,12 @@ export const GUEST_FAILURE = {
 const isExpired = (share: ThreadGuestShare, now: DateTime.Utc) =>
   DateTime.toEpochMillis(now) >= Date.parse(share.expiresAt);
 
+/** Whether a guest can use the link, or could once they redeem it. */
+export const guestShareIsLive = (
+  share: ThreadGuestShare | null | undefined,
+  now: DateTime.Utc,
+): boolean => share != null && !isExpired(share, now);
+
 const pendingAttachments = (share: ThreadGuestShare | null) =>
   share?.messages.flatMap((message) =>
     message.status === "pending" ? (message.attachments ?? []) : [],

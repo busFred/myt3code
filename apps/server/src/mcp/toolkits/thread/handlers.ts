@@ -386,6 +386,14 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
       Effect.gen(function* () {
         const requestId = yield* required(input.requestId, "requestId");
         const answers = yield* required(input.answers, "answers");
+        const { caller } = yield* readCaller();
+        if (caller !== undefined && (input.threadId ?? caller.id) === caller.id) {
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message:
+              "Only the user answers a question this thread asked. Go on with your assumption, or wait for the answer.",
+          });
+        }
         const { threads, projection, item } = yield* readQuestion({
           threadId: input.threadId,
           requestId,
