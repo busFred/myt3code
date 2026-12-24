@@ -262,7 +262,14 @@ export type ProjectionLimitRecoveryCandidate = Pick<
   readonly refusedContinuationOfRunId?: RunId;
 };
 
-type LimitRecoveryRow = ProjectionLimitRecoveryCandidate & { readonly latestRunModel: string };
+type LimitRecoveryRow = ProjectionLimitRecoveryCandidate & {
+  readonly latestRunModel: string;
+  /** The model the thread would run on now. */
+  readonly model: string;
+  readonly limitTryOfRunId: RunId | null;
+  /** When a queued message of an agent or a schedule may start, in epoch ms; 0 is now. */
+  readonly unattendedQueueAt: number | null;
+};
 
 export type ProjectionThreadPullRequests = Pick<
   OrchestrationV2AppThread,
@@ -1070,7 +1077,11 @@ export interface ProjectionStoreV2Shape {
   readonly getLimitRecoveryCandidates: (options: {
     readonly threadId?: ThreadId;
     readonly includePendingResumes?: boolean;
-    readonly activeLimitsOnly?: boolean;
+    /**
+     * Every thread whose latest run stopped on a limit that resets after this, or in the last 7
+     * days on one without a reset, whatever its recovery settings.
+     */
+    readonly limitsAfter?: DateTime.Utc;
     readonly now: DateTime.Utc;
     readonly autoResume: boolean;
     readonly snooze: boolean;
@@ -6392,7 +6403,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 filter?.archiveWorkOnly
                   ? sql`AND run_id IN (
                       SELECT run_id FROM orchestration_v2_projection_runs
-                      WHERE thread_id = ${threadId} AND status IN ('queued', 'preparing')
+                      WHERE thread_id = ${threadId} AND status IN ('queued', 'preparing', 'starting')
                     ) AND status IN ('pending', 'running')`
                   : sql``
               }
@@ -7576,10 +7587,28 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           readonly continuation_of_run_id: string | null;
           readonly refusals: number;
           readonly run_model: string;
+          readonly limit_try_of: string | null;
+          readonly queue_at: string | null;
           readonly last_error: string | null;
         }>`
           SELECT t.payload_json, t.updated_at, r.run_id, r.completed_at, r.requested_at,
             json_extract(r.payload_json, '$.modelSelection.model') AS run_model,
+            json_extract(r.payload_json, '$.limitTryOfRunId') AS limit_try_of,
+            (
+              SELECT MIN(COALESCE(json_extract(queued.payload_json, '$.heldUntil'), ''))
+              FROM orchestration_v2_projection_runs queued
+              CROSS JOIN orchestration_v2_projection_messages message
+                ON message.message_id = json_extract(queued.payload_json, '$.userMessageId')
+              WHERE queued.thread_id = t.thread_id AND queued.status = 'queued'
+                AND (
+                  json_extract(queued.payload_json, '$.queueHeld') IS NOT 1
+                  OR json_extract(queued.payload_json, '$.heldUntil') IS NOT NULL
+                )
+                AND (
+                  json_extract(message.payload_json, '$.createdBy') <> 'user'
+                  OR json_extract(message.payload_json, '$.scheduledTaskId') IS NOT NULL
+                )
+            ) AS queue_at,
             item.payload_json AS failure_payload_json,
             json_extract(r.payload_json, '$.usageLimitContinuationOfRunId') AS continuation_of_run_id,
             CASE WHEN ${refusedContinuation}
@@ -7640,8 +7669,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             AND json_valid(item.payload_json)
             AND json_extract(item.payload_json, '$.failure.class') = 'usage_limit'
             AND ${
-              options.activeLimitsOnly
-                ? sql`(julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${DateTime.formatIso(options.now)})
+              options.limitsAfter !== undefined
+                ? sql`(julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${DateTime.formatIso(options.limitsAfter)})
                   OR (json_extract(item.payload_json, '$.failure.resetAt') IS NULL
                       AND julianday(r.completed_at) > julianday(${DateTime.formatIso(options.now)}, '-7 days')))`
                 : sql`(${laterReset} OR (${refusedContinuation} AND c3.run_id IS NULL))
@@ -7677,6 +7706,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 )
                 AND (
                   ${booleanInt(options.autoResume)}
+                  -- See limitRecoveryCommand: the request moves on from an early run that worked.
+                  OR (
+                    json_extract(t.payload_json, '$.limitRecovery.autoResume') = 1
+                    AND json_extract(t.payload_json, '$.limitRecovery.runId') = json_extract(r.payload_json, '$.limitTryOfRunId')
+                  )
                   OR (${booleanInt(options.snooze)} AND julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${DateTime.formatIso(options.now)}))
                   -- A per-thread resume of the run a refused continuation retries carries over.
                   OR (
@@ -7737,6 +7771,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               ? { latestRunRequestedAt: DateTime.makeUnsafe(row.requested_at) }
               : {}),
             latestRunModel: row.run_model,
+            model: thread.modelSelection.model,
+            limitTryOfRunId: row.limit_try_of === null ? null : RunId.make(row.limit_try_of),
+            unattendedQueueAt:
+              row.queue_at === null ? null : row.queue_at === "" ? 0 : Date.parse(row.queue_at),
             latestRunCompletedAt:
               row.completed_at === null ? null : DateTime.makeUnsafe(row.completed_at),
             updatedAt: thread.updatedAt,

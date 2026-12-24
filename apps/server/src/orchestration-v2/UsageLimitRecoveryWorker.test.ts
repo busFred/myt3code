@@ -69,11 +69,14 @@ it.effect("idle sweeps skip SQL until the next wake time or a relevant event", (
         const store = yield* ProjectionStore.ProjectionStoreV2;
         return ProjectionStore.ProjectionStoreV2.of({
           ...store,
-          getLimitRecoveryCandidates: (now) =>
-            Clock.currentTimeMillis.pipe(
-              Effect.flatMap((nowMs) => Queue.offer(queries, nowMs - startMs)),
-              Effect.andThen(store.getLimitRecoveryCandidates(now)),
-            ),
+          // Each sweep that reads at all reads once for the settings and once for ended limits.
+          getLimitRecoveryCandidates: (options) =>
+            options.limitsAfter !== undefined
+              ? store.getLimitRecoveryCandidates(options)
+              : Clock.currentTimeMillis.pipe(
+                  Effect.flatMap((nowMs) => Queue.offer(queries, nowMs - startMs)),
+                  Effect.andThen(store.getLimitRecoveryCandidates(options)),
+                ),
         });
       }),
     ).pipe(Layer.provide(baseRuntime));

@@ -9302,6 +9302,9 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             usageLimitResetAt: sqlShell.usageLimitResetAt,
             latestRunId: sqlShell.latestRunId,
             latestRunModel: original.modelSelection.model,
+            model: original.modelSelection.model,
+            limitTryOfRunId: null,
+            unattendedQueueAt: null,
             latestRunCompletedAt: sqlShell.latestRunCompletedAt,
             updatedAt: sqlShell.updatedAt,
             archivedAt: sqlShell.archivedAt,
@@ -9409,7 +9412,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         payload_json: string;
       }>`SELECT payload_json FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}`;
       const limitThread = (yield* store.getThreadProjection(threadId)).thread;
-      const activeLimits = { now, autoResume: false, snooze: false, activeLimitsOnly: true };
+      const activeLimits = { now, autoResume: false, snooze: false, limitsAfter: now };
       yield* sql`UPDATE orchestration_v2_projection_turn_items
         SET payload_json = json_set(payload_json, '$.failure.resetAt', NULL)
         WHERE turn_item_id = ${limitItem.id}`;

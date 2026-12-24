@@ -70,9 +70,15 @@ t3 usage cost --since 2026-09-01 --until 2026-09-26
 
 ### When an agent hits a limit
 
-Subagents that an agent starts wait for the limit to end, and say until when. The provider's reset time is not always right, for example when a proxy switches between accounts. So the wait also ends as soon as any turn on the same login gets an answer. When no usage report confirms the limit, T3 Code lets one waiting subagent try after 10 minutes and then less and less often.
+A message you send yourself always starts at once. What waits for the limit to end:
 
-A message you send yourself always starts at once. Threads set to resume at the reset, and messages queued behind the limit, wait for the reset time.
+- Subagents that an agent starts. The thread says until when.
+- Threads set to resume at the reset.
+- Messages from agents and schedules that are queued behind the limit.
+
+The provider's reset time is not always right, for example when a proxy switches between accounts. So the wait also ends once any turn on the same login gets an answer. Threads then go on one after another. If the login refuses again, nothing is lost: the thread, message or subagent waits as before. A subagent that already did some work fails instead, and one that is refused nine times does too.
+
+When no usage report confirms the limit, T3 Code also lets one waiting subagent try after 10 minutes, and then less and less often. Threads you stopped, archived, settled or snoozed stay as they are.
 
 ## Connect a CLIProxyAPI hub
 

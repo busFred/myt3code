@@ -427,6 +427,413 @@ describe("Spec: Queue and Holds", () => {
   });
 });
 
+describe("Spec: Threads behind a usage limit", () => {
+  const DAY_MS = 24 * 60 * 60_000;
+  const fromAgent = { createdBy: "agent", creationSource: "mcp" } as const;
+  const resumes = /Continue where you left off/;
+  const limited = (threadId: ThreadId, resetInMs?: number) =>
+    Story.emit(
+      Provider.turnFailed(threadId, {
+        message: "Usage limit reached",
+        class: "usage_limit",
+        code: "usage_limit",
+        ...(resetInMs === undefined ? {} : { resetInMs }),
+      }),
+    );
+  const stopsOnLimit = (threadId: ThreadId) => [
+    Story.runningTurn(threadId, "work"),
+    limited(threadId, 5 * DAY_MS),
+    Story.when(Thread.armLimitResume(threadId)),
+  ];
+  /** Someone's own turn on the login gets an answer after the limits above. */
+  const loginAnswers = (threadId: ThreadId, text = "hello") => [
+    Story.advance("1 second"),
+    ...(text === "hello"
+      ? [Story.runningTurn(threadId, text)]
+      : [Story.when(Thread.send(threadId, text)), Story.turnStarts(threadId, text)]),
+    Story.advance("1 second"),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.advance("1 second"),
+  ];
+  const finishes = (threadId: ThreadId) => [
+    Story.advance("1 second"),
+    Story.emit(Provider.turnCompleted(threadId)),
+    Story.advance("1 second"),
+  ];
+  /** What a person sees in the thread: every row that is not hidden, by its text. */
+  const reads = (threadId: ThreadId, expected: ReadonlyArray<string>) =>
+    Story.projection(threadId, ({ visibleTurnItems }) =>
+      assert.deepEqual(
+        visibleTurnItems.flatMap(({ item }) =>
+          item.type === "user_message" || item.type === "assistant_message"
+            ? item.text === ""
+              ? []
+              : [item.text]
+            : item.type === "error"
+              ? [item.failure.message]
+              : [],
+        ),
+        expected,
+      ),
+    );
+
+  // The driver only names the provider here: every one of them goes through the same shared code.
+  it.effect.each(["codex", "claudeAgent", "cursor", "opencode", "antigravity"] as const)(
+    "a later answer on a %s login starts what its limit held, and nothing else",
+    (driver) => {
+      const model = { instanceId: ProviderInstanceId.make(driver), model: "model" };
+      const ref = (name: string) => Thread.ref(`limit-${name}-${driver}`);
+      const [queued, armed, stopped] = [ref("a-queued"), ref("b-armed"), ref("c-stopped")];
+      const [snoozed, asleep, paused] = [ref("snoozed"), ref("asleep"), ref("paused")];
+      const settled = ref("settled");
+      return Story.make({
+        name: `limit-recovery-${driver}`,
+        defaultModel: model,
+        providers: { [driver]: { driver } },
+      })(
+        ...[queued, armed, stopped, snoozed, asleep, paused, settled].flatMap((threadId) =>
+          Story.runningTurn(threadId, "work"),
+        ),
+        ...[queued, asleep, paused].map((threadId) =>
+          Story.when(Thread.queue(threadId, "REPORT", fromAgent)),
+        ),
+        // Some providers name no reset. The queue waits behind those limits too.
+        limited(queued),
+        ...[armed, stopped, snoozed, asleep, paused, settled].map((threadId) =>
+          limited(threadId, 5 * DAY_MS),
+        ),
+        Story.when(Thread.armLimitResume(armed)),
+        Story.when(Thread.armLimitResume(snoozed)),
+        Story.when(Thread.snooze(snoozed, 600)),
+        Story.when(Thread.armLimitResume(asleep, { autoResume: false, snooze: true })),
+        Story.when(Thread.stop(paused)),
+        Story.when(Thread.armLimitResume(settled)),
+        Story.when(Thread.settle(settled)),
+        Story.advance("1 hour"),
+        Story.runs(queued, ["failed", "queued"]),
+        ...loginAnswers(ref("direct")),
+        Story.turnStarts(queued, /REPORT$/),
+        // One at a time: the next thread waits for the first one's answer.
+        Story.advance("10 minutes"),
+        Story.runs(armed, ["failed"]),
+        ...finishes(queued),
+        Story.turnStarts(armed, resumes),
+        ...finishes(armed),
+        Story.runs(stopped, ["failed"]),
+        Story.runs(snoozed, ["failed"]),
+        Story.runs(asleep, ["failed", "queued"]),
+        Story.runs(paused, ["failed", "queued:held"]),
+        Story.runs(settled, ["failed"]),
+      );
+    },
+  );
+
+  it.effect.each([
+    { refusal: "with a later reset", resetInMs: 9 * DAY_MS },
+    { refusal: "without a reset", resetInMs: undefined },
+  ])("a refused early resume $refusal leaves the thread as it was", ({ resetInMs }) => {
+    const [first, second, archived] = [1, 2, 3].map((n) => Thread.ref(`limit-refused-${n}`)) as [
+      ThreadId,
+      ThreadId,
+      ThreadId,
+    ];
+    const direct = Thread.ref("limit-refused-direct");
+    const asBefore = [
+      Story.runs(first, ["failed", "cancelled"]),
+      reads(first, ["work", "Usage limit reached"]),
+      Story.shell(first, (shell) => {
+        assert.equal(shell.status, "failed");
+        assert.equal(shell.lastErrorClass, "usage_limit");
+        assert.equal(shell.usageLimitResetAt, shell.limitRecovery?.resetAt);
+      }),
+      Story.runs(second, ["failed"]),
+    ];
+    return Story.make({ name: `limit-refused-${resetInMs ?? "undated"}` })(
+      ...[first, second, archived].flatMap(stopsOnLimit),
+      ...loginAnswers(direct),
+      Story.turnStarts(first, resumes),
+      // Claude writes its limit as a reply.
+      Story.emit(Provider.assistantMessage(first, "You've hit your weekly limit · resets 7am")),
+      // OpenCode and Muse store it as the session's error, in words of its own.
+      Story.emit(Provider.sessionError(first, "Quota exceeded, wait 3 hours")),
+      limited(first, resetInMs),
+      ...asBefore,
+      Story.when(Thread.archive(archived)),
+      // The next answer comes too soon after the refusal to try again.
+      ...loginAnswers(direct, "again"),
+      ...asBefore,
+      Story.advance("10 minutes"),
+      ...loginAnswers(direct, "and again"),
+      Story.turnStarts(first, resumes),
+      limited(first, resetInMs),
+      // Nothing answers any more, so the reset the user asked for still counts.
+      Story.advance("6 days"),
+      Story.turnStarts(first, resumes),
+      Story.turnStarts(second, resumes),
+      Story.emit(Provider.turnCompleted(first)),
+      Story.emit(Provider.turnCompleted(second)),
+      reads(first, ["work", "Usage limit reached", "Continue where you left off."]),
+      Story.runs(archived, ["failed"]),
+    );
+  });
+
+  it.effect("starts no further thread behind one that stays silent, until the next answer", () => {
+    const [first, second] = [Thread.ref("limit-silent-1"), Thread.ref("limit-silent-2")];
+    const direct = Thread.ref("limit-silent-direct");
+    return Story.make({ name: "limit-silent" })(
+      ...[first, second].flatMap(stopsOnLimit),
+      ...loginAnswers(direct),
+      Story.turnStarts(first, resumes),
+      Story.advance("10 minutes"),
+      Story.runs(second, ["failed"]),
+      ...loginAnswers(direct, "again"),
+      Story.turnStarts(second, resumes),
+      Story.emit(Provider.turnCompleted(second)),
+      Story.emit(Provider.turnCompleted(first)),
+    );
+  });
+
+  it.effect("puts a refused report back in the queue, and a person's message goes first", () => {
+    const t1 = Thread.ref("limit-queue-refused");
+    const direct = Thread.ref("limit-queue-refused-direct");
+    return Story.make({ name: "limit-queue-refused" })(
+      Story.runningTurn(t1, "work"),
+      Story.when(Thread.queue(t1, "REPORT", fromAgent)),
+      limited(t1, 5 * DAY_MS),
+      ...loginAnswers(direct),
+      Story.turnStarts(t1, /REPORT$/),
+      limited(t1, 5 * DAY_MS),
+      Story.runs(t1, ["failed", "queued"]),
+      reads(t1, ["work", "Usage limit reached"]),
+      Story.advance("10 minutes"),
+      ...loginAnswers(direct, "again"),
+      Story.turnStarts(t1, /REPORT$/),
+      Story.when(Thread.queue(t1, "MINE")),
+      limited(t1, 5 * DAY_MS),
+      // Without the try it would have started at once.
+      Story.turnStarts(t1, "MINE"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, /REPORT$/),
+      Story.emit(Provider.turnCompleted(t1)),
+      reads(t1, ["work", "Usage limit reached", "MINE", "REPORT"]),
+    );
+  });
+
+  it.effect("runs a person's messages instead of losing them to an early resume", () => {
+    const t1 = Thread.ref("limit-user-queue");
+    const direct = Thread.ref("limit-user-queue-direct");
+    return Story.make({ name: "limit-user-queue" })(
+      Story.runningTurn(t1, "work"),
+      Story.when(Thread.queue(t1, "BEFORE")),
+      limited(t1, 5 * DAY_MS),
+      Story.when(Thread.armLimitResume(t1)),
+      ...loginAnswers(direct),
+      Story.turnStarts(t1, resumes),
+      Story.when(Thread.queue(t1, "DURING")),
+      limited(t1, 5 * DAY_MS),
+      Story.turnStarts(t1, "DURING"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, "BEFORE"),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("starts a person's steer at once when the try was refused before reading it", () => {
+    const t1 = Thread.ref("limit-steered-try");
+    return Story.make({ name: "limit-steered-try" })(
+      ...stopsOnLimit(t1),
+      ...loginAnswers(Thread.ref("limit-steered-try-direct")),
+      Story.turnStarts(t1, resumes),
+      Story.when(Thread.steer(t1, "MINE")),
+      Story.call(Provider.steerTurn, { threadId: t1 }),
+      Story.succeed(Provider.steerTurn),
+      Story.emit(Provider.steerUpdated(t1, { status: "pending" })),
+      limited(t1, 5 * DAY_MS),
+      Story.turnStarts(t1, "MINE"),
+      Story.emit(Provider.turnCompleted(t1)),
+      reads(t1, ["work", "Usage limit reached", "MINE"]),
+    );
+  });
+
+  it.effect("a try that did work and then hit the limit resumes at the new reset", () => {
+    const t1 = Thread.ref("limit-worked");
+    return Story.make({ name: "limit-worked" })(
+      ...stopsOnLimit(t1),
+      ...loginAnswers(Thread.ref("limit-worked-direct")),
+      Story.turnStarts(t1, resumes),
+      Story.emit(Provider.commandItem(t1, { id: "ls", command: "ls", status: "completed" })),
+      limited(t1, 9 * DAY_MS),
+      Story.runs(t1, ["failed", "failed"]),
+      Story.advance("8 days"),
+      Story.advance("2 days"),
+      Story.turnStarts(t1, resumes),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("starts a report that comes due only after the login's answer", () => {
+    const t1 = Thread.ref("limit-due-later");
+    return Story.make({ name: "limit-due-later" })(
+      Story.runningTurn(t1, "work"),
+      limited(t1, 5 * DAY_MS),
+      Story.when(Thread.later(t1, "REPORT")),
+      ...loginAnswers(Thread.ref("limit-due-later-direct")),
+      Story.runs(t1, ["failed", "queued:held"]),
+      Story.advance("5 minutes"),
+      Story.turnStarts(t1, /REPORT$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("starts a waiting report once the reset has passed, and Send now works again", () => {
+    const [t1, mine] = [Thread.ref("limit-reset"), Thread.ref("limit-reset-mine")];
+    return Story.make({ name: "limit-reset" })(
+      Story.runningTurn(t1, "work"),
+      Story.runningTurn(mine, "work"),
+      Story.when(Thread.queue(t1, "REPORT", fromAgent), Thread.queue(mine, "MINE")),
+      limited(t1, DAY_MS),
+      limited(mine, DAY_MS),
+      Story.advance("25 hours"),
+      Story.turnStarts(t1, /REPORT$/),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(Thread.startQueued(mine)),
+      Story.turnStarts(mine, "MINE"),
+      Story.emit(Provider.turnCompleted(mine)),
+    );
+  });
+
+  it.effect("goes on after a restart, with the queue and the request kept", () => {
+    const [armed, queued] = [Thread.ref("limit-restart-a"), Thread.ref("limit-restart-q")];
+    return Story.make({ name: "limit-restart", continueThreadsAfterServerUpdate: true })(
+      ...stopsOnLimit(armed),
+      Story.runningTurn(queued, "work"),
+      Story.when(Thread.queue(queued, "MINE"), Thread.queue(queued, "REPORT", fromAgent)),
+      limited(queued, 5 * DAY_MS),
+      Story.reconcile("shutdown"),
+      Story.reconcile("startup"),
+      Story.resumeQueuedRuns(),
+      Story.runs(queued, ["failed", "queued:held", "queued"]),
+      ...loginAnswers(Thread.ref("limit-restart-direct")),
+      Story.turnStarts(armed, resumes),
+      ...finishes(armed),
+      Story.turnStarts(queued, /REPORT$/),
+      Story.emit(Provider.turnCompleted(queued)),
+    );
+  });
+
+  it.effect("a Stop during a try stands, whatever the provider says next", () => {
+    const t1 = Thread.ref("limit-stopped-try");
+    const direct = Thread.ref("limit-stopped-try-direct");
+    return Story.make({ name: "limit-stopped-try" })(
+      ...stopsOnLimit(t1),
+      ...loginAnswers(direct),
+      Story.turnStarts(t1, resumes),
+      Story.when(Thread.stop(t1)),
+      Story.turnInterrupts(t1),
+      Story.emit(Provider.noWait(Provider.turnFailed(t1, { message: "x", class: "usage_limit" }))),
+      Story.advance("1 hour"),
+      ...loginAnswers(direct, "again"),
+      Story.advance("6 days"),
+      Story.projection(t1, ({ runs, thread }) => {
+        assert.equal(runs.length, 2);
+        assert.notEqual(thread.limitRecovery?.autoResume, true);
+      }),
+    );
+  });
+
+  const delegates = (parent: ThreadId, child: ThreadId) => [
+    Story.runningTurn(parent, "coordinate"),
+    Story.when(Thread.delegate(parent, "review", { as: child, completionWake: "always" })),
+    Story.turnStarts(child),
+    Story.emit(Provider.turnCompleted(parent)),
+  ];
+  const stillWaits = (parent: ThreadId, child: ThreadId) => [
+    Story.runs(child, ["starting"]),
+    Story.runs(parent, ["completed"]),
+    Story.projection(parent, ({ subagents }) =>
+      assert.deepEqual(
+        subagents.map((task) => task.status),
+        ["running"],
+      ),
+    ),
+    Story.projection(child, ({ visibleTurnItems }) =>
+      assert.isFalse(visibleTurnItems.some(({ item }) => item.type === "error")),
+    ),
+  ];
+
+  it.effect("a refused delegated task waits again, and its parent only hears the result", () => {
+    const [parent, child] = [Thread.ref("limit-task-parent"), Thread.ref("limit-task-child")];
+    return Story.make({ name: "limit-task", continueThreadsAfterServerUpdate: true })(
+      ...delegates(parent, child),
+      limited(child, DAY_MS),
+      ...stillWaits(parent, child),
+      // A timed trial, refused too.
+      Story.advance("10 minutes"),
+      Story.turnStarts(child),
+      limited(child, DAY_MS),
+      ...stillWaits(parent, child),
+      Story.reconcile("shutdown"),
+      Story.reconcile("startup"),
+      ...stillWaits(parent, child),
+      Story.advance("30 minutes"),
+      Story.turnStarts(child),
+      limited(child, DAY_MS),
+      ...stillWaits(parent, child),
+      ...loginAnswers(Thread.ref("limit-task-direct")),
+      Story.turnStarts(child),
+      Story.emit(Provider.assistantMessage(child, "DONE")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.turnStarts(parent),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.runs(child, ["completed"]),
+      Story.projection(parent, ({ subagents }) => assert.equal(subagents[0]?.result, "DONE")),
+    );
+  });
+
+  it.effect("a delegated task that did work before the limit fails", () => {
+    const [parent, child] = [Thread.ref("limit-task2-parent"), Thread.ref("limit-task2-child")];
+    return Story.make({ name: "limit-task2" })(
+      ...delegates(parent, child),
+      Story.emit(Provider.commandItem(child, { id: "ls", command: "ls", status: "completed" })),
+      limited(child, DAY_MS),
+      Story.runs(child, ["failed"]),
+      Story.turnStarts(parent),
+      Story.emit(Provider.turnCompleted(parent)),
+    );
+  });
+
+  it.effect("the ninth refusal of a delegated task fails it", () => {
+    const [parent, child] = [Thread.ref("limit-task3-parent"), Thread.ref("limit-task3-child")];
+    return Story.make({ name: "limit-task3" })(
+      ...delegates(parent, child),
+      ...[10, 30, 90, 270, 360, 360, 360, 360].flatMap((minutes) => [
+        limited(child, 90 * DAY_MS),
+        ...stillWaits(parent, child),
+        Story.advance(`${minutes} minutes`),
+        Story.turnStarts(child),
+      ]),
+      limited(child, 90 * DAY_MS),
+      Story.runs(child, ["failed"]),
+      Story.turnStarts(parent),
+      Story.emit(Provider.turnCompleted(parent)),
+    );
+  });
+
+  it.effect("archiving a task that waits for the limit cancels it", () => {
+    const [parent, child] = [Thread.ref("limit-task4-parent"), Thread.ref("limit-task4-child")];
+    return Story.make({ name: "limit-task4" })(
+      ...delegates(parent, child),
+      limited(child, DAY_MS),
+      Story.when(Thread.archive(child)),
+      Story.runs(child, ["cancelled"]),
+      Story.turnStarts(parent),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.advance("2 days"),
+      Story.runs(child, ["cancelled"]),
+    );
+  });
+});
+
 describe("Spec: Messages held for later", () => {
   const batchOf = (...texts: ReadonlyArray<string>) =>
     new RegExp(`^\\[T3 Code: ${texts.length} [\\s\\S]*${texts.join("\\n\\n[\\s\\S]*\\n")}$`);
