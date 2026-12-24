@@ -537,6 +537,8 @@ export interface OrchestratorV2DispatchResult {
 
 export interface OrchestratorV2Shape {
   readonly resumeQueuedRuns: Effect.Effect<number, OrchestratorV2Error>;
+  /** Threads holding messages for later: the ones waiting now, then each as it gets another. */
+  readonly laterMessageThreads: Stream.Stream<ThreadId, OrchestratorV2Error>;
   /**
    * Starts a turn for the thread's messages held for later once their time has come. Until then,
    * returns that time.
@@ -4763,6 +4765,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
     }
   });
+
+  const laterMessageThreads: OrchestratorV2Shape["laterMessageThreads"] = Stream.unwrap(
+    Effect.gen(function* () {
+      const afterSequence = yield* eventSink.latestSequence();
+      const waiting = yield* projectionStore.getRecoveryThreadIds("later-messages");
+      return Stream.concat(
+        Stream.fromIterable(waiting),
+        eventSink.stream({ afterSequence, eventType: "run.created" }).pipe(
+          Stream.filter(
+            ({ event }) => event.type === "run.created" && isRunHeldForLater(event.payload),
+          ),
+          Stream.map(({ event }) => event.threadId),
+        ),
+      );
+    }),
+  ).pipe(Stream.mapError((cause) => new OrchestratorDomainEventStreamError({ cause })));
 
   const deliverLaterMessages: OrchestratorV2Shape["deliverLaterMessages"] = Effect.fn(
     "Orchestrator.deliverLaterMessages",
@@ -21584,6 +21602,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   return OrchestratorV2.of({
     resumeQueuedRuns,
+    laterMessageThreads,
     deliverLaterMessages,
     recoverDelegatedTasks,
     recoverDelegatedTask,

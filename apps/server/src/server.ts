@@ -750,7 +750,7 @@ const layerIdleCompactionWorker = Layer.effectDiscard(
 
 const layerLaterMessageWorker = Layer.effectDiscard(
   LaterMessageService.make.pipe(Effect.flatMap((service) => service.start())),
-).pipe(Layer.provide(ProjectionStoreV2.layer));
+);
 
 const layerBackgroundCompactionWorker = Layer.effectDiscard(
   Effect.gen(function* () {
