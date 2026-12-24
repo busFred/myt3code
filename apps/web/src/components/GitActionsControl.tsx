@@ -270,9 +270,7 @@ function getPublishProviderReadiness(
   if (!discovered) {
     return {
       ready: false,
-      hint: resolve(
-        msg("Provider status unavailable. Open Settings -> Source control & issues and rescan."),
-      ),
+      hint: resolve(msg("Provider status unavailable. Rescan under Source control in Settings.")),
     };
   }
   if (discovered.status !== "available") {
@@ -284,7 +282,7 @@ function getPublishProviderReadiness(
       hint:
         Option.getOrNull(discovered.auth.detail) ??
         resolve(
-          msg`${{ provider: discovered.label }} is not authenticated. Open Settings -> Source control & issues for setup guidance.`,
+          msg`${{ provider: discovered.label }} is not authenticated. See Source control in Settings for setup guidance.`,
         ),
     };
   }
@@ -693,7 +691,7 @@ function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
                         }
                         label={
                           readiness.hint ??
-                          gt`Open Settings -> Source control & issues to configure this provider.`
+                          gt`Set this provider up under Source control in Settings.`
                         }
                         align="end"
                       />
