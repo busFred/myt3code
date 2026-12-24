@@ -124,7 +124,10 @@ function VisibleRow({
       tabIndex={-1}
       data-slot="setting-row"
       className={cn(
-        "@container/settings-row flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border py-2.5 outline-none",
+        // Named for buttons that show on hover.
+        "group/row @container/settings-row relative flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border py-2.5 outline-none",
+        // The mark of a row a link or search went to, drawn a little outside its text.
+        "before:pointer-events-none before:absolute before:-inset-x-2 before:inset-y-0 before:rounded-xl data-marked:before:animate-settings-mark motion-reduce:data-marked:before:animate-none motion-reduce:data-marked:focus:before:ring-2 motion-reduce:data-marked:focus:before:ring-primary/70 motion-reduce:data-marked:focus:before:ring-inset",
         indent && "ps-6",
       )}
     >
