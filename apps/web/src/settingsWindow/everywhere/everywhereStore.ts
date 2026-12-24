@@ -231,7 +231,7 @@ function commitChange(before: AppCopy, after: AppCopy, quiet = false): boolean {
   if (quiet) return false;
   toastManager.add({
     type: "error",
-    title: m(msg("Not saved for your machines")),
+    title: m(msg("Not saved")),
     description:
       reason === "tooLong"
         ? m(msg("This is too long. Shorten it to about 60,000 characters, then save it again."))
@@ -259,15 +259,23 @@ function applyHere(): void {
   const entries = readEntries();
   const trusted = readTrustedEntries();
   const machineId = thisMachineId();
+  putInPlace(
+    Object.keys(entries).flatMap((setting) => {
+      if (!isClientSetting(setting) || setting.includes("@")) return [];
+      const value = valueToApply(entries, trusted, setting, machineId);
+      return value === undefined ? [] : [[setting, value] as const];
+    }),
+  );
+}
+
+function putInPlace(values: ReadonlyArray<readonly [setting: string, value: Json]>): void {
   const patch: Record<string, unknown> = {};
   applying = true;
   try {
-    for (const setting of Object.keys(entries)) {
-      if (!isClientSetting(setting) || setting.includes("@")) continue;
+    for (const [setting, value] of values) {
       const key = clientKey(setting);
-      const value = valueToApply(entries, trusted, setting, machineId);
       const current = readClientSetting(setting);
-      if (value === undefined || current === undefined) continue;
+      if (current === undefined) continue;
       if (canonicalizeJson(value) === canonicalizeJson(current)) continue;
       if (isLocalKey(key)) {
         localSetting(key).apply(value);
@@ -340,7 +348,7 @@ function recordHere(key: string, value: Json, before: Json | undefined): void {
   const differs =
     machineId !== null &&
     entries[everywhereKey(setting, { kind: "machine", id: machineId })]?.value !== undefined;
-  commitChange(
+  const isKept = commitChange(
     copy,
     copyWithChange(
       copy,
@@ -353,6 +361,10 @@ function recordHere(key: string, value: Json, before: Json | undefined): void {
       ),
     ),
   );
+  if (isKept || before === undefined) return;
+  // Otherwise the next change from elsewhere would undo it, long after the message. The app is
+  // still saving the refused value, so this has to come after that.
+  queueMicrotask(() => putInPlace([[setting, before]]));
 }
 
 function recordLocalChange(key: LocalKey): void {
