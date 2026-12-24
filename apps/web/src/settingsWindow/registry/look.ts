@@ -27,6 +27,18 @@ export const LOOK_GROUP = {
               help: msg("Colors for added and removed lines."),
               differs: "computer",
             },
+            {
+              id: "setting-appearance-contrast",
+              name: msg("Contrast"),
+              help: msg("How much text and borders stand out."),
+              differs: "computer",
+            },
+            {
+              id: "setting-glass-opacity",
+              name: msg("Glass opacity"),
+              help: msg("Higher makes menus and dialogs more solid."),
+              differs: "computer",
+            },
           ],
         },
         {
@@ -48,7 +60,7 @@ export const LOOK_GROUP = {
             {
               id: "environment-identification",
               name: msg("Mark each machine"),
-              help: msg("How you tell machines apart in the app."),
+              help: msg("Artwork on the send button."),
               differs: "computer",
             },
           ],
@@ -192,7 +204,12 @@ export const LOOK_GROUP = {
               help: msg("How many columns a wide chat splits into."),
               differs: "computer",
             },
-            { id: "chat-width", name: msg("Line width"), differs: "computer" },
+            {
+              id: "chat-width",
+              name: msg("Line width"),
+              help: msg("Empty uses the standard width."),
+              differs: "computer",
+            },
             {
               id: "chat-columns-narrow",
               name: msg("When there isn't enough room"),
@@ -261,11 +278,6 @@ export const LOOK_GROUP = {
               name: msg("Effort"),
               help: msg("Shows the reasoning effort as a name or as bars."),
               differs: "computer",
-            },
-            {
-              id: "composer-context",
-              name: msg("Context details"),
-              help: msg("What shows around the message box."),
             },
           ],
         },
