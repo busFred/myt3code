@@ -16,7 +16,9 @@ import { findClient } from "./ClientScreen";
 import { cameThrough, type ComputerRow, isStrayLink, type MachineClient } from "./machineList";
 import { nameList, OpenRemovalScreenBody } from "./MachineListSection";
 import { useKeepReason } from "./MachineScreen";
+import { removalGoesOn } from "./machineRemoval";
 import {
+  answerTakenBack,
   canFinishRemovalOn,
   finishRemovals,
   machineListAtom,
@@ -300,6 +302,10 @@ export function OpenRemovalScreen({ id }: { readonly id: string }) {
   const target = removal.environmentId;
   const inList = rows.some((row) => row.type === "computer" && row.environmentId === target);
   const isTakenBack = own !== undefined && takenBack.has(own.id);
+  const answer = (isMine: boolean) => {
+    answerTakenBack(id, isMine);
+    go({ page: "machines-list" });
+  };
   const stop = (
     <ButtonControl
       onClick={() => {
@@ -315,10 +321,7 @@ export function OpenRemovalScreen({ id }: { readonly id: string }) {
       title={gt`Removing ${{ name: removal.name }}`}
       help={
         isTakenBack ? (
-          <T>
-            You added it again on another device, so nothing more is signed out. Stop here, or
-            remove it again from the list.
-          </T>
+          gt`${{ name: removal.name }} was added again on another device. Is that right? Until you answer, it counts as removed here.`
         ) : (
           <T>
             Until every machine has signed it out, it may still get in to your other machines
@@ -327,21 +330,34 @@ export function OpenRemovalScreen({ id }: { readonly id: string }) {
         )
       }
       footer={
-        <>
-          {isTakenBack ? null : own !== undefined ? (
-            <ButtonControl onClick={() => void finishRemovals()}>
-              <T>Try again now</T>
+        isTakenBack ? (
+          <>
+            <Button size="sm" onClick={() => answer(true)}>
+              <T>Yes, it's mine</T>
+            </Button>
+            <ButtonControl onClick={() => answer(false)}>
+              <T>Keep it removed</T>
             </ButtonControl>
-          ) : target !== null && inList ? (
-            <ButtonControl onClick={() => openScreen("remove", target)}>
-              <T>Finish it here</T>
-            </ButtonControl>
-          ) : null}
-          {stop}
-        </>
+          </>
+        ) : (
+          <>
+            {own !== undefined ? (
+              <ButtonControl onClick={() => void finishRemovals()}>
+                <T>Try again now</T>
+              </ButtonControl>
+            ) : target !== null && inList ? (
+              <ButtonControl onClick={() => openScreen("remove", target)}>
+                <T>Finish it here</T>
+              </ButtonControl>
+            ) : null}
+            {stop}
+          </>
+        )
       }
     >
-      <OpenRemovalScreenBody removal={removal} />
+      {isTakenBack && removalGoesOn(own, true).length === 0 ? null : (
+        <OpenRemovalScreenBody removal={removal} />
+      )}
       {own === undefined ? (
         <Row
           name={<T>Started on another of your devices</T>}

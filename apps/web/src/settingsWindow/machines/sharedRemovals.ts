@@ -88,7 +88,7 @@ export function noteRemoval(
 export const hasNote = (entries: EverywhereSettings, removal: MachineRemoval): boolean =>
   entries[machineEntryKey({ fact: "removing", machineId: noteKey(removal) })]?.value !== undefined;
 
-/** The user took the machine back on another device after `removal` began: it must not go on. */
+/** Whether another device says that the machine was taken back after `removal` began. */
 export function wasTakenBack(entries: EverywhereSettings, removal: MachineRemoval): boolean {
   if (removal.environmentId === null) return false;
   const mark = entries[machineEntryKey({ fact: "removed", machineId: removal.environmentId })];

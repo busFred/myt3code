@@ -13,7 +13,10 @@ export const sharedRemovalsAtom = Atom.make((get) =>
   readSharedRemovals(get(machineMarksAtom), get(removalStore.atom), Date.now()),
 ).pipe(Atom.withLabel("machines:shared-removals"));
 
-/** This device's own open removals that wait for a word: the machine was added again elsewhere. */
+/**
+ * This device's own removals of machines that were added again elsewhere, by what others say. Only
+ * the user's answer here ends one; until then the machine counts as removed on this device.
+ */
 export const takenBackAtom = Atom.make((get): ReadonlySet<string> => {
   const marks = get(machineMarksAtom);
   return new Set(
@@ -25,15 +28,14 @@ export const takenBackAtom = Atom.make((get): ReadonlySet<string> => {
  * Computers being removed, by this device or another. Nothing links or signs in to them by
  * itself until every machine is done.
  */
-export const removingAtom = Atom.make((get): ReadonlySet<EnvironmentId> => {
-  const takenBack = get(takenBackAtom);
-  return new Set(
-    [
-      ...get(removalStore.atom).filter(({ id }) => !takenBack.has(id)),
-      ...get(sharedRemovalsAtom),
-    ].flatMap(({ environmentId }) => (environmentId === null ? [] : [environmentId])),
-  );
-}).pipe(Atom.withLabel("machines:removing"));
+export const removingAtom = Atom.make(
+  (get): ReadonlySet<EnvironmentId> =>
+    new Set(
+      [...get(removalStore.atom), ...get(sharedRemovalsAtom)].flatMap(({ environmentId }) =>
+        environmentId === null ? [] : [environmentId],
+      ),
+    ),
+).pipe(Atom.withLabel("machines:removing"));
 
 /** Saved machines the user removed on any of their devices and did not take back. */
 export const removedMachinesAtom = Atom.make(
