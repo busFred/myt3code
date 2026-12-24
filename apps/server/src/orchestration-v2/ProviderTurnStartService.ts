@@ -3535,11 +3535,28 @@ export const layer: Layer.Layer<
       });
     });
 
-    /** Nobody typed this start, and it follows a run that its login's usage limit stopped. */
+    /**
+     * This start waited for a usage limit: the thread's own resume, or a message queued behind it.
+     * One sent straight to the stopped thread starts at once, as it did not wait with the others.
+     */
     const returnsFromLimit = Effect.fn("ProviderTurnStartService.returnsFromLimit")(function* (
       run: OrchestrationV2Run,
     ) {
       if (!(yield* launches.recovering(run.providerInstanceId, run.modelSelection.model)))
+        return false;
+      if (run.usageLimitContinuationOfRunId !== undefined) return true;
+      const { turnItems: sent } = yield* projectionStore.getThreadRecords(
+        run.threadId,
+        ["turnItems"],
+        { turnItemTypes: ["user_message", "notification"], turnItemRunIds: [run.id] },
+      );
+      if (
+        !sent.some(
+          (item) =>
+            item.type === "notification" ||
+            (item.type === "user_message" && item.inputIntent === "queued_turn"),
+        )
+      )
         return false;
       const { runs, turnItems } = yield* projectionStore.getThreadRecords(
         run.threadId,

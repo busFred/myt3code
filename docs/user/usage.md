@@ -43,6 +43,10 @@ Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigr
   - Pure API-key accounts generally do not report subscription limits.
 - **Mobile widget**: Add the **Subscription usage** widget on iOS or Android to monitor Codex and Claude quotas from your home screen.
 
+### When an agent hits a limit
+
+Subagents that an agent starts, queued messages, and threads set to resume at the reset wait for the limit to end. The waiting thread says until when. The provider's reset time is not always right, for example when a proxy switches between accounts. So the wait also ends as soon as any turn on the same login gets an answer. When no usage report confirms the limit, T3 Code lets one waiting subagent try after 10 minutes and then less and less often. Waiting threads start one after another, and if the login refuses again, the rest keep waiting. Threads you stopped or snoozed stay as they are.
+
 ## Connect a CLIProxyAPI hub
 
 Open **Settings → Providers → Usage providers → Add hub**, choose the environment, and enter the hub URL and management key. Pools Codex, Claude, and Grok accounts under **Usage → Limits** (including Codex **Use reset**). Configure the provider's endpoint to the same URL if you want threads to display that hub's limits.
