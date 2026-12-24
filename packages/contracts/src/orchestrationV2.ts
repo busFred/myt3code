@@ -989,6 +989,8 @@ export const OrchestrationV2Run = Schema.Struct({
   status: OrchestrationV2RunStatus,
   queuePosition: Schema.optional(Schema.NullOr(PositiveInt)),
   queueHeld: Schema.optional(Schema.Boolean),
+  /** With `queueHeld`: an idle thread's `later` message, let go at this time or by any earlier start. */
+  heldUntil: Schema.optional(Schema.DateTimeUtc),
   /** The sender asked for a separate turn; it holds back later auto sends only once it has waited a while. */
   explicitQueue: Schema.optional(Schema.Literal(true)),
   steerWhenReadyRunId: Schema.optional(RunId),
@@ -1028,6 +1030,13 @@ export const OrchestrationV2Run = Schema.Struct({
   batchedIntoRunId: Schema.optional(RunId),
 });
 export type OrchestrationV2Run = typeof OrchestrationV2Run.Type;
+
+/** A `later` message waiting for its time. Any other held run waits in a paused queue for a person. */
+export function isRunHeldForLater(
+  run: Pick<OrchestrationV2Run, "status" | "queueHeld" | "heldUntil">,
+): boolean {
+  return run.status === "queued" && run.queueHeld === true && run.heldUntil !== undefined;
+}
 
 export const OrchestrationV2RunOutputSubmitted = Schema.Struct({
   runId: RunId,
@@ -3263,6 +3272,7 @@ export const OrchestrationV2RunJson = OrchestrationV2Run.mapFields((fields) => (
   startedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   completedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   workStartedAt: Schema.optional(Schema.DateTimeUtcFromString),
+  heldUntil: Schema.optional(Schema.DateTimeUtcFromString),
 }));
 export type OrchestrationV2RunJson = typeof OrchestrationV2RunJson.Type;
 
@@ -4017,6 +4027,8 @@ export const OrchestrationV2Command = Schema.Union([
     usageLimitRecoveryRequestId: Schema.optional(CommandId),
     deliveryIntent: Schema.optional(Schema.Literals(["auto", "steer", "restart"])),
     explicitQueue: Schema.optional(Schema.Literal(true)),
+    /** An idle thread keeps the message waiting for the `laterMessageHoldMinutes` setting. */
+    holdWhenIdle: Schema.optional(Schema.Literal(true)),
     delegatedCompletion: Schema.optional(
       Schema.Struct({
         parentRunId: RunId,

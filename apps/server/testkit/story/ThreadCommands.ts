@@ -230,6 +230,17 @@ export const Thread = {
     }),
   }),
 
+  /** An agent's `later` message: waits while the thread is idle. */
+  later: (threadId: ThreadId, text: string, options: SendOptions = {}): CommandBuilder =>
+    Thread.send(threadId, text, {
+      createdBy: "agent",
+      creationSource: "mcp",
+      senderThreadId: Thread.ref("lead"),
+      deliveryIntent: "auto",
+      holdWhenIdle: true,
+      ...options,
+    }),
+
   queue: (threadId: ThreadId, text: string, options: SendOptions = {}): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: `queue ${quote(text)}`,

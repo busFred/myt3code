@@ -118,6 +118,16 @@ export const SidebarAutoSettleAfterDays = Schema.Number.check(
 export type SidebarAutoSettleAfterDays = typeof SidebarAutoSettleAfterDays.Type;
 const DEFAULT_SIDEBAR_AUTO_SETTLE_AFTER_DAYS: SidebarAutoSettleAfterDays = 7;
 
+export const MIN_LATER_MESSAGE_HOLD_MINUTES = 1;
+export const MAX_LATER_MESSAGE_HOLD_MINUTES = 60;
+const LaterMessageHoldMinutes = Schema.Number.check(
+  Schema.isInt(),
+  Schema.isBetween({
+    minimum: MIN_LATER_MESSAGE_HOLD_MINUTES,
+    maximum: MAX_LATER_MESSAGE_HOLD_MINUTES,
+  }),
+);
+
 export const MAX_SNOOZE_PRESET_MINUTES = 30 * 24 * 60;
 export const MAX_SNOOZE_PRESETS = 8;
 export const SnoozePresetDay = Schema.Literals([
@@ -1796,6 +1806,10 @@ export const ServerSettings = Schema.Struct({
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Starts a thread's leading queued messages from other threads as one turn instead of one each. */
   batchQueuedAgentMessages: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** How long an idle thread's first `later` message waits before a turn starts for it. */
+  laterMessageHoldMinutes: LaterMessageHoldMinutes.pipe(
+    Schema.withDecodingDefault(Effect.succeed(5)),
+  ),
   snoozePresets: SnoozePresetSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SNOOZE_PRESETS)),
   ),
@@ -2599,6 +2613,7 @@ export const ServerSettingsPatch = Schema.Struct({
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),
   batchQueuedAgentMessages: Schema.optionalKey(Schema.Boolean),
+  laterMessageHoldMinutes: Schema.optionalKey(LaterMessageHoldMinutes),
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),
   hideTaggedThreads: Schema.optionalKey(Schema.Boolean),
   guestSharingEnabled: Schema.optionalKey(Schema.Boolean),

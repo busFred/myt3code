@@ -16,6 +16,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -24,6 +25,7 @@ import * as SqlitePersistence from "../../src/persistence/Sqlite.ts";
 import * as PreviewAgentActivity from "../../src/preview/PreviewAgentActivity.ts";
 import * as EffectWorker from "../../src/orchestration-v2/EffectWorker.ts";
 import * as EventSink from "../../src/orchestration-v2/EventSink.ts";
+import * as LaterMessageService from "../../src/orchestration-v2/LaterMessageService.ts";
 import * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../../src/orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderRuntimeRecoveryService from "../../src/orchestration-v2/ProviderRuntimeRecoveryService.ts";
@@ -57,6 +59,7 @@ export interface StoryOptions extends Pick<
   readonly settings?: {
     readonly backgroundCompactionEnabled?: boolean;
     readonly batchQueuedAgentMessages?: boolean;
+    readonly laterMessageHoldMinutes?: number;
   };
 }
 
@@ -136,6 +139,16 @@ const run = Effect.fn("Story.run")(function* (
     ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService,
   );
   const sql = Context.get(runtime, SqlClient.SqlClient);
+  const storyScope = yield* Effect.scope;
+  // Runs like the server's worker; a startup reconcile replaces it, as a restart does, and it
+  // stays down after a shutdown one.
+  const startLaterMessages = Effect.gen(function* () {
+    const scope = yield* Scope.fork(storyScope);
+    const service = yield* LaterMessageService.make.pipe(Effect.provide(runtime));
+    yield* service.start().pipe(Scope.provide(scope));
+    return scope;
+  });
+  let laterMessages = yield* startLaterMessages;
   const previewActivity = Context.get(runtime, PreviewAgentActivity.PreviewAgentActivity);
 
   const recorded: Array<OrchestrationV2StoredEvent> = [];
@@ -460,10 +473,14 @@ const run = Effect.fn("Story.run")(function* (
           }
           yield* FiberSet.clear(workers);
         }
+        yield* Scope.close(laterMessages, Exit.void);
         yield* recovery
           .reconcile(step.trigger)
           .pipe(Effect.mapError((cause) => new StepFailed({ message: cause.message })));
-        if (step.trigger === "startup") yield* orchestrator.recoverDelegatedTasks;
+        if (step.trigger === "startup") {
+          yield* orchestrator.recoverDelegatedTasks;
+          laterMessages = yield* startLaterMessages;
+        }
         return yield* settle;
       }
     }
