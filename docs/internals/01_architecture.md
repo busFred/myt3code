@@ -100,6 +100,13 @@ messages that wait with it. Each joined wake keeps its own run, cancelled at onc
 "cancelled" would deliver the results again. The carrying message (`batchedMessageCount`) is never
 rewritten, also when it returns to the queue, because the other wakes exist nowhere else.
 
+Accepted limits:
+
+- Going back to 0.1.17-rev.3 in the middle of a joined turn delivers its results once more: that
+  version reads only a joined wake's own "cancelled".
+- Phone apps without `heldUntil` show a held message or result as a paused queue. Resuming it there
+  only starts it early.
+
 ## Desktop process isolation
 
 Native modules never load on the Electron main process startup path. Native capabilities that can
