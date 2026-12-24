@@ -115,6 +115,12 @@ Traps that have broken multiple adapters:
   `message`) outlives its turn, Stop and restarts. Code that asks whether a thread is held up uses
   `isBlockingRuntimeRequest`, never `status === "pending"`, or a card the user forgot stops the
   thread's other work.
+- **What a card shows** is stored with it by
+  [`QuestionCardContext.ts`](../../apps/server/src/orchestration-v2/QuestionCardContext.ts) as events
+  are written, so an adapter reports only the question. A card its agent waits on gets what
+  `send_to_user` and `html_render` showed right before it. Pages are stored when the card is asked,
+  as their files may be gone the next day. The answer that goes back to the agent never has the
+  context, and closed cards reach the apps without it.
 - **Usage limits.** Classify quota/rate-limit errors as `usage_limit` (with reset time when
   available) rather than generic failures. Adapters stop there: waiting for a limit and
   ending the wait belong to the shared [launch gate](../../apps/server/src/orchestration-v2/DelegateLaunches.ts),
