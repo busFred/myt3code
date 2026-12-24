@@ -13,7 +13,7 @@ import {
   setRemovedMachine,
   withoutOwnWord,
 } from "./everywhereMachines.ts";
-import { mergeEverywhere, settleEverywhere } from "./everywhereSettings.ts";
+import { mergeEverywhere, settleEverywhere, withoutSpentEntries } from "./everywhereSettings.ts";
 
 const START = Date.parse("2026-12-24T12:00:00.000Z");
 const removed = setRemovedMachine({}, "lost", true, START);
@@ -62,5 +62,31 @@ it("has room of its own, whatever settings fill theirs", () => {
   );
   const flooded = mergeEverywhere(removed, marks, START + 1000);
   expect(isRemovedMachine(flooded, "lost")).toBe(true);
-  expect(Object.keys(flooded).length).toBeLessThan(500);
+  expect(Object.keys(flooded)).toHaveLength(500);
+});
+
+it("still notes a removal, in the app and on a server, when others filled the list up", () => {
+  const notes = Array.from({ length: 600 }, (_, index) => index).reduce<EverywhereSettings>(
+    (all, index) => setRemovalNote(all, `made-up-${index}`, { name: "x" }, START),
+    {},
+  );
+  const full = mergeEverywhere({}, notes, START);
+  expect(Object.keys(full)).toHaveLength(438);
+  const marked = setRemovedMachine(full, "lost", true, START);
+  expect(isRemovedMachine(mergeEverywhere(full, marked, START), "lost")).toBe(true);
+});
+
+it("forgets a dropped note after 30 days, never that a machine was removed or is back", () => {
+  const days = (count: number) => START + count * 24 * 60 * 60 * 1_000;
+  const dropped = setRemovalNote(removed, "lost", undefined, START);
+  const all = setRemovedMachine(setRemovalNote(dropped, "open", {}, START), "back", false, START);
+  expect(withoutSpentEntries(all, days(29))).toBe(all);
+  const later = withoutSpentEntries(all, days(31));
+  expect(Object.keys(later).sort()).toEqual([
+    "machine.removed@item:back",
+    "machine.removed@item:lost",
+    "machine.removing@item:open",
+  ]);
+  // Another copy that still has it does not bring it back.
+  expect(mergeEverywhere(later, all, days(31))).toBe(later);
 });
