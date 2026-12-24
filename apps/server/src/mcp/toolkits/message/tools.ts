@@ -1,5 +1,6 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { SEND_TO_USER_MAX_LENGTH, SEND_TO_USER_TOOL_NAME } from "@t3tools/shared/toolOutput";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
@@ -39,4 +40,70 @@ const SendToUserTool = Tool.make(SEND_TO_USER_TOOL_NAME, {
   // Claude Code defers MCP tools behind ToolSearch; Anthropic says to declare this from the first request.
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
 
-export const MessageToolkit = Toolkit.make(SendToUserTool);
+const AskUserTool = Tool.make("ask_user", {
+  description:
+    "Show the user a question card without waiting. Returns at once: go on with your assumption. The answer comes later as a message that repeats the question; a dismissed card sends nothing. If you cannot safely go on without the answer, use your blocking question tool instead.",
+  parameters: Schema.Struct({
+    questions: Schema.Array(
+      Schema.Struct({
+        question: TrimmedNonEmptyString,
+        header: Schema.optional(TrimmedNonEmptyString).annotate({ description: "1-3 words." }),
+        options: Schema.optional(
+          Schema.Array(
+            Schema.Struct({
+              label: TrimmedNonEmptyString,
+              description: Schema.optional(TrimmedNonEmptyString),
+            }),
+          ).check(Schema.isMaxLength(9)),
+        ).annotate({ description: "The user can always type an answer instead." }),
+        multiSelect: Schema.optional(Schema.Boolean),
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
+    assumption: TrimmedNonEmptyString.annotate({
+      description: "What you do until they answer. Shown on the card.",
+    }),
+  }),
+  success: Schema.Struct({ itemId: TurnItemId, message: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    SecureRandom.SecureRandom,
+  ],
+})
+  .annotate(Tool.Title, "Ask the user without waiting")
+  // Like send_to_user, it only shows something in the caller's thread, so plan mode may use it.
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
+  // Behind ToolSearch it loses to Claude Code's own AskUserQuestion, which always blocks.
+  .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
+
+const OpenSideChatTool = Tool.make("open_side_chat", {
+  description:
+    "Open a side chat of this thread that starts with the user's question; an agent answers it there with this thread's context. Only when the user asked for a side chat or picked one on a card: never suggest one. It opens beside this thread if the user has it in front. Give its `link` in your reply, and don't answer the question here too.",
+  parameters: Schema.Struct({
+    question: TrimmedNonEmptyString.annotate({
+      description: "The user's question or topic, in their words.",
+    }),
+  }),
+  success: Schema.Struct({ threadId: ThreadId, link: Schema.String }),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    SecureRandom.SecureRandom,
+  ],
+})
+  .annotate(Tool.Title, "Open a side chat")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+export const MessageToolkit = Toolkit.make(SendToUserTool, AskUserTool, OpenSideChatTool);

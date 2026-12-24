@@ -1209,7 +1209,8 @@ function listItemFromShell(
     pinned: shell.pinnedAt != null,
     ...(scope.threadGroups === true && shell.group ? { group: shell.group } : {}),
     ...threadBackgroundWork(shell),
-    waitingForInput: shell.pendingRuntimeRequest !== null,
+    waitingForInput:
+      shell.pendingRuntimeRequest !== null && shell.pendingRuntimeRequest.blocking !== false,
     parentThreadId: shell.lineage.parentThreadId,
     relationshipToParent: shell.lineage.relationshipToParent,
     ...orchestratorMcpThreadReadOnly(shell),
@@ -1410,9 +1411,7 @@ function threadDetail(
       : { delegatedFrom: projection.thread.delegatedFrom }),
     runCount,
     itemCount,
-    pendingRequestCount: projection.runtimeRequests.filter(
-      (request) => request.status === "pending",
-    ).length,
+    pendingRequestCount: projection.runtimeRequests.filter(isBlockingRuntimeRequest).length,
     ...(pendingQuestionRequestIds.length === 0 ? {} : { pendingQuestionRequestIds }),
     archived: projection.thread.archivedAt !== null,
     ...threadSettlement(projection.thread),

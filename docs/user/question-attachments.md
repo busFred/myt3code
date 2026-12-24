@@ -1,4 +1,13 @@
-# Files in question answers
+# Answering an agent's questions
+
+An agent asks in a card above the message box. There are two kinds:
+
+- **It waits for you**: The agent stops until you answer, for example before it deletes something.
+- **It keeps working**: The card says what the agent assumes until you answer. Your answer can come at any time, also after a restart, and reaches the agent as a message. Dismiss the card to leave the assumption as it is; the agent isn't told.
+
+On web and desktop, close a card of the second kind with its arrow to write an ordinary message, and open it again when you want to answer. With several cards open, each has a row; a question the agent waits for comes first. A thread with an open card can't be settled until you answer or dismiss it.
+
+## Files in answers
 
 When an agent asks a question that accepts a custom answer, you can attach files or paste images alongside (or instead of) a typed response.
 

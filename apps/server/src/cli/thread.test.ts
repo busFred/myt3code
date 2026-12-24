@@ -344,6 +344,11 @@ it.effect("send answers the question a thread waits on instead of queuing behind
     let questions: ReadonlyArray<Record<string, unknown>> = [];
     const withSession = provideToolSession((tool, args) => {
       calls.push({ tool, args });
+      if (tool === "t3_thread_read") {
+        return Effect.succeed({
+          structuredContent: { thread: { pendingQuestionRequestIds: requestIds } },
+        });
+      }
       if (tool === "t3_thread_send") {
         return Effect.succeed({
           structuredContent: {
@@ -359,11 +364,7 @@ it.effect("send answers the question a thread waits on instead of queuing behind
       const action = (args as { readonly action: string }).action;
       return Effect.succeed({
         structuredContent:
-          action === "list"
-            ? { requestIds }
-            : action === "read"
-              ? { requestId: "request-1", questions }
-              : { sequence: 7 },
+          action === "read" ? { requestId: "request-1", questions } : { sequence: 7 },
       });
     });
     const send = (message: string, ...flags: ReadonlyArray<string>) =>

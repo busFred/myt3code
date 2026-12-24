@@ -41,6 +41,8 @@ export const usePendingUserInputAnswers = create<
   Record<string, Record<string, PendingUserInputDraftAnswer>>
 >(() => ({}));
 export const usePendingUserInputQuestionIndex = create<Record<string, number>>(() => ({}));
+/** Open questions the user closed to write something else, keyed by `userInputDraftKey`. */
+export const useSetAsideUserInputs = create<Record<string, true>>(() => ({}));
 
 // Tracks pending question requests observed open so off-screen voice commits ignore requests
 // that resolved after the user switched threads.
@@ -462,6 +464,11 @@ onThreadRequestsResolved(({ environmentId, threadId, pendingRequestIds, unanswer
     true,
   );
   usePendingUserInputQuestionIndex.setState(
+    (existing) =>
+      pruneResolvedUserInputDrafts(existing, environmentId, threadId, pendingRequestIds),
+    true,
+  );
+  useSetAsideUserInputs.setState(
     (existing) =>
       pruneResolvedUserInputDrafts(existing, environmentId, threadId, pendingRequestIds),
     true,

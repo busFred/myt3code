@@ -232,15 +232,6 @@ import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "../keybin
 import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { toastManager } from "./ui/toast";
-import { projectScriptIdFromCommand, registerProjectScriptRunner } from "~/projectScripts";
-import { newMessageId } from "~/lib/utils";
-import { isInSideChatPane, type SideChatParentPanel } from "~/lib/sideChatPane";
-import { useOwnerWindow } from "~/lib/ownerWindow";
-import {
-  lockSelectionDuringTimelineDrag,
-  TIMELINE_SELECTION_DRAG_LOCK_CLASS,
-} from "~/lib/timelineSelectionDragLock";
-import { useThreadPopoutStore } from "~/threadPopoutStore";
 import {
   NO_PROVIDER_MODEL_SELECTION,
   providerInstanceEntriesFor,
@@ -358,6 +349,7 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
+import { useOpenAgentSideChats } from "./chat/useOpenAgentSideChats";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -1689,6 +1681,7 @@ export default function ChatView(props: ChatViewProps) {
     respondingRequestIds,
     onRespondToApproval: onRespondToApprovalStable,
     onDismissUserInput: onDismissUserInputStable,
+    onToggleUserInput: onToggleUserInputStable,
     onSelectActivePendingUserInputOption: onSelectActivePendingUserInputOptionStable,
     onChangeActivePendingUserInputCustomAnswer,
     onAdvanceActivePendingUserInput,
@@ -1711,6 +1704,9 @@ export default function ChatView(props: ChatViewProps) {
   const onHeldRequestIdsChange = useStableCallback((requestIds: ReadonlySet<string>) => {
     setHeldApprovalRequestIds((current) => (shallow(current, requestIds) ? current : requestIds));
   });
+  const blockingQuestionPending = pendingUserInputs.some(
+    (question) => question.responseMode !== "message",
+  );
   // Answering an approval or question on any client resumes quota spending, so include it in the key.
   const usageLimitsKey =
     activeProviderInstanceId === null || (isServerThread && activeThread === undefined)
@@ -3091,7 +3087,7 @@ export default function ChatView(props: ChatViewProps) {
     activeEnvironmentUnavailable ||
     feedbackUploading ||
     pendingApprovals.length > 0 ||
-    pendingUserInputs.length > 0;
+    activePendingUserInput !== null;
   // A typed /compact queues behind a running turn, so only the immediate compaction waits for idle.
   const compactDisabled = compactThreadUnavailable || isWorking || missingWorkspace !== null;
   // The context window is the current conversation's, so neither a handoff destination nor
@@ -3134,7 +3130,7 @@ export default function ChatView(props: ChatViewProps) {
   };
   // While a question, approval or queued edit owns the composer, its text belongs to that, not the next send.
   const canRunThreadCommand =
-    activePendingApproval === null && pendingUserInputs.length === 0 && !queuedRunEdit.isEditing;
+    activePendingApproval === null && activePendingUserInput === null && !queuedRunEdit.isEditing;
   const freshSessionCommandAvailable = freshSessionAvailable && canRunThreadCommand;
   const composerDraftTargetKey = composerTargetKey(composerDraftTarget);
   const composerSendHeld = useComposerSendHeld(composerDraftTargetKey);
@@ -3184,7 +3180,7 @@ export default function ChatView(props: ChatViewProps) {
             limitRecoveryRun.requestedAt ??
             activeThreadShell.updatedAt,
           settled: activeThreadShell.settledOverride === "settled",
-          requestPending: pendingApprovals.length > 0 || pendingUserInputs.length > 0,
+          requestPending: pendingApprovals.length > 0 || blockingQuestionPending,
           recovery: activeThreadShell.limitRecovery ?? null,
           snoozedUntil: activeThreadShell.snoozedUntil,
           timestampFormat,
@@ -3345,7 +3341,7 @@ export default function ChatView(props: ChatViewProps) {
       turnRunning: phase === "running" || phase === "connecting",
       composerEmpty: composerShortcutEmpty({
         editingQueuedMessage: queuedRunEdit.isEditing,
-        pendingQuestion: pendingUserInputs.length > 0,
+        pendingQuestion: activePendingUserInput !== null,
         hasNonPromptContent: composerDraftHasNonPromptContent(
           useComposerDraftStore.getState().getComposerDraft(composerDraftTarget),
         ),
@@ -3401,6 +3397,25 @@ export default function ChatView(props: ChatViewProps) {
       if (activeThread) setThreadError(activeThread.id, message);
     },
   });
+  // Only in the chat the user is in: opening it elsewhere would take them out of another one.
+  useOpenAgentSideChats(
+    sideChatsOffered && isServerThread && !backgroundThread && takesFocus ? activeThreadRef : null,
+    (threadRef) => {
+      const { document } = view;
+      const typing =
+        promptRef.current.trim() !== "" &&
+        document.activeElement?.getAttribute("data-testid") === "composer-editor";
+      // The agent's reply links the side chat, so nothing is lost by leaving it closed.
+      if (document.visibilityState !== "visible" || typing) return;
+      openSideThread({
+        threadRef,
+        panelRef: activeThreadRef,
+        intent: "panel",
+        navigate: (ref) =>
+          void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) }),
+      });
+    },
+  );
   // Main-thread surfaces show this reason; `/side` sent anyway gets it as a toast.
   const sideChatDisabledReason =
     activeThread?.lineage.sideChat === true
@@ -4494,9 +4509,10 @@ export default function ChatView(props: ChatViewProps) {
                   awaitingUser={
                     activePendingApproval !== null
                       ? "approval"
-                      : activePendingUserInput !== null ||
+                      : blockingQuestionPending ||
                           // A secret request has no runtime request; the shell carries it.
-                          activeThreadShell?.hasPendingUserInput === true
+                          (activeThreadShell?.hasPendingUserInput === true &&
+                            !worksBesideQuestion(activeThreadShell))
                         ? "input"
                         : null
                   }
@@ -4787,6 +4803,7 @@ export default function ChatView(props: ChatViewProps) {
                                 pendingApprovals={pendingApprovals}
                                 onHeldRequestIdsChange={onHeldRequestIdsChange}
                                 pendingUserInputs={pendingUserInputs}
+                                activePendingUserInput={activePendingUserInput}
                                 activePendingIsResponding={activePendingIsResponding}
                                 respondingRequestIds={respondingRequestIds}
                                 runtimeMode={runtimeMode}
@@ -4839,6 +4856,7 @@ export default function ChatView(props: ChatViewProps) {
                                   onSelectActivePendingUserInputOptionStable
                                 }
                                 onDismissActivePendingUserInput={onDismissUserInputStable}
+                                onTogglePendingUserInput={onToggleUserInputStable}
                                 onPreviousActivePendingUserInputQuestion={
                                   onPreviousActivePendingUserInputQuestionStable
                                 }

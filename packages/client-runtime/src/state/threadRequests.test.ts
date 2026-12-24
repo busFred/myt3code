@@ -24,6 +24,7 @@ import {
 } from "./orchestrationV2Projection.ts";
 import { v2Now, v2Projection, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import {
+  activeUserInput,
   createQuestionHistoryProjector,
   createChildThreadApprovalsAtom,
   type PendingThreadRequests,
@@ -338,6 +339,43 @@ describe("pending v2 questions", () => {
         ],
       },
     ]);
+  });
+
+  it("puts a blocking question before an older one the agent does not wait on", () => {
+    const [request] = projection.runtimeRequests;
+    const [item] = projection.turnItems;
+    const blockingId = RuntimeRequestId.make("blocking");
+    const { userInputs } = derivePendingThreadRequests({
+      runtimeRequests: [
+        request!,
+        {
+          ...request!,
+          id: blockingId,
+          responseCapability: {
+            type: "live",
+            providerSessionId: ProviderSessionId.make("session"),
+          },
+        },
+      ],
+      turnItems: [
+        item!,
+        {
+          ...item!,
+          id: TurnItemId.make("blocking-item"),
+          requestId: blockingId,
+          responseMode: undefined,
+        } as typeof item & object,
+      ],
+    });
+    expect(userInputs.map((input) => input.requestId)).toEqual([blockingId, requestId]);
+
+    const active = (...setAside: ReadonlyArray<RuntimeRequestId>) =>
+      activeUserInput(userInputs, (id) => setAside.includes(id))?.requestId;
+    expect(active()).toBe(blockingId);
+    expect(active(blockingId)).toBe(requestId);
+    // The agent stands still for it, so it comes back once nothing else is open.
+    expect(active(blockingId, requestId)).toBe(blockingId);
+    expect(activeUserInput([userInputs[1]!], () => true)).toBeNull();
   });
 });
 

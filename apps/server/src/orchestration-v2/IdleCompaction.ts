@@ -2,6 +2,7 @@ import {
   isListedThreadLineage,
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ThreadProjection,
+  isBlockingRuntimeRequest,
 } from "@t3tools/contracts/orchestrationV2";
 import { COMPACTION_SUGGESTION_MIN_TOKENS } from "@t3tools/shared/claudeCompaction";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -93,7 +94,7 @@ export function idleCompactionWindow(
     activeProviderThreadId: thread.activeProviderThreadId,
   });
   if (
-    runtimeRequests.some((request) => request.status === "pending") ||
+    runtimeRequests.some(isBlockingRuntimeRequest) ||
     // A pending merge-back belongs to the user's next message.
     contextTransfers.some(
       (transfer) =>

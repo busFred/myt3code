@@ -1680,6 +1680,11 @@ export const OrchestrationV2RuntimeRequest = Schema.Struct({
 });
 export type OrchestrationV2RuntimeRequest = typeof OrchestrationV2RuntimeRequest.Type;
 
+/** Whether a request holds the thread up. A question answered by message does not: work goes on beside it. */
+export const isBlockingRuntimeRequest = (
+  request: Pick<OrchestrationV2RuntimeRequest, "status" | "responseCapability">,
+): boolean => request.status === "pending" && request.responseCapability.type !== "message";
+
 /** Live questions a running provider turn waits on. A message steered into that turn never reaches them. */
 export function liveQuestionRequestIds(projection: {
   readonly runtimeRequests: ReadonlyArray<OrchestrationV2RuntimeRequest>;
@@ -4526,6 +4531,16 @@ const OrchestrationV2InternalCommand = Schema.Union([
     handoffStatus: OrchestrationV2HandoffRequestStatus,
     acceptedEnvironmentId: Schema.optional(EnvironmentId),
     acceptedLabel: Schema.optional(Schema.String),
+  }),
+  /** Shows a question the agent does not wait on. Internal so only a run's own agent can ask. */
+  Schema.Struct({
+    type: Schema.Literal("user_input_request.record"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+    requestId: RuntimeRequestId,
+    turnItemId: TurnItemId,
+    questions: Schema.NonEmptyArray(OrchestrationV2UserInputQuestion),
   }),
   /**
    * Records or updates a link an agent asked the user to make. Internal so no

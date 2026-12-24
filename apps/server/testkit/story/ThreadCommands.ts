@@ -7,6 +7,8 @@ import {
   IsoDateTime,
   RuntimeRequestId,
   ThreadId,
+  GuestShareId,
+  TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -19,6 +21,8 @@ import type {
   OrchestrationV2ServerCommand,
   OrchestrationV2StoredEvent,
   OrchestrationV2ThreadProjection,
+  OrchestrationV2QuestionContextPart,
+  OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
 import type {
   ProviderApprovalDecision,
@@ -696,6 +700,32 @@ export const Thread = {
         taskId,
       }),
     ),
+
+  /** What `ask_user` records: a question card the running agent does not wait on. */
+  askWithoutWaiting: (
+    threadId: ThreadId,
+    requestId: string,
+    question: Omit<OrchestrationV2UserInputQuestion, "id" | "header">,
+  ): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: `user_input_request.record (${requestId})`,
+    threadId,
+    build: Effect.fn("Story.Thread.askWithoutWaiting")(function* (ctx, tid) {
+      const runId = yield* orFail(
+        activeRunId(yield* projectionOf(ctx.orchestrator, tid)),
+        `Thread.askWithoutWaiting: ${tid} has no running run`,
+      );
+      return {
+        type: "user_input_request.record" as const,
+        commandId: ctx.nextCommandId("ask-user"),
+        threadId: tid,
+        runId,
+        requestId: RuntimeRequestId.make(requestId),
+        turnItemId: TurnItemId.make(`item:${requestId}`),
+        questions: [{ ...question, id: "0", header: "Question" }],
+      };
+    }),
+  }),
 
   respond: (
     threadId: ThreadId,

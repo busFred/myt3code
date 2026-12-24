@@ -17,6 +17,11 @@ export interface T3CodeOrchestrationOptions {
   readonly widgetRouting?: boolean;
 }
 
+/** When an agent may stop for an answer; Muse gets it alone, without the orchestration sections. */
+export const T3_CODE_QUESTION_INSTRUCTIONS = `### Questions to the user
+
+Before you ask, decide how critical the answer is. If you can't safely go on without it, such as before deleting something, ask and wait. Otherwise call \`ask_user\`, which doesn't wait: say what you assume meanwhile, go on, and correct course when the answer comes. Approvals stay as they are. A side chat the user asked for or picked on a card: \`open_side_chat\`.`;
+
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
 export const t3CodeOrchestrationSections = (
   nativeSubagents = true,
@@ -52,6 +57,7 @@ ${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
       : `\`t3_theme_set\` also arranges T3 Code's own sidebar thread rows. Asked by name to change what they show: use it`
   }, never settings.json, and T3's source only when asked to edit it. Any other sidebar is the project's: edit its files.
 - T3 tools may load late. Try the name once before calling it absent.`,
+  T3_CODE_QUESTION_INSTRUCTIONS,
   `### Visuals and preview
 
 - Answer data with a trend or comparison with a chart and show any visual asked for here: pass an HTML file or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot file or text reply doesn't show it. Never start a server for it. Local images: absolute paths, unresized. Page tools write only on user request. Never use them to show results. An image to post, send or use elsewhere: a \`.png\` file path, never \`html_render\`.
