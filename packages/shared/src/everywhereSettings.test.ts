@@ -88,6 +88,13 @@ describe("settleEverywhere", () => {
     expect(fresh.settings.defaultRuntimeMode).toBe("auto");
   });
 
+  it("passes an app's setting on without claiming a value of its own for it", () => {
+    const entries = everywhere("client.wordWrap", true, START, {}, false);
+    const target = machine("one");
+    target.patch({ everywhere: entries });
+    expect(target.settings.everywhere).toEqual(entries);
+  });
+
   it("settles on the newest value whatever order machines hear it in", () => {
     const older = everywhere("ghqCloneLayout", true, START);
     const newer = everywhere("ghqCloneLayout", false, START + 1);
