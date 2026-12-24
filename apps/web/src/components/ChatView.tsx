@@ -178,7 +178,6 @@ import {
   type SetStateAction,
   use,
   useEffect,
-  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -411,12 +410,7 @@ import ProjectScriptsControl, { useProjectScriptEditor } from "./ProjectScriptsC
 import { ThreadDetailsContext } from "./chat/ThreadDetailsUsage";
 import { ChatHeaderActions } from "./chat/ChatHeaderActions";
 import { ThreadHeaderChanges } from "./GitActionsControl";
-import {
-  BranchToolbarBranchSelector,
-  type BranchToolbarBranchSelectorHandle,
-} from "./BranchToolbarBranchSelector";
 import { OpenInPicker } from "./chat/OpenInPicker";
-import { ThreadFolderControl } from "./chat/ThreadFolderControl";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
   offersWorkspaceModes,
@@ -888,22 +882,8 @@ export default function ChatView(props: ChatViewProps) {
   const composerFilesRef = useRef<ComposerFileAttachment[]>([]);
   const composerTerminalContextsRef = useRef<TerminalContextDraft[]>([]);
   const branchToolbarRef = useRef<BranchToolbarHandle>(null);
-  const composerBranchToolbarRef = useRef<BranchToolbarHandle>(null);
-  const headerBranchSelectorRef = useRef<BranchToolbarBranchSelectorHandle>(null);
   const [headerLinkedItems, setHeaderLinkedItems] = useState<HTMLDivElement | null>(null);
   const headerScriptEditor = useProjectScriptEditor();
-  useImperativeHandle(
-    branchToolbarRef,
-    () => ({
-      openBranchPicker: () => {
-        const selector = headerBranchSelectorRef.current;
-        if (selector) selector.open();
-        else composerBranchToolbarRef.current?.openBranchPicker();
-      },
-      usePreviousWorktree: () => composerBranchToolbarRef.current?.usePreviousWorktree(),
-    }),
-    [],
-  );
   const citeAssistantText = (
     citation: AssistantCitation,
     sourceAnchor: AssistantCitationSourceAnchor,
@@ -2259,20 +2239,19 @@ export default function ChatView(props: ChatViewProps) {
     environmentId,
     vscodeLayout && !embedded && isServerThread ? (activeThread?.worktreePath ?? null) : null,
   ).data?.taskFolder;
-  // A started chat keeps its folder, so the header names it and the strip below stops offering one.
-  const folderInHeader =
+  const folderIsCheckout = isGitRepo && headerTaskFolder?.projectIsWorktree !== false;
+  const showsFolderMenu =
     vscodeLayout &&
     !embedded &&
     isServerThread &&
     // The shell is there before the messages that lock the workspace.
     (workspaceLocked || activeThreadShell?.latestRun != null);
-  const headerGitControls =
+  const showsHeaderChanges =
     vscodeLayout &&
     !embedded &&
     activeProject !== null &&
     !activeProject.isScratch &&
-    isGitRepo &&
-    headerTaskFolder?.projectIsWorktree !== false;
+    folderIsCheckout;
   // A plain folder holding tracked repositories has turn diffs without being a Git repository.
   const diffAvailable =
     isGitRepo ||
@@ -2308,7 +2287,7 @@ export default function ChatView(props: ChatViewProps) {
     !embedded &&
     shouldShowComposerContextStrip({
       isDraftHeroState,
-      persistInActiveThreads: settings.persistComposerContextStrip,
+      persistInActiveThreads: vscodeLayout || settings.persistComposerContextStrip,
       hasActiveProject: activeProject !== null && !showProviderSubagentBar,
       isGitRepo,
       showEnvironmentIndicator: showComposerEnvironmentIndicator,
@@ -4371,51 +4350,12 @@ export default function ChatView(props: ChatViewProps) {
               trailing={
                 vscodeLayout ? (
                   <ChatHeaderActions
-                    folder={
-                      folderInHeader && activeThreadRef && activeProject ? (
-                        <ThreadFolderControl
-                          threadRef={activeThreadRef}
-                          envMode={envMode}
-                          worktreePath={detailsWorktreePath}
-                          workspaceRoot={activeProject.workspaceRoot}
-                          isScratch={activeProject.isScratch === true}
-                          projectIsRepository={workspaceModesOffered}
-                        />
-                      ) : null
-                    }
                     environmentId={detailsEnvironmentId}
                     sharedThreadRef={isServerThread ? activeThreadRef : null}
                     linkedItems={headerLinkedItems}
                     linkedItemsRef={setHeaderLinkedItems}
-                    branch={
-                      headerGitControls ? (
-                        <BranchToolbarBranchSelector
-                          displayMode="header"
-                          linkedItemsTarget={headerLinkedItems}
-                          ref={headerBranchSelectorRef}
-                          forceNewWorktree={multipleModelSelections !== null}
-                          environmentId={detailsEnvironmentId}
-                          threadId={detailsThreadId}
-                          {...(draftId ? { draftId } : {})}
-                          envLocked={workspaceLocked}
-                          effectiveEnvModeOverride={envMode}
-                          {...(canOverrideServerThreadEnvMode
-                            ? {
-                                activeThreadBranchOverride: activeThreadBranch,
-                                onActiveThreadBranchOverrideChange: setPendingServerThreadBranch,
-                              }
-                            : {})}
-                          startFromOrigin={startFromOrigin}
-                          onStartFromOriginChange={onStartFromOriginChange}
-                          {...(canCheckoutPullRequestIntoThread
-                            ? { onCheckoutPullRequestRequest: openPullRequestDialogStable }
-                            : {})}
-                          onComposerFocusRequest={scheduleComposerFocusStable}
-                        />
-                      ) : null
-                    }
                     changes={
-                      headerGitControls && gitCwd && activeThreadRef ? (
+                      showsHeaderChanges && gitCwd && activeThreadRef ? (
                         <ThreadHeaderChanges
                           threadRef={activeThreadRef}
                           gitCwd={gitCwd}
@@ -4932,15 +4872,18 @@ export default function ChatView(props: ChatViewProps) {
                               <div className="pointer-events-auto">
                                 <BranchToolbar
                                   forceNewWorktree={multipleModelSelections !== null}
-                                  ref={composerBranchToolbarRef}
-                                  branchInHeader={headerGitControls}
+                                  ref={branchToolbarRef}
+                                  folderMenu={showsFolderMenu}
+                                  {...(vscodeLayout
+                                    ? { linkedItemsTarget: headerLinkedItems }
+                                    : {})}
                                   environmentId={activeThread.environmentId}
                                   threadId={activeThread.id}
                                   projectId={activeThread.projectId}
                                   worktreePath={activeThread.worktreePath}
                                   isServerThread={isServerThread}
-                                  showGitControls={workspaceModesOffered && !folderInHeader}
-                                  showBranchControls={isGitRepo}
+                                  showGitControls={workspaceModesOffered}
+                                  showBranchControls={folderIsCheckout}
                                   {...(routeKind === "draft" && draftId ? { draftId } : {})}
                                   onEnvModeChange={onEnvModeChangeStable}
                                   startFromOrigin={startFromOrigin}

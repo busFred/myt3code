@@ -8,15 +8,12 @@ import { ThreadHeaderMachineLoad, ThreadDetailsMachineLoad } from "./ThreadDetai
 import { ThreadHeaderVisible } from "./ThreadHeaderVisible";
 import { ThreadMenuRows } from "./ThreadMenuRows";
 
-/** The branch always stays, and shrinks once everything else has left. */
-const LEAVE_ORDER = ["machine-load", "linked", "changes", "scripts", "guest-share", "folder"];
+const LEAVE_ORDER = ["machine-load", "linked", "changes", "scripts", "guest-share"];
 
 /** What follows the title in the VS Code-like layout's chat header. */
 export function ChatHeaderActions({
   environmentId,
   sharedThreadRef,
-  branch,
-  folder,
   linkedItems,
   linkedItemsRef,
   changes,
@@ -25,8 +22,6 @@ export function ChatHeaderActions({
 }: {
   environmentId: EnvironmentId;
   sharedThreadRef: ScopedThreadRef | null;
-  branch: ReactNode;
-  folder: ReactNode;
   /** The element the branch selector puts the thread's linked items in, and its ref. */
   linkedItems: HTMLElement | null;
   linkedItemsRef: Ref<HTMLDivElement>;
@@ -42,23 +37,18 @@ export function ChatHeaderActions({
       content: <GuestShareIndicator threadRef={sharedThreadRef} />,
     });
   }
-  if (branch) items.push({ id: "branch", content: branch, shrinks: true });
-  if (folder) items.push({ id: "folder", content: folder, attached: branch != null });
   if (changes) {
     items.push({
       id: "changes",
-      attached: true,
       content: <ThreadHeaderVisible>{changes}</ThreadHeaderVisible>,
       menu: changes,
     });
   }
-  if (branch) {
-    items.push({
-      id: "linked",
-      slotRef: linkedItemsRef,
-      menu: <LinkedItemsMenuRows badges={linkedItems} />,
-    });
-  }
+  items.push({
+    id: "linked",
+    slotRef: linkedItemsRef,
+    menu: <LinkedItemsMenuRows badges={linkedItems} />,
+  });
   items.push({
     id: "machine-load",
     content: <ThreadHeaderMachineLoad environmentId={environmentId} />,
