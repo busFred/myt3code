@@ -6,8 +6,9 @@ import {
   MAX_KEYBINDINGS_COUNT,
 } from "@t3tools/contracts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { newerEntries } from "@t3tools/shared/everywhereSettings";
+import { newerEntries, parseEverywhereKey } from "@t3tools/shared/everywhereSettings";
 import {
+  parseShortcutSetting,
   shortcutEntries,
   type ShortcutOs,
   shortcutsInFile,
@@ -32,7 +33,8 @@ export interface EverywhereShortcuts<E> {
     },
     E
   >;
-  readonly save: (entries: EverywhereSettings) => Effect.Effect<unknown, E>;
+  /** Answers with what is held afterwards: an entry can be refused, such as for lack of room. */
+  readonly save: (entries: EverywhereSettings) => Effect.Effect<EverywhereSettings, E>;
 }
 
 /** An entry of the keybindings file; `rule` is null for one this version cannot read. */
@@ -100,9 +102,13 @@ export const syncKeybindingsFile = Effect.fn("keybindings.syncEverywhere")(funct
   });
 
   const own = newerEntries(result.entries, entries);
-  if (Object.keys(own).length > 0) yield* everywhere.save(own);
-
-  const waiting = new Set<KeybindingCommand>();
+  const held = Object.keys(own).length > 0 ? yield* everywhere.save(own) : own;
+  // Not recorded as agreed, so they are tried again instead of being replaced.
+  const waiting = new Set(
+    Object.keys(newerEntries(own, held)).flatMap(
+      (key) => parseShortcutSetting(parseEverywhereKey(key).setting)?.command ?? [],
+    ),
+  );
   for (const command of result.toWrite) {
     const kept = file.filter(({ rule }) => rule?.command !== command);
     const shortcuts = result.values.get(command) ?? [];
@@ -121,7 +127,8 @@ export const syncKeybindingsFile = Effect.fn("keybindings.syncEverywhere")(funct
       }),
     ];
   }
-  if (result.toWrite.size > waiting.size) yield* input.write(file.map(({ value }) => value));
+  if ([...result.toWrite].some((command) => !waiting.has(command)))
+    yield* input.write(file.map(({ value }) => value));
 
   const now = savedOf(file);
   const next: Record<string, SyncedShortcut> = { ...synced };
