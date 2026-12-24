@@ -7,6 +7,20 @@ import {
 } from "./orchestrationV2.ts";
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
 import {
+  AgentAddedInstructions,
+  AgentAddedInstructionsInput,
+  AgentFileReadInput,
+  AgentFileReadResult,
+  AgentFilesError,
+  AgentFileWriteInput,
+  AgentInstructionFiles,
+  AgentSkillFiles,
+  SkillAddedResult,
+  SkillCreateInput,
+  SkillImportInput,
+  SkillRepositoryInput,
+} from "./agentFiles.ts";
+import {
   AgentMcpServers,
   AgentToolsList,
   AgentToolsListError,
@@ -660,6 +674,15 @@ export const WS_METHODS = {
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
   toolsAgentMcpServers: "tools.agentMcpServers",
+  agentFilesSkills: "agentFiles.skills",
+  agentFilesInstructions: "agentFiles.instructions",
+  agentFilesAddedInstructions: "agentFiles.addedInstructions",
+  agentFilesRead: "agentFiles.read",
+  agentFilesWrite: "agentFiles.write",
+  agentFilesCreateSkill: "agentFiles.createSkill",
+  agentFilesImportSkill: "agentFiles.importSkill",
+  agentFilesLinkRepository: "agentFiles.linkRepository",
+  agentFilesUnlinkRepository: "agentFiles.unlinkRepository",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -1050,6 +1073,60 @@ const WsToolsAgentMcpServersRpc = Rpc.make(WS_METHODS.toolsAgentMcpServers, {
   payload: Schema.Struct({}),
   success: AgentMcpServers,
   error: EnvironmentAuthorizationError,
+});
+
+const WsAgentFilesSkillsRpc = Rpc.make(WS_METHODS.agentFilesSkills, {
+  payload: Schema.Struct({}),
+  success: AgentSkillFiles,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesInstructionsRpc = Rpc.make(WS_METHODS.agentFilesInstructions, {
+  payload: Schema.Struct({}),
+  success: AgentInstructionFiles,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesAddedInstructionsRpc = Rpc.make(WS_METHODS.agentFilesAddedInstructions, {
+  payload: AgentAddedInstructionsInput,
+  success: AgentAddedInstructions,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesReadRpc = Rpc.make(WS_METHODS.agentFilesRead, {
+  payload: AgentFileReadInput,
+  success: AgentFileReadResult,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesWriteRpc = Rpc.make(WS_METHODS.agentFilesWrite, {
+  payload: AgentFileWriteInput,
+  success: Schema.Void,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesCreateSkillRpc = Rpc.make(WS_METHODS.agentFilesCreateSkill, {
+  payload: SkillCreateInput,
+  success: SkillAddedResult,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesImportSkillRpc = Rpc.make(WS_METHODS.agentFilesImportSkill, {
+  payload: SkillImportInput,
+  success: SkillAddedResult,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesLinkRepositoryRpc = Rpc.make(WS_METHODS.agentFilesLinkRepository, {
+  payload: SkillRepositoryInput,
+  success: Schema.Void,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesUnlinkRepositoryRpc = Rpc.make(WS_METHODS.agentFilesUnlinkRepository, {
+  payload: SkillRepositoryInput,
+  success: Schema.Void,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
 });
 
 const WsServerRunStorageCleanupRpc = Rpc.make(WS_METHODS.serverRunStorageCleanup, {
@@ -2867,6 +2944,15 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
   WsToolsAgentMcpServersRpc,
+  WsAgentFilesSkillsRpc,
+  WsAgentFilesInstructionsRpc,
+  WsAgentFilesAddedInstructionsRpc,
+  WsAgentFilesReadRpc,
+  WsAgentFilesWriteRpc,
+  WsAgentFilesCreateSkillRpc,
+  WsAgentFilesImportSkillRpc,
+  WsAgentFilesLinkRepositoryRpc,
+  WsAgentFilesUnlinkRepositoryRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,

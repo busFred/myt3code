@@ -104,6 +104,12 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.workflowsCancel]: AuthOrchestrationOperateScope,
   // Can change a shell profile, which runs code there, as a terminal does.
   [WS_METHODS.projectsWriteHostFile]: AuthTerminalOperateScope,
+  // Agents run a skill's scripts and follow its text, so these are the bar of `projects.writeHostFile`.
+  [WS_METHODS.agentFilesWrite]: AuthTerminalOperateScope,
+  [WS_METHODS.agentFilesCreateSkill]: AuthTerminalOperateScope,
+  [WS_METHODS.agentFilesImportSkill]: AuthTerminalOperateScope,
+  [WS_METHODS.agentFilesLinkRepository]: AuthTerminalOperateScope,
+  [WS_METHODS.agentFilesUnlinkRepository]: AuthTerminalOperateScope,
   // The server runs this file: saving it is running code there, as a terminal does.
   [WS_METHODS.workflowsSaveDefinition]: AuthTerminalOperateScope,
   [WS_METHODS.workflowsDeleteDefinition]: AuthTerminalOperateScope,

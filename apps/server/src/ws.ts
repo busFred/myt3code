@@ -3506,6 +3506,7 @@ const layerWsRpc = (
         const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
         const mcpSignIn = yield* McpSignIn.McpSignIn;
         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
+        const agentFiles = yield* AgentFiles.AgentFiles;
         const analytics = yield* AnalyticsService.AnalyticsService;
         const originProps = clientAnalyticsProps;
         const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
@@ -4433,6 +4434,15 @@ const layerWsRpc = (
               Effect.andThen(peerLinkRequests.answer(input)),
             ),
           [WS_METHODS.toolsAgentMcpServers]: () => agentMcpServers.list,
+          [WS_METHODS.agentFilesSkills]: () => agentFiles.skills,
+          [WS_METHODS.agentFilesInstructions]: () => agentFiles.instructions,
+          [WS_METHODS.agentFilesAddedInstructions]: (input) => agentFiles.addedInstructions(input),
+          [WS_METHODS.agentFilesRead]: (input) => agentFiles.read(input),
+          [WS_METHODS.agentFilesWrite]: (input) => agentFiles.write(input),
+          [WS_METHODS.agentFilesCreateSkill]: (input) => agentFiles.createSkill(input),
+          [WS_METHODS.agentFilesImportSkill]: (input) => agentFiles.importSkill(input),
+          [WS_METHODS.agentFilesLinkRepository]: (input) => agentFiles.linkRepository(input),
+          [WS_METHODS.agentFilesUnlinkRepository]: (input) => agentFiles.unlinkRepository(input),
           [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
             const thread =
               input.threadId === undefined

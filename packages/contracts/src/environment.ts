@@ -220,6 +220,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   threadHandoffBlocked: Schema.optionalKey(Schema.Boolean),
   /** `projects.writeHostFile` saves files outside a workspace. */
   hostFileWrites: Schema.optionalKey(Schema.Boolean),
+  /** Serves `agentFiles.*`: skill folders and instruction files, for Settings. */
+  agentFiles: Schema.optionalKey(Schema.Boolean),
   /** Server has the Thread groups beta and its `threadGroupsEnabled` setting. */
   threadGroups: Schema.optionalKey(Schema.Boolean),
   /** Server's `/mcp` narrows an OAuth client's modes from `T3-Mode-Limit`, so
