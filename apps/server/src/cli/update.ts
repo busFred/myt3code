@@ -778,6 +778,23 @@ const performUpdate = Effect.fn("cli.update.run")(function* (
         : `${currentVersion} → ${targetVersion}${targetChannel === "stable" ? "" : ` (${targetChannel})`}`,
   );
   const interactive = process.stdin.isTTY && process.stdout.isTTY;
+  const confirmUpdate = (message: string) =>
+    Prompt.run(Prompt.Confirm({ message, initial: true })).pipe(
+      Effect.catchTags({ QuitError: () => Effect.succeed(false) }),
+    );
+  const describeAppUpdate = (plan: DesktopAppPlan) =>
+    Console.log(
+      [
+        `  The desktop app is on ${describeBuild(plan.current)}; this release is ${targetVersion} (build ${publishedBuild}).${platform === "win32" ? " Its installer closes T3 Code while it runs." : ""}`,
+        ...(plan.install?.kind === "deb"
+          ? [
+              "  This removes the system-wide Debian package and installs an AppImage for your account. It needs your password one last time.",
+            ]
+          : []),
+      ].join("\n"),
+    );
+  // The answer for the service and the app, when one question covers both.
+  let bothConfirmed: boolean | undefined;
   let restartService = false;
   if (serviceInstalled && !serviceCurrent) {
     yield* Console.log(
@@ -785,13 +802,16 @@ const performUpdate = Effect.fn("cli.update.run")(function* (
     );
     if (input.assumeYes) {
       restartService = true;
+    } else if (interactive && appStale && appPlan !== undefined) {
+      yield* describeAppUpdate(appPlan);
+      bothConfirmed = yield* confirmUpdate(
+        "Restart the service and update the desktop app once the downloads are verified?",
+      );
+      restartService = bothConfirmed;
     } else if (interactive) {
-      restartService = yield* Prompt.run(
-        Prompt.Confirm({
-          message: "Restart the background service once the download is verified?",
-          initial: true,
-        }),
-      ).pipe(Effect.catchTags({ QuitError: () => Effect.succeed(false) }));
+      restartService = yield* confirmUpdate(
+        "Restart the background service once the download is verified?",
+      );
     } else {
       yield* Console.log(
         "  Not a terminal, so the service keeps running its current version. Rerun with --yes to restart it now, or run `t3 service restart` later.",
@@ -813,24 +833,16 @@ const performUpdate = Effect.fn("cli.update.run")(function* (
   }
   let updateApp = false;
   if (appStale && appPlan !== undefined) {
-    yield* Console.log(
-      `  The desktop app is on ${describeBuild(appPlan.current)}; this release is ${targetVersion} (build ${publishedBuild}).${platform === "win32" ? " Its installer closes T3 Code while it runs." : ""}`,
-    );
-    if (appPlan.install?.kind === "deb") {
-      yield* Console.log(
-        "  This removes the system-wide Debian package and installs an AppImage for your account. It needs your password one last time.",
-      );
-    }
+    if (bothConfirmed === undefined) yield* describeAppUpdate(appPlan);
     if (input.assumeYes) {
       updateApp = true;
     } else if (interactive) {
-      updateApp = yield* Prompt.run(
-        Prompt.Confirm({
-          message: "Update the desktop app once its installer is verified?",
-          initial: true,
-        }),
-      ).pipe(Effect.catchTags({ QuitError: () => Effect.succeed(false) }));
-      if (!updateApp) appNote = "The desktop app was left as is.";
+      updateApp =
+        bothConfirmed ??
+        (yield* confirmUpdate("Update the desktop app once its installer is verified?"));
+      if (!updateApp) {
+        appNote = "The desktop app was left as is. Run `t3 update` again to update it.";
+      }
     } else {
       yield* Console.log(
         "  Not a terminal, so the desktop app was left as is. Rerun with --yes to update it.",
