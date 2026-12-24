@@ -20,6 +20,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as AuthHttp from "../auth/http.ts";
+import * as SessionStore from "../auth/SessionStore.ts";
 import * as McpOAuth from "../auth/McpOAuth.ts";
 import * as McpOAuthHttp from "../auth/mcpOAuthHttp.ts";
 import type * as SqlClient from "effect/sql/SqlClient";
@@ -181,6 +182,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
     return {
       url,
       auth,
+      sessionStore: Context.get(authContext, SessionStore.SessionStore),
       settings: Context.get(authContext, ServerSettings.ServerSettingsService),
       descriptor,
       bearers,
