@@ -52,7 +52,8 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentPresentations, environmentSummaries } from "~/state/presentation";
 import { hostEnvironmentIdAtom, primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { serverEnvironment } from "~/state/server";
-import { isLeftOut, isOwnMachine } from "~/state/ownMachines";
+import { environmentSession } from "~/state/session";
+import { isLeftOut, isOwnerSession, isOwnMachine } from "~/state/ownMachines";
 import { environmentThemeDefinitionsAtom } from "~/themePalette";
 
 import {
@@ -64,8 +65,11 @@ import {
   filledIn,
   valueToApply,
 } from "./appCopy";
+import { copyAtom, everywhereLoadedAtom } from "./copyAtoms";
 import { isLocalKey, LOCAL_KEYS, type LocalKey, localSetting } from "./localSettings";
 import { commonValue, type EverywhereMachine } from "./scopes";
+
+export { everywhereEntriesAtom, everywhereLoadedAtom } from "./copyAtoms";
 
 type Json = Schema.Json;
 
@@ -103,15 +107,6 @@ const Stored = Schema.Struct({
   isNew: Schema.Boolean,
 });
 const NOTHING_STORED: typeof Stored.Type = { ...EMPTY_COPY, isNew: false };
-
-/** This app's copy, kept so that it also carries changes to machines that were off. */
-const copyAtom = Atom.make<AppCopy>(EMPTY_COPY).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("web-everywhere-copy"),
-);
-export const everywhereEntriesAtom = Atom.make((get) => get(copyAtom).entries).pipe(
-  Atom.withLabel("web-everywhere-entries"),
-);
 
 let isNew = false;
 let started = false;
@@ -326,7 +321,10 @@ export const everywhereMachinesAtom = Atom.make((get): ReadonlyArray<EverywhereM
   return [...presentations].flatMap(([environmentId, { entry, connection, serverConfig }]) => {
     const connected = connection.phase === "connected" && serverConfig !== null;
     // Off, a machine can't say what this app may do there, but the user's list still counts.
-    if (isLeftOut(environmentId, get) || (connected && !isOwnMachine(environmentId, get))) {
+    if (
+      isLeftOut(environmentId, get) ||
+      (connected && !isOwnerSession(get(environmentSession.sessionStateAtom(environmentId))))
+    ) {
       return [];
     }
     return [
@@ -549,9 +547,3 @@ export function changeEverywhereEntries(
   const copy = latestCopy();
   commit(copyWithChange(copy, change(copy.entries, Date.now())));
 }
-
-/** False until this app has read the copy it saved, so what is missing may only be unread. */
-export const everywhereLoadedAtom = Atom.make(false).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("web-everywhere-loaded"),
-);
