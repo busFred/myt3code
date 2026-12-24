@@ -355,7 +355,7 @@ function LinkRequestDialog(props: {
       <WizardPopup>
         <WizardHeader
           title={pickMachine || unnamed ? gt`Link a machine` : gt`Link ${{ targetName }}`}
-          description={gt`Agents here can then launch, message and wait on threads there. Revoke it in that machine's Sharing & access.`}
+          description={gt`Agents here can then launch, message and wait on threads there. Remove it in that machine's Settings.`}
         >
           {steps.length > 1 && !useExisting ? (
             <WizardSteps
@@ -475,13 +475,13 @@ function LinkRequestDialog(props: {
                         <span className="block text-xs text-muted-foreground">
                           {unnamed ? (
                             <T>
-                              Create a link on a machine: Settings → Sharing & access → Authorized
-                              clients → Create link, then paste its code here.
+                              Make a pairing code on that machine, in its Settings or with{" "}
+                              <code>t3 pair</code>, then paste it here.
                             </T>
                           ) : (
                             <T>
-                              Create a link on <Var>{targetName}</Var>: Settings → Sharing & access
-                              → Authorized clients → Create link, then paste its code here.
+                              Make a pairing code on <Var>{targetName}</Var>, in its Settings or
+                              with <code>t3 pair</code>, then paste it here.
                             </T>
                           )}
                         </span>
@@ -496,7 +496,7 @@ function LinkRequestDialog(props: {
               <p className="text-xs text-muted-foreground">
                 <T>
                   This environment is already linked to <Var>{targetName}</Var>. The agent can use
-                  that link as it is; change its access in Settings → Environments.
+                  that link as it is.
                 </T>
               </p>
             ) : null}

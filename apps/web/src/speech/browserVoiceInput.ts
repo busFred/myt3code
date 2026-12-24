@@ -90,7 +90,7 @@ export function createBrowserVoiceInputPlatform(input: {
         throw new VoiceTranscriptionError({
           code: "transcription-failed",
           ...translatableMessage(
-            msg("Voice transcription failed. Check the destination in Settings → Voice."),
+            msg("Voice transcription failed. Check in Settings where speech is transcribed."),
           ),
           cause,
         });
@@ -100,7 +100,7 @@ export function createBrowserVoiceInputPlatform(input: {
       if (input.cloudProvider === "openrouter" && !input.cloudModel)
         throw new VoiceTranscriptionError({
           code: "unavailable",
-          ...translatableMessage(msg("Choose an OpenRouter model in Settings → Voice.")),
+          ...translatableMessage(msg("Choose an OpenRouter model for voice input in Settings.")),
         });
       await runEnvironmentSpeech(
         requireCloudSpeechKey(input.prepared, input.cloudProvider),

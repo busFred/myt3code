@@ -136,12 +136,12 @@ export class BitbucketAuthenticationError extends Schema.TaggedError<
 }) {
   get detail(): string {
     if (!this.credentialed) {
-      return "Bitbucket isn't connected. Add your Bitbucket token in Settings → Source control & issues.";
+      return "Bitbucket isn't connected. Add your Bitbucket token in Settings.";
     }
     if (this.status === 403) {
       return "Your Bitbucket token can't access this repository or action.";
     }
-    return 'Bitbucket rejected the configured credentials. Check Settings → Source control & issues (an access token there takes precedence over an API token); API tokens require "Create API token with scopes" for Bitbucket, not classic Atlassian API tokens.';
+    return 'Bitbucket rejected the configured credentials. Check the Bitbucket tokens in Settings (an access token there takes precedence over an API token); API tokens require "Create API token with scopes" for Bitbucket, not classic Atlassian API tokens.';
   }
 
   override get message(): string {
@@ -651,7 +651,7 @@ function authFromCredential(credential: BitbucketCredential | null): SourceContr
     account: Option.none(),
     host: Option.some("bitbucket.org"),
     detail: Option.some(
-      "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server.",
+      "Add a Bitbucket token in Settings, or set the T3CODE_BITBUCKET_* environment variables on the server.",
     ),
   };
 }

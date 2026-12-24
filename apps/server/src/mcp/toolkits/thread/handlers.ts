@@ -193,7 +193,7 @@ const threadGroupsOn = McpInvocationContext.McpInvocationContext.pipe(
           new OrchestratorMcpFailure({
             code: "capability_denied",
             message:
-              "Thread groups is off on this machine. The user can turn it on in its Settings → Labs.",
+              "Thread groups is off on this machine. The user can turn it on in its Settings.",
           }),
         ),
   ),

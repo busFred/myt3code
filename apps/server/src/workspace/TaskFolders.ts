@@ -1008,7 +1008,7 @@ const make = Effect.gen(function* () {
       return yield* new TaskFolderError({
         operation: "create",
         detail:
-          "The worktree location must be an absolute folder on this machine, not a drive root. Change it in Settings → Worktrees.",
+          "The worktree location must be an absolute folder on this machine, not a drive root. Change it in Settings.",
       });
     }
     const hash = yield* digest.digest(

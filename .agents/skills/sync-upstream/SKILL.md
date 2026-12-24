@@ -143,6 +143,56 @@ vp run check packages/shared/src/everywhereSettingLists.ts
 vp test run packages/shared/src/everywhereSettings.test.ts apps/web/src/settingsWindow/everywhere/appCopy.test.ts apps/server/src/keybindings.test.ts
 ```
 
+**Settling pauses repeating checks:** settling a thread (by a person, an agent or a merged or closed pull
+request) or archiving it holds back the interval and fixed-time tasks that wake it, and reopening it
+lets exactly those go on. The inactivity rule and a quiet run settle without pausing. Upstream lets
+tasks wake every settled thread. Expect passing tests:
+
+```bash
+vp test run apps/server/src/scheduledTasks/ScheduledTaskService.settling.test.ts apps/server/src/orchestration-v2/ThreadSettlementService.test.ts
+```
+
+**Agents may set a scheduled task's gate script:** upstream leaves `gateScript` out of `schedule_task`.
+Here it is in, behind the check in `saveAsAgent`; no other path may save one for an agent. A gate that
+cannot run lets a run start after three skips. If upstream adds the field itself, keep our check.
+Expect passing tests:
+
+```bash
+vp test run apps/server/src/mcp/OrchestratorMcpService.schedules.test.ts apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts
+```
+
+**Settings are a window of their own, one set of pages:** the desktop app opens a separate window,
+a browser a separate tab, and upstream's `/settings/*` pages only lead there. The test fails for each
+setting upstream added: give it a row in `settingsWindow/registry/`, or a reason in
+`droppedSettings.ts`. Expect passing tests and one line:
+
+```bash
+vp test run apps/web/src/settingsWindow/registry.test.ts apps/web/src/settingsWindow/openSettings.test.ts apps/desktop/src/window/SettingsWindow.test.ts
+grep -n 'beforeLoad: redirectSettingsEntry' apps/web/src/routes/_chat.settings.tsx
+```
+
+**Usage limits are one table,** one line per account: no chart, no pace, no pooled total. Usage → Limits
+and the small limits window show the same `LimitsTable`; upstream's pooled bars in
+`UsageLimitsPooled.tsx` stay out. New things upstream adds to those bars go into the table or are left
+out. E-mail addresses are never blurred there, nor in the card over the usage icon. The Usage page has no button for the window. Expect passing tests and five lines: two uses of the
+table, the button in the card over the usage icon, the palette and the shortcut:
+
+```bash
+vp test run apps/web/src/limitsWindow/limitGroups.test.ts
+git grep -nE '<LimitsTable$|<LimitsTable |<LimitsWindowButton|action:limits-window|"usage.openLimitsWindow": \(' -- apps/web/src
+```
+
+**Messages name a setting, not its place:** upstream's texts say "Settings → Labs", which is wrong here
+and breaks when a place moves. Write "Turn on Thread groups in Settings". Settings search also finds
+the names of the old pages. Expect four lines, from `mcpApps.ts` (another product),
+`sidebarRowLayout.ts` (a tool description; changing it needs an eval run) and the two that tell an agent
+where a gate script is set:
+
+```bash
+git grep -nE '(Settings|Labs) *(→|->|>) *[A-Z]' -- apps/{server,web,desktop}/src 'packages/*/src/**' |
+  grep -vE '\.test\.|(System|Xcode) Settings|:[0-9]+: *(//|/?\*)|index\.css'
+```
+
 **Stable releases only:** no nightly choice in a settings page or menu. Expect `= false` once, the
 two places that read it, and two `value="nightly"` options, both in `SettingsPanels.tsx` behind it:
 

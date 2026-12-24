@@ -51,7 +51,7 @@ export interface GitHubCredential {
   readonly ruled?: boolean;
 }
 
-const SETTINGS = "Settings → Source control & issues";
+const SETTINGS = "T3 Code's Settings";
 
 /**
  * Follows the access hint in errors an agent reads. Without it an agent that gets the work done
@@ -109,7 +109,7 @@ export class GitHubNotSignedInError extends Schema.TaggedError<GitHubNotSignedIn
   override get message(): string {
     return this.account === undefined
       ? `No GitHub credential for ${this.host}: run \`gh auth login --hostname ${this.host}\`.`
-      : `No GitHub credential for ${this.account} on ${this.host}: run \`gh auth login --hostname ${this.host}\` for that account or pick another in Settings → Source control & issues.`;
+      : `No GitHub credential for ${this.account} on ${this.host}: run \`gh auth login --hostname ${this.host}\` for that account or pick another in T3 Code's Settings.`;
   }
 
   get userFacingDetail(): string {
@@ -122,7 +122,7 @@ export class GitHubHostDisabledError extends Schema.TaggedError<GitHubHostDisabl
   { host: Schema.String },
 ) {
   override get message(): string {
-    return `GitHub host ${this.host} is turned off in Settings → Source control & issues.`;
+    return `GitHub host ${this.host} is turned off in T3 Code's Settings.`;
   }
 
   get userFacingDetail(): string {

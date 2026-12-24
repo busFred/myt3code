@@ -370,8 +370,7 @@ export function createEnvironmentReadAloud(options: {
   const catalogs = new WeakMap<AbortSignal, Promise<SpeechSynthesisCatalog>>();
   const connected = (environmentId: EnvironmentId | null) => {
     const prepared = environmentId ? options.connection(environmentId) : null;
-    if (!prepared)
-      throw new Error("Connect to the read-aloud environment selected in Settings → Voice.");
+    if (!prepared) throw new Error("Connect to the read-aloud environment selected in Settings.");
     return prepared;
   };
   const resolveModel = async (settings: ReadAloudSettings, signal: AbortSignal) => {

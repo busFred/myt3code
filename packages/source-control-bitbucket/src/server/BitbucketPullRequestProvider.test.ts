@@ -121,8 +121,7 @@ for (const operation of [
                 variant === "anonymous"
                   ? {
                       reason: "unauthenticated",
-                      detail:
-                        "Bitbucket isn't connected. Add your Bitbucket token in Settings → Source control & issues.",
+                      detail: "Bitbucket isn't connected. Add your Bitbucket token in Settings.",
                     }
                   : { reason: "rate-limited", retryAt: 120_000 },
             });

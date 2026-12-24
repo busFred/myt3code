@@ -1480,10 +1480,7 @@ function OpenCommandPaletteDialog(props: {
                 <T>Setup Required</T>
               </Button>
             }
-            label={
-              disabledHint ??
-              gt`Open Settings -> Source control & issues to configure this provider.`
-            }
+            label={disabledHint ?? gt`Set this provider up under Source control in Settings.`}
             side="left"
             align="end"
           />

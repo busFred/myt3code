@@ -424,8 +424,12 @@ export function WorkflowsPage() {
               description={
                 <T>
                   Turn them on for this server in{" "}
-                  <Link to="/settings/labs" className="underline underline-offset-2">
-                    Settings → Labs
+                  <Link
+                    to="/settings/labs"
+                    hash="workflows-beta"
+                    className="underline underline-offset-2"
+                  >
+                    Settings
                   </Link>
                   .
                 </T>

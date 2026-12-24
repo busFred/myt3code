@@ -152,8 +152,7 @@ export function parseGitHubAuth(
       ...providerAuth({
         status: "unauthenticated",
         host: fallback.host,
-        detail:
-          "Every GitHub host gh is signed in to is turned off in Settings → Source control & issues.",
+        detail: "Every GitHub host gh is signed in to is turned off in T3 Code's Settings.",
       }),
       ...accounts,
     };
@@ -304,9 +303,9 @@ export const makeDiscovery = Effect.gen(function* () {
                   status: "unauthenticated",
                   host: "github.com",
                   detail: savedToken
-                    ? "GitHub refused the token saved in Settings. Replace or remove it in Settings → Source control & issues."
+                    ? "GitHub refused the token saved in Settings. Replace or remove it there."
                     : signedIn
-                      ? `GitHub refused the ${appName} sign-in. Sign in again in Settings → Source control & issues.`
+                      ? `GitHub refused the ${appName} sign-in. Sign in again in Settings.`
                       : `GitHub refused the token in ${tokenSource}. Replace it, or unset it to use \`gh auth login\`.`,
                 })),
           ...accounts,
