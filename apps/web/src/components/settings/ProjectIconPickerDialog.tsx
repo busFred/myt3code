@@ -376,12 +376,12 @@ export function ProjectIconPicker({
                 type="button"
                 aria-label={m(option.label)}
                 aria-pressed={draft.color === option.value}
-                className="flex size-6 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className="flex size-6 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-solid forced-colors:aria-pressed:-outline-offset-2"
                 onClick={() => onDraftChange({ ...draft, color: option.value })}
               >
                 <span
                   className={cn(
-                    "size-3.5 rounded-full",
+                    "size-3.5 rounded-full forced-color-adjust-none",
                     option.swatchClassName,
                     draft.color === option.value &&
                       "ring-2 ring-foreground/80 ring-offset-2 ring-offset-popover",

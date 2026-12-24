@@ -121,7 +121,7 @@ export function SettingsListRow({
               <Tabs.Tab
                 key={tab.id}
                 value={tab.id}
-                className="cursor-pointer border-b-2 border-transparent px-1 py-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-active:border-primary data-active:text-foreground"
+                className="cursor-pointer border-b-2 border-transparent px-1 py-1.5 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-active:border-primary data-active:text-foreground forced-colors:data-active:outline-2 forced-colors:data-active:outline-solid forced-colors:data-active:-outline-offset-2"
               >
                 {tab.label}
               </Tabs.Tab>
