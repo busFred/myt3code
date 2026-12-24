@@ -46,12 +46,12 @@ export function HiddenShelf({
             key={threadKey}
             className={cn(
               "relative flex items-start gap-2 py-1.25 pe-2.5 text-sm leading-4.5 font-medium",
-              SESSION_ROW_START.edge.title,
+              SESSION_ROW_START.list.title,
             )}
           >
             <SidebarRowDot
               dot={resolveSidebarStatusDot(resolveThreadListRowStatus(thread), false)}
-              className={SESSION_ROW_START.edge.dot}
+              className={SESSION_ROW_START.list.dot}
             />
             <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere" dir="auto">
               {thread.title}
