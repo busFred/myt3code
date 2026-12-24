@@ -1,12 +1,34 @@
-import { CommandId, MessageId, type OrchestrationV2Command } from "@t3tools/contracts";
+import { CommandId, MessageId, type OrchestrationV2Command, type RunId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import type * as ProjectionStore from "./ProjectionStore.ts";
 
 export const MAX_OVERDUE_ARM_MS = 24 * 60 * 60 * 1000;
 
+type LimitedThread = ProjectionStore.ProjectionLimitRecoveryCandidate & {
+  /** The limited run that the latest one, itself limited after some work, went on from early. */
+  readonly limitTryOfRunId?: RunId | null;
+};
+
+/** Resumes an armed thread before its reset, once per answer of its login. */
+export function earlyResumeCommand(
+  thread: LimitedThread,
+  answeredAt: number,
+): Extract<OrchestrationV2Command, { type: "message.dispatch" }> | null {
+  const command = limitRecoveryCommand(thread, false, Date.parse(thread.usageLimitResetAt ?? ""));
+  // Its own id: a try that changes nothing must not use up the resume at the reset.
+  return command?.type === "message.dispatch"
+    ? {
+        ...command,
+        commandId: CommandId.make(`${command.commandId}:early:${answeredAt}`),
+        messageId: MessageId.make(`${command.messageId}:early:${answeredAt}`),
+        usageLimitEnded: true,
+      }
+    : null;
+}
+
 export function limitRecoveryCommand(
-  thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
-  autoResume: boolean,
+  thread: LimitedThread,
+  autoResumeSetting: boolean,
   nowMs: number,
   snooze = false,
 ): OrchestrationV2Command | null {
@@ -29,6 +51,10 @@ export function limitRecoveryCommand(
     return null;
   const identity = `${thread.id}:${thread.latestRunId}:${resetMs}`;
   const recovery = thread.limitRecovery;
+  // The request moves on from a run that worked early and then met the next limit.
+  const autoResume =
+    autoResumeSetting ||
+    (recovery?.autoResume === true && recovery.runId === thread.limitTryOfRunId);
   if (recovery?.runId !== thread.latestRunId || recovery.resetAt !== thread.usageLimitResetAt) {
     if (nowMs - resetMs > MAX_OVERDUE_ARM_MS) return null;
     if (!autoResume && (!snooze || resetMs <= nowMs)) return null;

@@ -116,6 +116,7 @@ Traps that have broken multiple adapters:
 - **Usage limits.** Classify quota/rate-limit errors as `usage_limit` (with reset time when
   available) rather than generic failures. Adapters stop there: waiting for a limit and
   ending the wait belong to the shared [launch gate](../../apps/server/src/orchestration-v2/DelegateLaunches.ts),
-  so one answer on a login frees every delegated run that login held.
+  so one answer on a login frees every kind of work that login held. A refused turn is taken back
+  if it did no work, so an adapter may report nothing for one but the failure and the refusal text.
 - **Symlinked workspaces.** Test symlinked paths (such as macOS `/tmp`); providers that compare
   canonical paths break if cwd handling disagrees.
