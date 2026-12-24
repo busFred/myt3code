@@ -2997,7 +2997,7 @@ code {
 
   [data-slot="composer-context-strip"] :is(button, span)[data-composer-context-control],
   [data-slot="composer-context-strip"] button {
-    gap: 0.25rem;
+    gap: 5px;
     padding-inline: 0.25rem;
   }
 
