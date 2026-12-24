@@ -133,7 +133,7 @@ export function machinesWithModel(
 }
 
 /** Two machines agree when the models both have look the same in both pickers. */
-function sameList(
+export function sameList(
   left: ModelListMachine<ListedModel>,
   right: ModelListMachine<ListedModel>,
 ): boolean {
