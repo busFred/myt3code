@@ -486,6 +486,36 @@ export const Thread = {
     }),
   }),
 
+  autoSettle: (threadId: ThreadId): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: "thread.auto-settle",
+    threadId,
+    build: Effect.fn("Story.Thread.autoSettle")(function* (ctx, tid) {
+      return {
+        type: "thread.auto-settle" as const,
+        commandId: ctx.nextCommandId("auto-settle"),
+        threadId: tid,
+        snapshotAt: yield* DateTime.now,
+      };
+    }),
+  }),
+
+  snooze: (threadId: ThreadId, minutes: number): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: `thread.snooze (${minutes} minutes)`,
+    threadId,
+    build: Effect.fn("Story.Thread.snooze")(function* (ctx, tid) {
+      return {
+        type: "thread.snooze" as const,
+        commandId: ctx.nextCommandId("snooze"),
+        threadId: tid,
+        snoozedUntil: IsoDateTime.make(
+          DateTime.formatIso(DateTime.add(yield* DateTime.now, { minutes })),
+        ),
+      };
+    }),
+  }),
+
   unsettle: (threadId: ThreadId): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: "thread.unsettle",

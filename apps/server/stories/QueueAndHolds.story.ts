@@ -480,6 +480,28 @@ describe("Spec: Messages held for later", () => {
     },
   );
 
+  it.effect(
+    "keeps held messages through auto-settle and a snooze, and drops them on settle",
+    () => {
+      const t1 = Thread.ref("later-settle");
+      return Story.make({ name: "later-settle" })(
+        ...idle(t1),
+        Story.when(Thread.later(t1, "ALPHA")),
+        Story.when(Thread.autoSettle(t1)),
+        Story.rejected("OrchestratorDispatchError", /waiting for its time/),
+        Story.when(Thread.snooze(t1, 60)),
+        Story.advance("5 minutes"),
+        Story.turnStarts(t1, /ALPHA$/),
+        Story.projection(t1, ({ thread }) => assert.isNotNull(thread.snoozedUntil)),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.when(Thread.later(t1, "BRAVO")),
+        Story.when(Thread.settle(t1)),
+        Story.runs(t1, ["completed", "completed", "cancelled:held"]),
+        Story.advance("10 minutes"),
+      );
+    },
+  );
+
   it.effect("sends one held message now and takes the others into its turn", () => {
     const t1 = Thread.ref("later-send-now");
     return Story.make({ name: "later-send-now" })(
