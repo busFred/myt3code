@@ -29,6 +29,7 @@ import { descriptorOf, layerLinkingEnvironment, linkTo, servePeer } from "./Peer
 
 const laptop = descriptorOf("environment-laptop", "Laptop", { everywhereSettings: true });
 const box = descriptorOf("environment-box", "Box", { everywhereSettings: true });
+const other = descriptorOf("environment-other", "Other", { everywhereSettings: true });
 const NoTools = Toolkit.make();
 // The test clock starts at 1970.
 const at = (second: number) => `1970-01-01T00:00:${String(second).padStart(2, "0")}.000Z`;
@@ -172,6 +173,23 @@ it.effect("takes what gives power only from a machine with full access here", ()
     expect(yield* here.fetch(box)).toEqual(withoutPower);
     expect(here.sessions.size).toBe(0);
     yield* link(there, here);
+    expect(yield* here.fetch(box)).toEqual([20, "auto"]);
+  }),
+);
+
+it.effect("believes neither of two machines that name the same link", () =>
+  Effect.gen(function* () {
+    const { here, there } = yield* two;
+    yield* here.list(box, other);
+    yield* there.list(laptop);
+    const { peerSessionId } = yield* link(here, there);
+    there.sessions.set(laptop.environmentId, peerSessionId!);
+    const back = yield* link(there, here);
+    // The other one got the box's session from the box and named it as its own.
+    here.sessions.set(other.environmentId, back.peerSessionId!);
+    expect(yield* here.fetch(box)).toEqual([20, "full-access"]);
+    // Off the list its word no longer counts.
+    yield* here.list(box);
     expect(yield* here.fetch(box)).toEqual([20, "auto"]);
   }),
 );
