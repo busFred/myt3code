@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ProviderInstanceId, ScheduledTaskId } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import { ProviderInstanceId, ScheduledTaskId, type ThreadId } from "@t3tools/contracts";
 
+import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 
 const codexModel = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
@@ -426,6 +428,155 @@ describe("Spec: Queue and Holds", () => {
   });
 });
 
+describe("Spec: Threads behind a usage limit", () => {
+  const DAY_MS = 24 * 60 * 60_000;
+  const fromAgent = { createdBy: "agent", creationSource: "mcp" } as const;
+  const resumes = /Continue where you left off/;
+  const limited = (threadId: ThreadId, resetInMs?: number) =>
+    Story.emit(
+      Provider.turnFailed(threadId, {
+        message: "Usage limit reached",
+        class: "usage_limit",
+        code: "usage_limit",
+        ...(resetInMs === undefined ? {} : { resetInMs }),
+      }),
+    );
+  const stopsOnLimit = (threadId: ThreadId) => [
+    Story.runningTurn(threadId, "work"),
+    limited(threadId, 5 * DAY_MS),
+    Story.when(Thread.armLimitResume(threadId)),
+  ];
+  /** Someone's own turn on the login gets an answer after the limits above. */
+  const loginAnswers = (threadId: ThreadId, text = "hello") => [
+    Story.advance("1 second"),
+    ...(text === "hello"
+      ? [Story.runningTurn(threadId, text)]
+      : [Story.when(Thread.send(threadId, text)), Story.turnStarts(threadId, text)]),
+    Story.advance("1 second"),
+    Story.emit(Provider.turnCompleted(threadId)),
+  ];
+
+  // The driver only names the provider here: every one of them goes through the same shared code.
+  it.effect.each(["codex", "claudeAgent", "cursor", "opencode", "antigravity"] as const)(
+    "a later answer on a %s login starts what its limit held, and nothing else",
+    (driver) => {
+      const model = { instanceId: ProviderInstanceId.make(driver), model: "model" };
+      const ref = (name: string) => Thread.ref(`limit-${name}-${driver}`);
+      const [queued, armed, stopped] = [ref("a-queued"), ref("b-armed"), ref("c-stopped")];
+      const [snoozed, asleep, paused] = [ref("snoozed"), ref("asleep"), ref("paused")];
+      return Story.make({
+        name: `limit-recovery-${driver}`,
+        defaultModel: model,
+        providers: { [driver]: { driver } },
+      })(
+        ...[queued, armed, stopped, snoozed, asleep, paused].flatMap((threadId) =>
+          Story.runningTurn(threadId, "work"),
+        ),
+        ...[queued, asleep, paused].map((threadId) =>
+          Story.when(Thread.queue(threadId, "REPORT", fromAgent)),
+        ),
+        // Some providers name no reset. The queue waits behind those limits too.
+        limited(queued),
+        ...[armed, stopped, snoozed, asleep, paused].map((threadId) =>
+          limited(threadId, 5 * DAY_MS),
+        ),
+        Story.when(Thread.armLimitResume(armed)),
+        Story.when(Thread.armLimitResume(snoozed)),
+        Story.when(Thread.snooze(snoozed, 600)),
+        Story.when(Thread.armLimitResume(asleep, { autoResume: false, snooze: true })),
+        Story.when(Thread.stop(paused)),
+        Story.advance("1 hour"),
+        Story.runs(queued, ["failed", "queued"]),
+        ...loginAnswers(ref("direct")),
+        Story.turnStarts(queued, /REPORT$/),
+        // One at a time: the next thread waits for the first one's answer.
+        Story.runs(armed, ["failed"]),
+        Story.emit(Provider.turnCompleted(queued)),
+        Story.turnStarts(armed, resumes),
+        Story.emit(Provider.turnCompleted(armed)),
+        Story.runs(stopped, ["failed"]),
+        Story.runs(snoozed, ["failed"]),
+        Story.runs(asleep, ["failed", "queued"]),
+        Story.runs(paused, ["failed", "queued:held"]),
+      );
+    },
+  );
+
+  it.effect("keeps a refused early try resumable at the reset, and the rest waiting", () => {
+    const first = Thread.ref("limit-refused-1");
+    const second = Thread.ref("limit-refused-2");
+    const archived = Thread.ref("limit-refused-3");
+    const direct = Thread.ref("limit-refused-direct");
+    return Story.make({ name: "limit-refused" })(
+      ...[first, second, archived].flatMap(stopsOnLimit),
+      ...loginAnswers(direct),
+      Story.turnStarts(first, resumes),
+      limited(first, 5 * DAY_MS),
+      Story.runs(second, ["failed"]),
+      // The login answers again: the thread that was refused and the next one get their turn.
+      Story.advance("1 minute"),
+      ...loginAnswers(direct, "again"),
+      Story.turnStarts(first, resumes),
+      Story.when(Thread.archive(archived)),
+      Story.emit(Provider.turnCompleted(first)),
+      Story.turnStarts(second, resumes),
+      // This refusal names no reset, so the one the user asked to resume at still holds.
+      limited(second),
+      Story.runs(archived, ["failed"]),
+      // Nothing answers any more, so the reset the user asked for still counts.
+      Story.advance("1 minute"),
+      Story.advance("6 days"),
+      Story.turnStarts(second, resumes),
+      Story.emit(Provider.turnCompleted(second)),
+    );
+  });
+
+  it.effect("starts no further thread behind one that stays silent, until the next answer", () => {
+    const [first, second] = [Thread.ref("limit-silent-1"), Thread.ref("limit-silent-2")];
+    const direct = Thread.ref("limit-silent-direct");
+    return Story.make({ name: "limit-silent" })(
+      ...[first, second].flatMap(stopsOnLimit),
+      ...loginAnswers(direct),
+      Story.turnStarts(first, resumes),
+      Story.advance("10 minutes"),
+      Story.runs(second, ["failed"]),
+      ...loginAnswers(direct, "again"),
+      Story.turnStarts(second, resumes),
+      Story.emit(Provider.turnCompleted(second)),
+      Story.emit(Provider.turnCompleted(first)),
+    );
+  });
+
+  it.effect("runs a person's queued message after the early resume instead of pausing it", () => {
+    const t1 = Thread.ref("limit-user-queue");
+    return Story.make({ name: "limit-user-queue" })(
+      Story.runningTurn(t1, "work"),
+      Story.when(Thread.queue(t1, "MINE")),
+      limited(t1, 5 * DAY_MS),
+      Story.when(Thread.armLimitResume(t1)),
+      ...loginAnswers(Thread.ref("limit-user-queue-direct")),
+      Story.turnStarts(t1, resumes),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, "MINE"),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("counts the answer of a turn that began before the limit", () => {
+    const direct = Thread.ref("limit-older-turn");
+    const t1 = Thread.ref("limit-older-turn-waiting");
+    return Story.make({ name: "limit-older-turn" })(
+      Story.runningTurn(direct, "long work"),
+      Story.advance("1 minute"),
+      ...stopsOnLimit(t1),
+      Story.advance("5 seconds"),
+      Story.emit(Provider.turnCompleted(direct)),
+      Story.turnStarts(t1, resumes),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+});
+
 describe("Spec: Messages held for later", () => {
   const batchOf = (...texts: ReadonlyArray<string>) =>
     new RegExp(`^\\[T3 Code: ${texts.length} [\\s\\S]*${texts.join("\\n\\n[\\s\\S]*\\n")}$`);
@@ -521,34 +672,167 @@ describe("Spec: Messages held for later", () => {
     },
   );
 
-  it.effect.each(["a person's turn", "an agent that cannot take steers"] as const)(
-    "starts held messages as one turn after %s",
-    (after) => {
-      const t1 = Thread.ref("later-after");
+  it.effect("starts held messages as one turn after a person's turn, also past a restart", () => {
+    const t1 = Thread.ref("later-after");
+    const t2 = Thread.ref("later-after-restart");
+    return Story.make({ name: "later-after" })(
+      ...[t1, t2].flatMap(idle),
+      Story.when(Thread.later(t1, "ALPHA"), Thread.later(t1, "BRAVO")),
+      Story.when(Thread.later(t2, "ALPHA"), Thread.later(t2, "BRAVO")),
+      Story.when(Thread.send(t1, "WAKE")),
+      Story.turnStarts(t1, "WAKE"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, batchOf("ALPHA", "BRAVO")),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(Thread.send(t2, "WAKE")),
+      Story.turnStarts(t2, "WAKE"),
+      Story.reconcile("startup"),
+      Story.turnStarts(t2, /^Continue where you left off/),
+      Story.emit(Provider.turnCompleted(t2)),
+      Story.turnStarts(t2, batchOf("ALPHA", "BRAVO")),
+      Story.emit(Provider.turnCompleted(t2)),
+    );
+  });
+
+  it.effect.each(["agent message", "scheduled run"] as const)(
+    "puts held messages into the prompt of an %s when the agent takes none mid-turn",
+    (wake) => {
+      const t1 = Thread.ref("later-no-steer");
       return Story.make({
-        name: `later-after-${after}`,
+        name: `later-no-steer-${wake}`,
         providers: {
           codex: {
             driver: "codex",
-            ...(after === "a person's turn"
-              ? {}
-              : { capabilities: { turns: { supportsActiveSteering: false } } }),
+            capabilities: { turns: { supportsActiveSteering: false } },
           },
         },
       })(
         ...idle(t1),
         Story.when(Thread.later(t1, "ALPHA"), Thread.later(t1, "BRAVO")),
+        Story.advance("1 minute"),
         Story.when(
-          after === "a person's turn" ? Thread.send(t1, "WAKE") : Thread.send(t1, "WAKE", auto),
+          Thread.send(
+            t1,
+            "WAKE",
+            wake === "agent message" ? auto : { scheduledTaskId: ScheduledTaskId.make("task:w") },
+          ),
         ),
-        Story.turnStarts(t1, /WAKE$/),
-        Story.runs(t1, ["completed", "queued", "queued", "running"]),
+        Story.turnStarts(t1, batchOf("ALPHA", "BRAVO", "WAKE")),
         Story.emit(Provider.turnCompleted(t1)),
-        Story.turnStarts(t1, batchOf("ALPHA", "BRAVO")),
-        Story.emit(Provider.turnCompleted(t1)),
+        Story.advance("10 minutes"),
       );
     },
   );
+
+  it.effect("puts held messages into the first prompt after a provider switch", () => {
+    const story = Story.make({
+      name: "later-switch",
+      defaultModel: codexModel,
+      providers: {
+        codex: { driver: "codex" },
+        claude: {
+          driver: "claudeAgent",
+          capabilities: { turns: { supportsActiveSteering: false } },
+        },
+      },
+    });
+    const t1 = Thread.ref("later-switch");
+    return story(
+      ...idle(t1),
+      Story.when(Thread.later(t1, "ALPHA"), Thread.later(t1, "BRAVO")),
+      Story.advance("1 minute"),
+      Story.when(Thread.switchProvider(t1, claudeModel)),
+      Story.when(Thread.send(t1, "WAKE", auto)),
+      Story.call(story.providers.codex.unloadThread, { threadId: t1 }),
+      Story.succeed(story.providers.codex.unloadThread),
+      Story.call(story.providers.claude.startTurn, {
+        threadId: t1,
+        text: /\[T3 Code: 3 [\s\S]*ALPHA\n[\s\S]*BRAVO\n[\s\S]*WAKE$/,
+      }),
+      Story.succeed(story.providers.claude.startTurn),
+      Story.emit(Provider.turnRunning(t1)),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.advance("10 minutes"),
+    );
+  });
+
+  it.effect("starts one turn for due messages when batching the queue is off", () => {
+    const t1 = Thread.ref("later-unbatched");
+    return Story.make({
+      name: "later-unbatched",
+      settings: { batchQueuedAgentMessages: false },
+    })(
+      ...idle(t1),
+      Story.when(Thread.later(t1, "ALPHA"), Thread.later(t1, "BRAVO")),
+      Story.advance("5 minutes"),
+      Story.turnStarts(t1, batchOf("ALPHA", "BRAVO")),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("starts at once instead of waiting while a merge from a fork is pending", () => {
+    const t1 = Thread.ref("later-merge");
+    const fork = Thread.ref("later-merge-fork");
+    return Story.make({ name: "later-merge" })(
+      ...idle(t1),
+      Story.when(Thread.fork(t1, fork)),
+      Story.when(Thread.send(fork, "FORK")),
+      Story.call(Provider.forkThread, { threadId: fork }),
+      Story.succeed(Provider.forkThread),
+      Story.turnStarts(fork, "FORK"),
+      Story.emit(Provider.turnCompleted(fork)),
+      Story.when(Thread.mergeBack(fork, t1)),
+      Story.when(Thread.later(t1, "ALPHA")),
+      Story.turnStarts(t1, /ALPHA$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("delivers due messages after one failed try, and after dying before the start", () => {
+    const failing = Thread.ref("later-retry");
+    const crashed = Thread.ref("later-crash");
+    let failRead = false;
+    let failStart = false;
+    let dieBeforeStart = false;
+    return Story.make({
+      name: "later-retry",
+      wrapProjectionStore: (store) => ({
+        ...store,
+        getHeldQueuedRuns: Effect.fn("test.getHeldQueuedRuns")(function* (threadId) {
+          if (failRead) {
+            failRead = false;
+            return yield* new ProjectionStore.ProjectionStoreReadError({ threadId });
+          }
+          return yield* store.getHeldQueuedRuns(threadId);
+        }),
+        canStartQueuedRun: Effect.fn("test.canStartQueuedRun")(function* (threadId) {
+          if (failStart) {
+            failStart = false;
+            return yield* new ProjectionStore.ProjectionStoreReadError({ threadId });
+          }
+          if (dieBeforeStart) {
+            dieBeforeStart = false;
+            return false;
+          }
+          return yield* store.canStartQueuedRun(threadId);
+        }),
+      }),
+    })(
+      ...[failing, crashed].flatMap(idle),
+      Story.when(Thread.later(failing, "ALPHA")),
+      Story.projection(failing, () => void ((failRead = true), (failStart = true))),
+      Story.advance("5 minutes"),
+      Story.advance("1 minute"),
+      Story.turnStarts(failing, /ALPHA$/),
+      Story.emit(Provider.turnCompleted(failing)),
+      Story.when(Thread.later(crashed, "BRAVO")),
+      Story.projection(crashed, () => void (dieBeforeStart = true)),
+      Story.advance("5 minutes"),
+      Story.reconcile("startup"),
+      Story.turnStarts(crashed, /BRAVO$/),
+      Story.emit(Provider.turnCompleted(crashed)),
+    );
+  });
 
   it.effect.each([
     { when: "on time", down: "2 minutes", rest: "3 minutes" },

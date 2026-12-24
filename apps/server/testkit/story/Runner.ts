@@ -26,12 +26,14 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as SqlitePersistence from "../../src/persistence/Sqlite.ts";
 import * as PreviewAgentActivity from "../../src/preview/PreviewAgentActivity.ts";
+import * as ServerSettings from "../../src/serverSettings.ts";
 import * as EffectWorker from "../../src/orchestration-v2/EffectWorker.ts";
 import * as EventSink from "../../src/orchestration-v2/EventSink.ts";
 import * as LaterMessageService from "../../src/orchestration-v2/LaterMessageService.ts";
 import * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../../src/orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderRuntimeRecoveryService from "../../src/orchestration-v2/ProviderRuntimeRecoveryService.ts";
+import * as UsageLimitRecoveryWorker from "../../src/orchestration-v2/UsageLimitRecoveryWorker.ts";
 import * as ProviderReplayHarness from "../ProviderReplayHarness.ts";
 import * as Calls from "./Calls.ts";
 import { isRecord } from "./Match.ts";
@@ -151,6 +153,12 @@ const run = Effect.fn("Story.run")(function* (
     return scope;
   });
   let laterMessages = yield* startLaterMessages;
+  yield* UsageLimitRecoveryWorker.watchRecoveries.pipe(Effect.provide(runtime));
+  // The server's scheduler runs this every few seconds; a story runs it when time passes.
+  const limitRecoverySweep = yield* UsageLimitRecoveryWorker.makeSweep.pipe(
+    Effect.provide(runtime),
+    Effect.provide(yield* Layer.build(ServerSettings.layerTest()).pipe(Effect.orDie)),
+  );
   const previewActivity = Context.get(runtime, PreviewAgentActivity.PreviewAgentActivity);
 
   const recorded: Array<OrchestrationV2StoredEvent> = [];
@@ -434,6 +442,8 @@ const run = Effect.fn("Story.run")(function* (
       }
       case "Advance": {
         yield* TestClock.adjust(step.by);
+        yield* settle;
+        yield* limitRecoverySweep().pipe(Effect.orDie);
         return yield* settle;
       }
       case "Reconcile": {

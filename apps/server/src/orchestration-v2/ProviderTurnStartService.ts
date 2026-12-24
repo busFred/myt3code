@@ -415,6 +415,17 @@ export const isProviderTurnStartRunStateMissingError = Schema.is(
 
 const RESUME_PROMPT = "Continue where you left off.";
 
+const clockTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const dayAndTime = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+/** The clock alone for a time in the coming 12 hours, with the day for one further off. */
+const launchTime = (now: number) => (at: number) =>
+  (at - now < 12 * 60 * 60_000 ? clockTime : dayAndTime).format(at);
+
 const START_GAVE_UP_MESSAGE =
   "T3 Code could not start this turn. Send the message again; if it keeps failing, check the server logs.";
 
@@ -3525,6 +3536,69 @@ export const layer: Layer.Layer<
       });
     });
 
+    /** Shows in the thread that a usage limit keeps its run from starting. */
+    const recordLaunchWait = Effect.fn("ProviderTurnStartService.recordLaunchWait")(
+      function* (
+        run: OrchestrationV2Run,
+        attemptId: OrchestrationV2RunAttempt["id"],
+        wait: DelegateLaunches.LaunchWait | undefined,
+      ) {
+        const now = yield* DateTime.now;
+        yield* eventSink.writeIfRunCurrent({
+          threadId: run.threadId,
+          runId: run.id,
+          activeAttemptId: attemptId,
+          expectedStatus: "starting",
+          events: [
+            {
+              id: yield* idAllocator.allocate.event({ threadId: run.threadId }),
+              type: "turn-item.updated",
+              threadId: run.threadId,
+              runId: run.id,
+              ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
+              providerInstanceId: run.providerInstanceId,
+              occurredAt: now,
+              payload: {
+                id: idAllocator.derive.runSignalTurnItem({
+                  runId: run.id,
+                  signal: `launch-held:${attemptId}`,
+                }),
+                threadId: run.threadId,
+                runId: run.id,
+                nodeId: run.rootNodeId,
+                providerThreadId: null,
+                providerTurnId: null,
+                nativeItemRef: null,
+                parentItemId: null,
+                // EventSink allocates the real position, after the run's existing items.
+                ordinal: 0,
+                status: "completed",
+                title: "Waiting for a usage limit",
+                startedAt: now,
+                completedAt: now,
+                updatedAt: now,
+                type: "system_notice",
+                level: "info",
+                message:
+                  wait === undefined
+                    ? "Started after a usage limit."
+                    : DelegateLaunches.launchWaitLabel(
+                        wait,
+                        launchTime(DateTime.toEpochMillis(now)),
+                      ),
+              },
+            },
+          ],
+        });
+      },
+      (effect, run) =>
+        effect.pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Could not record why a launch waits", { runId: run.id, cause }),
+          ),
+        ),
+    );
+
     const startWithWorkspaceLease: ProviderTurnStartServiceV2Shape["start"] = Effect.fn(
       "ProviderTurnStartService.start",
     )(
@@ -3549,9 +3623,10 @@ export const layer: Layer.Layer<
               },
             );
             const run = runs[0];
+            const attemptId = run?.activeAttemptId;
             if (
               run?.status === "starting" &&
-              run.activeAttemptId !== null &&
+              attemptId != null &&
               messages.some(
                 (message) => message.id === run.userMessageId && message.createdBy === "agent",
               )
@@ -3559,10 +3634,11 @@ export const layer: Layer.Layer<
               admission = yield* launches.acquire(
                 run.providerInstanceId,
                 thread.delegatedFrom?.threadId ?? thread.lineage.parentThreadId ?? thread.id,
-                run.activeAttemptId,
+                attemptId,
                 input.launchSlot,
                 run.modelSelection.model,
                 thread.worktreePath === null ? undefined : path.resolve(thread.worktreePath),
+                (wait) => recordLaunchWait(run, attemptId, wait),
               );
             }
           }
