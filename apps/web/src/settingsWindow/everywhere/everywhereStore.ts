@@ -475,6 +475,7 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
     startValues.set(clientSetting(key), value);
   }
   started = true;
+  appAtomRegistry.set(everywhereLoadedAtom, true);
 
   setClientSettingsPatchListener((patch, previous) => {
     if (applying) return;
@@ -508,3 +509,17 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
   // A theme can only apply once its definition arrived.
   appAtomRegistry.subscribe(environmentThemeDefinitionsAtom, applyHere);
 }
+
+/** Changes entries that are no setting, such as a workspace's. */
+export function changeEverywhereEntries(
+  change: (entries: EverywhereSettings, now: number) => EverywhereSettings,
+): void {
+  const copy = latestCopy();
+  commit(copyWithChange(copy, change(copy.entries, Date.now())));
+}
+
+/** False until this app has read the copy it saved, so what is missing may only be unread. */
+export const everywhereLoadedAtom = Atom.make(false).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("web-everywhere-loaded"),
+);

@@ -19,6 +19,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { projectScriptTerminalInput } from "@t3tools/shared/projectScripts";
 import { type SetStateAction } from "react";
 import {
@@ -46,6 +47,7 @@ import {
   focusActivePanelTerminal,
   focusTerminal,
 } from "../../lib/terminalFocus";
+import { bringTerminalDrawerHere } from "../../terminalDrawerPlace";
 import { useTerminalUiStateStore } from "../../terminalUiStateStore";
 import {
   LAST_INVOKED_SCRIPT_BY_PROJECT_KEY,
@@ -150,6 +152,13 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
   const setTerminalOpenStable = useStableCallback(setTerminalOpen);
   const toggleTerminalVisibility = () => {
     if (!activeThreadRef) return;
+    if (
+      terminalUiState.terminalOpen &&
+      bringTerminalDrawerHere(scopedThreadKey(activeThreadRef), view)
+    ) {
+      focusActiveDrawerTerminal(activeThreadRef);
+      return;
+    }
     const nextOpen = !terminalUiState.terminalOpen;
     if (
       nextOpen &&

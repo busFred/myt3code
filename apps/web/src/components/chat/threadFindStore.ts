@@ -68,16 +68,18 @@ export function threadFindStoreOf(view: Window): typeof useThreadFindStore {
   return store;
 }
 
-/** The find of the window that shows the thread. */
-function findStoreFor(threadKey: string): typeof useThreadFindStore {
+/** The window to find in: the one in use, when that shows the thread. */
+function findViewFor(threadKey: string): Window {
   const threadRef = parseScopedThreadKey(threadKey);
-  const view = threadRef ? threadPopoutWindow(threadRef) : undefined;
-  return view ? threadFindStoreOf(view) : useThreadFindStore;
+  return (threadRef && threadPopoutWindow(threadRef)) ?? globalThis.window;
 }
+
+const findStoreFor = (threadKey: string, view = findViewFor(threadKey)) => threadFindStoreOf(view);
 
 /** What find needs from the timeline that shows a thread. */
 interface ThreadFindTimeline {
   readonly threadKey: string;
+  readonly view: Window;
   readonly readPosition: ThreadFindPositionReader;
   /** Opening find is manual navigation: it releases live follow. */
   readonly navigate: () => void;
@@ -87,8 +89,10 @@ interface ThreadFindTimeline {
 const attachedTimelines = new Set<ThreadFindTimeline>();
 
 function timelineFor(threadKey: string): ThreadFindTimeline | null {
+  const view = findViewFor(threadKey);
   let found: ThreadFindTimeline | null = null;
-  for (const timeline of attachedTimelines) if (timeline.threadKey === threadKey) found = timeline;
+  for (const timeline of attachedTimelines)
+    if (timeline.threadKey === threadKey && timeline.view === view) found = timeline;
   return found;
 }
 
@@ -196,8 +200,8 @@ export function closeThreadFind(): void {
 }
 
 /** Closes find if it is open in `threadKey`, leaving another thread's find alone. */
-export function closeThreadFindIn(threadKey: string): void {
-  const store = findStoreFor(threadKey);
+export function closeThreadFindIn(threadKey: string, view?: Window): void {
+  const store = findStoreFor(threadKey, view);
   const state = store.getState();
   if (state.threadKey === threadKey) store.setState({ ...CLOSED_THREAD_FIND, seed: state.seed });
   else if (state.seed?.threadKey === threadKey) store.setState({ seed: null });

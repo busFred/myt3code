@@ -18,7 +18,7 @@ import type { KeyboardEvent } from "react";
 import { useBrowserDefaults } from "../../browser/browserDefaults";
 import { isPreviewSupportedInRuntime } from "../../previewStateStore";
 import { openDraftInPane, openInPane, openSideChatInPane } from "../../chatPaneActions";
-import { chatTabKey, findPaneTabWindow, type ToolTab } from "../../chatPaneLayout.logic";
+import { chatTabKey, paneTabWindows, type ToolTab } from "../../chatPaneLayout.logic";
 import { useChatPaneStore } from "../../chatPaneStore";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useDiffPanelStore } from "../../diffPanelStore";
@@ -263,7 +263,7 @@ export function ToolLauncherMenu({
       : surfaces
           .filter((surface) => surface.kind !== "thread")
           .map((surface): ToolTab => ({ kind: "tool", threadRef: owner, surfaceId: surface.id }))
-          .filter((tab) => findPaneTabWindow(layouts, tab) === undefined);
+          .filter((tab) => paneTabWindows(layouts, tab).length === 0);
   const onKeyDownCapture = (event: KeyboardEvent) => {
     const action = surfaceShortcutActionForKey(actions, event.nativeEvent);
     if (!action) return;

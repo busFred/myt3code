@@ -22,6 +22,7 @@ import {
   type PaneLayouts,
   paneWindowId,
   paneWindowIds,
+  paneWindowSpace,
   pinChatTab,
   placeToolTab,
   removeChatTab,
@@ -296,11 +297,11 @@ interface PanelFollowedInWindows extends Omit<PanelFollowed, "layout"> {
 /**
  * Applies a panel change to every window. A surface stays in the window that has its tab, and one
  * that takes another's place goes to that tab's window. A new one opens where it was asked for:
- * the group whose menu asked, the focused tool of the same thread, then the chat's window. Pages
- * are always the main window's.
+ * the group whose menu asked, the focused tool of the same thread, then the chat's window, the one
+ * in use first. Pages are always the main window's.
  */
 export function followPanelChangeInWindows(
-  layouts: PaneLayouts,
+  current: PaneLayouts,
   change: PanelChange,
   context: Omit<PaneContext, "isHere" | "chatElsewhere" | "size" | "typing"> & {
     readonly sizeOf: (windowId: number) => ChatPaneSize;
@@ -309,10 +310,11 @@ export function followPanelChangeInWindows(
   },
 ): PanelFollowedInWindows {
   const { threadRef, before, after, byUser } = change;
+  let layouts = current;
   const threadKey = scopedThreadKey(threadRef);
   const ids = paneWindowIds(layouts);
   const windowOf = (surfaceId: string) =>
-    findPaneTabWindow(layouts, { kind: "tool", threadRef, surfaceId });
+    findPaneTabWindow(layouts, { kind: "tool", threadRef, surfaceId }, MAIN_PANE_WINDOW);
   const showsChat = (id: number) =>
     chatPanes(windowPaneLayout(layouts, id).root).some(
       ({ activeTabKey }) => activeTabKey !== null && context.ownerChatKeys.has(activeTabKey),
@@ -323,7 +325,7 @@ export function followPanelChangeInWindows(
     return tab?.kind === "tool" && scopedThreadKey(tab.threadRef) === threadKey;
   };
   const asked = context.askedPaneId === null ? undefined : paneWindowId(context.askedPaneId);
-  const chatWindow = ids.find(showsChat);
+  const chatWindow = showsChat(context.windowInUse) ? context.windowInUse : ids.find(showsChat);
   const newHome =
     asked !== undefined && ids.includes(asked)
       ? asked
@@ -336,6 +338,17 @@ export function followPanelChangeInWindows(
             ),
           ) ??
           MAIN_PANE_WINDOW);
+  const requested = byUser && !change.closing ? requestedSurface(change) : null;
+  const from = requested && windowOf(requested.id);
+  // A workspace and the main window can show the same chat, so a tool goes to the one that asks.
+  if (
+    requested &&
+    requested.kind !== "preview" &&
+    from !== undefined &&
+    from !== null &&
+    paneWindowSpace(layouts, from) !== paneWindowSpace(layouts, newHome)
+  )
+    layouts = closePaneTabs(layouts, [{ kind: "tool", threadRef, surfaceId: requested.id }]);
   const homeOf = (surface: RightPanelSurface, index: number) => {
     if (surface.kind === "preview") return MAIN_PANE_WINDOW;
     const own = windowOf(surface.id);
@@ -626,7 +639,7 @@ function followPanels(router: AnyRouter, state: PanelStore, previous: PanelStore
     closedByUser ||= result.closed.length > 0;
     if (result.opened) {
       opened = result.opened;
-      const windowId = findPaneTabWindow(next, opened)!;
+      const windowId = findPaneTabWindow(next, opened, windowInUse)!;
       const layout = windowPaneLayout(next, windowId);
       if (
         chatPanes(layout.root).length > 1 &&
@@ -644,7 +657,7 @@ function followPanels(router: AnyRouter, state: PanelStore, previous: PanelStore
     const pane = focusedChatPane(windowPaneLayout(value, windowId));
     return `${String(pane?.id)}:${String(pane?.activeTabKey)}`;
   };
-  const openedIn = opened && findPaneTabWindow(settled, opened);
+  const openedIn = opened && findPaneTabWindow(settled, opened, windowInUse);
   const mainMoved = focusOf(settled, MAIN_PANE_WINDOW) !== focusOf(layouts, MAIN_PANE_WINDOW);
   if (openedIn === MAIN_PANE_WINDOW || mainMoved)
     void followPaneFocus(router, { replace: openedIn !== MAIN_PANE_WINDOW });
