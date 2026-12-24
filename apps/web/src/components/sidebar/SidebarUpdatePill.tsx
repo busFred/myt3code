@@ -6,7 +6,15 @@ import { desktopDownloadPage } from "@t3tools/shared/cliRelease";
 import * as Schema from "effect/Schema";
 import { ArrowUpCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { getMessages, msg, T, useGT, useMessages } from "gt-react";
-import { type ComponentProps, type ReactNode, useId, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { isElectron } from "../../env";
@@ -53,6 +61,7 @@ import {
 } from "./DesktopUpdateStatusIcon";
 import { SidebarUpdateReleaseNotes } from "./SidebarUpdateReleaseNotes";
 import { SidebarUpdateCapsule } from "./SidebarUpdateCapsule";
+import { onUpdateChoiceRequested } from "./updateChoiceRequest";
 import { UpdateEverythingDialog } from "./UpdateEverythingDialog";
 import type {
   UpdateChoice,
@@ -454,6 +463,10 @@ function SidebarUpdateControl() {
     const providersChecked = checkProviderUpdates().finally(() => setProviderCheck(null));
     void Promise.allSettled([appCheck, providersChecked]).then(() => setIsActionPending(false));
   };
+
+  const chooseUpdates = useEffectEvent(() => void handleAction());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the settings window's "Choose what to update" arrives from another window
+  useEffect(() => onUpdateChoiceRequested(() => chooseUpdates()), []);
 
   const runEverything = async () => {
     if (!everything.hasUpdates && localUpdateVersion === null) return;
