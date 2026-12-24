@@ -18,6 +18,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
+import * as Quiescence from "@t3tools/shared/Quiescence";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
@@ -167,6 +168,25 @@ export interface LaunchSlot {
   readonly release: Effect.Effect<unknown>;
   readonly capacity: number;
   readonly setResendWaiting?: (waiting: boolean) => Effect.Effect<void, EffectOutboxError>;
+}
+
+export interface LimitTry {
+  readonly answeredAt: number;
+  /** For a try that started nothing. */
+  readonly giveBack: Effect.Effect<void>;
+}
+
+/** What a login last showed. Kept apart from `Account`, which goes once it is idle. */
+interface Evidence {
+  refusedAt: number;
+  answeredAt: number;
+  /** The login answered since the last refusal and the last try. */
+  fresh: boolean;
+  triedAt: number;
+  /** A try started and neither an answer nor a refusal followed yet. */
+  trying: boolean;
+  /** Refused tries in a row. */
+  refusedTries: number;
 }
 
 interface Job {
@@ -481,6 +501,17 @@ export class DelegateLaunches extends Context.Service<
       },
     ) => Effect.Effect<void>;
     readonly finish: (attemptId: RunAttemptId, succeeded: boolean) => Effect.Effect<void>;
+    /** Rises whenever a login takes work after a refusal or a try, so `claimTry` can succeed. */
+    readonly answerCount: Effect.Effect<number>;
+    /**
+     * Allows one start on a login before the reset of the limit that stopped a run at `failedAt`.
+     * Each answer allows one: the started run's own answer allows the next.
+     */
+    readonly claimTry: (
+      instanceId: ProviderInstanceId,
+      model: string,
+      failedAt: number,
+    ) => Effect.Effect<LimitTry | undefined>;
   }
 >()("t3/orchestration-v2/DelegateLaunches") {}
 
@@ -490,6 +521,23 @@ const make = Effect.gen(function* () {
     yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry),
   );
   const accounts = new Map<string, Account>();
+  const evidence = new Map<string, Evidence>();
+  const evidenceFor = (key: string) => {
+    let known = evidence.get(key);
+    if (known === undefined) {
+      known = {
+        refusedAt: 0,
+        answeredAt: 0,
+        fresh: false,
+        triedAt: 0,
+        trying: false,
+        refusedTries: 0,
+      };
+      evidence.set(key, known);
+    }
+    return known;
+  };
+  let answerCount = 0;
   const knownAccounts = new WeakMap<ProviderInstance, string>();
   const wake = yield* Queue.sliding<void>(1);
   const signal = Queue.offer(wake, undefined).pipe(Effect.asVoid);
@@ -975,7 +1023,7 @@ const make = Effect.gen(function* () {
             job.held = undefined;
           } else yield* Deferred.await(job.ready);
           if (slot.setResendWaiting) yield* slot.setResendWaiting(false);
-        });
+        }).pipe((yield* Quiescence.Quiescence).waiting);
         yield* wait;
         const retry = Effect.gen(function* () {
           const current = yield* accountKey(instanceId);
@@ -1103,6 +1151,13 @@ const make = Effect.gen(function* () {
         limit(account, now, until);
         return yield* signal;
       }
+      if (checkQuota && !restoring) {
+        const known = evidenceFor(key);
+        known.refusedAt = Math.max(known.refusedAt, at);
+        if (at >= known.answeredAt) known.fresh = false;
+        if (known.trying) known.refusedTries++;
+        known.trying = false;
+      }
       // Claude can report a known account limit alongside an undated model limit.
       if (restoring && !item.resetAt && instance?.driverKind !== "claudeAgent") return;
       // Persisted failures identify an instance, not its current login. After a
@@ -1145,10 +1200,19 @@ const make = Effect.gen(function* () {
       yield* signal;
     }),
     answered: Effect.fn("DelegateLaunches.answered")(function* (instanceId, answer) {
-      if (!accounts.size || answer.isUsageLoginCurrent?.() === false) return;
+      if (answer.isUsageLoginCurrent?.() === false) return;
       const { model, at } = answer;
       const { key, provider } = yield* accountKey(instanceId);
-      const account = accounts.get(launchKey(key, model));
+      const login = launchKey(key, model);
+      const known = evidenceFor(login);
+      if (at > known.refusedAt && at >= known.triedAt) {
+        known.answeredAt = Math.max(known.answeredAt, at);
+        if (known.trying) known.refusedTries = 0;
+        known.trying = false;
+        if (!known.fresh) answerCount++;
+        known.fresh = true;
+      }
+      const account = accounts.get(login);
       if (!account) return;
       // What the login showed before a new sign-in is gone by the time this answer counts.
       if (provider) updateLogin(account, provider);
@@ -1167,6 +1231,34 @@ const make = Effect.gen(function* () {
         recovered = true;
       }
       if (recovered) yield* signal;
+    }),
+    answerCount: Effect.sync(() => answerCount),
+    claimTry: Effect.fn("DelegateLaunches.claimTry")(function* (instanceId, model, failedAt) {
+      const { key } = yield* accountKey(instanceId);
+      const login = launchKey(key, model);
+      const known = evidence.get(login);
+      const account = accounts.get(login);
+      const now = yield* Clock.currentTimeMillis;
+      if (
+        !known?.fresh ||
+        known.answeredAt <= failedAt ||
+        (known.refusedTries > 0 && now < known.triedAt + trialDelay(known.refusedTries - 1)) ||
+        (account && holdsOn(account, model).some((hold) => refuses(hold) && opensAt(hold) > now))
+      )
+        return undefined;
+      const { answeredAt, triedAt } = known;
+      known.fresh = false;
+      known.trying = true;
+      known.triedAt = now;
+      return {
+        answeredAt,
+        giveBack: Effect.sync(() => {
+          if (!known.trying || known.triedAt !== now) return;
+          known.fresh = true;
+          known.trying = false;
+          known.triedAt = triedAt;
+        }),
+      };
     }),
     finish: Effect.fn("DelegateLaunches.finish")(function* (attemptId, succeeded) {
       const now = yield* Clock.currentTimeMillis;
