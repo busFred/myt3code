@@ -4667,7 +4667,7 @@ export default function ChatView(props: ChatViewProps) {
               data-chat-composer-overlay="true"
               className={
                 isDraftHeroState
-                  ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
+                  ? "pointer-events-none absolute inset-0 z-20 flex flex-col [container:draft-hero/size] before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@container_draft-hero_(max-height:31rem)]:before:basis-[max(0px,calc(100%-12rem))]"
                   : cn(
                       "pointer-events-none absolute inset-x-0 bottom-0 z-20",
                       vscodeLayout
@@ -4685,7 +4685,8 @@ export default function ChatView(props: ChatViewProps) {
                   )}
                 >
                   {isDraftHeroState ? (
-                    <div className="absolute inset-x-0 bottom-full">
+                    // A split can leave no room above the message box, where this would cover the header.
+                    <div className="absolute inset-x-0 bottom-full [@container_draft-hero_(max-height:21rem)]:hidden">
                       <div
                         // The dictation level pill floats in the same spot, so the headline steps up for it.
                         className="pb-4 group-has-data-[composer-shoulder-tab]/composer-stack:pb-0 group-has-data-[chat-composer-dictation-pill]/composer-stack:pb-14"
