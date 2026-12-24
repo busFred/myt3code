@@ -18,6 +18,7 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
   type OrchestrationV2TurnItem,
+  isDelegatedAppThread,
   isRunHeldForLater,
   OrchestratorMcpFailure,
   type OrchestratorMcpCapabilitiesInput,
@@ -82,6 +83,7 @@ import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCi
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
+import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
@@ -4287,6 +4289,21 @@ const make = Effect.gen(function* () {
           "`later` shares a turn with other messages, so it cannot take `freshContext` or `outputSchema`. Nothing was sent. Use `auto` or `queue`.",
         );
       }
+      // An ordinary message from another thread's agent waits at an idle thread with the rest. A
+      // subagent's thread gets it at once: its sender waits for what it does.
+      const waitsWhenIdle =
+        mode === "auto" &&
+        (parent === undefined
+          ? scope.client?.senderThread !== undefined
+          : parent.thread.id !== target.thread.id) &&
+        !isDelegatedAppThread(target.thread) &&
+        input.freshContext !== true &&
+        input.outputSchema === undefined &&
+        !isSlashCommand({ text: input.message, attachments: [] }) &&
+        (yield* serverSettings.getSettings.pipe(
+          Effect.map((settings) => settings.holdAgentMessages),
+          Effect.orElseSucceed(() => false),
+        ));
       const key = yield* requestKey(input.clientRequestId);
       const messageId = stableOperationMessageId({
         scope,
@@ -4310,7 +4327,7 @@ const make = Effect.gen(function* () {
           messageId,
           text: input.message,
           attachments: [],
-          mode,
+          mode: waitsWhenIdle ? "later" : mode === "urgent" ? "auto" : mode,
           ...(input.freshContext ? { freshContext: true } : {}),
           ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
           createdBy: "agent",

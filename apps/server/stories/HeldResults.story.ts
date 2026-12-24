@@ -157,19 +157,20 @@ describe("Spec: Results held for an idle parent", () => {
     );
   });
 
-  it.effect("survives a restart and is delivered once at its time", () => {
+  it.effect("survives a restart with a held message and is delivered once at its time", () => {
     const { parent, children, steps } = threeAtWork("held-restart");
     const [a, b, c] = children;
     return Story.make({ name: "held-restart" })(
       ...steps,
       ...finishes(a, "RESULT_A"),
       Story.advance("1 minute"),
+      Story.when(Thread.later(parent, "MESSAGE")),
       Story.reconcile("startup"),
       Story.turnStarts(b, /^Continue where you left off/),
       Story.turnStarts(c, /^Continue where you left off/),
-      Story.runs(parent, ["completed", "queued:held"]),
+      Story.runs(parent, ["completed", "queued:held", "queued:held"]),
       Story.advance("4 minutes"),
-      Story.turnStarts(parent, /RESULT_A/),
+      Story.turnStarts(parent, /RESULT_A[\s\S]*MESSAGE$/),
       Story.emit(Provider.turnCompleted(parent)),
       Story.advance("10 minutes"),
       Story.projection(parent, (projection) => {

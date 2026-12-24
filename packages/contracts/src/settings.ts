@@ -1808,7 +1808,10 @@ export const ServerSettings = Schema.Struct({
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Starts a thread's leading queued messages from other threads as one turn instead of one each. */
   batchQueuedAgentMessages: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  /** How long an idle thread's first `later` message waits before a turn starts for it. */
+  /** Whether other threads' ordinary messages wait at an idle thread too, not only `later` ones. */
+  holdAgentMessages: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  // 0 would keep apps up to 0.1.17-rev.3 from reading these settings, so off is `holdAgentMessages`.
+  /** How long an idle thread's first held message waits before a turn starts for it. */
   laterMessageHoldMinutes: LaterMessageHoldMinutes.pipe(
     Schema.withDecodingDefault(Effect.succeed(5)),
   ),
@@ -2633,6 +2636,7 @@ export const ServerSettingsPatch = Schema.Struct({
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),
   batchQueuedAgentMessages: Schema.optionalKey(Schema.Boolean),
+  holdAgentMessages: Schema.optionalKey(Schema.Boolean),
   laterMessageHoldMinutes: Schema.optionalKey(LaterMessageHoldMinutes),
   subagentResultHoldMinutes: Schema.optionalKey(SubagentResultHoldMinutes),
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),

@@ -640,7 +640,7 @@ export const OrchestratorMcpThreadSendInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   threadId: ThreadId,
   message: OrchestratorMcpPrompt,
-  mode: Schema.optional(Schema.Literals(["auto", "later", "queue", "steer", "restart"])),
+  mode: Schema.optional(Schema.Literals(["auto", "urgent", "later", "queue", "steer", "restart"])),
   freshContext: Schema.optional(
     Schema.Boolean.annotate({
       description:
@@ -668,7 +668,7 @@ export const OrchestratorMcpThreadSendResult = Schema.Struct({
   /** The message started together with other queued messages in this run, whose result it shares. */
   batchedIntoRunId: Schema.optional(RunId),
   delivery: Schema.Literals(["started", "queued", "steered", "restarted"]),
-  /** Sent as `later` to an idle thread: when it is delivered, unless something wakes the thread first. */
+  /** Held at an idle thread: when it is delivered, unless something wakes the thread first. */
   heldUntil: Schema.optional(IsoDateTime),
   note: Schema.optional(Schema.String),
   /** With `steered`: whether the provider has read the message yet. */
