@@ -37,11 +37,12 @@ function VisibleRow({
   name,
   help,
   control,
-  indent = setting?.indent === true,
+  indent: ownIndent,
   more,
   note,
   wide = false,
 }: Omit<RowProps, "id"> & { readonly setting: SettingDefinition | undefined }) {
+  const indent = ownIndent ?? setting?.indent === true;
   const m = useMessages();
   const nameId = useId();
   const helpId = useId();
