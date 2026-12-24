@@ -34,7 +34,7 @@ import {
   readRemoved,
   rememberRemovedEnvironment,
 } from "~/state/pairedMachineLinks";
-import { isOwnerSession, isOwnMachine, isRemoved, machineMarksAtom } from "~/state/ownMachines";
+import { isLeftOut, isOwnerSession, isRemoved, machineMarksAtom } from "~/state/ownMachines";
 import { peerLinkEnvironment } from "~/state/peerLinks";
 import { setPeerLinkExpiry } from "~/state/peerLinkSessions";
 import { mintPairingCode } from "~/state/peerPairingCode";
@@ -85,6 +85,7 @@ import {
 import {
   changedOwnList,
   changesForConfirmed,
+  type OwnListChange,
   withOwnListChanges,
   withoutMachines,
 } from "./ownMachineLists";
@@ -732,6 +733,13 @@ export const ownListsReadyAtom = Atom.make((get) =>
     .join("\n"),
 ).pipe(Atom.withLabel("machines:own-lists-ready"));
 
+/** What to write of a waiting change now: only a machine still the user's is told to trust others. */
+export const ownListChangeFor = (
+  environmentId: EnvironmentId,
+  change: OwnListChange,
+  get?: Parameters<typeof isLeftOut>[1],
+): OwnListChange => ({ ...change, add: isLeftOut(environmentId, get) ? [] : change.add });
+
 /** Tells the servers that can be reached with whom to exchange settings. */
 export const writeOwnLists = () =>
   exclusively(async () => {
@@ -740,9 +748,8 @@ export const writeOwnLists = () =>
       const change = ownListChangesStore.read()[environmentId];
       const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
       if (change === undefined || config === null) continue;
-      // Whatever waited here, only a machine still confirmed is told to trust others.
-      const add = isOwnMachine(environmentId) ? change.add : [];
-      const next = changedOwnList(config.settings.ownMachines, { ...change, add });
+      const now = ownListChangeFor(environmentId, change);
+      const next = changedOwnList(config.settings.ownMachines, now);
       if (next !== null) {
         const written = await runAtomCommand(
           appAtomRegistry,
@@ -750,7 +757,10 @@ export const writeOwnLists = () =>
           { environmentId, input: { patch: { ownMachines: next } } },
           QUIET,
         );
-        if (written._tag !== "Success") continue;
+        // Done only once the server really holds it.
+        if (written._tag !== "Success" || changedOwnList(written.value.ownMachines, now) !== null) {
+          continue;
+        }
       }
       ownListChangesStore.update((waiting) => {
         const { [environmentId]: done, ...others } = waiting;
