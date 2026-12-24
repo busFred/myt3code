@@ -79,6 +79,7 @@ const startAgain = Effect.gen(function* () {
   const keybindings = yield* Keybindings.Keybindings;
   yield* keybindings.syncDefaultKeybindingsOnStartup;
   yield* keybindings.revalidate;
+  return (yield* keybindings.getSnapshot).keybindings;
 }).pipe(Effect.provide(Layer.fresh(Keybindings.layerWithPresets)));
 
 const onLinux = flow(
@@ -766,6 +767,50 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       // "The same as everywhere" again.
       assert.deepEqual(yield* inFile("chat.new"), ["f11"]);
       assert.deepEqual(yield* inFile(newer.command), ["f2"]);
+    }).pipe(onLinux),
+  );
+
+  it.effect("resets a shortcut changed in rev.3 to what an untouched file gives, per preset", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const { keybindingsConfigPath, environmentIdPath } = yield* ServerConfig.ServerConfig;
+      yield* fs.writeFileString(environmentIdPath, "here\n");
+      // Needs a key of the preset, and keeps it.
+      const mine = { key: "ctrl+`", command: "chat.new" } as const;
+      const untouched = [...SharedKeybindings.DEFAULT_KEYBINDINGS, mine];
+      const rulesWith = (file: ReadonlyArray<KeybindingRule>) =>
+        Effect.gen(function* () {
+          yield* writeKeybindingsConfig(keybindingsConfigPath, file);
+          return yield* startAgain;
+        });
+      yield* settings.updateSettings({
+        keybindingProfiles: {
+          linux: [
+            { key: "f3", command: "terminal.toggle" },
+            { key: "ctrl+`", command: "terminal.toggle" },
+          ],
+        },
+      });
+      // One without a condition, and one that shares its key with other defaults.
+      for (const command of ["terminal.toggle", "terminal.next"] as const) {
+        const changed = { key: "ctrl+alt+t", command };
+        for (const keybindingPreset of ["vscode", "t3", "profile"] as const) {
+          yield* settings.updateSettings({ keybindingPreset, everywhere: {} });
+          const expected = yield* rulesWith(untouched);
+          yield* fs.remove(keybindingsConfigPath.replace(".json", "-everywhere.json"), {
+            force: true,
+          });
+          const setting = `shortcut.linux.${command}`;
+          yield* settings.updateSettings({
+            everywhere: {
+              [setting]: { value: null, setAt: setAt(0), base: [{ key: "ctrl+alt+t" }] },
+            },
+          });
+          const file = [...untouched.filter((rule) => rule.command !== command), changed];
+          assert.deepEqual(yield* rulesWith(file), expected);
+        }
+      }
     }).pipe(onLinux),
   );
 
