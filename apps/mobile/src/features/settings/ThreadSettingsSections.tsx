@@ -6,7 +6,6 @@ import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import { isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import { type ServerSettingsPatch, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { useEnvironmentsWithScope } from "../../state/session";
-import { NumberField } from "../../components/ui/NumberField";
 import { AutoSettleDaysField } from "./components/AutoSettleDaysField";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomValue } from "@effect/atom-react";
@@ -163,7 +162,6 @@ export function AutoSettleSettingsRows(props: {
       autoResumeLimitedThreads?: boolean;
       snoozeLimitedThreads?: boolean;
       batchQueuedAgentMessages?: boolean;
-      laterMessageHoldMinutes?: number;
     },
   ) => props.write(patch);
 
@@ -218,21 +216,6 @@ export function AutoSettleSettingsRows(props: {
             disabled={disabledFor("batchQueuedAgentMessages")}
             onValueChange={(value) => writeToAll({ batchQueuedAgentMessages: value })}
           />
-          <View className="flex-row items-center gap-4 px-4 py-4 android:min-h-14 android:py-3">
-            <View className="w-[22px] android:w-6" />
-            <Text className="flex-1 text-foreground text-lg android:text-base">
-              <T>Wait for messages sent for later</T>
-            </Text>
-            <NumberField
-              value={referenceSettings.laterMessageHoldMinutes}
-              min={MIN_LATER_MESSAGE_HOLD_MINUTES}
-              max={MAX_LATER_MESSAGE_HOLD_MINUTES}
-              label={gt`Minutes to wait for messages sent for later`}
-              formatValue={(value) => gt`${{ count: value }} min`}
-              disabled={disabledFor("laterMessageHoldMinutes")}
-              onValueChange={(value) => writeToAll({ laterMessageHoldMinutes: value })}
-            />
-          </View>
         </SettingsSection>
       ) : null}
       <SettingsSection title={gt`Auto-settle`}>
