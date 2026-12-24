@@ -11,6 +11,7 @@ export type ThreadActionMenuId =
   | "new-thread-on-branch"
   | "turn-into-project"
   | "turn-into-session"
+  | "leave-section"
   | "project-settings"
   | "pin"
   | "unpin"
@@ -142,6 +143,8 @@ export interface ThreadActionMenuState {
   readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
+  /** The thread stands in a section under another session. */
+  readonly canLeaveSection?: boolean;
   /** A side chat, on a server that can make it a session of its own. */
   readonly canTurnIntoSession?: boolean;
   /** Only for the open thread's menu: elsewhere these shortcuts would act on another thread. */
@@ -439,6 +442,9 @@ export function buildSidebarThreadMenuItems(
     ...(state.hasCompletedRun && !state.isRunning
       ? [{ id: "mark-unread" as const, label: resolve(msg("Mark unread")) }]
       : []),
+    ...(state.canLeaveSection
+      ? [{ id: "leave-section" as const, label: resolve(msg("Show in project list")) }]
+      : []),
   ];
   const organize: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.grouped !== undefined
@@ -689,6 +695,15 @@ export function buildThreadActionMenuItems(
             label: resolve(msg("Turn into project")),
             icon: "folder-plus",
             disabled: state.isRunning,
+          },
+        ]
+      : []),
+    ...(state.canLeaveSection
+      ? [
+          {
+            id: "leave-section" as const,
+            label: resolve(msg("Show in project list")),
+            icon: "folder",
           },
         ]
       : []),

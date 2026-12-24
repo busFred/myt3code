@@ -68,6 +68,7 @@ import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { removeThreadDetailsExpanded } from "../threadDetailsExpandedStore";
 import { isChatInOtherPaneWindow } from "../threadPopoutStore";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { buildThreadRouteParams, hasRouterThread, resolveThreadRouteRef } from "../threadRoutes";
 import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
@@ -365,6 +366,9 @@ export function useThreadActions() {
     { reportFailure: false },
     threadTriagePermitted,
   );
+  const leaveSectionMutation = useOrchestrationCommand(threadEnvironment.leaveSection, {
+    reportFailure: false,
+  });
   const pinThreadMutation = useOrchestrationCommand(threadEnvironment.pin, {
     reportFailure: false,
   });
@@ -1266,6 +1270,11 @@ export function useThreadActions() {
     reorderActiveThread,
     markThreadUnread,
     setThreadAutoSettle,
+    leaveThreadSection: (thread: Pick<EnvironmentThreadShell, "environmentId" | "id" | "source">) =>
+      leaveSectionMutation({
+        environmentId: thread.environmentId,
+        input: { threadId: thread.id, tags: thread.source.tags },
+      }),
     turnThreadIntoProject: (target: ScopedThreadRef) =>
       createProjectFromThread({
         environmentId: target.environmentId,

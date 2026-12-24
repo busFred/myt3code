@@ -160,6 +160,7 @@ import {
 } from "../state/environments";
 import {
   readThreadShell,
+  useAllEnvironmentShellsBootstrapped,
   useAllEnvironmentProjectSnapshotsReady,
   useDelegatedUnderParent,
   useProjects,
@@ -245,6 +246,12 @@ import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
+import {
+  NO_SECTIONS,
+  placeThreadsInSections,
+  type ThreadSectionPlacement,
+} from "./sidebar/threadSections.logic";
+import { ThreadSectionsContext } from "./sidebar/threadSectionsContext";
 import {
   resolveSidebarRouteReveal,
   type SidebarRouteReveal,
@@ -438,6 +445,8 @@ type SidebarOptimisticDrop = {
 
 interface SidebarThreadPartitionInput {
   readonly threads: readonly EnvironmentThreadShell[];
+  /** Listed under other sessions, but dragged like any row. */
+  readonly sectionThreads: readonly EnvironmentThreadShell[];
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   /** Tasks linked environments run for a listed thread; they show under it. */
   readonly delegatedUnderParent: ReadonlySet<string>;
@@ -537,8 +546,10 @@ function useSidebarThreads(input: {
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
   readonly connectedEnvironmentIds: readonly EnvironmentId[];
   readonly optimisticDrop: SidebarOptimisticDrop | null;
-  readonly threads: readonly EnvironmentThreadShell[];
+  readonly placement: ThreadSectionPlacement;
+  readonly snoozeWakeClock: number;
   readonly delegatedUnderParent: ReadonlySet<string>;
+  // The open thread's own row, or the session whose section lists it.
   readonly routeRowThreadKey: string | null;
   readonly departingThreadKey: string | null;
   // Set in boring mode: the project groups to fold active threads into, in order.
@@ -553,7 +564,8 @@ function useSidebarThreads(input: {
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads,
+    placement: { threads, sectionsByOwner },
+    snoozeWakeClock,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -570,8 +582,6 @@ function useSidebarThreads(input: {
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
   );
-  // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
-  const snoozeWakeClock = useSnoozeWakeClock(threads);
   const shelfPreferences = useSessionShelfPreferences();
   const [settledOpen, setSettledShelfExpanded] = useLocalStorage(
     SETTLED_SHELF_EXPANDED_KEY,
@@ -608,8 +618,11 @@ function useSidebarThreads(input: {
       ? settledTail.count
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
+  const sections = [...sectionsByOwner.values()].flat();
+  const sectionThreads = sections.flatMap((section) => [...section.open, ...section.settled]);
   const partition = partitionSidebarThreads({
     threads,
+    sectionThreads,
     scopedProjectKeys,
     delegatedUnderParent,
     serverConfigs,
@@ -643,7 +656,12 @@ function useSidebarThreads(input: {
     parkedRouteThreadKey: shelfRouteThreadKey,
     settledLimit: settledVisibleCount,
     isListedSettled: olderSettledShelf.isListed,
-    unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
+    // The server counts a settled thread that a section lists too.
+    unloadedSettledCount: olderSettledShelf.unloadedCount(
+      sectionThreads.length === 0
+        ? partition.visibleThreads
+        : [...partition.visibleThreads, ...sectionThreads],
+    ),
   });
   const olderSettledFailed = useOlderSettledShelfGrowth(
     olderSettledShelf,
@@ -702,7 +720,7 @@ function useSidebarThreads(input: {
           shelfPreferences.collapsed,
         )
       : [];
-  const orderedThreads = [
+  const listedThreads = [
     ...pinnedThreads,
     ...(projectFolders === null
       ? activeThreads
@@ -711,8 +729,18 @@ function useSidebarThreads(input: {
     ...(vscodeLayout ? snoozedFolders.flatMap((folder) => folder.threads) : visibleSnoozedThreads),
     ...(vscodeLayout ? settledFolders.flatMap((folder) => folder.threads) : renderedSettledThreads),
   ];
+  // Stepping through threads visits the open ones in a session's sections after the session.
+  const orderedThreads =
+    sectionsByOwner.size === 0
+      ? listedThreads
+      : listedThreads.flatMap((thread) => [
+          thread,
+          ...(sectionsByOwner.get(threadShellKey(thread)) ?? []).flatMap(({ open }) => open),
+        ]);
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
+    // Their rows act and drag as the active ones do.
+    [sectionThreads, "active"],
     [pinnedThreads, "pinned"],
     [activeThreads, "active"],
     [workingThreads, "working"],
@@ -769,9 +797,22 @@ function useSidebarThreads(input: {
     visibleSnoozedThreads,
     visibleWorkingThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
-    threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
-    settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
-    snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
+    threadByKey: new Map(
+      [...listedThreads, ...sectionThreads].map(
+        (thread) => [threadShellKey(thread), thread] as const,
+      ),
+    ),
+    settledThreadKeys: new Set(
+      [...settledThreads, ...sections.flatMap((section) => section.settled)].map(threadShellKey),
+    ),
+    snoozedThreadKeys: new Set(
+      [
+        ...snoozedThreads,
+        ...sectionThreads.filter((thread) =>
+          effectiveSnoozed(thread, { now: partition.snoozeNow }),
+        ),
+      ].map(threadShellKey),
+    ),
     sectionByThreadKey,
     pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: activeThreads.map(threadShellKey),
@@ -846,7 +887,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
           },
   });
   const draggableThreadKeys = resolveSidebarReorderableThreadKeys({
-    threads: partition.visibleThreads,
+    threads: [...partition.visibleThreads, ...input.sectionThreads],
     serverConfigs,
     connectedEnvironmentIds: input.connectedEnvironmentIds,
   });
@@ -1039,6 +1080,8 @@ const scrollRecentSearchIntoView = (node: HTMLElement | null) => {
   node?.scrollIntoView({ block: "nearest" });
 };
 
+const NO_THREAD_SECTIONS: readonly never[] = [];
+
 const threadSearchResultId = (index: number) => `sidebar-thread-search-result-${index}`;
 
 // Continuations that outlive a render read the open thread from the router.
@@ -1088,6 +1131,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     confirmAndUnpinThread,
     requestThreadGroupUnpinConfirmation,
     turnThreadIntoProject,
+    leaveThreadSection,
     reorderPinnedThread,
     reorderActiveThread,
     markThreadUnread,
@@ -1295,6 +1339,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ? asLaunchingThread(thread)
             : thread,
         );
+  // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
+  const snoozeWakeClock = useSnoozeWakeClock(listedThreads);
+  const allMachinesLoaded = useAllEnvironmentShellsBootstrapped();
   const routeRowThreadKey =
     routeThreadRef === null
       ? null
@@ -1325,6 +1372,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? null
         : `page:${routeUtilityPathname}`);
 
+  const placeInSections = (scope: ReadonlySet<string> | null): ThreadSectionPlacement =>
+    vscodeLayout
+      ? placeThreadsInSections({
+          threads: listedThreads,
+          delegatedUnderParent,
+          scopedProjectKeys: scope,
+          allMachinesLoaded,
+          clockKey: snoozeWakeClock,
+        })
+      : { threads: listedThreads, sectionsByOwner: NO_SECTIONS, homeByThread: NO_SECTIONS };
+  const chosenPlacement = placeInSections(chosenScopeProjectKeys);
   // History, the palette and links can open a thread the scope hides or the list
   // scrolled away; a remount starts at the top, so each mount scrolls to the open
   // thread once. Render decides the widening, so the first frame of the new route
@@ -1339,9 +1397,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // An unsent draft's key names no thread, so it never scans the list.
     findThread: (key) =>
       key === routeRowThreadKey
-        ? threads.find((candidate) => threadShellKey(candidate) === key)
+        ? threads.find(
+            (candidate) =>
+              threadShellKey(candidate) === (chosenPlacement.homeByThread.get(key)?.owner ?? key),
+          )
         : undefined,
   });
+  const placement = revealWidensScope ? placeInSections(null) : chosenPlacement;
+  const routeHome =
+    routeRowThreadKey === null ? undefined : placement.homeByThread.get(routeRowThreadKey);
+  const routeListedThreadKey = routeHome?.owner ?? routeRowThreadKey;
   const projectScopeKeys = revealWidensScope ? [] : chosenProjectScopeKeys;
   const projectScopeKey = JSON.stringify([projectScopeKeys, excludedIds]);
   const changeEnvironmentFilter = useStableCallback((next: ReadonlySet<EnvironmentId>) => {
@@ -1557,9 +1622,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads: listedThreads,
+    placement,
+    snoozeWakeClock,
     delegatedUnderParent,
-    routeRowThreadKey,
+    routeRowThreadKey: routeListedThreadKey,
     departingThreadKey,
     vscodeLayout,
     folderGroups:
@@ -1596,7 +1662,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               ["settled", settledShelfExpanded ? renderedSettledThreads : []] as const,
             ]),
       ],
-      routeKey: routeRowThreadKey,
+      routeKey: routeListedThreadKey,
       threadKeys: allOrderedThreadKeys,
       settledThreads,
       loadedThreads: threads,
@@ -1965,14 +2031,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     doc.addEventListener("pointerdown", disarm, true);
   };
   const handleThreadClickStable = useStableCallback(handleThreadClick);
-  const sessionChildActions = layout
-    ? {
-        Controls: layout.SidebarSessionControls,
-        providerEntries: providerEntriesByEnvironment,
-        serverEnvironmentId: sessionServerEnvironmentId,
-        onNavigate: handleThreadClickStable,
-      }
-    : undefined;
 
   // Snapshot navigation before partition mutation; background parks use a null plan.
   const planForwardNavigation = (
@@ -2614,7 +2672,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           section,
           group,
           // A collapsed group keeps the open thread's row, so the user can see where they are.
-          ...(outline.collapsed && key !== routeRowThreadKey ? { hidden: true } : {}),
+          ...(outline.collapsed && key !== routeListedThreadKey ? { hidden: true } : {}),
         },
       ];
     });
@@ -2699,11 +2757,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (
       dragState !== null &&
       !draggingShelfRow &&
+      !placement.homeByThread.has(dragState.activeKey) &&
       !sidebarListItems.some((item) => item.kind !== "marker" && item.key === dragState.activeKey)
     ) {
       cancelThreadDrag();
     }
-  }, [cancelThreadDrag, dragState, draggingShelfRow, sidebarListItems]);
+  }, [cancelThreadDrag, dragState, draggingShelfRow, placement, sidebarListItems]);
   // Only order, section, or draft changes need layout reads and motion.
   const listMotionLayoutKey = [
     sidebarListItemsKey,
@@ -3478,6 +3537,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  const leaveSection = async (thread: EnvironmentThreadShell) => {
+    const result = await leaveThreadSection(thread);
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title: gt`Could not show the thread in the project list`,
+        description:
+          thrownErrorMessage(squashAtomCommandFailure(result), messages) ?? gt`An error occurred.`,
+      }),
+    );
+  };
+
   const handleThreadContextMenu = useStableCallback(
     (
       threadRef: ScopedThreadRef,
@@ -3513,6 +3585,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const isSettled = settledThreadKeysRef.current.has(threadKey);
         const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
         const isPinned = thread.pinnedAt != null;
+        const listedInSection = placement.homeByThread.has(threadKey);
         const snoozePresets = resolveSnoozePresets(
           new Date(),
           timestampFormat,
@@ -3562,9 +3635,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 supports: {
                   settlement: configLoaded,
                   snooze: configLoaded,
-                  pinning: configLoaded,
+                  // A pin has no place to show while the thread's section lists it.
+                  pinning: configLoaded && !listedInSection,
                   titleRegeneration: configLoaded,
                 },
+                canLeaveSection: listedInSection,
                 snoozePresets,
                 confirmsDelete: confirmThreadDelete,
               },
@@ -3604,6 +3679,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           case "ungroup":
             void setThreadGroups(ungrouped([thread]));
+            return;
+          case "leave-section":
+            void leaveSection(thread);
             return;
           case "popout":
             if (wasPoppedOut) returnThread(threadRef);
@@ -4256,6 +4334,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             : "slim";
                       const children = sessionChildren?.childrenBySession.get(threadKey);
                       const tasks = sessionTasks?.get(threadKey);
+                      const sections = placement.sectionsByOwner.get(threadKey);
+                      const hasSessionItems =
+                        sections !== undefined ||
+                        !!children?.length ||
+                        !!tasks?.length ||
+                        sessionItemKeys?.has(threadKey) === true;
+                      const revealsSection =
+                        routeHome?.owner === threadKey ? routeHome.section : null;
                       return (
                         <MemoSortableThreadRow
                           key={threadKey}
@@ -4334,10 +4420,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           sessionActiveChildKey={
                             vscodeLayout && routeRowThreadKey === threadKey ? routeThreadKey : null
                           }
-                          sessionChildActions={
-                            children?.length || tasks?.length || sessionItemKeys?.has(threadKey)
-                              ? sessionChildActions
-                              : undefined
+                          sectionThreadCount={
+                            sections?.reduce(
+                              (total, { open, settled }) => total + open.length + settled.length,
+                              0,
+                            ) ?? 0
+                          }
+                          sectionNeedsUser={sections?.some(({ needsUser }) => needsUser) ?? false}
+                          sectionReveal={revealsSection}
+                          sectionRevealKey={revealsSection === null ? null : routeRowThreadKey}
+                          SessionControls={
+                            hasSessionItems ? layout?.SidebarSessionControls : undefined
+                          }
+                          sessionProviderEntries={
+                            hasSessionItems ? providerEntriesByEnvironment : undefined
+                          }
+                          sessionServerEnvironmentId={
+                            hasSessionItems ? sessionServerEnvironmentId : null
                           }
                           revealRef={routeRowThreadKey === threadKey ? revealActiveRow : undefined}
                           isRouteThread={routeThreadKey === threadKey}
@@ -4515,6 +4614,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               group={folder.group}
                               collapsed={folder.collapsed}
                               hiddenThreads={folder.hiddenThreads}
+                              sectionNeedsUser={
+                                placement.sectionsByOwner.size > 0 &&
+                                [...folder.threads, ...folder.hiddenThreads].some((thread) =>
+                                  placement.sectionsByOwner
+                                    .get(threadShellKey(thread))
+                                    ?.some(({ needsUser }) => needsUser),
+                                )
+                              }
                               shownThreads={vscodeLayout ? folder.threads : undefined}
                               onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
                               draggedProject={draggedProject}
@@ -4757,7 +4864,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         </>
                       );
                     return (
-                      <>
+                      <ThreadSectionsContext
+                        value={{
+                          sectionsOf: (ownerKey) =>
+                            placement.sectionsByOwner.get(ownerKey) ?? NO_THREAD_SECTIONS,
+                          renderThread: (thread, parentRowId) => {
+                            const key = threadShellKey(thread);
+                            return renderThreadRow(
+                              thread,
+                              snoozedThreadKeys.has(key)
+                                ? "snoozed"
+                                : settledThreadKeys.has(key)
+                                  ? "settled"
+                                  : "active",
+                              parentRowId,
+                            );
+                          },
+                        }}
+                      >
                         {items}
                         <layout.SidebarSessionShelves
                           slot={shelfSlot}
@@ -4792,7 +4916,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             })
                           }
                         />
-                      </>
+                      </ThreadSectionsContext>
                     );
                   })()}
                 </ul>

@@ -965,14 +965,17 @@ type SidebarThreadRowProps = {
   sessionTasks?: SidebarSessionChildrenProps["tasks"] | undefined;
   sessionTasksLoaded?: boolean | undefined;
   sessionActiveChildKey?: string | null | undefined;
-  sessionChildActions?:
-    | (Pick<
-        SidebarSessionControlsProps,
-        "providerEntries" | "onNavigate" | "serverEnvironmentId"
-      > & {
-        Controls: typeof SidebarSessionControls;
-      })
-    | undefined;
+  /** Threads in the sections this session owns. */
+  sectionThreadCount?: number | undefined;
+  /** One of them waits for the user, which the session's dot shows as it does for a side chat. */
+  sectionNeedsUser?: boolean | undefined;
+  /** The section that lists the open thread, and that thread. */
+  sectionReveal?: string | null | undefined;
+  sectionRevealKey?: string | null | undefined;
+  /** Set while the session has items to list. Separate props, as an object would be new each render. */
+  SessionControls?: typeof SidebarSessionControls | undefined;
+  sessionProviderEntries?: SidebarSessionControlsProps["providerEntries"] | undefined;
+  sessionServerEnvironmentId?: SidebarSessionControlsProps["serverEnvironmentId"] | undefined;
   // Set on the active row only; scrolls it into view when a reveal is owed.
   revealRef?: ((row: HTMLElement, threadKey: string) => (() => void) | undefined) | undefined;
   // Unlike isActive, never true for the ancestor standing in for an open
@@ -1075,6 +1078,8 @@ function withoutStraySpacers(tokens: ReadonlyArray<SidebarRowToken>) {
         tokens.slice(index + 1).some((next) => next.id !== "spacer")),
   );
 }
+
+const NO_PROVIDER_ENTRIES: SidebarSessionControlsProps["providerEntries"] = new Map();
 
 const NO_INTENT_PREFETCH = {
   onPointerEnter: undefined,
@@ -1313,6 +1318,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       other: part`${n} subagents running`,
     },
   )}`;
+  const sectionLabel = props.sectionNeedsUser ? gt`A thread in its sections needs you` : null;
   // The status takes the time's place, wherever the layout puts the time.
   const statusNode = pendingSync ? (
     <PendingSyncLabel />
@@ -1341,6 +1347,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <>
             {statusNode ? <div>{statusNode}</div> : null}
             {runningSubagents > 0 ? <div>{subagentsLabel}</div> : null}
+            {sectionLabel ? <div>{sectionLabel}</div> : null}
           </>
         ) : null
       }
@@ -1544,7 +1551,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     projectDisplayName: props.projectDisplayName,
     // A session row shows these only in its tooltip.
     details: props.sessionRow
-      ? [props.environmentLabel, runningSubagents > 0 ? subagentsLabel : null]
+      ? [props.environmentLabel, runningSubagents > 0 ? subagentsLabel : null, sectionLabel]
       : [],
     isActive: props.isActive,
   });
@@ -2020,7 +2027,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
   const sessionIcon = props.sessionRow ? (
     <SidebarAgentIcon
-      dot={pendingSync ? "waiting" : resolveSidebarStatusDot(status, isUnread)}
+      dot={
+        props.sectionNeedsUser
+          ? "attention"
+          : pendingSync
+            ? "waiting"
+            : resolveSidebarStatusDot(status, isUnread)
+      }
       provider={providerEntry}
     />
   ) : null;
@@ -2072,18 +2085,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
   const inProjectFolder = props.sessionRow && props.navigationParent?.startsWith("folder:");
-  const nestedChats = props.sessionChildActions ? (
-    <props.sessionChildActions.Controls
+  const nestedChats = props.SessionControls ? (
+    <props.SessionControls
       sessionKey={threadKey}
       threads={props.sessionChildren ?? []}
       tasks={props.sessionTasks ?? []}
-      serverEnvironmentId={props.sessionChildActions.serverEnvironmentId}
+      serverEnvironmentId={props.sessionServerEnvironmentId ?? null}
       tasksLoaded={props.sessionTasksLoaded === true}
       activeChildKey={props.sessionActiveChildKey ?? null}
+      sectionThreadCount={props.sectionThreadCount ?? 0}
+      sectionReveal={props.sectionReveal ?? null}
+      sectionRevealKey={props.sectionRevealKey ?? null}
       familyMounted={props.isActive}
       inProjectFolder={!!inProjectFolder}
-      providerEntries={props.sessionChildActions.providerEntries}
-      onNavigate={props.sessionChildActions.onNavigate}
+      providerEntries={props.sessionProviderEntries ?? NO_PROVIDER_ENTRIES}
+      onNavigate={props.onThreadClick}
     />
   ) : null;
 
