@@ -832,7 +832,7 @@ function OpenCommandPaletteDialog(props: {
   ): Promise<void> => {
     // Project defaults read the synced record, but a lagging shell must not strand the draft.
     const project =
-      addProjectDraftId === null
+      addProjectDraftId === null && addProjectWorkspaceId === null
         ? null
         : ((await waitForProject(projectRef, 3_000).catch(() => null)) ?? {
             ...created,
@@ -2974,6 +2974,7 @@ function OpenCommandPaletteDialog(props: {
       projectRef,
       addProjectDraftId === null ? 3_000 : 6_000,
     ).catch(() => null);
+    joinWorkspace(project);
     const paletteAfterSync = useCommandPaletteStore.getState();
     if (paletteAfterSync.open || paletteAfterSync.session !== paletteAtStart.session) return;
     const navigationResult = await settlePromise(() =>

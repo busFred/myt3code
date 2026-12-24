@@ -1871,7 +1871,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const snoozedThreadKeysRef = useRef(snoozedThreadKeys);
 
   const { draftIds, routeDraftComposer } = useSidebarDrafts(
-    scopedProjectKeys,
+    loadedProjectKeys,
     routeDraftIdForRows,
     draftTerminalLabels,
     excludedEnvironmentIds,
@@ -2745,8 +2745,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ([draftKey, session]) =>
           session.promotedTo == null &&
           !excludedEnvironmentIds.has(session.environmentId) &&
-          (scopedProjectKeys === null ||
-            scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
+          (loadedProjectKeys === null ||
+            loadedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
           (draftTerminalLabel(session, draftTerminalLabels) !== null ||
             composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
       ),
