@@ -646,7 +646,7 @@ const CATALOG_CHANNEL = "t3code:connection-catalog";
  * Tells the app's other windows and tabs that the saved environments changed, and hears it from
  * them. The notice says nothing more: each window reads the store itself.
  */
-export const catalogWindows = Effect.gen(function* () {
+const catalogWindows = Effect.gen(function* () {
   const heard = yield* Queue.sliding<void>(1);
   if (typeof BroadcastChannel === "undefined") {
     return { announce: Effect.void, changed: Stream.fromQueue(heard) };
