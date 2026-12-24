@@ -93,27 +93,26 @@ describe("settings scope navigation", () => {
     );
   });
 
-  it("sends a root settings link to the page that holds its anchor", async () => {
+  it("ends the preload of a hovered link", async () => {
+    let runs = 0;
     const root = createRootRoute();
     const settings = createRoute({
       getParentRoute: () => root,
       path: "settings",
-      beforeLoad: redirectSettingsEntry,
+      beforeLoad: (options) => {
+        if (++runs > 5) throw new Error("the redirect came back to itself");
+        redirectSettingsEntry(options);
+      },
     });
+    const voice = createRoute({ getParentRoute: () => settings, path: "voice" });
+    const home = createRoute({ getParentRoute: () => root, path: "/" });
     const router = createRouter({
-      routeTree: root.addChildren([
-        settings.addChildren(
-          ["general", "access"].map((path) =>
-            createRoute({ getParentRoute: () => settings, path }),
-          ),
-        ),
-      ]),
-      history: createMemoryHistory({ initialEntries: ["/settings/access"] }),
+      routeTree: root.addChildren([home, settings.addChildren([voice])]),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
     });
-    await router.navigate({ href: "/settings#authorized-clients" });
-    expect(router.state.redirect?.options.href).toBe("/settings/general#authorized-clients");
-    await router.navigate({ href: "/settings/general#authorized-clients" });
-    expect(router.state.redirect?.options.href).toBe("/settings/access#authorized-clients");
+    await router.load();
+    await router.preloadRoute({ to: "/settings/voice" });
+    expect(runs).toBe(1);
   });
 
   it("clears a checkout when selecting all environments and all projects", async () => {

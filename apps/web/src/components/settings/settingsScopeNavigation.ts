@@ -1,4 +1,9 @@
-import { redirect, type ParsedLocation, type SearchMiddleware } from "@tanstack/react-router";
+import {
+  notFound,
+  redirect,
+  type ParsedLocation,
+  type SearchMiddleware,
+} from "@tanstack/react-router";
 
 import { validateSettingsScopeSearch, type SettingsScopeSearch } from "./settingsScope";
 import { settingsWindowHref } from "../../settingsWindow/openSettings";
@@ -32,7 +37,16 @@ export const retainSettingsScope: SearchMiddleware<SettingsScopeSearch> = ({ sea
   return { ...previousScope, ...result };
 };
 
-export function redirectSettingsEntry({ location }: { location: ParsedLocation }) {
+export function redirectSettingsEntry({
+  location,
+  preload = false,
+}: {
+  location: ParsedLocation;
+  preload?: boolean;
+}) {
+  // A preload ignores a redirect's `href` and comes back here without end, freezing the page. These
+  // pages open in another window, so there is nothing to load ahead: this ends the preload quietly.
+  if (preload) throw notFound();
   const pathname = location.pathname.replace(/\/+$/, "");
   // The settings window replaced these pages; an address that still names one leads there.
   throw redirect({
