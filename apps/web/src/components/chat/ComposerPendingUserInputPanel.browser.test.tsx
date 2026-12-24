@@ -42,6 +42,9 @@ function panel(onToggleOption: (questionId: string, optionValue: string) => bool
       questionIndex={0}
       onToggleOption={onToggleOption}
       onDismiss={vi.fn()}
+      onAnswerText={vi.fn()}
+      onSubmitAnswer={vi.fn()}
+      answerActions={null}
     />
   );
 }
@@ -226,6 +229,9 @@ it("shows the next question from the top after the previous one was scrolled", a
         questionIndex={questionIndex}
         onToggleOption={vi.fn(() => true)}
         onDismiss={vi.fn()}
+        onAnswerText={vi.fn()}
+        onSubmitAnswer={vi.fn()}
+        answerActions={null}
       />
     </div>
   );

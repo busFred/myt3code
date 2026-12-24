@@ -592,6 +592,8 @@ it.effect("ask_user stores a card's context and says how long a refused text is"
               {
                 ...McpToolAccessTestkit.liveThreadShell(threadId),
                 activeRunId: RunId.make("run:mcp-core"),
+                // As a thread that an agent's tool started for the user stores it.
+                delegatedFrom: null as never,
               },
             ],
             wrapThreads: () => ({
