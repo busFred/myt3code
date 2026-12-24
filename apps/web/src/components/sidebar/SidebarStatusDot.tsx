@@ -53,6 +53,24 @@ export function mostUrgentSidebarDot(
   return MOST_URGENT_FIRST.find((dot) => dots.includes(dot)) ?? null;
 }
 
+const DOT_SHAPE_CLASS_NAME = "absolute z-40 size-2.25 rounded-full border border-black/80";
+
+/** The status dot in the margin of a row without an icon, level with the title's first line. */
+export function SidebarRowDot(props: { dot: SidebarStatusDot | null; className: string }) {
+  return props.dot ? (
+    <span
+      aria-hidden
+      data-status-dot={props.dot}
+      className={cn(
+        DOT_SHAPE_CLASS_NAME,
+        "pointer-events-none top-2.25",
+        DOT_CLASS_NAME[props.dot],
+        props.className,
+      )}
+    />
+  ) : null;
+}
+
 /** An icon with a status dot on its corner. The dot is a picture only: the row says the status. */
 export function SidebarDottedIcon(props: {
   dot: SidebarStatusDot | null;
@@ -71,10 +89,7 @@ export function SidebarDottedIcon(props: {
         <span
           aria-hidden
           data-status-dot={props.dot}
-          className={cn(
-            "absolute -end-1 -bottom-1 z-40 size-2.25 rounded-full border border-black/80",
-            DOT_CLASS_NAME[props.dot],
-          )}
+          className={cn(DOT_SHAPE_CLASS_NAME, "-end-1 -bottom-1", DOT_CLASS_NAME[props.dot])}
         />
       ) : null}
     </span>

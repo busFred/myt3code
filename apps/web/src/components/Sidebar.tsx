@@ -5087,11 +5087,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 workspaceId={workspaceId}
                                 threads={hiddenThreads}
                                 preferences={shelfPreferences}
-                                providerOf={(thread) =>
-                                  providerEntriesByEnvironment
-                                    .get(thread.environmentId)
-                                    ?.get(thread.modelSelection.instanceId) ?? null
-                                }
                               />
                             )
                           }

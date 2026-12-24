@@ -5,15 +5,13 @@ import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
 
-import { resolveSidebarStatusDot } from "../components/sidebar/SidebarStatusDot";
+import { resolveSidebarStatusDot, SidebarRowDot } from "../components/sidebar/SidebarStatusDot";
 import {
   type SessionShelfPreferences,
   SessionShelfBar,
 } from "../components/sidebar/SidebarSessionShelves";
-import {
-  SidebarAgentIcon,
-  type SidebarProviderEntry,
-} from "../components/sidebar/SidebarThreadRow";
+import { SESSION_ROW_START } from "../components/sidebar/sessionRowStart";
+import { cn } from "~/lib/utils";
 import { editWorkspace } from "./data";
 import type { UnreachableProject } from "./members";
 import type { WorkspaceId } from "./types";
@@ -24,12 +22,10 @@ export function HiddenShelf({
   workspaceId,
   threads,
   preferences,
-  providerOf,
 }: {
   readonly workspaceId: WorkspaceId;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly preferences: SessionShelfPreferences;
-  readonly providerOf: (thread: EnvironmentThreadShell) => SidebarProviderEntry | null;
 }) {
   const gt = useGT();
   const [expanded, setExpanded] = useState(false);
@@ -48,11 +44,14 @@ export function HiddenShelf({
         return (
           <li
             key={threadKey}
-            className="flex items-center gap-2 py-1.25 ps-2 pe-2.5 text-sm font-medium"
+            className={cn(
+              "relative flex items-start gap-2 py-1.25 pe-2.5 text-sm leading-4.5 font-medium",
+              SESSION_ROW_START.edge.title,
+            )}
           >
-            <SidebarAgentIcon
+            <SidebarRowDot
               dot={resolveSidebarStatusDot(resolveThreadListRowStatus(thread), false)}
-              provider={providerOf(thread)}
+              className={SESSION_ROW_START.edge.dot}
             />
             <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere" dir="auto">
               {thread.title}
