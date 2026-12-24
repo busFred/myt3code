@@ -46,7 +46,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
   description:
-    "Pin, snooze, settle, archive, or mark a thread unread. Omit `threadId` for this thread, `snoozedUntil` to never wake. This thread settles or archives at turn end; a failed turn or queued message cancels it.",
+    "Pin, snooze, settle, archive, or mark a thread unread. Omit `threadId` for this thread, `snoozedUntil` to never wake. This thread settles or archives at turn end; a failed turn or queued message cancels it. Settling a thread settles its idle side chats. Settling or archiving pauses its repeating scheduled tasks until it reopens; the result lists them. promote_side_chat turns a side chat into a session of its own. set_section with `section.name` lists a thread in that section under the session that owns `section.key`; without a name, the thread owns that key's sections. clear_section undoes either.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
@@ -60,6 +60,7 @@ const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
       "archive",
       "unarchive",
       "mark_unread",
+      "promote_side_chat",
     ]),
     snoozedUntil: Schema.optional(IsoDateTime),
   }),

@@ -217,6 +217,88 @@ describe("Spec: Thread Fork, Side Chats & Merge Back", () => {
     },
   );
 
+  it.effect("settles idle side chats with their parent, and un-settles only those", () => {
+    const parent = Thread.ref("settle-parent");
+    const idle = Thread.ref("settle-idle");
+    const running = Thread.ref("settle-running");
+    const settledEarlier = Thread.ref("settle-earlier");
+    return story(
+      Story.runningTurn(parent, "parent work"),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.when(Thread.fork(parent, idle, { sideChat: true })),
+      Story.when(Thread.fork(parent, running, { sideChat: true })),
+      Story.when(Thread.fork(parent, settledEarlier, { sideChat: true })),
+      Story.when(Thread.settle(settledEarlier)),
+      Story.advance("1 second"),
+      Story.when(Thread.send(running, "long side run")),
+      Story.call(Provider.forkThread, { threadId: running }),
+      Story.succeed(Provider.forkThread),
+      Story.turnStarts(running, /long side run/),
+
+      Story.when(Thread.settle(parent)),
+      Story.call(Provider.unloadThread, { threadId: parent }),
+      Story.succeed(Provider.unloadThread),
+      Story.projection(parent, (p) => assert.equal(p.thread.settledOverride, "settled")),
+      Story.projection(idle, (p) => assert.equal(p.thread.settledOverride, "settled")),
+      Story.projection(running, (p) => assert.isNull(p.thread.settledOverride)),
+
+      Story.when(Thread.unsettle(parent)),
+      Story.projection(idle, (p) => assert.equal(p.thread.settledOverride, "active")),
+      Story.projection(settledEarlier, (p) => assert.equal(p.thread.settledOverride, "settled")),
+    );
+  });
+
+  it.effect(
+    "turns a side chat into a listed fork that keeps its conversation and outlives its parent",
+    () => {
+      const parent = Thread.ref("promote-parent");
+      const side = Thread.ref("promote-side");
+      const visibleTexts = (
+        items: ReadonlyArray<{ readonly item: { readonly type: string; readonly text?: string } }>,
+      ) =>
+        items.flatMap(({ item }) =>
+          item.type === "assistant_message" && typeof item.text === "string" ? [item.text] : [],
+        );
+      return story(
+        Story.runningTurn(parent, "parent work"),
+        Story.emit(Provider.assistantMessage(parent, "PARENT_ANSWER")),
+        Story.emit(Provider.turnCompleted(parent)),
+        Story.when(Thread.fork(parent, side, { sideChat: true })),
+        Story.when(Thread.send(side, "side question")),
+        Story.call(Provider.forkThread, { threadId: side }),
+        Story.succeed(Provider.forkThread),
+        Story.turnStarts(side, /side question/),
+        Story.emit(Provider.assistantMessage(side, "SIDE_ANSWER")),
+        Story.emit(Provider.turnCompleted(side)),
+        Story.projection(side, (p) =>
+          assert.deepEqual(visibleTexts(p.visibleTurnItems), ["SIDE_ANSWER"]),
+        ),
+
+        Story.when(Thread.promoteSideChat(side)),
+        Story.projection(side, (p) => {
+          assert.isUndefined(p.thread.lineage.sideChat);
+          assert.isNotNull(p.thread.group);
+          assert.deepEqual(visibleTexts(p.visibleTurnItems), ["PARENT_ANSWER", "SIDE_ANSWER"]);
+        }),
+        Story.when(Thread.promoteSideChat(side)),
+        Story.rejected("OrchestratorDispatchError", /is not a side chat/),
+
+        // The next turn continues the same provider session: no second forkThread.
+        Story.when(Thread.send(side, "carry on")),
+        Story.turnStarts(side, "carry on"),
+        Story.emit(Provider.turnCompleted(side)),
+
+        Story.when(Thread.delete(parent)),
+        Story.call(Provider.unloadThread, { threadId: parent }),
+        Story.succeed(Provider.unloadThread),
+        Story.projection(side, (p) => {
+          assert.isNull(p.thread.deletedAt);
+          assert.deepEqual(visibleTexts(p.visibleTurnItems), ["PARENT_ANSWER", "SIDE_ANSWER"]);
+        }),
+      );
+    },
+  );
+
   it.effect(
     "merges a fork's delta back into the parent's next turn and refuses conflicting pending merges",
     () => {

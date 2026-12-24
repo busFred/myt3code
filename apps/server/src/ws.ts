@@ -1548,6 +1548,9 @@ const enrichProjectShells = Effect.fn("ws.orchestrationV2.enrichProjectShells")(
     ),
 );
 
+const isSideChatPromotion = (item: OrchestrationV2ThreadStreamItem) =>
+  item.kind === "event" && item.event.type === "thread.side-chat-promoted";
+
 export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subscribeThread")(
   function* (
     input: {
@@ -1653,9 +1656,38 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
               },
             ]
           : items,
-      ).pipe(Stream.concat(eventStreamFrom(liveAfterSequence)), withLiveDedupe);
+      ).pipe(Stream.concat(liveFrom(liveAfterSequence)), withLiveDedupe);
 
-    const snapshotThenLive = Effect.fn("ws.orchestrationV2.threadSnapshotThenLive")(function* () {
+    /**
+     * A promoted side chat starts to show its parent's history, which no event carries. The
+     * subscriber gets a new snapshot in place of the event, so older clients never see its type.
+     */
+    const liveFrom = (
+      afterSequence: number,
+    ): Stream.Stream<OrchestrationV2ThreadStreamItem, OrchestrationV2GetThreadProjectionError> => {
+      let promoted = false;
+      return eventStreamFrom(afterSequence).pipe(
+        Stream.takeWhile((item) => {
+          promoted = isSideChatPromotion(item);
+          return !promoted;
+        }),
+        Stream.concat(
+          Stream.suspend(() =>
+            promoted
+              ? Stream.fromEffect(loadSnapshotItem()).pipe(
+                  Stream.flatMap((snapshot) =>
+                    Stream.succeed<OrchestrationV2ThreadStreamItem>(snapshot).pipe(
+                      Stream.concat(liveFrom(snapshot.snapshotSequence)),
+                    ),
+                  ),
+                )
+              : Stream.empty,
+          ),
+        ),
+      );
+    };
+
+    const loadSnapshotItem = Effect.fn("ws.orchestrationV2.loadThreadSnapshot")(function* () {
       const useBoundedSnapshot = shouldUseBoundedThreadSnapshot(input);
       const snapshot = yield* (
         useBoundedSnapshot
@@ -1678,7 +1710,7 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
       if (preloadAdapter)
         yield* preloadAdapter(snapshot.projection.thread.modelSelection.instanceId);
       const { snapshotSequence } = snapshot;
-      const snapshotItem = useBoundedSnapshot
+      return useBoundedSnapshot
         ? buildBoundedThreadStreamSnapshot({
             ...snapshot,
             compactTurnItems: input.acceptCompactTurnItems === true,
@@ -1697,7 +1729,11 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
               projection: dedupeBodies ? dedupeSnapshotBodies(projection) : projection,
             };
           })();
-      return initialThenLive([snapshotItem], snapshotSequence);
+    });
+
+    const snapshotThenLive = Effect.fn("ws.orchestrationV2.threadSnapshotThenLive")(function* () {
+      const snapshot = yield* loadSnapshotItem();
+      return initialThenLive([snapshot], snapshot.snapshotSequence);
     });
 
     // Subscribe before reading persisted events to retain concurrent publishes; clients dedupe overlap by sequence.
@@ -1772,6 +1808,7 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
       ) {
         return yield* snapshotThenLive();
       }
+      if (replayed.some(isSideChatPromotion)) return yield* snapshotThenLive();
       // A deleted thread reads as gone: its replay starts at the deletion.
       const deletion = replayed.findLastIndex((item) => item.event.type === "thread.deleted");
       const replay = coalesceLiveUpdatedEvents(

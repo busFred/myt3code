@@ -593,6 +593,18 @@ export const Thread = {
       }),
   }),
 
+  promoteSideChat: (threadId: ThreadId): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: "thread.side-chat.promote",
+    threadId,
+    build: (ctx, tid) =>
+      Effect.succeed({
+        type: "thread.side-chat.promote",
+        commandId: ctx.nextCommandId("promote"),
+        threadId: tid,
+      }),
+  }),
+
   /** `as` names the child thread so later steps can address it before its id is known. */
   delegate: (
     parentThreadId: ThreadId,

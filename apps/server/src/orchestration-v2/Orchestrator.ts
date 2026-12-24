@@ -870,6 +870,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.settle":
     case "thread.auto-settle":
     case "thread.unsettle":
+    case "thread.side-chat.promote":
     case "thread.snooze":
     case "thread.unsnooze":
     case "thread.auto-settle.set":
@@ -1048,6 +1049,17 @@ function askedForLinkedMachine(
   const hint = normalize(card.hint);
   return hint !== "" && hint === normalize(linked.hint) && hint === normalize(linked.linkedLabel);
 }
+
+/** The thread shows a card, a guest message or a wait that only the user can end. */
+const threadShellNeedsUser = (
+  shell: Pick<
+    OrchestrationV2ThreadShell,
+    "pendingRuntimeRequest" | "pendingGuestMessageCount" | "pendingBackgroundTasks"
+  >,
+) =>
+  shell.pendingRuntimeRequest !== null ||
+  (shell.pendingGuestMessageCount ?? 0) > 0 ||
+  backgroundWorkNeedsUserAction(shell.pendingBackgroundTasks ?? []);
 
 // A workspace change detaches the session, which can settle the calling run at once. Queuing its
 // follow-up in a later command would let a delegated task report its result before that exists.
@@ -2455,13 +2467,31 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       Effect.mapError((cause) => new OrchestratorProjectionError({ threadId: thread.id, cause })),
     );
 
+  /**
+   * A fork the user sees as its own thread stays with its source's group, and an ungrouped source
+   * joins a new one with it. A fork of a thread listed under another does not: that thread's group
+   * may be stale.
+   */
+  const groupForFork = Effect.fn("Orchestrator.groupForFork")(function* (
+    source: OrchestrationV2AppThread,
+  ) {
+    if (
+      !canShareGroup(source) ||
+      !(yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled
+    )
+      return {};
+    if (source.group != null) return { group: source.group };
+    const madeGroup = newGroupFor(source);
+    return { group: madeGroup, madeGroup };
+  });
+
   /** Includes tombstones, which still reserve their id. */
   const findThread = (threadId: ThreadId) =>
     projectionStore
       .findThread(threadId)
       .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })));
 
-  /** Side chats live inside their parent, so deleting or archiving the parent takes them too. */
+  /** Side chats live inside their parent, so deleting, archiving or settling it takes them too. */
   const liveSideChatIds = Effect.fn("Orchestrator.liveSideChatIds")(
     function* (threadId: ThreadId) {
       const { contextTransfers } = yield* projectionStore
@@ -6117,6 +6147,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ? "is still running background agents or commands, and settling would end them. Wait for them to finish, or press Stop, then settle."
                 : null;
       if (blocker !== null) {
+        if (origin === "side-chat") return;
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
@@ -6471,11 +6502,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           .pipe(mapDispatchError(command));
         // Unlike a snooze the user picks, a join never hides a card, a guest message or a failure.
         const needsUser =
-          shell === null ||
-          shell.pendingRuntimeRequest !== null ||
-          (shell.pendingGuestMessageCount ?? 0) > 0 ||
-          backgroundWorkNeedsUserAction(shell.pendingBackgroundTasks ?? []) ||
-          shell.status === "failed";
+          shell === null || threadShellNeedsUser(shell) || shell.status === "failed";
         if (!needsUser && (yield* snoozeBlocker(command, projection)) === null) {
           groupSnoozedUntil = members.reduce(
             (latest, member) => DateTime.max(latest, member.snoozedUntil!),
@@ -7509,6 +7536,46 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
   });
 
+  /**
+   * Side chats settle with their parent and share its time, which un-settle finds them by. One
+   * that runs or waits for the user stays open.
+   */
+  const settleSideChats = Effect.fn("Orchestrator.settleSideChats")(function* (
+    command: Extract<
+      OrchestrationV2Command,
+      { readonly type: "thread.settle" | "thread.auto-settle" }
+    >,
+    sideChatIds: ReadonlyArray<ThreadId>,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
+  ) {
+    const settled = (yield* Ref.get(events)).findLast(
+      (event) => event.type === "thread.settled" && event.threadId === command.threadId,
+    );
+    if (settled?.type !== "thread.settled" || settled.payload.settledAt === null) return;
+    for (const threadId of sideChatIds) {
+      const shell = yield* projectionStore.getThreadShell(threadId).pipe(mapDispatchError(command));
+      if (
+        shell === null ||
+        shell.archivedAt !== null ||
+        shell.settledOverride === "settled" ||
+        threadShellNeedsUser(shell)
+      )
+        continue;
+      yield* dispatchThreadMutation(
+        {
+          type: "thread.settle",
+          commandId: CommandId.make(`${command.commandId}:side-chat:${threadId}`),
+          threadId,
+          settledAt: settled.payload.settledAt,
+        },
+        events,
+        effects,
+        "side-chat",
+      );
+    }
+  });
+
   const dispatchProviderSessionDetach = Effect.fn("orchestrationV2.dispatch.providerSessionDetach")(
     function* (
       command: Extract<OrchestrationV2Command, { readonly type: "provider-session.detach" }>,
@@ -7802,18 +7869,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         type: "fork",
       }),
     );
-    // A fork the user sees as its own thread stays with its source's group, and an ungrouped
-    // source joins a new one with it. A side chat does not, nor does a fork of a thread that is
-    // deleted or listed under another, whose group may be stale. The source's lock is held here.
-    const groupsFork =
-      command.sideChat !== true &&
-      !sourceDeleted &&
-      canShareGroup(sourceProjection.thread) &&
-      (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled;
-    const sourceGroup = sourceProjection.thread.group ?? undefined;
-    const madeGroup =
-      groupsFork && sourceGroup === undefined ? newGroupFor(sourceProjection.thread) : undefined;
-    const group = groupsFork ? (sourceGroup ?? madeGroup) : undefined;
+    // A side chat joins no group, nor does a fork of a deleted thread. The source's lock is held here.
+    const { group, madeGroup } =
+      command.sideChat === true || sourceDeleted
+        ? {}
+        : yield* groupForFork(sourceProjection.thread);
     const { targetThread, transfer } = yield* threadForkService
       .plan({
         sourceProjection,
@@ -7862,6 +7922,71 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       payload: transfer,
     });
   });
+
+  /** Makes a side chat the listed fork it would have been. Its parent's lock is held here. */
+  const dispatchSideChatPromotion = Effect.fn("orchestrationV2.dispatch.sideChatPromotion")(
+    function* (
+      command: Extract<OrchestrationV2Command, { readonly type: "thread.side-chat.promote" }>,
+      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    ) {
+      const reject = (cause: string) =>
+        new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause,
+        });
+      const { thread, runs } = yield* loadProjectionForCommand(command, ["runs"], {
+        turnItemTypes: [],
+      });
+      if (thread.deletedAt !== null || thread.archivedAt !== null) {
+        return yield* reject(
+          `Thread ${command.threadId} is ${thread.deletedAt === null ? "archived" : "deleted"}.`,
+        );
+      }
+      if (thread.lineage.sideChat !== true) {
+        return yield* reject(`Thread ${command.threadId} is not a side chat.`);
+      }
+      // Opened during the parent's first turn: only a side chat's first message can build its
+      // context without a finished run to fork from.
+      if (thread.forkedFrom === null && runs.length === 0) {
+        return yield* reject("Send a message in this side chat before turning it into a session.");
+      }
+      const parent =
+        thread.lineage.parentThreadId === null
+          ? null
+          : yield* findThread(thread.lineage.parentThreadId);
+      const { group, madeGroup } =
+        parent === null || parent.deletedAt !== null ? {} : yield* groupForFork(parent);
+      const now = yield* DateTime.now;
+      const { sideChat: _sideChat, ...lineage } = thread.lineage;
+      const emitEvent = emit(events, command);
+      yield* emitEvent({
+        type: "thread.side-chat-promoted",
+        threadId: thread.id,
+        providerInstanceId: thread.providerInstanceId,
+        occurredAt: now,
+        payload: {
+          ...thread,
+          lineage,
+          ...(group === undefined ? {} : { group }),
+          // A session the user just asked for belongs in the list, not under Settled.
+          ...(thread.settledOverride === "settled"
+            ? { settledOverride: "active", settledAt: null, unsettledAt: now }
+            : {}),
+          updatedAt: now,
+        },
+      });
+      if (parent !== null && madeGroup !== undefined) {
+        yield* emitEvent({
+          type: "thread.tags-updated",
+          threadId: parent.id,
+          providerInstanceId: parent.providerInstanceId,
+          occurredAt: now,
+          payload: { ...parent, group: madeGroup },
+        });
+      }
+    },
+  );
 
   const dispatchThreadMergeBack = Effect.fn("orchestrationV2.dispatch.threadMergeBack")(function* (
     command: Extract<OrchestrationV2Command, { readonly type: "thread.merge_back" }>,
@@ -19760,6 +19885,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           effects,
           "auto-settle",
         );
+        yield* settleSideChats(command, cascadeIds, events, effects);
         break;
       }
       case "thread.delete": {
@@ -19873,7 +19999,42 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       }
       case "thread.settle":
-      case "thread.unsettle":
+        yield* dispatchThreadMutation(command, events, effects);
+        yield* settleSideChats(command, cascadeIds, events, effects);
+        break;
+      case "thread.unsettle": {
+        const parentSettledAt = (yield* findThread(command.threadId))?.settledAt ?? null;
+        yield* dispatchThreadMutation(command, events, effects);
+        if (parentSettledAt === null) break;
+        // Un-settle restores the side chats this settlement took, which carry its time, and leaves
+        // the ones settled on their own.
+        for (const threadId of cascadeIds) {
+          const sideChat = yield* findThread(threadId);
+          if (
+            sideChat === null ||
+            sideChat.archivedAt !== null ||
+            sideChat.settledOverride !== "settled" ||
+            sideChat.settledAt === null ||
+            !DateTime.Equivalence(sideChat.settledAt, parentSettledAt)
+          )
+            continue;
+          yield* dispatchThreadMutation(
+            {
+              type: "thread.unsettle",
+              commandId: CommandId.make(`${command.commandId}:side-chat:${threadId}`),
+              threadId,
+              reason: command.reason,
+            },
+            events,
+            effects,
+            "side-chat",
+          );
+        }
+        break;
+      }
+      case "thread.side-chat.promote":
+        yield* dispatchSideChatPromotion(command, events);
+        break;
       case "thread.snooze":
       case "thread.unsnooze":
       case "thread.auto-settle.set":
@@ -20372,7 +20533,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   /**
    * `cascadeIds` are the live threads a command cascades to, read under their locks: side chats and
-   * subagents for a delete, side chats for an archive or unarchive.
+   * subagents for a delete, side chats for an archive or a settle and their reverses.
    */
   const dispatchCommandWithReceipt = Effect.fn("orchestrationV2.dispatch.withReceipt")(function* (
     command: DispatchCommand,
@@ -20886,10 +21047,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // A deleted source keeps its files only for its live forks, so none may be deleted meanwhile.
       return yield* command.sideChat === true ? locked : threadDispatch.withDeletionLock(locked);
     }
+    // The parent's lock first, as a cascade takes them, so a cascade never takes a promoted thread.
+    if (command.type === "thread.side-chat.promote") {
+      const parentThreadId = (yield* findThread(command.threadId))?.lineage.parentThreadId ?? null;
+      return yield* parentThreadId === null
+        ? dispatch
+        : threadDispatch.withLock(parentThreadId, dispatch);
+    }
     if (
       command.type === "thread.delete" ||
       command.type === "thread.archive" ||
-      command.type === "thread.unarchive"
+      command.type === "thread.unarchive" ||
+      command.type === "thread.settle" ||
+      command.type === "thread.auto-settle" ||
+      command.type === "thread.unsettle"
     ) {
       const cascade = threadDispatch.withLock(command.threadId, dispatchCascade(command));
       return yield* command.type === "thread.delete"
