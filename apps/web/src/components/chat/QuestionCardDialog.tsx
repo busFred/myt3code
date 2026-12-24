@@ -4,6 +4,7 @@ import { CircleHelpIcon, Minimize2Icon, XIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
+import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { cn, isMacPlatform } from "~/lib/utils";
 import type { PendingUserInput } from "~/session-logic";
 import { useQuietThreadShellSelector } from "~/state/entities";
@@ -62,7 +63,7 @@ export function QuestionCardDialog({
   const pickByDigit = (event: KeyboardEvent<HTMLElement>) => {
     const { target, nativeEvent } = event;
     if (event.defaultPrevented || event.repeat || disabled) return;
-    const inAnswerBox = target instanceof Element && target.closest("textarea") !== null;
+    const inAnswerBox = isElementOfAnyWindow(target) && target.closest("textarea") !== null;
     const digit = inAnswerBox
       ? answerBoxShortcutDigit(nativeEvent)
       : event.metaKey || event.ctrlKey || event.altKey
