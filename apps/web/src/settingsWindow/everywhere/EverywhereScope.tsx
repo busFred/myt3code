@@ -69,9 +69,16 @@ export function EverywhereScope({ children }: { readonly children: ReactNode }) 
         ? commonValue(setting, machines, hereId)
         : value;
     });
-  const targets = scope.targets.map((target) => ({ ...target, settings: shown(target.settings) }));
+  // A machine someone else lets the user work on keeps its settings.
+  const own = new Set<string>(machines.map(({ id }) => id));
+  const isOwn = ({ environmentId }: { readonly environmentId: string }) => own.has(environmentId);
+  const targets = scope.targets
+    .filter(isOwn)
+    .map((target) => ({ ...target, settings: shown(target.settings) }));
   const target =
-    targets.find(({ environmentId }) => environmentId === scope.target?.environmentId) ?? null;
+    targets.find(({ environmentId }) => environmentId === scope.target?.environmentId) ??
+    targets[0] ??
+    null;
 
   const clientValues: Record<string, unknown> = {};
   for (const key of TRAVELLING_CLIENT_KEYS) {
@@ -100,6 +107,8 @@ export function EverywhereScope({ children }: { readonly children: ReactNode }) 
     <SettingsScopeOverride
       value={{
         ...scope,
+        environments: scope.environments.filter(isOwn),
+        connectedEnvironments: scope.connectedEnvironments.filter(isOwn),
         targets,
         target,
         everywhere: { clientValues: clientValues as Partial<ClientSettings>, save },

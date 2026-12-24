@@ -27,6 +27,8 @@ export type SettingKind =
       readonly min?: number;
       readonly max?: number;
       readonly step?: number;
+      /** Names the value null. */
+      readonly none?: string | Msg;
       /** For a value saved in another unit, such as milliseconds. */
       readonly read?: (value: Json) => number;
       readonly write?: (value: number) => Json;
@@ -68,6 +70,7 @@ export function useSettingValueText(kind: SettingKind): (value: Json) => string 
         kind.options?.find((option) => sameValue(option.value, value))?.label ?? kind.text(value),
       );
     }
+    if (value === null && kind.none !== undefined) return m(kind.none);
     const number = String(numberOf(kind, value));
     return kind.unit === undefined ? number : `${number} ${m(kind.unit)}`;
   };
@@ -85,6 +88,7 @@ export function SettingValueControl({
   readonly onChange: (value: Json) => void;
   readonly disabled?: boolean;
 }) {
+  const gt = useGT();
   const m = useMessages();
   const textOf = useSettingValueText(kind);
   const off = disabled || value === undefined;
@@ -94,7 +98,7 @@ export function SettingValueControl({
   if (kind.kind === "number") {
     return (
       <NumberControl
-        value={value === undefined ? null : numberOf(kind, value)}
+        value={value === undefined || value === null ? null : numberOf(kind, value)}
         onCommit={(next) => onChange(kind.write ? kind.write(next) : next)}
         unit={kind.unit === undefined ? undefined : m(kind.unit)}
         min={kind.min ?? 0}
@@ -105,7 +109,28 @@ export function SettingValueControl({
     );
   }
   if (kind.kind === "own") {
-    return value === undefined ? null : kind.control({ value, onChange, disabled: off });
+    if (value === undefined) return null;
+    const { options = [] } = kind;
+    const chosen = options.findIndex((option) => sameValue(option.value, value));
+    if (options.length === 0) return kind.control({ value, onChange, disabled: off });
+    return (
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+        <SelectControl
+          value={chosen === -1 ? OWN : String(chosen)}
+          options={[
+            ...options.map(({ label }, place) => ({ value: String(place), label: m(label) })),
+            { value: OWN, label: gt`Its own` },
+          ]}
+          onChange={(next) =>
+            onChange(
+              next === OWN ? ownStart(kind, value, value) : (options[Number(next)]?.value ?? null),
+            )
+          }
+          disabled={off}
+        />
+        {chosen === -1 ? kind.control({ value, onChange, disabled: off }) : null}
+      </div>
+    );
   }
   const index = kind.options.findIndex((option) => sameValue(option.value, value));
   return (

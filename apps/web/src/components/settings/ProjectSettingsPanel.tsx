@@ -9,7 +9,7 @@ import { useProjectGroupUpdate, type ProjectGroupUpdate } from "../../hooks/useP
 import { useRemoveProjectMembers } from "../../hooks/useRemoveProjectMembers";
 import { Navigate, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { InfoIcon, Trash2Icon } from "lucide-react";
-import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { useContext, lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 
 import { persistClientSettingsUpdate, useClientSettings } from "../../hooks/useSettings";
@@ -43,6 +43,7 @@ import {
 import { ProjectActionsSettings } from "./ProjectActionsSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ProjectRepositoriesSettings } from "./ProjectRepositoriesSettings";
+import { SettingsPresenterContext } from "./settingsPresenter";
 import { ProjectWorktreeLayoutSettings } from "./ProjectWorktreeLayoutSettings";
 import {
   defaultProjectIcon,
@@ -258,6 +259,8 @@ function ProjectDetail({
   hasOtherMembers: boolean;
 }) {
   const gt = useGT();
+  // The settings window lists what differs for a project below this panel.
+  const inWindow = useContext(SettingsPresenterContext) !== null;
   const navigate = useNavigate({ from: "/settings" });
   const router = useRouter();
   const isViewingGroup = () =>
@@ -461,15 +464,17 @@ function ProjectDetail({
   return (
     <>
       <SettingsPageContainer className="gap-6">
-        <Alert variant="info">
-          <InfoIcon aria-hidden />
-          <AlertDescription>
-            <T>
-              Can't find a setting? Keep this project picked above and hop to any other settings
-              page.
-            </T>
-          </AlertDescription>
-        </Alert>
+        {inWindow ? null : (
+          <Alert variant="info">
+            <InfoIcon aria-hidden />
+            <AlertDescription>
+              <T>
+                Can't find a setting? Keep this project picked above and hop to any other settings
+                page.
+              </T>
+            </AlertDescription>
+          </Alert>
+        )}
         <SettingsSection id="project-overview" title={gt`Project`} hideTitle>
           {!canEditGroup ? (
             <p className="px-3 py-2 text-sm text-muted-foreground sm:px-4">
@@ -619,7 +624,7 @@ function ProjectDetail({
             </>
           ) : null}
         </SettingsSection>
-        <ProjectDefaultsSettings category="project" />
+        {inWindow ? null : <ProjectDefaultsSettings category="project" />}
         <ProjectActionsSettings />
         <ProjectRepositoriesSettings members={group.memberProjects} />
         <ProjectWorktreeLayoutSettings members={group.memberProjects} />

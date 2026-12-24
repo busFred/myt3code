@@ -13,6 +13,7 @@ import { cn, isMacPlatform } from "~/lib/utils";
 
 import { CloseWindowDialog } from "./CloseWindowDialog";
 import { settingsWindowLink } from "./link";
+import { EverywhereScope } from "./everywhere/EverywhereScope";
 import { useSettingsWindowLocation } from "./location";
 import { resolveOldSettingsLink } from "./oldLinks";
 import { isSettingsWindowPage, onSettingsGo, settingsHaveOwnWindow } from "./openSettings";

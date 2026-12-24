@@ -50,7 +50,7 @@ const ACTION_SETTING_KEYS = ["defaultProjectScripts"] as const;
 export function ProjectActionsSettings() {
   const m = useMessages();
   const gt = useGT();
-  const { scope, targets, target } = useSettingsScope();
+  const { scope, targets, target, everywhere } = useSettingsScope();
   const { environments } = useEnvironments();
   const representativeConfig = target
     ? environments.find((environment) => environment.environmentId === target.environmentId)
@@ -74,7 +74,7 @@ export function ProjectActionsSettings() {
       return [
         {
           environmentId: candidate.environmentId,
-          settings: environment.serverConfig.settings,
+          settings: everywhere ? candidate.settings : environment.serverConfig.settings,
           keybindings: environment.serverConfig.keybindings,
           ...(member ? { project: member } : {}),
         },

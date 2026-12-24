@@ -201,7 +201,8 @@ export const AGENTS_GROUP = {
           id: "browser-new-tabs",
           name: msg("New tabs"),
           settings: [
-            { id: "browser-default-profile", name: msg("Profile"), differs: "computer" },
+            // Profiles exist on one computer only.
+            { id: "browser-default-profile", name: msg("Profile"), differs: "never" },
             { id: "browser-default-viewport", name: msg("Size"), differs: "computer" },
             { id: "browser-default-zoom", name: msg("Zoom"), differs: "computer" },
             { id: "browser-default-appearance", name: msg("Light or dark"), differs: "computer" },
