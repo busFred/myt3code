@@ -35,7 +35,7 @@ const storageKey = (key: string) => (listener: () => void) =>
 const isCloseWindowBehavior = Schema.is(DesktopCloseWindowBehaviorSchema);
 const never = () => () => {};
 
-export const LOCAL_SETTINGS = {
+const LOCAL_SETTINGS = {
   theme: {
     read: () => shareableLocalSettings.theme.read() as Json,
     apply: shareableLocalSettings.theme.apply,
