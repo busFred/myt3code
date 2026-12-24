@@ -61,6 +61,7 @@ import { syncDocumentPinchZoomAttribute } from "./lib/pinchZoom";
 import {
   syncDocumentElectronPlatformClasses,
   syncDocumentWindowControlsOverlayClass,
+  syncMainWindowFullscreen,
 } from "./lib/windowControlsOverlay";
 import { isLocalEnvironmentDisabled } from "./localEnvironment";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
@@ -317,6 +318,7 @@ export function startAppServices(): AppRouter {
   if (isElectron) {
     syncDocumentElectronPlatformClasses(navigator.platform);
     syncDocumentWindowControlsOverlayClass();
+    if (!isSettingsWindowPage()) syncMainWindowFullscreen();
   }
 
   syncDocumentPinchZoomAttribute();
