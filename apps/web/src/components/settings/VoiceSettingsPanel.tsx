@@ -58,7 +58,7 @@ import {
   UnplugIcon,
   XIcon,
 } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { use, Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { msg, T, useGT, useLocale, useMessages, Var, plural, part, type Msg } from "gt-react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -142,6 +142,7 @@ import {
   SettingsSection,
   useSettingsControlLock,
 } from "./settingsLayout";
+import { SettingsPresenterContext } from "./settingsPresenter";
 import { useSearchableSetting } from "./settingsSearch";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
@@ -370,7 +371,7 @@ function ModelCard(props: ModelCardProps) {
   );
 }
 
-function DictionaryEditor(props: {
+export function DictionaryEditor(props: {
   readonly label: string;
   readonly words: SpeechCustomWords;
   readonly disabled?: boolean;
@@ -534,7 +535,7 @@ function DeviceEditorLock({ children }: { children: ReactNode }) {
 }
 
 /** Vocabulary stored on the environment with the project, read by everyone who dictates there. */
-function ProjectDictionaryRow() {
+export function ProjectDictionaryRow() {
   const setting = useSearchableSetting();
   const gt = useGT();
   const scope = useOptionalSettingsScope();
@@ -567,7 +568,7 @@ function ProjectDictionaryRow() {
 }
 
 /** Cleanup runs on the draft's environment, so its model is an environment setting there. */
-function CleanupModelRow() {
+export function CleanupModelRow() {
   const setting = useSearchableSetting();
   const gt = useGT();
   const { environment, connectedEnvironments, configPending } = useSettingsScope();
@@ -860,6 +861,7 @@ function SpeechModelMemoryRow({
           : gt`The model reloads the next time you transcribe.`;
   return (
     <SettingsRow
+      id="speech-model-memory"
       title={gt`Model memory`}
       description={<span aria-live="polite">{description}</span>}
       control={
@@ -961,6 +963,7 @@ function SpeechEngineRows({
         }
       />
       <SettingsRow
+        id="speech-unload"
         title={gt`Unload model`}
         description={gt`Release the model’s memory on the environment after it sits idle.`}
         control={
@@ -1018,6 +1021,7 @@ function SpeechModelSummaryRow({
   if (!status.supported)
     return (
       <SettingsRow
+        id="speech-model"
         title={title}
         description={gt`This environment can’t transcribe audio: ${{ reason: status.reason }}.`}
       />
@@ -1060,6 +1064,7 @@ function SpeechModelSummaryRow({
             : gt`Ready`;
   return (
     <SettingsRow
+      id="speech-model"
       title={title}
       description={
         <span aria-live="polite">
@@ -1111,6 +1116,14 @@ function SpeechModelSummaryRow({
 /** A titled run of rows inside Advanced; `id` keeps an older section anchor working. */
 function AdvancedGroup(props: { title: string; id?: string; children: ReactNode }) {
   const compact = useSettingsEditor();
+  const presenter = use(SettingsPresenterContext);
+  if (presenter) {
+    return (
+      <presenter.Section title={props.title} description={null} action={null}>
+        {props.children}
+      </presenter.Section>
+    );
+  }
   return (
     <SettingsSearchTarget id={props.id} role="group" aria-label={props.title}>
       <h3
@@ -1771,6 +1784,7 @@ export function VoiceSettingsPanel() {
         )}
         {destination.cloudProvider === "openrouter" && destination.environmentId && (
           <SettingsRow
+            id="speech-cloud-model"
             title={gt({ context: "speech-to-text model setting" })`Model`}
             devicePreference
             description={gt`The OpenRouter model that transcribes your dictation.`}
