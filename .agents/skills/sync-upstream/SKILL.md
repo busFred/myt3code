@@ -265,12 +265,12 @@ lines or more, then two uses of the shared `tabDrag` for sessions:
 
 ```bash
 grep -n 'isOverNewWindowSpot\|newWindowSpot' apps/web/src/components/chat/threadContextDrag.ts
-grep -c 'tabDrag(window' apps/web/src/components/chat/threadContextDrag.ts
+grep -c 'tabDrag(view' apps/web/src/components/chat/threadContextDrag.ts
 ```
 
 **No tab disappears:** when a split half has no room, its tabs stay in the strip of the shown half.
 **Lists, tabs and headers never select text**, and full screen leaves no room for window buttons.
-Expect two uses, one rule and one marker:
+Expect two uses, one rule and two lines:
 
 ```bash
 grep -c '<OtherPaneTabs' apps/web/src/components/ChatPaneHost.tsx
