@@ -48,6 +48,7 @@ import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
 import {
   AcpRegistryOperationError,
   CommandId,
+  authScopeRequiredResponse,
   authScopeResponse,
   AuthAccessStreamError,
   type AuthAccessStreamEvent,
@@ -2526,6 +2527,15 @@ export const layerServerConfigWsRpc = (options: {
               Effect.provideService(
                 ServerSettings.MayChangeOtherMachines,
                 currentSession.scopes.includes(AuthAccessWriteScope),
+              ),
+              // An older client knows this refusal, not the settings service's own.
+              Effect.mapError((error) =>
+                error.operation === "share-project-setting"
+                  ? new EnvironmentAuthorizationError({
+                      message: error.message,
+                      ...authScopeRequiredResponse(AuthAccessWriteScope),
+                    })
+                  : error,
               ),
             );
             const redacted = ServerSettings.redactServerSettingsForClient(settings, settingsClient);

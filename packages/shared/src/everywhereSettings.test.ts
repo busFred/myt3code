@@ -210,7 +210,9 @@ describe("settleEverywhere", () => {
         { value: true, setAt: "2026-12-24T12:00:02.000Z" },
       ]),
     );
-    target.patch({ everywhere: flood }, START + 5000);
+    const older = everywhere("laterMessageHoldMinutes", 20, START + 1000, {}, 5);
+    target.patch({ everywhere: { ...flood, ...older } }, START + 5000);
+    expect(target.settings.laterMessageHoldMinutes).toBe(20);
     expect(target.settings.everywhere[own]).toEqual(kept);
     expect(target.settings[mode]).toBe("approval-required");
 
