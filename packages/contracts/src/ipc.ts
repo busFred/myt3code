@@ -1200,6 +1200,10 @@ export interface DesktopBridge {
    * brings it forward. Missing in versions whose settings are a page of the main window.
    */
   openSettingsWindow?: (path?: string) => Promise<void>;
+  /** Opens the window with every account's usage limits, or brings it forward. */
+  openLimitsWindow?: () => Promise<void>;
+  /** In the limits window: makes it as tall as its page, up to the screen. */
+  fitLimitsWindow?: (pageHeight: number) => Promise<void>;
   /** In the settings window: hears where a link in another window wants it to go. */
   onSettingsWindowNavigate?: (listener: (path: string) => void) => () => void;
   /** In the settings window: closes it as its title bar button does, so it can ask first. */

@@ -282,6 +282,7 @@ function layerTest(input: {
     get: Effect.sync(() => desktopSettings),
     load: Effect.sync(() => desktopSettings),
     setSettingsWindowBounds: () => Effect.die("unexpected settings window bounds update"),
+    setLimitsWindowBounds: () => Effect.die("unexpected limits window bounds update"),
     setMainWindowBounds: (bounds, isMaximized) =>
       Effect.gen(function* () {
         if (input.beforeMainWindowBoundsUpdate) {
@@ -340,6 +341,8 @@ function layerTest(input: {
     setMain: (window) => Ref.set(input.mainWindow, Option.some(window)),
     settings: Effect.succeedNone,
     setSettings: () => Effect.void,
+    limits: Effect.succeedNone,
+    setLimits: () => Effect.void,
     clearMain: () => Ref.set(input.mainWindow, Option.none()),
     prepareReveal: () => Effect.succeed(false),
     reveal: (window) => Effect.sync(() => input.onReveal?.(window)),

@@ -47,6 +47,7 @@ export interface DesktopSettings {
   readonly mainWindowBounds: DesktopWindowBounds | null;
   readonly mainWindowMaximized: boolean;
   readonly settingsWindowBounds: DesktopWindowBounds | null;
+  readonly limitsWindowBounds: DesktopWindowBounds | null;
   readonly serverExposureMode: DesktopServerExposureMode;
   readonly tailscaleServeEnabled: boolean;
   readonly tailscaleServePort: number;
@@ -78,6 +79,14 @@ export const DesktopWindowBoundsSchema = Schema.Struct({
   height: Schema.Int.check(Schema.isGreaterThanOrEqualTo(MIN_MAIN_WINDOW_SIZE.height)),
 });
 export type DesktopWindowBounds = typeof DesktopWindowBoundsSchema.Type;
+/** The limits window is only as tall as its lines, so it may be far smaller than the main one. */
+export const MIN_LIMITS_WINDOW_SIZE = { width: 300, height: 160 } as const;
+const LimitsWindowBoundsSchema = Schema.Struct({
+  x: Schema.Int,
+  y: Schema.Int,
+  width: Schema.Int.check(Schema.isGreaterThanOrEqualTo(MIN_LIMITS_WINDOW_SIZE.width)),
+  height: Schema.Int.check(Schema.isGreaterThanOrEqualTo(MIN_LIMITS_WINDOW_SIZE.height)),
+});
 export const DEFAULT_MAIN_WINDOW_SIZE = {
   width: 1100,
   height: 780,
@@ -94,6 +103,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   mainWindowBounds: null,
   mainWindowMaximized: false,
   settingsWindowBounds: null,
+  limitsWindowBounds: null,
   serverExposureMode: "local-only",
   tailscaleServeEnabled: false,
   tailscaleServePort: DEFAULT_TAILSCALE_SERVE_PORT,
@@ -130,6 +140,7 @@ const DesktopSettingsDocument = Schema.Struct({
   mainWindowBounds: optionalReadableKey(Schema.NullOr(DesktopWindowBoundsDocument)),
   mainWindowMaximized: optionalReadableKey(Schema.Boolean),
   settingsWindowBounds: optionalReadableKey(Schema.NullOr(DesktopWindowBoundsDocument)),
+  limitsWindowBounds: optionalReadableKey(Schema.NullOr(DesktopWindowBoundsDocument)),
   serverExposureMode: optionalReadableKey(DesktopServerExposureModeSchema),
   tailscaleServeEnabled: optionalReadableKey(Schema.Boolean),
   tailscaleServePort: optionalReadableKey(Schema.Number),
@@ -148,6 +159,7 @@ const DesktopSettingsJson = fromLenientJson(DesktopSettingsDocument);
 const decodeDesktopSettingsJson = Schema.decodeEffect(DesktopSettingsJson);
 const encodeDesktopSettingsJson = Schema.encodeEffect(DesktopSettingsJson);
 const decodeDesktopWindowBounds = Schema.decodeUnknownOption(DesktopWindowBoundsSchema);
+const decodeLimitsWindowBounds = Schema.decodeUnknownOption(LimitsWindowBoundsSchema);
 const desktopWindowBoundsEquivalence = Schema.toEquivalence(DesktopWindowBoundsSchema);
 
 const settingsChange = (settings: DesktopSettings, changed: boolean): DesktopSettingsChange => ({
@@ -211,6 +223,9 @@ export class DesktopAppSettings extends Context.Service<
     readonly setSettingsWindowBounds: (
       bounds: DesktopWindowBounds,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
+    readonly setLimitsWindowBounds: (
+      bounds: DesktopWindowBounds,
+    ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
     readonly setServerExposureMode: (
       mode: DesktopServerExposureMode,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
@@ -259,6 +274,10 @@ export function normalizeMainWindowBounds(value: unknown): DesktopWindowBounds |
   return Option.getOrNull(decodeDesktopWindowBounds(value));
 }
 
+export function normalizeLimitsWindowBounds(value: unknown): DesktopWindowBounds | null {
+  return Option.getOrNull(decodeLimitsWindowBounds(value));
+}
+
 function normalizeDesktopSettingsDocument(
   parsed: DesktopSettingsDocument,
   appVersion: string,
@@ -291,6 +310,7 @@ function normalizeDesktopSettingsDocument(
     mainWindowBounds,
     mainWindowMaximized: mainWindowBounds !== null && parsed.mainWindowMaximized === true,
     settingsWindowBounds: normalizeMainWindowBounds(parsed.settingsWindowBounds),
+    limitsWindowBounds: normalizeLimitsWindowBounds(parsed.limitsWindowBounds),
     serverExposureMode:
       parsed.serverExposureMode === "network-accessible" ? "network-accessible" : "local-only",
     tailscaleServeEnabled: parsed.tailscaleServeEnabled === true,
@@ -337,6 +357,9 @@ function toDesktopSettingsDocument(
   }
   if (settings.settingsWindowBounds !== null) {
     document.settingsWindowBounds = settings.settingsWindowBounds;
+  }
+  if (settings.limitsWindowBounds !== null) {
+    document.limitsWindowBounds = settings.limitsWindowBounds;
   }
   if (settings.serverExposureMode !== defaults.serverExposureMode) {
     document.serverExposureMode = settings.serverExposureMode;
@@ -404,6 +427,16 @@ function setSettingsWindowBounds(
     desktopWindowBoundsEquivalence(settings.settingsWindowBounds, bounds)
     ? settings
     : { ...settings, settingsWindowBounds: bounds };
+}
+
+function setLimitsWindowBounds(
+  settings: DesktopSettings,
+  bounds: DesktopWindowBounds,
+): DesktopSettings {
+  return settings.limitsWindowBounds !== null &&
+    desktopWindowBoundsEquivalence(settings.limitsWindowBounds, bounds)
+    ? settings
+    : { ...settings, limitsWindowBounds: bounds };
 }
 
 function setTailscaleServe(
@@ -668,6 +701,9 @@ export const make = Effect.gen(function* () {
         return yield* persist((settings) => setSettingsWindowBounds(settings, bounds));
       },
     ),
+    setLimitsWindowBounds: Effect.fn("desktop.settings.setLimitsWindowBounds")(function* (bounds) {
+      return yield* persist((settings) => setLimitsWindowBounds(settings, bounds));
+    }),
     setServerExposureMode: Effect.fn("desktop.settings.setServerExposureMode")(function* (mode) {
       yield* Effect.annotateCurrentSpan({ mode });
 
@@ -766,6 +802,11 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
         setSettingsWindowBounds: Effect.fn("DesktopAppSettings.setSettingsWindowBounds")(
           function (bounds) {
             return update((settings) => setSettingsWindowBounds(settings, bounds));
+          },
+        ),
+        setLimitsWindowBounds: Effect.fn("DesktopAppSettings.setLimitsWindowBounds")(
+          function (bounds) {
+            return update((settings) => setLimitsWindowBounds(settings, bounds));
           },
         ),
         setServerExposureMode: Effect.fn("DesktopAppSettings.setServerExposureMode")(

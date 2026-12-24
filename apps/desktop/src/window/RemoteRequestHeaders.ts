@@ -8,8 +8,8 @@ const REMOTE_REQUEST_URL_PATTERNS = ["http://*/*", "https://*/*", "ws://*/*", "w
 export interface MainWindowRequestHeaderPolicy {
   readonly desktopOrigin: string;
   readonly mainWebContentsId: number;
-  /** The settings window's page, which connects to the same machines. */
-  readonly settingsWebContentsId?: () => number | undefined;
+  /** The pages of the settings and limits windows, which connect to the same machines. */
+  readonly pageWebContentsIds?: ReadonlySet<number>;
   readonly clerkFrontendApiHostname?: string | undefined;
   readonly devServerOrigin?: string | undefined;
   readonly isDevelopment: boolean;
@@ -97,7 +97,7 @@ export function stripDesktopOriginHeaders(
   if (
     details.webContentsId === undefined ||
     (details.webContentsId !== policy.mainWebContentsId &&
-      details.webContentsId !== policy.settingsWebContentsId?.())
+      policy.pageWebContentsIds?.has(details.webContentsId) !== true)
   ) {
     return undefined;
   }
