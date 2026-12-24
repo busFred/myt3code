@@ -4,7 +4,7 @@ import { msg, T, useGT, useMessages } from "gt-react";
 
 import { KeybindingsSettingsPanel } from "~/components/settings/KeybindingsSettings";
 import { isElectron } from "~/env";
-import { shortcutLabelForCommand } from "~/keybindings";
+import { shortcutContextForCommand, shortcutLabelForCommand } from "~/keybindings";
 import { isMacPlatform } from "~/lib/utils";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 
@@ -57,7 +57,12 @@ export default function Keyboard() {
             key={command}
             name={m(name)}
             control={
-              <ValueText>{shortcutLabelForCommand(keybindings, command) ?? gt`Not set`}</ValueText>
+              <ValueText>
+                {/* Settings has no layout or panel of its own, which some keys ask for. */}
+                {shortcutLabelForCommand(keybindings, command, {
+                  context: shortcutContextForCommand(keybindings, command),
+                }) ?? gt`Not set`}
+              </ValueText>
             }
           />
         ))}

@@ -29,7 +29,7 @@ import { everywhereEntriesAtom, everywhereMachinesAtom, setDifferences } from ".
  */
 export function changeShortcut(
   environmentId: EnvironmentId,
-  { command, add, remove }: ShortcutChange,
+  { command, add, remove, reset = false }: ShortcutChange,
 ): boolean {
   const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
   if (
@@ -54,16 +54,18 @@ export function changeShortcut(
   const [added, removed] = [add, remove].map((rule) =>
     rule === undefined ? undefined : toShortcut(rule),
   );
-  const after = shortcutValue(
-    [
-      ...shownShortcuts(before, command, base).filter(
-        (shortcut) => !sameValue(shortcut, removed) && !sameValue(shortcut, added),
-      ),
-      ...(added === undefined ? [] : [added]),
-    ],
-    command,
-    base,
-  );
+  const after = reset
+    ? null
+    : shortcutValue(
+        [
+          ...shownShortcuts(before, command, base).filter(
+            (shortcut) => !sameValue(shortcut, removed) && !sameValue(shortcut, added),
+          ),
+          ...(added === undefined ? [] : [added]),
+        ],
+        command,
+        base,
+      );
   if (readShortcutValue(after, command) === undefined) return false;
   const machine: EverywhereScope = { kind: "machine", id: environmentId };
   const differs =

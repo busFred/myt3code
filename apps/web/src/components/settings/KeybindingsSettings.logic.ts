@@ -63,6 +63,8 @@ export interface KeybindingRow {
   readonly key: string;
   readonly when: string;
   readonly source: KeybindingSource;
+  /** The command's keys, not only this one, differ from the preset's. */
+  readonly changed: boolean;
   readonly isUnassigned: boolean;
   readonly defaultKey: string | null;
   readonly defaultWhen: string;
@@ -235,6 +237,13 @@ function keybindingRowId(command: KeybindingCommand, key: string, when: string):
   return `${command}\u0000${key}\u0000${when}`;
 }
 
+const ruleRowId = (rule: ResolvedKeybindingRule) =>
+  keybindingRowId(
+    rule.command,
+    shortcutToKeybindingInput(rule.shortcut),
+    whenAstToExpression(rule.whenAst),
+  );
+
 function conflictsWithWhen(leftWhen: string, rightWhen: string): boolean {
   if (leftWhen === "false" || rightWhen === "false") return false;
   // An empty condition and "true" are both always active.
@@ -355,6 +364,16 @@ export function buildKeybindingRows(
       laterBindings.add(conditionKey);
     }
   }
+  const commandsById = (rules: ResolvedKeybindingsConfig) =>
+    new Map(rules.map(currentDefaultShortcut).map((rule) => [ruleRowId(rule), rule.command]));
+  const current = commandsById(keybindings);
+  const standard = commandsById(defaults);
+  const changedCommands = new Set(
+    [
+      ...[...current].filter(([id]) => !standard.has(id)),
+      ...[...standard].filter(([id]) => !current.has(id)),
+    ].map(([, command]) => command),
+  );
   const rowsById = new Map<string, KeybindingRow>();
   for (const [index, binding] of keybindings.entries()) {
     const defaultBinding = defaultBindingForBinding(binding, keybindings, defaults);
@@ -367,6 +386,7 @@ export function buildKeybindingRows(
       key,
       when,
       source: sourceForBinding(currentDefaultShortcut(binding), defaults),
+      changed: changedCommands.has(binding.command),
       isUnassigned:
         when === "false" &&
         defaultBinding !== undefined &&
@@ -389,6 +409,7 @@ export function buildKeybindingRows(
       key: "",
       when: "",
       source: "Default",
+      changed: false,
       isUnassigned: true,
       defaultKey: null,
       defaultWhen: "",
