@@ -14,6 +14,8 @@ import {
 } from "@t3tools/client-runtime/state/shell";
 import * as Atom from "effect/reactivity/Atom";
 import { useProjects, useServerConfigs } from "~/state/entities";
+import { useSideChatMenu } from "~/hooks/useThreadActionMenu";
+import { readThreadShell } from "~/state/entities";
 import { environmentThreadShells } from "~/state/threads";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
@@ -1545,6 +1547,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     action.onClick();
   };
 
+  const { readSideChatMenu } = useSideChatMenu();
   const handleTabContextMenu = async (event: ReactMouseEvent, surface: RightPanelSurface) => {
     event.preventDefault();
     event.stopPropagation();
@@ -1555,7 +1558,15 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     const surfaceIndex = props.surfaces.findIndex((entry) => entry.id === surface.id);
     if (surfaceIndex < 0) return;
 
-    const items: ContextMenuItem<TabContextMenuAction>[] = [];
+    const items: ContextMenuItem<TabContextMenuAction | ThreadActionMenuId>[] = [];
+    const threadRef =
+      surface.kind === "thread" && props.environmentId !== null
+        ? scopeThreadRef(props.environmentId, surface.threadId)
+        : null;
+    const sideChatMenu =
+      threadRef !== null && readThreadShell(threadRef)?.lineage.sideChat === true
+        ? readSideChatMenu(threadRef)
+        : null;
     if ((surface.kind === "thread" || surface.kind === "linked-thread") && props.onOpenInMainView) {
       items.push({ id: "open-in-main-view", label: gt`Open in main view` });
     }
@@ -1607,6 +1618,13 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         disabled: props.surfaces.length === 0,
       },
     );
+    if (sideChatMenu) {
+      items.push(
+        ...sideChatMenu.items.map((item, index) =>
+          index === 0 ? { ...item, separatorBefore: true } : item,
+        ),
+      );
+    }
 
     const action = await api.contextMenu.show(
       items,
@@ -1662,6 +1680,8 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         break;
       case null:
         break;
+      default:
+        void sideChatMenu?.run(action);
     }
   };
   const handleTabAuxClick = (event: ReactMouseEvent, surface: RightPanelSurface) => {

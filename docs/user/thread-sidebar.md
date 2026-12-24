@@ -84,11 +84,11 @@ On web and desktop, set **Settings → General → Project order** to **Manual**
 
 ## Settle, snooze, and archive
 
-| Action      | When to use          | Effect                                                                                                                                         |
-| ----------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Settle**  | Task is done for now | Moves to **Settled**; stays searchable; any new message reactivates it. Closes idle terminals (and stops actions with `stopOnSettle: true`).   |
-| **Snooze**  | Defer until later    | Hides until wake time (thread keeps working in the background). Wakes early on approvals, questions, errors, or new messages.                  |
-| **Archive** | Out of the way       | Leaves sidebar and search; lives in **Settings → Archive**. Refuses new messages (including from agents and scheduled tasks) until unarchived. |
+| Action      | When to use          | Effect                                                                                                                                                                          |
+| ----------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Settle**  | Task is done for now | Moves to **Settled** with its [side chats](#side-chats); stays searchable; any new message reactivates it. Closes idle terminals (and stops actions with `stopOnSettle: true`). |
+| **Snooze**  | Defer until later    | Hides until wake time (thread keeps working in the background). Wakes early on approvals, questions, errors, or new messages.                                                   |
+| **Archive** | Out of the way       | Leaves sidebar and search; lives in **Settings → Archive**. Refuses new messages (including from agents and scheduled tasks) until unarchived.                                  |
 
 > Tip: If a scheduled task targets a thread, settle it instead of archiving—archiving causes scheduled runs to fail.
 
@@ -160,4 +160,6 @@ Ask a quick side question about a thread without polluting its history. A side c
 - Side chats stay in their original project. To continue in another project, choose **Fork from this response** under a reply, then move the new thread. On web and desktop, **Context from** links back to the thread that supplied the side chat's context.
 - **Find later**: Listed under **Side chats** in thread details (web/desktop) or above the composer (mobile); hidden from the main sidebar.
 - **Bring results back**: Click **Add to chat** in the side chat, or `@`-mention its title in the parent composer (not readable by external OpenCode servers).
-- **Lifecycle**: Closing an unused side chat deletes it. Deleting or archiving the parent thread deletes or archives its side chats.
+- **Settle** (web/desktop): Right-click a side chat, in a list or on its tab, and choose **Settle**. On mobile, long-press it. In the VS Code-like layout, settled side chats fold into a **Settled** line under their session.
+- **Turn into a session**: Choose **Turn into a session** from the same menu to list a side chat as a thread of its own. It keeps its conversation, shows the parent thread's messages up to where it started, and links back to the parent. Settling, archiving, or deleting the parent no longer affects it. A session cannot be turned back into a side chat.
+- **Lifecycle**: Closing an unused side chat deletes it. Settling, archiving, or deleting the parent thread does the same to its side chats, except that a side chat stays open when you settle the parent while the side chat is running or waits for you. Un-settling the parent reopens the side chats that settled with it. Sending a message to a settled parent reopens only the parent.

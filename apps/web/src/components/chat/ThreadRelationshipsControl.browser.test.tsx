@@ -24,6 +24,9 @@ const state = vi.hoisted(() => ({
   archivedThreads: [] as unknown[],
 }));
 
+vi.mock("../../hooks/useThreadActionMenu", () => ({
+  useSideChatMenu: () => ({ openSideChatMenu: vi.fn() }),
+}));
 vi.mock(import("../../state/query"), async (original) => ({
   ...(await original()),
   useEnvironmentQuery: ((atom: unknown) =>

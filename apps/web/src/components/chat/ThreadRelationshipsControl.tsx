@@ -98,6 +98,7 @@ import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadR
 import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
 import { reconcileProjectedSubagent } from "./threadSubagentsPanel.logic";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
+import { useSideChatMenu } from "../../hooks/useThreadActionMenu";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
@@ -608,6 +609,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   };
   const onToggleSubagents = useStableCallback(toggleSubagents);
   const trigger = useSideThreadTrigger();
+  const { openSideChatMenu } = useSideChatMenu();
   const mergeBack = useAtomCommand(threadEnvironment.mergeBack);
   const stopSession = useAtomCommand(threadEnvironment.stopSession);
   const interruptTurn = useAtomCommand(threadEnvironment.interruptTurn);
@@ -1115,7 +1117,15 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
       );
     }
     return (
-      <li key={threadId} className="group relative flex h-8 items-center rounded-lg">
+      <li
+        key={threadId}
+        className="group relative flex h-8 items-center rounded-lg"
+        onContextMenu={
+          isSideChat
+            ? (event) => openSideChatMenu(scopeThreadRef(props.environmentId, threadId), event)
+            : undefined
+        }
+      >
         {isMergeTarget ? (
           <div className={THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS}>
             <Tooltip>

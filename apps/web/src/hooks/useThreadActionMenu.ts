@@ -21,10 +21,12 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import { useRouter } from "@tanstack/react-router";
 import { type M, useMessages, msg } from "gt-react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 
 import { pickSnoozePreset, resolveSnoozePresets } from "../components/Sidebar.snooze";
 import {
   buildThreadActionMenuItems,
+  sideChatMenuItems,
   canMarkLatestRunUnread,
   isThreadTriageAction,
   threadActionRequiresOperate,
@@ -48,10 +50,12 @@ import { readEnvironmentScope } from "../state/session";
 import {
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
+  readEnvironmentSupportsSideChatPromotion,
   readProjects,
   readThreadShell,
 } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
+import { contextMenuSourceOf } from "../contextMenuSource";
 import { readLocalApi } from "../localApi";
 import { settleAndAdvance, snoozeAndAdvance } from "../settleAndAdvance";
 import { configuredHostedAppUrl } from "../hostedPairing";
@@ -110,6 +114,9 @@ export function useThreadActionMenu(input: {
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
+  const promoteSideChat = useOrchestrationCommand(threadEnvironment.promoteSideChat, {
+    reportFailure: false,
+  });
   const handleNewThread = useNewThreadHandler();
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
@@ -131,8 +138,10 @@ export function useThreadActionMenu(input: {
     onError: (error) => failureToast(m(msg("Failed to copy thread ID")), error, m),
   });
 
-  /** The thread's menu as of now, and a runner for its actions. Null until the thread loads. */
-  const readMenu = (shortcutLabel?: ThreadActionMenuState["shortcutLabel"]) => {
+  const readMenuOf = (
+    threadRef: ScopedThreadRef | null,
+    shortcutLabel?: ThreadActionMenuState["shortcutLabel"],
+  ) => {
     if (threadRef === null) return null;
     const thread = readThreadShell(threadRef);
     if (!thread) return null;
@@ -146,6 +155,7 @@ export function useThreadActionMenu(input: {
       titleRegeneration: configLoaded,
     };
     const isRegeneratingTitle = thread.titleRegeneration != null;
+    const isSideChat = thread.lineage.sideChat === true;
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId, m);
     const groups = joinableGroups([thread]);
     // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
@@ -176,6 +186,8 @@ export function useThreadActionMenu(input: {
         canContinueElsewhere:
           threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
         canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+        canTurnIntoSession:
+          isSideChat && readEnvironmentSupportsSideChatPromotion(threadRef.environmentId),
         ...(shortcutLabel ? { shortcutLabel } : {}),
       },
       m,
@@ -302,7 +314,8 @@ export function useThreadActionMenu(input: {
           return;
         }
         case "settle":
-          if (settleAndAdvance(threadRef)) return;
+          // A side chat stands beside its thread, so settling it moves on to no other thread.
+          if (!isSideChat && settleAndAdvance(threadRef)) return;
           await reportFailure(m(msg("Failed to settle thread")), () => settleThread(threadRef));
           return;
         case "unsettle":
@@ -368,6 +381,26 @@ export function useThreadActionMenu(input: {
           } else if (!isAtomCommandInterrupted(result)) {
             failureToast(
               m(msg("Could not turn thread into a project")),
+              squashAtomCommandFailure(result),
+              m,
+            );
+          }
+          return;
+        }
+        case "turn-into-session": {
+          const result = await promoteSideChat({
+            environmentId: threadRef.environmentId,
+            input: { threadId: threadRef.threadId },
+          });
+          if (result._tag === "Success") {
+            toastManager.add({
+              type: "success",
+              title: m(msg("Side chat is now a session")),
+              description: thread.title,
+            });
+          } else if (!isAtomCommandInterrupted(result)) {
+            failureToast(
+              m(msg("Could not turn the side chat into a session")),
               squashAtomCommandFailure(result),
               m,
             );
@@ -464,11 +497,19 @@ export function useThreadActionMenu(input: {
     return { items: layoutItems, run };
   };
 
-  const openMenu = (position: { x: number; y: number }, source?: ContextMenuSource) => {
+  /** The thread's menu as of now, and a runner for its actions. Null until the thread loads. */
+  const readMenu = (shortcutLabel?: ThreadActionMenuState["shortcutLabel"]) =>
+    readMenuOf(threadRef, shortcutLabel);
+
+  const showMenu = (
+    readItems: () => ReturnType<typeof readMenu>,
+    position: { x: number; y: number },
+    source?: ContextMenuSource,
+  ) => {
     void (async () => {
       const api = readLocalApi();
-      if (!api || threadRef === null) return;
-      const menu = readMenu(shortcutLabel);
+      if (!api) return;
+      const menu = readItems();
       if (!menu) {
         failureToast(
           m(msg("Thread actions unavailable")),
@@ -483,9 +524,39 @@ export function useThreadActionMenu(input: {
     })();
   };
 
+  const openMenu = (position: { x: number; y: number }, source?: ContextMenuSource) => {
+    if (threadRef !== null) showMenu(() => readMenu(shortcutLabel), position, source);
+  };
+
   const closeMenu = () => {
     void readLocalApi()?.contextMenu.close();
   };
 
-  return { openMenu, closeMenu, readMenu };
+  return { openMenu, closeMenu, readMenu, readMenuOf, showMenu };
+}
+
+/** The right-click menu of a side chat, for a list or a tab: settle, make it a session, delete. */
+export function useSideChatMenu() {
+  const m = useMessages();
+  const { readMenuOf, showMenu } = useThreadActionMenu({
+    threadRef: null,
+    projectCwd: null,
+    canShareWithGuest: false,
+  });
+  const readSideChatMenu = (threadRef: ScopedThreadRef) => {
+    const menu = readMenuOf(threadRef);
+    return menu && { ...menu, items: sideChatMenuItems(menu.items, m) };
+  };
+  return {
+    readSideChatMenu,
+    openSideChatMenu: (threadRef: ScopedThreadRef, event: ReactMouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      showMenu(
+        () => readSideChatMenu(threadRef),
+        { x: event.clientX, y: event.clientY },
+        contextMenuSourceOf(event),
+      );
+    },
+  };
 }
