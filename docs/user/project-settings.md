@@ -8,7 +8,7 @@ On web and desktop, Settings open in a window of their own, or in a browser tab 
 - **What a project or machine has of its own**: Open it in **Settings → Projects and Git → Projects** or **Settings → Machines → My machines**. **Different from everywhere** lists its values, and **Same as everywhere** takes one back.
 - **Mobile**: Use the header filter to choose which environment(s) and project you are editing.
 - **Inheritance order**: `Project override` → `Environment setting` → `t3.json` in the repo → `Built-in default`. Leave a setting on **Inherit** to defer to the next tier.
-- **Per-project providers**: A provider can be on or off for one project. The settings window has no switch for it; a choice you made earlier still counts. Running turns finish; no new turns start on a disabled provider.
+- **Per-project providers**: Open the account in **Settings → Agents → Accounts and models** and choose **⋯** beside **Use … in T3 Code** to turn it on or off for one project. Running turns finish; no new turns start on a disabled provider.
 
 ## Pin and archive projects
 

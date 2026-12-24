@@ -128,7 +128,9 @@ For T3 Connect issues, see [T3 Connect troubleshooting](./t3-connect-troubleshoo
 
 ## Reclaim database space
 
-T3 Code automatically prunes old internal history while keeping conversations. Older databases can still hold freed space. To reclaim it, stop any hand-started server or desktop app and run:
+T3 Code automatically prunes old internal history while keeping conversations. Older databases can still hold freed space. When it is at least 1 GiB, **Settings → Machines → Storage and upkeep** shows **Free up database space**. It pauses T3 Code on that machine while it works.
+
+To do it from a terminal, stop any hand-started server or desktop app and run:
 
 ```sh
 t3 doctor          # Interactive repair (auto-stops/restarts a background service)

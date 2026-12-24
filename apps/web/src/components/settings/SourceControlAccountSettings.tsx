@@ -691,7 +691,7 @@ export function ProjectSourceControlAccountRow({
           ? gt`${{ variable: group.environmentVariable }} is set on the server, so it overrides this choice until it is unset.`
           : stale
             ? gt`The chosen login is no longer signed in, so the default account is used.`
-            : gt`The login pull requests in ${{ repository: target.repository }} are read and written as. Default follows the ${{ owner }} owner in Source control settings.`
+            : gt`Used for pull requests in ${{ repository: target.repository }}. Default follows the rule for ${{ owner }}, or else the default account.`
       }
       control={
         writable ? (

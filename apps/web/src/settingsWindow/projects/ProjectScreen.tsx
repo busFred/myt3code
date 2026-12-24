@@ -13,6 +13,7 @@ import {
   hasDefaultProjectIcon,
 } from "~/components/settings/ProjectSettingsPanel.logic";
 import { ProjectWorktreeLayoutSettings } from "~/components/settings/ProjectWorktreeLayoutSettings";
+import { ProjectSourceControlAccountRow } from "~/components/settings/SourceControlAccountSettings";
 import { useSettingsProjectGroups } from "~/components/settings/useSettingsProjectGroups";
 import { useAddProjectTargets } from "~/hooks/useAddProjectTargets";
 import { persistClientSettingsPatch, useClientSettings } from "~/hooks/useSettings";
@@ -116,6 +117,16 @@ function ProjectRows(view: ProjectView) {
             </ButtonControl>
           }
         />
+        <Panel>
+          {group.memberProjects.map(({ environmentId, id, environmentLabel }) => (
+            <ProjectSourceControlAccountRow
+              key={`${environmentId}:${id}`}
+              environmentId={environmentId}
+              projectId={id}
+              environmentLabel={group.memberProjects.length > 1 ? environmentLabel : null}
+            />
+          ))}
+        </Panel>
         <Row
           name={gt`Dictionary`}
           help={gt`Words for dictation.`}
