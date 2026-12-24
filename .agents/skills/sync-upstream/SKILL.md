@@ -145,6 +145,14 @@ vp run check packages/shared/src/everywhereSettingLists.ts
 vp test run packages/shared/src/everywhereSettings.test.ts apps/web/src/settingsWindow/everywhere/appCopy.test.ts apps/server/src/keybindings.test.ts
 ```
 
+**Settling pauses repeating checks:** settling or archiving a thread, in every way, holds back the
+interval and fixed-time tasks that wake it, and reopening it lets exactly those go on. Upstream lets
+them wake settled threads. Expect passing tests:
+
+```bash
+vp test run apps/server/src/scheduledTasks/ScheduledTaskService.settling.test.ts
+```
+
 **Settings are a window of their own, one set of pages:** the desktop app opens a separate window,
 a browser a separate tab, and upstream's `/settings/*` pages only lead there. The test fails for each
 setting upstream added: give it a row in `settingsWindow/registry/`, or a reason in

@@ -91,7 +91,7 @@ On web and desktop, set **Settings → Look → Session list → Project order**
 | **Snooze**  | Defer until later    | Hides until wake time (thread keeps working in the background). Wakes early on approvals, questions, errors, or new messages.                                                                        |
 | **Archive** | Out of the way       | Leaves sidebar and search; open it with **Open archive** in the command palette (mobile: **Settings → Archive**). Refuses new messages (including from agents and scheduled tasks) until unarchived. |
 
-> Tip: If a scheduled task targets a thread, settle it instead of archiving—archiving causes scheduled runs to fail.
+> Settling or archiving a thread pauses its repeating scheduled tasks until it reopens. See [Scheduled tasks](./project-settings.md#scheduled-tasks-and-webhooks).
 
 ### Settlement rules and hooks
 
