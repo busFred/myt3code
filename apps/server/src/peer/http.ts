@@ -5,6 +5,7 @@ import {
   EnvironmentHttpUnauthorizedError,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -13,6 +14,7 @@ import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as EverywhereSync from "./EverywhereSync.ts";
 import * as PeerClientPairing from "./PeerClientPairing.ts";
+import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerSettingsSecretCopy from "./PeerSettingsSecretCopy.ts";
 
 // The response is a credential.
@@ -35,6 +37,7 @@ export const layer = HttpApiBuilder.group(
     const secretReceiver = yield* PeerSettingsSecretCopy.PeerSettingsSecretReceiver;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
     const everywhereChanges = yield* EverywhereSync.EverywhereChanges;
+    const peerLinks = yield* PeerLinks.PeerLinks;
 
     /** The link session making this request, and the request. */
     const linkCaller = Effect.gen(function* () {
@@ -125,7 +128,7 @@ export const layer = HttpApiBuilder.group(
       )
       .handle(
         "everywhere",
-        Effect.fn("environment.peerLink.everywhere")(function* () {
+        Effect.fn("environment.peerLink.everywhere")(function* (args) {
           yield* noStore;
           yield* everywhereCaller;
           const { everywhere } = yield* serverSettings.getSettings.pipe(
@@ -141,7 +144,13 @@ export const layer = HttpApiBuilder.group(
                 }),
             ),
           );
-          return { entries: everywhere };
+          const { environmentId } = args.payload;
+          const link =
+            environmentId === undefined
+              ? Option.none()
+              : yield* peerLinks.get(environmentId).pipe(Effect.orElseSucceed(() => Option.none()));
+          const linkSessionId = Option.getOrUndefined(link)?.peerSessionId;
+          return { entries: everywhere, ...(linkSessionId === undefined ? {} : { linkSessionId }) };
         }),
       )
       .handle(

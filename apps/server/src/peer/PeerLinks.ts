@@ -830,7 +830,11 @@ const make = Effect.gen(function* () {
       Effect.flatMap(
         Option.match({
           onNone: () => Effect.succeedNone,
-          onSome: (row) => Effect.asSome(toLink(row)),
+          onSome: (row) =>
+            toLink(row).pipe(
+              Effect.flatMap((link) => withPeerSessionId(link, row.secret_name)),
+              Effect.asSome,
+            ),
         }),
       ),
     );
