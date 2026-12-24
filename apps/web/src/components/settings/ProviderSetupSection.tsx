@@ -242,6 +242,7 @@ function ProviderSetupActions({
   }
 
   const compact = useSettingsEditor();
+  const inSettingsWindow = useContext(SettingsRowLook) !== null;
   const installationStatus = (
     <p role="status" className="min-h-4 text-muted-foreground tabular-nums">
       {installationStatusMessage}
@@ -354,7 +355,9 @@ function ProviderSetupActions({
                       : installation?.phase === "failed" || installation?.phase === "cancelled"
                         ? gt`Retry installation`
                         : installed
-                          ? gt`Install managed runtime`
+                          ? inSettingsWindow
+                            ? gt`Let T3 Code install it`
+                            : gt`Install managed runtime`
                           : gt`Install ${{ name }}`}
                   </Button>
                 ) : null}
