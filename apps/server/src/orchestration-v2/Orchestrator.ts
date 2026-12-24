@@ -2992,6 +2992,68 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   });
 
   /**
+   * Takes failed, cancelled and interrupted tasks out of waiting wakes once their child has a newer
+   * task, whose own result comes later. A completed result always reaches the parent.
+   */
+  const disposeOutdatedFailures = Effect.fn("Orchestrator.disposeOutdatedFailures")(function* (
+    projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages">,
+  ) {
+    const threadId = projection.thread.id;
+    const waiting = new Set(
+      projection.runs.flatMap((run) => (run.status === "queued" ? [run.userMessageId] : [])),
+    );
+    const taskIds = projection.messages.flatMap((message) =>
+      waiting.has(message.id) ? (message.delegatedCompletion?.taskIds ?? []) : [],
+    );
+    if (taskIds.length === 0) return false;
+    const failed = (yield* projectionStore.getThreadRecords(threadId, ["subagents"], {
+      subagentIds: taskIds,
+    })).subagents.filter(
+      (task) =>
+        task.completionDelivery?.state === "claimed" &&
+        (task.childThreadId !== null || task.remoteChild !== undefined) &&
+        (task.status === "failed" || task.status === "cancelled" || task.status === "interrupted"),
+    );
+    if (failed.length === 0) return false;
+    const { subagents: siblings } = yield* projectionStore.getThreadRecords(
+      threadId,
+      ["subagents"],
+      // Only the task records name a thread on another machine.
+      failed.some((task) => task.childThreadId === null)
+        ? {}
+        : { subagentChildThreadIds: failed.flatMap((task) => task.childThreadId ?? []) },
+    );
+    const outdated = failed.filter((task) =>
+      siblings.some(
+        (sibling) =>
+          sibling.id !== task.id &&
+          sibling.origin === "app_owned" &&
+          sibling.childThreadId === task.childThreadId &&
+          sibling.remoteChild?.environmentId === task.remoteChild?.environmentId &&
+          sibling.remoteChild?.threadId === task.remoteChild?.threadId &&
+          sibling.startedAt !== null &&
+          task.completedAt !== null &&
+          DateTime.isGreaterThanOrEqualTo(sibling.startedAt, task.completedAt),
+      ),
+    );
+    for (const task of outdated) {
+      const events = yield* Ref.make<Array<OrchestrationV2DomainEvent>>([]);
+      yield* dispatchDelegatedTaskCompletionDeliveryResolution(
+        {
+          type: "delegated_task.completion-delivery.dispose",
+          commandId: CommandId.make(`command:system:outdated-task-result:${task.id}`),
+          parentThreadId: threadId,
+          taskId: task.id,
+        },
+        events,
+      );
+      // The next one reads the wake as this one left it.
+      yield* writeSystemEvents(yield* Ref.get(events));
+    }
+    return outdated.length > 0;
+  });
+
+  /**
    * A starting run makes every message held for later due. They steer into its turn once it is
    * ready, as `auto` ones would, when the agent takes them without a restart, and otherwise go into
    * its prompt. What cannot join starts the next turn, as after a person's: that turn stays theirs.
@@ -3089,6 +3151,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
 
       if (yield* cancelStaleQuestionWakes(projection)) {
+        projection = yield* readCommandProjection(threadId, recentRuns);
+      }
+      if (yield* disposeOutdatedFailures(projection)) {
         projection = yield* readCommandProjection(threadId, recentRuns);
       }
       let deliveryOrder = queuedRunsInDeliveryOrder(projection);
