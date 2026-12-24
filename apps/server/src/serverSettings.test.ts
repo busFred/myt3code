@@ -418,6 +418,41 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
+  it.effect("lets only a client that manages access change what a project's copies share", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      yield* fs.writeFileString(config.environmentIdPath, "here\n");
+      const project = ProjectId.make("project");
+      const key = "defaultAutoPull@project:github.com/me/app";
+      yield* serverSettings.setProjectKeys([[project, "github.com/me/app"]]);
+      yield* serverSettings.updateSettings({
+        everywhere: { [key]: { value: false, setAt: "1970-01-01T00:00:00.000Z" } },
+      });
+      const write = (defaultAutoPull: boolean) =>
+        serverSettings.updateSettings({
+          projectSettingsOverrides: { [project]: { defaultAutoPull } },
+        });
+
+      const refused = yield* write(true).pipe(Effect.flip);
+      assert.equal(refused.operation, "share-project-setting");
+      assert.equal((yield* serverSettings.getSettings).everywhere[key]?.value, false);
+      // The same value again, or one its copies do not share, stays an ordinary write.
+      yield* write(false);
+      yield* serverSettings.updateSettings({
+        projectSettingsOverrides: {
+          [project]: { defaultAutoPull: false, defaultThreadEnvMode: "local" },
+        },
+      });
+
+      const shared = yield* write(true).pipe(
+        Effect.provideService(ServerSettingsModule.MayChangeOtherMachines, true),
+      );
+      assert.equal(shared.everywhere[key]?.value, true);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("keeps a model of an account this machine lacks as chosen, and works around it", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;

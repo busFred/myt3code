@@ -1,9 +1,9 @@
 import {
+  addEverywhereEntries,
   canonicalizeJson,
   DEFAULT_SERVER_SETTINGS,
   type EverywhereEntry,
   type EverywhereSettings,
-  fitEverywhereSettings,
   isSharedDeviceSettingTimeAllowed,
   isWorkspaceEntry,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
@@ -95,8 +95,6 @@ export const isPowerEntry = (key: string) =>
   // One this version does not know may be. A workspace only says what a window shows.
   !isWorkspaceEntry(key) && travelOf(parseEverywhereKey(key).setting) !== "shared";
 
-export const withoutPowerEntries = (entries: EverywhereSettings): EverywhereSettings =>
-  Object.fromEntries(Object.entries(entries).filter(([key]) => !isPowerEntry(key)));
 export const canDifferPerProject = (setting: string) => PROJECT_SETTINGS.has(setting);
 
 /**
@@ -137,23 +135,29 @@ export function newerEntries(from: EverywhereSettings, than: EverywhereSettings)
   ) as EverywhereSettings;
 }
 
-/** `current` itself when `incoming` brings nothing new. A time over a day ahead waits. */
+/**
+ * `current` itself when `incoming` brings nothing new. A time over a day ahead waits. Settings
+ * this version does not know are not kept: nobody checked who may write them.
+ */
 export function mergeEverywhere(
   current: EverywhereSettings,
   incoming: EverywhereSettings,
   now: number,
 ): EverywhereSettings {
   const newer = Object.fromEntries(
-    Object.entries(newerEntries(incoming, current)).filter(([, entry]) =>
-      isSharedDeviceSettingTimeAllowed(entry.setAt, now),
+    Object.entries(newerEntries(incoming, current)).filter(
+      ([key, entry]) => isKnownEntry(key) && isSharedDeviceSettingTimeAllowed(entry.setAt, now),
     ),
   );
-  if (Object.keys(newer).length === 0) return current;
-  const merged = withoutSpentWorkspaceEntries({ ...current, ...newer }, now);
-  // A copy that has not dropped them yet keeps sending what is spent here.
-  return Object.keys(newer).some((key) => merged[key] !== undefined)
-    ? fitEverywhereSettings(merged)
-    : current;
+  const incomingKeys = Object.keys(newer);
+  if (incomingKeys.length === 0) return current;
+  const wanted = withoutSpentWorkspaceEntries({ ...current, ...newer }, now);
+  const merged = addEverywhereEntries(
+    Object.fromEntries(Object.entries(current).filter(([key]) => wanted[key] !== undefined)),
+    Object.fromEntries(Object.entries(newer).filter(([key]) => wanted[key] !== undefined)),
+  );
+  // Others keep sending what is spent here or did not fit.
+  return incomingKeys.some((key) => merged[key] === newer[key]) ? merged : current;
 }
 
 /** One change on this copy, dated after everything it replaces even when this clock is behind. */
@@ -351,13 +355,14 @@ export function projectOverridePatch(
   return Option.getOrNull(patch)?.projectSettingsOverrides?.[id] ?? null;
 }
 
-/** Settings this version does not know are not kept: nobody checked who may write them. */
 const isKnownEntry = (key: string) => {
   if (isWorkspaceEntry(key)) return true;
   const { setting, scope } = parseEverywhereKey(key);
   if (scope.kind === "project") return PROJECT_SETTINGS.has(setting);
   return (
-    isClientSetting(setting) || isServerSetting(setting) || parseShortcutSetting(setting) !== null
+    (isClientSetting(setting) && ["shared", "power"].includes(travelOf(setting) ?? "")) ||
+    isServerSetting(setting) ||
+    parseShortcutSetting(setting) !== null
   );
 };
 
@@ -386,8 +391,7 @@ export function settleEverywhere(
   if (incoming === undefined && Object.keys(known).length === 0) return after;
   let entries = recordOwnChanges(before, after, host);
   if (incoming !== undefined) {
-    const readable = Object.entries(incoming).filter(([key]) => isKnownEntry(key));
-    entries = mergeEverywhere(entries, Object.fromEntries(readable), host.now);
+    entries = mergeEverywhere(entries, incoming, host.now);
   }
   if (host.machineId !== null && entries !== known) {
     entries = keepOwnValues({
@@ -431,19 +435,33 @@ function recordOwnChanges(
       );
     }
   }
-  if (before.projectSettingsOverrides === after.projectSettingsOverrides) return entries;
-  const was = encodeOverrides(before);
-  const is = encodeOverrides(after);
-  for (const [projectId, key] of host.projects) {
-    for (const setting of PROJECT_SETTINGS) {
-      const scope: EverywhereScope = { kind: "project", key };
-      if (entries[everywhereKey(setting, scope)] === undefined) continue;
-      const value = field(is[projectId], setting);
-      if (sameValue(field(was[projectId], setting), value)) continue;
-      entries = setEverywhereEntry(entries, setting, scope, value, { now });
-    }
+  for (const { setting, scope, value } of sharedProjectChanges(before, after, host.projects)) {
+    entries = setEverywhereEntry(entries, setting, scope, value, { now });
   }
   return entries;
+}
+
+/** What an ordinary write changes of a project's differences, which its other copies share. */
+export function sharedProjectChanges(
+  before: ServerSettings,
+  after: ServerSettings,
+  projects: EverywhereHost["projects"],
+): ReadonlyArray<{
+  readonly setting: string;
+  readonly scope: EverywhereScope;
+  readonly value: Json | undefined;
+}> {
+  if (before.projectSettingsOverrides === after.projectSettingsOverrides) return [];
+  const was = encodeOverrides(before);
+  const is = encodeOverrides(after);
+  return [...projects].flatMap(([projectId, key]) =>
+    [...PROJECT_SETTINGS].flatMap((setting) => {
+      const scope: EverywhereScope = { kind: "project", key };
+      if (before.everywhere[everywhereKey(setting, scope)] === undefined) return [];
+      const value = field(is[projectId], setting);
+      return sameValue(field(was[projectId], setting), value) ? [] : [{ setting, scope, value }];
+    }),
+  );
 }
 
 function applyMachineValues(

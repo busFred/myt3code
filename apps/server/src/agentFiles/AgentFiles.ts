@@ -852,6 +852,14 @@ const make = Effect.gen(function* () {
     },
   );
 
+  /** The folder may be a link to one that holds more than skills, such as the user's documents. */
+  const isInSkill = async (location: string, target: string) => {
+    for (let folder = target; folder !== location; folder = path.dirname(folder)) {
+      if (await isFile(path.join(folder, SKILL_FILE))) return true;
+    }
+    return false;
+  };
+
   const remove: AgentFiles["Service"]["remove"] = Effect.fn("AgentFiles.remove")(function* (input) {
     const outside = fail("outside", "This is not one of your own skills.");
     if (!path.isAbsolute(input.path) || isNetworkPath(input.path)) return yield* outside;
@@ -879,6 +887,8 @@ const make = Effect.gen(function* () {
       if (reachedThroughLink || !accessTo(path, roots, realParent).editable) throw outside;
       const real = path.join(realParent, path.basename(target));
       const entry = await NodeFSP.lstat(real);
+      const leadsNowhere = entry.isSymbolicLink() && (await orNull(NodeFSP.stat(real))) === null;
+      if (!leadsNowhere && !(await isInSkill(location, target))) throw outside;
       if (entry.isDirectory()) await NodeFSP.rm(real, { recursive: true });
       else await NodeFSP.unlink(real);
     });

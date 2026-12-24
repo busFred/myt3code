@@ -32,6 +32,7 @@ import * as ServerHttp from "../http.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpSessionRegistryTestkit from "../mcp/McpSessionRegistry.testkit.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import * as EverywhereSync from "./EverywhereSync.ts";
 import * as PeerHttp from "./http.ts";
 import * as PeerClientPairing from "./PeerClientPairing.ts";
 import * as PeerSettingsSecretCopy from "./PeerSettingsSecretCopy.ts";
@@ -144,6 +145,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
           PeerHttp.layer.pipe(
             Layer.provide(PeerClientPairing.layerIssuer),
             Layer.provide(PeerSettingsSecretCopy.layerReceiver),
+            Layer.provide(EverywhereSync.layerChanges),
           ),
         ),
         Layer.provide(layerCloudLink),

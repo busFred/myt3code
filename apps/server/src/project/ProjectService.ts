@@ -122,6 +122,8 @@ export class ProjectInvalidError extends Schema.TaggedError<ProjectInvalidError>
   }
 }
 
+const isProjectInvalidError = Schema.is(ProjectInvalidError);
+
 export class ProjectOperationError extends Schema.TaggedError<ProjectOperationError>()(
   "ProjectOperationError",
   {
@@ -427,7 +429,7 @@ export const make = Effect.gen(function* () {
     ) => Effect.Effect<ProjectCommand | null, ProjectServiceError>,
     // Runs under the same lock just before the command first commits; a failure commits nothing,
     // so a retry runs it again, while a retry of a committed command skips it.
-    beforeCommit?: Effect.Effect<void, ProjectOperationError>,
+    beforeCommit?: Effect.Effect<void, ProjectInvalidError | ProjectOperationError>,
   ) {
     const { projectId } = initial;
     const dispatchError = (cause: unknown) =>
@@ -504,7 +506,9 @@ export const make = Effect.gen(function* () {
               planAndCommit,
             ),
       )
-      .pipe(Effect.mapError(dispatchError));
+      .pipe(
+        Effect.mapError((cause) => (isProjectInvalidError(cause) ? cause : dispatchError(cause))),
+      );
     if (outcome === null) return;
     if ("refused" in outcome) return yield* Effect.failCause(outcome.refused);
     const { receipt } = outcome;
@@ -637,13 +641,14 @@ export const make = Effect.gen(function* () {
             });
           }),
           Effect.asVoid,
-          Effect.mapError(
-            (cause) =>
-              new ProjectOperationError({
-                operation: "dispatch-project-command",
-                projectId,
-                cause,
-              }),
+          Effect.mapError((cause) =>
+            cause.operation === "share-project-setting"
+              ? new ProjectInvalidError({ projectId, detail: cause.message })
+              : new ProjectOperationError({
+                  operation: "dispatch-project-command",
+                  projectId,
+                  cause,
+                }),
           ),
         );
 

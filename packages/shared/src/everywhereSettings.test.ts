@@ -195,6 +195,34 @@ describe("settleEverywhere", () => {
     expect(target.settings.backgroundActivityProfile).toBe("battery-saver");
   });
 
+  it("never drops what a machine has of its own to make room for others' entries", () => {
+    const mode = "defaultRuntimeMode";
+    const target = machine("one", { [mode]: "approval-required" });
+    const own = `${mode}@machine:one`;
+    target.patch({ everywhere: everywhere(mode, "full-access", START, {}, "auto") });
+    const kept = target.settings.everywhere[own];
+    expect(kept?.value).toBe("approval-required");
+    target.patch({ everywhere: everywhere(mode, "auto", START + 1, target.settings.everywhere) });
+
+    const flood = Object.fromEntries(
+      Array.from({ length: 4_000 }, (_, index) => [
+        `client.wordWrap@machine:${index}`,
+        { value: true, setAt: "2026-12-24T12:00:02.000Z" },
+      ]),
+    );
+    target.patch({ everywhere: flood }, START + 5000);
+    expect(target.settings.everywhere[own]).toEqual(kept);
+    expect(target.settings[mode]).toBe("approval-required");
+
+    // A full store still takes a newer value of what it holds, and a choice made on the machine.
+    const later = everywhere(mode, "approval-required", START + 6000, target.settings.everywhere);
+    target.patch({ everywhere: { [mode]: later[mode]! } }, START + 6000);
+    expect(target.settings.everywhere[mode]?.value).toBe("approval-required");
+    target.patch({ [mode]: "auto" }, START + 7000);
+    expect(target.settings.everywhere[own]?.value).toBe("auto");
+    expect(target.settings[mode]).toBe("auto");
+  });
+
   it("ignores settings it does not know and values it cannot read", () => {
     const target = machine("one");
     target.patch({

@@ -11,12 +11,12 @@ import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
 import {
+  isPowerEntry,
   EVERYWHERE,
   mergeEverywhere,
   newerEntries,
   setEverywhereEntry,
   settleEverywhere,
-  withoutPowerEntries,
 } from "./everywhereSettings.ts";
 import {
   changeWorkspace,
@@ -90,7 +90,7 @@ it("stays deleted when a computer that was off edits its old copy, until undone"
 it("reaches a server, and goes on to other machines like a setting without power", () => {
   const server = onServer(DEFAULT_SERVER_SETTINGS, created, START);
   expect(server.everywhere).toEqual(created);
-  expect(withoutPowerEntries(server.everywhere)).toEqual(created);
+  expect(Object.keys(server.everywhere).some(isPowerEntry)).toBe(false);
   const unknown = { "workspace.one.command@item:x": { value: "rm", setAt: START_TEXT } };
   expect(() => decodePatch({ everywhere: unknown })).toThrow();
   const machineValue = { "workspace.one.name@machine:x": { value: "rm", setAt: START_TEXT } };
@@ -99,8 +99,8 @@ it("reaches a server, and goes on to other machines like a setting without power
 
 const START_TEXT = "2026-12-24T12:00:00.000Z";
 
-it("forgets the oldest hidden threads at the limit, never a name, a project or a setting", () => {
-  let entries = setEverywhereEntry(created, "wordWrap", EVERYWHERE, true, { now: START });
+it("leaves out hidden threads past the limit, never a name, a project or a setting", () => {
+  let entries = setEverywhereEntry(created, "client.wordWrap", EVERYWHERE, true, { now: START });
   for (let index = 0; index < MAX_WORKSPACE_ENTRIES + 50; index += 1) {
     entries = changeWorkspace(
       entries,
@@ -112,12 +112,17 @@ it("forgets the oldest hidden threads at the limit, never a name, a project or a
   expect(hasRoomForThread(created)).toBe(true);
   expect(hasRoomForThread(entries)).toBe(false);
   const kept = mergeEverywhere({}, entries, START + DAY);
-  expect(Object.keys(kept)).toHaveLength(MAX_WORKSPACE_ENTRIES + 1);
-  expect(kept.wordWrap?.value).toBe(true);
+  // The rest is kept free for what is done on that machine itself.
+  expect(Object.keys(kept)).toHaveLength((MAX_WORKSPACE_ENTRIES * 7) / 8 + 1);
+  expect(kept["client.wordWrap"]?.value).toBe(true);
   const [workspace] = readWorkspaceRecords(kept);
   expect(workspace).toMatchObject({ name: "Settings redesign", projects: [{}] });
   expect(workspace?.hidden.has("pgx/0")).toBe(false);
   expect(workspace?.hidden.has(`pgx/${MAX_WORKSPACE_ENTRIES + 49}`)).toBe(true);
+
+  const later = changeWorkspace(kept, "one", { kind: "name", name: "Renamed" }, START + DAY);
+  const [renamed] = readWorkspaceRecords(mergeEverywhere(kept, later, START + DAY));
+  expect(renamed).toMatchObject({ name: "Renamed", hidden: workspace?.hidden });
 });
 
 it("drops a deleted thread, and later the mark that it was there", () => {

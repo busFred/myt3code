@@ -80,6 +80,10 @@ const workspaceRank = (key: string) => {
   if (parsed === null || "fact" in parsed) return 0;
   return parsed.member === "project" ? 1 : 2;
 };
+const byRankThenNewest = (
+  [leftKey, left]: readonly [string, EverywhereEntry],
+  [rightKey, right]: readonly [string, EverywhereEntry],
+) => workspaceRank(leftKey) - workspaceRank(rightKey) || right.setAt.localeCompare(left.setAt);
 const SHARES = [
   { ofWorkspaces: false, entries: MAX_ENTRIES, bytes: MAX_TOTAL_BYTES },
   { ofWorkspaces: true, entries: MAX_WORKSPACE_ENTRIES, bytes: MAX_WORKSPACE_BYTES },
@@ -103,17 +107,48 @@ export type EverywhereSettings = typeof Entries.Type;
 const isEverywhereSettings: (entries: EverywhereSettings) => boolean =
   Schema.is(EverywhereSettings);
 
-/** Within the limits, dropping the oldest entries first. */
+/** Of each share, what other copies may fill; the rest is for choices made on this copy. */
+const INCOMING_PART = 7 / 8;
+
+/**
+ * `current` with those of `incoming` that fit, the newest first. Nothing is ever dropped to make
+ * room: a machine's own difference may be what keeps an everywhere value from applying to it.
+ */
+export function addEverywhereEntries(
+  current: EverywhereSettings,
+  incoming: EverywhereSettings,
+): EverywhereSettings {
+  const next: Record<string, EverywhereEntry> = { ...current };
+  for (const share of SHARES) {
+    const own = shareOf(current, share);
+    let count = own.length;
+    let total = own.reduce((sum, [key, entry]) => sum + bytes({ [key]: entry }), 2);
+    for (const [key, entry] of shareOf(incoming, share).sort(byRankThenNewest)) {
+      const before = current[key];
+      const more = bytes({ [key]: entry }) - (before === undefined ? 0 : bytes({ [key]: before }));
+      if (
+        !fits(key, entry) ||
+        (before === undefined && count >= share.entries * INCOMING_PART) ||
+        (more > 0 && total + more > share.bytes * INCOMING_PART)
+      ) {
+        continue;
+      }
+      next[key] = entry;
+      total += more;
+      if (before === undefined) count += 1;
+    }
+  }
+  return next;
+}
+
+/** Entries read from outside, within the limits: the oldest are dropped first. */
 export function fitEverywhereSettings(entries: EverywhereSettings): EverywhereSettings {
   if (isEverywhereSettings(entries)) return entries;
   const kept: Record<string, EverywhereEntry> = {};
   for (const share of SHARES) {
     let count = 0;
     let total = 2;
-    for (const [key, entry] of shareOf(entries, share).sort(
-      ([leftKey, left], [rightKey, right]) =>
-        workspaceRank(leftKey) - workspaceRank(rightKey) || right.setAt.localeCompare(left.setAt),
-    )) {
+    for (const [key, entry] of shareOf(entries, share).sort(byRankThenNewest)) {
       if (count === share.entries) break;
       const size = bytes({ [key]: entry });
       if (!fits(key, entry) || total + size > share.bytes) continue;
@@ -140,8 +175,6 @@ export const ReadableEverywhereSettings = Schema.Record(Schema.String, Schema.Un
   ),
 );
 
-/** Two linked machines bring each other up to date: each sends what it has and keeps the newest. */
-export const PeerLinkEverywhereRequest = Schema.Struct({ entries: ReadableEverywhereSettings });
-export type PeerLinkEverywhereRequest = typeof PeerLinkEverywhereRequest.Type;
+/** What a machine that links here fetches, to keep what is newer. */
 export const PeerLinkEverywhereResponse = Schema.Struct({ entries: ReadableEverywhereSettings });
 export type PeerLinkEverywhereResponse = typeof PeerLinkEverywhereResponse.Type;
