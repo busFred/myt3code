@@ -17,7 +17,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 // It affects only the caller's thread, so read-only sandboxes and plan mode may use it.
 const SendToUserTool = Tool.make(SEND_TO_USER_TOOL_NAME, {
   description:
-    "Show the user a Markdown message in this thread, exactly as written, before your turn ends. Use it for content the user must read in full mid-turn, such as a draft, a code block, or what a question you are about to ask refers to. Don't repeat it in your reply.",
+    "Show the user a Markdown message in this thread, exactly as written, before your turn ends. Use it for content the user must read in full mid-turn, such as a draft, a code block, or what a question you are about to ask refers to: sent directly before a question that waits, it shows on that card too. Don't repeat it in your reply.",
   parameters: Schema.Struct({
     message: Schema.String.check(
       Schema.isMinLength(1),
