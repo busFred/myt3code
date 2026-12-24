@@ -35,6 +35,9 @@ stops the service may therefore die at that moment, and must have arranged the r
   trigger fires and the launcher registers the normal task again. From inside the service this work
   is refused.
 - Publishing a new version replaces nothing, so it must not stop the service.
+- From inside, the new version is selected before the desktop app's installer runs and the service
+  restarts after it. The installer reopens the app, which must find the restart pending: it then
+  waits up to two minutes instead of offering the same update.
 
 ## Version order
 

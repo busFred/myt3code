@@ -1,7 +1,12 @@
 import * as NodeSqlite from "node:sqlite";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import { SERVICE_RESTART_PENDING_FILE } from "@t3tools/shared/bootServiceUnitPath";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -233,6 +238,31 @@ it.layer(NodeServices.layer)("service version on attach", (it) => {
     { version: "1.2.3", responses: [0, 0], exits: [1, 0], updates: 2, expectedVersion: "1.2.4" },
     { version: "1.2.3", responses: [0, 1], exits: [1], updates: 1, expectedVersion: "1.2.3" },
     { version: "1.2.4", responses: [], exits: [], updates: 0, expectedVersion: "1.2.4" },
+    // An update is already restarting the service: wait for it, and ask only if it never comes.
+    {
+      version: "1.2.3",
+      responses: [],
+      exits: [],
+      updates: 0,
+      expectedVersion: "1.2.4",
+      pending: "switches",
+    },
+    {
+      version: "1.2.3",
+      responses: [1],
+      exits: [],
+      updates: 0,
+      expectedVersion: "1.2.3",
+      pending: "never comes",
+    },
+    {
+      version: "1.2.3",
+      responses: [1],
+      exits: [],
+      updates: 0,
+      expectedVersion: "1.2.3",
+      pending: "old",
+    },
     { version: "1.2.5", responses: [], exits: [], updates: 0, expectedVersion: "1.2.5" },
     {
       version: "1.2.3",
@@ -251,7 +281,7 @@ it.layer(NodeServices.layer)("service version on attach", (it) => {
       expectedVersion: "1.2.4",
       pairFails: true,
     },
-  ])("v$version, responses=$responses, pairFails=$pairFails", (input) =>
+  ])("v$version, responses=$responses, pairFails=$pairFails, pending=$pending", (input) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -274,6 +304,17 @@ it.layer(NodeServices.layer)("service version on attach", (it) => {
         }),
         (db) => Effect.sync(() => db.close()),
       );
+      const pendingPath = path.join(baseDir, "runtime", SERVICE_RESTART_PENDING_FILE);
+      if (input.pending !== undefined) {
+        yield* TestClock.setTime(Duration.toMillis(Duration.days(1)));
+        yield* fs.makeDirectory(path.dirname(pendingPath));
+        yield* fs.writeFileString(pendingPath, "1.2.4\n");
+        const writtenAt =
+          Duration.toSeconds(Duration.days(1)) - (input.pending === "old" ? 600 : 5);
+        yield* fs.utimes(pendingPath, writtenAt, writtenAt);
+      }
+      const waits = input.pending === "switches" || input.pending === "never comes";
+      const waiting = yield* Deferred.make<void>();
       let updates = 0;
       let dialogs = 0;
       let splashes = 0;
@@ -325,7 +366,19 @@ it.layer(NodeServices.layer)("service version on attach", (it) => {
         );
       });
       yield* Effect.gen(function* () {
-        const result = yield* prepareLocalBackend();
+        const preparing = yield* Effect.forkChild(prepareLocalBackend());
+        if (waits) {
+          yield* Deferred.await(waiting);
+          assert.equal(dialogs, 0);
+          if (input.pending === "switches") {
+            yield* fs.writeFileString(
+              runtimePath,
+              JSON.stringify({ ...owner, serverVersion: "1.2.4" }),
+            );
+          }
+          yield* TestClock.adjust(Duration.minutes(2));
+        }
+        const result = yield* Fiber.join(preparing);
         assert.equal(result, input.result ?? "attach");
         const state = yield* DesktopState.DesktopState;
         const attachment = yield* Ref.get(state.localBackendAttachment);
@@ -338,7 +391,7 @@ it.layer(NodeServices.layer)("service version on attach", (it) => {
         } else assert.isTrue(Option.isNone(attachment));
         assert.equal(updates, input.updates);
         assert.equal(dialogs, input.responses.length);
-        assert.equal(splashes, input.updates > 0 ? 1 : 0);
+        assert.equal(splashes, input.updates > 0 || waits ? 1 : 0);
         assert.equal(
           (yield* (yield* DesktopAppSettings.DesktopAppSettings).get).closeWindowBehavior,
           "ask",
@@ -374,7 +427,7 @@ it.layer(NodeServices.layer)("service version on attach", (it) => {
             Layer.mock(DesktopWindow.DesktopWindow, {
               showUpdatingServiceSplash: Effect.sync(() => {
                 splashes++;
-              }),
+              }).pipe(Effect.andThen(Deferred.succeed(waiting, undefined)), Effect.asVoid),
             }),
             Layer.succeed(
               HttpClient.HttpClient,

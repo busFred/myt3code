@@ -837,6 +837,13 @@ const performUpdate = Effect.fn("cli.update.run")(function* (
       );
     }
   }
+  const restartsAroundItself =
+    platform === "win32" && insideService && restartService && serviceInstalled && !serviceCurrent;
+  if (updateApp && restartsAroundItself && appPlan?.handoff === true) {
+    // That installer outlives this t3, but not the service's restart, which would cut it short.
+    updateApp = false;
+    appNote = "The desktop app was left as is. It downloads this version when you next open it.";
+  }
   // Only the app had anything to do here, so the runtime and launchers stay as they are.
   const appOnly = executableCurrent && serviceCurrent && !replace && !launcherStale;
   if (appOnly && !updateApp) {
@@ -984,7 +991,10 @@ const performUpdate = Effect.fn("cli.update.run")(function* (
         }).pipe(Effect.ensuring(Effect.sync(progress.finish)))
       : undefined;
   // Run from the app's own executable on Windows, its installer would close this t3, so it runs last.
-  const appOutcome = appPlan?.handoff === true ? undefined : appStep && (yield* appStep);
+  const awaitedAppStep = appPlan?.handoff === true ? undefined : appStep;
+  // The installer reopens the app. With the service's version selected before it and the restart
+  // after it, the app finds a restart pending and waits instead of offering the same update.
+  let appOutcome = restartsAroundItself ? undefined : awaitedAppStep && (yield* awaitedAppStep);
 
   // Use today's service manager for the target version. Inside the service it hands off to
   // the target CLI, so stopping this process cannot interrupt the switch.
@@ -1027,6 +1037,7 @@ const performUpdate = Effect.fn("cli.update.run")(function* (
   if (servicePlan?.restart !== undefined) {
     deferred.restart = { run: servicePlan.restart, version: targetVersion };
   }
+  if (restartsAroundItself && awaitedAppStep !== undefined) appOutcome = yield* awaitedAppStep;
 
   // A handed-off service install rewrites the unit later, while the old launcher may be stopped.
   if (servicePlan?.handedOff !== true) {
