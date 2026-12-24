@@ -116,6 +116,8 @@ import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
+import { listNeedsYou, type NeedsYouEntry, type NeedsYouKind } from "./sidebar/needsYou.logic";
+import { createNeedsYouFlash } from "./sidebar/needsYouFlash";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
 import {
   isSubfolderOfRepositoryGroup,
@@ -526,6 +528,7 @@ function threadShellKey(thread: Pick<SidebarThreadSummary, "environmentId" | "id
 const NO_SESSION_DATA = Atom.make(null);
 const NO_SORTABLE_ITEMS: readonly SidebarListItem[] = [];
 const NO_DRAGGED_ORDER: readonly string[] = [];
+const NO_NEEDS_YOU: readonly NeedsYouEntry[] = [];
 function resolveDraggedSettledOrder(
   drag: { readonly activeKey: string; readonly occurredAt: string },
   threadByKey: ReadonlyMap<string, EnvironmentThreadShell>,
@@ -566,6 +569,8 @@ function useSidebarThreads(input: {
   // Set in boring mode: the project groups to fold active threads into, in order.
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
   readonly vscodeLayout: boolean;
+  /** Each session's subagents and side chats, by its key. */
+  readonly childrenBySession: ReadonlyMap<string, readonly EnvironmentThreadShell[]> | undefined;
   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
 }) {
@@ -582,6 +587,7 @@ function useSidebarThreads(input: {
     departingThreadKey,
     folderGroups,
     vscodeLayout,
+    childrenBySession,
     keepEmptyFolders: keepEmpty,
   } = input;
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
@@ -644,8 +650,33 @@ function useSidebarThreads(input: {
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
-  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
-    partition;
+  const { snoozedThreads, settledThreads } = partition;
+  const openThreads = [
+    ...partition.pinnedThreads,
+    ...partition.activeThreads,
+    ...partition.workingThreads,
+  ];
+  const needsYou = vscodeLayout
+    ? listNeedsYou({
+        threads: openThreads,
+        sectionThreadsOf: (key) =>
+          sectionsByOwner
+            .get(key)
+            ?.flatMap(({ open }) =>
+              open.filter((thread) => !effectiveSnoozed(thread, { now: partition.snoozeNow })),
+            ) ?? EMPTY_THREADS,
+        childrenOf: (key) => childrenBySession?.get(key) ?? EMPTY_THREADS,
+      })
+    : NO_NEEDS_YOU;
+  // A session that waits for the user lists in Needs you instead of its own place.
+  const needsYouKeys = new Set(needsYou.map(({ key }) => key));
+  const inPlace = (list: readonly EnvironmentThreadShell[]) =>
+    needsYouKeys.size === 0
+      ? list
+      : list.filter((thread) => !needsYouKeys.has(threadShellKey(thread)));
+  const pinnedThreads = inPlace(partition.pinnedThreads);
+  const activeThreads = inPlace(partition.activeThreads);
+  const workingThreads = inPlace(partition.workingThreads);
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
@@ -688,7 +719,12 @@ function useSidebarThreads(input: {
   const projectFolders =
     folderGroups === null
       ? null
-      : groupSidebarThreadsByProject(folderGroups, activeThreads, keepEmpty).map((folder) => {
+      : groupSidebarThreadsByProject(
+          folderGroups,
+          // All of them, so a project keeps its folder and count while its sessions wait on top.
+          partition.activeThreads,
+          keepEmpty,
+        ).map((folder) => {
           const collapsed = !resolveProjectExpanded(
             projectExpandedById,
             sidebarFolderExpansionKeys(folder.group),
@@ -698,14 +734,15 @@ function useSidebarThreads(input: {
           const previewCount = collapsed ? 0 : PROJECT_FOLDER_PREVIEW_COUNT;
           const sorted =
             vscodeLayout && !collapsed
-              ? adjacentGroupMembers(bySessionActivity(folder.threads))
-              : folder.threads;
+              ? adjacentGroupMembers(bySessionActivity(inPlace(folder.threads)))
+              : inPlace(folder.threads);
           const tail = sorted.slice(previewCount);
           const hidden = tail.filter((thread) => threadShellKey(thread) !== routeRowThreadKey);
           const listsAll = showAll || hidden.length === 0;
           return {
             group: folder.group,
             collapsed,
+            sessionCount: folder.threads.length,
             threads: listsAll
               ? sorted
               : [...sorted.slice(0, previewCount), ...routeThreadOnly(tail, routeRowThreadKey)],
@@ -732,6 +769,7 @@ function useSidebarThreads(input: {
         )
       : [];
   const listedThreads = [
+    ...needsYou.map(({ thread }) => thread),
     ...pinnedThreads,
     ...(projectFolders === null
       ? activeThreads
@@ -752,9 +790,9 @@ function useSidebarThreads(input: {
   for (const [list, section] of [
     // Their rows act and drag as the active ones do.
     [sectionThreads, "active"],
-    [pinnedThreads, "pinned"],
-    [activeThreads, "active"],
-    [workingThreads, "working"],
+    [partition.pinnedThreads, "pinned"],
+    [partition.activeThreads, "active"],
+    [partition.workingThreads, "working"],
     [snoozedThreads, "snoozed"],
     [settledThreads, "settled"],
   ] as const) {
@@ -762,18 +800,23 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    needsYou,
+    // With the threads of their sections, which stepping visits after them.
+    needsYouRowKeys: new Set([
+      ...needsYouKeys,
+      ...needsYou.flatMap(({ key }) =>
+        (sectionsByOwner.get(key) ?? []).flatMap(({ open }) => open.map(threadShellKey)),
+      ),
+    ]),
+    pinnedThreads,
+    activeThreads,
+    workingThreads,
     workingShelfEnabled,
     threads,
     searchableThreads:
       optimisticDrop === null
         ? partition.searchableThreads
-        : [
-            ...pinnedThreads,
-            ...activeThreads,
-            ...workingThreads,
-            ...snoozedThreads,
-            ...settledThreads,
-          ],
+        : [...openThreads, ...snoozedThreads, ...settledThreads],
     settledVisibleCount,
     settledCount,
     olderSettledShelf,
@@ -1616,6 +1659,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
 
   const {
+    needsYou,
+    needsYouRowKeys,
     pinnedThreads,
     draggableThreadKeys,
     activeThreads,
@@ -1668,6 +1713,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     routeRowThreadKey: routeListedThreadKey,
     departingThreadKey,
     vscodeLayout,
+    childrenBySession: sessionChildren?.childrenBySession,
     folderGroups:
       boringSidebarEnabled || vscodeLayout
         ? scopedProjectGroups.length === 0
@@ -1829,11 +1875,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     draftTerminalLabels,
     excludedEnvironmentIds,
   );
-  // Draft rows sit above the threads, so jumps and traversal reach them first.
+  // Draft rows sit above the threads, below Needs you, so jumps and traversal follow that order.
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = showThreadList ? draftIds : EMPTY_DRAFT_IDS;
   const draftIdByRowKey = new Map<string, DraftId>(listedDraftIds.map((id) => [`draft:${id}`, id]));
-  const orderedRowKeys = [...draftIdByRowKey.keys(), ...orderedThreadKeys];
+  const orderedRowKeys = [
+    ...orderedThreadKeys.filter((key) => needsYouRowKeys.has(key)),
+    ...draftIdByRowKey.keys(),
+    ...orderedThreadKeys.filter((key) => !needsYouRowKeys.has(key)),
+  ];
   const routeDraftRowKey = `draft:${routeDraftIdForRows}`;
   const routeRowKey = draftIdByRowKey.has(routeDraftRowKey) ? routeDraftRowKey : routeRowThreadKey;
 
@@ -2686,6 +2736,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     showThreadList &&
     draftIds.length === 0 &&
     !hasProjectFolders &&
+    needsYou.length === 0 &&
     pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
       0 &&
     (settledCount === 0 || scopedProjectGroups.length > 0);
@@ -2751,7 +2802,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
       !hasProjectFolders &&
-      pinnedThreads.length +
+      needsYou.length +
+        pinnedThreads.length +
         activeThreads.length +
         workingThreads.length +
         snoozedThreads.length +
@@ -2818,13 +2870,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       dragState !== null &&
       !draggingShelfRow &&
       !placement.homeByThread.has(dragState.activeKey) &&
+      !needsYou.some(({ key }) => key === dragState.activeKey) &&
       !sidebarListItems.some((item) => item.kind !== "marker" && item.key === dragState.activeKey)
     ) {
       cancelThreadDrag();
     }
-  }, [cancelThreadDrag, dragState, draggingShelfRow, placement, sidebarListItems]);
+  }, [cancelThreadDrag, dragState, draggingShelfRow, needsYou, placement, sidebarListItems]);
   // Only order, section, or draft changes need layout reads and motion.
   const listMotionLayoutKey = [
+    needsYou.map(({ key }) => key).join("\n"),
     sidebarListItemsKey,
     projectFolders
       ?.map(
@@ -2852,6 +2906,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     previousShelfLayoutKeyRef.current = shelfLayoutKey;
     listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
   }, [listMotionPass, shelfLayoutKey]);
+  const [flashNeedsYou] = useState(createNeedsYouFlash);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- plays the browser animation on a row that just began to wait
+  useLayoutEffect(() => {
+    flashNeedsYou(threadListRef.current, needsYou);
+  }, [flashNeedsYou, needsYou]);
   const handleThreadDragOver = (event: DragOverEvent) => {
     const target = event.over
       ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))
@@ -4396,6 +4455,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       section: SidebarSection,
                       // The tree row of the project folder this row sits in.
                       folderRow?: string,
+                      needsYouKind?: NeedsYouKind,
                     ) => {
                       const threadKey = scopedThreadKey(
                         scopeThreadRef(thread.environmentId, thread.id),
@@ -4488,9 +4548,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           wokeAt={threadWokeAt(thread, { now: snoozeNow })}
                           isActive={active}
                           sessionRow={vscodeLayout}
+                          needsYou={needsYouKind}
                           onMovePin={
                             vscodeLayout &&
                             section === "pinned" &&
+                            needsYouKind === undefined &&
                             draggableThreadKeys.has(threadKey)
                               ? movePin
                               : undefined
@@ -4566,6 +4628,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const from =
                       isContextDrag || draggedOutline ? null : (dragState?.activeSection ?? null);
                     const items: ReactNode[] = [
+                      needsYou.length > 0 ? (
+                        <li
+                          key="needs-you-header"
+                          className="flex h-6 list-none items-center gap-1.5 px-1.5 text-xs font-semibold text-sidebar-foreground"
+                        >
+                          <span className="truncate">{gt({
+                            context: "sidebar section: sessions that wait for the user",
+                          })`Needs you`}</span>
+                          <span className="tabular-nums">{needsYou.length}</span>
+                        </li>
+                      ) : null,
+                      ...needsYou.map(({ key, thread, kind }) =>
+                        renderThreadRow(
+                          thread,
+                          sectionByThreadKey.get(key) ?? "active",
+                          undefined,
+                          kind,
+                        ),
+                      ),
                       <SidebarDraftBlock
                         key="draft-sessions"
                         draftIds={draftIds}
@@ -4707,11 +4788,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               onDragProject={manualProjectOrder ? setDraggedProjectKey : undefined}
                               draggedProject={draggedProject}
                               onDropProject={dropProject}
-                              sessionCount={
-                                vscodeLayout
-                                  ? folder.threads.length + folder.hiddenThreads.length
-                                  : undefined
-                              }
+                              sessionCount={vscodeLayout ? folder.sessionCount : undefined}
                               onToggle={toggleProjectFolder}
                               onNewThread={startThreadInProjectFolder}
                               onContextMenu={handleProjectFolderContextMenu}
@@ -4997,11 +5074,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 workspaceId={workspaceId}
                                 threads={hiddenThreads}
                                 preferences={shelfPreferences}
-                                providerOf={(thread) =>
-                                  providerEntriesByEnvironment
-                                    .get(thread.environmentId)
-                                    ?.get(thread.modelSelection.instanceId) ?? null
-                                }
                               />
                             )
                           }

@@ -26,6 +26,7 @@ import * as Option from "effect/Option";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
 import {
+  BanIcon,
   BotIcon,
   CalendarClockIcon,
   CheckIcon,
@@ -37,7 +38,9 @@ import {
   type LucideIcon,
   MessageSquareIcon,
   MessagesSquareIcon,
+  PauseIcon,
   ServerIcon,
+  TerminalIcon,
 } from "lucide-react";
 import { serverEnvironment } from "~/state/server";
 import { environmentSummaries } from "~/state/presentation";
@@ -58,6 +61,8 @@ import { textDirection } from "~/textDirection";
 import { useUiStateStore } from "~/uiStateStore";
 import { TASK_STEP_STATUS_LABEL } from "../chat/ThreadDetailsTasks";
 import { startSidebarChatDrag } from "../chat/threadContextDrag";
+import { SESSION_ROW_START, type SessionRowPlace } from "./sessionRowStart";
+import { SECTION_SEPARATOR_CLASS_NAME, SidebarSectionLine } from "./SidebarSectionLine";
 import { threadRelationshipStatusLabel } from "../chat/ThreadRelationshipIcon";
 import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
@@ -65,13 +70,12 @@ import { openDiscoveredPort } from "../preview/openDiscoveredPort";
 import { showPreviewTab } from "../preview/showPreviewPopup";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { resolveSidebarStatusDot } from "./SidebarStatusDot";
+import { resolveSidebarStatusDot, SidebarRowDot } from "./SidebarStatusDot";
 import { ThreadTitleInput } from "../ThreadTitleInput";
 import { ThreadSectionsContext } from "./threadSectionsContext";
 import {
   RelativeTimeLabel,
   resolveSidebarThreadStatus,
-  SidebarAgentIcon,
   type SidebarProviderEntry,
   SidebarRowTime,
 } from "./SidebarThreadRow";
@@ -228,7 +232,7 @@ export type SidebarSessionChildrenProps = {
   onNavigate: (event: MouseEvent, ref: ScopedThreadRef) => void;
   collapsedGroups: ReadonlySet<string>;
   onToggleGroup: (group: string) => void;
-  inProjectFolder: boolean;
+  place: SessionRowPlace;
   sectionThreadCount: number;
   /** The section that lists the open thread, and that thread. */
   sectionReveal: string | null;
@@ -248,6 +252,8 @@ export type SidebarSessionControlsProps = Omit<
   serverEnvironmentId: EnvironmentId | null;
   /** Set on the open session's row, whose detail the chat already loaded. */
   tasksLoaded: boolean;
+  /** Whether a session with threads in sections starts open. */
+  startsOpen: boolean;
 };
 
 export function SidebarSessionControls(props: SidebarSessionControlsProps) {
@@ -271,7 +277,7 @@ export function SidebarSessionControls(props: SidebarSessionControlsProps) {
   // Nested chats open only from the chevron; opening the session itself leaves them as they were.
   // Threads in sections are listed nowhere else, so a session that has some starts open.
   const [expandedChoice, setChatsExpanded] = useState<boolean | null>(null);
-  const chatsExpanded = expandedChoice ?? props.sectionThreadCount > 0;
+  const chatsExpanded = expandedChoice ?? (props.startsOpen && props.sectionThreadCount > 0);
   const [collapsedChildGroups, setCollapsedChildGroups] = useState<ReadonlySet<string>>(
     new Set(["side-chats", "subagents", "browser", "servers", "tasks", "automations"]),
   );
@@ -304,17 +310,14 @@ export function SidebarSessionControls(props: SidebarSessionControlsProps) {
               event.stopPropagation();
               setChatsExpanded(!chatsExpanded);
             }}
-            className={cn(
-              "absolute top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              props.inProjectFolder ? "start-2.5" : "start-0.5",
-            )}
+            className="absolute end-0 top-0 flex h-7 w-6 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
         }
         label={chatsLabel}
       >
         <ChevronRightIcon
           aria-hidden
-          className={cn("size-3.5 transition-transform", chatsExpanded && "rotate-90")}
+          className={cn("size-3.5 shrink-0 transition-transform", chatsExpanded && "rotate-90")}
         />
       </SharedTooltipTrigger>
       {chatsExpanded ? (
@@ -346,7 +349,7 @@ const threadRowKey = (thread: EnvironmentThreadShell) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
 const CHILD_ROW_CLASS =
-  "flex w-full cursor-pointer items-start gap-2 rounded-md py-1.25 ps-1 pe-2.5 text-start text-sidebar-foreground outline-none select-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  "relative flex w-full cursor-pointer items-start gap-2 rounded-md py-1.25 ps-6.25 pe-2.5 text-start text-sidebar-foreground outline-none select-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 const CHILD_TITLE_CLASS = "line-clamp-2 min-w-0 flex-1 break-words";
 
 type SessionItemRowProps = {
@@ -457,7 +460,7 @@ function LabelledSections(props: {
       label={section.name}
       items={section.open}
       settledItems={section.settled}
-      itemClassName={SECTION_SESSION_CLASS}
+      drawsOwnLine
       revealKey={props.revealKey}
       itemKey={threadRowKey}
       renderItem={(thread, parentRowId) => (
@@ -475,7 +478,19 @@ const TASK_STEP_ICON = {
   pending: <CircleIcon aria-hidden className="size-3.5 opacity-50" />,
 } satisfies Record<SessionTaskStep["status"], ReactNode>;
 
-/** A side chat or subagent: the same agent icon, title and time as a session's own row. */
+const TASK_STEP_PLACE = <span className="absolute start-2.75 top-1.75 inline-flex" />;
+
+/** A state at the end of a row: an icon, with its words in the hint and for screen readers. */
+function RowState(props: { icon: LucideIcon; label: string }) {
+  return (
+    <SharedTooltipTrigger render={<span className="flex h-4.5 items-center" />} label={props.label}>
+      <props.icon aria-hidden className="size-3.5" />
+      <span className="sr-only">{props.label}</span>
+    </SharedTooltipTrigger>
+  );
+}
+
+/** A side chat or subagent: the same dot, title and time as a session's own row. */
 function SessionThreadRow(props: {
   thread: EnvironmentThreadShell;
   groupKey: string;
@@ -507,13 +522,16 @@ function SessionThreadRow(props: {
   const providerLabel =
     provider?.displayName ?? thread.runtime?.providerName ?? thread.providerInstanceId;
   const [renaming, setRenaming] = useState(false);
-  const icon = (
-    <SidebarAgentIcon dot={resolveSidebarStatusDot(status, isUnread)} provider={provider} />
+  const dot = (
+    <SidebarRowDot
+      dot={resolveSidebarStatusDot(status, isUnread)}
+      className={SESSION_ROW_START.list.dot}
+    />
   );
   if (renaming) {
     return (
       <div className={CHILD_ROW_CLASS} onPointerDown={stopPropagation}>
-        {icon}
+        {dot}
         <ThreadTitleInput threadRef={ref} title={thread.title} onDone={() => setRenaming(false)} />
       </div>
     );
@@ -548,7 +566,7 @@ function SessionThreadRow(props: {
         />
       }
     >
-      {icon}
+      {dot}
       <span className={CHILD_TITLE_CLASS} dir={textDirection(thread.title)}>
         {thread.title}
       </span>
@@ -569,7 +587,8 @@ function SessionThreadRow(props: {
 function SessionSectionRows<A>(props: {
   parentKey: string;
   items: readonly A[];
-  itemClassName?: string | undefined;
+  /** Its rows are session rows, which bring their line and separator along. */
+  drawsOwnLine?: boolean | undefined;
   /** An item the list mounts wherever it stands. */
   revealKey?: string | null | undefined;
   itemKey: (item: A) => string;
@@ -585,12 +604,14 @@ function SessionSectionRows<A>(props: {
   return (
     <>
       {items.slice(0, limit).map((item) => (
-        <li key={props.itemKey(item)} className={props.itemClassName ?? SECTION_ITEM_CLASS}>
+        <li key={props.itemKey(item)} className={props.drawsOwnLine ? "ms-1" : SECTION_ITEM_CLASS}>
+          {props.drawsOwnLine ? null : <SidebarSectionLine />}
           {props.renderItem(item, parentKey)}
         </li>
       ))}
       {more > 0 ? (
         <li className={SECTION_ITEM_CLASS}>
+          <SidebarSectionLine />
           <button
             type="button"
             data-sidebar-row={`${parentKey}:more`}
@@ -605,9 +626,7 @@ function SessionSectionRows<A>(props: {
   );
 }
 
-const SECTION_ITEM_CLASS = "ms-5.5 border-t border-sidebar-border";
-// A session's row brings its own chevron, so it starts further left for its icon to line up.
-const SECTION_SESSION_CLASS = "ms-1.5 border-t border-sidebar-border";
+const SECTION_ITEM_CLASS = cn("ms-1", SECTION_SEPARATOR_CLASS_NAME);
 
 /** One heading under a session with its rows, and the settled ones folded into a last line. */
 function SessionSection<A>(props: {
@@ -621,7 +640,8 @@ function SessionSection<A>(props: {
   badgeClassName?: string | undefined;
   expanded: boolean;
   onToggle: () => void;
-  itemClassName?: string | undefined;
+  /** Its rows are session rows, which bring their line and separator along. */
+  drawsOwnLine?: boolean | undefined;
   revealKey?: string | null | undefined;
   itemKey: (item: A) => string;
   renderItem: (item: A, parentKey: string) => ReactNode;
@@ -664,13 +684,14 @@ function SessionSection<A>(props: {
           <SessionSectionRows
             parentKey={sectionKey}
             items={items}
-            itemClassName={props.itemClassName}
+            drawsOwnLine={props.drawsOwnLine}
             revealKey={revealKey}
             itemKey={props.itemKey}
             renderItem={props.renderItem}
           />
           {settledItems.length > 0 ? (
             <li className={SECTION_ITEM_CLASS}>
+              <SidebarSectionLine />
               <button
                 type="button"
                 data-sidebar-row={settledKey}
@@ -678,11 +699,14 @@ function SessionSection<A>(props: {
                 aria-expanded={settledOpen}
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={() => setSettledOpen(!settledOpen)}
-                className={cn(CHILD_ROW_CLASS, "gap-1.5 text-sidebar-muted-foreground")}
+                className={cn(CHILD_ROW_CLASS, "text-sidebar-muted-foreground")}
               >
                 <ChevronRightIcon
                   aria-hidden
-                  className={cn("mt-0.5 size-3.5 shrink-0", settledOpen && "rotate-90")}
+                  className={cn(
+                    "absolute start-2.75 top-1.75 size-3.5",
+                    settledOpen && "rotate-90",
+                  )}
                 />
                 <T>
                   Settled <Var>{settledItems.length}</Var>
@@ -694,7 +718,7 @@ function SessionSection<A>(props: {
             <SessionSectionRows
               parentKey={settledKey}
               items={settledItems}
-              itemClassName={props.itemClassName}
+              drawsOwnLine={props.drawsOwnLine}
               revealKey={revealKey}
               itemKey={props.itemKey}
               renderItem={props.renderItem}
@@ -791,8 +815,8 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
     <div
       className={cn(
         "mb-1 min-w-0 border-s border-sidebar-border text-sm leading-4.5 text-sidebar-foreground",
-        // Under the middle of the session's own chevron.
-        props.inProjectFolder ? "ms-4.5" : "ms-2.5",
+        // Under the middle of the session's own dot.
+        SESSION_ROW_START[props.place].items,
       )}
     >
       <ul>
@@ -832,12 +856,21 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
               rowKey={`${groupKey}:${tab.ownerKey}:${tab.tabId}`}
               groupKey={groupKey}
               title={tab.title ?? gt`Browser`}
-              status={[
-                tab.agent ? gt({ context: "an agent controls this browser tab" })`Agent` : null,
-                ownerTitle(tab.ownerKey),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              status={
+                tab.agent || ownerTitle(tab.ownerKey) !== null ? (
+                  <RowState
+                    icon={tab.agent ? BotIcon : MessageSquareIcon}
+                    label={[
+                      tab.agent
+                        ? gt({ context: "an agent controls this browser tab" })`Agent`
+                        : null,
+                      ownerTitle(tab.ownerKey),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                ) : null
+              }
               onClick={(event) => openBrowserTab(event, tab)}
             />
           )}
@@ -862,14 +895,19 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                 title={gt({
                   context: "a dev server's name and address",
                 })`${{ name }} · localhost:${{ port: server.port }}`}
-                status={[
-                  server.terminal === null
-                    ? gt({ context: "who started a dev server" })`Agent`
-                    : gt({ context: "who started a dev server" })`Terminal`,
-                  ownerTitle(ownerKey),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                status={
+                  <RowState
+                    icon={server.terminal === null ? BotIcon : TerminalIcon}
+                    label={[
+                      server.terminal === null
+                        ? gt({ context: "who started a dev server" })`Agent`
+                        : gt({ context: "who started a dev server" })`Terminal`,
+                      ownerTitle(ownerKey),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                }
                 onClick={(event) => void openServer(event, entry)}
               />
             );
@@ -891,7 +929,7 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
               groupKey={groupKey}
               icon={
                 <SharedTooltipTrigger
-                  render={<span className="mt-0.5 inline-flex shrink-0" />}
+                  render={TASK_STEP_PLACE}
                   label={messages(TASK_STEP_STATUS_LABEL[step.status])}
                 >
                   {TASK_STEP_ICON[step.status]}
@@ -915,14 +953,20 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
               groupKey={groupKey}
               title={task.title}
               status={
-                task.blockedByPolicy ??
-                (task.enabled ? (
-                  task.nextRunAt ? (
-                    <ScheduledRelativeLabel value={task.nextRunAt} />
-                  ) : null
-                ) : (
-                  <T context="automation state">paused</T>
-                ))
+                task.blockedByPolicy !== undefined ? (
+                  <RowState icon={BanIcon} label={task.blockedByPolicy} />
+                ) : !task.enabled ? (
+                  <RowState
+                    icon={PauseIcon}
+                    label={
+                      task.pausedWhileSettled === true
+                        ? gt({ context: "automation state" })`paused while the thread is settled`
+                        : gt({ context: "automation state" })`paused`
+                    }
+                  />
+                ) : task.nextRunAt ? (
+                  <ScheduledRelativeLabel value={task.nextRunAt} />
+                ) : null
               }
               onClick={() =>
                 session &&

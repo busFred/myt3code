@@ -92,6 +92,20 @@ provider cannot roll back its conversation, reject the revert before touching th
 Thread settlement is server-owned. Clients render persisted settlement state rather than deriving it
 from local clocks or PR caches.
 
+## Checks of a settled thread
+
+Settling writes nothing to a thread's repeating scheduled tasks. Each read of a task works out from the
+thread whether it is held back, and reports it as off with `pausedWhileSettled`
+([`ScheduledTaskService`](../../apps/server/src/scheduledTasks/ScheduledTaskService.ts)). So every way
+to settle or reopen counts, in any order and past a restart, and going back to a version without this
+runs the tasks as before. Traps:
+
+- Write back the stored task, never the reported one, or a held-back check is turned off for good.
+- `kept_on_settled_at` names the settling during which someone turned the check on. The next settling
+  has another time, so it pauses the check again.
+- Two settles pause nothing, marked by `settledKeepingChecks`. A check that finds nothing settles its own
+  thread, so it would stop after one run; the inactivity rule would end a weekly check unseen.
+
 ## Wakes that share a turn
 
 A turn that starts from the queue takes the subagent results, finished commands and other threads'
@@ -106,6 +120,16 @@ Accepted limits:
   version reads only a joined wake's own "cancelled".
 - Phone apps without `heldUntil` show a held message or result as a paused queue. Resuming it there
   only starts it early.
+
+## Questions without a card
+
+A turn that ends with a question no card asks gets one more turn that says so
+([`QuestionReminder.ts`](../../apps/server/src/orchestration-v2/QuestionReminder.ts)). Its run is
+queued in the write that ends the turn: a reaction to that write would let every client show and
+announce the thread as finished first. The reminder is an ordinary server wake, so it shares a turn
+with waiting results. It is dropped once the user writes, and recovery starts it instead of holding
+it, because nobody would resume it. Its message id marks it, so the answer to it, also after a
+restart or in a joined turn, is never reminded again.
 
 ## Desktop process isolation
 

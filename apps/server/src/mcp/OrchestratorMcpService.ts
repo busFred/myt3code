@@ -356,6 +356,7 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
         ? "running"
         : task.lastRunStatus,
     ...(task.lastRunQueued ? { lastRunQueued: true } : {}),
+    ...(task.pausedWhileSettled === true ? { pausedWhileSettled: true } : {}),
     ...(task.webhook?.url == null || !mayRun || task.blockedByPolicy !== undefined
       ? {}
       : { webhookUrl: task.webhook.url }),
@@ -2966,13 +2967,17 @@ const make = Effect.gen(function* () {
           createdBy: existing.createdBy,
           creationSource: existing.creationSource,
         };
-        const { task } = yield* scheduledTasks
-          .upsert(upsertInput)
-          .pipe(
-            Effect.mapError((error) =>
-              failure("orchestration_error", `Could not update scheduled task: ${error.message}`),
-            ),
-          );
+        const { task } = yield* Effect.gen(function* () {
+          const saved = yield* scheduledTasks.upsert(upsertInput);
+          // A save keeps a check that only settling paused; this caller asked to pause it for good.
+          return input.enabled === false && saved.task.pausedWhileSettled === true
+            ? yield* scheduledTasks.setEnabled({ id: existing.id, enabled: false })
+            : saved;
+        }).pipe(
+          Effect.mapError((error) =>
+            failure("orchestration_error", `Could not update scheduled task: ${error.message}`),
+          ),
+        );
         return scheduledTaskSummary(task, false);
       },
     ),
