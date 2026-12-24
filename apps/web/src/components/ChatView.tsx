@@ -4423,6 +4423,7 @@ export default function ChatView(props: ChatViewProps) {
               enabled: threadFindEnabled,
             }}
             store={chatCanvasStore}
+            chatKey={routeThreadKey}
             rightPanelOpen={rightPanelOpen}
             threadRef={detailsCardThread}
             preview={canvasPreview}

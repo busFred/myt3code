@@ -1,13 +1,19 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { T } from "gt-react";
+import {
+  atomCommandFailureMessage,
+  isAtomCommandInterrupted,
+} from "@t3tools/client-runtime/state/runtime";
+import { getMessages, T, useGT } from "gt-react";
 
+import { toastManager } from "~/components/ui/toast";
+import { requestConfirmDialog } from "~/confirmDialog";
 import { agentFilesEnvironment } from "~/state/agentFiles";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { AgentFilesBrowser } from "../agentFiles/AgentFilesBrowser";
 import { Listed, MachineFiles } from "../agentFiles/AgentFilesPage";
-import { skillSections } from "../agentFiles/agentFilesTree.logic";
+import { type Removal, skillSections } from "../agentFiles/agentFilesTree.logic";
 import { SkillScreen, type SkillScreenName } from "../agentFiles/SkillScreens";
 import { useAgentFileTabs } from "../agentFiles/useAgentFileTabs";
 import { useAgentFilesMachine, useCanWriteAgentFiles } from "../agentFiles/useAgentFilesMachine";
@@ -34,11 +40,37 @@ export default function AgentsSkills() {
 }
 
 function Files({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const gt = useGT();
   const { openScreen } = useSettingsWindowLocation();
   const query = useEnvironmentQuery(agentFilesEnvironment.skills({ environmentId, input: {} }));
   const tabs = useAgentFileTabs("agents-skills", environmentId);
   const canWrite = useCanWriteAgentFiles(environmentId);
   const unlink = useAtomCommand(agentFilesEnvironment.unlinkRepository);
+  const remove = useAtomCommand(agentFilesEnvironment.remove, { reportFailure: false });
+  const onRemove = async (removal: Removal) => {
+    const { name, path, kind } = removal;
+    const question =
+      kind === "link"
+        ? gt`Delete the link ${{ name }}? What it leads to stays.`
+        : kind === "skill"
+          ? gt`Delete the skill ${{ name }}? It is gone for good, not in the trash.`
+          : kind === "folder"
+            ? gt`Delete the folder ${{ name }}? It is gone for good, not in the trash.`
+            : gt`Delete ${{ name }}? It is gone for good, not in the trash.`;
+    const sure = await (requestConfirmDialog(question, { variant: "destructive" }) ??
+      Promise.resolve(false));
+    if (!sure) return;
+    const result = await remove({ environmentId, input: { path } });
+    if (result._tag === "Success") tabs.closeBelow(path);
+    else if (!isAtomCommandInterrupted(result)) {
+      toastManager.add({
+        type: "error",
+        title: gt`Could not delete ${{ name }}`,
+        description: atomCommandFailureMessage(result, await getMessages()),
+      });
+    }
+    query.refresh();
+  };
   return (
     <>
       {canWrite ? (
@@ -61,6 +93,7 @@ function Files({ environmentId }: { readonly environmentId: EnvironmentId }) {
             tabs={tabs}
             canWrite={canWrite}
             onSaved={query.refresh}
+            onRemove={(removal) => void onRemove(removal)}
             onUnlink={(folder) =>
               void unlink({ environmentId, input: { folder } }).then(query.refresh)
             }

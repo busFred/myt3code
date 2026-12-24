@@ -346,6 +346,10 @@
       "types": "./src/keybindings.ts",
       "import": "./src/keybindings.ts"
     },
+    "./keybindingPresets": {
+      "types": "./src/keybindingPresets.ts",
+      "import": "./src/keybindingPresets.ts"
+    },
     "./keyboardLayout": {
       "types": "./src/keyboardLayout.ts",
       "import": "./src/keyboardLayout.ts"
