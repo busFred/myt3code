@@ -36,6 +36,7 @@ import {
   type ComposerThreadTarget,
   type DraftId,
 } from "../composerDraftStore";
+import { useLayoutMode } from "../hooks/useSettings";
 import { writeTextToClipboard } from "../hooks/useCopyToClipboard";
 import { readLocalApi } from "../localApi";
 import { useOpenPrLink } from "../lib/openPullRequestLink";
@@ -83,6 +84,7 @@ import {
 import { ComboboxItem, ComboboxTrigger } from "./ui/combobox";
 import { ComposerControl } from "./chat/ComposerControl";
 import { MiddleTruncate } from "./ui/middle-truncate";
+import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { closeOpenPopups } from "./ui/open-popups";
 import { PickerRowContent } from "./ui/picker-row-content";
 import { BranchPicker, BranchPickerRefItem } from "./BranchPicker";
@@ -96,9 +98,9 @@ interface BranchToolbarBranchSelectorProps {
   forceNewWorktree?: boolean;
   ref?: Ref<BranchToolbarBranchSelectorHandle>;
   className?: string;
-  displayMode?: "toolbar" | "panel" | "header";
-  /** Where the header puts the linked items, so they can leave the row before the branch does. */
-  linkedItemsTarget?: HTMLElement | null;
+  displayMode?: "toolbar" | "panel";
+  /** The place for the linked items when they do not stand beside the branch. */
+  linkedItemsTarget?: HTMLElement | null | undefined;
   environmentId: EnvironmentId;
   threadId: ThreadId;
   draftId?: DraftId;
@@ -129,7 +131,7 @@ export function BranchToolbarBranchSelector({
   ref,
   className,
   displayMode = "toolbar",
-  linkedItemsTarget = null,
+  linkedItemsTarget,
   environmentId,
   threadId,
   draftId,
@@ -145,6 +147,7 @@ export function BranchToolbarBranchSelector({
 }: BranchToolbarBranchSelectorProps) {
   const gt = useGT();
   const messages = useMessages();
+  const namesBranchInTooltip = useLayoutMode() === "vscode" && displayMode === "toolbar";
   const composerFloatingLayerProps = useComposerMenuProps();
   const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
@@ -993,9 +996,9 @@ export function BranchToolbarBranchSelector({
           className,
         )}
       >
-        {displayMode === "toolbar" ? linkedBadges : null}
+        {displayMode === "toolbar" && linkedItemsTarget === undefined ? linkedBadges : null}
         <span
-          className={cn("flex min-w-0", displayMode === "header" && "max-w-32")}
+          className="flex min-w-0"
           onMouseDownCapture={(event) => {
             if (event.button !== 0 || event.ctrlKey) {
               event.stopPropagation();
@@ -1003,18 +1006,24 @@ export function BranchToolbarBranchSelector({
           }}
           onContextMenu={(event) => handleBranchContextMenu(event, resolvedActiveBranch)}
         >
-          <ComboboxTrigger
+          <SharedTooltipTrigger
             render={
-              displayMode === "panel" ? (
-                <ThreadDetailsControl part="select" />
-              ) : (
-                <ComposerControl size="xs" className={displayMode === "header" ? "px-1" : ""} />
-              )
+              <ComboboxTrigger
+                render={
+                  displayMode === "panel" ? (
+                    <ThreadDetailsControl part="select" />
+                  ) : (
+                    <ComposerControl size="xs" />
+                  )
+                }
+                className="min-w-0 max-w-full active:scale-100"
+                disabled={isInitialBranchesLoadPending || isBranchActionPending}
+                // NVDA browse mode re-reads a combobox when its attributes change, not when its text does.
+                aria-label={gt`Branch: ${{ branch: triggerLabel }}`}
+              />
             }
-            className="min-w-0 max-w-full active:scale-100"
-            disabled={isInitialBranchesLoadPending || isBranchActionPending}
-            // NVDA browse mode re-reads a combobox when its attributes change, not when its text does.
-            aria-label={gt`Branch: ${{ branch: triggerLabel }}`}
+            label={triggerLabel}
+            disabled={!namesBranchInTooltip}
           >
             <GitBranchIcon
               className={cn(
@@ -1027,16 +1036,16 @@ export function BranchToolbarBranchSelector({
                 value={triggerLabel}
                 variant="cap-aligned"
                 className="w-full"
+                showTitle={!namesBranchInTooltip}
                 aria-hidden
               />
             </ComposerContextLabel>
-          </ComboboxTrigger>
+          </SharedTooltipTrigger>
         </span>
-        {displayMode === "header" &&
+        {linkedItemsTarget &&
         (prBadge?.kind === "stack" ||
           (prNumber !== undefined && prUrl !== undefined) ||
-          linkedIssues.length > 0) &&
-        linkedItemsTarget !== null
+          linkedIssues.length > 0)
           ? createPortal(linkedBadges, linkedItemsTarget)
           : null}
         {displayMode === "panel" ? (

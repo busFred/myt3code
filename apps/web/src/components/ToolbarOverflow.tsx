@@ -13,7 +13,7 @@ import {
 
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
-import { fitToolbar, type ToolbarFit } from "./toolbarOverflow.logic";
+import { fitToolbar } from "./toolbarOverflow.logic";
 import { Button } from "./ui/button";
 import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuSeparator, MenuTrigger } from "./ui/menu";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
@@ -32,10 +32,6 @@ export interface ToolbarItem {
   readonly slotRef?: Ref<HTMLDivElement>;
   /** Its rows in the menu. Without this the item draws its own under `ToolbarMenuContext`. */
   readonly menu?: ReactNode;
-  /** Gives way once nothing more can leave. Other items keep their size. */
-  readonly shrinks?: boolean;
-  /** Stands close to the item before it, as one group with it. */
-  readonly attached?: boolean;
   /** Always in the menu. It stays mounted and hidden in the row, so its shortcut keeps working. */
   readonly menuOnly?: boolean;
 }
@@ -54,7 +50,7 @@ export function ToolbarMenuRow({
   );
 }
 
-const ALL_FIT: ToolbarFit = { overflowing: [], tight: false };
+const ALL_FIT: readonly string[] = [];
 /** Until the menu button has been drawn and measured once. */
 const MENU_BUTTON_WIDTH = 28;
 
@@ -104,7 +100,7 @@ export function ToolbarOverflow({
   const toolbarRef = useRef<HTMLDivElement>(null);
   const widthsRef = useRef(new Map<string, number>());
   const menuWidthRef = useRef(MENU_BUTTON_WIDTH);
-  const [fit, setFit] = useState(ALL_FIT);
+  const [overflowingIds, setOverflowingIds] = useState(ALL_FIT);
   const [menuOpen, setMenuOpen] = useState(false);
   const [afterClose, setAfterClose] = useState<{ readonly run: () => void } | null>(null);
   const menuOnlyItems = items.filter((item) => item.menuOnly);
@@ -124,7 +120,7 @@ export function ToolbarOverflow({
       const widths = widthsRef.current;
       for (const element of elements) {
         const id = element.dataset.toolbarItem!;
-        // An item in the menu keeps the width it had; one that was squeezed keeps its full width.
+        // An item in the menu keeps the width it had.
         if (element.dataset.overflowing === "true") {
           if (element.childElementCount === 0) widths.set(id, 0);
           continue;
@@ -133,11 +129,7 @@ export function ToolbarOverflow({
         widths.set(
           id,
           // A 1px box is a conditional item that shows nothing.
-          width <= 1
-            ? 0
-            : toolbar.dataset.tight === "true"
-              ? Math.max(width, widths.get(id) ?? 0)
-              : width,
+          width <= 1 ? 0 : width,
         );
       }
       const menuButton = toolbar.querySelector<HTMLElement>(":scope > [data-toolbar-menu]");
@@ -150,12 +142,7 @@ export function ToolbarOverflow({
         leaveOrder: orderKey.split("\n"),
         menuAlwaysShown,
       });
-      setFit((current) =>
-        current.tight === next.tight &&
-        current.overflowing.join("\n") === next.overflowing.join("\n")
-          ? current
-          : next,
-      );
+      setOverflowingIds((current) => (current.join("\n") === next.join("\n") ? current : next));
     };
     measure();
     const siblings = [...row.children].filter((child) => child !== toolbar);
@@ -169,11 +156,10 @@ export function ToolbarOverflow({
     };
   }, [itemKey, menuAlwaysShown, orderKey]);
 
-  const overflowing = new Set(fit.overflowing);
+  const overflowing = new Set(overflowingIds);
   const menuItems = items.filter((item) => overflowing.has(item.id));
   const showsMenu = menuAlwaysShown || menuItems.length > 0;
   if (menuOpen && !showsMenu) setMenuOpen(false);
-  const shrinks = fit.tight && items.some((item) => item.shrinks);
   const gapClass = density === "compact" ? "gap-1" : "gap-2";
   const menu = {
     close: () => setMenuOpen(false),
@@ -184,8 +170,7 @@ export function ToolbarOverflow({
       {...props}
       ref={toolbarRef}
       data-toolbar-overflow=""
-      data-tight={fit.tight}
-      className={cn("flex min-w-0 items-center", gapClass, !shrinks && "shrink-0", className)}
+      className={cn("flex min-w-0 shrink-0 items-center", gapClass, className)}
     >
       {items.map((item) => (
         <div
@@ -195,11 +180,9 @@ export function ToolbarOverflow({
           data-overflowing={item.menuOnly === true || overflowing.has(item.id)}
           // Hidden, not removed: shortcuts press these buttons, and their state survives a resize.
           className={cn(
-            "flex items-center empty:hidden",
+            "flex shrink-0 items-center empty:hidden",
             gapClass,
-            item.attached && "-ms-1.5",
             (item.menuOnly || overflowing.has(item.id)) && "hidden",
-            fit.tight && item.shrinks ? "min-w-0" : "shrink-0",
           )}
         >
           {item.content}

@@ -127,12 +127,6 @@ it("keeps the title readable in a narrow group and everything else in one menu",
           <ChatHeaderActions
             environmentId={environmentId}
             sharedThreadRef={{ environmentId, threadId: ThreadId.make("thread") }}
-            folder={null}
-            branch={
-              <button type="button" className="w-32 min-w-0 truncate">
-                feature/a-long-branch-name
-              </button>
-            }
             linkedItems={null}
             linkedItemsRef={null}
             changes={
@@ -185,14 +179,13 @@ it("keeps the title readable in a narrow group and everything else in one menu",
   // The pointer would otherwise rest where the narrow menu opens, and highlight a row there.
   await screen.getByRole("heading", { name: title }).hover();
 
-  await screen.rerender(at(360));
+  await screen.rerender(at(280));
   await expect.element(more).toBeVisible();
   const row = screen.container.querySelector("[data-toolbar-overflow]")!.parentElement!;
   expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
   expect(
     screen.getByRole("heading", { name: title }).element().getBoundingClientRect().width,
   ).toBeGreaterThan(84);
-  await expect.element(screen.getByText("feature/a-long-branch-name")).toBeVisible();
   for (const name of actions) {
     await expect.element(screen.getByRole("button", { name })).not.toBeInTheDocument();
   }

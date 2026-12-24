@@ -3,33 +3,25 @@ import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-action
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import { FolderGit2Icon, FolderIcon } from "lucide-react";
-import { use } from "react";
 
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { readThreadFolderMove, useMoveThreadFolder } from "~/hooks/useMoveThreadFolder";
 import { environmentThreadShells } from "~/state/threads";
 import { type EnvMode, resolveLockedWorkspaceLabel } from "../BranchToolbar.logic";
-import { ToolbarMenuContext } from "../ToolbarOverflow";
-import { Button } from "../ui/button";
-import {
-  Menu,
-  MenuItem,
-  MenuItemLabel,
-  MenuPopup,
-  MenuSub,
-  MenuSubPopup,
-  MenuSubTrigger,
-  MenuTrigger,
-} from "../ui/menu";
+import { ComposerContextLabel } from "../ComposerContextLabel";
+import { Menu, MenuItem, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ComposerControl } from "./ComposerControl";
+import { useComposerMenuProps } from "./composerEventScope";
 
-/** The folder a thread works in, as an icon beside its branch, and the ways to change it. */
+/** The folder a started thread works in, below its composer, and the ways to change it. */
 export function ThreadFolderControl({
   threadRef,
   envMode,
   worktreePath,
   workspaceRoot,
   isScratch,
+  isCheckout,
   projectIsRepository,
 }: {
   threadRef: ScopedThreadRef;
@@ -39,38 +31,34 @@ export function ThreadFolderControl({
   workspaceRoot: string;
   /** A No project thread, whose own folder is no worktree. */
   isScratch: boolean;
+  /** The thread's folder is itself a Git checkout. */
+  isCheckout: boolean;
   /** The project's folder is a Git repository or tracks some, so a worktree can come from it. */
   projectIsRepository: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const inMenu = use(ToolbarMenuContext) !== null;
+  const menuProps = useComposerMenuProps();
   const path = worktreePath ?? (envMode === "worktree" ? null : workspaceRoot);
-  const name = resolveLockedWorkspaceLabel(worktreePath, envMode, m);
+  // A worktree's own name is long enough to cost every control in the strip its text.
+  const name =
+    path === workspaceRoot && !isCheckout
+      ? gt`Project folder`
+      : worktreePath !== null && isCheckout && !isScratch
+        ? gt`Worktree`
+        : resolveLockedWorkspaceLabel(worktreePath, envMode, m);
   const Icon = envMode === "worktree" && !isScratch ? FolderGit2Icon : FolderIcon;
-  const rows = (
-    <ThreadFolderRows threadRef={threadRef} path={path} projectIsRepository={projectIsRepository} />
-  );
-  if (inMenu) {
-    return (
-      <MenuSub>
-        <MenuSubTrigger>
-          <Icon />
-          <MenuItemLabel>{name}</MenuItemLabel>
-        </MenuSubTrigger>
-        <MenuSubPopup>{rows}</MenuSubPopup>
-      </MenuSub>
-    );
-  }
   return (
     <Menu>
       <SharedTooltipTrigger
         render={
           <MenuTrigger
-            render={<Button variant="ghost" size="icon-xs" aria-label={gt`Folder: ${{ name }}`} />}
+            render={<ComposerControl size="xs" className="min-w-0 shrink" />}
+            aria-label={gt`Folder: ${{ name }}`}
+            data-composer-shortcut="composer.workspace"
+            data-composer-context-control
           />
         }
-        side="bottom"
         label={
           <div className="flex flex-col gap-0.5">
             <span>{name}</span>
@@ -78,9 +66,16 @@ export function ThreadFolderControl({
           </div>
         }
       >
-        <Icon aria-hidden />
+        <Icon aria-hidden className="size-3" />
+        <ComposerContextLabel>{name}</ComposerContextLabel>
       </SharedTooltipTrigger>
-      <MenuPopup align="end">{rows}</MenuPopup>
+      <MenuPopup {...menuProps} side="top" align="start">
+        <ThreadFolderRows
+          threadRef={threadRef}
+          path={path}
+          projectIsRepository={projectIsRepository}
+        />
+      </MenuPopup>
     </Menu>
   );
 }
