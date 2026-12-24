@@ -114,6 +114,8 @@ Keybindings are stored on the environment's machine at `~/.t3/userdata/keybindin
 ]
 ```
 
+A shortcut you change in Settings applies on all your machines with the same operating system. An edit of the file counts for that machine only. **Settings → Keyboard → Show all** lists what a machine has of its own; choose **Same as everywhere** to undo it.
+
 New default bindings are added on startup without overwriting customized commands. Invalid rules are ignored; an unparseable file falls back to defaults.
 
 ### Rule shape and key syntax

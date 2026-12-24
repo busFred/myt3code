@@ -1,6 +1,6 @@
 # Appearance and themes
 
-Customize T3 Code's theme, light/dark appearance, math rendering, motion, and custom CSS. Changes are saved per device or browser. On web and desktop, choose **Use on all my devices** to apply a setting on other devices that connect to the same machines.
+Customize T3 Code's theme, light/dark appearance, math rendering, motion, and custom CSS. On web and desktop, changes apply on all your machines. On mobile, they are saved on the device.
 
 ## Switch themes and appearance
 
@@ -77,7 +77,7 @@ On web and desktop, choose **Create theme** in **Settings → Appearance** to ed
 
 ### Custom CSS
 
-Open **Custom CSS** in the theme editor for styling beyond palette colors. Custom CSS is saved with the theme and included in exports. **Use on all my devices** shares the theme's palette and syntax colors. Custom CSS stays on this device.
+Open **Custom CSS** in the theme editor for styling beyond palette colors. Custom CSS is saved with the theme and included in exports. The theme's palette and syntax colors apply on all your machines. Custom CSS stays on this device.
 
 - Use `.dark` or `:root:not(.dark)` to target one appearance.
 - Target `data-slot` and other `data-` attributes (such as `[data-chat-header]` or `[data-slot="button"]`) rather than class names, which change between releases.

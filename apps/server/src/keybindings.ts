@@ -1,4 +1,5 @@
 import {
+  canonicalizeJson,
   KeybindingRule,
   KeybindingsConfigError,
   KeybindingShortcut,
@@ -8,6 +9,7 @@ import {
   ResolvedKeybindingsConfig,
   type ServerRemoveKeybindingInput,
   type ServerSettings as ServerSettingsValue,
+  type ServerSettingsError,
   type ServerUpsertKeybindingInput,
   ServerConfigIssue,
 } from "@t3tools/contracts";
@@ -55,7 +57,9 @@ import {
   sameKeybindingRules,
   type SavedKeybinding,
 } from "@t3tools/shared/keybindingPresets";
+import { shortcutEntries } from "@t3tools/shared/everywhereShortcuts";
 import { platformOs } from "./environment/ServerEnvironment.ts";
+import { type EverywhereShortcuts, syncKeybindingsFile } from "./keybindingsEverywhere.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
@@ -336,6 +340,7 @@ const make = Effect.fn("Keybindings.make")(function* (options: {
   readonly base: Effect.Effect<KeybindingBase>;
   /** Emits when `base` changed. */
   readonly baseChanges: Stream.Stream<unknown>;
+  readonly everywhere?: EverywhereShortcuts<ServerSettingsError>;
 }) {
   const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
   const fs = yield* FileSystem.FileSystem;
@@ -545,6 +550,28 @@ const make = Effect.fn("Keybindings.make")(function* (options: {
     return yield* loadConfigStateFromCacheOrDisk;
   });
 
+  // Never fails: the shortcuts in the file work without the ones set elsewhere.
+  const syncEverywhere = Effect.fnUntraced(
+    function* (migrated: boolean) {
+      if (options.everywhere === undefined) return;
+      yield* syncKeybindingsFile<ServerSettingsError | KeybindingsConfigError, never>({
+        everywhere: options.everywhere,
+        syncedPath: path.join(path.dirname(keybindingsConfigPath), "keybindings-everywhere.json"),
+        base: yield* options.base,
+        load: loadWritableCustomKeybindingsConfig().pipe(
+          Effect.map((entries) =>
+            entries.map(({ value, rule }) => ({ value, rule, own: isMarkedOwn(value) })),
+          ),
+        ),
+        write: writeConfigAtomically,
+        migrated,
+      });
+    },
+    Effect.provideService(FileSystem.FileSystem, fs),
+    Effect.provideService(Path.Path, path),
+    Effect.ignoreCause({ log: true }),
+  );
+
   const reloadAndEmit = Effect.gen(function* () {
     const configState = yield* reloadConfigState;
     yield* emitChange(configState);
@@ -553,6 +580,7 @@ const make = Effect.fn("Keybindings.make")(function* (options: {
 
   const revalidateAndEmit = upsertSemaphore.withPermits(1)(
     Effect.gen(function* () {
+      yield* syncEverywhere(false);
       const previousState = yield* Ref.get(lastEmittedStateRef);
       const configState = yield* reloadConfigState;
       if (!(previousState && isSameKeybindingsConfigState(previousState, configState))) {
@@ -699,7 +727,9 @@ const make = Effect.fn("Keybindings.make")(function* (options: {
         ]);
       }
       yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
-    }),
+    }).pipe((sync) =>
+      syncEverywhere(false).pipe(Effect.andThen(sync), Effect.andThen(syncEverywhere(true))),
+    ),
   );
 
   const startWatcher = Effect.gen(function* () {
@@ -1000,6 +1030,13 @@ export const layerWithPresets = Layer.effect(
   Effect.gen(function* () {
     const settings = yield* ServerSettings.ServerSettingsService;
     const os = platformOs(yield* HostProcess.Platform);
+    const { environmentIdPath } = yield* ServerConfig.ServerConfig;
+    const fs = yield* FileSystem.FileSystem;
+    // Read from its file, as the settings do.
+    const readMachineId = fs.readFileString(environmentIdPath).pipe(
+      Effect.map((id) => id.trim() || null),
+      Effect.orElseSucceed(() => null),
+    );
     const readBase = (current: ServerSettingsValue): KeybindingBase => ({
       preset: current.keybindingPreset,
       profile: current.keybindingProfiles[os],
@@ -1010,11 +1047,34 @@ export const layerWithPresets = Layer.effect(
         Effect.orElseSucceed(() => ({ preset: "t3" as const, profile: undefined })),
       ),
       baseChanges: settings.streamChanges.pipe(
-        Stream.map(readBase),
+        Stream.mapEffect((current) =>
+          Effect.map(readMachineId, (machineId) => ({
+            ...readBase(current),
+            shortcuts: canonicalizeJson(shortcutEntries(current.everywhere, os, machineId ?? "")),
+          })),
+        ),
         Stream.changesWith(
-          (left, right) => left.preset === right.preset && left.profile === right.profile,
+          (left, right) =>
+            left.preset === right.preset &&
+            left.profile === right.profile &&
+            left.shortcuts === right.shortcuts,
         ),
       ),
+      everywhere: {
+        os,
+        read: Effect.all({ machineId: readMachineId, settings: settings.getSettings }).pipe(
+          Effect.map(({ machineId, settings: current }) => ({
+            machineId,
+            entries: current.everywhere,
+            isNew: current.joinedEverywhereNew,
+          })),
+        ),
+        save: (entries) =>
+          Effect.map(
+            settings.updateSettings({ everywhere: entries }),
+            ({ everywhere }) => everywhere,
+          ),
+      },
     });
   }),
 );

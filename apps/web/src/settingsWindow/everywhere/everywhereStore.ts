@@ -51,7 +51,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentPresentations, environmentSummaries } from "~/state/presentation";
 import { hostEnvironmentIdAtom, primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { serverEnvironment } from "~/state/server";
-import { isOwnMachine } from "~/state/ownMachines";
+import { isLeftOut, isOwnMachine } from "~/state/ownMachines";
 import { environmentThemeDefinitionsAtom } from "~/themePalette";
 
 import { type AppCopy, copyWithChange, EMPTY_COPY, entriesToSend } from "./appCopy";
@@ -308,7 +308,10 @@ export const everywhereMachinesAtom = Atom.make((get): ReadonlyArray<EverywhereM
   const hereId = thisMachineId(get);
   return [...presentations].flatMap(([environmentId, { entry, connection, serverConfig }]) => {
     const connected = connection.phase === "connected" && serverConfig !== null;
-    if (connected && !isOwnMachine(environmentId, get)) return [];
+    // Off, a machine can't say what this app may do there, but the user's list still counts.
+    if (isLeftOut(environmentId, get) || (connected && !isOwnMachine(environmentId, get))) {
+      return [];
+    }
     return [
       {
         id: environmentId,
@@ -365,6 +368,8 @@ export interface EverywhereChange {
   readonly setting: string;
   readonly scope: EverywhereScope;
   readonly value: Json | undefined;
+  /** What applied before, for a setting the machines' settings do not hold. */
+  readonly base?: Json | undefined;
 }
 
 /** Gives one machine or project its own value; `undefined` makes it the same as everywhere. */
@@ -382,13 +387,17 @@ export function setDifferences(changes: ReadonlyArray<EverywhereChange>): void {
   const now = Date.now();
   let copy = latestCopy();
   const onOlderMachines: Array<() => void> = [];
-  for (const { setting, scope, value } of changes) {
+  for (const { setting, scope, value, base } of changes) {
     let { entries } = copy;
+    const shared = entries[setting]?.value;
     const before =
-      entries[setting]?.value ??
-      (isClientSetting(setting)
-        ? readClientSetting(setting)
-        : commonValue(setting, machines, thisMachineId()));
+      shared !== undefined
+        ? shared
+        : base !== undefined
+          ? base
+          : isClientSetting(setting)
+            ? readClientSetting(setting)
+            : commonValue(setting, machines, thisMachineId());
 
     const target =
       scope.kind === "machine" ? machines.find(({ id }) => id === scope.id) : undefined;

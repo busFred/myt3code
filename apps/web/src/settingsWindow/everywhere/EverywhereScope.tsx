@@ -37,6 +37,7 @@ import {
   setProjectOnOlderMachines,
 } from "./everywhereStore";
 import { commonValue } from "./scopes";
+import { changeShortcut } from "./shortcuts";
 
 const serverTravel: Readonly<Record<string, Travel | undefined>> = SERVER_SETTING_TRAVEL;
 const clientTravel: Readonly<Record<string, Travel | undefined>> = CLIENT_SETTING_TRAVEL;
@@ -128,6 +129,7 @@ export function EverywhereScope({ children }: { readonly children: ReactNode }) 
           clientValues: clientValues as Partial<ClientSettings>,
           save,
           clear: () => undefined,
+          changeShortcut,
         },
       }}
     >
@@ -223,6 +225,7 @@ function PlaceValues({ place, children }: Parameters<typeof PlaceScope>[0]) {
           clientValues: {},
           save,
           clear: (setting) => set(setting, undefined),
+          changeShortcut,
         },
       }}
     >

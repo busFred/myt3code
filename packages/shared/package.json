@@ -274,6 +274,10 @@
       "types": "./src/everywhereAccounts.ts",
       "import": "./src/everywhereAccounts.ts"
     },
+    "./everywhereShortcuts": {
+      "types": "./src/everywhereShortcuts.ts",
+      "import": "./src/everywhereShortcuts.ts"
+    },
     "./everywhereSettings": {
       "types": "./src/everywhereSettings.ts",
       "import": "./src/everywhereSettings.ts"
