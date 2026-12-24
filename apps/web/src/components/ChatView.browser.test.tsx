@@ -52,6 +52,8 @@ import {
   useThreadPopoutStore,
 } from "~/threadPopoutStore";
 import { moveTabToNewWindow } from "~/chatPaneActions";
+import { useTerminalUiStateStore } from "~/terminalUiStateStore";
+import { createWorkspace, deleteWorkspace, openWorkspaceWindow } from "~/workspaces";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
@@ -2030,4 +2032,96 @@ it("reads a thread's workspace under one revision until its last reader leaves",
   await screen.rerender(null);
   await screen.rerender(<RevisionReader key="chat" />);
   expect(revisions()).not.toEqual([first]);
+});
+
+it("shows one thread in the main window and in a workspace, each with its own list and tabs", async () => {
+  using _styles = appStyles();
+  const [shared, other] = [
+    threadWithHistory("space-shared", 2),
+    threadWithHistory("space-other", 1),
+  ];
+  const { app, threadRef } = await openAppWithTools(
+    shared,
+    `/${ENVIRONMENT_ID}/${shared.id}`,
+    1120,
+    [other],
+  );
+  await using _app = app;
+  using _windows = { [Symbol.dispose]: closeAllThreadPopouts };
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`*[Thread ${shared.id}]`]), FIRST_DRAW);
+  const id = createWorkspace({ name: "Tabs", projects: [] });
+  const openWindow = async () => {
+    await act(() => openWorkspaceWindow(id));
+    return vi.waitFor(() => {
+      const [popout] = useThreadPopoutStore.getState().popouts;
+      expect(popout?.window.document.querySelector("[data-app-sidebar]")).toBeTruthy();
+      expect(popout!.window.document.title).toMatch(/^Tabs – /);
+      return popout!.window;
+    }, FIRST_DRAW);
+  };
+  const view = await openWindow();
+  const clickRow = (doc: Document, thread: FakeThread) =>
+    act(() => {
+      const row = [...doc.querySelectorAll<HTMLElement>("[data-sidebar-row]")].find((entry) =>
+        entry.textContent.includes(thread.title),
+      )!;
+      (row.querySelector<HTMLElement>("a, button, [role=button]") ?? row).click();
+    });
+  // Opening it there opens nothing here, and the other way round.
+  await clickRow(view.document, other);
+  await vi.waitFor(() => expect(shownGroups(view.document)).toEqual([`*[Thread ${other.id}]`]));
+  expect(shownGroups()).toEqual([`*[Thread ${shared.id}]`]);
+  await clickRow(view.document, shared);
+  const editorIn = (doc: Document) =>
+    doc.querySelector<HTMLElement>('[data-testid="composer-editor"]')!;
+  await vi.waitFor(() => {
+    expect(shownGroups(view.document)).toEqual([`*[Thread ${shared.id}]`]);
+    expect(editorIn(view.document)).toBeTruthy();
+  }, FIRST_DRAW);
+  expect(shownGroups()).toEqual([`*[Thread ${shared.id}]`]);
+
+  await act(() => useComposerDraftStore.getState().setPrompt(threadRef, "one text"));
+  await vi.waitFor(() =>
+    expect([document, view.document].map((doc) => editorIn(doc).textContent)).toEqual([
+      "one text",
+      "one text",
+    ]),
+  );
+  // A tool opens in the window that asks, also when the other one has it.
+  const use = (win: Window) =>
+    act(() => void win.dispatchEvent(new (win as unknown as typeof window).Event("focus")));
+  await use(view);
+  await act(() => useRightPanelStore.getState().open(threadRef, "diff"));
+  await vi.waitFor(() => expect(shownGroups(view.document).join(" ")).toContain("*[Diff]"));
+  expect(shownGroups()).toEqual([`*[Thread ${shared.id}]`]);
+  await use(window);
+  await act(() => useRightPanelStore.getState().open(threadRef, "diff"));
+  await vi.waitFor(() => expect(shownGroups().join(" ")).toContain("*[Diff]"));
+  expect(shownGroups(view.document)).toEqual([`*[Thread ${shared.id}]`]);
+
+  // One shell gets one drawer; the other window offers to bring it over.
+  await act(() => useTerminalUiStateStore.getState().setTerminalOpen(threadRef, true));
+  const drawers = () =>
+    [document, view.document].map(
+      (doc) => doc.querySelectorAll('[data-terminal-owner="drawer"]').length,
+    );
+  await vi.waitFor(() => expect(drawers()).toEqual([1, 0]), FIRST_DRAW);
+  await act(() =>
+    [...view.document.querySelectorAll("button")]
+      .find((button) => button.textContent === "Show here")!
+      .click(),
+  );
+  await vi.waitFor(() => expect(drawers()).toEqual([0, 1]), FIRST_DRAW);
+  await act(() => useTerminalUiStateStore.getState().setTerminalOpen(threadRef, false));
+
+  // Closing it keeps its tabs for the next time and gives none to the main window.
+  const before = shownGroups();
+  await act(() => view.close());
+  await vi.waitFor(() => expect(useThreadPopoutStore.getState().popouts).toEqual([]));
+  expect(shownGroups()).toEqual(before);
+  const again = await openWindow();
+  await vi.waitFor(() => expect(shownGroups(again.document)).toEqual([`*[Thread ${shared.id}]`]));
+  await act(() => deleteWorkspace(id));
+  await vi.waitFor(() => expect(useThreadPopoutStore.getState().popouts).toEqual([]));
+  expect(shownGroups()).toEqual(before);
 });

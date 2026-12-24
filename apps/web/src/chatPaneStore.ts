@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import {
   allPaneTabs,
+  closedWorkspaceTabs,
   EMPTY_CHAT_PANE_LAYOUT,
   keepPaneTabsUnique,
   MAIN_PANE_WINDOW,
@@ -12,6 +13,7 @@ import {
   paneWindowIds,
   rememberFocusedChat,
   rememberFocusedTools,
+  savedPaneLayouts,
   setWindowPaneLayout,
   windowPaneLayout,
   type ChatPaneLayout,
@@ -53,18 +55,20 @@ export const useChatPaneStore = create<PaneLayouts>()(
   persist((): PaneLayouts => ({ layout: EMPTY_CHAT_PANE_LAYOUT, windows: [] }), {
     name: PANE_STORAGE_KEY,
     storage: createJSONStorage(paneStorage),
-    // `windows` is an extra field of the v3 entry. Older versions read past it.
+    // Extra fields of the v3 entry. Older versions read past those they do not know.
+    partialize: (state) => savedPaneLayouts(state) as unknown as PaneLayouts,
     merge: (persisted) =>
-      normalizePaneLayouts(
-        persistedLayout(persisted),
-        persisted && typeof persisted === "object" && "windows" in persisted
-          ? persisted.windows
-          : [],
-      ),
+      normalizePaneLayouts({
+        ...(persisted && typeof persisted === "object" ? persisted : {}),
+        layout: persistedLayout(persisted),
+      }),
   }),
 );
 
-const retainPaneDrafts = () => setPaneDraftOwners(allPaneTabs(useChatPaneStore.getState()));
+const retainPaneDrafts = () => {
+  const layouts = useChatPaneStore.getState();
+  setPaneDraftOwners([...allPaneTabs(layouts), ...closedWorkspaceTabs(layouts)]);
+};
 retainPaneDrafts();
 useChatPaneStore.subscribe(retainPaneDrafts);
 
