@@ -323,6 +323,47 @@ describe("delegate launches behind a usage limit", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("let one early try of an ordinary thread through per answer", () =>
+    Effect.gen(function* () {
+      const { launches, refuse, answer } = yield* setup();
+      const claim = (model = "gpt", failedAt = 0) => launches.claimTry(codex, model, failedAt);
+      yield* TestClock.adjust("1 minute");
+      assert.isUndefined(yield* claim());
+      // An answer counts even with nothing held, as after a restart, but not one from before the
+      // thread stopped.
+      yield* answer("gpt", 500);
+      assert.isUndefined(yield* claim("gpt", 60_000));
+      const count = yield* launches.answerCount;
+      const first = yield* claim();
+      assert.isDefined(first);
+      assert.isUndefined(yield* claim());
+      yield* first!.giveBack;
+      assert.isDefined(yield* claim());
+
+      // A refused try closes the login again, and the next answer waits out the first delay.
+      yield* TestClock.adjust("1 second");
+      yield* refuse("try");
+      yield* TestClock.adjust("1 minute");
+      yield* answer("gpt", 500);
+      assert.isAbove(yield* launches.answerCount, count);
+      assert.isUndefined(yield* claim());
+      yield* TestClock.adjust("9 minutes");
+      const second = yield* claim();
+      assert.isDefined(second);
+      // Its own answer lets the next thread go, and ends the delays.
+      yield* TestClock.adjust("1 second");
+      yield* answer("gpt", 500);
+      assert.isDefined(yield* claim());
+
+      // A limit of one model holds only that model.
+      yield* TestClock.adjust("1 second");
+      yield* refuse("fable", "fable", { model: "fable", resetAt });
+      yield* answer("gpt", 500);
+      assert.isUndefined(yield* claim("fable"));
+      assert.isDefined(yield* claim("gpt"));
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("do not trust a stored reset after a restart", () =>
     Effect.gen(function* () {
       const { launches, started, delegate } = yield* setup();
