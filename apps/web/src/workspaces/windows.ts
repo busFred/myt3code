@@ -12,11 +12,3 @@ export const useWorkspaceWindow = (): WorkspaceId | null => use(WorkspaceWindowC
 export function openWorkspaceWindow(id: WorkspaceId): void {
   loadedVscodeLayout()?.showWorkspaceWindow(id);
 }
-
-/**
- * Closes its windows. They keep their tabs and layout for the next time, on this computer.
- * Deleting a workspace needs no call: its windows follow the data.
- */
-export function closeWorkspaceWindow(id: WorkspaceId): void {
-  loadedVscodeLayout()?.closeWorkspace(id);
-}

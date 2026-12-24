@@ -1,12 +1,13 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { PreviewAnnotationPayload, ScopedThreadRef } from "@t3tools/contracts";
-import { useId, useLayoutEffect } from "react";
+import { useId, useLayoutEffect, useSyncExternalStore } from "react";
 import { create } from "zustand";
 
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
 import { useOwnerWindow } from "../../lib/ownerWindow";
+import { useThreadPopoutStore, workingWindow } from "../../threadPopoutStore";
 
 /** What a thread's mounted chat lends to its tool tabs. */
 export interface MountedThreadChat {
@@ -103,6 +104,46 @@ export function usePublishThreadChat(
     getShortcutContext,
   ]);
 }
+
+const chatViews = (threadKey: string) =>
+  (useThreadToolHostStore.getState().chatsByThreadKey[threadKey] ?? []).map(
+    ({ chat }) => chat.view,
+  );
+
+/**
+ * The window whose chat does what a thread needs once while several windows show it: the one in
+ * use, else the main one, else the last mounted. Null while no chat of the thread is mounted.
+ */
+export function actingChatWindow(threadKey: string): Window | null {
+  const views = chatViews(threadKey);
+  const inUse = workingWindow();
+  if (views.includes(inUse)) return inUse;
+  return views.includes(window) ? window : (views.at(-1) ?? null);
+}
+
+/** Whether a chat in this window is the one that acts. True for a chat that lends itself to none. */
+export function isActingChat(threadKey: string, view: Window): boolean {
+  return (actingChatWindow(threadKey) ?? view) === view;
+}
+
+/** As `isActingChat`, for what a chat shows. */
+export function useIsActingChat(threadKey: string): boolean {
+  const view = useOwnerWindow();
+  return useSyncExternalStore(subscribeActingChat, () => isActingChat(threadKey, view));
+}
+
+function subscribeActingChat(onChange: () => void): () => void {
+  const stops = [
+    useThreadToolHostStore.subscribe(onChange),
+    useThreadPopoutStore.subscribe(onChange),
+  ];
+  return () => {
+    for (const stop of stops) stop();
+  };
+}
+
+export const isChatMountedElsewhere = (threadKey: string, view: Window): boolean =>
+  chatViews(threadKey).some((other) => other !== view);
 
 /** The thread's chat on screen, the one beside the caller when several windows show it. */
 export function useMountedThreadChat(threadRef: ScopedThreadRef): MountedThreadChat | null {
