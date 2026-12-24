@@ -35,9 +35,6 @@ export const layer = HttpApiBuilder.group(
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
     const issuer = yield* PeerClientPairing.PeerClientPairingIssuer;
     const secretReceiver = yield* PeerSettingsSecretCopy.PeerSettingsSecretReceiver;
-    const serverSettings = yield* ServerSettings.ServerSettingsService;
-    const everywhereChanges = yield* EverywhereSync.EverywhereChanges;
-    const peerLinks = yield* PeerLinks.PeerLinks;
 
     /** The link session making this request, and the request. */
     const linkCaller = Effect.gen(function* () {
@@ -145,35 +142,24 @@ export const layer = HttpApiBuilder.group(
         "everywhere",
         Effect.fn("environment.peerLink.everywhere")(function* (args) {
           yield* noStore;
-          yield* everywhereCaller;
-          const { everywhere } = yield* serverSettings.getSettings.pipe(
-            Effect.tapError((error) =>
-              Effect.logError("Could not read the settings a linked environment asked for.", {
-                operation: error.operation,
-              }),
-            ),
-            Effect.mapError(
-              () =>
-                new EnvironmentHttpInternalServerError({
-                  message: "The settings could not be read.",
-                }),
-            ),
+          const { caller } = yield* linkCaller;
+          const answer = yield* EverywhereSync.answer(caller, args.payload.environmentId).pipe(
+            Effect.provide(everywhereContext),
+            Effect.catchTags({ ServerSettingsError: everywhereFailed }),
           );
-          const { environmentId } = args.payload;
-          const link =
-            environmentId === undefined
-              ? Option.none()
-              : yield* peerLinks.get(environmentId).pipe(Effect.orElseSucceed(() => Option.none()));
-          const linkSessionId = Option.getOrUndefined(link)?.peerSessionId;
-          return { entries: everywhere, ...(linkSessionId === undefined ? {} : { linkSessionId }) };
+          return answer ?? (yield* notShared);
         }),
       )
       .handle(
         "everywhereChanged",
         Effect.fn("environment.peerLink.everywhereChanged")(function* () {
           yield* noStore;
-          yield* everywhereCaller;
-          yield* everywhereChanges.told;
+          const { caller } = yield* linkCaller;
+          const isHeard = yield* EverywhereSync.hear(caller).pipe(
+            Effect.provide(everywhereContext),
+            Effect.catchTags({ ServerSettingsError: everywhereFailed }),
+          );
+          if (!isHeard) return yield* notShared;
           return {};
         }),
       );

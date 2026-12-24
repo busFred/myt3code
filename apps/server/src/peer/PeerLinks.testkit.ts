@@ -134,6 +134,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
           })),
         ),
     });
+    const changes = yield* Layer.build(EverywhereSync.layerChanges);
     const layerLinkBack = Layer.mock(PeerLinks.PeerLinks)({ get: () => Ref.get(linkBack) });
     const layerRoutes = Layer.mergeAll(
       HttpApiBuilder.layer(PeerTestApi).pipe(
@@ -146,7 +147,7 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
           PeerHttp.layer.pipe(
             Layer.provide(PeerClientPairing.layerIssuer),
             Layer.provide(PeerSettingsSecretCopy.layerReceiver),
-            Layer.provide(EverywhereSync.layerChanges),
+            Layer.provide(Layer.succeedContext(changes)),
             Layer.provide(layerLinkBack),
           ),
         ),
@@ -185,6 +186,8 @@ export const servePeer = <E, R, E2 = never, R2 = never>(
       bearers,
       /** How often its descriptor was asked for, as a probe of whether it answers. */
       probes,
+      /** What it hears from its other machines. */
+      changes: Context.get(changes, EverywhereSync.EverywhereChanges),
       /** Its own link to whoever asks, as it has it stored. */
       linkBack,
       /** While set, its descriptor never answers, as a machine that is asleep. */
