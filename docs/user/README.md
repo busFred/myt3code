@@ -28,14 +28,14 @@ T3 Code is an open-source control plane for coding agents. It gives the coding a
 - **Your host must stay awake**: Your phone and `app.t3.codes` are remote controls. If the host machine sleeps or shuts down, agents pause until it wakes. Use the [background service](./background-service.md) for always-on hosts.
 - **Git is optional but unlocks the best features**: Branching, isolated worktrees, turn diffs, and one-click PRs require a Git repository (and a signed-in host CLI or token for PRs/issues).
 - **No local-model focus**: T3 Code is designed for frontier coding agents (though OpenAI-compatible local endpoints like Ollama can be used for lightweight [text generation](./text-generation.md) like thread titles).
-- **Device vs. server settings**: Appearance, keybinding preferences, and saved PR views live on each device. On web and desktop, **Use on all my devices** shares a General, Appearance, or Chat setting through your connected machines. Other devices apply each share once, so you can still change the setting locally. Choose **Stop sharing** from the same button to keep each device's current value and stop new devices picking up the share. Provider configs, thread rules, worktree cleanup, and scheduled tasks live on each server environment (with per-project overrides).
+- **Settings**: On web and desktop, a setting applies on all your machines and in every project. Choose **⋯** beside it to make it different for some ([details](./project-settings.md)). Accounts, secrets, and scheduled tasks belong to one machine. The phone app keeps its own look and keyboard settings.
 
 ## Quickstart
 
 1. **Install T3 Code** on the machine where your agents will run ([Install T3 Code](./install.md)).
-2. **Set up at least one agent** via the [Welcome page](./welcome-page.md) or **Settings → Providers** (for example, `claude auth login` or `codex login`).
+2. **Set up at least one agent** via the [Welcome page](./welcome-page.md) or **Settings → Agents → Accounts and models** (for example, `claude auth login` or `codex login`).
 3. **Open or clone a project** and start a thread ([Working with threads](./thread-sidebar.md)).
-4. **Optional — connect your phone or another computer**: Run `t3 up` on the host or enable **T3 Connect** in **Settings → Sharing & access** ([Remote access](./remote-access.md)).
+4. **Optional — connect your phone or another computer**: Run `t3 up` on the host or enable **T3 Connect** in **Settings → Machines → Network** ([Remote access](./remote-access.md)).
 
 ---
 
