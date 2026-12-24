@@ -72,8 +72,10 @@ import {
   entriesToSend,
   entriesToTrust,
   filledIn,
+  leftOutForItsDate,
   valueToApply,
   whyNotKept,
+  withPossibleDates,
 } from "./appCopy";
 import { copyAtom, everywhereLoadedAtom } from "./copyAtoms";
 import { isLocalKey, LOCAL_KEYS, type LocalKey, localSetting } from "./localSettings";
@@ -156,6 +158,7 @@ const connectedPublicationsAtom = Atom.make((get) =>
 const sent = new Map<EnvironmentId, EverywhereSettings>();
 /** Said once for each, until it takes something again. */
 const refusing = new Set<EnvironmentId>();
+const wrongClock = new Set<EnvironmentId>();
 
 function sendNewer(): void {
   const publications = appAtomRegistry.get(connectedPublicationsAtom);
@@ -183,6 +186,24 @@ function sendNewer(): void {
     ).then((result) => {
       if (result._tag === "Success") {
         refusing.delete(environmentId);
+        if (!leftOutForItsDate(newer, result.value.everywhere)) wrongClock.delete(environmentId);
+        else if (!wrongClock.has(environmentId)) {
+          wrongClock.add(environmentId);
+          const label = appAtomRegistry.get(
+            environmentPresentations.presentationAtom(environmentId),
+          )?.entry.target.label;
+          toastManager.add({
+            type: "error",
+            title: m(
+              msg`${{ machine: label ?? environmentId }} did not note that you removed or added a machine`,
+            ),
+            description: m(
+              msg(
+                "Its clock and the clock of this device are more than a day apart. Set the wrong one right, then open T3 Code here again.",
+              ),
+            ),
+          });
+        }
         return;
       }
       // Tried again with the next change or connection.
@@ -553,7 +574,10 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
   isNew = hasStored
     ? stored.isNew
     : (await ensureLocalApi().persistence.getClientSettings()) === null;
-  appAtomRegistry.set(copyAtom, { entries: stored.entries, madeHere: stored.madeHere });
+  appAtomRegistry.set(copyAtom, {
+    entries: withPossibleDates(stored.entries, Date.now()),
+    madeHere: stored.madeHere,
+  });
   if (!hasStored) {
     writeLocalStorageValue(STORAGE_KEY, { ...EMPTY_COPY, isNew }, NOTHING_STORED, Stored);
   }
