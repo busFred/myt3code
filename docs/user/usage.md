@@ -33,6 +33,7 @@ Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigr
 
 **Usage → Limits** pools subscription quotas per provider across connected environments and hubs (deduplicating the same account signed in on multiple machines).
 
+- **In a window of its own**: **Open limits window** shows every account on one line, with what is left and when it resets. Find it beside **Limits** on the Usage page, in the command palette, and, in the VS Code-like layout, in the card over the usage icon. You can give it a shortcut in the keyboard settings. In a browser it opens as a tab.
 - **In chat**: Run `/usage-limits` in the composer to view the current model's snapshot without running the agent, or, in T3 Code's own layout, right-click the thread details card and turn on **Usage limits** (web/desktop). Drag the grip at an item's left edge to move it on the thread details card.
 - **Reset credits**: Click an account segment/row to inspect plan details and redeem banked Codex/Claude reset credits via **Use reset** (Claude resets unavailable on macOS Keychain logins).
 - **Provider notes**:

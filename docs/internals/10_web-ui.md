@@ -220,3 +220,19 @@ browser tab. It does not depend on the main window, which can reload, sleep or h
 - `window.close()` destroys an Electron window without its `close` event, and with it the question
   about unsaved edits. Use `desktopBridge.closeSettingsWindow`, and report edits that closing would
   lose to [`unsavedEdits.ts`](../../apps/web/src/settingsWindow/unsavedEdits.ts).
+
+## The limits window
+
+Every account's usage limits, one line each, in a page of its own at `/limits-window`
+([`limitsWindow`](../../apps/web/src/limitsWindow)).
+
+- It is built like the settings window, not as a window the main page draws, so it keeps working while
+  the main window sleeps or hides. Both use
+  [`AppPageWindow.ts`](../../apps/desktop/src/window/AppPageWindow.ts).
+- Numbers, names, grouping and order come from `packages/shared/src/usageLimits.ts`, as on the Usage
+  page. Never compute them here.
+- An automatic read asks every machine and usage source. Its 5-minute pause is kept in local storage,
+  because the pause in `refreshUsageLimits` ends with the page.
+- The window follows the height of its page until the user picks a height.
+- Agents cannot open it: not supported for any provider for now. It is a view for a person at the
+  screen.
