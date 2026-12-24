@@ -55,7 +55,8 @@ import { moveTabToNewWindow } from "~/chatPaneActions";
 import { openBranchRestoreConfirm } from "~/components/chat/ChatOverlayHosts";
 import { dismissChatOverlays } from "~/components/chat/threadOverlayRetention";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
-import { createWorkspace, deleteWorkspace, editWorkspace, openWorkspaceWindow } from "~/workspaces";
+import { createWorkspace, deleteWorkspace, editWorkspace } from "~/workspaces/data";
+import { openWorkspaceWindow } from "~/workspaces/windows";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { everywhereLoadedAtom } from "~/settingsWindow/everywhere/everywhereStore";
 import {
