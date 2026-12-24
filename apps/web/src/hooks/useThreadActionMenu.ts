@@ -43,7 +43,7 @@ import { titleRegenerationToast } from "../components/threadTitleRegenerationToa
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { popOutThread, returnThread, threadPopoutsOffered } from "../threadPopoutActions";
-import { threadPopoutWindow } from "../threadPopoutStore";
+import { isChatMovedOut } from "../threadPopoutStore";
 import { useVscodeLayout } from "../vscodeLayout";
 import { shortcutLabelForCommand } from "../keybindings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -180,7 +180,7 @@ export function useThreadActionMenu(input: {
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId, m);
     const groups = joinableGroups([thread]);
     // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
-    const wasPoppedOut = threadPopoutWindow(threadRef) !== undefined;
+    const wasPoppedOut = isChatMovedOut(threadRef);
     const shared = layout !== null && forPalette !== true;
     const inSection = shared
       ? (isListedInSection(threadRef) ?? threadSectionOf(thread.source.tags)?.name !== undefined)

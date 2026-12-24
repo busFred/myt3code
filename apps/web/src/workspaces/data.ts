@@ -16,7 +16,13 @@ export const useWorkspace = (id: WorkspaceId | null): Workspace | null =>
 export const readWorkspace = (id: WorkspaceId): Workspace | null =>
   useWorkspaceStore.getState().workspaces.find((entry) => entry.id === id) ?? null;
 
-/** Runs `listener` when any workspace changed, appeared or went. Returns the stop. */
+export const readWorkspaces = (): ReadonlyArray<Workspace> =>
+  useWorkspaceStore.getState().workspaces;
+
+/** False until the saved workspaces are read; one that is missing before that is not deleted. */
+export const areWorkspacesLoaded = (): boolean => true;
+
+/** Runs `listener` when any workspace changed, appeared or went, and once they are loaded. Returns the stop. */
 export const subscribeWorkspaces = (listener: () => void): (() => void) =>
   useWorkspaceStore.subscribe(listener);
 

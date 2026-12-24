@@ -4,6 +4,7 @@ import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/e
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   chatPaneGridSize,
+  closeWorkspace,
   ownerChatKeys,
   paneTabThreadRef,
   returnWindowTabs,
@@ -13,6 +14,7 @@ import {
   chatPanes,
   chatTabKey,
   focusedChatPane,
+  MAIN_PANE_WINDOW,
   type PaneWindow,
   type PaneWindowBounds,
   showsSingleChatPane,
@@ -27,10 +29,12 @@ import {
   findPanePopout,
   openPanePopout,
   paneWindowKey,
+  setMainHoldsChat,
   type PoppedOutPanes,
   useThreadPopoutStore,
 } from "./threadPopoutStore";
 import { writeShownTabs } from "./toolTabBridge";
+import { areWorkspacesLoaded, readWorkspace, subscribeWorkspaces } from "./workspaces/data";
 
 /**
  * The native windows of the editor layout. `chatPaneStore` says which windows there are and what
@@ -83,13 +87,14 @@ export function startPaneWindows(
     }));
   };
 
-  const open = async ({ id, bounds }: PaneWindow) => {
+  const open = async ({ id, bounds, isHome = false }: PaneWindow) => {
     opening.add(id);
     const opened = await openPanePopout(
       {
         id,
         View,
         holdsChat: holdsChat(id),
+        isHome,
         onClosed: () => {
           if (!isLeaving()) returnWindowTabs(id);
         },
@@ -150,6 +155,15 @@ export function startPaneWindows(
       useThreadPopoutStore.setState({ paneThreads: next });
   };
 
+  // A deleted workspace's windows close. Their tabs stay for an undo, until the next start.
+  const followWorkspaces = (starting = false) => {
+    if (!areWorkspacesLoaded()) return;
+    const { windows, closedWorkspaces = {} } = useChatPaneStore.getState();
+    const open = windows.flatMap(({ workspaceId }) => workspaceId ?? []);
+    for (const id of new Set([...open, ...(starting ? Object.keys(closedWorkspaces) : [])]))
+      if (readWorkspace(id) === null) closeWorkspace(id, starting);
+  };
+
   const onPageHide = () => {
     leaving = true;
   };
@@ -157,6 +171,8 @@ export function startPaneWindows(
   const hadFocus = document.hasFocus();
   const restores = useChatPaneStore.getState().windows.length > 0;
   const stops = [
+    setMainHoldsChat(holdsChat(MAIN_PANE_WINDOW)),
+    subscribeWorkspaces(() => followWorkspaces()),
     window.desktopBridge?.onThreadPopoutBounds?.((name, bounds) => {
       positionsKnown = bounds.x !== undefined;
       reported.set(name, bounds);
@@ -172,6 +188,7 @@ export function startPaneWindows(
     }),
     () => window.removeEventListener("pagehide", onPageHide),
   ];
+  followWorkspaces(true);
   syncThreads();
   void sync().then(() => {
     // Each window opens in front, and the app starts in its main one.

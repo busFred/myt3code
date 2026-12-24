@@ -407,9 +407,9 @@ export function removeChatPane(layout: ChatPaneLayout, id: number): ChatPaneLayo
 }
 
 /** The window's last group stays, empty, when its last tab closes. */
-export function keepLastChatPane(layout: ChatPaneLayout): ChatPaneLayout {
+export function keepLastChatPane(layout: ChatPaneLayout, paneId = 1): ChatPaneLayout {
   return layout.root === null
-    ? { ...layout, root: makePane(1, null, false), focusedPaneId: 1 }
+    ? { ...layout, root: makePane(paneId, null, false), focusedPaneId: paneId }
     : layout;
 }
 
@@ -900,15 +900,43 @@ export interface PaneWindow {
   readonly bounds: PaneWindowBounds | null;
   /** Read it through `paneWindowOwnerTab`, which also covers a tool that has closed since. */
   readonly lastToolTabKey?: string;
+  /** The workspace it belongs to. Without one it belongs to the main window. */
+  readonly workspaceId?: string;
+  /** The workspace's own window, which also stays without a tab, as the main one does. */
+  readonly isHome?: boolean;
 }
 
-/** Every window's groups. A tab is in at most one group of one window. */
+/** What a workspace's windows showed when they closed, its own window first. */
+export type ClosedWorkspaceWindows = ReadonlyArray<Omit<PaneWindow, "id" | "workspaceId">>;
+
+/**
+ * Every window's groups. The main window and those dragged out of it are one space, and so are a
+ * workspace's windows. A chat is in at most one group of a space, a tool in one group at all.
+ */
 export interface PaneLayouts {
   readonly layout: ChatPaneLayout;
   readonly windows: ReadonlyArray<PaneWindow>;
+  readonly closedWorkspaces?: Readonly<Record<string, ClosedWorkspaceWindows>>;
 }
 
 const paneTabs = (layout: ChatPaneLayout) => chatPanes(layout.root).flatMap((pane) => pane.tabs);
+
+/** The workspace a window belongs to; null for the main window and those dragged out of it. */
+export const paneWindowSpace = (layouts: PaneLayouts, windowId: number): string | null =>
+  layouts.windows.find((entry) => entry.id === windowId)?.workspaceId ?? null;
+
+/** Whether the window stays when its last tab closes. */
+const keepsEmptyPane = (layouts: PaneLayouts, windowId: number) =>
+  windowId === MAIN_PANE_WINDOW ||
+  layouts.windows.find((entry) => entry.id === windowId)?.isHome === true;
+
+/** The groups of a window after tabs left it; one that stays open keeps a group to show. */
+export const keepWindowPane = (
+  layouts: PaneLayouts,
+  windowId: number,
+  layout: ChatPaneLayout,
+): ChatPaneLayout =>
+  keepsEmptyPane(layouts, windowId) ? keepLastChatPane(layout, firstPaneId(windowId)) : layout;
 
 /** The groups of one window, none when it has closed. */
 export function windowPaneLayout(layouts: PaneLayouts, windowId: number): ChatPaneLayout {
@@ -951,12 +979,32 @@ export function allPaneTabs(layouts: PaneLayouts): PaneTab[] {
   return paneWindowIds(layouts).flatMap((id) => paneTabs(windowPaneLayout(layouts, id)));
 }
 
-/** The window that has the tab open. */
-export function findPaneTabWindow(layouts: PaneLayouts, tab: PaneTab): number | undefined {
-  return paneWindowIds(layouts).find((id) => findChatPane(windowPaneLayout(layouts, id), tab));
+/** The tabs that come back when a closed workspace opens. */
+export const closedWorkspaceTabs = (layouts: PaneLayouts): PaneTab[] =>
+  Object.values(layouts.closedWorkspaces ?? {}).flatMap((windows) =>
+    windows.flatMap(({ layout }) => paneTabs(layout)),
+  );
+
+/** Every window that has the tab open: one for a tool, one of each space for a chat. */
+export const paneTabWindows = (layouts: PaneLayouts, tab: PaneTab): number[] =>
+  paneWindowIds(layouts).filter((id) => findChatPane(windowPaneLayout(layouts, id), tab));
+
+/**
+ * The window that has the tab open for someone in the window `from`. A chat that only another
+ * space has open does not count, as it can open here too.
+ */
+export function findPaneTabWindow(
+  layouts: PaneLayouts,
+  tab: PaneTab,
+  from: number,
+): number | undefined {
+  const windows = paneTabWindows(layouts, tab);
+  if (!isChatTab(tab)) return windows[0];
+  const space = paneWindowSpace(layouts, from);
+  return windows.find((id) => paneWindowSpace(layouts, id) === space);
 }
 
-/** Replaces one window's groups, and closes a window that is left without a tab. */
+/** Replaces one window's groups, and closes a dragged-out window that is left without a tab. */
 export function setWindowPaneLayout(
   layouts: PaneLayouts,
   windowId: number,
@@ -967,26 +1015,34 @@ export function setWindowPaneLayout(
   return {
     ...layouts,
     windows:
-      paneTabs(layout).length === 0
+      paneTabs(layout).length === 0 && !keepsEmptyPane(layouts, windowId)
         ? layouts.windows.filter((entry) => entry.id !== windowId)
-        : layouts.windows.map((entry) => (entry.id === windowId ? { ...entry, layout } : entry)),
+        : layouts.windows.map((entry) =>
+            entry.id === windowId
+              ? { ...entry, layout: keepWindowPane(layouts, windowId, layout) }
+              : entry,
+          ),
   };
 }
 
-/** Closes tabs in whichever windows have them. The main window keeps a group to show. */
-export function closePaneTabs(layouts: PaneLayouts, tabs: ReadonlyArray<PaneTab>): PaneLayouts {
-  return tabs.reduce((all, tab) => {
-    const windowId = findPaneTabWindow(all, tab);
-    if (windowId === undefined) return all;
+/** Closes a tab in some windows. One that stays open keeps a group to show. */
+export function closePaneTabIn(
+  layouts: PaneLayouts,
+  tab: PaneTab,
+  windowIds: ReadonlyArray<number>,
+): PaneLayouts {
+  return windowIds.reduce((all, windowId) => {
     const layout = windowPaneLayout(all, windowId);
-    const next = removeChatTab(layout, findChatPane(layout, tab)!.id, chatTabKey(tab));
-    return setWindowPaneLayout(
-      all,
-      windowId,
-      windowId === MAIN_PANE_WINDOW ? keepLastChatPane(next) : next,
-    );
+    const pane = findChatPane(layout, tab);
+    if (!pane) return all;
+    const next = removeChatTab(layout, pane.id, chatTabKey(tab));
+    return setWindowPaneLayout(all, windowId, keepWindowPane(all, windowId, next));
   }, layouts);
 }
+
+/** Closes tabs in every window that has them. */
+export const closePaneTabs = (layouts: PaneLayouts, tabs: ReadonlyArray<PaneTab>): PaneLayouts =>
+  tabs.reduce((all, tab) => closePaneTabIn(all, tab, paneTabWindows(all, tab)), layouts);
 
 export interface ChatPaneDrop {
   readonly paneId: number;
@@ -995,8 +1051,8 @@ export interface ChatPaneDrop {
 }
 
 /**
- * Leaves each tab in one window. A draft can become a thread that the user opened in another window
- * meanwhile; the tab `before` had stays, as when both are in one window.
+ * Leaves each tab in one window of its space. A draft can become a thread that the user opened in
+ * another window meanwhile; the tab `before` had stays, as when both are in one window.
  */
 export function keepPaneTabsUnique(layouts: PaneLayouts, before: PaneLayouts): PaneLayouts {
   if (layouts.windows.length === 0) return layouts;
@@ -1004,21 +1060,17 @@ export function keepPaneTabsUnique(layouts: PaneLayouts, before: PaneLayouts): P
   let next = layouts;
   for (const id of paneWindowIds(layouts)) {
     for (const tab of paneTabs(windowPaneLayout(layouts, id))) {
-      const key = chatTabKey(tab);
+      const key = isChatTab(tab)
+        ? `${paneWindowSpace(layouts, id) ?? ""} ${chatTabKey(tab)}`
+        : chatTabKey(tab);
       const other = windowOf.get(key);
       if (other === undefined) {
         windowOf.set(key, id);
         continue;
       }
-      const loser = findPaneTabWindow(before, tab) === id ? other : id;
+      const loser = findPaneTabWindow(before, tab, id) === id ? other : id;
       if (loser === other) windowOf.set(key, id);
-      const layout = windowPaneLayout(next, loser);
-      const rest = removeChatTab(layout, findChatPane(layout, tab)!.id, key);
-      next = setWindowPaneLayout(
-        next,
-        loser,
-        loser === MAIN_PANE_WINDOW ? keepLastChatPane(rest) : rest,
-      );
+      next = closePaneTabIn(next, tab, [loser]);
     }
   }
   return next;
@@ -1031,43 +1083,105 @@ export function dropPaneTab(
   { paneId, direction, index }: ChatPaneDrop,
   /** The room in the window of `paneId`. */
   size: ChatPaneSize,
+  /** The window the tab is dragged out of, which it leaves also when that is another space. */
+  from?: number,
 ): PaneLayouts {
   const windowId = paneWindowId(paneId);
   const layout = windowPaneLayout(layouts, windowId);
   const next = direction
     ? splitChatPane(layout, paneId, tab, direction, size)
     : moveChatTab(layout, tab, paneId, index);
-  if (next === layout) return layouts;
-  const rest = findChatPane(layout, tab) ? layouts : closePaneTabs(layouts, [tab]);
+  const left = [findPaneTabWindow(layouts, tab, windowId), from].filter(
+    (id): id is number => id !== undefined && id !== windowId,
+  );
+  // It can be there already, and still leaves the window it was dragged out of.
+  if (next === layout && (direction !== undefined || left.length === 0)) return layouts;
+  const rest = closePaneTabIn(layouts, tab, left);
   return setWindowPaneLayout(rest, windowId, next);
 }
 
-/** Opens a window with just this tab, which leaves the group it is in. */
+const nextPaneWindowId = (layouts: PaneLayouts) => Math.max(...paneWindowIds(layouts)) + 1;
+
+/** Opens a window with just this tab, which leaves the group it has in the space of `from`. */
 export function openPaneWindow(
   layouts: PaneLayouts,
   tab: PaneTab,
   bounds: PaneWindowBounds | null,
+  from = MAIN_PANE_WINDOW,
 ): PaneLayouts {
-  const id = Math.max(...paneWindowIds(layouts)) + 1;
+  const id = nextPaneWindowId(layouts);
   const root = makePane(firstPaneId(id), tab, false);
   const layout = { ...EMPTY_CHAT_PANE_LAYOUT, root, focusedPaneId: root.id };
-  const rest = closePaneTabs(layouts, [tab]);
-  return { ...rest, windows: [...rest.windows, { id, layout, bounds }] };
+  const space = paneWindowSpace(layouts, from);
+  const own = findPaneTabWindow(layouts, tab, from);
+  const rest = own === undefined ? layouts : closePaneTabIn(layouts, tab, [own]);
+  const opened = { id, layout, bounds, ...(space === null ? {} : { workspaceId: space }) };
+  return { ...rest, windows: [...rest.windows, opened] };
 }
 
-/** Closes a window. Its tabs join the main window's focused group, which shows its focused tab. */
+const homeWindowOf = (layouts: PaneLayouts, workspaceId: string) =>
+  layouts.windows.find((entry) => entry.workspaceId === workspaceId && entry.isHome);
+
+/** Closes a window. Its tabs join its space's own window, which shows its focused tab. */
 export function closePaneWindow(layouts: PaneLayouts, windowId: number): PaneLayouts {
   const closing = layouts.windows.find((entry) => entry.id === windowId);
   if (!closing) return layouts;
+  const home = closing.workspaceId ? homeWindowOf(layouts, closing.workspaceId) : undefined;
+  const homeId = home?.id ?? MAIN_PANE_WINDOW;
   const focused = focusedChatPane(closing.layout);
   const shown = (focused && activeChatTab(focused)) ?? paneTabs(closing.layout)[0];
   const layout = paneTabs(closing.layout).reduce(
     (next, tab) => openPaneTab(next, tab, { paneId: next.focusedPaneId, reveal: "none" }),
-    layouts.layout,
+    windowPaneLayout(layouts, homeId),
   );
+  const rest = { ...layouts, windows: layouts.windows.filter((entry) => entry !== closing) };
+  return setWindowPaneLayout(rest, homeId, shown ? openChatTab(layout, shown, "route") : layout);
+}
+
+/** Opens a workspace's windows as they were when they closed, or its own window with no tab. */
+export function openWorkspaceWindows(layouts: PaneLayouts, workspaceId: string): PaneLayouts {
+  if (homeWindowOf(layouts, workspaceId)) return layouts;
+  const { [workspaceId]: saved, ...closedWorkspaces } = layouts.closedWorkspaces ?? {};
+  const entries = saved?.some(({ isHome }) => isHome)
+    ? saved
+    : [{ layout: EMPTY_CHAT_PANE_LAYOUT, bounds: null, isHome: true as const }];
+  const windows = [...layouts.windows];
+  const next: PaneLayouts = { ...layouts, windows, closedWorkspaces };
+  for (const entry of entries) {
+    const id = nextPaneWindowId(next);
+    let layout = numberPanesFor(entry.layout, id);
+    // A tool can have opened elsewhere meanwhile.
+    for (const tab of paneTabs(layout)) {
+      if (!isChatTab(tab) && paneTabWindows(next, tab).length > 0)
+        layout = removeChatTab(layout, findChatPane(layout, tab)!.id, chatTabKey(tab));
+    }
+    if (entry.isHome) layout = keepLastChatPane(layout, firstPaneId(id));
+    else if (paneTabs(layout).length === 0) continue;
+    windows.push({ ...entry, id, layout, workspaceId });
+  }
+  return next;
+}
+
+/** Closes a workspace's windows and keeps what they showed, unless it is `forgotten`. */
+export function closeWorkspaceWindows(
+  layouts: PaneLayouts,
+  workspaceId: string,
+  forgotten = false,
+): PaneLayouts {
+  const own = layouts.windows.filter((entry) => entry.workspaceId === workspaceId);
+  const { [workspaceId]: before, ...others } = layouts.closedWorkspaces ?? {};
+  if (own.length === 0 && (!forgotten || before === undefined)) return layouts;
   return {
-    layout: shown ? openChatTab(layout, shown, "route") : layout,
-    windows: layouts.windows.filter((entry) => entry !== closing),
+    ...layouts,
+    windows: layouts.windows.filter((entry) => entry.workspaceId !== workspaceId),
+    closedWorkspaces: forgotten
+      ? others
+      : {
+          ...others,
+          [workspaceId]: own
+            .toSorted((a, b) => Number(b.isHome === true) - Number(a.isHome === true))
+            .map(({ id: _id, workspaceId: _workspaceId, ...entry }) => entry),
+        },
   };
 }
 
@@ -1087,32 +1201,83 @@ const decodeWindow = Schema.decodeUnknownOption(
     layout: Schema.Unknown,
     bounds: Schema.optionalKey(Schema.Unknown),
     lastToolTabKey: Schema.optionalKey(Schema.Unknown),
+    workspaceId: Schema.optionalKey(Schema.Unknown),
+    isHome: Schema.optionalKey(Schema.Unknown),
   }),
 );
 const decodeBounds = Schema.decodeUnknownOption(PersistedBounds);
 
+function readSavedWindow(entry: unknown): Omit<PaneWindow, "id"> | null {
+  const saved = Option.getOrNull(decodeWindow(entry));
+  if (saved === null) return null;
+  const { lastToolTabKey, workspaceId, isHome } = saved;
+  return {
+    layout: normalizeChatPaneLayout(saved.layout),
+    bounds: Option.getOrNull(decodeBounds(saved.bounds)),
+    ...(typeof lastToolTabKey === "string" ? { lastToolTabKey } : {}),
+    ...(typeof workspaceId === "string" ? { workspaceId } : {}),
+    ...(isHome === true ? { isHome } : {}),
+  };
+}
+
+const readSavedWindows = (windows: unknown) =>
+  (Array.isArray(windows) ? windows : []).flatMap((entry) => readSavedWindow(entry) ?? []);
+
+/** As stored: older versions read `windows` and pass over the workspaces, which they do not know. */
+export interface SavedPaneLayouts {
+  readonly layout: unknown;
+  readonly windows?: unknown;
+  readonly workspaceWindows?: unknown;
+  readonly closedWorkspaces?: unknown;
+}
+
+export function savedPaneLayouts({ layout, windows, closedWorkspaces }: PaneLayouts) {
+  const inWorkspace = windows.filter(({ workspaceId }) => workspaceId !== undefined);
+  return {
+    layout,
+    windows: windows.filter(({ workspaceId }) => workspaceId === undefined),
+    ...(inWorkspace.length > 0 ? { workspaceWindows: inWorkspace } : {}),
+    ...(Object.keys(closedWorkspaces ?? {}).length > 0 ? { closedWorkspaces } : {}),
+  };
+}
+
 /** Reads saved windows. A broken one is left out, and so is a tab another window has already. */
-export function normalizePaneLayouts(layout: unknown, windows: unknown): PaneLayouts {
-  const main = numberPanesFor(normalizeChatPaneLayout(layout), MAIN_PANE_WINDOW);
-  const loaded: PaneWindow[] = [];
-  const layouts: PaneLayouts = { layout: main, windows: loaded };
-  for (const entry of Array.isArray(windows) ? windows : []) {
-    const saved = Option.getOrNull(decodeWindow(entry));
-    if (saved === null) continue;
-    const id = loaded.length + 1;
-    let own = numberPanesFor(normalizeChatPaneLayout(saved.layout), id);
+export function normalizePaneLayouts(saved: SavedPaneLayouts): PaneLayouts {
+  const main = numberPanesFor(normalizeChatPaneLayout(saved.layout), MAIN_PANE_WINDOW);
+  const closed = Object.entries(
+    saved.closedWorkspaces && typeof saved.closedWorkspaces === "object"
+      ? saved.closedWorkspaces
+      : {},
+  ).map(([workspaceId, windows]) => [workspaceId, readSavedWindows(windows)] as const);
+  let layouts: PaneLayouts = {
+    layout: main,
+    windows: [],
+    ...(closed.length > 0 ? { closedWorkspaces: Object.fromEntries(closed) } : {}),
+  };
+  const workspaceWindows = readSavedWindows(saved.workspaceWindows);
+  const homes = new Set(
+    workspaceWindows.flatMap(({ workspaceId, isHome }) => (isHome ? [workspaceId] : [])),
+  );
+  for (const entry of [
+    ...readSavedWindows(saved.windows),
+    // A window dragged out of a workspace has nowhere to return to without the workspace's own.
+    ...workspaceWindows.filter(({ workspaceId }) => homes.has(workspaceId)),
+  ]) {
+    const id = nextPaneWindowId(layouts);
+    const added = { ...entry, id };
+    const open = { ...layouts, windows: [...layouts.windows, added] };
+    let own = numberPanesFor(entry.layout, id);
     for (const tab of paneTabs(own)) {
-      if (findPaneTabWindow(layouts, tab) !== undefined)
-        own = removeChatTab(own, findChatPane(own, tab)!.id, chatTabKey(tab));
+      const elsewhere = paneTabWindows(layouts, tab).some(
+        (other) => !isChatTab(tab) || paneWindowSpace(open, other) === paneWindowSpace(open, id),
+      );
+      if (elsewhere) own = removeChatTab(own, findChatPane(own, tab)!.id, chatTabKey(tab));
     }
-    if (paneTabs(own).length === 0) continue;
-    const { lastToolTabKey } = saved;
-    loaded.push({
-      id,
-      layout: own,
-      bounds: Option.getOrNull(decodeBounds(saved.bounds)),
-      ...(typeof lastToolTabKey === "string" ? { lastToolTabKey } : {}),
-    });
+    if (paneTabs(own).length === 0 && !entry.isHome) continue;
+    layouts = {
+      ...open,
+      windows: [...layouts.windows, { ...added, layout: keepWindowPane(open, id, own) }],
+    };
   }
   return layouts;
 }

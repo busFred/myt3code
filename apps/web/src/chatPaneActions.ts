@@ -11,8 +11,10 @@ import {
   chatTabKey,
   type ClosedPaneTab,
   closePaneTab,
+  closePaneTabIn,
   closePaneTabs,
   closePaneWindow,
+  closeWorkspaceWindows,
   dropPaneTab,
   findChatPane,
   findPaneTabWindow,
@@ -20,15 +22,19 @@ import {
   focusedChatPane,
   isChatTab,
   keepLastChatPane,
+  keepWindowPane,
   lastFocusedChatTab,
   MAIN_PANE_WINDOW,
   openChatTab,
   openPaneTab,
   openPaneWindow,
   openSideChatTab,
+  openWorkspaceWindows,
   paneWindowId,
   paneWindowIds,
   paneWindowOwnerTab,
+  paneWindowSpace,
+  paneTabWindows,
   pinChatTab,
   reconcilePromotedChatPanes,
   removeChatPane,
@@ -218,8 +224,8 @@ export function focusPane(router: AnyRouter, paneId: number) {
 }
 
 /**
- * Shows a tab and focuses its group, bringing its window forward. A tab that is not open joins the
- * focused group of `windowId`. `moveKeyboard` is false while the tab strip keeps the keyboard.
+ * Shows a tab and focuses its group, bringing its window forward. `windowId` is the window that
+ * asks: a tab its space does not have open joins its focused group. `moveKeyboard` is false while the tab strip keeps the keyboard.
  */
 export function showPaneTab(
   anyRouter: AnyRouter,
@@ -235,7 +241,7 @@ export function showPaneTab(
     takeFocus?: boolean;
   } = {},
 ) {
-  const windowId = findPaneTabWindow(currentPaneLayouts(), tab) ?? requested;
+  const windowId = findPaneTabWindow(currentPaneLayouts(), tab, requested) ?? requested;
   updateChatPaneLayout((current) => {
     const layout = reconciled(current);
     return openPaneTab(layout, tab, { paneId: layout.focusedPaneId, mode: "route" });
@@ -263,9 +269,9 @@ export function showThreadChat(
   return true;
 }
 
-/** Shows a tab that is open outside the main window. False when it is not. */
+/** Shows a tab of the main window that is in one dragged out of it. False when it is not. */
 export function showTabInOtherWindow(router: AnyRouter, tab: PaneTab): boolean {
-  const windowId = findPaneTabWindow(currentPaneLayouts(), tab);
+  const windowId = findPaneTabWindow(currentPaneLayouts(), tab, MAIN_PANE_WINDOW);
   if (windowId === undefined || windowId === MAIN_PANE_WINDOW) return false;
   void showPaneTab(router, tab, { takeFocus: true });
   return true;
@@ -273,17 +279,17 @@ export function showTabInOtherWindow(router: AnyRouter, tab: PaneTab): boolean {
 
 /** While another window shows the draft, the drafts the window in use has open; otherwise null. */
 export function draftsApartFrom(draftId: DraftId): DraftId[] | null {
-  const windowId = findPaneTabWindow(currentPaneLayouts(), { kind: "draft", draftId });
+  const windowIds = paneTabWindows(currentPaneLayouts(), { kind: "draft", draftId });
   const inUse = paneWindowInUse();
-  if (windowId === undefined || windowId === inUse) return null;
+  if (windowIds.length === 0 || windowIds.includes(inUse)) return null;
   return chatPanes(currentChatPaneLayout(inUse).root).flatMap((pane) =>
     pane.tabs.flatMap((tab) => (tab.kind === "draft" ? [tab.draftId] : [])),
   );
 }
 
-/** The window that has a chat open. */
-export const findChatWindow = (target: ThreadRouteTarget) =>
-  findPaneTabWindow(currentPaneLayouts(), resolvedChatTarget(target));
+/** The window that has a chat open for someone in the window `from`. */
+export const findChatWindow = (target: ThreadRouteTarget, from: number) =>
+  findPaneTabWindow(currentPaneLayouts(), resolvedChatTarget(target), from);
 
 /**
  * Goes to a chat a click in another window asked for: where it is open, else in that window's
@@ -291,7 +297,7 @@ export const findChatWindow = (target: ThreadRouteTarget) =>
  */
 export function openChatInWindow(router: AnyRouter, windowId: number, target: ThreadRouteTarget) {
   const chat = resolvedChatTarget(target);
-  if (findPaneTabWindow(currentPaneLayouts(), chat) === undefined)
+  if (findPaneTabWindow(currentPaneLayouts(), chat, windowId) === undefined)
     updateChatPaneLayout(
       (layout) => openChatPaneTarget(reconciled(layout), chat, "route"),
       windowId,
@@ -432,14 +438,16 @@ export function restoreClosedTab(
   const place = closedPlaces.get(closedKey);
   closedPlaces.delete(closedKey);
   const layouts = currentPaneLayouts();
+  const inUse = paneWindowInUse();
   const windowId = [
     place && paneWindowId(place.paneId),
-    findPaneTabWindow(layouts, tab),
-    paneWindowInUse(),
+    findPaneTabWindow(layouts, tab, inUse),
+    inUse,
   ].find((id) => id !== undefined && paneWindowIds(layouts).includes(id))!;
   if (place) {
     updatePaneLayouts(() => {
-      const others = closePaneTabs(layouts, [tab]);
+      const own = findPaneTabWindow(layouts, tab, windowId);
+      const others = own === undefined ? layouts : closePaneTabIn(layouts, tab, [own]);
       return setWindowPaneLayout(
         others,
         windowId,
@@ -456,8 +464,9 @@ export function restoreClosedTab(
   return null;
 }
 
+/** Whether the window in use, or another of its space, has the thread's chat open. */
 export function isChatOpenInPanes(threadRef: ScopedThreadRef) {
-  return findPaneTabWindow(currentPaneLayouts(), threadChatTarget(threadRef)) !== undefined;
+  return findChatWindow(threadChatTarget(threadRef), paneWindowInUse()) !== undefined;
 }
 
 function reconciled(layout: ChatPaneLayout) {
@@ -518,7 +527,7 @@ export function canOpenThreadToSide(target: ThreadRouteTarget): boolean {
   const windowId = paneWindowInUse();
   const layout = currentChatPaneLayout(windowId);
   return (
-    findPaneTabWindow(currentPaneLayouts(), resolvedChatTarget(target)) !== undefined ||
+    findChatWindow(target, windowId) !== undefined ||
     canAddChatPane(layout, layout.focusedPaneId, "right", chatPaneGridSize(windowId))
   );
 }
@@ -527,7 +536,7 @@ export function canOpenThreadToSide(target: ThreadRouteTarget): boolean {
 export function readTabToSide(tab: PaneTab) {
   const layouts = currentPaneLayouts();
   const target = isChatTab(tab) ? resolvedChatTarget(tab) : tab;
-  const windowId = findPaneTabWindow(layouts, target);
+  const windowId = findPaneTabWindow(layouts, target, paneWindowInUse());
   if (windowId === undefined) return null;
   const layout = windowPaneLayout(layouts, windowId);
   const pane = findChatPane(layout, target);
@@ -539,7 +548,7 @@ export function readTabToSide(tab: PaneTab) {
   };
 }
 
-export function keepChatPaneTab(target: PaneTab) {
+export function keepChatPaneTab(target: PaneTab, from = paneWindowInUse()) {
   if (!isChatTab(target)) {
     const surface = readToolSurface(target);
     if (surface?.kind === "file")
@@ -547,7 +556,7 @@ export function keepChatPaneTab(target: PaneTab) {
     return;
   }
   const chat = resolvedChatTarget(target);
-  const windowId = findPaneTabWindow(currentPaneLayouts(), chat);
+  const windowId = findPaneTabWindow(currentPaneLayouts(), chat, from);
   if (windowId !== undefined)
     updateChatPaneLayout((layout) => pinChatTab(reconciled(layout), chat), windowId);
 }
@@ -589,27 +598,35 @@ export function openChatPaneTarget(
       return openPaneTab(layout, target, { paneId, mode });
     }
   }
-  const { layout: main, windows } = currentPaneLayouts();
+  const firstPane = chatPanes(layout.root)[0];
+  const windowId = firstPane ? paneWindowId(firstPane.id) : MAIN_PANE_WINDOW;
   // Opening it beside a parent that another window shows would open that parent twice.
   const parentElsewhere =
     parent !== null &&
     !findChatPane(layout, parent) &&
-    findPaneTabWindow({ layout: main, windows }, parent) !== undefined;
+    findPaneTabWindow(currentPaneLayouts(), parent, windowId) !== undefined;
   if (!parent || parentElsewhere || findChatPane(layout, target))
     return openChatTab(layout, target, mode);
-  const pane = chatPanes(layout.root)[0];
-  const size = chatPaneGridSize(pane ? paneWindowId(pane.id) : MAIN_PANE_WINDOW);
-  return openSideChatTab(layout, parent, target, size, mode);
+  return openSideChatTab(layout, parent, target, chatPaneGridSize(windowId), mode);
 }
 
-/** Opens a chat in the main window, or shows it in the window that has it. */
+/** Opens a chat in the window that asks, or shows it in the window of its space that has it. */
 export function openThreadInChatPane(
   router: AnyRouter,
   requested: ThreadRouteTarget,
   mode: "preview" | "pinned",
+  windowId = MAIN_PANE_WINDOW,
 ) {
   const target = resolvedChatTarget(requested);
-  if (mode === "pinned") keepChatPaneTab(target);
+  if (mode === "pinned") keepChatPaneTab(target, windowId);
+  if (windowId !== MAIN_PANE_WINDOW) {
+    if (findChatWindow(target, windowId) === undefined)
+      updateChatPaneLayout(
+        (layout) => openChatPaneTarget(reconciled(layout), target, mode),
+        windowId,
+      );
+    return showPaneTab(router, target, { windowId });
+  }
   if (showTabInOtherWindow(router, target)) return Promise.resolve();
   updateChatPaneLayout((layout) => openChatPaneTarget(reconciled(layout), target, mode));
   return router.navigate(chatPaneRoute(target));
@@ -618,7 +635,7 @@ export function openThreadInChatPane(
 export function jumpToChatTab(router: AnyRouter, index: number, windowId = MAIN_PANE_WINDOW) {
   const pane = focusedChatPane(currentChatPaneLayout(windowId));
   const tab = pane?.tabs[index];
-  if (tab) void showPaneTab(router, tab);
+  if (tab) void showPaneTab(router, tab, { windowId });
 }
 
 /** Splits the focused group of the window in use to show the chat, or shows it where it is open. */
@@ -627,8 +644,8 @@ export function openThreadToSide(requested: ThreadRouteTarget): boolean {
   const windowId = paneWindowInUse();
   const layout = currentChatPaneLayout(windowId);
   const target = resolvedChatTarget(requested);
-  if (findPaneTabWindow(currentPaneLayouts(), target) !== undefined || sideChatParent(target)) {
-    keepChatPaneTab(target);
+  if (findChatWindow(target, windowId) !== undefined || sideChatParent(target)) {
+    keepChatPaneTab(target, windowId);
     void openChatInWindow(mainRouter, windowId, target);
     return true;
   }
@@ -644,7 +661,7 @@ export function openThreadToSide(requested: ThreadRouteTarget): boolean {
     return false;
   }
   updateChatPaneLayout(() => next, windowId);
-  void showPaneTab(mainRouter, target);
+  void showPaneTab(mainRouter, target, { windowId });
   return true;
 }
 
@@ -680,7 +697,7 @@ function openDraft(
       updateChatPaneLayout(() => next, windowId);
       // Draft persistence now includes the independent draft referenced by the new tab.
       useComposerDraftStore.setState({});
-      return showPaneTab(router, target);
+      return showPaneTab(router, target, { windowId });
     },
   });
   return true;
@@ -748,9 +765,10 @@ function layoutsAfterDrop(
   layouts: PaneLayouts,
   tab: PaneTab,
   drop: ChatPaneDrop,
+  from?: number,
 ): PaneLayouts | null {
   const windowId = paneWindowId(drop.paneId);
-  const next = dropPaneTab(layouts, tab, drop, chatPaneGridSize(windowId));
+  const next = dropPaneTab(layouts, tab, drop, chatPaneGridSize(windowId), from);
   if (next !== layouts || !drop.direction) return next;
   const owner = findChatPane(windowPaneLayout(layouts, windowId), tab);
   return owner?.id !== drop.paneId || owner.tabs.length > 1 ? null : next;
@@ -762,19 +780,20 @@ export function hasRoomForDrop(target: PaneTab, drop: ChatPaneDrop): boolean {
   return !drop.direction || layoutsAfterDrop(currentPaneLayouts(), tab, drop) !== null;
 }
 
-export function dropChatPaneTab(target: PaneTab, drop: ChatPaneDrop) {
+/** Puts a tab where it was dropped. It leaves the window it was dragged `from`. */
+export function dropChatPaneTab(target: PaneTab, drop: ChatPaneDrop, dragged?: number) {
   if (!mainRouter || getClientSettings().layoutMode !== "vscode") return;
   const layouts = currentPaneLayouts();
   const resolved = isChatTab(target) ? resolvedChatTarget(target) : target;
-  const from = findPaneTabWindow(layouts, resolved);
-  // A tool closed while it was dragged has nothing to show.
-  if (!isChatTab(resolved) && from === undefined) return;
   const windowId = paneWindowId(drop.paneId);
+  const from = dragged ?? findPaneTabWindow(layouts, resolved, windowId);
+  // A tool closed while it was dragged has nothing to show.
+  if (!isChatTab(resolved) && paneTabWindows(layouts, resolved).length === 0) return;
   if (windowId !== MAIN_PANE_WINDOW && staysInMainWindow(resolved)) {
     reportStaysInMainWindow();
     return;
   }
-  const next = layoutsAfterDrop(layouts, resolved, drop);
+  const next = layoutsAfterDrop(layouts, resolved, drop, from);
   if (next === null) {
     reportSplitUnavailable();
     return;
@@ -782,7 +801,7 @@ export function dropChatPaneTab(target: PaneTab, drop: ChatPaneDrop) {
   updatePaneLayouts(() => next);
   if (from === MAIN_PANE_WINDOW && windowId !== from)
     void followPaneFocus(mainRouter, { replace: true });
-  void showPaneTab(mainRouter, resolved, { takeFocus: from !== windowId });
+  void showPaneTab(mainRouter, resolved, { windowId, takeFocus: from !== windowId });
 }
 
 /** Whether a tab's menu offers a window. A page's does, to say why it has to stay. */
@@ -794,12 +813,14 @@ export function canMoveToNewWindow(tab: PaneTab): boolean {
   );
 }
 
+/** Whether it is the only tab of a dragged-out window. A window with a list is more than its tab. */
 function hasWindowToItself(tab: PaneTab) {
   const layouts = currentPaneLayouts();
-  const windowId = findPaneTabWindow(layouts, tab);
+  const windowId = findPaneTabWindow(layouts, tab, paneWindowInUse());
   return (
     windowId !== undefined &&
     windowId !== MAIN_PANE_WINDOW &&
+    !isWorkspaceHome(layouts, windowId) &&
     chatPanes(windowPaneLayout(layouts, windowId).root).flatMap((pane) => pane.tabs).length === 1
   );
 }
@@ -814,7 +835,8 @@ export function moveTabToNewWindow(
     return;
   }
   const tab = isChatTab(target) ? resolvedChatTarget(target) : target;
-  const from = findPaneTabWindow(currentPaneLayouts(), tab);
+  const inUse = paneWindowInUse();
+  const from = findPaneTabWindow(currentPaneLayouts(), tab, inUse);
   if (!isChatTab(tab) && from === undefined) return;
   if (hasWindowToItself(tab)) {
     if (at) paneWindowView(from!)?.moveTo(at.x, at.y);
@@ -822,27 +844,65 @@ export function moveTabToNewWindow(
     return;
   }
   // A window opens with a tab the user chose to have there, so it is no longer a preview.
-  keepChatPaneTab(tab);
-  updatePaneLayouts(() => openPaneWindow(currentPaneLayouts(), tab, at));
+  keepChatPaneTab(tab, inUse);
+  updatePaneLayouts(() => openPaneWindow(currentPaneLayouts(), tab, at, from ?? inUse));
   if (from === MAIN_PANE_WINDOW && mainRouter) void followPaneFocus(mainRouter, { replace: true });
 }
 
 /** Moves a tab of another window to the main window's focused group. */
 export function moveTabToMainWindow(tab: PaneTab) {
   const { layout } = currentPaneLayouts();
-  if (layout.focusedPaneId !== null) dropChatPaneTab(tab, { paneId: layout.focusedPaneId });
+  if (layout.focusedPaneId !== null)
+    dropChatPaneTab(tab, { paneId: layout.focusedPaneId }, paneWindowInUse());
 }
 
-/** Returns a closed window's tabs to the main window. */
+/** A window the user closed gives its tabs back. A workspace's own window keeps them instead. */
 export function returnWindowTabs(windowId: number) {
+  const layouts = useChatPaneStore.getState();
+  const workspaceId = paneWindowSpace(layouts, windowId);
+  if (workspaceId !== null && isWorkspaceHome(layouts, windowId)) {
+    updatePaneLayouts(() => closeWorkspaceWindows(currentPaneLayouts(), workspaceId));
+    return;
+  }
   for (const pane of chatPanes(currentChatPaneLayout(windowId).root)) {
     // The main window's group can have a preview of its own.
     const preview = pane.tabs.find((tab) => chatTabKey(tab) === pane.previewTabKey);
-    if (preview) keepChatPaneTab(preview);
+    if (preview) keepChatPaneTab(preview, windowId);
   }
   updatePaneLayouts(() => closePaneWindow(currentPaneLayouts(), windowId));
+  if (workspaceId !== null) return;
   if (mainRouter) void followPaneFocus(mainRouter, { replace: true });
   requestPaneFocus();
+}
+
+const isWorkspaceHome = (layouts: PaneLayouts, windowId: number) =>
+  layouts.windows.find(({ id }) => id === windowId)?.isHome === true;
+
+/** Opens a workspace's windows as they were, or brings its own window forward. */
+export function showWorkspaceWindow(workspaceId: string) {
+  updatePaneLayouts((layouts) => openWorkspaceWindows(layouts, workspaceId));
+  const home = useChatPaneStore
+    .getState()
+    .windows.find((entry) => entry.workspaceId === workspaceId && entry.isHome);
+  // One that is still opening comes to the front by itself.
+  if (home) revealPaneWindow(home.id, true);
+}
+
+/** Closes a workspace's windows; `forget` also drops the tabs they would come back with. */
+export function closeWorkspace(workspaceId: string, forget = false) {
+  updatePaneLayouts((layouts) => closeWorkspaceWindows(layouts, workspaceId, forget));
+}
+
+/** Shows a chat that is open somewhere, in the window that has it. False when none has. */
+export function showOpenChat(router: AnyRouter, threadRef: ScopedThreadRef): boolean {
+  const target = threadChatTarget(threadRef);
+  const windowIds = paneTabWindows(currentPaneLayouts(), target);
+  if (windowIds.length === 0) return false;
+  const inUse = paneWindowInUse();
+  const windowId = windowIds.includes(inUse) ? inUse : windowIds[0]!;
+  if (windowId === MAIN_PANE_WINDOW) return false;
+  void showPaneTab(router, target, { windowId, takeFocus: true });
+  return true;
 }
 
 function isChatGone(target: ThreadRouteTarget) {
@@ -889,10 +949,6 @@ async function navigateAfterClose(
   return route === null || !closedKeys.has(chatTabKey(route));
 }
 
-/** Leaves a window with a group to show. Another window than the main one closes instead. */
-const keepWindowPane = (layout: ChatPaneLayout, windowId: number) =>
-  windowId === MAIN_PANE_WINDOW ? keepLastChatPane(layout) : layout;
-
 /** Closes chats the user is not looking at any more, keeping their places. */
 function closeHiddenChats(paneId: number, tabs: ReadonlyArray<PaneTab>) {
   const windowId = paneWindowId(paneId);
@@ -904,7 +960,10 @@ function closeHiddenChats(paneId: number, tabs: ReadonlyArray<PaneTab>) {
       chatTabKey(resolvedChatTarget(tab)),
     );
     rememberClosedChat(closed);
-    updateChatPaneLayout(() => keepWindowPane(layout, windowId), windowId);
+    updateChatPaneLayout(
+      () => keepWindowPane(useChatPaneStore.getState(), windowId, layout),
+      windowId,
+    );
   }
 }
 
@@ -918,7 +977,8 @@ export async function closeOtherPaneTabs(
   if (!(await confirmToolTabsClose(tabs, paneId))) return;
   const pane = findChatPane(currentChatPaneLayout(paneWindowId(paneId)), keep);
   if (pane?.id !== paneId) return;
-  if (tabs.some((tab) => chatTabKey(tab) === pane.activeTabKey)) await showPaneTab(router, keep);
+  if (tabs.some((tab) => chatTabKey(tab) === pane.activeTabKey))
+    await showPaneTab(router, keep, { windowId: paneWindowId(paneId) });
   closeHiddenChats(paneId, tabs);
   for (const tab of tabs) toolTabClosers.get(chatTabKey(tab))?.closeConfirmed();
 }
@@ -939,7 +999,7 @@ export async function closeChatPane(anyRouter: AnyRouter, { id }: ChatPane) {
   if (joined.length > 0) {
     const tabs = now.tabs.filter((tab) => askedKeys.has(chatTabKey(tab)));
     if (now.activeTabKey !== null && askedKeys.has(now.activeTabKey))
-      await showPaneTab(router, joined[0]!);
+      await showPaneTab(router, joined[0]!, { windowId });
     closeHiddenChats(id, tabs);
     for (const tab of tabs) toolTabClosers.get(chatTabKey(tab))?.closeConfirmed();
     return;
@@ -959,7 +1019,8 @@ export async function closeChatPane(anyRouter: AnyRouter, { id }: ChatPane) {
   closeHiddenChats(pane.id, active ? [...last, active] : last);
   if (pane.tabs.length === 0) {
     updateChatPaneLayout(
-      (current) => keepWindowPane(removeChatPane(current, pane.id), windowId),
+      (current) =>
+        keepWindowPane(useChatPaneStore.getState(), windowId, removeChatPane(current, pane.id)),
       windowId,
     );
   }
@@ -968,18 +1029,18 @@ export async function closeChatPane(anyRouter: AnyRouter, { id }: ChatPane) {
   for (const tab of tools) toolTabClosers.get(chatTabKey(tab))?.closeConfirmed();
 }
 
-/** Closes the chat and tools of a thread that is gone. False when its chat had no tab. */
+/** Closes the chat of a thread that is gone in one window, and its tools. False without a tab there. */
 export function closeMissingChatTab(
   router: AnyRouter,
   target: ThreadRouteTarget,
   unfocused: boolean,
+  windowId: number,
 ) {
   if (target.kind === "server") closeMissingToolTabs(router, target.threadRef);
   const layouts = useChatPaneStore.getState();
-  const windowId = findPaneTabWindow(layouts, target);
-  if (windowId === undefined) return false;
   const layout = windowPaneLayout(layouts, windowId);
-  const owner = findChatPane(layout, target)!;
+  const owner = findChatPane(layout, target);
+  if (!owner) return false;
   if (!unfocused) void closeChatTab(router, owner, target, false);
   // Only the main window's focused chat has a route to leave first, which it does itself.
   else if (
@@ -987,7 +1048,7 @@ export function closeMissingChatTab(
     owner.id !== layout.focusedPaneId ||
     owner.activeTabKey !== chatTabKey(target)
   )
-    updatePaneLayouts((current) => closePaneTabs(current, [target]));
+    updatePaneLayouts((current) => closePaneTabIn(current, target, [windowId]));
   return true;
 }
 
@@ -1034,7 +1095,10 @@ export async function closeChatTab(
     chatTabKey(resolvedChatTarget(target)),
   );
   if (byUser) rememberClosedChat(place);
-  updateChatPaneLayout(() => keepWindowPane(closed, windowId), windowId);
+  updateChatPaneLayout(
+    () => keepWindowPane(useChatPaneStore.getState(), windowId, closed),
+    windowId,
+  );
   if (!byUser) return;
   if (isMain) await followPaneFocus(router, { replace: true });
   requestPaneFocus(windowId);

@@ -6,6 +6,7 @@ import { create } from "zustand";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 
 /** What a thread's mounted chat lends to its tool tabs. */
 export interface MountedThreadChat {
@@ -22,29 +23,35 @@ export interface MountedThreadChat {
   readonly getShortcutContext: () => ShortcutMatchContext;
 }
 
+interface PublishedChat {
+  readonly id: string;
+  readonly chat: MountedThreadChat;
+}
+
 interface ThreadToolHostStore {
-  readonly chatByThreadKey: Readonly<
-    Record<string, { readonly id: string; readonly chat: MountedThreadChat }>
-  >;
+  /** Several while windows show the same thread, the last mounted one last. */
+  readonly chatsByThreadKey: Readonly<Record<string, ReadonlyArray<PublishedChat>>>;
   /** Mounted tool tabs that can do an upkeep of a thread, oldest first. */
   readonly tabIdsByUpkeep: Readonly<Record<string, ReadonlyArray<string>>>;
 }
 
 const useThreadToolHostStore = create<ThreadToolHostStore>()(() => ({
-  chatByThreadKey: {},
+  chatsByThreadKey: {},
   tabIdsByUpkeep: {},
 }));
 
 function publishChat(threadKey: string, id: string, chat: MountedThreadChat): () => void {
   useThreadToolHostStore.setState((state) => ({
-    chatByThreadKey: { ...state.chatByThreadKey, [threadKey]: { id, chat } },
+    chatsByThreadKey: {
+      ...state.chatsByThreadKey,
+      [threadKey]: [...(state.chatsByThreadKey[threadKey] ?? []), { id, chat }],
+    },
   }));
   return () => {
     useThreadToolHostStore.setState((state) => {
-      // A chat that moved, as between windows, may have been replaced before this one left.
-      if (state.chatByThreadKey[threadKey]?.id !== id) return state;
-      const { [threadKey]: _left, ...chatByThreadKey } = state.chatByThreadKey;
-      return { chatByThreadKey };
+      const { [threadKey]: chats = [], ...others } = state.chatsByThreadKey;
+      const left = chats.filter((entry) => entry.id !== id);
+      return { chatsByThreadKey: left.length === 0 ? others : { ...others, [threadKey]: left } };
     });
   };
 }
@@ -97,10 +104,13 @@ export function usePublishThreadChat(
   ]);
 }
 
+/** The thread's chat on screen, the one beside the caller when several windows show it. */
 export function useMountedThreadChat(threadRef: ScopedThreadRef): MountedThreadChat | null {
-  return useThreadToolHostStore(
-    (state) => state.chatByThreadKey[scopedThreadKey(threadRef)]?.chat ?? null,
-  );
+  const view = useOwnerWindow();
+  return useThreadToolHostStore((state) => {
+    const chats = state.chatsByThreadKey[scopedThreadKey(threadRef)] ?? [];
+    return (chats.findLast(({ chat }) => chat.view === view) ?? chats.at(-1))?.chat ?? null;
+  });
 }
 
 /**
@@ -119,6 +129,6 @@ export function useOwnsThreadUpkeep(
   useLayoutEffect(() => offerUpkeep(key, id), [key, id]);
   return useThreadToolHostStore(
     (state) =>
-      state.chatByThreadKey[threadKey] === undefined && state.tabIdsByUpkeep[key]?.[0] === id,
+      state.chatsByThreadKey[threadKey] === undefined && state.tabIdsByUpkeep[key]?.[0] === id,
   );
 }
