@@ -397,6 +397,8 @@ function ForgetHere({ environment }: { readonly environment: EnvironmentPresenta
       openLinksStore.update((pairs) =>
         pairs.filter(({ from, to }) => from !== environmentId && to !== environmentId),
       );
+      // Only here: the other devices and the servers keep it on their lists.
+      mineStore.update((mine) => mine?.filter((id) => id !== environmentId) ?? null);
       return go({ page: "machines-list" });
     }
     forgetRemovedEnvironment(environmentId);

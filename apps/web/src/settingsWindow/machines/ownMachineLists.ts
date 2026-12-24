@@ -47,7 +47,8 @@ export function changesForConfirmed(input: {
   readonly unticked: ReadonlyArray<EnvironmentId>;
   readonly before: ReadonlyArray<EnvironmentId>;
 }): OwnListChanges {
-  const dropped = without(input.before, input.mine);
+  // One not offered, as when it was forgotten on this device only, was not decided about.
+  const dropped = input.before.filter((id) => input.unticked.includes(id));
   return Object.fromEntries([
     ...input.mine.map((id) => [
       id,
