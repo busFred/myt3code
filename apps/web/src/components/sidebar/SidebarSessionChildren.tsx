@@ -254,8 +254,6 @@ export type SidebarSessionControlsProps = Omit<
   tasksLoaded: boolean;
   /** Whether a session with threads in sections starts open. */
   startsOpen: boolean;
-  /** The row's start holds something else, so the button that opens the items sits at its end. */
-  buttonAtEnd: boolean;
 };
 
 export function SidebarSessionControls(props: SidebarSessionControlsProps) {
@@ -312,10 +310,7 @@ export function SidebarSessionControls(props: SidebarSessionControlsProps) {
               event.stopPropagation();
               setChatsExpanded(!chatsExpanded);
             }}
-            className={cn(
-              "absolute top-1.5 flex h-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              props.buttonAtEnd ? "end-1 w-4" : cn("w-2.75", SESSION_ROW_START[props.place].arrow),
-            )}
+            className="absolute end-0 top-0 flex h-7 w-6 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
         }
         label={chatsLabel}
@@ -354,7 +349,7 @@ const threadRowKey = (thread: EnvironmentThreadShell) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
 const CHILD_ROW_CLASS =
-  "relative flex w-full cursor-pointer items-start gap-2 rounded-md py-1.25 ps-6.5 pe-2.5 text-start text-sidebar-foreground outline-none select-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  "relative flex w-full cursor-pointer items-start gap-2 rounded-md py-1.25 ps-6.25 pe-2.5 text-start text-sidebar-foreground outline-none select-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 const CHILD_TITLE_CLASS = "line-clamp-2 min-w-0 flex-1 break-words";
 
 type SessionItemRowProps = {
@@ -530,7 +525,7 @@ function SessionThreadRow(props: {
   const dot = (
     <SidebarRowDot
       dot={resolveSidebarStatusDot(status, isUnread)}
-      className={SESSION_ROW_START.line.dot}
+      className={SESSION_ROW_START.list.dot}
     />
   );
   if (renaming) {
@@ -820,7 +815,7 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
     <div
       className={cn(
         "mb-1 min-w-0 border-s border-sidebar-border text-sm leading-4.5 text-sidebar-foreground",
-        // Under the middle of the session's own chevron.
+        // Under the middle of the session's own dot.
         SESSION_ROW_START[props.place].items,
       )}
     >
