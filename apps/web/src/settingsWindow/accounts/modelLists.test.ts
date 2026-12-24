@@ -46,7 +46,9 @@ const machine = (
 });
 
 const save = (settings: ServerSettings, next: ModelList, of = models) => {
-  const patch = modelListPatch(claude, of, resolveModelPreferences(settings), next);
+  const preferences = resolveModelPreferences(settings);
+  const current = readModelList(preferences, claude, of);
+  const patch = modelListPatch(claude, of, preferences, current, next);
   return patch === null ? settings : applyServerSettingsPatch(settings, patch);
 };
 const read = (settings: ServerSettings, of = models) =>
@@ -82,6 +84,18 @@ describe("model list edits", () => {
     const back = putModelIn(ordered, "opus", grown);
     expect(shown(back, grown)).toEqual(["haiku", "sonnet", "next", "opus"]);
     expect(modelsOutOfPicker(back, grown)).toEqual([]);
+  });
+
+  it("undoes a change whose save has not come back yet", () => {
+    const before = resolveModelPreferences(DEFAULT_SERVER_SETTINGS);
+    const starred = starModel(empty, "opus", true);
+    const first = modelListPatch(claude, models, before, empty, starred);
+    const second = modelListPatch(claude, models, before, starred, empty);
+    const after = applyServerSettingsPatch(
+      applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, first!),
+      second!,
+    );
+    expect(after.favorites).toEqual([]);
   });
 
   it("removes a star an older phone app saved under the model's alias", () => {

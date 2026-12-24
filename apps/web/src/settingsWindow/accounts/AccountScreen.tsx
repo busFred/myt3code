@@ -1,9 +1,9 @@
 import {
   type EnvironmentId,
-  type IdleCompactionMode,
   type ProviderInstanceId,
   resolveIdleCompaction,
 } from "@t3tools/contracts";
+import type * as Schema from "effect/Schema";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -25,9 +25,13 @@ import {
 import { ensureLocalApi } from "~/localApi";
 import { normalizeProviderAccentColor } from "~/providerInstances";
 import { useProjects, useServerConfigs } from "~/state/entities";
+import { usePrimaryEnvironmentId } from "~/state/environments";
 
+import { type SettingKind, SettingValueControl } from "../everywhere/settingKinds";
+import { useDifferences } from "../everywhere/useDifferences";
 import { useSettingsWindowLocation } from "../location";
-import { ButtonControl, SelectControl, SwitchControl, TextControl } from "../ui/controls";
+import { settingDefinition } from "../registry";
+import { ButtonControl, SwitchControl, TextControl } from "../ui/controls";
 import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
 import { SubScreen } from "../ui/SubScreen";
@@ -35,6 +39,7 @@ import { AccountLimits } from "./AccountLimits";
 import { accountName } from "./AccountIcon";
 import { AccountSignIn } from "./AccountSignIn";
 import { screenItem } from "./accountRef";
+import { idlePlaces } from "./idlePlaces";
 import { ModelsInPicker } from "./ModelsInPicker";
 import { ReusedRows } from "./ReusedRows";
 import { type OpenAccount, useAccount } from "./useAccount";
@@ -135,6 +140,7 @@ function ConfigFields({
   const { driver, instance, instanceId } = account;
   const definition = providerClients.get(driver);
   if (definition === undefined) return null;
+  const isOwnCommand = accountConfig(instance).source === "local";
   const words: Partial<Record<string, readonly [name: string, help?: string | undefined]>> = {
     binaryPath: [gt`Program file`, gt`Empty finds it by itself.`],
     homePath: [
@@ -151,12 +157,33 @@ function ConfigFields({
       gt`100,000 to 1,000,000 tokens. Empty uses Claude's own limit.`,
     ],
     authMethod: [gt`Signed in with`],
+    source: [gt`Comes from`],
+    agentId: [gt`Name in the public agent list`],
+    commandPath: isOwnCommand
+      ? [gt`Program`, gt`Name or path on this machine.`]
+      : [gt`Program file`, gt`Empty uses the one from the list.`],
+    authMethodId: [
+      gt`Way to sign in`,
+      gt`Its short id. Empty takes the first one the agent offers.`,
+    ],
   };
   const adaptField = (field: ProviderSettingsFieldModel) => {
     if (!shows(field.key)) return null;
     const own = words[field.key];
     if (own === undefined) return field;
-    return { ...field, label: own[0], description: own[1] };
+    return {
+      ...field,
+      label: own[0],
+      description: own[1],
+      ...(field.key === "source"
+        ? {
+            options: [
+              { value: "registry", label: gt`The public agent list` },
+              { value: "local", label: gt`My own command` },
+            ],
+          }
+        : {}),
+    };
   };
   return (
     <ProviderSettingsForm
@@ -198,7 +225,7 @@ function Models({ open: { account, environmentId } }: { readonly open: OpenAccou
         own={lists.own}
         scope={scope}
         onScopeChange={setScope}
-        onSave={(at, next) => void lists.save(at, next)}
+        onSave={(at, edit) => void lists.save(at, edit)}
         onUseEverywhereList={(machine) => void lists.matchEverywhere(machine)}
         onEditCustomModel={openModel}
         onRemoveCustomModel={(at, slug) => void deleteCustomModel(at, slug)}
@@ -216,19 +243,44 @@ function Models({ open: { account, environmentId } }: { readonly open: OpenAccou
 
 function LongSessions({ open }: { readonly open: OpenAccount }) {
   const gt = useGT();
-  const { account, settings } = open;
+  const m = useMessages();
+  const { account } = open;
   const { targets, editConfig } = useAccountOnMachines(account.instanceId, account.driver);
-  const mode = resolveIdleCompaction(settings, account.instanceId);
   const configs = useServerConfigs();
-  const different = targets.filter((target) => {
-    const other = configs.get(target.environmentId)?.settings;
-    return other !== undefined && resolveIdleCompaction(other, account.instanceId) !== mode;
+  const hereId = usePrimaryEnvironmentId();
+  const places = idlePlaces(
+    targets.flatMap(({ environmentId, label }) => {
+      const settings = configs.get(environmentId)?.settings;
+      return settings === undefined
+        ? []
+        : [{ id: environmentId, label, mode: resolveIdleCompaction(settings, account.instanceId) }];
+    }),
+    hereId,
+  );
+  const save = (ids: ReadonlyArray<EnvironmentId>, mode: Schema.Json | undefined) =>
+    void editConfig(ids, "idleCompaction", () => mode);
+  const setEverywhere = (mode: Schema.Json) =>
+    save(
+      places.machines.filter(({ value }) => value === undefined).map(({ id }) => id),
+      mode,
+    );
+  const kind: SettingKind = {
+    kind: "choice",
+    options: [
+      { value: "onReturn", label: gt`When you return` },
+      { value: "beforeCacheExpires", label: gt`Before the cache expires` },
+      { value: "off", label: gt`Never` },
+    ],
+  };
+  const { more, note } = useDifferences({
+    name: m(settingDefinition("compact-idle-threads").name),
+    kind,
+    places,
+    of: "machine",
+    onChange: (scope, mode) => {
+      if (scope.kind === "machine") save([scope.id as EnvironmentId], mode ?? places.everywhere);
+    },
   });
-  const options: ReadonlyArray<{ readonly value: IdleCompactionMode; readonly label: string }> = [
-    { value: "onReturn", label: gt`When you return` },
-    { value: "beforeCacheExpires", label: gt`Before the cache expires` },
-    { value: "off", label: gt`Never` },
-  ];
   return (
     <Section id="account-sessions">
       <ReusedRows>
@@ -237,25 +289,10 @@ function LongSessions({ open }: { readonly open: OpenAccount }) {
       <Row
         id="compact-idle-threads"
         control={
-          <SelectControl
-            value={mode}
-            options={options}
-            onChange={(next) =>
-              void editConfig(
-                targets.map((target) => target.environmentId),
-                "idleCompaction",
-                () => next,
-              )
-            }
-          />
+          <SettingValueControl kind={kind} value={places.everywhere} onChange={setEverywhere} />
         }
-        note={
-          different.length > 0 ? (
-            <span className="text-muted-foreground">
-              {gt`Different on ${{ machines: different.map(({ label }) => label).join(", ") }}`}
-            </span>
-          ) : undefined
-        }
+        more={more}
+        note={note}
       />
     </Section>
   );
@@ -401,7 +438,12 @@ function AgentSessions({
 }) {
   const gt = useGT();
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
-  if (provider === undefined) return null;
+  // The reused part draws nothing for an agent that offers none of these.
+  const offersSomething =
+    provider?.nativeSessions?.canList === true ||
+    provider?.configurableProviders === true ||
+    (provider?.auth.canLogout === true && !provider.setup?.canAuthenticate);
+  if (provider === undefined || !offersSomething) return null;
   return (
     <Section title={gt`Sessions of this agent`}>
       <ReusedRows>
@@ -417,7 +459,7 @@ function AgentSessions({
   );
 }
 
-function UseIt({ open: { account, save, remove } }: { readonly open: OpenAccount }) {
+function UseIt({ open: { account, machineLabel, save, remove } }: { readonly open: OpenAccount }) {
   const gt = useGT();
   const { back } = useSettingsWindowLocation();
   const { instance, enabled, isDefault, driver } = account;
@@ -427,7 +469,7 @@ function UseIt({ open: { account, save, remove } }: { readonly open: OpenAccount
   const leave = async () => {
     const removed = await remove(
       staysListed
-        ? gt`Reset ${{ name }}? Its settings in T3 Code go back to the standard ones.`
+        ? gt`Reset ${{ name }} on ${{ machine: machineLabel }}? This also deletes its variables and the models you added by name.`
         : gt`Remove ${{ name }} from T3 Code? Its settings here are deleted. The account itself stays as it is.`,
     );
     if (removed && !staysListed) back();
@@ -456,8 +498,10 @@ function UseIt({ open: { account, save, remove } }: { readonly open: OpenAccount
         name={staysListed ? gt`Back to the standard settings` : gt`Remove from T3 Code`}
         help={
           staysListed
-            ? gt`You stay signed in.`
-            : gt`Your ${{ agent: providerClients.get(driver)?.label ?? driver }} account stays as it is.`
+            ? gt`Also deletes its variables and the models you added by name. You stay signed in.`
+            : driver === "acpRegistry"
+              ? gt`The agent itself stays installed.`
+              : gt`Your ${{ agent: providerClients.get(driver)?.label ?? driver }} account stays as it is.`
         }
         control={
           <ButtonControl variant="destructive-outline" onClick={() => void leave()}>
