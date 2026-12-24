@@ -5,7 +5,11 @@ import {
   type EverywhereSettings,
   managedCapabilityDenial,
 } from "@t3tools/contracts";
-import { everywhereProjectKey, newerEntries } from "@t3tools/shared/everywhereSettings";
+import {
+  everywhereProjectKey,
+  newerEntries,
+  withoutPowerEntries,
+} from "@t3tools/shared/everywhereSettings";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -80,8 +84,11 @@ export const exchange = Effect.fn("EverywhereSync.exchange")(function* (
       payload: { entries: everywhere },
     })
     .pipe(Effect.timeout(PeerLinks.probeTimeout(peer.url)));
-  if (Object.keys(entries).length > 0) {
-    yield* serverSettings.updateSettings({ everywhere: entries });
+  // A link gives this side power over the peer, not the peer over this side. A peer with a
+  // full-access link of its own delivers these through `receive`.
+  const taken = withoutPowerEntries(entries);
+  if (Object.keys(taken).length > 0) {
+    yield* serverSettings.updateSettings({ everywhere: taken });
   }
 });
 

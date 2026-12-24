@@ -123,13 +123,14 @@ git grep -nE 'i18n:(check|generate|translate)' -- '*package.json' .github script
 grep -n '^- English only' AGENTS.md
 ```
 
-**Settings apply everywhere, with differences:** a new upstream setting goes into `SERVER_SETTINGS`
-or into the reasons it stays out; an app setting travels unless `STAYS_HERE` names it. Expect passing
-tests, and read upstream's new setting names against both lists:
+**Settings apply everywhere, with differences:** the type check fails until each new upstream setting
+is sorted in `everywhereSettingLists.ts`. A setting that decides what runs, what agents may do or
+what is deleted is `power`: no connected machine may reach the others through the app. Expect
+passing checks and tests:
 
 ```bash
-vp test run packages/shared/src/everywhereSettings.test.ts apps/web/src/settingsWindow/everywhere/scopes.test.ts
-git diff OLD NEW -- packages/contracts/src/settings.ts | grep -E '^\+  [a-zA-Z]+: '
+vp run check packages/shared/src/everywhereSettingLists.ts
+vp test run packages/shared/src/everywhereSettings.test.ts apps/web/src/settingsWindow/everywhere/appCopy.test.ts
 ```
 
 **Stable releases only:** no nightly choice in a settings page or menu. Expect `= false` once, the

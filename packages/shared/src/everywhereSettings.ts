@@ -17,56 +17,23 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import {
+  CLIENT_SETTING_TRAVEL,
+  SERVER_SETTING_TRAVEL,
+  settingsThatTravel,
+  type Travel,
+} from "./everywhereSettingLists.ts";
 import { normalizeProjectPathForComparison } from "./path.ts";
 import { resolveWorktreeCleanup } from "./projectSettings.ts";
 import { applyServerSettingsPatch } from "./serverSettings.ts";
 
 type Json = Schema.Json;
 
-/** Sparse lists with their own per-name rules; one may hold a program to run. */
-const PROJECT_KEYS_APART = ["mcpServers", "disabledSkills"] as const;
+const SERVER_SETTINGS: ReadonlySet<string> = new Set(settingsThatTravel(SERVER_SETTING_TRAVEL));
 
 const PROJECT_SETTINGS: ReadonlySet<string> = new Set(
-  PROJECT_SCOPED_SERVER_SETTING_KEYS.filter(
-    (key) => !(PROJECT_KEYS_APART as readonly string[]).includes(key),
-  ),
+  PROJECT_SCOPED_SERVER_SETTING_KEYS.filter((key) => SERVER_SETTINGS.has(key)),
 );
-
-/**
- * Server settings that apply everywhere. Left out on purpose: sign-ins and secrets, network
- * access, folders, a machine's name and icon, and lists with their own rules (accounts, models,
- * MCP servers, skills). The profile comes before the two intervals, because setting it resets them.
- */
-const SERVER_SETTINGS: ReadonlySet<string> = new Set([
-  ...PROJECT_SETTINGS,
-  "fallbackModelSelection",
-  "laterMessageHoldMinutes",
-  "promptSuggestionsEnabled",
-  "snoozePresets",
-  "snoozeLimitedThreads",
-  "autoResumeLimitedThreads",
-  "batchQueuedAgentMessages",
-  "backgroundActivityProfile",
-  "automaticGitFetchInterval",
-  "providerHealthRefreshInterval",
-  "keepAwakeWhileAgentsWork",
-  "mcpGatewayEnabled",
-  "enableDeviceSupport",
-  "simlockDeviceHostsEnabled",
-  "workflowsEnabled",
-  "workflowSkippedRunsKept",
-  "ghqCloneLayout",
-  "fastWorktreeCheckout",
-  "reviewGuidesEnabled",
-  "storageCleanup.browserArtifactsAfterDays",
-  "storageCleanup.logsAfterDays",
-  "speechPostProcessingModelSelection",
-  "threadGroupsEnabled",
-  "backgroundCompactionEnabled",
-  "agentFeedback",
-  "enableProviderUpdateChecks",
-  "autoUpdateProviders",
-]);
 
 export type EverywhereScope =
   | { readonly kind: "everywhere" }
@@ -94,6 +61,19 @@ export function parseEverywhereKey(key: string): {
 }
 
 export const isClientSetting = (setting: string) => setting.startsWith("client.");
+
+const travelOf = (setting: string): Travel | undefined =>
+  isClientSetting(setting)
+    ? (CLIENT_SETTING_TRAVEL as Readonly<Record<string, Travel>>)[setting.slice("client.".length)]
+    : (SERVER_SETTING_TRAVEL as Readonly<Record<string, Travel>>)[setting];
+
+/** Whether an entry of this key gives power; see `Travel`. */
+export const isPowerEntry = (key: string) =>
+  // One this version does not know may be.
+  travelOf(parseEverywhereKey(key).setting) !== "shared";
+
+export const withoutPowerEntries = (entries: EverywhereSettings): EverywhereSettings =>
+  Object.fromEntries(Object.entries(entries).filter(([key]) => !isPowerEntry(key)));
 export const canDifferPerProject = (setting: string) => PROJECT_SETTINGS.has(setting);
 
 /**
@@ -116,7 +96,7 @@ export function everywhereProjectKey(project: {
     : repository;
 }
 
-const same = (left: Json | undefined, right: Json | undefined) =>
+export const sameValue = (left: Json | undefined, right: Json | undefined) =>
   left === undefined || right === undefined
     ? left === right
     : canonicalizeJson(left) === canonicalizeJson(right);
@@ -213,9 +193,9 @@ export function keepOwnValues(input: {
     const own = input.read(setting);
     if (
       own === undefined ||
-      same(own, entry.value) ||
-      same(own, entry.base) ||
-      (input.defaultOf !== undefined && same(own, input.defaultOf(setting)))
+      sameValue(own, entry.value) ||
+      sameValue(own, entry.base) ||
+      (input.defaultOf !== undefined && sameValue(own, input.defaultOf(setting)))
     ) {
       continue;
     }
@@ -335,12 +315,12 @@ function recordOwnChanges(
       const everywhere = valueOnMachine(entries, setting, null);
       if (valueOnMachine(entries, setting, machineId) === undefined) continue;
       const value = is(setting);
-      if (value === undefined || same(was(setting), value)) continue;
+      if (value === undefined || sameValue(was(setting), value)) continue;
       entries = setEverywhereEntry(
         entries,
         setting,
         { kind: "machine", id: machineId },
-        same(value, everywhere) ? undefined : value,
+        sameValue(value, everywhere) ? undefined : value,
         { now },
       );
     }
@@ -353,7 +333,7 @@ function recordOwnChanges(
       const scope: EverywhereScope = { kind: "project", key };
       if (entries[everywhereKey(setting, scope)] === undefined) continue;
       const value = field(is[projectId], setting);
-      if (same(field(was[projectId], setting), value)) continue;
+      if (sameValue(field(was[projectId], setting), value)) continue;
       entries = setEverywhereEntry(entries, setting, scope, value, { now });
     }
   }
@@ -369,7 +349,7 @@ function applyMachineValues(
   let read = settingReader(current);
   for (const setting of SERVER_SETTINGS) {
     const value = valueOnMachine(entries, setting, host.machineId);
-    if (value === undefined || same(value, read(setting))) continue;
+    if (value === undefined || sameValue(value, read(setting))) continue;
     if (host.accepts?.(setting) === false) continue;
     const patch = serverSettingPatch(setting, value);
     if (patch === null) continue;
@@ -391,7 +371,7 @@ function applyProjectValues(
       const entry = entries[everywhereKey(setting, { kind: "project", key })];
       if (entry === undefined || host.accepts?.(setting) === false) continue;
       encoded ??= encodeOverrides(settings);
-      if (same(field(encoded[projectId], setting), entry.value)) continue;
+      if (sameValue(field(encoded[projectId], setting), entry.value)) continue;
       const own: Record<string, unknown> = {
         ...(changed[projectId] ?? settings.projectSettingsOverrides[projectId]),
       };
@@ -421,9 +401,9 @@ export function keepFileEdits(settings: ServerSettings, host: EverywhereHost): S
   let entries = settings.everywhere;
   for (const setting of SERVER_SETTINGS) {
     const value = is(setting);
-    if (value === undefined || same(value, should(setting))) continue;
+    if (value === undefined || sameValue(value, should(setting))) continue;
     if (valueOnMachine(entries, setting, machineId) === undefined) continue;
-    const difference = same(value, valueOnMachine(entries, setting, null)) ? undefined : value;
+    const difference = sameValue(value, valueOnMachine(entries, setting, null)) ? undefined : value;
     entries = setEverywhereEntry(entries, setting, { kind: "machine", id: machineId }, difference, {
       now,
     });

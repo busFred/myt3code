@@ -77,6 +77,7 @@ import {
 import { type M, mSource as m, useMessages, msg } from "gt-react";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { isOwnMachine } from "~/state/ownMachines";
 import { environmentSummaries } from "~/state/presentation";
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "~/appearanceFonts";
 import {
@@ -1046,6 +1047,7 @@ export function newestSharedDeviceSettings(
 
 const sharedDevicePublicationsAtom = Atom.make((get) => {
   const next = get(environmentSummaries.connectedEnvironmentIdsAtom).flatMap((environmentId) => {
+    if (!isOwnMachine(environmentId, get)) return [];
     const entries = get(serverEnvironment.configValueAtom(environmentId))?.settings
       .sharedDeviceSettings;
     return entries === undefined || Object.keys(entries).length === 0 ? [] : [entries];
