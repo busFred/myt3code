@@ -196,4 +196,12 @@ over splitting the group below. Expect five lines or more:
 grep -n 'isOverNewWindowSpot\|newWindowSpot' apps/web/src/components/chat/threadContextDrag.ts
 ```
 
+**Project colors:** no two projects share a color until all 17 are used, and only the icon shows it
+unless the user picks the rows too. Expect passing tests and `"icon" as const` as the default:
+
+```bash
+grep -A2 'projectColorMode:' packages/contracts/src/settings.ts
+vp test run apps/web/src/projectIdentity.test.ts
+```
+
 When the owner decides something new like this, add it here in the same commit.

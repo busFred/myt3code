@@ -382,6 +382,10 @@ export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
 export const LayoutMode = Schema.Literals(["native", "vscode"]);
 export type LayoutMode = typeof LayoutMode.Type;
 
+/** Where a project's color shows: its icon, also its rows in the session list, or nowhere. */
+export const ProjectColorMode = Schema.Literals(["icon", "icon-and-row", "none"]);
+export type ProjectColorMode = typeof ProjectColorMode.Type;
+
 export const ChatWidth = Schema.Literals(["comfortable", "wide", "full"]);
 export type ChatWidth = typeof ChatWidth.Type;
 
@@ -664,6 +668,9 @@ export const ClientSettingsFields = Schema.Struct({
   ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   sidebarProjectSortOrder: SidebarProjectSortOrder.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_PROJECT_SORT_ORDER)),
+  ),
+  projectColorMode: ProjectColorMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed("icon" as const)),
   ),
   sidebarThreadSortOrder: SidebarThreadSortOrder.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_THREAD_SORT_ORDER)),

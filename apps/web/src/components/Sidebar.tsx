@@ -103,6 +103,7 @@ import {
 import { isElectron } from "../env";
 import { groupIconColor } from "../projectIconColors";
 import { projectAccentColor } from "../projectIdentity";
+import { useProjectRowColors } from "../state/projectColors";
 import {
   resolveShortcutCommand,
   shortcutLabelForCommand,
@@ -2680,12 +2681,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const folderRows = vscodeLayout
     ? projectFolders?.map((folder) => rowsOf(folder.threads, "active"))
     : undefined;
+  const projectRowColors = useProjectRowColors();
   const folderColorByRow = new Map(
     projectFolders?.map(({ group }) => [
       sidebarFolderRowId(group.projectKey),
-      group.isScratch
+      group.isScratch || projectRowColors === null
         ? undefined
-        : projectAccentColor([group, ...groupIconFallbacks(group.memberProjects, group)]),
+        : projectAccentColor(
+            [group, ...groupIconFallbacks(group.memberProjects, group)],
+            projectRowColors,
+          ),
     ]),
   );
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
