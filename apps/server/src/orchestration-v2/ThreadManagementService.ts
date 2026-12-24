@@ -1580,7 +1580,11 @@ const make = Effect.gen(function* () {
             answeredRunByMessageId.set(`async-answer:${item.requestId}`, runId);
         }
       }
-      const messagesByRun = Map.groupBy(laterMessages, (message) => message.runId);
+      // A wake that joined another run is that run's work.
+      const joined = new Map(laterRuns.map((run) => [run.id, run.batchedIntoRunId ?? run.id]));
+      const messagesByRun = Map.groupBy(laterMessages, (message) =>
+        message.runId === null ? null : (joined.get(message.runId) ?? message.runId),
+      );
       const runsById = new Map(all.runs.map((run) => [run.id, run]));
       const dropped = new Set<RunId>();
       const continuesKeptWork = (source: OrchestrationV2Run) =>

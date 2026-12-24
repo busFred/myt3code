@@ -264,6 +264,43 @@ function delegatedCompletionNotification(
   };
 }
 
+/** One notice for several of T3 Code's wakes that start a turn together. */
+export function joinedWakeNotification(
+  messages: ReadonlyArray<
+    Pick<OrchestrationV2ConversationMessage, "notification" | "delegatedCompletion">
+  >,
+  tasks: ReadonlyArray<OrchestrationV2Subagent>,
+): OrchestrationV2Notification {
+  const taskIds = messages.flatMap((message) => message.delegatedCompletion?.taskIds ?? []);
+  const notices = messages.flatMap((message) =>
+    message.delegatedCompletion === undefined && message.notification !== undefined
+      ? [message.notification]
+      : [],
+  );
+  const reports = taskIds.map((taskId) =>
+    delegatedTaskReport(tasks.find((task) => task.id === taskId)),
+  );
+  const [first, ...rest] = reports;
+  const results = first === undefined ? undefined : backgroundWorkNotification([first, ...rest]);
+  const kinds = new Set(notices.map((notice) => notice.source.kind));
+  return {
+    source:
+      results !== undefined
+        ? { kind: "delegated_task", taskIds }
+        : kinds.size === 1 && kinds.has("command")
+          ? { kind: "command" }
+          : { kind: "background_task" },
+    outcome: combinedOutcome([
+      ...reports.map((report) => report.outcome),
+      ...notices.map((notice) => notice.outcome),
+    ]),
+    summary: [
+      ...(results === undefined ? [] : [results.summary]),
+      ...notices.map((notice) => notice.summary),
+    ].join("; "),
+  };
+}
+
 export function notificationTurnItem(
   item: OrchestrationV2TurnItem,
   message: Pick<OrchestrationV2ConversationMessage, "notification" | "delegatedCompletion">,

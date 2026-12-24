@@ -67,8 +67,11 @@ const make = Effect.gen(function* () {
     parentThreadId: ThreadId,
     requestIds: ReadonlyArray<RuntimeRequestId>,
   ) {
-    const parent = yield* projections.getThreadRecords(parentThreadId, ["runs"], {
+    const parent = yield* projections.getThreadRecords(parentThreadId, ["runs", "messages"], {
       runStatuses: ["queued"],
+      messageIds: requestIds.map((requestId) =>
+        MessageId.make(`message:delegated-task-question:${parentThreadId}:${requestId}`),
+      ),
     });
     for (const requestId of requestIds) {
       const key = `${parentThreadId}:${requestId}`;
@@ -76,7 +79,14 @@ const make = Effect.gen(function* () {
       const queued = parent.runs.find(
         (run) => run.status === "queued" && run.userMessageId === messageId,
       );
-      if (queued === undefined) continue;
+      // A joined wake back in the queue also carries what else waited with the question.
+      if (
+        queued === undefined ||
+        parent.messages.some(
+          (message) => message.id === messageId && message.batchedMessageCount !== undefined,
+        )
+      )
+        continue;
       yield* engine
         .dispatch({
           type: "queued-run.cancel",

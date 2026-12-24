@@ -509,11 +509,13 @@ export const make = Effect.gen(function* () {
             return queuedMessages.some(
               (message) =>
                 message.id === run.userMessageId &&
-                message.notification === undefined &&
-                message.delegatedCompletion === undefined &&
-                (message.scheduledTaskId !== undefined ||
-                  message.creationSource === "mcp" ||
-                  systemMessageIds.has(message.id)),
+                (message.batchedMessageCount !== undefined ||
+                  isQuestionReminder(message.id) ||
+                  (message.notification === undefined &&
+                    message.delegatedCompletion === undefined &&
+                    (message.scheduledTaskId !== undefined ||
+                      message.creationSource === "mcp" ||
+                      systemMessageIds.has(message.id)))),
             );
           })
         : [];

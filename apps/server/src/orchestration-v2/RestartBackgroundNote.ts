@@ -468,12 +468,19 @@ export function delegatedTaskRuns(
   const owned = new Set(
     projection.runs.filter((run) => run.delegatedTaskId === taskId).map((run) => run.id),
   );
+  // A wake that joined another run is read there.
+  const joined = new Map(
+    projection.runs.flatMap((run) =>
+      run.batchedIntoRunId === undefined ? [] : [[run.id, run.batchedIntoRunId] as const],
+    ),
+  );
   const untagged = new Set(
     projection.runs.filter((run) => run.delegatedTaskId === undefined).map((run) => run.id),
   );
   for (let grew = owned.size > 0; grew;) {
     grew = false;
-    for (const { runId, delegatedCompletion } of projection.messages) {
+    for (const { runId: ownRunId, delegatedCompletion } of projection.messages) {
+      const runId = ownRunId === null ? null : (joined.get(ownRunId) ?? ownRunId);
       if (
         runId === null ||
         !untagged.has(runId) ||
@@ -647,6 +654,7 @@ export function delegatedDeliveryStartRetry(
       messageTaskIdsById.set(message.id, new Set(message.delegatedCompletion.taskIds));
     }
   }
+  const joinedMessageIds = Map.groupBy(projection.runs, (run) => run.batchedIntoRunId);
   const failedStartsByTaskId = new Map<NodeId, number>();
   for (const candidate of projection.runs) {
     if (
@@ -655,9 +663,11 @@ export function delegatedDeliveryStartRetry(
     ) {
       continue;
     }
-    const taskIds = messageTaskIdsById.get(candidate.userMessageId);
-    if (taskIds === undefined) continue;
-    for (const taskId of taskIds) {
+    const messageIds = [
+      candidate.userMessageId,
+      ...(joinedMessageIds.get(candidate.id) ?? []).map((run) => run.userMessageId),
+    ];
+    for (const taskId of messageIds.flatMap((id) => [...(messageTaskIdsById.get(id) ?? [])])) {
       failedStartsByTaskId.set(taskId, (failedStartsByTaskId.get(taskId) ?? 0) + 1);
     }
   }
