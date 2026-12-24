@@ -76,7 +76,9 @@ import {
 } from "~/threadPopoutStore";
 import { moveTabToNewWindow } from "~/chatPaneActions";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
-import { createWorkspace, deleteWorkspace, openWorkspaceWindow } from "~/workspaces";
+import { createWorkspace, deleteWorkspace, editWorkspace, openWorkspaceWindow } from "~/workspaces";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { everywhereLoadedAtom } from "~/settingsWindow/everywhere/everywhereStore";
 import {
   CLAUDE_PROVIDER,
   CODEX_PROVIDER,
