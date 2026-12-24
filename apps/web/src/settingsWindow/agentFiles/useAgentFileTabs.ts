@@ -42,6 +42,13 @@ const EMPTY: TabsState = {
   openFolders: new Set(),
 };
 
+// React Compiler can't compile computed keys in destructuring inside the hook.
+const without = <Value>(
+  record: Readonly<Record<string, Value>>,
+  name: string,
+): Record<string, Value> =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => key !== name));
+
 // Kept while the window is open: a sub-screen or another page unmounts the editor, and edits stay.
 const tabsAtom = Atom.family((_key: string) =>
   Atom.make(EMPTY).pipe(Atom.keepAlive, Atom.withLabel("agent-file-tabs")),
@@ -84,7 +91,7 @@ export function useAgentFileTabs(page: AgentFilesPageId, environmentId: Environm
     });
   const setError = (name: string, error: string | null) =>
     update((now) => {
-      const { [name]: _, ...errors } = now.errors;
+      const errors = without(now.errors, name);
       return { ...now, errors: error === null ? errors : { ...errors, [name]: error } };
     });
 
@@ -120,13 +127,11 @@ export function useAgentFileTabs(page: AgentFilesPageId, environmentId: Environm
     update((now) => {
       const index = now.tabs.findIndex((tab) => tab.key === name);
       const tabs = now.tabs.filter((tab) => tab.key !== name);
-      const { [name]: _document, ...documents } = now.documents;
-      const { [name]: _error, ...errors } = now.errors;
       return {
         ...now,
         tabs,
-        documents,
-        errors,
+        documents: without(now.documents, name),
+        errors: without(now.errors, name),
         current:
           now.current === name
             ? (tabs[Math.min(index, tabs.length - 1)]?.key ?? null)
