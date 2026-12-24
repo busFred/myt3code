@@ -388,6 +388,8 @@ type ProjectEntriesFailureContext = {
   readonly normalizedCwd?: string;
   readonly timeout?: string;
   readonly detail?: string;
+  /** Takes the place of the general message when the user can act on the failure. */
+  readonly message?: string;
   readonly cause?: unknown;
 };
 
