@@ -1,61 +1,65 @@
-import { EVERYWHERE } from "@t3tools/shared/everywhereSettings";
-import { useMessages } from "gt-react";
+import { EVERYWHERE, isClientSetting } from "@t3tools/shared/everywhereSettings";
+import type { ServerSettings } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 
-import { type SettingId, settingDefinition } from "../registry";
+import { useSettingsControlLock } from "~/components/settings/settingsLayout";
+
+import type { SettingId } from "../registry";
+import { Lockable } from "../rows";
 import { Row } from "../ui/Row";
-import type { SettingPart } from "./scopes";
-import { type SettingKind, SettingValueControl } from "./settingKinds";
-import { useDifferences } from "./useDifferences";
+import { ROW_BINDINGS, type RowBinding } from "./rowBindings";
+import { SettingValueControl } from "./settingKinds";
 import { useEverywhereSetting } from "./useSettingPlaces";
 
-/**
- * A row whose value applies everywhere, with the ⋯ window for projects and machines. `setting` is
- * a server setting's name, or `client.` and an app setting's.
- */
+/** A binding's control on its own, for a row that adds something to it. */
+export function EverywhereControl({
+  binding,
+  disabled = false,
+}: {
+  readonly binding: RowBinding;
+  readonly disabled?: boolean | undefined;
+}) {
+  const names = [binding.setting].flat();
+  const serverKeys = names
+    .filter((name) => !isClientSetting(name))
+    .map((name) => name.split(".")[0] as keyof ServerSettings);
+  const { reason } = useSettingsControlLock({
+    serverScoped: serverKeys.length > 0,
+    settingKeys: serverKeys,
+  });
+  const { places, set } = useEverywhereSetting(binding.setting, binding.part);
+  return (
+    <Lockable reason={reason}>
+      <SettingValueControl
+        kind={binding.kind}
+        value={places.everywhere}
+        onChange={(value) => set(EVERYWHERE, value)}
+        disabled={disabled}
+      />
+    </Lockable>
+  );
+}
+
+/** A row drawn from its entry in `ROW_BINDINGS`. */
 export function EverywhereRow({
   id,
-  setting,
-  part,
-  kind,
   help,
   disabled,
-  wide,
+  wide = false,
 }: {
   readonly id: SettingId;
-  readonly setting: string;
-  /** When the row is only a part of what `setting` saves. */
-  readonly part?: SettingPart;
-  readonly kind: SettingKind;
   readonly help?: ReactNode;
-  readonly disabled?: boolean;
+  readonly disabled?: boolean | undefined;
   readonly wide?: boolean;
 }) {
-  const m = useMessages();
-  const { name, differs } = settingDefinition(id);
-  const { places, set } = useEverywhereSetting(setting, part);
-  const { more, note } = useDifferences({
-    name: m(name),
-    kind,
-    places,
-    of: differs === "project" || differs === "computer" ? differs : "machine",
-    onChange: set,
-  });
+  const binding = ROW_BINDINGS[id];
+  if (binding === undefined) return null;
   return (
     <Row
       id={id}
       help={help}
-      wide={wide === true}
-      control={
-        <SettingValueControl
-          kind={kind}
-          value={places.everywhere}
-          onChange={(value) => set(EVERYWHERE, value)}
-          disabled={disabled === true}
-        />
-      }
-      more={more}
-      note={note}
+      wide={wide}
+      control={<EverywhereControl binding={binding} disabled={disabled} />}
     />
   );
 }

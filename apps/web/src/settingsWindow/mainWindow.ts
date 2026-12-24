@@ -3,7 +3,8 @@ import { randomUUID } from "~/lib/utils";
 /** Things a settings window asks of the window that shows the app. */
 export type MainWindowRequest =
   | { readonly kind: "open"; readonly href: string }
-  | { readonly kind: "choose-updates" };
+  | { readonly kind: "choose-updates" }
+  | { readonly kind: "add-project" };
 
 type Message =
   | { readonly step: "ask"; readonly id: string }
