@@ -308,7 +308,9 @@ grep -n 'Keybindings.layerWithPresets' apps/server/src/server.ts
 vp test run packages/shared/src/keybindingPresets.test.ts apps/server/src/keybindings.test.ts
 ```
 
-**Workspace windows:** a session can be open in the main window and in each workspace at once. New code
+**Workspace windows:** a session can be open in the main window and in each workspace at once. In the
+VS Code-like layout the title bar and the taskbar say `T3 Code` in the main window, also without any
+workspace, and `<name> – T3 Code` in a workspace. New code
 that asks for "the window of this thread" must say from which window. Expect passing tests, and only
 `chatPaneActions.ts` and `toolTabBridge.ts` for the second line:
 
