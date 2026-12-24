@@ -573,13 +573,13 @@ export interface OrchestratorV2Shape {
    */
   /**
    * Starts the queue behind the usage limit of `limitedRunId`, if an agent's or a schedule's message
-   * waits in it and the thread still stands as that run left it. Before the limit's reset, `claim`
-   * must allow it for the provider and model that would run. Returns whether a run started.
+   * waits in it and the thread still stands as that run left it. `claim` must allow it for the
+   * provider and model that would run. Returns whether a run started.
    */
   readonly startQueueAfterLimit: (
     threadId: ThreadId,
     limitedRunId: RunId,
-    claim?: ClaimLimitTry,
+    claim: ClaimLimitTry,
   ) => Effect.Effect<boolean, OrchestratorV2Error>;
   readonly deliverLaterMessages: (
     threadId: ThreadId,
@@ -4992,17 +4992,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       yield* startNextQueuedRun(threadId, {
         afterLimit: {
           runId: limitedRunId,
-          ...(claim === undefined
-            ? {}
-            : {
-                claim: (instanceId, model) =>
-                  Effect.tap(claim(instanceId, model), (allowed) =>
-                    Effect.sync(() => {
-                      claimed = allowed;
-                    }),
-                  ),
+          claim: (instanceId, model) =>
+            Effect.tap(claim(instanceId, model), (allowed) =>
+              Effect.sync(() => {
+                claimed = allowed;
               }),
+            ),
         },
+        retriesReads: true,
       });
       const after = yield* projectionStore.getThreadRecords(threadId, ["runs"]);
       const started = after.runs.some(isActiveRun);

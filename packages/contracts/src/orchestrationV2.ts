@@ -1003,7 +1003,7 @@ export const OrchestrationV2Run = Schema.Struct({
   manualContinuationOfRunId: Schema.optional(RunId),
   usageLimitContinuationOfRunId: Schema.optional(RunId),
   /**
-   * The usage-limited run this one goes on from before the stated reset. If the login refuses it
+   * The usage-limited run this one goes on from by itself. If the login refuses it
    * before it did any work, it is taken back and that run stands as before.
    */
   limitTryOfRunId: Schema.optional(RunId),
