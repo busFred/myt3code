@@ -22,9 +22,8 @@ import {
   useRemoteOpenState,
 } from "../../remoteOpen";
 import { environmentCatalog } from "../../connection/catalog";
-import { ChevronDownIcon, FolderOpenIcon, SquareArrowOutUpRightIcon } from "lucide-react";
+import { ChevronDownIcon, SquareArrowOutUpRightIcon } from "lucide-react";
 
-import { Button } from "../ui/button";
 import { Group, GroupSeparator } from "../ui/group";
 import {
   Menu,
@@ -194,7 +193,8 @@ export const OpenInPicker = memo(function OpenInPicker({
               key={value}
               onClick={() => {
                 if (inMenu) {
-                  void openInEditor(value);
+                  // Opening the folder once does not make the file manager the preferred editor.
+                  void openInEditor(value, displayMode !== "header" || value !== "file-manager");
                 } else {
                   setPreferredEditor(value);
                 }
@@ -218,12 +218,8 @@ export const OpenInPicker = memo(function OpenInPicker({
       )}
     </>
   );
-  const showsOpenFolder =
-    displayMode === "header" &&
-    preferredEditor !== "file-manager" &&
-    openInCwd !== null &&
-    canOpenEditor &&
-    effectiveEditors.includes("file-manager");
+  // The header's menu goes on with the thread's own entries, which have no icons.
+  const inThreadMenu = displayMode === "header";
   if (inMenu) {
     return (
       <>
@@ -232,7 +228,11 @@ export const OpenInPicker = memo(function OpenInPicker({
             disabled={!openInCwd || !canOpenEditor || isEditorUnavailable(preferredEditor)}
             onClick={() => openInEditor(preferredEditor)}
           >
-            <primaryOption.Icon className={cn("size-4", getOpenInIconClass(primaryOption.kind))} />
+            {inThreadMenu ? null : (
+              <primaryOption.Icon
+                className={cn("size-4", getOpenInIconClass(primaryOption.kind))}
+              />
+            )}
             <MenuItemLabel>
               <T>
                 Open in <Var>{primaryOption.label}</Var>
@@ -245,19 +245,13 @@ export const OpenInPicker = memo(function OpenInPicker({
         )}
         <MenuSub>
           <MenuSubTrigger disabled={isHostEditorDenied}>
-            <SquareArrowOutUpRightIcon className="size-4" />
+            {inThreadMenu ? null : <SquareArrowOutUpRightIcon className="size-4" />}
             <MenuItemLabel>
               <T>Open in…</T>
             </MenuItemLabel>
           </MenuSubTrigger>
           <MenuSubPopup>{editorItems}</MenuSubPopup>
         </MenuSub>
-        {showsOpenFolder ? (
-          <MenuItem onClick={() => void openInEditor("file-manager", false)}>
-            <FolderOpenIcon className="size-4" />
-            <MenuItemLabel>{gt`Open folder`}</MenuItemLabel>
-          </MenuItem>
-        ) : null}
       </>
     );
   }
@@ -375,21 +369,6 @@ export const OpenInPicker = memo(function OpenInPicker({
           {editorItems}
         </MenuPopup>
       </Menu>
-      {showsOpenFolder ? (
-        <SharedTooltipTrigger
-          render={
-            <Button
-              aria-label={gt`Open folder`}
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => void openInEditor("file-manager", false)}
-            />
-          }
-          label={gt`Open folder`}
-        >
-          <FolderOpenIcon aria-hidden />
-        </SharedTooltipTrigger>
-      ) : null}
     </ActionGroup>
   );
 });

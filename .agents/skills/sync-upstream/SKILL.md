@@ -165,7 +165,9 @@ git grep -nE 'pingdotgg/t3code|t3\.codes/download' -- apps/web/src apps/desktop/
 
 **VS Code-like layout:** pin, snooze and settle only in the right-click menu of session rows; status
 only as a dot on the agent icon; no machine names in the list; tools as tabs, not a side panel;
-separate windows with tabs; message columns. Expect `!props.sessionRow &&` under both constants, a
+separate windows with tabs; message columns; a tight chat header with the folder beside its branch and one ⋯
+button (no VS Code button); one shared menu for rows, tabs, ⋯ and side chats; Cite and Ask in side chat
+only in the right-click menu, never a floating bar. Expect `!props.sessionRow &&` under both constants, a
 `null` for session rows, passing tests, and the look confirmed in step 6:
 
 ```bash

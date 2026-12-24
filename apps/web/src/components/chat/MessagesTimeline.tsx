@@ -512,6 +512,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   historyControls,
 }: MessagesTimelineProps) {
   const m = useMessages();
+  const vscodeLayout = useLayoutMode() === "vscode";
   const windowsHost = useAtomValue(
     serverEnvironment.configValueAtom(activeThreadEnvironmentId),
     (config) => config?.environment.platform.os === "windows",
@@ -1997,6 +1998,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
                     ? { onAskInSideChat: onAskAssistantTextInSideChat }
                     : {})}
                   {...(readFromHere ? { readFromHere } : {})}
+                  floating={!vscodeLayout}
                 />
               ) : null}
               <LegendList<MessagesTimelineRow>

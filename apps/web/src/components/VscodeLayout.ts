@@ -20,6 +20,7 @@ export {
   dropChatPaneTab,
   keepChatPaneTab,
   jumpToChatTab,
+  readTabToSide,
   moveTabToMainWindow,
   moveTabToNewWindow,
   staysInMainWindow,

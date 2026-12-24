@@ -19,10 +19,18 @@ vi.mock(import("../../state/use-orchestration-command"), async (importOriginal) 
     }) as never,
 }));
 vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
-  useThreadActionMenu: (() => ({
+  useThreadActionMenu: ((input: { onStartRename: () => void }) => ({
     openMenu,
     closeMenu: () => {},
-    readMenu: () => null,
+    readMenu: () => ({
+      items: [
+        { id: "find", label: "Find in thread", detail: "Ctrl+F" },
+        { id: "rename", label: "Rename…", separatorBefore: true },
+      ],
+      run: async (id: string) => {
+        if (id === "rename") input.onStartRename();
+      },
+    }),
   })) as never,
 }));
 
@@ -95,7 +103,7 @@ it.each(["blur", "Enter"] as const)(
   },
 );
 
-it("keeps the title readable in a narrow group and the actions that left in one menu", async () => {
+it("keeps the title readable in a narrow group and everything else in one menu", async () => {
   const title = "Fix the updater so it compares versions as numbers";
   const environmentId = EnvironmentId.make("environment");
   const openChanges = vi.fn();
@@ -118,7 +126,8 @@ it("keeps the title readable in a narrow group and the actions that left in one 
         trailing={
           <ChatHeaderActions
             environmentId={environmentId}
-            sharedThreadRef={null}
+            sharedThreadRef={{ environmentId, threadId: ThreadId.make("thread") }}
+            folder={null}
             branch={
               <button type="button" className="w-32 min-w-0 truncate">
                 feature/a-long-branch-name
@@ -152,12 +161,29 @@ it("keeps the title readable in a narrow group and the actions that left in one 
     </div>
   );
   await using screen = await render(at(900));
-  const actions = ["Changes", "Run tests", "Open in VS Code", "Open folder"];
+  const actions = ["Changes", "Run tests"];
   for (const name of actions) {
     await expect.element(screen.getByRole("button", { name })).toBeVisible();
   }
   const more = screen.getByRole("button", { name: "More actions" });
-  await expect.element(more).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "Open in VS Code" }))
+    .not.toBeInTheDocument();
+  const rowsOf = () =>
+    page
+      .getByRole("menuitem")
+      .elements()
+      .map((row) => row.textContent);
+  await more.click();
+  const always = ["Open in VS CodeCtrl+O", "Open in…", "Find in threadCtrl+F", "Rename…"];
+  await vi.waitFor(() => expect(rowsOf()).toEqual(always));
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  // The menu gives its focus back to its button first, which would have ended the rename.
+  await expect.element(page.getByRole("menuitem").first()).not.toBeInTheDocument();
+  await expect.element(screen.getByRole("textbox", { name: "Thread title" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  // The pointer would otherwise rest where the narrow menu opens, and highlight a row there.
+  await screen.getByRole("heading", { name: title }).hover();
 
   await screen.rerender(at(360));
   await expect.element(more).toBeVisible();
@@ -172,14 +198,11 @@ it("keeps the title readable in a narrow group and the actions that left in one 
   }
   (more.element() as HTMLElement).focus();
   await userEvent.keyboard("{Enter}");
-  for (const name of ["Run tests", /^Open in VS Code.*Ctrl\+O/, "Open in…", "Open folder"]) {
-    await expect.element(page.getByRole("menuitem", { name })).toBeVisible();
-  }
+  await vi.waitFor(() => expect(rowsOf()).toEqual([...actions, ...always]));
   await expect.element(page.getByRole("menuitem", { name: "Changes" })).toHaveFocus();
   await userEvent.keyboard("{Enter}");
   expect(openChanges).toHaveBeenCalledOnce();
 
   await screen.rerender(at(900));
-  await expect.element(more).not.toBeInTheDocument();
-  await expect.element(screen.getByRole("button", { name: "Open folder" })).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Changes" })).toBeVisible();
 });

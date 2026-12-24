@@ -28,6 +28,18 @@ export const canMoveThreadWorkspaceAtom = Atom.family((environmentId: Environmen
   ),
 );
 
+const canMoveThreadToNewWorktreeAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(
+    (get) =>
+      get(serverEnvironment.configValueAtom(environmentId))?.environment.capabilities
+        .threadWorktreeMoves === true &&
+      get(projectEnvironment.moveThreadToNewWorktree.permissionAtom(environmentId)),
+  ),
+);
+
+export const readCanMoveThreadToNewWorktree = (environmentId: EnvironmentId) =>
+  appAtomRegistry.get(canMoveThreadToNewWorktreeAtom(environmentId));
+
 export interface ThreadWorkspaceDialogRequest {
   readonly id: number;
   readonly thread: ScopedThreadRef;

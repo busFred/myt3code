@@ -416,6 +416,7 @@ import {
   type BranchToolbarBranchSelectorHandle,
 } from "./BranchToolbarBranchSelector";
 import { OpenInPicker } from "./chat/OpenInPicker";
+import { ThreadFolderControl } from "./chat/ThreadFolderControl";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
   offersWorkspaceModes,
@@ -2258,6 +2259,13 @@ export default function ChatView(props: ChatViewProps) {
     environmentId,
     vscodeLayout && !embedded && isServerThread ? (activeThread?.worktreePath ?? null) : null,
   ).data?.taskFolder;
+  // A started chat keeps its folder, so the header names it and the strip below stops offering one.
+  const folderInHeader =
+    vscodeLayout &&
+    !embedded &&
+    isServerThread &&
+    // The shell is there before the messages that lock the workspace.
+    (workspaceLocked || activeThreadShell?.latestRun != null);
   const headerGitControls =
     vscodeLayout &&
     !embedded &&
@@ -4363,6 +4371,18 @@ export default function ChatView(props: ChatViewProps) {
               trailing={
                 vscodeLayout ? (
                   <ChatHeaderActions
+                    folder={
+                      folderInHeader && activeThreadRef && activeProject ? (
+                        <ThreadFolderControl
+                          threadRef={activeThreadRef}
+                          envMode={envMode}
+                          worktreePath={detailsWorktreePath}
+                          workspaceRoot={activeProject.workspaceRoot}
+                          isScratch={activeProject.isScratch === true}
+                          projectIsRepository={workspaceModesOffered}
+                        />
+                      ) : null
+                    }
                     environmentId={detailsEnvironmentId}
                     sharedThreadRef={isServerThread ? activeThreadRef : null}
                     linkedItems={headerLinkedItems}
@@ -4919,7 +4939,7 @@ export default function ChatView(props: ChatViewProps) {
                                   projectId={activeThread.projectId}
                                   worktreePath={activeThread.worktreePath}
                                   isServerThread={isServerThread}
-                                  showGitControls={workspaceModesOffered}
+                                  showGitControls={workspaceModesOffered && !folderInHeader}
                                   showBranchControls={isGitRepo}
                                   {...(routeKind === "draft" && draftId ? { draftId } : {})}
                                   onEnvModeChange={onEnvModeChangeStable}

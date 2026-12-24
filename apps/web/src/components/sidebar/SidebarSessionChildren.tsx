@@ -45,7 +45,7 @@ import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
 import { use, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 
 import { openContextMenuFromKeyboard } from "~/contextMenuSource";
-import { useSideChatMenu } from "~/hooks/useThreadActionMenu";
+import { type ThreadMenuPlace, useSideChatMenu } from "~/hooks/useThreadActionMenu";
 import { cn } from "~/lib/utils";
 import { rightPanelHostRef } from "~/rightPanelStore";
 import { activePreviewSessionsAtom } from "~/previewStateStore";
@@ -66,6 +66,7 @@ import { showPreviewTab } from "../preview/showPreviewPopup";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { resolveSidebarStatusDot } from "./SidebarStatusDot";
+import { ThreadTitleInput } from "../ThreadTitleInput";
 import { ThreadSectionsContext } from "./threadSectionsContext";
 import {
   RelativeTimeLabel,
@@ -481,7 +482,9 @@ function SessionThreadRow(props: {
   active: boolean;
   provider: SidebarProviderEntry | null;
   onNavigate: SidebarSessionChildrenProps["onNavigate"];
-  onContextMenu: ((ref: ScopedThreadRef, event: MouseEvent) => void) | undefined;
+  onContextMenu:
+    | ((ref: ScopedThreadRef, event: MouseEvent, place: ThreadMenuPlace) => void)
+    | undefined;
 }) {
   const { thread, provider } = props;
   const gt = useGT();
@@ -503,6 +506,18 @@ function SessionThreadRow(props: {
     );
   const providerLabel =
     provider?.displayName ?? thread.runtime?.providerName ?? thread.providerInstanceId;
+  const [renaming, setRenaming] = useState(false);
+  const icon = (
+    <SidebarAgentIcon dot={resolveSidebarStatusDot(status, isUnread)} provider={provider} />
+  );
+  if (renaming) {
+    return (
+      <div className={CHILD_ROW_CLASS} onPointerDown={stopPropagation}>
+        {icon}
+        <ThreadTitleInput threadRef={ref} title={thread.title} onDone={() => setRenaming(false)} />
+      </div>
+    );
+  }
   return (
     <ThreadHoverCardTrigger
       card={
@@ -525,13 +540,15 @@ function SessionThreadRow(props: {
           onClick={(event) => props.onNavigate(event, ref)}
           onDoubleClick={(event) => props.onNavigate(event, ref)}
           onAuxClick={(event) => props.onNavigate(event, ref)}
-          onContextMenu={(event) => props.onContextMenu?.(ref, event)}
+          onContextMenu={(event) =>
+            props.onContextMenu?.(ref, event, { onStartRename: () => setRenaming(true) })
+          }
           onKeyDown={props.onContextMenu ? openContextMenuFromKeyboard : undefined}
           className={cn(CHILD_ROW_CLASS, props.active && "bg-sidebar-row-selected")}
         />
       }
     >
-      <SidebarAgentIcon dot={resolveSidebarStatusDot(status, isUnread)} provider={provider} />
+      {icon}
       <span className={CHILD_TITLE_CLASS} dir={textDirection(thread.title)}>
         {thread.title}
       </span>

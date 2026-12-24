@@ -53,6 +53,17 @@ const workspaceFailure = (fallback: string) => (cause: unknown) =>
     cause,
   });
 
+export const workspaceIsFixed = (thread: Pick<OrchestrationV2ThreadShell, "lineage" | "handoff">) =>
+  thread.lineage.relationshipToParent === "subagent" ||
+  thread.handoff?.state === "pending" ||
+  thread.handoff?.state === "departing" ||
+  thread.handoff?.state === "departed";
+
+export const moveBlockerReason = (blocker: "unfinished-work" | "checkpoint-capture") =>
+  blocker === "unfinished-work"
+    ? "Finish or stop the thread's current work before moving it."
+    : "This thread is still saving a checkpoint. Try again after it finishes.";
+
 export class ThreadWorkspaceService extends Context.Service<
   ThreadWorkspaceService,
   {
@@ -196,12 +207,7 @@ const make = Effect.gen(function* () {
       if (thread === null || thread.deletedAt !== null || thread.archivedAt !== null) {
         return yield* new ThreadWorkspaceError({ reason: "Thread is unavailable." });
       }
-      if (
-        thread.lineage.relationshipToParent === "subagent" ||
-        thread.handoff?.state === "pending" ||
-        thread.handoff?.state === "departing" ||
-        thread.handoff?.state === "departed"
-      ) {
+      if (workspaceIsFixed(thread)) {
         return yield* new ThreadWorkspaceError({
           reason: "This thread cannot change workspace.",
         });
@@ -216,10 +222,7 @@ const make = Effect.gen(function* () {
         );
       if (blocker !== null) {
         return yield* new ThreadWorkspaceError({
-          reason:
-            blocker === "unfinished-work"
-              ? "Finish or stop the thread's current work before moving it."
-              : "This thread is still saving a checkpoint. Try again after it finishes.",
+          reason: moveBlockerReason(blocker),
         });
       }
       const projectId =
