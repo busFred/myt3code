@@ -1303,9 +1303,10 @@ it("a delegated thread names its source by the environment's current name in bot
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${delegated.id}`);
 
   await expect.element(page.getByText("Subagent of")).toBeVisible();
+  await userEvent.hover(page.getByRole("button", { name: /^Thread actions for/ }));
   await expect
-    .element(page.getByText(/^From /), { timeout: 5_000 })
-    .toHaveTextContent("From Render scenarios");
+    .element(page.getByText(/^Started by an agent on/), { timeout: 5_000 })
+    .toHaveTextContent("Started by an agent on Render scenarios through a linked environment.");
 });
 
 it.each([
