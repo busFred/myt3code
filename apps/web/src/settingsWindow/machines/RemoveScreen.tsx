@@ -344,7 +344,7 @@ export function OpenRemovalScreen({ id }: { readonly id: string }) {
       title={gt`Removing ${{ name: removal.name }}`}
       help={
         isTakenBack ? (
-          gt`${{ name: removal.name }} was added again on another device. Is that right? Until you answer, it counts as removed here.`
+          gt`${{ name: removal.name }} was added again on another device. Is that right? If you did not do that, keep it removed. Until you answer, it counts as removed here.`
         ) : (
           <T>
             Until every machine has signed it out, it may still get in to your other machines
@@ -355,11 +355,11 @@ export function OpenRemovalScreen({ id }: { readonly id: string }) {
       footer={
         isTakenBack ? (
           <>
-            <Button size="sm" onClick={() => answer(true)}>
-              <T>Yes, it's mine</T>
-            </Button>
-            <ButtonControl onClick={() => answer(false)}>
+            <Button size="sm" onClick={() => answer(false)}>
               <T>Keep it removed</T>
+            </Button>
+            <ButtonControl onClick={() => answer(true)}>
+              <T>Yes, it's mine</T>
             </ButtonControl>
           </>
         ) : (
