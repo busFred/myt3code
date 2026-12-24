@@ -25,23 +25,24 @@ export function useDesktopNetwork() {
   const change = async (question: string, title: string, run: () => Promise<unknown>) => {
     if ((await requestConfirmDialog(question)) !== true) return;
     setBusy(true);
-    try {
-      await run();
-      refreshDesktopNetworkAccessState();
-    } catch (error) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title,
-          description:
-            error instanceof Error
-              ? (thrownErrorMessage(error, m) ?? error.message)
-              : gt`Something went wrong.`,
-        }),
-      );
-    } finally {
-      setBusy(false);
-    }
+    const failure = await run().then(
+      () => null,
+      (cause: unknown) => ({ cause }),
+    );
+    setBusy(false);
+    refreshDesktopNetworkAccessState();
+    if (failure === null) return;
+    const { cause } = failure;
+    toastManager.add(
+      stackedThreadToast({
+        type: "error",
+        title,
+        description:
+          cause instanceof Error
+            ? (thrownErrorMessage(cause, m) ?? cause.message)
+            : gt`Something went wrong.`,
+      }),
+    );
   };
   return {
     state,

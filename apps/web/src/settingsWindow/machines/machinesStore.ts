@@ -50,6 +50,13 @@ export const saidStore = stored(
   Schema.Record(Schema.String, EnvironmentId),
 );
 
+/** Null takes the user's word back. */
+export const sayComputer = (clientId: string, computer: EnvironmentId | null) =>
+  saidStore.update((said) => {
+    const { [clientId]: _previous, ...others } = said;
+    return computer === null ? others : { ...others, [clientId]: computer };
+  });
+
 const LinkPairs = Schema.Array(Schema.Struct({ from: EnvironmentId, to: EnvironmentId }));
 
 /** Links the user asked for that a machine was off for, or that failed. Tried again on connect. */
