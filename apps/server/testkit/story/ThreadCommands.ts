@@ -113,6 +113,7 @@ interface SendOptions {
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly notification?: OrchestrationV2Notification;
   readonly explicitQueue?: true;
+  readonly holdWhenIdle?: true;
 }
 
 const dispatchMessage = (
@@ -140,6 +141,7 @@ const dispatchMessage = (
   ...(options.scheduledTaskId === undefined ? {} : { scheduledTaskId: options.scheduledTaskId }),
   ...(options.notification === undefined ? {} : { notification: options.notification }),
   ...(options.explicitQueue === undefined ? {} : { explicitQueue: options.explicitQueue }),
+  ...(options.holdWhenIdle === undefined ? {} : { holdWhenIdle: options.holdWhenIdle }),
   dispatchMode,
   createdBy: options.createdBy ?? "user",
   creationSource: options.creationSource ?? "web",
@@ -208,6 +210,17 @@ export const Thread = {
       };
     }),
   }),
+
+  /** An agent's `later` message: waits while the thread is idle. */
+  later: (threadId: ThreadId, text: string, options: SendOptions = {}): CommandBuilder =>
+    Thread.send(threadId, text, {
+      createdBy: "agent",
+      creationSource: "mcp",
+      senderThreadId: Thread.ref("lead"),
+      deliveryIntent: "auto",
+      holdWhenIdle: true,
+      ...options,
+    }),
 
   queue: (threadId: ThreadId, text: string, options: SendOptions = {}): CommandBuilder => ({
     _tag: "CommandBuilder",

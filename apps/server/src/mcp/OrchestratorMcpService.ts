@@ -18,6 +18,7 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
   type OrchestrationV2TurnItem,
+  isRunHeldForLater,
   OrchestratorMcpFailure,
   type OrchestratorMcpCapabilitiesInput,
   type OrchestratorMcpCapabilitiesResult,
@@ -4256,6 +4257,12 @@ const make = Effect.gen(function* () {
       yield* assertSendableThread(target.thread, parent?.thread.id);
 
       const mode = input.mode ?? "auto";
+      if (mode === "later" && (input.freshContext === true || input.outputSchema !== undefined)) {
+        return yield* failure(
+          "invalid_request",
+          "`later` shares a turn with other messages, so it cannot take `freshContext` or `outputSchema`. Nothing was sent. Use `auto` or `queue`.",
+        );
+      }
       const key = yield* requestKey(input.clientRequestId);
       const messageId = stableOperationMessageId({
         scope,
@@ -4308,6 +4315,12 @@ const make = Effect.gen(function* () {
         ...(result.batchedInto === undefined ? {} : { batchedIntoRunId: result.batchedInto.id }),
         delivery: result.delivery,
         ...(result.read === undefined ? {} : { read: result.read }),
+        ...(isRunHeldForLater(result.run) && result.run.heldUntil !== undefined
+          ? {
+              heldUntil: DateTime.formatIso(result.run.heldUntil),
+              note: "Held until `heldUntil`, or until something else wakes the thread. Do not wait for it.",
+            }
+          : {}),
       } satisfies OrchestratorMcpThreadSendResult;
     }),
     waitForThread: Effect.fn("OrchestratorMcpService.waitForThread")(function* (scope, input) {

@@ -310,3 +310,210 @@ describe("Spec: Queue and Holds", () => {
     );
   });
 });
+
+describe("Spec: Messages held for later", () => {
+  const batchOf = (...texts: ReadonlyArray<string>) =>
+    new RegExp(`^\\[T3 Code: ${texts.length} [\\s\\S]*${texts.join("\\n\\n[\\s\\S]*\\n")}$`);
+  const auto = {
+    createdBy: "agent",
+    creationSource: "mcp",
+    senderThreadId: Thread.ref("lead"),
+    deliveryIntent: "auto",
+  } as const;
+  const idle = (threadId: ReturnType<typeof Thread.ref>) => [
+    Story.runningTurn(threadId, "first"),
+    Story.emit(Provider.turnCompleted(threadId)),
+  ];
+
+  it.effect.each(["codex", "claudeAgent"] as const)(
+    "starts one %s turn for every held message when the first one's time comes",
+    (driver) => {
+      const t1 = Thread.ref(`later-idle-${driver}`);
+      return Story.make({
+        name: `later-idle-${driver}`,
+        defaultModel: { instanceId: ProviderInstanceId.make(driver), model: "model" },
+        providers: { [driver]: { driver } },
+      })(
+        ...idle(t1),
+        Story.when(Thread.later(t1, "ALPHA")),
+        Story.advance("3 minutes"),
+        Story.when(Thread.later(t1, "BRAVO", { senderThreadId: Thread.ref("other") })),
+        Story.advance("119 seconds"),
+        Story.runs(t1, ["completed", "queued:held", "queued:held"]),
+        // An idle thread still reads as idle while messages wait.
+        Story.shell(t1, (shell) => assert.equal(shell.status, "completed")),
+        Story.advance("1 second"),
+        Story.turnStarts(t1, batchOf("ALPHA", "BRAVO")),
+        // A busy thread gets a `later` message the way it gets an `auto` one.
+        Story.when(Thread.later(t1, "CHARLIE")),
+        Story.call(Provider.steerTurn, { threadId: t1, text: /CHARLIE$/ }),
+        Story.succeed(Provider.steerTurn),
+        Story.emit(Provider.turnCompleted(t1)),
+      );
+    },
+  );
+
+  it.effect("holds a message for a thread that never ran", () => {
+    const t1 = Thread.ref("later-new-thread");
+    return Story.make({ name: "later-new-thread", settings: { laterMessageHoldMinutes: 1 } })(
+      Story.when(Thread.create(t1)),
+      Story.when(Thread.later(t1, "ALPHA")),
+      Story.runs(t1, ["queued:held"]),
+      Story.advance("1 minute"),
+      Story.turnStarts(t1, /ALPHA$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect.each(["agent message", "scheduled run", "subagent result"] as const)(
+    "joins held messages to the turn an earlier %s starts",
+    (wake) => {
+      const t1 = Thread.ref("later-woken");
+      const child = Thread.ref("later-woken-child");
+      return Story.make({ name: `later-woken-${wake}` })(
+        Story.runningTurn(t1, "first"),
+        ...(wake === "subagent result"
+          ? [
+              Story.when(Thread.delegate(t1, "review", { as: child, completionWake: "always" })),
+              Story.turnStarts(child),
+            ]
+          : []),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.when(Thread.later(t1, "ALPHA"), Thread.later(t1, "BRAVO")),
+        ...(wake === "subagent result"
+          ? [
+              Story.emit(Provider.assistantMessage(child, "WAKE")),
+              Story.emit(Provider.turnCompleted(child)),
+            ]
+          : [
+              Story.when(
+                wake === "agent message"
+                  ? Thread.send(t1, "WAKE", auto)
+                  : Thread.send(t1, "WAKE", {
+                      scheduledTaskId: ScheduledTaskId.make("task:wake"),
+                    }),
+              ),
+            ]),
+        Story.turnStarts(t1, /WAKE/),
+        ...["ALPHA", "BRAVO"].flatMap((text) => [
+          Story.call(Provider.steerTurn, { threadId: t1, text: new RegExp(`${text}$`) }),
+          Story.succeed(Provider.steerTurn),
+        ]),
+        Story.emit(Provider.turnCompleted(t1)),
+        // Their time passes without another turn.
+        Story.advance("10 minutes"),
+      );
+    },
+  );
+
+  it.effect.each(["a person's turn", "an agent that cannot take steers"] as const)(
+    "starts held messages as one turn after %s",
+    (after) => {
+      const t1 = Thread.ref("later-after");
+      return Story.make({
+        name: `later-after-${after}`,
+        providers: {
+          codex: {
+            driver: "codex",
+            ...(after === "a person's turn"
+              ? {}
+              : { capabilities: { turns: { supportsActiveSteering: false } } }),
+          },
+        },
+      })(
+        ...idle(t1),
+        Story.when(Thread.later(t1, "ALPHA"), Thread.later(t1, "BRAVO")),
+        Story.when(
+          after === "a person's turn" ? Thread.send(t1, "WAKE") : Thread.send(t1, "WAKE", auto),
+        ),
+        Story.turnStarts(t1, /WAKE$/),
+        Story.runs(t1, ["completed", "queued", "queued", "running"]),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, batchOf("ALPHA", "BRAVO")),
+        Story.emit(Provider.turnCompleted(t1)),
+      );
+    },
+  );
+
+  it.effect.each([
+    { when: "on time", down: "2 minutes", rest: "3 minutes" },
+    { when: "at once when overdue", down: "10 minutes", rest: undefined },
+  ] as const)("delivers held messages $when after a server restart", ({ down, rest }) => {
+    const t1 = Thread.ref("later-restart");
+    return Story.make({ name: `later-restart-${down}` })(
+      ...idle(t1),
+      Story.when(Thread.later(t1, "ALPHA"), Thread.later(t1, "BRAVO")),
+      Story.reconcile("shutdown"),
+      Story.advance(down),
+      Story.runs(t1, ["completed", "queued:held", "queued:held"]),
+      Story.reconcile("startup"),
+      ...(rest === undefined
+        ? []
+        : [Story.runs(t1, ["completed", "queued:held", "queued:held"]), Story.advance(rest)]),
+      Story.turnStarts(t1, batchOf("ALPHA", "BRAVO")),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect(
+    "keeps a stopped thread's message and wakes nobody for removed or archived ones",
+    () => {
+      const removed = Thread.ref("later-removed");
+      const archived = Thread.ref("later-archived");
+      const stopped = Thread.ref("later-stopped");
+      return Story.make({ name: "later-no-wake" })(
+        ...[removed, archived, stopped].flatMap(idle),
+        Story.when(Thread.later(removed, "ALPHA")),
+        Story.when(Thread.later(archived, "ALPHA")),
+        Story.when(Thread.later(stopped, "ALPHA")),
+        Story.when(Thread.cancelQueued(removed)),
+        Story.when(Thread.archive(archived)),
+        Story.when(Thread.stop(stopped)),
+        Story.advance("10 minutes"),
+        Story.runs(removed, ["completed", "cancelled:held"]),
+        Story.runs(archived, ["completed", "cancelled:held"]),
+        Story.runs(stopped, ["completed", "queued:held"]),
+        Story.when(Thread.resumeQueue(stopped)),
+        Story.turnStarts(stopped, /ALPHA$/),
+        Story.emit(Provider.turnCompleted(stopped)),
+      );
+    },
+  );
+
+  it.effect("sends one held message now and takes the others into its turn", () => {
+    const t1 = Thread.ref("later-send-now");
+    return Story.make({ name: "later-send-now" })(
+      ...idle(t1),
+      Story.when(Thread.later(t1, "ALPHA"), Thread.later(t1, "BRAVO")),
+      Story.when(Thread.startQueued(t1, 1)),
+      Story.turnStarts(t1, /BRAVO$/),
+      Story.call(Provider.steerTurn, { threadId: t1, text: /ALPHA$/ }),
+      Story.succeed(Provider.steerTurn),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("starts no task and wakes no parent for a finished child's held message", () => {
+    const parent = Thread.ref("later-parent");
+    const child = Thread.ref("later-child");
+    return Story.make({ name: "later-child" })(
+      Story.runningTurn(parent, "delegate"),
+      Story.when(Thread.delegate(parent, "review", { as: child, completionWake: "always" })),
+      Story.turnStarts(child),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.emit(Provider.assistantMessage(child, "DONE")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.turnStarts(parent, /DONE/),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.when(
+        Thread.later(child, "ALPHA", { senderThreadId: parent }),
+        Thread.later(child, "BRAVO"),
+      ),
+      Story.advance("5 minutes"),
+      Story.turnStarts(child, batchOf("ALPHA", "BRAVO")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.projection(parent, (projection) => assert.lengthOf(projection.subagents, 1)),
+      Story.runs(parent, ["completed", "completed"]),
+    );
+  });
+});
