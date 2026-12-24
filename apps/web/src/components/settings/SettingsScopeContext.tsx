@@ -123,6 +123,14 @@ export interface EverywhereAccess {
   readonly save: (patch: ScopedSettingsPatch) => ScopedSettingsPatch;
   /** Makes one place the same as everywhere again. */
   readonly clear: (setting: string) => void;
+  /** Changes a shortcut for this operating system; false where the machine has to be asked. */
+  readonly changeShortcut: (environmentId: EnvironmentId, change: ShortcutChange) => boolean;
+}
+
+export interface ShortcutChange {
+  readonly command: KeybindingCommand;
+  readonly add?: KeybindingRule | undefined;
+  readonly remove?: KeybindingRule | undefined;
 }
 
 const SettingsScopeContext = createContext<

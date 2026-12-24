@@ -1638,6 +1638,7 @@ export function KeybindingsSettingsPanel() {
     scope,
     environment: primaryEnvironment,
     connectedEnvironments,
+    everywhere,
     configPending,
   } = useSettingsScope();
   const canOpenKeybindingsFile = useEnvironmentScope(
@@ -1705,6 +1706,10 @@ export function KeybindingsSettingsPanel() {
     })();
   };
 
+  // Machines with another operating system keep their own shortcuts.
+  const writtenEnvironments =
+    everywhere && primaryEnvironment ? [primaryEnvironment] : connectedEnvironments;
+
   // Only the new keybinding row's own save closes it; saving another row keeps its draft.
   const saveKeybinding = (input: ServerUpsertKeybindingInput, closesNewRow = false) => {
     if (
@@ -1714,16 +1719,26 @@ export function KeybindingsSettingsPanel() {
       )
     )
       return;
-    setSavingCommand(input.command);
     const payload: ServerUpsertKeybindingInput = {
       command: input.command,
       key: input.key.trim(),
       ...(input.when?.trim() ? { when: input.when.trim() } : {}),
       ...(input.replace ? { replace: input.replace } : {}),
     };
+    if (
+      everywhere?.changeShortcut(primaryEnvironment.environmentId, {
+        command: payload.command,
+        add: payload,
+        remove: payload.replace,
+      })
+    ) {
+      if (closesNewRow) setIsAddingBinding(false);
+      return;
+    }
+    setSavingCommand(input.command);
     void (async () => {
       const results = await Promise.all(
-        connectedEnvironments.map((target) =>
+        writtenEnvironments.map((target) =>
           upsertKeybinding({ environmentId: target.environmentId, input: payload }),
         ),
       );
@@ -1755,10 +1770,17 @@ export function KeybindingsSettingsPanel() {
       )
     )
       return;
+    if (
+      everywhere?.changeShortcut(primaryEnvironment.environmentId, {
+        command: row.command,
+        remove: rowKeybindingTarget(row),
+      })
+    )
+      return;
     setSavingCommand(row.command);
     void (async () => {
       const results = await Promise.all(
-        connectedEnvironments.map((target) =>
+        writtenEnvironments.map((target) =>
           removeKeybindingMutation({
             environmentId: target.environmentId,
             input: rowKeybindingTarget(row),

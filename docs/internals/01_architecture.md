@@ -38,6 +38,10 @@ read those. Apps and linked servers carry newer values to machines that were off
 - **Connecting gives an app power over a server, never a server over the app's other machines.** A
   `power` setting leaves an app only if it was chosen there, and a link's answer never carries one.
   Apps read and write settings only on machines that are the user's own (`isOwnMachine`).
+- Shortcuts are entries by operating system and command, `shortcut.linux.terminal.toggle`; null
+  follows the preset. Only the server writes `keybindings.json`. `keybindings-everywhere.json` beside
+  it holds what both had when they last agreed. Without it, a hand edit could not be told from an
+  entry still to be written. Lines of the file this version cannot read are never removed.
 
 ## Durable intent and side effects
 

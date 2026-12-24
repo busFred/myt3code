@@ -134,12 +134,13 @@ grep -n '^- English only' AGENTS.md
 
 **Settings apply everywhere, with differences:** the type check fails until each new upstream setting
 is sorted in `everywhereSettingLists.ts`. A setting that decides what runs, what agents may do or
-what is deleted is `power`: no connected machine may reach the others through the app. Expect
+what is deleted is `power`: no connected machine may reach the others through the app. Shortcuts are
+kept by operating system, and an update must not count as an edit of `keybindings.json`. Expect
 passing checks and tests:
 
 ```bash
 vp run check packages/shared/src/everywhereSettingLists.ts
-vp test run packages/shared/src/everywhereSettings.test.ts apps/web/src/settingsWindow/everywhere/appCopy.test.ts
+vp test run packages/shared/src/everywhereSettings.test.ts apps/web/src/settingsWindow/everywhere/appCopy.test.ts apps/server/src/keybindings.test.ts
 ```
 
 **Stable releases only:** no nightly choice in a settings page or menu. Expect `= false` once, the
