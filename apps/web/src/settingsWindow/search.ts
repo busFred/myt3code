@@ -15,7 +15,7 @@ const OLD_ITEMS: ReadonlyMap<string, SettingsSearchItem> = new Map(
 );
 
 /** Group, page and section or sub-screen of a setting, such as "Look › Chat › Columns". */
-export function settingPlaceLabel({ group, page, section }: SettingPlace, m: Translate): string {
+function settingPlaceLabel({ group, page, section }: SettingPlace, m: Translate): string {
   const parts = [group.name, page.name, section.onScreen ?? "", section.name].map(m);
   return parts.filter((part, index) => part !== "" && part !== parts[index - 1]).join(" › ");
 }

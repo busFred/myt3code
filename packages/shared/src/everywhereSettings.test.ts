@@ -76,6 +76,12 @@ describe("settleEverywhere", () => {
     expect(own.settings.everywhere["laterMessageHoldMinutes@machine:own"]?.value).toBe(10);
   });
 
+  it("remembers that nothing was set before, through later changes", () => {
+    const first = everywhere("branchNamePrefix", "a", START, {}, null);
+    const second = everywhere("branchNamePrefix", "b", START + 1000, first, "a");
+    expect(second.branchNamePrefix?.base).toBeNull();
+  });
+
   it("gives a new installation everything, except what was already changed on it", () => {
     const entries = {
       ...everywhere("laterMessageHoldMinutes", 30, START, {}, 10),
@@ -86,6 +92,13 @@ describe("settleEverywhere", () => {
     fresh.patch({ everywhere: entries });
     expect(fresh.settings.laterMessageHoldMinutes).toBe(7);
     expect(fresh.settings.defaultRuntimeMode).toBe("auto");
+  });
+
+  it("passes an app's setting on without claiming a value of its own for it", () => {
+    const entries = everywhere("client.wordWrap", true, START, {}, false);
+    const target = machine("one");
+    target.patch({ everywhere: entries });
+    expect(target.settings.everywhere).toEqual(entries);
   });
 
   it("settles on the newest value whatever order machines hear it in", () => {

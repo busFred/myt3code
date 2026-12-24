@@ -62,6 +62,7 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { RouterContextProvider, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
+  ArchiveIcon,
   AppWindowIcon,
   ArrowLeftIcon,
   BotIcon,
@@ -316,6 +317,7 @@ import { PortalContainerContext } from "./ui/portal-container";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { addProjectToWorkspace } from "../workspaces/join";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
@@ -742,6 +744,14 @@ function OpenCommandPaletteDialog(props: {
   const [addProjectDraftId] = useState(() =>
     props.openIntent?.kind === "add-project" ? (props.openIntent.draftId ?? null) : null,
   );
+  const [addProjectWorkspaceId] = useState(() =>
+    props.openIntent?.kind === "add-project" ? (props.openIntent.workspaceId ?? null) : null,
+  );
+  const joinWorkspace = (project: EnvironmentProject | null) => {
+    if (addProjectWorkspaceId !== null && project !== null) {
+      addProjectToWorkspace(addProjectWorkspaceId, project);
+    }
+  };
   const captureProjectOpen = () => {
     const draftId = addProjectDraftId;
     const request = Symbol();
@@ -797,6 +807,7 @@ function OpenCommandPaletteDialog(props: {
     project: EnvironmentProject | null,
     projectOpen: ReturnType<typeof captureProjectOpen>,
   ): Promise<void> => {
+    joinWorkspace(project);
     if (!projectOpen.isCurrent()) return;
     if (project !== null && (await moveDraftToAddedProject(project, projectOpen.pathname))) return;
     if (router.latestLocation.pathname === projectOpen.pathname) {
@@ -2208,6 +2219,16 @@ function OpenCommandPaletteDialog(props: {
       await navigate({ to: "/settings" });
     },
   });
+  actionItems.push({
+    kind: "action",
+    value: "action:archive",
+    searchTerms: ["archive", "archived sessions", "archived threads", "unarchive"],
+    title: gt`Open archive`,
+    icon: <ArchiveIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/archive" });
+    },
+  });
 
   // Every group, so an archived project's thread still opens its own settings.
   const currentProjectGroup =
@@ -2503,6 +2524,7 @@ function OpenCommandPaletteDialog(props: {
           reportProjectFailure(gt`Failed to unarchive project`, result, messages),
         );
       }
+      joinWorkspace(existing);
       if (await moveDraftToAddedProject(existing, router.latestLocation.pathname)) {
         closeProjectView();
         return;

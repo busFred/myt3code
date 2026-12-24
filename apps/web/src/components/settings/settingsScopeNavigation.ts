@@ -1,7 +1,7 @@
 import { redirect, type ParsedLocation, type SearchMiddleware } from "@tanstack/react-router";
 
 import { validateSettingsScopeSearch, type SettingsScopeSearch } from "./settingsScope";
-import { movedSettingsPath } from "./settingsSearch";
+import { settingsWindowHref } from "../../settingsWindow/openSettings";
 
 export function validateSettingsRouteSearch(raw: Record<string, unknown>) {
   const scope = validateSettingsScopeSearch(raw);
@@ -34,9 +34,9 @@ export const retainSettingsScope: SearchMiddleware<SettingsScopeSearch> = ({ sea
 
 export function redirectSettingsEntry({ location }: { location: ParsedLocation }) {
   const pathname = location.pathname.replace(/\/+$/, "");
-  if (pathname === "/settings") {
-    throw redirect({ to: "/settings/general", replace: true });
-  }
-  const moved = movedSettingsPath(pathname, location.hash);
-  if (moved) throw redirect({ to: moved, search: true, hash: true, replace: true });
+  // The settings window replaced these pages; an address that still names one leads there.
+  throw redirect({
+    href: pathname === "/settings/archived" ? "/archive" : settingsWindowHref(location.href),
+    replace: true,
+  });
 }

@@ -568,7 +568,7 @@ const CATALOG_CHANNEL = "t3code:connection-catalog";
  * Tells the app's other windows and tabs that the saved environments changed, and hears it from
  * them. The notice says nothing more: each window reads the store itself.
  */
-export const catalogWindows = Effect.gen(function* () {
+const catalogWindows = Effect.gen(function* () {
   const heard = yield* Queue.sliding<void>(1);
   if (typeof BroadcastChannel === "undefined") {
     return { announce: Effect.void, changed: Stream.fromQueue(heard) };
@@ -845,7 +845,10 @@ export const layer = Layer.effectContext(
         function (environmentId, routes) {
           return catalog
             .update((document) => setRoutesInCatalog(document, environmentId, routes))
-            .pipe(Effect.mapError((cause) => persistenceError("set-connection-routes", cause)));
+            .pipe(
+              Effect.tap(() => windows.announce),
+              Effect.mapError((cause) => persistenceError("set-connection-routes", cause)),
+            );
         },
       ),
       remove: Effect.fn("Persistence.ConnectionRegistrationStore.remove")(
@@ -862,7 +865,10 @@ export const layer = Layer.effectContext(
         function (environmentId, enabled) {
           return catalog
             .update((document) => setConnectionEnabledInCatalog(document, environmentId, enabled))
-            .pipe(Effect.mapError((cause) => persistenceError("set-connection-enabled", cause)));
+            .pipe(
+              Effect.tap(() => windows.announce),
+              Effect.mapError((cause) => persistenceError("set-connection-enabled", cause)),
+            );
         },
       ),
       forgetRemoved: catalog
@@ -872,7 +878,10 @@ export const layer = Layer.effectContext(
         function (environmentId, pinned) {
           return catalog
             .update((document) => setConnectionPinnedInCatalog(document, environmentId, pinned))
-            .pipe(Effect.mapError((cause) => persistenceError("set-connection-pinned", cause)));
+            .pipe(
+              Effect.tap(() => windows.announce),
+              Effect.mapError((cause) => persistenceError("set-connection-pinned", cause)),
+            );
         },
       ),
       setLastConnectedRoute: Effect.fn(

@@ -10,8 +10,11 @@ import {
   closePaneTab,
   closePaneTabs,
   closePaneWindow,
+  closeWorkspaceChats,
+  closeWorkspaceWindows,
   dropPaneTab,
   EMPTY_CHAT_PANE_LAYOUT,
+  findPaneTabWindow,
   focusedChatPane,
   focusChatPane,
   keepPaneTabsUnique,
@@ -20,10 +23,13 @@ import {
   migrateV2ChatPaneLayout,
   moveChatTab,
   normalizeChatPaneLayout,
+  normalizePaneLayouts,
   openChatTab,
   openPaneTab,
   openPaneWindow,
+  openWorkspaceWindows,
   paneWindowOwnerTab,
+  paneWindowSpace,
   openSideChatTab,
   pinChatTab,
   placeToolTab,
@@ -36,8 +42,11 @@ import {
   replaceChatTab,
   resizeChatPanes,
   rewriteChatThreadRef,
+  savedPaneLayouts,
+  setWindowPaneLayout,
   splitChatPane,
   toggleExpandedChatPane,
+  windowPaneLayout,
   type ChatPaneLayout,
   type PaneLayouts,
   type ToolTab,
@@ -512,6 +521,81 @@ describe("chat pane layout", () => {
     };
     expect(show(sent)).toEqual([[["a", "b"]], [["b"]]]);
     expect(show(keepPaneTabsUnique(sent, before))).toEqual([[["a", "b"]]]);
+  });
+
+  it("opens a chat once in the main window's space and once in each workspace", () => {
+    const opened = openWorkspaceWindows(mainOnly, "w1");
+    const [home] = opened.windows as [PaneLayouts["windows"][number]];
+    expect(show(opened)).toEqual([[["a", "b", "diff", "d"]], [[]]]);
+    const inHome = (layouts: PaneLayouts, tab: ThreadRouteTarget) =>
+      setWindowPaneLayout(
+        layouts,
+        home.id,
+        openChatTab(windowPaneLayout(layouts, home.id), tab, "pinned"),
+      );
+    const both = keepPaneTabsUnique(inHome(inHome(opened, a), b), opened);
+    expect(show(both)).toEqual([[["a", "b", "diff", "d"]], [["a", "b"]]]);
+    expect(findPaneTabWindow(both, a, home.id)).toBe(home.id);
+    expect(findPaneTabWindow(both, a, 0)).toBe(0);
+    expect(findPaneTabWindow(both, d, home.id)).toBeUndefined();
+    // A tool is in one window at all.
+    expect(findPaneTabWindow(both, diff, home.id)).toBe(0);
+
+    // Dragged out of the workspace, it leaves only that one, and the new window belongs to it.
+    const out = openPaneWindow(both, a, null, home.id);
+    expect(show(out)).toEqual([[["a", "b", "diff", "d"]], [["b"]], [["a"]]]);
+    expect(paneWindowSpace(out, 2)).toBe("w1");
+    expect(show(closePaneWindow(out, 2))).toEqual([[["a", "b", "diff", "d"]], [["b", "a"]]]);
+    // Dragged from the main window into the workspace, it leaves the main one.
+    const paneId = focusedChatPane(windowPaneLayout(both, home.id))!.id;
+    expect(show(dropPaneTab(both, a, { paneId }, size, 0))).toEqual([
+      [["b", "diff", "d"]],
+      [["a", "b"]],
+    ]);
+    // The workspace's own window stays without a tab; a thread that is gone leaves every window.
+    expect(show(closePaneTabs(both, [a, b]))).toEqual([[["diff", "d"]], [[]]]);
+  });
+
+  it("brings a workspace back as it closed, and older versions read only the other windows", () => {
+    const detached = openPaneWindow(mainOnly, d, null);
+    const opened = openWorkspaceWindows(detached, "w1");
+    const homeId = opened.windows[1]!.id;
+    const filled = setWindowPaneLayout(
+      opened,
+      homeId,
+      openChatTab(openChatTab(windowPaneLayout(opened, homeId), a, "pinned"), b, "pinned"),
+    );
+    const out = openPaneWindow(filled, b, { x: 1, y: 2 }, homeId);
+    const closed = closeWorkspaceWindows(out, "w1");
+    expect(show(closed)).toEqual([[["a", "b", "diff"]], [["d"]]]);
+    const reload = (layouts: PaneLayouts) =>
+      normalizePaneLayouts(JSON.parse(JSON.stringify(savedPaneLayouts(layouts))));
+    const again = openWorkspaceWindows(reload(closed), "w1");
+    expect(show(again)).toEqual([[["a", "b", "diff"]], [["d"]], [["a"]], [["b"]]]);
+    expect(again.windows.at(-1)).toMatchObject({ workspaceId: "w1", bounds: { x: 1, y: 2 } });
+    expect(show(reload(again))).toEqual(show(again));
+
+    expect(savedPaneLayouts(out).windows).toHaveLength(1);
+    expect(savedPaneLayouts(detached)).toEqual({
+      layout: detached.layout,
+      windows: detached.windows,
+    });
+    // A thread hidden in the workspace leaves only that one, also while its window is closed.
+    const hidden = new Set([chatTabKey(a)]);
+    expect(show(closeWorkspaceChats(out, "w1", hidden))).toEqual([
+      [["a", "b", "diff"]],
+      [["d"]],
+      [[]],
+      [["b"]],
+    ]);
+    expect(show(openWorkspaceWindows(closeWorkspaceChats(closed, "w1", hidden), "w1"))).toEqual([
+      [["a", "b", "diff"]],
+      [["d"]],
+      [[]],
+      [["b"]],
+    ]);
+    const forgotten = closeWorkspaceWindows(closed, "w1", true);
+    expect(show(openWorkspaceWindows(forgotten, "w1")).at(-1)).toEqual([[]]);
   });
 
   it("lets a window of tools work for the thread of the tool used last, else the main chat", () => {

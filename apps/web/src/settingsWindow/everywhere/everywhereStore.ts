@@ -108,7 +108,7 @@ let isNew = false;
 let started = false;
 
 /** Which machine this app counts as. Null in a browser that may run on any computer. */
-export function thisMachineId(
+function thisMachineId(
   get: <A>(atom: Atom.Atom<A>) => A = (atom) => appAtomRegistry.get(atom),
 ): string | null {
   const primary = get(primaryEnvironmentIdAtom);
@@ -368,6 +368,8 @@ export interface EverywhereChange {
   readonly setting: string;
   readonly scope: EverywhereScope;
   readonly value: Json | undefined;
+  /** What applied before, for a setting the machines' settings do not hold. */
+  readonly base?: Json | undefined;
 }
 
 /** Gives one machine or project its own value; `undefined` makes it the same as everywhere. */
@@ -385,13 +387,17 @@ export function setDifferences(changes: ReadonlyArray<EverywhereChange>): void {
   const now = Date.now();
   let copy = latestCopy();
   const onOlderMachines: Array<() => void> = [];
-  for (const { setting, scope, value } of changes) {
+  for (const { setting, scope, value, base } of changes) {
     let { entries } = copy;
+    const shared = entries[setting]?.value;
     const before =
-      entries[setting]?.value ??
-      (isClientSetting(setting)
-        ? readClientSetting(setting)
-        : commonValue(setting, machines, thisMachineId()));
+      shared !== undefined
+        ? shared
+        : base !== undefined
+          ? base
+          : isClientSetting(setting)
+            ? readClientSetting(setting)
+            : commonValue(setting, machines, thisMachineId());
 
     const target =
       scope.kind === "machine" ? machines.find(({ id }) => id === scope.id) : undefined;
@@ -469,6 +475,7 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
     startValues.set(clientSetting(key), value);
   }
   started = true;
+  appAtomRegistry.set(everywhereLoadedAtom, true);
 
   setClientSettingsPatchListener((patch, previous) => {
     if (applying) return;
@@ -502,3 +509,17 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
   // A theme can only apply once its definition arrived.
   appAtomRegistry.subscribe(environmentThemeDefinitionsAtom, applyHere);
 }
+
+/** Changes entries that are no setting, such as a workspace's. */
+export function changeEverywhereEntries(
+  change: (entries: EverywhereSettings, now: number) => EverywhereSettings,
+): void {
+  const copy = latestCopy();
+  commit(copyWithChange(copy, change(copy.entries, Date.now())));
+}
+
+/** False until this app has read the copy it saved, so what is missing may only be unread. */
+export const everywhereLoadedAtom = Atom.make(false).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("web-everywhere-loaded"),
+);

@@ -183,6 +183,11 @@ function handleBeforeQuit(
         return false;
       }
       if (quit.phase !== "deciding") return false;
+      if (!(yield* (yield* DesktopWindow.DesktopWindow).confirmSettingsClose)) {
+        if (quit.phase === "deciding") quit.phase = "running";
+        return false;
+      }
+      if (quit.phase !== "deciding") return false;
       const electronWindow = yield* ElectronWindow.ElectronWindow;
       yield* startWaitingForShutdown(quit);
       const wasQuitting = yield* Ref.getAndSet(state.quitting, true);

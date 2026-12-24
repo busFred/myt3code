@@ -43,7 +43,7 @@ import { titleRegenerationToast } from "../components/threadTitleRegenerationToa
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { popOutThread, returnThread, threadPopoutsOffered } from "../threadPopoutActions";
-import { threadPopoutWindow } from "../threadPopoutStore";
+import { isChatMovedOut } from "../threadPopoutStore";
 import { useVscodeLayout } from "../vscodeLayout";
 import { shortcutLabelForCommand } from "../keybindings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -75,6 +75,13 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import { buildPhysicalToLogicalProjectKeyMap } from "../sidebarProjectGrouping";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import {
+  isWorkspaceMenuItem,
+  runWorkspaceMenuItem,
+  workspaceMenuItems,
+  workspacesOffered,
+} from "../workspaces/threadMenu";
+import { useWorkspaceWindow } from "../workspaces/windows";
 import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useClientSettings } from "./useSettings";
@@ -131,6 +138,7 @@ export function useThreadActionMenu(input: {
     turnThreadIntoProject,
     leaveThreadSection,
   } = useThreadActions();
+  const windowWorkspaceId = useWorkspaceWindow();
   const setThreadGroups = useSetThreadGroups();
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
@@ -180,7 +188,7 @@ export function useThreadActionMenu(input: {
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId, m);
     const groups = joinableGroups([thread]);
     // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
-    const wasPoppedOut = threadPopoutWindow(threadRef) !== undefined;
+    const wasPoppedOut = isChatMovedOut(threadRef);
     const shared = layout !== null && forPalette !== true;
     const inSection = shared
       ? (isListedInSection(threadRef) ?? threadSectionOf(thread.source.tags)?.name !== undefined)
@@ -241,7 +249,16 @@ export function useThreadActionMenu(input: {
       (tabToSide ? !tabToSide.disabled : layout.canOpenThreadToSide({ kind: "server", threadRef }));
     const items = shared
       ? buildSharedThreadMenuItems(
-          { ...menuState, isSideChat, canOpenToSide, confirmsDelete: confirmThreadDelete },
+          {
+            ...menuState,
+            isSideChat,
+            canOpenToSide,
+            confirmsDelete: confirmThreadDelete,
+            workspaceItems:
+              isSideChat || !workspacesOffered
+                ? []
+                : workspaceMenuItems(threadRef, windowWorkspaceId, m),
+          },
           m,
         )
       : [
@@ -257,6 +274,10 @@ export function useThreadActionMenu(input: {
           ...buildThreadActionMenuItems(menuState, m),
         ];
     const run = async (action: ThreadActionMenuId) => {
+      if (isWorkspaceMenuItem(action)) {
+        runWorkspaceMenuItem(threadRef, action, m);
+        return;
+      }
       if (action === "open-to-side") {
         if (tabToSide) tabToSide.run();
         else layout?.openThreadToSide({ kind: "server", threadRef });

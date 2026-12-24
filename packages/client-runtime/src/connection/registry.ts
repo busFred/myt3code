@@ -1380,6 +1380,35 @@ export const make = Effect.gen(function* () {
     );
   });
 
+  /** Pins or unpins in this window; the connection stays up. Callers hold its lease lock. */
+  const showPinnedLocked = Effect.fn("EnvironmentRegistry.showPinnedLocked")(function* (
+    environmentId: EnvironmentId,
+    entry: ConnectionCatalogEntry,
+    pinned: boolean,
+  ) {
+    yield* Ref.update(pinnedEnvironmentIds, (current) => {
+      const next = new Set(current);
+      if (pinned) next.add(environmentId);
+      else next.delete(environmentId);
+      return next;
+    });
+    const { pinned: _previousPinned, ...rest } = entry;
+    const next: ConnectionCatalogEntry = pinned ? { ...rest, pinned: true } : rest;
+    const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);
+    if (lease !== undefined) {
+      yield* SubscriptionRef.update(serviceScopes, (current) => {
+        const nextScopes = new Map(current);
+        nextScopes.set(environmentId, { ...lease, entry: next });
+        return nextScopes;
+      });
+    }
+    yield* SubscriptionRef.update(entries, (current) => {
+      const nextEntries = new Map(current);
+      nextEntries.set(environmentId, next);
+      return nextEntries;
+    });
+  });
+
   const setPinned = Effect.fn("EnvironmentRegistry.setPinned")(function* (
     environmentId: EnvironmentId,
     pinned: boolean,
@@ -1392,27 +1421,7 @@ export const make = Effect.gen(function* () {
           return;
         }
         yield* registrations.setPinned(environmentId, pinned);
-        yield* Ref.update(pinnedEnvironmentIds, (current) => {
-          const next = new Set(current);
-          if (pinned) next.add(environmentId);
-          else next.delete(environmentId);
-          return next;
-        });
-        const { pinned: _previousPinned, ...rest } = entry;
-        const next: ConnectionCatalogEntry = pinned ? { ...rest, pinned: true } : rest;
-        const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);
-        if (lease !== undefined) {
-          yield* SubscriptionRef.update(serviceScopes, (current) => {
-            const nextScopes = new Map(current);
-            nextScopes.set(environmentId, { ...lease, entry: next });
-            return nextScopes;
-          });
-        }
-        yield* SubscriptionRef.update(entries, (current) => {
-          const nextEntries = new Map(current);
-          nextEntries.set(environmentId, next);
-          return nextEntries;
-        });
+        yield* showPinnedLocked(environmentId, entry, pinned);
       }).pipe(Effect.uninterruptible),
     );
   });
@@ -1521,6 +1530,23 @@ export const make = Effect.gen(function* () {
               }
               yield* installEntryLocked(stored);
               return;
+            }
+            // Paused, resumed or moved to other addresses over there. Learned addresses come and go
+            // by themselves, and each window learns them, so they don't restart the connection.
+            const chosenRoutes = (entry: ConnectionCatalogEntry) =>
+              connectionRoutes(entry)
+                .map((route) => connectionRouteId(route.target))
+                .filter((id) => !id.startsWith("learned:"))
+                .join();
+            if (
+              stored.enabled !== current.enabled ||
+              chosenRoutes(stored) !== chosenRoutes(current)
+            ) {
+              yield* installEntryLocked(stored);
+              return;
+            }
+            if ((stored.pinned === true) !== (current.pinned === true)) {
+              yield* showPinnedLocked(environmentId, current, stored.pinned === true);
             }
             // The other window may have signed in again where this one's sign-in had ended.
             const lease = (yield* SubscriptionRef.get(serviceScopes)).get(environmentId);

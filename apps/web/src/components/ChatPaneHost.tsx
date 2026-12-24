@@ -31,6 +31,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  Fragment,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
@@ -80,6 +81,7 @@ import {
   openPaneTab,
   paneWindowId,
   paneWindowOwnerTab,
+  paneWindowSpace,
   reconcilePromotedChatPanes,
   resizeChatPanes,
   resolvePromotedChatTarget,
@@ -108,6 +110,8 @@ import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { APP_DISPLAY_NAME } from "../branding";
+import { WorkspaceFrame } from "../workspaces/WorkspaceFrame";
+import { WorkspaceWindowContext } from "../workspaces/windows";
 import { isElectron } from "../env";
 import { showLinkedCitation } from "../lib/assistantCitationNavigation";
 import { observeResize } from "../lib/observeResize";
@@ -417,13 +421,10 @@ function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boole
   );
 }
 
-function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) {
+/** A chat tab's icon with its session's status. */
+function ChatTabStatusIcon({ tab }: { tab: ThreadRouteTarget }) {
   const gt = useGT();
-  const router = useRouter();
-  const title = usePaneTabTitle(tab);
   const ref = tab.kind === "server" ? tab.threadRef : null;
-  const [renaming, setRenaming] = useState(false);
-  const menuEntries = useChatTabMenuEntries(tab, () => setRenaming(true));
   const status = useAtomValue(
     ref ? environmentThreadShells.threadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
     (shell) => (shell ? resolveThreadListRowStatus(shell) : "ready"),
@@ -457,6 +458,27 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
     ready: gt`Done`,
   }[status];
   return (
+    <SharedTooltipTrigger
+      render={<span className="relative inline-flex shrink-0" />}
+      label={label}
+      side="bottom"
+      disabled={dot === null}
+    >
+      <SidebarDottedIcon dot={dot} className="size-3.5">
+        <PaneTabIcon tab={tab} />
+      </SidebarDottedIcon>
+      {dot ? <span className="sr-only">{label}</span> : null}
+    </SharedTooltipTrigger>
+  );
+}
+
+function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) {
+  const router = useRouter();
+  const title = usePaneTabTitle(tab);
+  const ref = tab.kind === "server" ? tab.threadRef : null;
+  const [renaming, setRenaming] = useState(false);
+  const menuEntries = useChatTabMenuEntries(tab, () => setRenaming(true));
+  return (
     <PaneTabFrame
       pane={pane}
       tab={tab}
@@ -474,17 +496,7 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
         ) : null
       }
     >
-      <SharedTooltipTrigger
-        render={<span className="relative inline-flex shrink-0" />}
-        label={label}
-        side="bottom"
-        disabled={dot === null}
-      >
-        <SidebarDottedIcon dot={dot} className="size-3.5">
-          <PaneTabIcon tab={tab} />
-        </SidebarDottedIcon>
-        {dot ? <span className="sr-only">{label}</span> : null}
-      </SharedTooltipTrigger>
+      <ChatTabStatusIcon tab={tab} />
       <PaneTabTitle pane={pane} tab={tab} title={title} />
     </PaneTabFrame>
   );
@@ -705,9 +717,11 @@ function ToolPaneTab({
 function TabOwnerWatch({
   threadRef,
   hasTools,
+  windowId,
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly hasTools: boolean;
+  readonly windowId: number;
 }) {
   const router = useRouter();
   const shell = useQuietThreadShell(threadRef);
@@ -734,9 +748,9 @@ function TabOwnerWatch({
     }) === "missing";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops the tabs of a thread the server no longer has
   useEffect(() => {
-    if (missing) closeMissingChatTab(router, { kind: "server", threadRef }, true);
+    if (missing) closeMissingChatTab(router, { kind: "server", threadRef }, true, windowId);
     else if (hidden) closeMissingToolTabs(router, threadRef);
-  }, [hidden, missing, router, threadRef]);
+  }, [hidden, missing, router, threadRef, windowId]);
   return null;
 }
 
@@ -752,6 +766,46 @@ function OtherPaneItem({ pane, tab }: { pane: ChatPane; tab: PaneTab | null }) {
     >
       {tab ? <RecentTabAnnouncement tab={tab} /> : gt`Empty group`}
     </MenuItem>
+  );
+}
+
+/** The tabs of the groups that have no room now, beside the shown group's own. */
+function OtherPaneTabs({ panes, before }: { panes: readonly ChatPane[]; before: boolean }) {
+  const gt = useGT();
+  return panes.map((pane) => {
+    if (pane.tabs.length === 0) return null;
+    const line = <span aria-hidden className="mx-1 my-1.5 w-px shrink-0 bg-border" />;
+    return (
+      <Fragment key={pane.id}>
+        {before ? null : line}
+        <div
+          role="group"
+          aria-label={gt`Another group`}
+          className="flex shrink-0 items-stretch gap-0.5"
+        >
+          {pane.tabs.map((tab) => (
+            <OtherPaneTab key={chatTabKey(tab)} tab={tab} />
+          ))}
+        </div>
+        {before ? line : null}
+      </Fragment>
+    );
+  });
+}
+
+function OtherPaneTab({ tab }: { tab: PaneTab }) {
+  const router = useRouter();
+  const title = usePaneTabTitle(tab);
+  return (
+    <button
+      type="button"
+      onClick={() => void showPaneTab(router, tab)}
+      onPointerDown={(event) => startChatPaneTabDrag(event.nativeEvent, tab, title)}
+      className="flex min-h-7 min-w-0 max-w-56 shrink-0 cursor-pointer select-none items-center gap-1.5 px-2 text-sm text-muted-foreground hover:bg-(--surface-raised) focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      {isChatTab(tab) ? <ChatTabStatusIcon tab={tab} /> : <ToolTabIcon tab={tab} />}
+      <span className="truncate">{title}</span>
+    </button>
   );
 }
 
@@ -890,6 +944,8 @@ function PaneGroup({
     { context: { rightPanelOpen: true, terminalFocus: false } },
   );
   const tabStrip = useRef<HTMLDivElement>(null);
+  const place = panes.indexOf(pane);
+  const withoutRoom = singleGroup && !maximized && focused;
   const [tabsHidden, setTabsHidden] = useState(false);
   const actions = (
     <Menu
@@ -966,47 +1022,53 @@ function PaneGroup({
       >
         <div
           ref={tabStrip}
-          role="tablist"
-          aria-label={gt`Open tabs`}
           data-chat-pane-tabs=""
           className="flex min-w-0 gap-0.5 self-end overflow-x-auto [scrollbar-width:none]"
-          onKeyDown={(event) => {
-            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-            if (
-              !(event.target instanceof HTMLElement) ||
-              event.target.getAttribute("role") !== "tab"
-            )
-              return;
-            const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-            const { tabs } = pane;
-            const index = tabs.findIndex((tab) => chatTabKey(tab) === pane.activeTabKey);
-            const next =
-              event.key === "Home"
-                ? 0
-                : event.key === "End"
-                  ? tabs.length - 1
-                  : direction
-                    ? (index + direction + tabs.length) % tabs.length
-                    : -1;
-            const tab = tabs[next];
-            if (tab === undefined) return;
-            event.preventDefault();
-            event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
-            void showPaneTab(router, tab, { moveKeyboard: false });
-          }}
         >
-          {pane.tabs.map((tab) =>
-            tab.kind === "tool" ? (
-              <ToolPaneTab
-                key={chatTabKey(tab)}
-                pane={pane}
-                tab={tab}
-                lastChatThreadKey={lastChatThreadKey}
-              />
-            ) : (
-              <ChatPaneTab key={chatTabKey(tab)} pane={pane} tab={tab} />
-            ),
-          )}
+          {withoutRoom ? <OtherPaneTabs panes={panes.slice(0, place)} before /> : null}
+          <div
+            role="tablist"
+            aria-label={gt`Open tabs`}
+            className="flex shrink-0 gap-0.5"
+            onKeyDown={(event) => {
+              if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              if (
+                !(event.target instanceof HTMLElement) ||
+                event.target.getAttribute("role") !== "tab"
+              )
+                return;
+              const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+              const { tabs } = pane;
+              const index = tabs.findIndex((tab) => chatTabKey(tab) === pane.activeTabKey);
+              const next =
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? tabs.length - 1
+                    : direction
+                      ? (index + direction + tabs.length) % tabs.length
+                      : -1;
+              const tab = tabs[next];
+              if (tab === undefined) return;
+              event.preventDefault();
+              event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+              void showPaneTab(router, tab, { moveKeyboard: false });
+            }}
+          >
+            {pane.tabs.map((tab) =>
+              tab.kind === "tool" ? (
+                <ToolPaneTab
+                  key={chatTabKey(tab)}
+                  pane={pane}
+                  tab={tab}
+                  lastChatThreadKey={lastChatThreadKey}
+                />
+              ) : (
+                <ChatPaneTab key={chatTabKey(tab)} pane={pane} tab={tab} />
+              ),
+            )}
+          </div>
+          {withoutRoom ? <OtherPaneTabs panes={panes.slice(place + 1)} before={false} /> : null}
         </div>
         <Menu open={menuOpen} onOpenChange={onMenuOpenChange}>
           <SharedTooltipTrigger
@@ -1289,7 +1351,10 @@ export function ChatPaneHost({
   const routeKey = chatTabKey(routeTarget);
   const reconciled = reconcilePromotedChatPanes(stored, resolvePromotion);
   const openElsewhere = useChatPaneStore((state) =>
-    state.windows.some((entry) => findChatPane(entry.layout, routeTarget) !== undefined),
+    state.windows.some(
+      (entry) =>
+        entry.workspaceId === undefined && findChatPane(entry.layout, routeTarget) !== undefined,
+    ),
   );
   const layout = reconciled.root
     ? reconciled
@@ -1415,6 +1480,10 @@ export function PaneWindow({
   }, [m, popups, router, view]);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const stored = useChatPaneStore((state) => windowPaneLayout(state, windowId));
+  const workspaceId = useChatPaneStore((state) => paneWindowSpace(state, windowId));
+  const isHome = useChatPaneStore(
+    (state) => state.windows.find((entry) => entry.id === windowId)?.isHome === true,
+  );
   const resolvePromotion = promotionIn(
     useComposerDraftStore((state) => state.promotedDraftRedirects),
   );
@@ -1423,37 +1492,62 @@ export function PaneWindow({
   if (layout.root === null) return null;
   const pane = focusedChatPane(layout);
   const tab = pane && activeChatTab(pane);
+  const grid = (
+    <PaneGrid
+      windowId={windowId}
+      stored={stored}
+      reconciled={layout}
+      layout={layout}
+      background={false}
+      route={null}
+      ownerTab={ownerTab}
+    />
+  );
+  const announcement = tab ? <RecentTabAnnouncement tab={tab} /> : null;
+  if (workspaceId !== null && isHome) {
+    const threadRef = tab && paneTabThreadRef(tab);
+    return (
+      <RouterContextProvider router={router}>
+        <WorkspaceWindowContext value={workspaceId}>
+          <div className="contents" inert={inert}>
+            <ComposerHandleContext value={composerRef}>
+              <WorkspaceFrame
+                workspaceId={workspaceId}
+                named={named}
+                target={
+                  tab && isChatTab(tab) ? tab : threadRef ? { kind: "server", threadRef } : null
+                }
+              >
+                <div className="sr-only">{announcement}</div>
+                {grid}
+              </WorkspaceFrame>
+            </ComposerHandleContext>
+          </div>
+        </WorkspaceWindowContext>
+      </RouterContextProvider>
+    );
+  }
   return (
     <RouterContextProvider router={router}>
-      <div className="contents" inert={inert}>
-        {named ? tab ? <PaneWindowTitle tab={tab} /> : <title>{APP_DISPLAY_NAME}</title> : null}
-        <header
-          data-chat-pane-title-bar=""
-          className={cn(
-            "drag-region flex h-(--workspace-topbar-height) shrink-0 items-center justify-between gap-2 bg-(--app-chrome-background) px-3 text-sm",
-            isElectron && "wco:pr-(--workspace-native-controls-inset)",
-            COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
-          )}
-        >
-          <span className="min-w-0 truncate font-medium">
-            {tab ? <RecentTabAnnouncement tab={tab} /> : null}
-          </span>
-          <div ref={setSlot} className="flex h-full shrink-0" />
-        </header>
-        <ChatPaneTitleBarSlot value={slot}>
-          <ComposerHandleContext value={composerRef}>
-            <PaneGrid
-              windowId={windowId}
-              stored={stored}
-              reconciled={layout}
-              layout={layout}
-              background={false}
-              route={null}
-              ownerTab={ownerTab}
-            />
-          </ComposerHandleContext>
-        </ChatPaneTitleBarSlot>
-      </div>
+      <WorkspaceWindowContext value={workspaceId}>
+        <div className="contents" inert={inert}>
+          {named ? tab ? <PaneWindowTitle tab={tab} /> : <title>{APP_DISPLAY_NAME}</title> : null}
+          <header
+            data-chat-pane-title-bar=""
+            className={cn(
+              "drag-region flex h-(--workspace-topbar-height) shrink-0 items-center justify-between gap-2 bg-(--app-chrome-background) px-3 text-sm select-none",
+              isElectron && "wco:pr-(--workspace-native-controls-inset)",
+              COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
+            )}
+          >
+            <span className="min-w-0 truncate font-medium">{announcement}</span>
+            <div ref={setSlot} className="flex h-full shrink-0" />
+          </header>
+          <ChatPaneTitleBarSlot value={slot}>
+            <ComposerHandleContext value={composerRef}>{grid}</ComposerHandleContext>
+          </ChatPaneTitleBarSlot>
+        </div>
+      </WorkspaceWindowContext>
     </RouterContextProvider>
   );
 }
@@ -1472,7 +1566,7 @@ function createPaneWindowRouter(router: AppRouter, windowId: number): AppRouter 
   const navigate = (options: NavigateOptions) => {
     const location = router.buildLocation(options);
     const target = resolveThreadRouteTarget(router.matchRoutes(location).at(-1)?.params ?? {});
-    if (target === null || findChatWindow(target) === MAIN_PANE_WINDOW) {
+    if (target === null || findChatWindow(target, windowId) === MAIN_PANE_WINDOW) {
       revealPaneWindow(MAIN_PANE_WINDOW);
       return router.navigate(options);
     }
@@ -1516,6 +1610,9 @@ function PaneGrid({
   const router = useRouter();
   const view = useOwnerWindow();
   const isMain = windowId === MAIN_PANE_WINDOW;
+  const besideList = useChatPaneStore(
+    (state) => isMain || state.windows.some(({ id, isHome }) => id === windowId && isHome),
+  );
   const [grid, setGrid] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [menuPaneId, setMenuPaneId] = useState<number | null>(null);
@@ -1693,7 +1790,7 @@ function PaneGrid({
         data-chat-pane-workspace=""
         className={cn(
           "flex min-h-0 min-w-0 flex-1 overflow-hidden bg-(--app-chrome-background) p-1.5",
-          isMain ? "ps-0" : "pt-0",
+          besideList ? "ps-0" : "pt-0",
         )}
       >
         <div ref={setGrid} data-chat-pane-grid="" className="relative min-h-0 min-w-0 flex-1">
@@ -1754,7 +1851,7 @@ function PaneGrid({
         </div>
       </div>
       {[...tabOwners].map(([key, { threadRef, hasTools }]) => (
-        <TabOwnerWatch key={key} threadRef={threadRef} hasTools={hasTools} />
+        <TabOwnerWatch key={key} threadRef={threadRef} hasTools={hasTools} windowId={windowId} />
       ))}
       {!background && owner && !panes.some(isLive) ? (
         <HiddenChatDrawerButton owner={owner} windowId={windowId} />

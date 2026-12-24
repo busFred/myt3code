@@ -95,6 +95,17 @@ one of them. [`paneWindows.ts`](../../apps/web/src/paneWindows.ts) opens and clo
 match the store, so to open a window, change the store. The native window is a pop-out as described
 below. The traps:
 
+- The main window and the ones dragged out of it are one space, and so are a workspace's windows
+  (`paneWindowSpace`). A chat has at most one tab in a space, so the same chat can be on screen in
+  several windows. A tool has one tab at all. "The window of this thread" therefore has no answer
+  without asking from where: `findPaneTabWindow` takes the window that asks, and
+  `threadPopoutWindow` prefers the window in use, then the main one.
+- What a chat owns once stays once. Its draft, sends and queue are shared by thread. The terminal
+  drawer is in one window (`terminalDrawerPlace.ts`), as two would answer the shell twice. What is
+  typed in one window must not open menus in the other: check `workingWindow()`.
+- A workspace's own window has a session list and stays without tabs. Closing it keeps its tabs in
+  `closedWorkspaces`; they never go to the main window. Workspace windows are saved apart from
+  `windows`, so an older version reads past them.
 - A group's id names its window (`paneWindowId`). An action that takes a group needs no window, and
   one without a group has to say which window it means: the main one, or `paneWindowInUse()`.
 - The URL is the main window's alone. A route to a chat that another window has shows it there and
@@ -102,7 +113,7 @@ below. The traps:
 - Code that asks for "the current thread" uses `readRouterThread` or `useThreadRouteTarget`, never
   the route's parameters. In another window those name the main window's thread, and an action such
   as archive then hits the wrong chat.
-- A native window that closes returns its tabs only if the user closed it. The desktop app says
+- A dragged-out window that closes returns its tabs only if the user closed it. The desktop app says
   whether it is quitting, since windows then close one by one before this page unloads.
 - A drag's pointer events stay with the window it began in, so the target window comes from screen
   coordinates. Wayland does not give those. There a drop waits for the window the released pointer
@@ -114,8 +125,8 @@ The native layout can show a thread in a window of its own. A pop-out is an empt
 ([`ThreadPopoutHost.tsx`](../../apps/web/src/components/ThreadPopoutHost.tsx)). It is not a second
 client: the chat stays in the main page's React tree, so it shares that page's connections, atoms,
 drafts and pending sends, and there is nothing to keep in sync between windows. The main window
-shows a placeholder for a popped-out thread, so a thread has one editor, one terminal view and one
-panel.
+shows a placeholder for a popped-out thread, so there a thread has one editor, one terminal view and
+one panel. The windows of the VS Code-like layout can show one thread twice; see above.
 
 A pop-out shows one thread's whole workspace: header, thread details, terminal and right panel.
 `ChatView` has three cases. The main window's chat follows the route and takes app-wide actions. A
@@ -190,3 +201,19 @@ that calls no hook. Lint misses some bailouts, notably `try` with `finally` and
 compiles every file and fails on any skip. Async handlers rarely need `try`: an
 atom command settles into a result, so cleanup can follow the `await`. `useStableCallback` still
 marks handlers that leave a large component, as described above.
+
+## The settings window
+
+Settings run in a page of their own: a second Electron window with its own web contents, or a second
+browser tab. It does not depend on the main window, which can reload, sleep or hide.
+
+- [`openSettings.ts`](../../apps/web/src/settingsWindow/openSettings.ts) wraps `router.navigate`, so
+  every link to `/settings/...` still works and opens the window. Do not open it another way.
+- The page starts only what settings need. A service that must run once per app, such as alerts or
+  drafts, goes into `startMainWindowServices` in `appInit.tsx`.
+- Two pages now hold copies of the same data. What one of them saves must reach the other: see
+  [`otherWindows.ts`](../../apps/web/src/lib/otherWindows.ts). To act in the main window, ask it
+  through [`mainWindow.ts`](../../apps/web/src/settingsWindow/mainWindow.ts).
+- `window.close()` destroys an Electron window without its `close` event, and with it the question
+  about unsaved edits. Use `desktopBridge.closeSettingsWindow`, and report edits that closing would
+  lose to [`unsavedEdits.ts`](../../apps/web/src/settingsWindow/unsavedEdits.ts).

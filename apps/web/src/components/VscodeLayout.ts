@@ -26,6 +26,9 @@ export {
   readTabToSide,
   moveTabToMainWindow,
   moveTabToNewWindow,
+  showOpenChat,
+  showWorkspaceWindow,
+  closeWorkspace,
   staysInMainWindow,
 } from "../chatPaneActions";
 export { installChatPaneNavigation } from "../toolTabBridge";

@@ -1,13 +1,13 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useMatches } from "@tanstack/react-router";
-import { useState } from "react";
+import { use, useState } from "react";
 
 import {
   getAppModalReturnThreadTarget,
   isAppModalPage,
 } from "../components/sidebar/mainAppLocation";
 import type { ThreadRouteTarget } from "../threadRoutes";
-import { useThreadRouteTarget } from "./useThreadRouteTarget";
+import { useThreadRouteTarget, WindowThreadContext } from "./useThreadRouteTarget";
 
 function threadRouteTargetKey(target: ThreadRouteTarget | null) {
   if (!target) return null;
@@ -17,9 +17,11 @@ function threadRouteTargetKey(target: ThreadRouteTarget | null) {
 /** Settings and Usage render over the thread that opened them; that thread stays the shown one. */
 export function useShownThreadRouteTarget() {
   const routeTarget = useThreadRouteTarget();
+  // Those pages are the main window's.
+  const isMain = use(WindowThreadContext) === null;
   // Read matches, not location, so this agrees with the params useThreadRouteTarget reads.
   const modalOpen = useMatches({
-    select: (matches) => matches.some((match) => isAppModalPage(match.pathname)),
+    select: (matches) => isMain && matches.some((match) => isAppModalPage(match.pathname)),
   });
   const [backgroundTarget, setBackgroundTarget] = useState(() =>
     modalOpen ? getAppModalReturnThreadTarget() : routeTarget,

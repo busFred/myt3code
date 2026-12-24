@@ -266,9 +266,17 @@
       "types": "./src/everywhereSettingLists.ts",
       "import": "./src/everywhereSettingLists.ts"
     },
+    "./workspaces": {
+      "types": "./src/workspaces.ts",
+      "import": "./src/workspaces.ts"
+    },
     "./everywhereAccounts": {
       "types": "./src/everywhereAccounts.ts",
       "import": "./src/everywhereAccounts.ts"
+    },
+    "./everywhereShortcuts": {
+      "types": "./src/everywhereShortcuts.ts",
+      "import": "./src/everywhereShortcuts.ts"
     },
     "./everywhereSettings": {
       "types": "./src/everywhereSettings.ts",

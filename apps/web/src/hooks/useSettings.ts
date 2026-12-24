@@ -35,7 +35,7 @@ import {
   supportsSharedSettingsSync,
 } from "@t3tools/client-runtime/state/shared-settings";
 import { ensureLocalApi } from "~/localApi";
-import { subscribeBrowserClientSettingsWrites } from "~/clientPersistenceStorage";
+import { subscribeClientSettingsSavedElsewhere } from "~/clientPersistenceStorage";
 import {
   environmentThemeDefinitionsAtom,
   getThemeDefinition,
@@ -181,7 +181,7 @@ async function hydrateClientSettings(): Promise<void> {
       if (persistedSettings) {
         replaceClientSettingsSnapshot({ ...DEFAULT_CLIENT_SETTINGS, ...persistedSettings });
       }
-      unsubscribeOtherTabClientSettings ??= subscribeBrowserClientSettingsWrites(
+      unsubscribeOtherTabClientSettings ??= subscribeClientSettingsSavedElsewhere(
         refreshClientSettingsFromOtherTab,
       );
       setClientSettingsHydrationStatus("ready");
