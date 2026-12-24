@@ -784,7 +784,7 @@ const ANSWER_ITEM_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** A tool call shows that the model answered. Text does not: Claude writes its limit as a reply. */
-export function isModelAnswer(item: OrchestrationV2TurnItem, runId: RunId): boolean {
+function isModelAnswer(item: OrchestrationV2TurnItem, runId: RunId): boolean {
   return item.runId === runId && item.parentItemId === null && ANSWER_ITEM_TYPES.has(item.type);
 }
 
