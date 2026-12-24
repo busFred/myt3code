@@ -317,6 +317,7 @@ import { PortalContainerContext } from "./ui/portal-container";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
 import { threadRecentUse } from "@t3tools/shared/paletteSearch";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { addProjectToWorkspace } from "../workspaces/join";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
@@ -743,6 +744,14 @@ function OpenCommandPaletteDialog(props: {
   const [addProjectDraftId] = useState(() =>
     props.openIntent?.kind === "add-project" ? (props.openIntent.draftId ?? null) : null,
   );
+  const [addProjectWorkspaceId] = useState(() =>
+    props.openIntent?.kind === "add-project" ? (props.openIntent.workspaceId ?? null) : null,
+  );
+  const joinWorkspace = (project: EnvironmentProject | null) => {
+    if (addProjectWorkspaceId !== null && project !== null) {
+      addProjectToWorkspace(addProjectWorkspaceId, project);
+    }
+  };
   const captureProjectOpen = () => {
     const draftId = addProjectDraftId;
     const request = Symbol();
@@ -798,6 +807,7 @@ function OpenCommandPaletteDialog(props: {
     project: EnvironmentProject | null,
     projectOpen: ReturnType<typeof captureProjectOpen>,
   ): Promise<void> => {
+    joinWorkspace(project);
     if (!projectOpen.isCurrent()) return;
     if (project !== null && (await moveDraftToAddedProject(project, projectOpen.pathname))) return;
     if (router.latestLocation.pathname === projectOpen.pathname) {
@@ -811,7 +821,7 @@ function OpenCommandPaletteDialog(props: {
   ): Promise<void> => {
     // Project defaults read the synced record, but a lagging shell must not strand the draft.
     const project =
-      addProjectDraftId === null
+      addProjectDraftId === null && addProjectWorkspaceId === null
         ? null
         : ((await waitForProject(projectRef, 3_000).catch(() => null)) ?? {
             ...created,
@@ -2514,6 +2524,7 @@ function OpenCommandPaletteDialog(props: {
           reportProjectFailure(gt`Failed to unarchive project`, result, messages),
         );
       }
+      joinWorkspace(existing);
       if (await moveDraftToAddedProject(existing, router.latestLocation.pathname)) {
         closeProjectView();
         return;
@@ -2935,6 +2946,7 @@ function OpenCommandPaletteDialog(props: {
       projectRef,
       addProjectDraftId === null ? 3_000 : 6_000,
     ).catch(() => null);
+    joinWorkspace(project);
     const paletteAfterSync = useCommandPaletteStore.getState();
     if (paletteAfterSync.open || paletteAfterSync.session !== paletteAtStart.session) return;
     const navigationResult = await settlePromise(() =>

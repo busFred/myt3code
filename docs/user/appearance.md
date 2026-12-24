@@ -1,6 +1,6 @@
 # Appearance and themes
 
-Customize T3 Code's theme, light/dark appearance, math rendering, motion, and custom CSS. On web and desktop, a change applies on all your computers. Choose **⋯** beside a setting to make it different on some of them. The phone app keeps its own.
+Customize T3 Code's theme, light/dark appearance, math rendering, motion, and custom CSS. On web and desktop, changes apply on all your machines. On mobile, they are saved on the device.
 
 ## Switch themes and appearance
 
@@ -42,6 +42,15 @@ In the desktop app, drag a tab onto **New window**, which shows at the bottom of
 - Windows come back when you restart the app, with their tabs, size, and position. On Linux with Wayland, the system decides the position.
 - Browser tabs stay in the main window. Settings open in a window of their own. The command palette opens in the window you use, and its actions apply to that window's chat.
 
+### Workspace windows
+
+A workspace has a window of its own, with a session list and tabs. A session can be open there and in the main window at once: both show the same messages and unsent text.
+
+- A file, diff, or terminal opens in the window where you ask for it. If it is open in the other one, it moves. Browser tabs stay in the main window.
+- The terminal at the bottom is in one of the windows. **Show here** brings it over.
+- A tab you drag out of the workspace belongs to it and returns to it.
+- Closing the window keeps its tabs for the next time. They do not go to the main window.
+
 ### Keyboard
 
 The **Chat Pane** keyboard commands use `mod+Alt+Shift`. Add `U` for **New Side Chat**, `O` for **Open to the Side** (starts a new session), `Right` or `Left` for **Focus Next** or **Focus Previous**, `W` for **Close**, and `M` for **Maximize or Restore**. See [Keybindings](./keybindings.md#chat-panes) for command IDs and platform keys.
@@ -77,7 +86,7 @@ On web and desktop, choose **Create theme** in **Settings → Look → Theme →
 
 ### Custom CSS
 
-Open **Custom CSS** in the theme editor for styling beyond palette colors. Custom CSS is saved with the theme and included in exports. The theme's palette and syntax colors reach your other computers. Custom CSS stays on this one.
+Open **Custom CSS** in the theme editor for styling beyond palette colors. Custom CSS is saved with the theme and included in exports. The theme's palette and syntax colors apply on all your machines. Custom CSS stays on this device.
 
 - Use `.dark` or `:root:not(.dark)` to target one appearance.
 - Target `data-slot` and other `data-` attributes (such as `[data-chat-header]` or `[data-slot="button"]`) rather than class names, which change between releases.

@@ -35,6 +35,11 @@ function recordEffect(action: string) {
   state.completed.resolve();
 }
 
+vi.mock("../workspaces/windows", () => ({ useWorkspaceWindow: () => null }));
+vi.mock("../workspaces/threadMenu", () => ({
+  workspacesOffered: false,
+  isWorkspaceMenuItem: () => false,
+}));
 vi.mock("gt-react", async (importOriginal) => {
   const gt = await importOriginal<typeof import("gt-react")>();
   return { ...gt, useMessages: () => gt.mSource };

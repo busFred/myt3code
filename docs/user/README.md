@@ -28,7 +28,7 @@ T3 Code is an open-source control plane for coding agents. It gives the coding a
 - **Your host must stay awake**: Your phone and `app.t3.codes` are remote controls. If the host machine sleeps or shuts down, agents pause until it wakes. Use the [background service](./background-service.md) for always-on hosts.
 - **Git is optional but unlocks the best features**: Branching, isolated worktrees, turn diffs, and one-click PRs require a Git repository (and a signed-in host CLI or token for PRs/issues).
 - **No local-model focus**: T3 Code is designed for frontier coding agents (though OpenAI-compatible local endpoints like Ollama can be used for lightweight [text generation](./text-generation.md) like thread titles).
-- **Settings**: On web and desktop, a setting applies on all your machines and in every project. Choose **⋯** beside it to make it different for some ([details](./project-settings.md)). Accounts, secrets, and scheduled tasks belong to one machine. The phone app keeps its own look and keyboard settings.
+- **Settings apply everywhere**: On web and desktop, a setting you change applies on all your machines, also on ones that are off once they are back. Use the **⋯** beside a setting to give a machine or project its own value. Shortcuts are kept per operating system. Sign-ins, network access, folders, the microphone, saved PR views, and scheduled tasks stay on each machine. The phone app changes only the machine it is connected to.
 
 ## Quickstart
 

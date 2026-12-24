@@ -8,6 +8,8 @@ import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferenc
 import type { ComposerAttachmentInsertion } from "@t3tools/client-runtime/composer-editor/attachment-insertion";
 import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
 import { useOwnerWindow } from "../../lib/ownerWindow";
+import { workingWindow } from "../../threadPopoutStore";
+import { useShownComposerDraft } from "./useShownComposerDraft";
 import { isPreviewFocused } from "../../lib/previewFocus";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 import {
@@ -868,7 +870,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const isLiteralPendingAnswer = activePendingProgress?.activeQuestion?.initialAnswer !== undefined;
   const isEditingQueuedMessage = editingQueuedAttachments !== null;
   const applyThreadModelPick = useApplyThreadModelPick();
-  const composerDraft = useComposerThreadDraft(composerDraftTarget);
+  const composerDraft = useShownComposerDraft(composerDraftTarget);
   const composerDraftTargetKeyRef = useRef("");
   const committedComposerDraftTargetRef = useRef(composerDraftTarget);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed draft target to refs read by async handlers
@@ -1831,10 +1833,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (!answeringPendingQuestion && promptRef.current === "" && prompt !== "") {
       const { cursor, trigger } = composerStateAtPromptEnd(prompt);
       setComposerCursor(cursor);
-      resetComposerTrigger(trigger);
+      // Text typed in another window with this chat opens its menu there.
+      resetComposerTrigger(workingWindow() === view ? trigger : null);
     }
     promptRef.current = prompt;
-  }, [answeringPendingQuestion, isLiteralPendingAnswer, prompt, promptRef, resetComposerTrigger]);
+  }, [
+    answeringPendingQuestion,
+    isLiteralPendingAnswer,
+    prompt,
+    promptRef,
+    resetComposerTrigger,
+    view,
+  ]);
   if (!activePendingProgress) {
     const boundedCursor = promptCursorClamper.clamp(prompt, composerCursor);
     if (boundedCursor !== composerCursor) setComposerCursor(boundedCursor);
@@ -2611,6 +2621,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     window.requestAnimationFrame(() => {
       composerSelectLockRef.current = false;
     });
+    if (item.type === "search-all") {
+      item.run();
+      return;
+    }
     const { snapshot, trigger } = resolveActiveComposerTrigger();
     if (!trigger) return;
     if (item.type === "path") {
@@ -4176,8 +4190,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this composer's context insertion handler in the draft store for the current target
   useEffect(() => {
-    return setContextInsertionHandler(composerDraftTarget, insertContextReferencesAtCaretStable);
-  }, [composerDraftTarget, insertContextReferencesAtCaretStable, setContextInsertionHandler]);
+    return setContextInsertionHandler(
+      composerDraftTarget,
+      insertContextReferencesAtCaretStable,
+      () => workingWindow() === view,
+    );
+  }, [composerDraftTarget, insertContextReferencesAtCaretStable, setContextInsertionHandler, view]);
 
   // Capture drops before the editor; mention handlers own native propagation and moves.
   const composerMentionDragHandlers = makeComposerMentionDragHandlers({

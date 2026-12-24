@@ -4,6 +4,7 @@ import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/e
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   chatPaneGridSize,
+  closeWorkspace,
   ownerChatKeys,
   paneTabThreadRef,
   returnWindowTabs,
@@ -12,7 +13,9 @@ import {
 import {
   chatPanes,
   chatTabKey,
+  closeWorkspaceChats,
   focusedChatPane,
+  MAIN_PANE_WINDOW,
   type PaneWindow,
   type PaneWindowBounds,
   showsSingleChatPane,
@@ -27,10 +30,20 @@ import {
   findPanePopout,
   openPanePopout,
   paneWindowKey,
+  setMainHoldsChat,
   type PoppedOutPanes,
   useThreadPopoutStore,
 } from "./threadPopoutStore";
 import { writeShownTabs } from "./toolTabBridge";
+import { readProjects, readThreadShells } from "./state/entities";
+import {
+  areWorkspacesLoaded,
+  readWorkspace,
+  readWorkspaces,
+  subscribeWorkspaces,
+} from "./workspaces/data";
+import { workspaceThreads } from "./workspaces/members";
+import type { Workspace } from "./workspaces/types";
 
 /**
  * The native windows of the editor layout. `chatPaneStore` says which windows there are and what
@@ -60,6 +73,19 @@ function holdsChat(windowId: number): PoppedOutPanes["holdsChat"] {
 const isInStore = (windowId: number) =>
   useChatPaneStore.getState().windows.some((entry) => entry.id === windowId);
 
+/** Closes the tabs of threads that a change to a workspace took out of its list. */
+function closeChatsTakenOut(before: Workspace, after: Workspace) {
+  const listed = (workspace: Workspace) =>
+    workspaceThreads(workspace, readThreadShells(), readProjects()).shown;
+  const kept = new Set(listed(after));
+  const keys = new Set(
+    listed(before)
+      .filter((thread) => !kept.has(thread))
+      .flatMap(({ environmentId, id }) => [...ownerChatKeys({ environmentId, threadId: id })]),
+  );
+  if (keys.size > 0) updatePaneLayouts((layouts) => closeWorkspaceChats(layouts, after.id, keys));
+}
+
 /** Keeps the native windows in step with the store until it is stopped, which closes them. */
 export function startPaneWindows(
   View: PoppedOutPanes["View"],
@@ -83,13 +109,14 @@ export function startPaneWindows(
     }));
   };
 
-  const open = async ({ id, bounds }: PaneWindow) => {
+  const open = async ({ id, bounds, isHome = false }: PaneWindow) => {
     opening.add(id);
     const opened = await openPanePopout(
       {
         id,
         View,
         holdsChat: holdsChat(id),
+        isHome,
         onClosed: () => {
           if (!isLeaving()) returnWindowTabs(id);
         },
@@ -150,6 +177,22 @@ export function startPaneWindows(
       useThreadPopoutStore.setState({ paneThreads: next });
   };
 
+  // A deleted workspace's windows close. Their tabs stay for an undo, until the next start.
+  let known: ReadonlyArray<Workspace> = [];
+  const followWorkspaces = (starting = false) => {
+    if (!areWorkspacesLoaded()) return;
+    const before = known;
+    known = readWorkspaces();
+    for (const workspace of known) {
+      const old = before.find(({ id }) => id === workspace.id);
+      if (old) closeChatsTakenOut(old, workspace);
+    }
+    const { windows, closedWorkspaces = {} } = useChatPaneStore.getState();
+    const open = windows.flatMap(({ workspaceId }) => workspaceId ?? []);
+    for (const id of new Set([...open, ...(starting ? Object.keys(closedWorkspaces) : [])]))
+      if (readWorkspace(id) === null) closeWorkspace(id, starting);
+  };
+
   const onPageHide = () => {
     leaving = true;
   };
@@ -157,6 +200,8 @@ export function startPaneWindows(
   const hadFocus = document.hasFocus();
   const restores = useChatPaneStore.getState().windows.length > 0;
   const stops = [
+    setMainHoldsChat(holdsChat(MAIN_PANE_WINDOW)),
+    subscribeWorkspaces(() => followWorkspaces()),
     window.desktopBridge?.onThreadPopoutBounds?.((name, bounds) => {
       positionsKnown = bounds.x !== undefined;
       reported.set(name, bounds);
@@ -172,6 +217,7 @@ export function startPaneWindows(
     }),
     () => window.removeEventListener("pagehide", onPageHide),
   ];
+  followWorkspaces(true);
   syncThreads();
   void sync().then(() => {
     // Each window opens in front, and the app starts in its main one.

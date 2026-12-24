@@ -11,6 +11,7 @@ import { primaryServerKeybindingsAtom } from "~/state/server";
 import { useSettingsWindowLocation } from "../location";
 import { Panel } from "../PanelRows";
 import { EverywhereRow } from "../everywhere/EverywhereRow";
+import { OwnShortcuts } from "../everywhere/OwnShortcuts";
 import { SelectRow } from "../rows";
 import { KeybindingPresetRow, SaveKeybindingProfileRow } from "../rows/KeyboardRows";
 import { ButtonControl, ValueText } from "../ui/controls";
@@ -39,6 +40,7 @@ export default function Keyboard() {
         title={gt`All shortcuts`}
         help={gt`Click a shortcut and press the new keys. Windows, Mac and Linux each keep their own set.`}
       >
+        <OwnShortcuts />
         <Panel>
           <KeybindingsSettingsPanel />
         </Panel>
