@@ -1042,7 +1042,9 @@ function ScheduledTaskRow({
   );
   const status =
     task.blockedByPolicy ??
-    (!task.enabled ? (
+    (task.pausedWhileSettled === true ? (
+      gt`Paused while the thread is settled`
+    ) : !task.enabled ? (
       gt`Paused`
     ) : isWebhook ? (
       gt`Listening`

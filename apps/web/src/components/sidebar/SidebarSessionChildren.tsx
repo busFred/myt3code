@@ -920,6 +920,8 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                   task.nextRunAt ? (
                     <ScheduledRelativeLabel value={task.nextRunAt} />
                   ) : null
+                ) : task.pausedWhileSettled === true ? (
+                  <T context="automation state">paused while settled</T>
                 ) : (
                   <T context="automation state">paused</T>
                 ))
