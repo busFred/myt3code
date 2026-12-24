@@ -556,6 +556,35 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       }
     }),
   );
+
+  // On Windows the wrapper stops the service, and with it an update an agent started there.
+  it.effect.each([false, true])(
+    "publishes a new version without the wrapper for replacing one, reinstall %s",
+    (replaceExisting) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-publish-" });
+        let swaps = 0;
+
+        const installed = yield* ensurePinnedRuntimeInstalled({
+          baseDir,
+          version,
+          fs,
+          path,
+          platform: "linux",
+          arch: "x64",
+          httpClient: releaseHttpClient(yield* validChecksums, []),
+          runner: extractingRunner(fs, path),
+          validate: () => Effect.void,
+          replaceExisting,
+          aroundReplace: (swap) => Effect.suspend(() => ((swaps += 1), swap)),
+        });
+
+        assert.equal(yield* fs.readFileString(installed.entryPath), "#!/bin/sh\n");
+        assert.equal(swaps, 0);
+      }),
+  );
 });
 
 it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {

@@ -144,7 +144,7 @@ interface PinnedRuntimeInstallInput {
   readonly onProgress?: (progress: PinnedRuntimeProgress) => void;
   /** Download and verify again even when this version is installed, then swap it in. */
   readonly replaceExisting?: boolean;
-  /** Wraps the swap of an existing directory, for a platform that cannot replace one in use. */
+  /** Wraps only the swap of an existing directory, for a platform that cannot replace one in use. */
   readonly aroundReplace?:
     | undefined
     | (<A>(
@@ -778,7 +778,8 @@ const installPinnedRuntime = Effect.fn("cloud.pinned_runtime.ensure_installed")(
         ),
       );
     });
-    const published = yield* input.aroundReplace?.(publish) ?? publish;
+    const replaces = input.replaceExisting === true && versionDirExists;
+    const published = yield* (replaces ? input.aroundReplace?.(publish) : undefined) ?? publish;
     if (!published) yield* input.validate(paths);
     return paths;
   }).pipe(
