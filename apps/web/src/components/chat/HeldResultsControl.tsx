@@ -42,7 +42,7 @@ export function HeldResultsControl(props: {
     setBusy(true);
     const result = await resume({
       environmentId: props.environmentId,
-      input: { threadId: props.threadId },
+      input: { threadId: props.threadId, runId: held.runId },
     });
     setBusy(false);
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;

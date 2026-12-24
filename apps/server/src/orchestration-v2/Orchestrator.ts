@@ -19913,8 +19913,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           if (
             selectedRun === undefined ||
             selectedMessage === undefined ||
-            selectedMessage.delegatedCompletion !== undefined ||
-            selectedMessage.notification !== undefined ||
+            ((selectedMessage.delegatedCompletion !== undefined ||
+              selectedMessage.notification !== undefined) &&
+              !isRunHeldForLater(selectedRun)) ||
             projection.runs.some(isActiveRun)
           ) {
             return yield* new OrchestratorDispatchError({
@@ -19991,7 +19992,26 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   (run) => run.id !== selectedRun.id && !isAutomaticCompletionRun(projection, run),
                 ),
               ];
-        for (const run of queued) {
+        // Sending held results now starts all that is held, and leaves a paused queue paused.
+        const sendsHeldWake =
+          selectedRun !== undefined &&
+          isRunHeldForLater(selectedRun) &&
+          isAutomaticCompletionRun(projection, selectedRun);
+        for (const run of sendsHeldWake ? queued.filter(isRunHeldForLater) : queued) {
+          if (sendsHeldWake) {
+            yield* emit(
+              events,
+              command,
+            )({
+              type: "run.updated",
+              threadId: command.threadId,
+              runId: run.id,
+              providerInstanceId: run.providerInstanceId,
+              occurredAt: now,
+              payload: dueNow(run, now),
+            });
+            continue;
+          }
           const position = messageOrder.indexOf(run);
           yield* emit(
             events,
@@ -20464,10 +20484,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.type === "queued-run.start" ||
       (command.type === "thread.runtime-mode.set" && runtimeModeCeiling !== undefined)
     ) {
+      // Held results keep their hold: they start with everything else that is held, not alone.
+      const startsHeldWake =
+        command.type === "queued-run.start" &&
+        committed.storedEvents.some(
+          ({ event }) =>
+            event.type === "run.updated" &&
+            event.payload.id === command.runId &&
+            isRunHeldForLater(event.payload),
+        );
       yield* mapDispatchError(command)(
         startNextQueuedRun(command.threadId, {
           userStarted: command.type !== "thread.runtime-mode.set",
-          ...(command.type === "queued-run.start" ? { queuedRunId: command.runId } : {}),
+          ...(command.type === "queued-run.start" && !startsHeldWake
+            ? { queuedRunId: command.runId }
+            : {}),
         }),
       );
     }
