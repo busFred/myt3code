@@ -1670,7 +1670,10 @@ export const layerOrchestratorToolkit = servedToolkitRegistration(
 export const layerThreadToolkit = servedToolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
 const layerWorkflowToolkit = servedToolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
 
-export const layerMessageToolkit = servedToolkitRegistration(MessageToolkit, MessageHandlers.layer);
+export const layerMessageToolkit = servedToolkitRegistration(
+  MessageToolkit,
+  MessageHandlers.layer,
+).pipe(Layer.provide(HtmlRender.layer));
 
 const layerWorktreeToolkitRegistration = servedToolkitRegistration(
   WorktreeToolkit,

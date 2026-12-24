@@ -48,6 +48,7 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventStore from "./EventStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
+import * as QuestionCardContext from "./QuestionCardContext.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 
 export class EventSinkWriteError extends Schema.TaggedError<EventSinkWriteError>()(
@@ -629,6 +630,7 @@ const layerBase: Layer.Layer<
       };
     });
 
+    const cardContext = QuestionCardContext.make(sql, projectionStore);
     const readStoredProviderThread = Effect.fnUntraced(function* (id: ProviderThreadId) {
       const rows = yield* sql<{ readonly payload_json: string }>`
         SELECT payload_json
@@ -704,22 +706,32 @@ const layerBase: Layer.Layer<
       );
       return Effect.forEach(
         events,
-        (input) =>
-          Effect.gen(function* (): Effect.fn.Return<OrchestrationV2DomainEvent, unknown> {
-            const event = yield* keepNewerContextUsage(
+        (input, index) =>
+          Effect.gen(function* (): Effect.fn.Return<
+            ReadonlyArray<OrchestrationV2DomainEvent>,
+            unknown
+          > {
+            const recorded = yield* keepNewerContextUsage(
               yield* keepRecordedAnswer(input),
               keepStoredContextUsage,
             );
-            if (event.type !== "turn-item.updated") return event;
+            if (recorded.type === "run.updated") {
+              return [recorded, ...(yield* cardContext.withReply(recorded, events))];
+            }
+            const event =
+              recorded.type === "turn-item.updated"
+                ? yield* cardContext.complete(recorded, events, index)
+                : recorded;
+            if (event.type !== "turn-item.updated") return [event];
             const payload = yield* turnItemPositions.normalize(
               event.payload,
               event.payload.runId === null ? undefined : runOrdinals.get(event.payload.runId),
               event.payload.id === moveTurnItemToEnd,
             );
-            return { ...event, payload };
+            return [{ ...event, payload }];
           }),
         { concurrency: 1 },
-      );
+      ).pipe(Effect.map((normalized) => normalized.flat()));
     };
 
     const applyStoredEvents =

@@ -150,6 +150,17 @@ export function threadHtmlRenderAttachmentIds(
   });
 }
 
+/** The pages stored for question cards, from the cards' JSON. */
+export function questionContextAttachmentIds(threadId: string, cards: Iterable<string>) {
+  const segment = toSafeThreadAttachmentSegment(threadId);
+  if (segment === null) return [];
+  return Array.from(cards).flatMap((card) =>
+    Array.from(card.matchAll(/"attachmentId":"([^"\\]+)"/g), (match) => match[1]!).filter(
+      (attachmentId) => parseThreadSegmentFromAttachmentId(attachmentId) === segment,
+    ),
+  );
+}
+
 export function attachmentRelativePath(attachment: ChatAttachment): string | null {
   switch (attachment.type) {
     case "image": {

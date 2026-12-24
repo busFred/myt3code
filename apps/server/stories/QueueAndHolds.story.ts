@@ -365,6 +365,90 @@ describe("Spec: Queue and Holds", () => {
     },
   );
 
+  it.effect("an open card keeps its context and gets the answers to the user's questions", () => {
+    const story = Story.make({ name: "queue-open-question-replies" });
+    const t1 = Thread.ref("queue-open-question-replies");
+    const context = [{ type: "markdown", markdown: "What I found" }] as const;
+    const card = (p: Parameters<Parameters<typeof Story.projection>[1]>[0]) => {
+      const item = p.turnItems.find((candidate) => candidate.id === "item:ask");
+      assert(item?.type === "user_input_request");
+      return {
+        context: item.context,
+        replies: item.replies?.map(({ question, answer }) => ({ question, answer })),
+      };
+    };
+    return story(
+      Story.runningTurn(t1, "first"),
+      Story.when(Thread.askWithoutWaiting(t1, "ask", { question: "Color?", options: [] }, context)),
+      Story.emit(Provider.assistantMessage(t1, "Going on with blue.")),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.projection(t1, (p) => assert.deepEqual(card(p), { context, replies: undefined })),
+
+      Story.when(Thread.send(t1, "Does red clash?")),
+      Story.turnStarts(t1, "Does red clash?"),
+      Story.emit(Provider.assistantMessage(t1, "No, only with green.")),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.projection(t1, (p) =>
+        assert.deepEqual(card(p), {
+          context,
+          replies: [
+            {
+              question: "Does red clash?",
+              answer: [{ type: "markdown", markdown: "No, only with green." }],
+            },
+          ],
+        }),
+      ),
+    );
+  });
+
+  it.effect("a card its agent waits on shows what the agent sent right before it", () => {
+    const story = Story.make({ name: "queue-blocking-question-context" });
+    const t1 = Thread.ref("queue-blocking-question-context");
+    const send = (id: string, message: string) =>
+      Story.emit(
+        Provider.turnItem(t1, {
+          id,
+          type: "dynamic_tool",
+          status: "completed",
+          toolName: "mcp__t3-code__send_to_user",
+          input: { message },
+          output: { sentMessage: message, message: "Shown to the user." },
+        }),
+      );
+    const ask = (id: string, status: "waiting" | "completed") =>
+      Story.emit(
+        Provider.turnItem(t1, {
+          id,
+          type: "user_input_request",
+          status,
+          requestId: RuntimeRequestId.make(id),
+          questions: [{ id: "0", header: "Color", question: "Color?", options: [] }],
+        }),
+      );
+    const contextOf =
+      (id: string) => (p: Parameters<Parameters<typeof Story.projection>[1]>[0]) => {
+        const item = p.turnItems.find((candidate) => candidate.id === id);
+        return item?.type === "user_input_request" ? item.context : undefined;
+      };
+    const shown = [{ type: "markdown", markdown: "The table" }] as const;
+    return story(
+      Story.runningTurn(t1, "first"),
+      send("sent-early", "Not about the question"),
+      Story.emit(Provider.assistantMessage(t1, "Now the colors.")),
+      send("sent", "The table"),
+      ask("ask-1", "waiting"),
+      Story.projection(t1, (p) => assert.deepEqual(contextOf("ask-1")(p), shown)),
+      // The adapter's own copy of the card has no context.
+      ask("ask-1", "completed"),
+      ask("ask-2", "waiting"),
+      Story.projection(t1, (p) => {
+        assert.deepEqual(contextOf("ask-1")(p), shown);
+        assert.equal(contextOf("ask-2")(p), undefined);
+      }),
+    );
+  });
+
   it.effect("an answer an agent gave to an open question is not recorded as the user's", () => {
     const story = Story.make({ name: "queue-open-question-agent" });
     const t1 = Thread.ref("queue-open-question-agent");

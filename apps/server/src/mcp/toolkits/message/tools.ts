@@ -6,6 +6,7 @@ import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
 
+import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
@@ -40,29 +41,55 @@ const SendToUserTool = Tool.make(SEND_TO_USER_TOOL_NAME, {
   // Claude Code defers MCP tools behind ToolSearch; Anthropic says to declare this from the first request.
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
 
-const cardText = (maxLength: number) => TrimmedNonEmptyString.check(Schema.isMaxLength(maxLength));
+/** Says how long a refused text is, so the agent knows how much to cut. */
+const cardText = (field: string, maxLength: number) =>
+  TrimmedNonEmptyString.check(
+    Schema.makeFilter(
+      (text: string) =>
+        text.length <= maxLength ||
+        `\`${field}\` is ${text.length} characters long, the limit is ${maxLength}`,
+      { toJsonSchema: () => ({ maxLength }) },
+    ),
+  );
+const CONTEXT_MAX_LENGTH = 8_000;
 
 const AskUserTool = Tool.make("ask_user", {
   description:
-    "Show the user a question card without waiting. Keep it short: one or two plain sentences, options of a few words. Returns at once: go on with your assumption. The answer comes later as a message that repeats the question; a dismissed card sends nothing. If you cannot safely go on without the answer, use your blocking question tool instead. Not for subagents: put the question in your result.",
+    "Show the user a question card without waiting. Write it for someone who opens it the next morning and remembers nothing: `context` says what this is about, what you found, what each choice means and what happens without an answer. Put the pictures and tables they need there, never point at a message. Question: one or two plain sentences. Options: a few words. Returns at once: go on with your assumption. The answer comes later as a message that repeats the question; a dismissed card sends nothing. If you cannot safely go on without the answer, use your blocking question tool instead. Not for subagents: put the question in your result.",
   parameters: Schema.Struct({
-    questions: Schema.Array(
-      Schema.Struct({
-        question: cardText(600),
-        header: Schema.optional(cardText(40)).annotate({ description: "1-3 words." }),
-        options: Schema.optional(
-          Schema.Array(
-            Schema.Struct({
-              label: cardText(80),
-              description: Schema.optional(cardText(150)),
-            }),
-          ).check(Schema.isMaxLength(9)),
-        ).annotate({ description: "The user can always type an answer instead." }),
-        multiSelect: Schema.optional(Schema.Boolean),
-      }),
-    ).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
-    assumption: cardText(200).annotate({
+    context: Schema.optional(cardText("context", CONTEXT_MAX_LENGTH)).annotate({
+      description:
+        "Markdown above the question. Pictures and HTML pages by absolute path, each on its own line: ![title](/abs/page.html).",
+    }),
+    questions: Schema.optional(
+      Schema.Array(
+        Schema.Struct({
+          question: cardText("question", 600),
+          context: Schema.optional(cardText("context", CONTEXT_MAX_LENGTH)).annotate({
+            description: "Only what this one of several questions needs.",
+          }),
+          header: Schema.optional(cardText("header", 40)).annotate({ description: "1-3 words." }),
+          options: Schema.optional(
+            Schema.Array(
+              Schema.Struct({
+                label: cardText("label", 80),
+                description: Schema.optional(cardText("description", 300)),
+                preview: Schema.optional(cardText("preview", 2_000)).annotate({
+                  description: "Markdown under the option.",
+                }),
+              }),
+            ).check(Schema.isMaxLength(9)),
+          ).annotate({ description: "The user can always type an answer instead." }),
+          multiSelect: Schema.optional(Schema.Boolean),
+        }),
+      ).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
+    ),
+    assumption: Schema.optional(cardText("assumption", 400)).annotate({
       description: "What you do until they answer. Shown on the card.",
+    }),
+    itemId: Schema.optional(TurnItemId).annotate({
+      description:
+        "Of a card still open: replaces its `context` and nothing else. A new card needs `questions` and `assumption` instead.",
     }),
   }),
   success: Schema.Struct({ itemId: TurnItemId, message: Schema.String }),
@@ -72,6 +99,7 @@ const AskUserTool = Tool.make("ask_user", {
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
     SecureRandom.SecureRandom,
+    HtmlRender.HtmlRender,
   ],
 })
   .annotate(Tool.Title, "Ask the user without waiting")
@@ -88,7 +116,7 @@ const OpenSideChatTool = Tool.make("open_side_chat", {
   description:
     "Open a side chat of this thread that starts with the user's question; an agent answers it there with this thread's context. Only when the user asked for a side chat or picked one on a card: never suggest one. It opens beside this thread if the user has it in front. Give its `link` in your reply, and don't answer the question here too.",
   parameters: Schema.Struct({
-    question: cardText(SEND_TO_USER_MAX_LENGTH).annotate({
+    question: cardText("question", SEND_TO_USER_MAX_LENGTH).annotate({
       description: "The user's question or topic, in their words.",
     }),
   }),

@@ -737,6 +737,7 @@ export const Thread = {
     threadId: ThreadId,
     requestId: string,
     question: Omit<OrchestrationV2UserInputQuestion, "id" | "header">,
+    context?: ReadonlyArray<OrchestrationV2QuestionContextPart>,
   ): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: `user_input_request.record (${requestId})`,
@@ -754,6 +755,7 @@ export const Thread = {
         requestId: RuntimeRequestId.make(requestId),
         turnItemId: TurnItemId.make(`item:${requestId}`),
         questions: [{ ...question, id: "0", header: "Question" }],
+        ...(context === undefined ? {} : { context }),
       };
     }),
   }),

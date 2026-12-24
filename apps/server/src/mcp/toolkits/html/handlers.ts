@@ -17,7 +17,7 @@ const INVALID_PAGE_ERRORS = new Set([
   "HtmlRenderViewportHeightError",
 ]);
 
-const toFailure = (error: { readonly _tag: string; readonly message: string }) =>
+export const htmlRenderFailure = (error: { readonly _tag: string; readonly message: string }) =>
   new OrchestratorMcpFailure({
     code:
       error._tag === "HtmlRenderLocalImagesDeniedError"
@@ -31,7 +31,7 @@ const toFailure = (error: { readonly _tag: string; readonly message: string }) =
 // The server reads the file, and each local image the page names, for the caller, so only a thread
 // that reads files without asking may pass a path or name a local image; a supervised thread
 // passes the HTML and image data its provider already let it read.
-const pageSource = Effect.fn("HtmlToolkit.pageSource")(function* (input: {
+export const pageSource = Effect.fn("HtmlToolkit.pageSource")(function* (input: {
   readonly html?: string | undefined;
   readonly path?: string | undefined;
 }) {
@@ -71,7 +71,7 @@ const handlers = {
           width: input.width,
           appearance: input.appearance,
         })
-        .pipe(Effect.mapError(toFailure));
+        .pipe(Effect.mapError(htmlRenderFailure));
       return {
         ...preview,
         screenshot: {
@@ -91,7 +91,7 @@ const handlers = {
       const source = yield* pageSource(input);
       const reference = yield* htmlRender
         .publish({ ...source, threadId: thread.threadId, title: input.title, height: input.height })
-        .pipe(Effect.mapError(toFailure));
+        .pipe(Effect.mapError(htmlRenderFailure));
       return {
         htmlRender: reference,
         message:
