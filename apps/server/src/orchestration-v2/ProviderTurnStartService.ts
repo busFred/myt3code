@@ -423,12 +423,18 @@ export const isProviderTurnStartRunStateMissingError = Schema.is(
 
 const RESUME_PROMPT = "Continue where you left off.";
 
-const clockTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+// The 12- or 24-hour setting lives in each client, so the server writes the unambiguous one.
+const clockTime = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 const dayAndTime = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
-  hour: "numeric",
+  hour: "2-digit",
   minute: "2-digit",
+  hourCycle: "h23",
 });
 /** The clock alone for a time in the coming 12 hours, with the day for one further off. */
 const launchTime = (now: number) => (at: number) =>
