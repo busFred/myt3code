@@ -35,7 +35,7 @@ import { type LinkPairOutcome, linkPairKey, planLinks } from "./machineLinks";
 import type { ComputerRow } from "./machineList";
 import { nameList } from "./MachineListSection";
 import { confirmMine, linkMachinesAtom, machineListAtom, runLinks } from "./machinesState";
-import { mineStore, saidStore } from "./machinesStore";
+import { mineStore, sayComputer } from "./machinesStore";
 import { blockText } from "./linkTexts";
 import { removingAtom } from "./removing";
 
@@ -151,9 +151,7 @@ function SignedInFrom({ row }: { readonly row: ComputerRow }) {
           control={
             by === "said" ? (
               <>
-                <ButtonControl
-                  onClick={() => saidStore.update(({ [device.id]: _gone, ...others }) => others)}
-                >
+                <ButtonControl onClick={() => sayComputer(device.id, null)}>
                   <T>Not from here</T>
                 </ButtonControl>
                 <ButtonControl onClick={() => openScreen("client", device.id)}>
