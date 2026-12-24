@@ -23,6 +23,7 @@ import {
   countExtents,
   databaseBackupBlocker,
   Launcher,
+  holdServiceLauncherLock,
   main,
   readServiceEnvironment,
   readServiceState,
@@ -1961,6 +1962,65 @@ process.send({ type: "request-update", targetVersion: "1.1.0", dbPath: paths.dat
       yield* Effect.promise(() => running);
       assert.equal(yield* fs.readFileString(reportPath), "true");
       assert.isFalse(yield* Effect.promise(() => serviceLauncherIsRunning(lockPath)));
+    }),
+  );
+
+  it.effect("starts nothing while a command keeps the service paused", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-paused-" });
+      const statePath = path.join(root, "runtime", "service-state.json");
+      const versionDir = path.join(root, "runtime", "versions", "1.0.0");
+      const childSource = "setInterval(() => {}, 1000);\n";
+      yield* writeFakeRuntime(fs, path, versionDir, childSource);
+      const state = { protocol: SERVICE_LAUNCHER_PROTOCOL, activeVersion: "1.0.0" } as const;
+      yield* Effect.promise(() => writeServiceState(statePath, state));
+      const lockPath = serviceLauncherLockPath(root);
+      const pause = yield* Effect.promise(() =>
+        holdServiceLauncherLock(lockPath, new AbortController().signal),
+      );
+      // Halfway through replacing the runtime.
+      yield* fs.remove(path.join(versionDir, ".install-complete"));
+
+      const started: Array<string> = [];
+      const released = Promise.withResolvers<void>();
+      const spawned = Promise.withResolvers<void>();
+      const options = {
+        lockPath,
+        stopChildOverIpc: false,
+        onChildSpawn: () => {
+          started.push("server");
+          spawned.resolve();
+        },
+      };
+      // Out of attempts, it ends, and the task's next trigger starts another.
+      const gaveUp = yield* Effect.promise(() =>
+        new Launcher(root, state, { ...options, lockAttempts: 1 }).run().then(
+          () => "ran",
+          (error: Error) => error.message,
+        ),
+      );
+      assert.include(gaveUp, "keeps it paused");
+      assert.deepEqual(started, []);
+
+      const next = new Launcher(root, state, {
+        ...options,
+        serviceUnit: {
+          path: path.join(root, "unit.xml"),
+          reload: () => Promise.resolve(),
+          releaseHold: () => Promise.resolve(released.resolve()),
+        },
+      });
+      const running = next.run();
+
+      yield* fs.writeFileString(path.join(versionDir, ".install-complete"), "1.0.0\n");
+      pause.close();
+      yield* Effect.promise(() => Promise.race([spawned.promise, running]));
+      yield* Effect.promise(() => released.promise);
+      assert.deepEqual(started, ["server"]);
+      yield* Effect.promise(() => next.stop("SIGTERM"));
+      yield* Effect.promise(() => running);
     }),
   );
 

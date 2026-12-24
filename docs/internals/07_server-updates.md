@@ -30,6 +30,25 @@ versioned launcher so it can replace the listening child during remote updates. 
 starts, including trials and rollbacks, the launcher verifies or refreshes a copy of the selected
 runtime at `runtime/current` so Windows Firewall sees a stable executable path.
 
+If a leftover program keeps `runtime/current` locked, that start serves from
+`runtime/versions/<version>`. A possible firewall question beats a service that cannot start. The
+next start tries `runtime/current` again.
+
+## Stopping the Windows service
+
+Ending the service ends every agent it started, and with them an update an agent runs. Whatever
+stops the service may therefore die at that moment, and must have arranged the return beforehand:
+
+- Only a stop the user asked for disables the scheduled task. A disabled task starts nothing, so an
+  updater that disabled it and then died left the service down for good.
+- An update writes the new selection, registers the task enabled, and only then ends the old
+  launcher. The task's one-minute trigger covers a start that never came.
+- Work that needs the service down (replacing an installed runtime, database repair) moves the
+  trigger's start two minutes ahead and holds the launcher's lock. If that process dies, the
+  trigger fires and the launcher registers the normal task again. From inside the service this work
+  is refused.
+- Publishing a new version replaces nothing, so it must not stop the service.
+
 ## Version order
 
 This fork publishes `X.Y.Z-rev.N` builds after upstream's `X.Y.Z`, so plain semver ranks them

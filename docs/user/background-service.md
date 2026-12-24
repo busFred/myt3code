@@ -111,7 +111,12 @@ offered and a swipe hides the pill for an hour.
 
 ## Troubleshooting
 
-Run `t3 service status` on the host to see the log path and health checks:
+Run `t3 service status` on the host to see the log path and health checks. On Windows the log also
+lists the steps of each update.
+
+An agent can run `t3 update --yes` on the machine it runs on. The update restarts the service, so
+that agent's connection drops; on Windows the service is back within about two minutes. Run
+`t3 update --reinstall` from the desktop app or your own terminal instead.
 
 | Status                                 | Fix                                                                                                                                             |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1500,6 +1500,47 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
     }),
   );
 
+  it.effect("inside the Windows service, says the connection drops before it restarts", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { baseDir } = yield* fixture({ launcherVersion: version });
+      const runtime = pinnedRuntimePaths(yield* Path.Path, baseDir, version, "win32");
+      yield* fs.writeFileString(runtime.entryPath, "server");
+      const unitPath = `${baseDir}/t3code-task.xml`;
+      const lines: Array<ReadonlyArray<unknown>> = [];
+      const options = {
+        platform: "win32" as const,
+        // No variable says so; the path of the stable copy does.
+        executablePath: `${baseDir}/runtime/current/t3.exe`,
+        service: {
+          supported: true,
+          installed: true,
+          current: false,
+          installedVersion: "0.0.1",
+          installedBaseDir: baseDir,
+          unitPath,
+          logPath: unitPath,
+        },
+        install: () =>
+          Effect.succeed({
+            baseDir,
+            unitPath,
+            logPath: unitPath,
+            program: [runtime.entryPath, "__service-launcher"],
+            handedOff: true,
+            restart: Effect.map(TestConsole.logLines, (seen) => void lines.push(seen)),
+          }),
+      };
+      yield* update(baseDir, options).pipe(TestClock.withLive);
+      assert.equal(lines.length, 1);
+      assert.include(String(lines[0]!.at(-1)), "the connection drops here. That is expected");
+
+      const refused = yield* update(baseDir, { ...options, reinstall: true }).pipe(Effect.flip);
+      assert.include(refused.message, "which this t3 runs inside");
+      assert.equal(lines.length, 1);
+    }),
+  );
+
   it.effect("from the app's t3 launcher on Windows, hands the app installer off last", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

@@ -808,6 +808,21 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
     }).pipe(Effect.scoped, Effect.provideService(HostProcess.Platform, "win32")),
   );
 
+  it.effect("keeps a version the Windows service serves while its stable path is locked", () =>
+    Effect.gen(function* () {
+      const { baseDir, versionsDir } = yield* setup(["1.0.0", "1.1.0"]);
+      const removed = yield* prunePinnedRuntimes({ baseDir, keep: ["2.0.0"] }).pipe(
+        Effect.provideService(
+          ProcessRunner.ProcessRunner,
+          lsofRunner(`"${versionsDir}/1.0.0/t3.exe" serve\n`),
+        ),
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.Environment, {}),
+      );
+      assert.deepEqual(removed, ["1.1.0"]);
+    }),
+  );
+
   it.effect("matches a Windows shim whatever its casing", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

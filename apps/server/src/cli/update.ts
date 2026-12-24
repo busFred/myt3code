@@ -18,6 +18,7 @@ import {
 import * as Console from "effect/Console";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -534,7 +535,7 @@ const belongsToBootService = Effect.fn("cli.update.belongs_to_boot_service")(fun
   return false;
 });
 
-export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
+interface UpdateInput {
   readonly baseDir: string;
   readonly logsDir: string;
   readonly databasePath: string;
@@ -545,7 +546,19 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   readonly assumeYes: boolean;
   readonly githubToken?: string | undefined;
   readonly reinstall?: boolean;
-}) {
+}
+
+interface DeferredRestart {
+  restart?: {
+    readonly run: Effect.Effect<void, BootService.BootServiceError>;
+    readonly version: string;
+  };
+}
+
+const performUpdate = Effect.fn("cli.update.run")(function* (
+  input: UpdateInput,
+  deferred: DeferredRestart,
+) {
   const reinstall = input.reinstall === true;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -653,14 +666,25 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     !reinstall && alreadyOnDisk && publishedBuild !== undefined && runtimeBuild !== publishedBuild;
   // Set when the runtime keeps its old build this run; the app then waits too, never ahead of it.
   let rebuildHeldBack = false;
-  if ((reinstall || rebuilt) && platform === "win32" && runningFromTarget) {
+  const insideService = BootService.runsInsideService({
+    path,
+    platform,
+    baseDir: input.baseDir,
+    executablePath: yield* HostProcess.ExecutablePath,
+    serviceUnit: environment[SERVICE_UNIT_ENV],
+  });
+  // Replacing files the service runs from stops it first, and with it a t3 started inside it.
+  const stopsItself = insideService && serviceInstalled && alreadyOnDisk;
+  if ((reinstall || rebuilt) && platform === "win32" && (runningFromTarget || stopsItself)) {
     if (reinstall) {
       return yield* new CliUpdateError({
-        reason: `This t3 is running from the t3@${targetVersion} runtime being replaced. Run the reinstall from the desktop app or another t3 version.`,
+        reason: runningFromTarget
+          ? `This t3 is running from the t3@${targetVersion} runtime being replaced. Run the reinstall from the desktop app or another t3 version.`
+          : `Reinstalling t3@${targetVersion} stops the background service, which this t3 runs inside. Run the reinstall from the desktop app or a terminal outside T3 Code.`,
       });
     }
     yield* Console.log(
-      `A newer build of ${targetVersion} is published (build ${publishedBuild}), but this t3 runs from the runtime it would replace. Use T3 Code → Help → Reinstall This Version.`,
+      `A newer build of ${targetVersion} is published (build ${publishedBuild}), but this t3 runs ${runningFromTarget ? "from the runtime it would replace" : "inside the background service, which replacing it stops"}. Use T3 Code → Help → Reinstall This Version.`,
     );
     rebuilt = false;
     rebuildHeldBack = true;
@@ -956,7 +980,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
           reopen:
             appPlan.install.kind === "nsis" &&
             appPlan.install.executable !== undefined &&
-            !(restartService && Boolean(environment[SERVICE_UNIT_ENV])) &&
+            !(restartService && insideService) &&
             (yield* isWindowsAppRunning(appPlan.install.executable)),
           onProgress: progress.report,
         }).pipe(Effect.ensuring(Effect.sync(progress.finish)))
@@ -980,7 +1004,11 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
     }
     servicePlan = yield* BootService.BootService.pipe(
       Effect.flatMap((target) =>
-        target.install({ allowDowngrade: input.allowDowngrade, start: restartService }),
+        target.install({
+          allowDowngrade: input.allowDowngrade,
+          start: restartService,
+          deferRestart: true,
+        }),
       ),
       Effect.provide(
         BootService.layer({
@@ -996,6 +1024,10 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
           }),
       ),
     );
+  }
+
+  if (servicePlan?.restart !== undefined) {
+    deferred.restart = { run: servicePlan.restart, version: targetVersion };
   }
 
   // A handed-off service install rewrites the unit later, while the old launcher may be stopped.
@@ -1056,7 +1088,9 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   } else if (appNote !== undefined) {
     yield* Console.log(`  ${appNote}`);
   }
-  if (servicePlan?.handedOff === true) {
+  if (servicePlan?.restart !== undefined) {
+    // `runUpdate` announces and runs this one last.
+  } else if (servicePlan?.handedOff === true) {
     yield* Console.log(
       `  Background service switching to ${targetVersion} outside this session, since this session runs inside it and disconnects when it restarts. Result: ${servicePlan.logPath}`,
     );
@@ -1111,6 +1145,32 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
       reason: `t3@${targetVersion} is installed, but the desktop app was not updated: ${appFailure} Run \`t3 update\` again to retry the app.`,
     });
   }
+});
+
+/** Time for the last line to leave this process: Windows writes to pipes asynchronously. */
+const RESTART_NOTICE_DELAY = Duration.seconds(2);
+
+export const runUpdate = Effect.fnUntraced(function* (input: UpdateInput) {
+  const deferred: DeferredRestart = {};
+  const outcome = yield* performUpdate(input, deferred).pipe(Effect.exit);
+  const { restart } = deferred;
+  if (restart === undefined) return yield* outcome;
+  // Nothing after the restart is sure to run or to be read, so everything else comes first.
+  const failure = Exit.findErrorOption(outcome);
+  if (Option.isSome(failure)) yield* Console.log(`  ${failure.value.message}`);
+  yield* Console.log(
+    `  Restarting the background service on ${restart.version} now. This command runs inside it, so the connection drops here. That is expected: T3 Code is back within about two minutes, and this update needs no retry.`,
+  );
+  yield* Effect.sleep(RESTART_NOTICE_DELAY);
+  yield* restart.run.pipe(
+    Effect.mapError(
+      (error) =>
+        new CliUpdateError({
+          reason: `t3@${restart.version} is installed but the background service could not be restarted: ${error.message}`,
+        }),
+    ),
+  );
+  return yield* outcome;
 });
 
 const runDesktopAppStep = Effect.fn("cli.update.desktop_app")(

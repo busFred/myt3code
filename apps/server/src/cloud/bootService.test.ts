@@ -14,9 +14,15 @@ import * as Path from "effect/Path";
 import * as CliError from "effect/cli/CliError";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ProcessRunner from "../processRunner.ts";
-import { restoreMarkerPath, serviceLauncherLockPath } from "../serviceLauncher.ts";
+import {
+  releaseHeldServiceTask,
+  restoreMarkerPath,
+  serviceLauncherIsRunning,
+  serviceLauncherLockPath,
+} from "../serviceLauncher.ts";
 import * as BootService from "./bootService.ts";
 import { pinnedRuntimePaths } from "./pinnedRuntime.ts";
 import { runServicePreflight } from "./servicePreflight.ts";
@@ -109,6 +115,8 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
     active: boolean;
     /** A Windows launcher: it holds its lock until its task ends. */
     launcher?: { readonly close: () => void };
+    /** A started launcher that has not taken over yet. */
+    slowLauncher?: boolean;
     /** Task Scheduler's own copy of the task. */
     task?: { xml: string; enabled: boolean };
     /** What Win32_Process lists for the launcher query. */
@@ -170,7 +178,15 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
         }
         if (input.args[0] === "/Delete") delete control.task;
         // Ending a task that is not registered does not reach a launcher it started.
-        if (input.args[0] === "/End" && !taskMissing) control.launcher?.close();
+        if (input.args[0] === "/End" && !taskMissing && !control.orphaned) {
+          control.launcher?.close();
+        }
+        // The launcher that takes over clears the marker an install waits for.
+        if (input.args[0] === "/Run" && control.task?.enabled && !control.slowLauncher) {
+          yield* fs.remove(path.join(baseDir, "runtime", SERVICE_RESTART_PENDING_FILE), {
+            force: true,
+          });
+        }
       }
       if (command === `${TASKKILL} /PID 4242 /F`) control.launcher?.close();
       if (
@@ -1228,13 +1244,146 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
 
       commands.length = 0;
       yield* service.withStopped(Effect.sync(() => commands.push("repair")));
-      expect(commands.filter((command) => !command.includes("/Query"))).toEqual([
-        `${SCHTASKS} /Change /TN t3code-PC-theo /DISABLE`,
+      expect(
+        commands
+          .filter((command) => !command.includes("/Query"))
+          .map((command) => command.replace(/\/XML \S+/, "/XML x")),
+      ).toEqual([
+        `${SCHTASKS} /Create /XML x /TN t3code-PC-theo /F`,
         `${SCHTASKS} /End /TN t3code-PC-theo`,
         "repair",
-        `${SCHTASKS} /Change /TN t3code-PC-theo /ENABLE`,
+        `${SCHTASKS} /Create /XML x /TN t3code-PC-theo /F`,
         `${SCHTASKS} /Run /TN t3code-PC-theo`,
       ]);
+    }),
+  );
+
+  it.effect.each(["install", "restart"] as const)(
+    "leaves the Windows task enabled when the updater dies as %s ends the service",
+    (operation) =>
+      Effect.gen(function* () {
+        const { service, fs, statePath, commands, control, makeService } =
+          yield* makeHarness("win32");
+        yield* service.install();
+        // Nothing says this process runs inside the service.
+        const updater = yield* makeService(undefined, "1.2.4");
+        commands.length = 0;
+        control.interruptCommand = `${SCHTASKS} /End /TN t3code-PC-theo`;
+        const running =
+          operation === "install"
+            ? updater.install().pipe(Effect.asVoid)
+            : updater.restart.pipe(Effect.asVoid);
+        yield* running.pipe(Effect.exit);
+
+        expect(control.task?.enabled).toBe(true);
+        expect(commands.some((command) => command.includes("/DISABLE"))).toBe(false);
+        expect(parseServiceState(yield* fs.readFileString(statePath))?.activeVersion).toBe(
+          operation === "install" ? "1.2.4" : "1.2.3",
+        );
+      }),
+  );
+
+  it.effect.each(["install", "restart"] as const)(
+    "%s brings back a Windows service that was left stopped and disabled",
+    (operation) =>
+      Effect.gen(function* () {
+        const { service, fs, control, makeService } = yield* makeHarness("win32");
+        const plan = yield* service.install();
+        yield* service.stop;
+        expect(control.task?.enabled).toBe(false);
+
+        const updater = yield* makeService(undefined, "1.2.4");
+        const running =
+          operation === "install"
+            ? updater.install().pipe(Effect.asVoid)
+            : updater.restart.pipe(Effect.asVoid);
+        yield* running;
+        expect(control.task?.enabled).toBe(true);
+        expect(yield* fs.exists(`${plan.baseDir}/runtime/${SERVICE_RESTART_PENDING_FILE}`)).toBe(
+          false,
+        );
+        const log = yield* fs.readFileString(plan.logPath);
+        expect(log).toContain("The restarted service took over.");
+        // The log names versions and steps only.
+        expect(log).not.toMatch(/schtasks|\/TN|theo/);
+      }),
+  );
+
+  it.effect("knows it runs inside the Windows service by its path, and can restart it last", () =>
+    Effect.gen(function* () {
+      const { service, baseDir, commands, control, makeService } = yield* makeHarness("win32");
+      yield* service.install();
+      const updater = yield* makeService(
+        undefined,
+        "1.2.4",
+        undefined,
+        false,
+        `${baseDir}/runtime/current/t3.exe`,
+      );
+      commands.length = 0;
+      const plan = yield* updater.install({ deferRestart: true });
+      expect(plan.handedOff).toBe(true);
+      expect(control.task?.enabled).toBe(true);
+      expect(commands.some((command) => command.includes("/End"))).toBe(false);
+
+      yield* plan.restart!;
+      expect(commands.slice(-2)).toEqual([
+        `${SCHTASKS} /End /TN t3code-PC-theo`,
+        `${SCHTASKS} /Run /TN t3code-PC-theo`,
+      ]);
+
+      // Pausing would end this process before the work it pauses for.
+      commands.length = 0;
+      let worked = false;
+      const refused = yield* updater
+        .withStopped(Effect.sync(() => (worked = true)))
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("BootServiceInsideServiceError");
+      expect(worked).toBe(false);
+      expect(commands.every((command) => command.includes("/Query"))).toBe(true);
+    }),
+  );
+
+  it.effect("pauses a Windows service so that its task starts it again by itself", () =>
+    Effect.gen(function* () {
+      const { service, fs, control } = yield* makeHarness("win32");
+      const plan = yield* service.install();
+      const lockPath = serviceLauncherLockPath(plan.baseDir);
+      const unit = decodeServiceUnit(yield* fs.readFile(plan.unitPath));
+      yield* TestClock.setTime(Date.UTC(2026, 11, 24, 12));
+
+      let held = "";
+      yield* service.withStopped(
+        Effect.gen(function* () {
+          held = control.task?.xml ?? "";
+          expect(control.task?.enabled).toBe(true);
+          expect(yield* Effect.promise(() => serviceLauncherIsRunning(lockPath))).toBe(true);
+        }),
+      );
+      expect(held).toContain("<StartBoundary>2026-12-24T12:02:00+00:00</StartBoundary>");
+      expect(control.task).toEqual({ xml: unit, enabled: true });
+      expect(yield* Effect.promise(() => serviceLauncherIsRunning(lockPath))).toBe(false);
+
+      // The process died in there: the launcher the delayed trigger starts restores the task.
+      const calls: string[] = [];
+      const schtasks = async (...args: ReadonlyArray<string>) => {
+        calls.push(args[0]!);
+        if (args[0] === "/Create" && args[2] === plan.unitPath) held = unit;
+        return { stdout: held };
+      };
+      yield* Effect.promise(() => releaseHeldServiceTask(plan.unitPath, "task", schtasks));
+      expect(held).toBe(unit);
+      calls.length = 0;
+      yield* Effect.promise(() => releaseHeldServiceTask(plan.unitPath, "task", schtasks));
+      expect(calls).toEqual(["/Query"]);
+
+      // `t3 service stop` during the pause wins over the restart after it.
+      yield* service.withStopped(
+        Effect.sync(() => {
+          control.task = { xml: control.task?.xml ?? "", enabled: false };
+        }),
+      );
+      expect(control.task?.enabled).toBe(false);
     }),
   );
 
@@ -1278,6 +1427,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         },
       ];
       delete control.task;
+      control.orphaned = true;
 
       const exit = yield* service.install().pipe(Effect.exit);
       if (launcher.isOpen) launcher.close();
@@ -1306,6 +1456,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         { ProcessId: 4243, ParentProcessId: 4242, Name: "t3.exe", CommandLine: null },
       ];
       delete control.task;
+      control.orphaned = true;
       commands.length = 0;
 
       const repaired = yield* service.withStopped(Effect.succeed("repaired")).pipe(Effect.exit);
@@ -1338,6 +1489,7 @@ it.layer(NodeServices.layer)("boot service install", (it) => {
         `${SCHTASKS} /End /TN t3code-PC-theo`,
         `${SCHTASKS} /Run /TN t3code-PC-theo`,
       ];
+      control.slowLauncher = true;
       commands.length = 0;
 
       expect(yield* inside.install()).toMatchObject({ handedOff: true, logPath: plan.logPath });
