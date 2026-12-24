@@ -999,6 +999,10 @@ export const OrchestratorMcpScheduledTask = Schema.Struct({
       "Webhook bearer URL, returned only on task creation to callers allowed to run it. Lists and updates omit it; the user can copy it from Settings. Creation may omit it without T3 Connect remote access or run permission.",
   }),
   webhookSignature: Schema.optional(Schema.Literals(["none", "set"])),
+  pausedWhileSettled: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "On, but paused while the bound thread is settled or archived. Resumes when it reopens. `enabled: true` runs it anyway.",
+  }),
   blockedByPolicy: Schema.optional(Schema.String).annotate({
     description: "Present when an administrator's policy stops this task from running.",
   }),

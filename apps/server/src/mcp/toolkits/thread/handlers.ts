@@ -210,6 +210,30 @@ const threadGroupsOn = McpInvocationContext.McpInvocationContext.pipe(
   ),
 );
 
+/** The running checks that settling or archiving this thread holds back, for the tool's result. */
+const checksSettlingPauses = Effect.fn("ThreadToolkit.checksSettlingPauses")(
+  function* (threadId: ThreadId) {
+    const scheduler = yield* ScheduledTasks.ScheduledTaskService;
+    const { tasks } = yield* scheduler.list();
+    const paused = tasks.filter(
+      (task) => task.enabled && task.threadId === threadId && ScheduledTasks.isRepeatingCheck(task),
+    );
+    return paused.length === 0
+      ? {}
+      : {
+          pausedScheduledTasks: paused.map((task) => ({
+            scheduledTaskId: task.id,
+            title: task.title,
+          })),
+        };
+  },
+  Effect.catchCause((cause) =>
+    Effect.logWarning("Could not list the checks a settled thread pauses", { cause }).pipe(
+      Effect.as({}),
+    ),
+  ),
+);
+
 export const layer = McpToolAccess.toLayer(ThreadToolkit, {
   run_scheduled_task_now: McpToolAccess.writesEnvironment((input) =>
     Effect.gen(function* () {
@@ -537,10 +561,17 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
     Effect.gen(function* () {
       const { threads, projection, caller } = yield* readThread(input.threadId);
       const common = { commandId: yield* newCommandId(), threadId: projection.thread.id };
+      // Read before: at turn end this call has long returned, and a list that fails to load must
+      // not fail a settle that worked.
+      const pausedChecks =
+        input.action === "settle" || input.action === "archive"
+          ? yield* checksSettlingPauses(projection.thread.id)
+          : {};
       if (input.action === "settle") {
-        return yield* threads
+        const settled = yield* threads
           .settleThread({ ...common, byOwnAgent: caller?.id === projection.thread.id })
           .pipe(Effect.mapError(dispatchFailure));
+        return { ...settled, ...pausedChecks };
       }
       if (input.action === "set_section" || input.action === "clear_section") {
         const section =
@@ -603,7 +634,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           command = { ...common, type: `thread.${input.action}` };
       }
       const result = yield* threads.dispatch(command).pipe(Effect.mapError(dispatchFailure));
-      return { sequence: result.sequence };
+      return { sequence: result.sequence, ...pausedChecks };
     }),
   ),
   t3_thread_group: writesThread((input) =>
