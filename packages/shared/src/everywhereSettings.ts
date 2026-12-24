@@ -139,6 +139,22 @@ export function newerEntries(from: EverywhereSettings, than: EverywhereSettings)
   ) as EverywhereSettings;
 }
 
+/** How long a dropped note about a removal stays known as dropped; older notes are ignored anyway. */
+const NOTE_KEPT_MS = 30 * 24 * 60 * 60 * 1_000;
+
+/** Without what no longer says anything. Every copy drops the same, so it does not come back. */
+export function withoutSpentEntries(entries: EverywhereSettings, now: number): EverywhereSettings {
+  const isSpent = ([key, entry]: readonly [string, EverywhereEntry]) =>
+    entry.value === undefined &&
+    parseMachineEntryKey(key)?.fact === "removing" &&
+    now - Date.parse(entry.setAt) > NOTE_KEPT_MS;
+  const all = Object.entries(entries);
+  return withoutSpentWorkspaceEntries(
+    all.some(isSpent) ? Object.fromEntries(all.filter((entry) => !isSpent(entry))) : entries,
+    now,
+  );
+}
+
 /**
  * `current` itself when `incoming` brings nothing new. A time over a day ahead waits. Settings
  * this version does not know are not kept: nobody checked who may write them.
@@ -155,7 +171,7 @@ export function mergeEverywhere(
   );
   const incomingKeys = Object.keys(newer);
   if (incomingKeys.length === 0) return current;
-  const wanted = withoutSpentWorkspaceEntries({ ...current, ...newer }, now);
+  const wanted = withoutSpentEntries({ ...current, ...newer }, now);
   const merged = addEverywhereEntries(
     Object.fromEntries(Object.entries(current).filter(([key]) => wanted[key] !== undefined)),
     Object.fromEntries(Object.entries(newer).filter(([key]) => wanted[key] !== undefined)),
