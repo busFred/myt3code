@@ -14,7 +14,7 @@ import { Section } from "../ui/Section";
 import { SubScreen } from "../ui/SubScreen";
 import type { MachineClient, MachineList } from "./machineList";
 import { machineListAtom } from "./machinesState";
-import { saidStore } from "./machinesStore";
+import { saidStore, sayComputer } from "./machinesStore";
 
 const NOT_ONE = "none";
 
@@ -94,12 +94,10 @@ export function ClientScreen({ id }: { readonly id: string }) {
                   ...computers.map((row) => ({ value: row.environmentId, label: row.name })),
                 ]}
                 onChange={(value) =>
-                  saidStore.update(({ [device.id]: _old, ...others }) => {
-                    const computer = computers.find((row) => row.environmentId === value);
-                    return computer === undefined
-                      ? others
-                      : { ...others, [device.id]: computer.environmentId };
-                  })
+                  sayComputer(
+                    device.id,
+                    computers.find((row) => row.environmentId === value)?.environmentId ?? null,
+                  )
                 }
               />
             }

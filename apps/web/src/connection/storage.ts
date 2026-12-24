@@ -562,6 +562,31 @@ function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
   };
 }
 
+const CATALOG_CHANNEL = "t3code:connection-catalog";
+
+/**
+ * Tells the app's other windows and tabs that the saved environments changed, and hears it from
+ * them. The notice says nothing more: each window reads the store itself.
+ */
+export const catalogWindows = Effect.gen(function* () {
+  const heard = yield* Queue.sliding<void>(1);
+  if (typeof BroadcastChannel === "undefined") {
+    return { announce: Effect.void, changed: Stream.fromQueue(heard) };
+  }
+  const channel = yield* Effect.acquireRelease(
+    Effect.sync(() => new BroadcastChannel(CATALOG_CHANNEL)),
+    (opened) => Effect.sync(() => opened.close()),
+  );
+  channel.addEventListener("message", () => Queue.offerUnsafe(heard, undefined));
+  return {
+    announce: Effect.sync(() => {
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel is scoped to the origin
+      channel.postMessage(null);
+    }),
+    changed: Stream.fromQueue(heard),
+  };
+});
+
 interface CatalogStore {
   readonly read: Effect.Effect<ConnectionCatalogDocumentType, ConnectionTransientError>;
   /** Reads the stored document again, past this tab's cached copy. */
@@ -776,7 +801,11 @@ export const layer = Layer.effectContext(
     });
     const threadWriteOrder = makeThreadCacheWriteOrder();
 
+    const windows = yield* catalogWindows;
     const targetStore = Persistence.ConnectionTargetStore.of({
+      changedElsewhere: windows.changed.pipe(
+        Stream.mapEffect(() => catalog.readStored.pipe(Effect.ignore)),
+      ),
       list: catalog.read.pipe(
         Effect.map((document) => document.targets),
         Effect.mapError((cause) => persistenceError("list-targets", cause)),
@@ -806,7 +835,10 @@ export const layer = Layer.effectContext(
               (document) => registerConnectionInCatalog(document, registration, routes),
               sshTunnelClaim,
             )
-            .pipe(Effect.mapError((cause) => persistenceError("register-connection", cause)));
+            .pipe(
+              Effect.tap(() => windows.announce),
+              Effect.mapError((cause) => persistenceError("register-connection", cause)),
+            );
         },
       ),
       setRoutes: Effect.fn("Persistence.ConnectionRegistrationStore.setRoutes")(
@@ -820,7 +852,10 @@ export const layer = Layer.effectContext(
         function (environmentId, options) {
           return catalog
             .update((document) => removeConnectionFromCatalog(document, environmentId, options))
-            .pipe(Effect.mapError((cause) => persistenceError("remove-connection", cause)));
+            .pipe(
+              Effect.tap(() => windows.announce),
+              Effect.mapError((cause) => persistenceError("remove-connection", cause)),
+            );
         },
       ),
       setEnabled: Effect.fn("Persistence.ConnectionRegistrationStore.setEnabled")(

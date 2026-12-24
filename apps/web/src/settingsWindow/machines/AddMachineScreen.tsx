@@ -5,7 +5,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { AuthAccessWriteScope, type EnvironmentId } from "@t3tools/contracts";
-import { T, useGT, useMessages } from "gt-react";
+import { type M, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
@@ -27,7 +27,7 @@ import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
 import { SubScreen } from "../ui/SubScreen";
 import { CodeCard } from "./CodeCard";
-import { confirmMine, linkMachinesAtom } from "./machinesState";
+import { linkMachinesAtom } from "./machinesState";
 import { isBeingRemoved } from "./removing";
 import { usePairingCode } from "./usePairingCode";
 
@@ -74,6 +74,14 @@ function FromConnect() {
   );
 }
 
+function readCode(host: string, pairingCode: string, m: M) {
+  try {
+    return { error: null, fields: parseRemotePairingFields({ host, pairingCode }, m) };
+  } catch (cause) {
+    return { error: cause instanceof Error ? cause.message : String(cause) };
+  }
+}
+
 /** Adds the computer whose code is typed here, then goes on to link it. */
 function EnterCode() {
   const gt = useGT();
@@ -90,33 +98,29 @@ function EnterCode() {
   const [sshError, setSshError] = useState<string | null>(null);
 
   const add = async () => {
+    const input = readCode(host, code, m);
+    if (input.error !== null) return setError(input.error);
     setBusy(true);
     setError(null);
-    try {
-      const result = await pair(parseRemotePairingFields({ host, pairingCode: code }, m));
-      if (result._tag === "Failure") {
-        if (isAtomCommandInterrupted(result)) return;
-        throw squashAtomCommandFailure(result);
-      }
-      const added: EnvironmentId = result.value;
-      if (isBeingRemoved(added)) {
-        await forget(added);
-        setError(
-          gt`This machine is still being removed from others. Finish that first, or stop it.`,
-        );
-        return;
-      }
-      confirmMine([added]);
-      openScreen("confirm", added);
-    } catch (cause) {
+    const result = await pair(input.fields);
+    setBusy(false);
+    if (result._tag === "Failure") {
+      if (isAtomCommandInterrupted(result)) return;
+      const cause = squashAtomCommandFailure(result);
       setError(
         cause instanceof Error
           ? (thrownErrorMessage(cause, m) ?? cause.message)
           : gt`Could not add it.`,
       );
-    } finally {
-      setBusy(false);
+      return;
     }
+    const added: EnvironmentId = result.value;
+    if (isBeingRemoved(added)) {
+      await forget(added);
+      setError(gt`This machine is still being removed from others. Finish that first, or stop it.`);
+      return;
+    }
+    openScreen("confirm", added);
   };
   return (
     <Section title={<T>A computer</T>}>
