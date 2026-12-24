@@ -14,7 +14,7 @@ import {
   everywhereEntriesAtom,
   everywhereLoadedAtom,
 } from "../settingsWindow/everywhere/copyAtoms";
-import { ownListsReadyAtom } from "../settingsWindow/machines/machinesState";
+import { ownListChangeFor, ownListsReadyAtom } from "../settingsWindow/machines/machinesState";
 import { mineStore, ownListChangesStore } from "../settingsWindow/machines/machinesStore";
 import { countsAsMine, isOwnMachine } from "./ownMachines";
 import { environmentPresentations } from "./presentation";
@@ -120,6 +120,14 @@ it("shares nothing with others while a confirmed machine is still on its way at 
   // Not even in the list of saved machines yet.
   expect(isOwnMachine(x, app({ published: { local: {}, x: {} } }))).toBe(false);
   expect(isOwnMachine(x, app({ published: { local: {}, a: {}, x: {} } }))).toBe(true);
+});
+
+it("writes a waiting list change while other machines are still on their way", () => {
+  const get = app({ published: { local: {}, a: {} }, connecting: [x] });
+  expect(isOwnMachine(a, get)).toBe(false);
+  expect(ownListChangeFor(a, { add: [x], drop: [] }, get).add).toEqual([x]);
+  const gone = app({ published: { local: {}, a: {} }, own: removed("a") });
+  expect(ownListChangeFor(a, { add: [x], drop: [] }, gone).add).toEqual([]);
 });
 
 it("keeps a list change waiting where the server would hide its list from this app", () => {
