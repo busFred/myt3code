@@ -36,6 +36,12 @@ it("parts a machine that is no longer ticked from the others, both ways", () => 
   expect(after(changes, c, [a, b])).toEqual([]);
 });
 
+it("leaves a machine alone that this device forgot, and so did not offer", () => {
+  const changes = changesForConfirmed({ mine: [a, b], unticked: [], before: [a, b, c] });
+  expect(after(changes, a, [b, c])).toEqual([b, c]);
+  expect(changes[c]).toBeUndefined();
+});
+
 it("never brings a removed machine back through a change that still waited", () => {
   const waiting = changesForConfirmed({ mine: [a, b, c], unticked: [], before: [] });
   const changes = withoutMachines(waiting, (id) => id === c);

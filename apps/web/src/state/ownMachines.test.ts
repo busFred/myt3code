@@ -58,12 +58,18 @@ it("counts only the app's own machine as the user's until they confirmed a list"
 function app(input: {
   readonly published: Readonly<Record<string, EverywhereSettings>>;
   readonly connecting?: ReadonlyArray<EnvironmentId>;
+  readonly switchedOff?: ReadonlyArray<EnvironmentId>;
   readonly own?: EverywhereSettings;
   readonly scopes?: AuthSessionState["scopes"];
 }) {
-  const machine = (phase: string) => ({ connection: { phase }, serverConfig: {} });
+  const machine = (phase: string, enabled = true) => ({
+    connection: { phase },
+    entry: { enabled },
+    serverConfig: {},
+  });
   const presentations = new Map([
     ...Object.keys(input.published).map((id) => [id, machine("connected")] as const),
+    ...(input.switchedOff ?? []).map((id) => [id, machine("available", false)] as const),
     ...(input.connecting ?? []).map((id) => [id, machine("connecting")] as const),
   ]);
   const session = { authenticated: true, scopes: input.scopes ?? AuthStandardClientScopes };
@@ -110,6 +116,7 @@ it("shares nothing with others while a confirmed machine is still on its way at 
   const get = app({ published: { local: {}, x: {} }, connecting: [a] });
   expect(isOwnMachine(x, get)).toBe(false);
   expect(isOwnMachine(local, get)).toBe(true);
+  expect(isOwnMachine(x, app({ published: { local: {}, x: {} }, switchedOff: [a] }))).toBe(true);
   // Not even in the list of saved machines yet.
   expect(isOwnMachine(x, app({ published: { local: {}, x: {} } }))).toBe(false);
   expect(isOwnMachine(x, app({ published: { local: {}, a: {}, x: {} } }))).toBe(true);

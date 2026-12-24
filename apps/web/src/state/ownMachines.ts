@@ -104,6 +104,8 @@ const lookedAroundAtom = Atom.make((get): boolean => {
   const left = firstLookEnds - Date.now();
   const onTheWay = mine.some((environmentId) => {
     const machine = machines.get(environmentId);
+    // Switched off in this app: it will not connect.
+    if (machine?.entry.enabled === false) return false;
     const phase = machine?.connection.phase;
     return (
       // Saved machines show up one after the other, so one not there yet may still come.
