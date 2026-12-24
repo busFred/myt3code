@@ -4677,7 +4677,7 @@ const make = Effect.gen(function* () {
         ...(isRunHeldForLater(result.run) && result.run.heldUntil !== undefined
           ? {
               heldUntil: DateTime.formatIso(result.run.heldUntil),
-              note: "Held until `heldUntil`, or until something else wakes the thread. Do not wait for it.",
+              note: "Held until `heldUntil`, or until something else wakes the thread. Lost if the thread is archived first. Do not wait for it.",
             }
           : {}),
       } satisfies OrchestratorMcpThreadSendResult;
