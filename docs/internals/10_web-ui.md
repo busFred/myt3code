@@ -101,8 +101,8 @@ below. The traps:
   without asking from where: `findPaneTabWindow` takes the window that asks, and
   `threadPopoutWindow` prefers the window in use, then the main one.
 - What a chat owns once stays once. Its draft, sends and queue are shared by thread. The terminal
-  drawer is in one window (`terminalDrawerPlace.ts`), as two would answer the shell twice. What is
-  typed in one window must not open menus in the other: check `workingWindow()`.
+  drawer and a tool's app run in one window (`onePlace.ts`), as two would answer the shell or call
+  the tool twice. What is typed in one window must not open menus in the other: check `workingWindow()`.
 - Every mounted chat of a thread runs its effects. One that writes to the server, speaks, opens
   something or shows a dialog must do so in one window: ask `isActingChat` (`threadToolHost.ts`).
 - A workspace's own window has a session list and stays without tabs. Closing it keeps its tabs in
