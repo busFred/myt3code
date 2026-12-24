@@ -17,7 +17,9 @@ import { Route as ConnectAgentRouteImport } from './routes/connect-agent'
 import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as ApproveAgentRouteImport } from './routes/approve-agent'
 import { Route as ChatRouteImport } from './routes/_chat'
+import { Route as SettingsWindowIndexRouteImport } from './routes/settings-window.index'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
+import { Route as SettingsWindowPageRouteImport } from './routes/settings-window.$page'
 import { Route as ProjectsProjectKeyRouteImport } from './routes/projects.$projectKey'
 import { Route as ChatWorkflowsRouteImport } from './routes/_chat.workflows'
 import { Route as ChatUsageRouteImport } from './routes/_chat.usage'
@@ -97,10 +99,20 @@ const ChatRoute = ChatRouteImport.update({
   id: '/_chat',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsWindowIndexRoute = SettingsWindowIndexRouteImport.update({
+  id: '/settings-window/',
+  path: '/settings-window/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChatIndexRoute = ChatIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => ChatRoute,
+} as any)
+const SettingsWindowPageRoute = SettingsWindowPageRouteImport.update({
+  id: '/settings-window/$page',
+  path: '/settings-window/$page',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectsProjectKeyRoute = ProjectsProjectKeyRouteImport.update({
   id: '/projects/$projectKey',
@@ -323,6 +335,8 @@ export interface FileRoutesByFullPath {
   '/usage': typeof ChatUsageRoute
   '/workflows': typeof ChatWorkflowsRoute
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
+  '/settings-window/$page': typeof SettingsWindowPageRoute
+  '/settings-window/': typeof SettingsWindowIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/settings/about': typeof ChatSettingsAboutRoute
@@ -371,7 +385,9 @@ export interface FileRoutesByTo {
   '/usage': typeof ChatUsageRoute
   '/workflows': typeof ChatWorkflowsRoute
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
+  '/settings-window/$page': typeof SettingsWindowPageRoute
   '/': typeof ChatIndexRoute
+  '/settings-window': typeof SettingsWindowIndexRoute
   '/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/settings/about': typeof ChatSettingsAboutRoute
@@ -422,7 +438,9 @@ export interface FileRoutesById {
   '/_chat/usage': typeof ChatUsageRoute
   '/_chat/workflows': typeof ChatWorkflowsRoute
   '/projects/$projectKey': typeof ProjectsProjectKeyRoute
+  '/settings-window/$page': typeof SettingsWindowPageRoute
   '/_chat/': typeof ChatIndexRoute
+  '/settings-window/': typeof SettingsWindowIndexRoute
   '/_chat/$environmentId/$threadId': typeof ChatEnvironmentIdThreadIdRoute
   '/_chat/draft/$draftId': typeof ChatDraftDraftIdRoute
   '/_chat/settings/about': typeof ChatSettingsAboutRoute
@@ -474,6 +492,8 @@ export interface FileRouteTypes {
     | '/usage'
     | '/workflows'
     | '/projects/$projectKey'
+    | '/settings-window/$page'
+    | '/settings-window/'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
     | '/settings/about'
@@ -522,7 +542,9 @@ export interface FileRouteTypes {
     | '/usage'
     | '/workflows'
     | '/projects/$projectKey'
+    | '/settings-window/$page'
     | '/'
+    | '/settings-window'
     | '/$environmentId/$threadId'
     | '/draft/$draftId'
     | '/settings/about'
@@ -572,7 +594,9 @@ export interface FileRouteTypes {
     | '/_chat/usage'
     | '/_chat/workflows'
     | '/projects/$projectKey'
+    | '/settings-window/$page'
     | '/_chat/'
+    | '/settings-window/'
     | '/_chat/$environmentId/$threadId'
     | '/_chat/draft/$draftId'
     | '/_chat/settings/about'
@@ -617,6 +641,8 @@ export interface RootRouteChildren {
   WelcomeRoute: typeof WelcomeRoute
   WrappedRoute: typeof WrappedRoute
   ProjectsProjectKeyRoute: typeof ProjectsProjectKeyRoute
+  SettingsWindowPageRoute: typeof SettingsWindowPageRoute
+  SettingsWindowIndexRoute: typeof SettingsWindowIndexRoute
   ThreadsEnvironmentIdThreadIdRoute: typeof ThreadsEnvironmentIdThreadIdRoute
 }
 
@@ -678,12 +704,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings-window/': {
+      id: '/settings-window/'
+      path: '/settings-window'
+      fullPath: '/settings-window/'
+      preLoaderRoute: typeof SettingsWindowIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_chat/': {
       id: '/_chat/'
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof ChatIndexRouteImport
       parentRoute: typeof ChatRoute
+    }
+    '/settings-window/$page': {
+      id: '/settings-window/$page'
+      path: '/settings-window/$page'
+      fullPath: '/settings-window/$page'
+      preLoaderRoute: typeof SettingsWindowPageRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/projects/$projectKey': {
       id: '/projects/$projectKey'
@@ -1066,6 +1106,8 @@ const rootRouteChildren: RootRouteChildren = {
   WelcomeRoute: WelcomeRoute,
   WrappedRoute: WrappedRoute,
   ProjectsProjectKeyRoute: ProjectsProjectKeyRoute,
+  SettingsWindowPageRoute: SettingsWindowPageRoute,
+  SettingsWindowIndexRoute: SettingsWindowIndexRoute,
   ThreadsEnvironmentIdThreadIdRoute: ThreadsEnvironmentIdThreadIdRoute,
 }
 export const routeTree = rootRouteImport
