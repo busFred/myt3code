@@ -39,7 +39,7 @@ In the desktop app, drag a tab onto **New window**, which shows at the bottom of
 - Drag tabs between windows, onto a tab bar or the edge of a group. **Move to main window** in the tab's menu brings one back.
 - A chat or tool is open in one place. Opening it again brings its window forward. Tools you open from a chat go to that chat's window.
 - Closing a window returns its tabs to the main window. Chats and terminals keep running, and unsaved edits are kept. A window also closes with its last tab.
-- Windows come back when you restart the app, with their tabs, size, and position. On Linux with Wayland, the system decides the position.
+- Windows come back when you restart the app, with their tabs, size, and position. The tab you used last is in front. On Linux with Wayland, the system decides the position.
 - Browser tabs stay in the main window. Settings open in a window of their own. The command palette opens in the window you use, and its actions apply to that window's chat.
 
 ### Workspace windows
