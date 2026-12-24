@@ -231,6 +231,16 @@ vp test run apps/web/src/components/chat/ComposerPendingUserInputPanel.navigatio
 vp test run apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx -t 'after Choose'
 ```
 
+**Fewer wake-ups:** an idle thread gets its subagents' results, and other agents' ordinary messages,
+together in one turn, after 5 minutes at the latest. Only `urgent` starts it at once. Nothing held may
+get lost: not at a restart, a settle, a usage limit or behind a person's paused queue. Expect two
+defaults of `succeed(5)`, one of `succeed(true)`, and passing tests:
+
+```bash
+grep -A2 -E '^  (subagentResultHoldMinutes|laterMessageHoldMinutes|holdAgentMessages): [A-Z]' packages/contracts/src/settings.ts | grep -o 'succeed([a-z0-9]*)'
+vp test run apps/server/stories/HeldResults.story.ts apps/server/stories/JoinedWakes.story.ts
+```
+
 **Dragging a tab, or a session from the list,** shows a "New window" spot at the bottom center, also in
 a maximized window. It wins over splitting the group below. Both can go to any window. Expect five
 lines or more, then two uses of the shared `tabDrag` for sessions:
