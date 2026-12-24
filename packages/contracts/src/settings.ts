@@ -118,8 +118,8 @@ export const SidebarAutoSettleAfterDays = Schema.Number.check(
 export type SidebarAutoSettleAfterDays = typeof SidebarAutoSettleAfterDays.Type;
 const DEFAULT_SIDEBAR_AUTO_SETTLE_AFTER_DAYS: SidebarAutoSettleAfterDays = 7;
 
-export const MIN_LATER_MESSAGE_HOLD_MINUTES = 1;
-export const MAX_LATER_MESSAGE_HOLD_MINUTES = 60;
+const MIN_LATER_MESSAGE_HOLD_MINUTES = 1;
+const MAX_LATER_MESSAGE_HOLD_MINUTES = 60;
 const LaterMessageHoldMinutes = Schema.Number.check(
   Schema.isInt(),
   Schema.isBetween({
