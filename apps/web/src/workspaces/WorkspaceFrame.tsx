@@ -1,7 +1,7 @@
 import { useGT } from "gt-react";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 
-import { APP_DISPLAY_NAME } from "../branding";
+import { APP_BASE_NAME } from "../branding";
 import { ChatPaneTitleBar, ChatPaneTitleBarSlot } from "../components/ChatPaneTitleBar";
 import ThreadSidebar from "../components/Sidebar";
 import type { SidebarRouteReveal } from "../components/sidebar/routeReveal";
@@ -72,7 +72,7 @@ export function WorkspaceFrame({
   const minWidth = resolveThreadSidebarMinimumWidth(0, interfaceFontSize);
   const maxWidth = resolveThreadSidebarMaximumWidth(view.innerWidth, minWidth);
   const title =
-    workspace === null || !named ? APP_DISPLAY_NAME : `${workspace.name} – ${APP_DISPLAY_NAME}`;
+    workspace === null || !named ? APP_BASE_NAME : `${workspace.name} – ${APP_BASE_NAME}`;
   return (
     <SidebarProvider
       className="h-dvh! min-h-0! flex-col"

@@ -95,6 +95,26 @@ export function putModelIn(
   };
 }
 
+/** Keeps stars and order, so that adding them again brings back the same picker. */
+export const takeAllModelsOut = (
+  list: ModelList,
+  models: ReadonlyArray<ListedModel>,
+): ModelList => ({
+  ...list,
+  hidden: [
+    ...new Set([
+      ...list.hidden,
+      ...models.flatMap((model) => (model.isCustom ? [] : [model.slug])),
+    ]),
+  ],
+});
+
+/** Puts these models back where they were. */
+export const putModelsBack = (list: ModelList, slugs: ReadonlyArray<string>): ModelList => ({
+  ...list,
+  hidden: list.hidden.filter((slug) => !slugs.includes(slug)),
+});
+
 /** Drops `slug` on the place `over` has now. */
 export function moveModel(
   list: ModelList,

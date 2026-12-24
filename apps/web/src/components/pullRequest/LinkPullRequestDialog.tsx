@@ -21,7 +21,7 @@ import { usePullRequestLinking } from "~/hooks/usePullRequestLinking";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { textDirection } from "~/textDirection";
-import { threadPopoutWindow } from "~/threadPopoutStore";
+import { actingChatWindow } from "../toolTab/threadToolHost";
 import { registerChatOverlay } from "../chat/threadOverlayRetention";
 import { Atom } from "effect/reactivity";
 import { Button } from "../ui/button";
@@ -40,10 +40,9 @@ import { resolvePullRequestState } from "./pullRequestPresentation";
 import { PullRequestGlyph } from "./pullRequestIcons";
 
 // Host in chat to survive command palette dismissal.
-const linkPullRequestDialogThreadAtom = Atom.make<ScopedThreadRef | null>(null).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("pull-requests:link-dialog-thread"),
-);
+const linkPullRequestDialogThreadAtom = Atom.make<
+  (ScopedThreadRef & { readonly view: Window | null }) | null
+>(null).pipe(Atom.keepAlive, Atom.withLabel("pull-requests:link-dialog-thread"));
 
 registerChatOverlay((shown) => {
   const current = appAtomRegistry.get(linkPullRequestDialogThreadAtom);
@@ -54,8 +53,14 @@ registerChatOverlay((shown) => {
 
 export function openLinkPullRequestDialog(threadRef: ScopedThreadRef): void {
   const current = appAtomRegistry.get(linkPullRequestDialogThreadAtom);
-  if (current !== null && scopedThreadKey(current) === scopedThreadKey(threadRef)) return;
-  appAtomRegistry.set(linkPullRequestDialogThreadAtom, { ...threadRef });
+  const view = actingChatWindow(scopedThreadKey(threadRef));
+  if (
+    current !== null &&
+    scopedThreadKey(current) === scopedThreadKey(threadRef) &&
+    current.view === view
+  )
+    return;
+  appAtomRegistry.set(linkPullRequestDialogThreadAtom, { ...threadRef, view });
 }
 
 interface LinkPullRequestDialogProps {
@@ -69,8 +74,8 @@ export function LinkPullRequestDialogHost() {
   const linking = usePullRequestLinking(threadRef?.environmentId);
   const view = useOwnerWindow();
   if (threadRef === null || linking.mode === "unsupported") return null;
-  // Every chat view hosts this dialog; only the window that shows the thread opens it.
-  if ((threadPopoutWindow(threadRef) ?? window) !== view) return null;
+  // Every chat view hosts this dialog; only the window it was opened in shows it.
+  if ((threadRef.view ?? window) !== view) return null;
   return (
     <LinkPullRequestDialog
       open

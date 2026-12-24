@@ -1,4 +1,4 @@
-import type { EverywhereScope } from "@t3tools/shared/everywhereSettings";
+import { EVERYWHERE, type EverywhereScope, sameValue } from "@t3tools/shared/everywhereSettings";
 import type * as Schema from "effect/Schema";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { EllipsisIcon } from "lucide-react";
@@ -24,12 +24,15 @@ export function useDifferences({
   name,
   kind,
   places,
+  standard,
   of,
   onChange,
 }: {
   readonly name: string;
   readonly kind: SettingKind;
   readonly places: SettingPlaces;
+  /** T3 Code's own value, to go back to. */
+  readonly standard?: Schema.Json | undefined;
   /** As the registry's `differs`: "computer" is an app's setting, which goes by computer. */
   readonly of: "project" | "machine" | "computer";
   readonly onChange: (scope: EverywhereScope, value: Schema.Json | undefined) => void;
@@ -40,15 +43,17 @@ export function useDifferences({
   const { everywhere } = places;
   const different = differentForText(places.differentFor);
   const nowhere = places.machines.length < 2 && (of !== "project" || places.projects.length === 0);
-  if (everywhere === undefined || nowhere) return { more: null, note: null };
+  const changed =
+    everywhere !== undefined && standard !== undefined && !sameValue(everywhere, standard);
+  if (everywhere === undefined || (nowhere && !changed && !open)) return { more: null, note: null };
   return {
     more: (
       <>
         <Button
           size="icon-xs"
           variant="ghost-muted"
-          aria-label={gt`Make ${{ name }} different for some`}
-          title={gt`Make it different for some`}
+          aria-label={nowhere ? gt`More for ${{ name }}` : gt`Make ${{ name }} different for some`}
+          title={nowhere ? gt`More` : gt`Make it different for some`}
           onClick={() => setOpen(true)}
         >
           <EllipsisIcon />
@@ -60,6 +65,7 @@ export function useDifferences({
               kind={kind}
               places={places}
               everywhere={everywhere}
+              standard={changed ? standard : undefined}
               of={of}
               onChange={onChange}
               onDone={() => setOpen(false)}
@@ -86,6 +92,7 @@ function DifferencesList({
   kind,
   places,
   everywhere,
+  standard,
   of,
   onChange,
   onDone,
@@ -94,11 +101,14 @@ function DifferencesList({
   readonly kind: SettingKind;
   readonly places: SettingPlaces;
   readonly everywhere: Schema.Json;
+  /** Only while the value differs from it. */
+  readonly standard: Schema.Json | undefined;
   readonly of: "project" | "machine" | "computer";
   readonly onChange: (scope: EverywhereScope, value: Schema.Json | undefined) => void;
   readonly onDone: () => void;
 }) {
   const textOf = useSettingValueText(kind);
+  const hasPlaces = places.machines.length > 1 || (of === "project" && places.projects.length > 0);
   const line = (
     key: string,
     label: string,
@@ -148,9 +158,27 @@ function DifferencesList({
           <b className="font-semibold text-foreground">
             <Var>{textOf(everywhere)}</Var>
           </b>
-          . Pick only what should be different.
+          .
         </T>
+        {hasPlaces ? (
+          <>
+            {" "}
+            <T>Pick only what should be different.</T>
+          </>
+        ) : null}
       </p>
+      {standard === undefined ? null : (
+        <div className="mt-2">
+          <Button
+            size="xs"
+            variant="outline"
+            title={textOf(standard)}
+            onClick={() => onChange(EVERYWHERE, standard)}
+          >
+            <T>Back to T3 Code's default</T>
+          </Button>
+        </div>
+      )}
       <div className="mt-1 min-h-0 overflow-y-auto">
         {of === "project" && places.projects.length > 0 ? (
           <>

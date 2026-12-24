@@ -4,7 +4,7 @@ On web and desktop, Settings open in a window of their own, or in a browser tab 
 
 ## Scope and inheritance
 
-- **Different for some** (web/desktop): Choose **⋯** beside a setting and pick another value for a project or a machine. The line under the setting says where it differs. Settings of the app itself, such as the theme, can differ per computer. A setting without **⋯** cannot differ.
+- **Different for some** (web/desktop): Choose **⋯** beside a setting and pick another value for a project or a machine. The line under the setting says where it differs. Settings of the app itself, such as the theme, can differ per computer. A setting without **⋯** cannot differ. **⋯** also takes a changed setting **Back to T3 Code's default**.
 - **What a project or machine has of its own**: Open it in **Settings → Projects and Git → Projects** or **Settings → Machines → My machines**. **Different from everywhere** lists its values, and **Same as everywhere** takes one back.
 - **Mobile**: Use the header filter to choose which environment(s) and project you are editing.
 - **Inheritance order**: `Project override` → `Environment setting` → `t3.json` in the repo → `Built-in default`. Leave a setting on **Inherit** to defer to the next tier.
@@ -41,7 +41,7 @@ Enable automatic cleanup with **Delete old worktrees** in **Settings → Project
 - **Safety**: Active sessions and shared worktrees are never removed. **Keep them if they have** defaults to **Uncommitted changes** (protects tracked edits and untracked files; removes ignored files like `.env`/build output). Choose **Any local files** (also protects ignored files except `node_modules`) or **Changed tracked files** (protects tracked edits only).
 - **Delete with deleted threads**: Enable **More rules → When you delete the session** to automatically clean up safe worktrees once their last thread is deleted.
 - **Scratch folders**: Inactive and settled rules also apply to [no-project scratch folders](./thread-sidebar.md#start-without-a-project) (skipped if they contain a Git repo or enabled scheduled task). Because scratch files aren't in Git, deleted files cannot be recovered.
-- **Manual run**: Choose **Clean up** in **Settings → Machines → Storage and upkeep** to run the rules immediately on every connected machine. It shows how much space was freed.
+- **Manual run**: Choose **Clean up** in **Settings → Machines → Storage and upkeep** to run the rules immediately on every connected machine. The line below it says when the last clean-up ran, what it freed and what it kept. Select it for the details.
 - **Captures and logs**: **Delete old captures and logs** on the same page sets how long browser captures and rotated logs are kept.
 
 ## Keep the default branch current

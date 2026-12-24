@@ -9,7 +9,7 @@ Open the command palette (`Cmd/Ctrl+K`) and run **Use T3 Code in another app (MC
 - Cloud assistants (like ChatGPT or Claude) require **T3 Connect** enabled on the environment.
 - To also reach other machines through the same connection, [link them](./remote-access.md#link-another-environment).
 - On a headless host, run `t3 mcp url` to print the running server's MCP endpoint. Use `t3 mcp url --json` to also see whether the URL uses T3 Connect.
-- To copy the raw MCP endpoint (`https://<environment-address>/mcp`) of the machine you are on, copy **Address for outside agents** in **Settings → Machines → Network**: it is the T3 Connect address when the tunnel is on, otherwise a `localhost` or `https://` address. For another machine, copy it in the settings there, or run `t3 mcp url` on it. OAuth requires `https://` or `localhost` (plain `http://` LAN/Tailscale addresses cannot complete OAuth).
+- To copy the raw MCP endpoint (`https://<environment-address>/mcp`) of a machine, copy **Address for outside agents** in **Settings → Machines → Network**: it is the T3 Connect address when the tunnel is on, otherwise a `localhost` or `https://` address. For another machine, choose it under **On** at the top of that page, or run `t3 mcp url` on it. OAuth requires `https://` or `localhost` (plain `http://` LAN/Tailscale addresses cannot complete OAuth).
 
 ### CLI clients and ChatGPT
 

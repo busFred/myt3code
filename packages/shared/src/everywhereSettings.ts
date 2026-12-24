@@ -284,7 +284,8 @@ function settingReader(settings: ServerSettings) {
 }
 
 const readDefaultSetting = settingReader(DEFAULT_SERVER_SETTINGS);
-const readDefault = (setting: string): Json | undefined => {
+/** The value of T3 Code itself. */
+export const readDefault = (setting: string): Json | undefined => {
   const account = parseAccountSetting(setting);
   return account === null ? readDefaultSetting(setting) : ACCOUNT_SETTING_DEFAULTS[account.name];
 };

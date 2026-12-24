@@ -179,7 +179,7 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
   const editDisabledReason =
     writeDisabledReason ??
     (canManage && projectScoped
-      ? gt`These servers apply to the whole environment. Select All projects to change them.`
+      ? gt`These servers are for every project. Change them on the Tools page.`
       : undefined);
   const policy = useManagedPolicy(environmentId);
   // A locked server keeps its sign-in too: removing it would sign out, then fail to save.
@@ -327,7 +327,7 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
         sectionId="mcp-servers"
         title={gt`MCP servers`}
         headerAction={
-          canManage ? (
+          canManage && !projectScoped ? (
             <EditControl lockedReason={addLockedReason} disabledReason={editDisabledReason}>
               <Button size="sm" variant="outline" disabled={!canEdit} onClick={servers.add}>
                 <PlusIcon aria-hidden />
@@ -508,7 +508,7 @@ function McpServerRows({
         <SettingsRow
           title={<T>No MCP servers</T>}
           description={
-            canManage ? (
+            canEdit ? (
               <T>Add one here, or from the servers your agents use below.</T>
             ) : (
               <T>None on this machine.</T>

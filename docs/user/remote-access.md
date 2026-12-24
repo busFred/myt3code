@@ -6,9 +6,9 @@ Drive T3 Code from your phone, browser (`app.t3.codes`), or another desktop app 
 
 T3 Connect links your host to your other devices without router port-forwarding.
 
-- **Desktop host**: Open **Settings → Machines → Network**, sign in, and turn on **Anywhere, with T3 Connect** (note: closing the desktop app's last window stops its local server—use the [background service](./background-service.md) for unattended access). With the background service installed, the desktop app uses the service instead, and quitting the app leaves it running unless you choose to stop it; see [Use the desktop app with the service](./background-service.md#use-the-desktop-app-with-the-service).
+- **Desktop host**: Open **Settings → Machines → Network** (with several machines, pick one under **On**), sign in, and turn on **Anywhere, with T3 Connect** (note: closing the desktop app's last window stops its local server—use the [background service](./background-service.md) for unattended access). With the background service installed, the desktop app uses the service instead, and quitting the app leaves it running unless you choose to stop it; see [Use the desktop app with the service](./background-service.md#use-the-desktop-app-with-the-service).
 - **CLI / headless host**: Run `t3 up` (or `t3 connect` / `t3 up --connect --lan --yes` for non-interactive scripts) and complete the printed sign-in link on any device. Check status with `t3 status [--json]`.
-- **Other devices**: Sign in to the same T3 Connect account. Every environment on the account is added and connects by itself. To take a machine out for good, open it in **Settings → Machines → My machines** and choose **Remove**. This also signs out its app, browsers and links on your other machines. On mobile, switch an environment off or remove it for that phone in **Settings → Environments**.
+- **Other devices**: Sign in to the same T3 Connect account. Every environment on the account is added and connects by itself. To leave one out on this device, open it in **Settings → Machines → My machines** and turn off **Use it in this app**, or choose **Forget** beside **Forget it on this device only**; it keeps its access. To take it out for good, choose **Remove**. This also signs out its app, browsers and links on your other machines. On mobile, switch an environment off or remove it for that phone in **Settings → Environments**.
 
 ### Add a machine without signing in on it
 
@@ -18,7 +18,7 @@ On the machine you want to add, run this command with a verified email address o
 t3 connect --for you@example.com
 ```
 
-Save the code the command prints. You can close the terminal. Within 7 days, open your account menu → **T3 Connect** on a signed-in device. Check that the code matches before you approve the machine. The background service connects it automatically.
+Save the code the command prints. You can close the terminal. Within 7 days, open **Settings → Machines → Network → Account** on a signed-in device. Check that the code matches before you approve the machine. The background service connects it automatically.
 
 Run `t3 connect request status` to check progress or `t3 connect request cancel` to withdraw the request. If setup fails after the machine uses your approval, run the command again and approve the new code.
 
@@ -32,7 +32,7 @@ By default, any device signed into your T3 Connect account can connect. Turn on 
 
 ### More machines with T3 Chat
 
-Free T3 Connect accounts can link up to **3 host machines** (phones and browsers don't count). Link a paid T3 Chat account from your account menu → **T3 Chat → Link T3 Chat** to raise the limit to **10** (Pro) or **100** (Premier).
+Free T3 Connect accounts can link up to **3 host machines** (phones and browsers don't count). Link a paid T3 Chat account in **Settings → Machines → Network → Account → Link T3 Chat** to raise the limit to **10** (Pro) or **100** (Premier).
 
 ## Pair over a LAN or private network
 
@@ -160,7 +160,7 @@ Over a link with less than full access, the thread arrives limited the way that 
 See and remove the machines, phones and browsers that signed in in **Settings → Machines → My machines**. For pairing links and single sessions, see `t3 auth --help`.
 
 - **Scoped tokens**: Pass `--scope <scope>` (repeatable) to `t3 pair`, `t3 auth pairing create`, or `t3 auth session issue` to restrict permissions (e.g. `orchestration:read`, `source-control:write`, `filesystem:read`, `filesystem:write`, `terminal:operate`, `relay:configure`). Re-pair with a fresh link to change an existing client's scopes.
-- **Deregister from T3 Connect**: Open your account menu → **T3 Connect → Deregister** (or `t3 connect unlink` / `t3 connect logout` on CLI hosts). Idle tunnels are automatically cleaned up after 5–10 minutes offline and recreated on reconnect (hosts on older versions offline for 7+ days need an update first).
+- **Take a machine off T3 Connect**: Choose **Take off** beside it in **Settings → Machines → Network → Account** (or `t3 connect unlink` / `t3 connect logout` on CLI hosts). Idle tunnels are automatically cleaned up after 5–10 minutes offline and recreated on reconnect (hosts on older versions offline for 7+ days need an update first).
 - Treat pairing URLs and codes as passwords—never paste them into logs or screenshots.
 
 ## Desktop app as a remote only

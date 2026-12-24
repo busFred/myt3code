@@ -1,10 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { OrchestrationV2ThreadProjection, ScopedThreadRef } from "@t3tools/contracts";
 import { isRepositoryCheckpointScope } from "@t3tools/client-runtime/state/thread-repositories";
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import { Atom } from "effect/reactivity";
 import { createContext, useEffect, useRef, type ReactNode } from "react";
 
+import { isActingChat } from "../components/toolTab/threadToolHost";
+import { useOwnerWindow } from "../lib/ownerWindow";
 import { projectEnvironment } from "../state/projects";
 import { useAtomCommand } from "../state/use-atom-command";
 
@@ -31,6 +34,7 @@ export function FileMetadataThreadProvider(props: {
     checkpoints: OrchestrationV2ThreadProjection["checkpoints"];
   } | null>(null);
 
+  const view = useOwnerWindow();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- invalidates the server file metadata cache for files whose checkpoints changed
   useEffect(() => {
     if (!threadRef || !cwd || !checkpoints) {
@@ -66,9 +70,10 @@ export function FileMetadataThreadProvider(props: {
       if (old) add(old);
     }
     for (const checkpoint of oldById.values()) add(checkpoint);
-    if (paths.size > 0)
+    // Each window that shows the thread's chat sees the same change; one tells the server.
+    if (paths.size > 0 && isActingChat(scopedThreadKey(threadRef), view))
       void invalidate({ environmentId: threadRef.environmentId, input: { paths: [...paths] } });
-  }, [threadRef, cwd, checkpoints, checkpointScopes, invalidate]);
+  }, [threadRef, cwd, checkpoints, checkpointScopes, invalidate, view]);
 
   return <FileMetadataThreadContext value={threadRef}>{children}</FileMetadataThreadContext>;
 }

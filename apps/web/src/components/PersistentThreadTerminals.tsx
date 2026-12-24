@@ -17,7 +17,7 @@ import type { TerminalContextSelection } from "../lib/terminalContext";
 import { focusActiveDrawerTerminal, focusTerminal } from "../lib/terminalFocus";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
-import { bringTerminalDrawerHere, useTerminalDrawerElsewhere } from "~/terminalDrawerPlace";
+import { bringHere, usePlaceElsewhere } from "~/onePlace";
 import {
   selectThreadRightPanelState,
   useRightPanelStore,
@@ -100,7 +100,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   const open = active && terminalUiState.terminalOpen;
   const threadKey = scopedThreadKey(threadRef);
   const view = useOwnerWindow();
-  const elsewhere = useTerminalDrawerElsewhere(threadKey, open);
+  const elsewhere = usePlaceElsewhere(threadKey, open, { followsUse: true });
   const visible = open && elsewhere === null;
   const metadata = useTerminalDrawerSessions(threadRef.environmentId, threadId);
   const knownTerminalSessions = metadata?.sessions;
@@ -229,7 +229,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
           size="xs"
           variant="outline"
           onClick={() => {
-            bringTerminalDrawerHere(threadKey, view);
+            bringHere(threadKey, view);
             focusActiveDrawerTerminal(threadRef);
           }}
         >

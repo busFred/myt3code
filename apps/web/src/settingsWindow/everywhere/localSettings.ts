@@ -26,6 +26,8 @@ type Json = Schema.Json;
 interface LocalSetting {
   /** Undefined where this app has no such setting. */
   readonly read: () => Json | undefined;
+  /** What T3 Code starts with; left out where there is no single answer. */
+  readonly standard?: Json;
   readonly apply: (value: Json) => void;
   readonly subscribe: (listener: () => void) => () => void;
 }
@@ -42,21 +44,25 @@ const LOCAL_SETTINGS = {
     subscribe: subscribeTheme,
   },
   appearanceMode: {
+    standard: "system",
     read: shareableLocalSettings.appearanceMode.read,
     apply: shareableLocalSettings.appearanceMode.apply,
     subscribe: subscribeTheme,
   },
   hiddenNavigationEntries: {
+    standard: [],
     read: () => shareableLocalSettings.hiddenNavigationEntries.read() as Json,
     apply: shareableLocalSettings.hiddenNavigationEntries.apply,
     subscribe: storageKey(HIDDEN_NAVIGATION_ENTRIES_STORAGE_KEY),
   },
   typographyAdvanced: {
+    standard: false,
     read: shareableLocalSettings.typographyAdvanced.read,
     apply: shareableLocalSettings.typographyAdvanced.apply,
     subscribe: storageKey(TYPOGRAPHY_ADVANCED_STORAGE_KEY),
   },
   resizeImageAttachments: {
+    standard: DEFAULT_RESIZE_IMAGE_ATTACHMENTS,
     read: readResizeImageAttachments,
     apply: (value) => {
       if (typeof value !== "boolean") return;
@@ -70,6 +76,7 @@ const LOCAL_SETTINGS = {
     subscribe: storageKey(RESIZE_IMAGE_ATTACHMENTS_KEY),
   },
   voiceRawAudio: {
+    standard: false,
     read: () => readRawAudioChoice() ?? false,
     apply: (value) => {
       if (typeof value === "boolean") chooseRawAudio(value);
@@ -77,6 +84,7 @@ const LOCAL_SETTINGS = {
     subscribe: storageKey(RAW_AUDIO_KEY),
   },
   voiceCleanup: {
+    standard: false,
     read: () => readCleanupGrant() !== null,
     apply: (value) => {
       if (typeof value === "boolean") chooseTranscriptCleanup(value);
@@ -85,6 +93,7 @@ const LOCAL_SETTINGS = {
   },
   // Kept by the desktop app, which changes it only when asked from here.
   closeWindowBehavior: {
+    standard: "ask",
     read: () =>
       window.desktopBridge?.setCloseWindowBehavior === undefined
         ? undefined

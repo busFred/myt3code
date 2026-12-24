@@ -214,7 +214,7 @@ function Models({ open: { account, environmentId } }: { readonly open: OpenAccou
     if (confirmed) void lists.removeCustomModel(at, slug);
   };
   return (
-    <Section title={gt`Models in the picker`}>
+    <section>
       <ModelsInPicker
         machines={lists.machines}
         everywhere={lists.everywhere}
@@ -238,14 +238,14 @@ function Models({ open: { account, environmentId } }: { readonly open: OpenAccou
           </ButtonControl>
         </div>
       )}
-    </Section>
+    </section>
   );
 }
 
 function LongSessions({ open }: { readonly open: OpenAccount }) {
   const gt = useGT();
   const m = useMessages();
-  const { places, set } = useAccountIdleCompaction(open);
+  const { places, set, standard } = useAccountIdleCompaction(open);
   const kind: SettingKind = {
     kind: "choice",
     options: [
@@ -258,6 +258,7 @@ function LongSessions({ open }: { readonly open: OpenAccount }) {
     name: m(settingDefinition("compact-idle-threads").name),
     kind,
     places,
+    standard,
     of: "machine",
     onChange: set,
   });
