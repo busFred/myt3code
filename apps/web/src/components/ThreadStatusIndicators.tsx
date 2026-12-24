@@ -1201,53 +1201,25 @@ export function ThreadWorktreeIndicator({
   );
 }
 
-function ThreadStatusLabel({
-  status,
-  compact = false,
-}: {
-  status: ThreadStatusPill;
-  compact?: boolean;
-}) {
+function ThreadStatusDot({ status }: { status: ThreadStatusPill }) {
   const m = useMessages();
   const label = m(status.label);
-  if (compact) {
-    return (
-      <SharedTooltipTrigger
-        render={
-          <span
-            role="img"
-            aria-label={label}
-            className={`inline-flex size-3.5 shrink-0 items-center justify-center ${status.colorClass}`}
-          />
-        }
-        label={label}
-      >
-        <span
-          className={`size-[9px] rounded-full ${status.dotClass} ${
-            status.pulse ? "motion-safe:animate-status-pulse" : ""
-          }`}
-        />
-      </SharedTooltipTrigger>
-    );
-  }
-
   return (
     <SharedTooltipTrigger
       render={
         <span
           role="img"
           aria-label={label}
-          className={`inline-flex items-center gap-1 text-3xs ${status.colorClass}`}
+          className="inline-flex size-3 shrink-0 items-center justify-center"
         />
       }
       label={label}
     >
       <span
-        className={`h-1.5 w-1.5 rounded-full ${status.dotClass} ${
+        className={`size-1.5 rounded-full ${status.dotClass} ${
           status.pulse ? "motion-safe:animate-status-pulse" : ""
         }`}
       />
-      <span className="hidden md:inline">{label}</span>
     </SharedTooltipTrigger>
   );
 }
@@ -1360,7 +1332,7 @@ export function ThreadRowLeadingStatus({ thread }: { thread: SidebarThreadSummar
           )} #${{ number: pendingLink.number }}, status pending`}
         />
       ) : null}
-      {threadStatus ? <ThreadStatusLabel status={threadStatus} /> : null}
+      {threadStatus ? <ThreadStatusDot status={threadStatus} /> : null}
     </span>
   );
 }
