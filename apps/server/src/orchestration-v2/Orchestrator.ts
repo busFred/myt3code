@@ -264,6 +264,7 @@ import {
   sameAgentSender,
   steersWhenReleased,
 } from "./QueuedRunOrder.ts";
+import { overtakenQuestionReminders } from "./QuestionReminder.ts";
 import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
 import {
   endOrphanedNativeSubagent,
@@ -3217,6 +3218,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         /** Treat the latest executed run as the one that just ended, as its run-end handler would. */
         readonly latestRunEnded?: boolean;
         readonly userStarted?: boolean;
+        /** A person's message follows, which answers a question better than a reminder does. */
+        readonly userWrites?: boolean;
         /** The caller tries again after a failed read, so it must not fail the message for good. */
         readonly retriesReads?: boolean;
         /** This run's usage limit does not hold the queue, once `claim` allows it if there is one. */
@@ -3242,6 +3245,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
 
       if (yield* cancelStaleQuestionWakes(projection)) {
+        projection = yield* readCommandProjection(threadId, recentRuns);
+      }
+      const overtakenReminders = overtakenQuestionReminders(
+        projection,
+        options?.userWrites === true,
+      );
+      if (overtakenReminders.length > 0) {
+        const now = yield* DateTime.now;
+        yield* writeSystemEvents(
+          overtakenReminders.flatMap((run) => queuedRunCancellationEvents(projection, run, now)),
+        );
         projection = yield* readCommandProjection(threadId, recentRuns);
       }
       if (yield* disposeOutdatedFailures(projection)) {
@@ -20317,7 +20331,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       yield* mapDispatchError(command)(
         requeueUnreadSteers(command.threadId).pipe(
-          Effect.andThen(startNextQueuedRun(command.threadId, { latestRunEnded: true })),
+          Effect.andThen(
+            startNextQueuedRun(command.threadId, {
+              latestRunEnded: true,
+              userWrites: command.createdBy === "user" && command.scheduledTaskId === undefined,
+            }),
+          ),
         ),
       );
     }

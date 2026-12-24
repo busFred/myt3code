@@ -156,6 +156,12 @@ export const SESSIONS_GROUP = {
               differs: "project",
             },
             {
+              id: "remind-unasked-questions",
+              name: msg("Send agents back when they ask without a card"),
+              help: msg("You are only told about questions on a card."),
+              differs: "machine",
+            },
+            {
               id: "prompt-suggestions",
               name: msg("Suggest your next message"),
               help: msg("Each suggestion uses a little of your limits."),

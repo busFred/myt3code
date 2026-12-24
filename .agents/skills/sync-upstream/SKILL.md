@@ -285,6 +285,15 @@ grep -A2 -E '^  (subagentResultHoldMinutes|laterMessageHoldMinutes|holdAgentMess
 vp test run apps/server/stories/HeldResults.story.ts apps/server/stories/JoinedWakes.story.ts
 ```
 
+**No question without a card:** an agent whose reply asks the user something, with no card for it, is
+sent back once, in the write that ends the turn, so the thread is never announced as finished twice.
+Never for subagents, and never twice for one turn. Expect one `succeed(true)` and passing tests:
+
+```bash
+grep 'remindUnaskedQuestions: Schema.Boolean' packages/contracts/src/settings.ts | grep -o 'succeed(true)'
+vp test run apps/server/stories/QuestionReminders.story.ts packages/shared/src/unaskedQuestion.test.ts
+```
+
 **Dragging a tab, or a session from the list,** shows a "New window" spot at the bottom center, also in
 a maximized window. It wins over splitting the group below. Both can go to any window. Expect five
 lines or more, then two uses of the shared `tabDrag` for sessions:

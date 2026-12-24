@@ -32,6 +32,7 @@ import {
 } from "./RestartContinuation.ts";
 import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
 import { queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
+import { isQuestionReminder } from "./QuestionReminder.ts";
 import { MAX_OVERDUE_ARM_MS } from "./usageLimitRecovery.ts";
 import {
   endOrphanedNativeSubagent,
@@ -464,6 +465,7 @@ export const make = Effect.gen(function* () {
                 message.id === run.userMessageId &&
                 !retryableMessageIds.has(message.id) &&
                 (message.batchedMessageCount !== undefined ||
+                  isQuestionReminder(message.id) ||
                   (message.notification === undefined &&
                     message.delegatedCompletion === undefined &&
                     (message.scheduledTaskId !== undefined || message.creationSource === "mcp"))),
@@ -598,6 +600,8 @@ export const make = Effect.gen(function* () {
         ...queuedRunsInDeliveryOrder({ runs: queuedRuns, messages: queuedMessages }),
       ];
       for (const [index, run] of heldRuns.entries()) {
+        // Not held: nobody would let go of it, and once the thread goes on it is too late.
+        if (isQuestionReminder(run.userMessageId)) continue;
         if (bufferedMessageIds.has(run.userMessageId)) {
           runs.push(run);
           continue;
