@@ -247,6 +247,34 @@ const readDefault = settingReader(DEFAULT_SERVER_SETTINGS);
 export const readServerSetting = (settings: ServerSettings, setting: string): Json | undefined =>
   SERVER_SETTINGS.has(setting) ? settingReader(settings)(setting) : undefined;
 
+/** The settings that differ between two states of one server, with their new values. */
+export function changedServerSettings(
+  before: ServerSettings,
+  after: ServerSettings,
+): ReadonlyArray<{ readonly setting: string; readonly value: Json }> {
+  const was = settingReader(before);
+  const is = settingReader(after);
+  return [...SERVER_SETTINGS].flatMap((setting) => {
+    const value = is(setting);
+    return value === undefined || sameValue(was(setting), value) ? [] : [{ setting, value }];
+  });
+}
+
+/** `settings` as a machine would have them that holds `valueOf` each setting. */
+export function withServerSettings(
+  settings: ServerSettings,
+  valueOf: (setting: string) => Json | undefined,
+): ServerSettings {
+  let current = settings;
+  for (const setting of SERVER_SETTINGS) {
+    const value = valueOf(setting);
+    if (value === undefined || sameValue(value, settingReader(current)(setting))) continue;
+    const patch = serverSettingPatch(setting, value);
+    if (patch !== null) current = applyServerSettingsPatch(current, patch);
+  }
+  return current;
+}
+
 /** What a project on this server holds of its own, in the same form. */
 export const readProjectSetting = (
   settings: ServerSettings,

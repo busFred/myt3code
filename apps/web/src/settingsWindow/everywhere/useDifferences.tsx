@@ -9,7 +9,12 @@ import { Dialog, DialogPopup, DialogTitle } from "~/components/ui/dialog";
 import { cn } from "~/lib/utils";
 
 import { differentForText, type SettingPlaces } from "./scopes";
-import { DifferenceControl, type SettingKind, useSettingValueText } from "./settingKinds";
+import {
+  DifferenceControl,
+  type SettingKind,
+  showsOwnControl,
+  useSettingValueText,
+} from "./settingKinds";
 
 /**
  * A row's ⋯ button, and the line that says where the setting differs; both open the window that
@@ -116,7 +121,7 @@ function DifferencesList({
           onChange={(next) => onChange(scope, next)}
         />
       </div>
-      {kind.kind === "own" && value !== undefined ? (
+      {kind.kind === "own" && value !== undefined && showsOwnControl(kind, value) ? (
         <div className="flex justify-end pb-1.5">
           {kind.control({ value, onChange: (next) => onChange(scope, next), disabled: false })}
         </div>

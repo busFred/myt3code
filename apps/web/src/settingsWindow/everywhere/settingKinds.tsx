@@ -1,6 +1,6 @@
 import { sameValue } from "@t3tools/shared/everywhereSettings";
 import type * as Schema from "effect/Schema";
-import { useGT } from "gt-react";
+import { type Msg, useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
 import { NumberControl, SelectControl, SwitchControl } from "../ui/controls";
@@ -9,7 +9,7 @@ type Json = Schema.Json;
 
 export interface SettingChoice {
   readonly value: Json;
-  readonly label: string;
+  readonly label: string | Msg;
 }
 
 /** How a setting's value is shown and changed, in its row and for each project and machine. */
@@ -19,11 +19,11 @@ export type SettingKind =
       readonly kind: "choice";
       readonly options: readonly SettingChoice[];
       /** Names a value that is not one of the options, such as "Custom". */
-      readonly other?: string;
+      readonly other?: string | Msg;
     }
   | {
       readonly kind: "number";
-      readonly unit?: string;
+      readonly unit?: string | Msg;
       readonly min?: number;
       readonly max?: number;
       readonly step?: number;
@@ -34,7 +34,11 @@ export type SettingKind =
   | {
       /** A control of its own, such as a model or a text. */
       readonly kind: "own";
-      readonly text: (value: Json) => string;
+      /** Fixed choices besides a value of its own, such as "None". */
+      readonly options?: readonly SettingChoice[];
+      /** The value its own control starts with when everywhere is one of the options. */
+      readonly start?: () => Json | null;
+      readonly text: (value: Json) => string | Msg;
       readonly control: (props: {
         readonly value: Json;
         readonly onChange: (value: Json) => void;
@@ -47,6 +51,7 @@ const numberOf = (kind: Extract<SettingKind, { kind: "number" }>, value: Json) =
 
 export function useSettingValueText(kind: SettingKind): (value: Json) => string {
   const gt = useGT();
+  const m = useMessages();
   return (value) => {
     if (kind.kind === "switch") {
       return value === true
@@ -54,15 +59,17 @@ export function useSettingValueText(kind: SettingKind): (value: Json) => string 
         : gt({ context: "setting value" })`Off`;
     }
     if (kind.kind === "choice") {
-      return (
-        kind.options.find((option) => sameValue(option.value, value))?.label ??
-        kind.other ??
-        gt({ context: "setting value" })`Custom`
+      const label =
+        kind.options.find((option) => sameValue(option.value, value))?.label ?? kind.other;
+      return label === undefined ? gt({ context: "setting value" })`Custom` : m(label);
+    }
+    if (kind.kind === "own") {
+      return m(
+        kind.options?.find((option) => sameValue(option.value, value))?.label ?? kind.text(value),
       );
     }
-    if (kind.kind === "own") return kind.text(value);
     const number = String(numberOf(kind, value));
-    return kind.unit === undefined ? number : `${number} ${kind.unit}`;
+    return kind.unit === undefined ? number : `${number} ${m(kind.unit)}`;
   };
 }
 
@@ -78,6 +85,7 @@ export function SettingValueControl({
   readonly onChange: (value: Json) => void;
   readonly disabled?: boolean;
 }) {
+  const m = useMessages();
   const textOf = useSettingValueText(kind);
   const off = disabled || value === undefined;
   if (kind.kind === "switch") {
@@ -88,7 +96,7 @@ export function SettingValueControl({
       <NumberControl
         value={value === undefined ? null : numberOf(kind, value)}
         onCommit={(next) => onChange(kind.write ? kind.write(next) : next)}
-        unit={kind.unit}
+        unit={kind.unit === undefined ? undefined : m(kind.unit)}
         min={kind.min ?? 0}
         {...(kind.max === undefined ? {} : { max: kind.max })}
         {...(kind.step === undefined ? {} : { step: kind.step })}
@@ -104,7 +112,7 @@ export function SettingValueControl({
     <SelectControl
       value={index === -1 ? null : String(index)}
       placeholder={value === undefined ? "" : textOf(value)}
-      options={kind.options.map(({ label }, place) => ({ value: String(place), label }))}
+      options={kind.options.map(({ label }, place) => ({ value: String(place), label: m(label) }))}
       onChange={(place) => {
         const option = kind.options[Number(place)];
         if (option) onChange(option.value);
@@ -113,6 +121,18 @@ export function SettingValueControl({
     />
   );
 }
+
+const isOption = (kind: SettingKind, value: Json) =>
+  kind.kind === "own" && kind.options?.some((option) => sameValue(option.value, value)) === true;
+
+function ownStart(kind: SettingKind, value: Json | undefined, everywhere: Json): Json {
+  const current = value ?? everywhere;
+  return kind.kind === "own" && isOption(kind, current) ? (kind.start?.() ?? current) : current;
+}
+
+/** Whether a difference shows the setting's own control below its line. */
+export const showsOwnControl = (kind: SettingKind, value: Json | undefined) =>
+  kind.kind === "own" && value !== undefined && !isOption(kind, value);
 
 const SAME = "same";
 const OWN = "own";
@@ -134,6 +154,7 @@ export function DifferenceControl({
   readonly onChange: (value: Json | undefined) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const textOf = useSettingValueText(kind);
   const same = gt({ context: "as everywhere" })`Same`;
   if (kind.kind === "number") {
@@ -144,7 +165,7 @@ export function DifferenceControl({
         placeholder={same}
         onCommit={(next) => onChange(kind.write ? kind.write(next) : next)}
         onClear={() => onChange(undefined)}
-        unit={kind.unit}
+        unit={kind.unit === undefined ? undefined : m(kind.unit)}
         min={kind.min ?? 0}
         {...(kind.max === undefined ? {} : { max: kind.max })}
         {...(kind.step === undefined ? {} : { step: kind.step })}
@@ -154,9 +175,7 @@ export function DifferenceControl({
   const options: readonly SettingChoice[] =
     kind.kind === "switch"
       ? [false, true].map((option) => ({ value: option, label: textOf(option) }))
-      : kind.kind === "choice"
-        ? kind.options
-        : [];
+      : (kind.options ?? []);
   const place = options.findIndex((option) => sameValue(option.value, value));
   return (
     <SelectControl
@@ -167,7 +186,7 @@ export function DifferenceControl({
       value={value === undefined ? null : place === -1 ? OWN : String(place)}
       options={[
         { value: SAME, label: same },
-        ...options.map(({ label }, index) => ({ value: String(index), label })),
+        ...options.map(({ label }, index) => ({ value: String(index), label: m(label) })),
         // A value of its own that no option stands for.
         ...(kind.kind === "own" || (value !== undefined && place === -1)
           ? [{ value: OWN, label: kind.kind === "own" ? gt`Its own` : textOf(value ?? null) }]
@@ -175,7 +194,7 @@ export function DifferenceControl({
       ]}
       onChange={(next) => {
         if (next === SAME) onChange(undefined);
-        else if (next === OWN) onChange(value ?? everywhere);
+        else if (next === OWN) onChange(ownStart(kind, value, everywhere));
         else onChange(options[Number(next)]?.value);
       }}
     />
