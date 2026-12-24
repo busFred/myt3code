@@ -266,6 +266,10 @@
       "types": "./src/everywhereSettingLists.ts",
       "import": "./src/everywhereSettingLists.ts"
     },
+    "./everywhereAccounts": {
+      "types": "./src/everywhereAccounts.ts",
+      "import": "./src/everywhereAccounts.ts"
+    },
     "./everywhereSettings": {
       "types": "./src/everywhereSettings.ts",
       "import": "./src/everywhereSettings.ts"

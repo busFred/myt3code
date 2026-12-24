@@ -24,6 +24,8 @@ const NO_KEYS: readonly (keyof ServerSettings)[] = [];
 const isServerSetting = (key: SettingKey): key is SettingKey & keyof ServerSettings =>
   Object.hasOwn(DEFAULT_SERVER_SETTINGS, key);
 
+const settingName = (key: SettingKey) => (isServerSetting(key) ? key : `client.${key}`);
+
 /**
  * One setting as the window shows and saves it: the same everywhere. Every row that only shows
  * and saves a value goes through here.
@@ -72,6 +74,7 @@ export function SwitchRow({ setting, disabled, ...row }: BoundRowProps<KeysWith<
   return (
     <Row
       {...row}
+      binding={{ setting: settingName(setting), kind: { kind: "switch" } }}
       control={
         <Lockable reason={lockedReason}>
           <SwitchControl
@@ -98,6 +101,15 @@ export function SelectRow<Key extends KeysWith<string>>({
   return (
     <Row
       {...row}
+      binding={{
+        setting: settingName(setting),
+        kind: {
+          kind: "choice",
+          options: options.flatMap(({ value: option, label }) =>
+            typeof label === "string" ? [{ value: option, label }] : [],
+          ),
+        },
+      }}
       control={
         <Lockable reason={lockedReason}>
           <SelectControl
@@ -129,6 +141,15 @@ export function NumberRow({
   return (
     <Row
       {...row}
+      binding={{
+        setting: settingName(setting),
+        kind: {
+          kind: "number",
+          ...(typeof unit === "string" ? { unit } : {}),
+          ...(min === undefined ? {} : { min }),
+          ...(max === undefined ? {} : { max }),
+        },
+      }}
       control={
         <Lockable reason={lockedReason}>
           <NumberControl

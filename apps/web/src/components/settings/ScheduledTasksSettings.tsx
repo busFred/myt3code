@@ -207,21 +207,20 @@ const WEEKDAY_SHORT = [
 ] as const;
 
 const WORKSPACE_MODE_LABELS: Record<WorkspaceMode, string> = {
-  worktree: msg("Create a new worktree"),
-  root: msg("Use the project checkout"),
-  existing_worktree: msg("Use a specific checkout"),
+  worktree: msg("New worktree"),
+  root: msg("Project folder"),
+  existing_worktree: msg("Another folder"),
 };
 
 const SCOPE_SUMMARY_TEMPLATES: Record<string, (values: { environments: string }) => string | Msg> =
   {
     "Not connected:": ({ environments }: { environments: string }) =>
       msg`Not connected: ${{ environments }}`,
-    "Loading scheduled tasks on": ({ environments }: { environments: string }) =>
-      msg`Loading scheduled tasks on ${{ environments }}`,
-    "Could not load scheduled tasks:": ({ environments }: { environments: string }) =>
-      msg`Could not load scheduled tasks: ${{ environments }}`,
-    "No tasks on": ({ environments }: { environments: string }) =>
-      msg`No tasks on ${{ environments }}`,
+    "Loading automations on": ({ environments }: { environments: string }) =>
+      msg`Loading automations on ${{ environments }}`,
+    "Could not load the automations:": ({ environments }: { environments: string }) =>
+      msg`Could not load the automations: ${{ environments }}`,
+    "No tasks on": ({ environments }: { environments: string }) => msg`None on ${{ environments }}`,
   };
 
 const EMPTY_DRAFT: DraftState = {
@@ -518,6 +517,7 @@ export function ScheduledTasksSettings(target: {
     <SettingsPageContainer>
       <SettingsSection
         {...setting("scheduled-tasks")}
+        title={gt`Scheduled`}
         variant="plain"
         headerAction={
           <Button
@@ -530,7 +530,7 @@ export function ScheduledTasksSettings(target: {
             }
           >
             <PlusIcon className="size-3" />
-            <T>New task</T>
+            <T>New automation</T>
           </Button>
         }
       >
@@ -545,10 +545,10 @@ export function ScheduledTasksSettings(target: {
                 <Clock3Icon />
               </EmptyMedia>
               <EmptyTitle>
-                <T>No environments available</T>
+                <T>Not connected to a machine</T>
               </EmptyTitle>
               <EmptyDescription>
-                <T>Connect an environment to manage scheduled tasks.</T>
+                <T>Connect one to see its automations.</T>
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -643,8 +643,8 @@ function ScheduledTaskEnvironmentList({
   const placeholder = loading && populated.length === 0;
   const summaries: Record<string, string[]> = {
     "Not connected:": [],
-    "Loading scheduled tasks on": [],
-    "Could not load scheduled tasks:": [],
+    "Loading automations on": [],
+    "Could not load the automations:": [],
     "No tasks on": [],
   };
   for (const { environment, connected, tasks, error } of states) {
@@ -654,9 +654,9 @@ function ScheduledTaskEnvironmentList({
         `${label} (${connectionStatusTitle(environment.connection, messages)})`,
       );
     } else if (error !== null) {
-      summaries["Could not load scheduled tasks:"]!.push(`${label}: ${error}`);
+      summaries["Could not load the automations:"]!.push(`${label}: ${error}`);
     } else if (!tasks) {
-      if (!placeholder) summaries["Loading scheduled tasks on"]!.push(label);
+      if (!placeholder) summaries["Loading automations on"]!.push(label);
     } else if (tasks.length === 0 && populated.length > 0) {
       summaries["No tasks on"]!.push(label);
     }
@@ -706,16 +706,16 @@ function ScheduledTaskEnvironmentList({
         })}
         {taskId && linkedState?.tasks && linkedState.error === null && !linkedTask ? (
           <SettingsRow
-            title={gt`Task unavailable`}
-            description={gt`This task was deleted or belongs to a different project. Check your project filter.`}
+            title={gt`Not here`}
+            description={gt`This automation was deleted.`}
             role="status"
           />
         ) : null}
         {placeholder ? <ScheduledTaskRowsSkeleton /> : null}
         {empty ? (
           <SettingsRow
-            title={gt`No scheduled tasks`}
-            description={gt`No tasks match this environment and project selection.`}
+            title={gt`None yet`}
+            description={gt`Nothing runs by itself on your machines.`}
           />
         ) : null}
         {Object.entries(summaries).map(([label, entries]) => {
@@ -808,33 +808,33 @@ function ScheduledTaskEnvironmentSection({
       >
         {!connected ? (
           <SettingsRow
-            title={gt`Environment disconnected`}
-            description={gt`Reconnect ${{ label: environment.label }} to view its scheduled tasks.`}
+            title={gt`Not connected`}
+            description={gt`Reconnect ${{ label: environment.label }} to see its automations.`}
           />
         ) : tasksQuery.error ? (
-          <SettingsRow title={gt`Could not load scheduled tasks`} description={tasksQuery.error} />
+          <SettingsRow title={gt`Could not load the automations`} description={tasksQuery.error} />
         ) : !tasks ? (
           <ScheduledTaskRowsSkeleton />
         ) : (
           <>
             {taskId && !linkedTask ? (
               <SettingsRow
-                title={gt`Task unavailable`}
-                description={gt`This task was deleted or belongs to a different project. Check your project filter.`}
+                title={gt`Not here`}
+                description={gt`This automation was deleted.`}
                 role="status"
               />
             ) : null}
             {tasks.length === 0 && hasAnyTask ? (
               <SettingsRow
-                title={gt`No scheduled tasks`}
-                description={gt`No tasks match this environment and project selection.`}
+                title={gt`None yet`}
+                description={gt`Nothing runs by itself on your machines.`}
               />
             ) : tasks.length === 0 ? (
               <PageEmptyState
                 className="py-8"
                 icon={<CalendarClockIcon />}
-                title={gt`No scheduled tasks yet`}
-                description={gt`A task runs a prompt on a schedule, in a project checkout or a new worktree, and shows up in the sidebar as a thread when it runs.`}
+                title={gt`None yet`}
+                description={gt`Starts a session with your message at a set time, in the project folder or a new worktree.`}
               />
             ) : (
               tasks.map((task) => (
@@ -903,18 +903,18 @@ function ScheduledTaskRunTiles() {
     <PageEmptyTiles title={gt`How a run works`} wide>
       <PageEmptyTile
         icon={<AlarmClockIcon />}
-        title={gt`On schedule`}
-        description={gt`The task starts at its time as long as the environment is running.`}
+        title={gt`At its time`}
+        description={gt`It starts as long as the machine is on.`}
       />
       <PageEmptyTile
         icon={<GitBranchIcon />}
-        title={gt`In its workspace`}
-        description={gt`A project checkout or a fresh worktree, with the model you chose.`}
+        title={gt`Where you choose`}
+        description={gt`In the project folder or a new worktree, with the model you chose.`}
       />
       <PageEmptyTile
         icon={<MessageSquareIcon />}
-        title={gt`As a thread`}
-        description={gt`It lands in the sidebar as a thread, like any other run.`}
+        title={gt`As a session`}
+        description={gt`You find it in the session list, like any other.`}
       />
     </PageEmptyTiles>
   );
@@ -925,11 +925,7 @@ const SKELETON_ROWS = [0, 1] as const;
 function ScheduledTaskRowsSkeleton() {
   const gt = useGT();
   return (
-    <div
-      role="status"
-      aria-label={gt`Loading scheduled tasks…`}
-      className="divide-y divide-border/50"
-    >
+    <div role="status" aria-label={gt`Loading automations…`} className="divide-y divide-border/50">
       {SKELETON_ROWS.map((row) => (
         <div
           key={row}
@@ -1064,7 +1060,7 @@ function ScheduledTaskRow({
               <dl className="py-1.5">
                 <SettingsDetailLine label={gt`Schedule`}>{schedule}</SettingsDetailLine>
                 <SettingsDetailLine label={gt`Status`}>{status}</SettingsDetailLine>
-                <SettingsDetailLine label={gt`Prompt`}>
+                <SettingsDetailLine label={gt`Message`}>
                   <p
                     dir="auto"
                     className="max-h-44 overflow-y-auto whitespace-pre-wrap select-text"
@@ -1193,10 +1189,10 @@ function ScheduledTaskDestinationSummary({
       <SettingsDetailLine label={gt`Project`}>
         {project?.title ?? task.projectId}
       </SettingsDetailLine>
-      <SettingsDetailLine label={gt`Environment`}>
+      <SettingsDetailLine label={gt`Machine`}>
         {environment?.label ?? environmentId}
       </SettingsDetailLine>
-      <SettingsDetailLine label={gt`Thread`}>
+      <SettingsDetailLine label={gt`Session`}>
         {messages(THREAD_MODE_LABELS[mode])}
         {task.threadId !== null && mode !== "new_thread" ? (
           <>
@@ -1243,7 +1239,7 @@ function ScheduledTaskThreadLink({
       params={buildThreadRouteParams(ref)}
       className="max-w-64 truncate underline underline-offset-2 hover:text-foreground"
     >
-      {title || gt`Open thread`}
+      {title || gt`Open session`}
     </Link>
   );
 }
@@ -1338,7 +1334,7 @@ function WebhookDeliveries({
               </p>
             ) : null}
             <DeliveryBlock
-              title={selected.pendingWindow ? gt`Scheduled run` : gt`Prompt sent to the agent`}
+              title={selected.pendingWindow ? gt`Scheduled run` : gt`Message sent to the agent`}
             >
               {selected.renderedPrompt ??
                 (selected.pendingWindow
@@ -1522,8 +1518,8 @@ function WebhookDeliveryMode({ environmentId }: { readonly environmentId: Enviro
   return (
     <p className="text-xs text-muted-foreground">
       {cloudLink.data.holdWebhooksWhileOffline
-        ? gt`Held for up to 24 hours while this environment is offline. `
-        : gt`Forwarded live. Requests fail while this environment is offline. `}
+        ? gt`Held for up to 24 hours while this machine is off. `
+        : gt`Forwarded live. Requests fail while this machine is off. `}
       <Link to="/settings/access" className="underline underline-offset-2">
         <T>Change in Sharing & access</T>
       </Link>
@@ -1568,9 +1564,9 @@ function ScheduledTaskEditorDialog({
 }
 
 const THREAD_MODE_LABELS: Record<ScheduledTaskThreadMode, string> = {
-  new_thread: msg("New thread each run"),
-  continue: msg("One thread, continuing the conversation"),
-  fresh_session: msg("One thread, fresh session each run"),
+  new_thread: msg("Starts a new session"),
+  continue: msg("Continues the same session"),
+  fresh_session: msg("Same session, starting fresh"),
 };
 
 function useScheduledTaskThreadTitle(
@@ -1635,9 +1631,9 @@ function ScheduledTaskDestination({
   const threadTitle = useScheduledTaskThreadTitle(environmentId, threadId);
   const currentLabel =
     ref !== null
-      ? threadTitle || gt`Thread ${{ id: ref.threadId }}`
+      ? threadTitle || gt`Session ${{ id: ref.threadId }}`
       : threadMode === "new_thread"
-        ? gt`New thread each run`
+        ? gt`Starts a new session`
         : gt`Started by the first run`;
   const shells = useDestinationThreadShells(open);
   // Mounts older settled threads matching the query, which shells may leave out.
@@ -1652,7 +1648,7 @@ function ScheduledTaskDestination({
     projectId,
     current: threadId === null ? null : { id: threadId, title: currentLabel },
     query,
-    untitledTitle: gt`Untitled thread`,
+    untitledTitle: gt`Untitled session`,
   });
   const items = rows.map((row) => row.id);
   const handleOpenChange = (next: boolean) => {
@@ -1661,14 +1657,14 @@ function ScheduledTaskDestination({
   };
   const detail =
     threadMode === "new_thread"
-      ? gt`Each run starts a new thread with the workspace and model below.`
+      ? gt`Each run is a new session with the folder and model below.`
       : ref === null
         ? threadMode === "continue"
-          ? gt`The first run starts a thread with the workspace and model below. Later runs continue that conversation.`
-          : gt`The first run starts a thread with the workspace and model below. Later runs post there, each in a fresh session without earlier runs' context.`
+          ? gt`The first run starts a session with the folder and model below. Later runs continue it.`
+          : gt`The first run starts a session with the folder and model below. Later runs post there, but remember nothing of earlier ones.`
         : threadMode === "continue"
           ? gt`Each run continues this conversation, in its workspace and with its current model.`
-          : gt`Each run starts a fresh session in this thread, without earlier runs' context.`;
+          : gt`Each run posts in this session, but remembers nothing of earlier ones.`;
   return (
     <Field label={gt`Destination`} htmlFor="scheduled-task-destination">
       {onThreadModeChange ? (
@@ -1708,7 +1704,7 @@ function ScheduledTaskDestination({
                 ? "scheduled-task-destination-thread"
                 : "scheduled-task-destination"
             }
-            aria-label={onThreadModeChange ? gt`Destination thread` : undefined}
+            aria-label={onThreadModeChange ? gt`Session to post in` : undefined}
             disabled={disabled}
             render={<SelectButton size="sm" />}
           >
@@ -1721,13 +1717,13 @@ function ScheduledTaskDestination({
           </ComboboxTrigger>
           <ComboboxPopup align="start" side="bottom" className="w-80">
             <ComboboxSearchInput
-              aria-label={gt`Search threads`}
-              placeholder={gt`Search all threads...`}
+              aria-label={gt`Search sessions`}
+              placeholder={gt`Search all sessions...`}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
             <ComboboxEmpty>
-              <T>No threads found.</T>
+              <T>No sessions found.</T>
             </ComboboxEmpty>
             <ComboboxList scrollAreaClassName="max-h-72">
               {rows.map((row, index) => (
@@ -1745,7 +1741,7 @@ function ScheduledTaskDestination({
         <p className="text-muted-foreground">{detail}</p>
         {threadMode !== "new_thread" ? (
           <p className="text-muted-foreground">
-            <T>Deleting the thread also deletes this task.</T>
+            <T>Deleting the session also deletes this automation.</T>
           </p>
         ) : null}
       </div>
@@ -1917,7 +1913,7 @@ function ScheduledTaskEditorForm({
       !projects.some((project) => project.id === selectedProjectId) ||
       selection === null
     ) {
-      reportFailure(gt`Scheduled task is incomplete`, gt`Add a title, prompt, project, and model.`);
+      reportFailure(gt`Something is missing`, gt`Add a name, message, project and model.`);
       return;
     }
     const parsedFilters = parseWebhookFilterDrafts(draft.filters, messages);
@@ -1955,12 +1951,12 @@ function ScheduledTaskEditorForm({
     if (schedule.type === "once" && !offersOnce) {
       reportFailure(
         gt`Once is not available here`,
-        gt`This environment runs an older T3 Code. Update it to schedule a one-time task, or pick another schedule.`,
+        gt`This machine has an older T3 Code. Update it to run something once, or pick another time.`,
       );
       return;
     }
     if (draft.workspaceMode === "existing_worktree" && !draft.existingWorktreePath.trim()) {
-      reportFailure(gt`Checkout path is required`, gt`Enter the path of the checkout to run in.`);
+      reportFailure(gt`Which folder?`, gt`Enter the folder to run in.`);
       return;
     }
     const workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy =
@@ -2027,7 +2023,7 @@ function ScheduledTaskEditorForm({
         <fieldset disabled={saving} className="min-w-0 space-y-5">
           {!connected ? (
             <p className="text-sm text-destructive">
-              <T>Reconnect this environment before saving.</T>
+              <T>Connect to this machine before saving.</T>
             </p>
           ) : null}
           <Field label={gt`Runs on`} htmlFor="scheduled-task-environment">
@@ -2056,7 +2052,7 @@ function ScheduledTaskEditorForm({
                       className="size-4"
                     />
                     <span dir={environment ? textDirection(environment.label) : undefined}>
-                      {environment?.label ?? gt`Unavailable environment`}
+                      {environment?.label ?? gt`Not connected`}
                     </span>
                   </span>
                 </SelectValue>
@@ -2224,10 +2220,10 @@ function ScheduledTaskEditorForm({
                     <T>Create a new worktree</T>
                   </SelectItem>
                   <SelectItem value="root">
-                    <T>Use the project checkout</T>
+                    <T>Project folder</T>
                   </SelectItem>
                   <SelectItem value="existing_worktree">
-                    <T>Use a specific checkout</T>
+                    <T>Another folder</T>
                   </SelectItem>
                 </SelectPopup>
               </Select>
@@ -2252,7 +2248,7 @@ function ScheduledTaskEditorForm({
             </Field>
           ) : null}
           {draft.workspaceMode === "existing_worktree" ? (
-            <Field label={gt`Checkout path`} htmlFor="scheduled-task-checkout">
+            <Field label={gt`Folder`} htmlFor="scheduled-task-checkout">
               <Input
                 id="scheduled-task-checkout"
                 value={draft.existingWorktreePath}
@@ -2270,7 +2266,7 @@ function ScheduledTaskEditorForm({
             </Field>
           ) : null}
 
-          <Field label={gt`Prompt`} htmlFor="scheduled-task-prompt">
+          <Field label={gt`Message`} htmlFor="scheduled-task-prompt">
             <Textarea
               id="scheduled-task-prompt"
               className="max-h-64 overflow-y-auto"

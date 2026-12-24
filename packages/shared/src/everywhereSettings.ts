@@ -18,6 +18,14 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import {
+  ACCOUNT_SETTING_DEFAULTS,
+  applyAccountSetting,
+  changedAccountSetting,
+  parseAccountSetting,
+  readAccountSetting,
+} from "./everywhereAccounts.ts";
+import {
+  ACCOUNT_SETTING_TRAVEL,
   CLIENT_SETTING_TRAVEL,
   SERVER_SETTING_TRAVEL,
   settingsThatTravel,
@@ -62,10 +70,17 @@ export function parseEverywhereKey(key: string): {
 
 export const isClientSetting = (setting: string) => setting.startsWith("client.");
 
-const travelOf = (setting: string): Travel | undefined =>
-  isClientSetting(setting)
-    ? (CLIENT_SETTING_TRAVEL as Readonly<Record<string, Travel>>)[setting.slice("client.".length)]
-    : (SERVER_SETTING_TRAVEL as Readonly<Record<string, Travel>>)[setting];
+const travelOf = (setting: string): Travel | undefined => {
+  if (isClientSetting(setting)) {
+    return (CLIENT_SETTING_TRAVEL as Readonly<Record<string, Travel>>)[
+      setting.slice("client.".length)
+    ];
+  }
+  const account = parseAccountSetting(setting);
+  return account === null
+    ? (SERVER_SETTING_TRAVEL as Readonly<Record<string, Travel>>)[setting]
+    : ACCOUNT_SETTING_TRAVEL[account.name];
+};
 
 /** Whether an entry of this key gives power; see `Travel`. */
 export const isPowerEntry = (key: string) =>
@@ -233,19 +248,67 @@ const field = (tree: unknown, path: string): Json | undefined =>
 /** Reads settings in the JSON form entries hold. */
 function settingReader(settings: ServerSettings) {
   const encoded = encodeSettings(settings);
-  return (setting: string): Json | undefined =>
+  const read = (setting: string): Json | undefined =>
     // Unset, the machine follows its older worktree rules; two machines compare by those.
     setting === "worktreeCleanup" && settings.worktreeCleanup === null
       ? ({ mode: "custom", rules: { ...resolveWorktreeCleanup(settings, null) } } as Json)
       : // The encoder leaves out `defaultThreadEnvMode` while it is null.
         (field(encoded, setting) ?? null);
+  return (setting: string): Json | undefined => {
+    const account = parseAccountSetting(setting);
+    return account === null ? read(setting) : readAccountSetting(settings, account);
+  };
 }
 
-const readDefault = settingReader(DEFAULT_SERVER_SETTINGS);
+const readDefaultSetting = settingReader(DEFAULT_SERVER_SETTINGS);
+const readDefault = (setting: string): Json | undefined => {
+  const account = parseAccountSetting(setting);
+  return account === null ? readDefaultSetting(setting) : ACCOUNT_SETTING_DEFAULTS[account.name];
+};
+
+const isServerSetting = (setting: string) =>
+  SERVER_SETTINGS.has(setting) || parseAccountSetting(setting) !== null;
+
+/** The server's settings, and those of each account the entries name. */
+const serverSettingsIn = (entries: EverywhereSettings): ReadonlySet<string> =>
+  new Set([
+    ...SERVER_SETTINGS,
+    ...Object.keys(entries)
+      .map((key) => parseEverywhereKey(key).setting)
+      .filter((setting) => parseAccountSetting(setting) !== null),
+  ]);
 
 /** A server setting's JSON form, for comparing machines. */
 export const readServerSetting = (settings: ServerSettings, setting: string): Json | undefined =>
-  SERVER_SETTINGS.has(setting) ? settingReader(settings)(setting) : undefined;
+  isServerSetting(setting) ? settingReader(settings)(setting) : undefined;
+
+/** The settings that differ between two states of one server, with their new values. */
+export function changedServerSettings(
+  before: ServerSettings,
+  after: ServerSettings,
+): ReadonlyArray<{ readonly setting: string; readonly value: Json }> {
+  const was = settingReader(before);
+  const is = settingReader(after);
+  return [...SERVER_SETTINGS].flatMap((setting) => {
+    const value = is(setting);
+    return value === undefined || sameValue(was(setting), value) ? [] : [{ setting, value }];
+  });
+}
+
+/** `settings` as a machine would have them that holds `valueOf` each setting. */
+export function withServerSettings(
+  settings: ServerSettings,
+  valueOf: (setting: string) => Json | undefined,
+): ServerSettings {
+  let current = settings;
+  for (const setting of SERVER_SETTINGS) {
+    const value = valueOf(setting);
+    if (value === undefined || sameValue(value, settingReader(current)(setting))) continue;
+    const patch = serverSettingPatch(setting, value);
+    if (patch !== null) current = applyServerSettingsPatch(current, patch);
+  }
+  return current;
+}
 
 /** What a project on this server holds of its own, in the same form. */
 export const readProjectSetting = (
@@ -277,7 +340,7 @@ export function projectOverridePatch(
 const isKnownEntry = (key: string) => {
   const { setting, scope } = parseEverywhereKey(key);
   if (scope.kind === "project") return PROJECT_SETTINGS.has(setting);
-  return isClientSetting(setting) || SERVER_SETTINGS.has(setting);
+  return isClientSetting(setting) || isServerSetting(setting);
 };
 
 export interface EverywhereHost {
@@ -332,11 +395,14 @@ function recordOwnChanges(
   if (machineId !== null) {
     const was = settingReader(before);
     const is = settingReader(after);
-    for (const setting of SERVER_SETTINGS) {
+    for (const setting of serverSettingsIn(entries)) {
+      const account = parseAccountSetting(setting);
+      if (account !== null && !changedAccountSetting(before, after, account)) continue;
       const everywhere = valueOnMachine(entries, setting, null);
       if (valueOnMachine(entries, setting, machineId) === undefined) continue;
       const value = is(setting);
-      if (value === undefined || sameValue(was(setting), value)) continue;
+      const old = was(setting);
+      if (value === undefined || old === undefined || sameValue(old, value)) continue;
       entries = setEverywhereEntry(
         entries,
         setting,
@@ -368,13 +434,20 @@ function applyMachineValues(
 ): ServerSettings {
   let current = settings;
   let read = settingReader(current);
-  for (const setting of SERVER_SETTINGS) {
+  for (const setting of serverSettingsIn(entries)) {
     const value = valueOnMachine(entries, setting, host.machineId);
     if (value === undefined || sameValue(value, read(setting))) continue;
     if (host.accepts?.(setting) === false) continue;
-    const patch = serverSettingPatch(setting, value);
-    if (patch === null) continue;
-    current = applyServerSettingsPatch(current, patch);
+    const account = parseAccountSetting(setting);
+    if (account !== null) {
+      // The machine does not have this account; its entry waits.
+      if (read(setting) === undefined) continue;
+      current = applyAccountSetting(current, account, value);
+    } else {
+      const patch = serverSettingPatch(setting, value);
+      if (patch === null) continue;
+      current = applyServerSettingsPatch(current, patch);
+    }
     read = settingReader(current);
   }
   return current;
@@ -420,7 +493,7 @@ export function keepFileEdits(settings: ServerSettings, host: EverywhereHost): S
   const is = settingReader(settings);
   const should = settingReader(expected);
   let entries = settings.everywhere;
-  for (const setting of SERVER_SETTINGS) {
+  for (const setting of serverSettingsIn(entries)) {
     const value = is(setting);
     if (value === undefined || sameValue(value, should(setting))) continue;
     if (valueOnMachine(entries, setting, machineId) === undefined) continue;

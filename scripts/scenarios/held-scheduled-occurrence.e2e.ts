@@ -43,13 +43,13 @@ test(
       });
 
       await t3.open("/settings/scheduled-tasks");
-      await screen.getByRole("button", "New task").tap();
+      await screen.getByRole("button", "New automation").tap();
       await screen.getByRole("textbox", "Name").fill("Held recurring task");
       await screen.getByRole("combobox", "Destination").tap();
-      await screen.getByRole("option", "One thread, continuing the conversation").tap();
-      await screen.getByRole("combobox", "Destination thread").tap();
+      await screen.getByRole("option", "Continues the same session").tap();
+      await screen.getByRole("combobox", "Session to post in").tap();
       await screen.getByRole("option", "Waiting scheduled thread").tap();
-      await screen.getByRole("textbox", "Prompt").fill("Scheduled check prompt");
+      await screen.getByRole("textbox", "Message").fill("Scheduled check prompt");
       await screen.getByRole("button", "Every interval").tap();
       await screen.getByRole("spinbutton", "Run every").fill("1");
       await screen.getByRole("button", "Create task").tap();

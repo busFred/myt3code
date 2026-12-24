@@ -44,6 +44,8 @@ export const AuthSessionRecord = Schema.Struct({
   revokedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   /** The lifetime it was issued or renewed with, which a sliding session keeps; NULL: default. */
   renewalWindow: Schema.NullOr(AuthSessionLifetime),
+  /** The DPoP key it is bound to, if any. */
+  proofKeyThumbprint: Schema.NullOr(Schema.String),
 });
 export type AuthSessionRecord = typeof AuthSessionRecord.Type;
 
@@ -190,6 +192,7 @@ const AuthSessionDbRow = Schema.Struct({
   lastConnectedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   revokedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   renewalWindow: Schema.NullOr(Schema.fromJsonString(AuthSessionLifetime)),
+  proofKeyThumbprint: Schema.NullOr(Schema.String),
 });
 
 const AuthSessionRawDbRow = Schema.Struct({
@@ -208,6 +211,7 @@ const AuthSessionRawDbRow = Schema.Struct({
   lastConnectedAt: Schema.Unknown,
   revokedAt: Schema.Unknown,
   renewalWindow: Schema.Unknown,
+  proofKeyThumbprint: Schema.Unknown,
 });
 
 const decodeAuthSessionDbRow = Schema.decodeUnknownEffect(AuthSessionDbRow);
@@ -231,6 +235,7 @@ function toAuthSessionRecord(row: typeof AuthSessionDbRow.Type): AuthSessionReco
     lastConnectedAt: row.lastConnectedAt,
     revokedAt: row.revokedAt,
     renewalWindow: row.renewalWindow,
+    proofKeyThumbprint: row.proofKeyThumbprint,
   };
 }
 
@@ -318,7 +323,8 @@ export const make = Effect.gen(function* () {
           expires_at AS "expiresAt",
           last_connected_at AS "lastConnectedAt",
           revoked_at AS "revokedAt",
-          renewal_window_json AS "renewalWindow"
+          renewal_window_json AS "renewalWindow",
+          proof_key_thumbprint AS "proofKeyThumbprint"
         FROM auth_sessions
         WHERE session_id = ${sessionId}
       `,
@@ -363,7 +369,8 @@ export const make = Effect.gen(function* () {
           expires_at AS "expiresAt",
           last_connected_at AS "lastConnectedAt",
           revoked_at AS "revokedAt",
-          renewal_window_json AS "renewalWindow"
+          renewal_window_json AS "renewalWindow",
+          proof_key_thumbprint AS "proofKeyThumbprint"
         FROM auth_sessions
         WHERE revoked_at IS NULL
           AND (expires_at > ${now} OR ${sql.in("session_id", connectedSessionIds)})

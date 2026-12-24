@@ -107,6 +107,7 @@ export const SERVER_SETTING_TRAVEL = {
   environmentName: "here",
   requireConnectDeviceApproval: "here",
   enablePreviewTunnel: "here",
+  allowLinkedAgents: "here",
   guestSharingEnabled: "here",
   observability: "here",
   // Sign-ins, secrets and programs.
@@ -252,6 +253,11 @@ export const CLIENT_SETTING_TRAVEL = {
   appearanceMode: "shared",
   hiddenNavigationEntries: "shared",
   typographyAdvanced: "shared",
+  resizeImageAttachments: "shared",
+  // Consent to send recordings or their text away.
+  voiceRawAudio: "power",
+  voiceCleanup: "power",
+  closeWindowBehavior: "shared",
 
   appearanceDefaultsVersion: "here",
   onboardingCompletedAt: "here",
@@ -281,9 +287,21 @@ export const CLIENT_SETTING_TRAVEL = {
   | "theme"
   | "appearanceMode"
   | "hiddenNavigationEntries"
-  | "typographyAdvanced",
+  | "typographyAdvanced"
+  | "resizeImageAttachments"
+  | "voiceRawAudio"
+  | "voiceCleanup"
+  | "closeWindowBehavior",
   Travel
 >;
+
+/** What each account has of its own, by its id. Models added by name stay: they carry options. */
+export const ACCOUNT_SETTING_TRAVEL = {
+  accountHiddenModels: "shared",
+  accountStarredModels: "shared",
+  accountModelOrder: "shared",
+  accountIdleCompaction: "shared",
+} as const satisfies Readonly<Record<string, Travel>>;
 
 export const settingsThatTravel = (table: Readonly<Record<string, Travel>>): readonly string[] =>
   Object.keys(table).filter((key) => table[key] !== "here");
