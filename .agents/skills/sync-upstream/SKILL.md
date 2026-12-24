@@ -248,6 +248,15 @@ vp test run apps/web/src/chatPaneLayout.logic.test.ts apps/web/src/toolTabBridge
 vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'opens tools as tabs beside the chat|gives a window its own tabs'
 ```
 
+**"Needs you" is the first thing in the session list:** each session that waits for the owner is moved
+there, also a pinned one or one in a closed project: standing still in yellow, going on in blue, no
+state word, one flash when it arrives. Expect a passing test and the header, the rows and the flash:
+
+```bash
+vp test run apps/web/src/components/sidebar/needsYou.logic.test.ts
+grep -nE 'key="needs-you-header"|\.\.\.needsYou\.map\(\(\{ key, thread, kind|flashNeedsYou\(' apps/web/src/components/Sidebar.tsx
+```
+
 **After a restart** every separate window is back, and the tab used last is in front, not a new
 thread. Expect `!== false` in the first line and two lines from the second:
 

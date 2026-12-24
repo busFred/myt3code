@@ -248,6 +248,8 @@ export type SidebarSessionControlsProps = Omit<
   serverEnvironmentId: EnvironmentId | null;
   /** Set on the open session's row, whose detail the chat already loaded. */
   tasksLoaded: boolean;
+  /** The row's start holds something else, so the button that opens the items sits at its end. */
+  buttonAtEnd: boolean;
 };
 
 export function SidebarSessionControls(props: SidebarSessionControlsProps) {
@@ -306,7 +308,11 @@ export function SidebarSessionControls(props: SidebarSessionControlsProps) {
             }}
             className={cn(
               "absolute top-0.5 flex size-4 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              props.inProjectFolder ? "start-2.5" : "start-0.5",
+              props.buttonAtEnd
+                ? "end-1 top-1.5"
+                : props.inProjectFolder
+                  ? "start-2.5"
+                  : "start-0.5",
             )}
           />
         }

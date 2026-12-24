@@ -49,12 +49,16 @@ import {
   CircleCheckIcon,
   CircleDashedIcon,
   CircleDotDashedIcon,
+  CircleQuestionMarkIcon,
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
   GripVerticalIcon,
+  HandIcon,
+  MessageSquareIcon,
   PinIcon,
   PinOffIcon,
+  ShieldCheckIcon,
   SquarePenIcon,
   TerminalIcon,
   Undo2Icon,
@@ -160,6 +164,7 @@ import {
   SidebarThreadHostPressureLine,
 } from "./SidebarThreadHostPressure";
 import { MiddleTruncate } from "../ui/middle-truncate";
+import type { NeedsYouKind } from "./needsYou.logic";
 import {
   resolveSidebarStatusDot,
   SidebarDottedIcon,
@@ -927,8 +932,51 @@ export function ThreadTopStatusLabel(props: {
   );
 }
 
+const NEEDS_YOU_ICONS = {
+  approval: ShieldCheckIcon,
+  input: CircleQuestionMarkIcon,
+  beside: CircleQuestionMarkIcon,
+  action: HandIcon,
+  request: MessageSquareIcon,
+} satisfies Record<NeedsYouKind, typeof HandIcon>;
+
+function needsYouLabel(gt: ReturnType<typeof useGT>, kind: NeedsYouKind) {
+  switch (kind) {
+    case "approval":
+      return gt`Needs your approval`;
+    case "input":
+      return gt`Asks a question and waits`;
+    case "beside":
+      return gt`Asks a question and goes on`;
+    case "action":
+      return gt`Waits for something only you can do`;
+    case "request":
+      return gt`A guest's message waits for you`;
+  }
+}
+
+// The edge is a border, the one part of these colors a contrast theme keeps.
+function needsYouSurfaceClassName(kind: NeedsYouKind, current: boolean) {
+  return cn(
+    "text-sidebar-foreground before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:border-s-3",
+    kind === "beside"
+      ? cn(
+          "before:border-info",
+          current ? "bg-info/40 ring-1 ring-inset ring-info" : "bg-info/20 hover:bg-info/28",
+        )
+      : cn(
+          "before:border-attention-edge",
+          current
+            ? "bg-attention/50 ring-1 ring-inset ring-attention-edge"
+            : "bg-attention/26 hover:bg-attention/36",
+        ),
+  );
+}
+
 type SidebarThreadRowProps = {
   sessionRow?: boolean;
+  /** What the session waits for, on its row in the Needs you section. */
+  needsYou?: NeedsYouKind | undefined;
   /** The color of the project folder this row sits in. */
   projectColor?: ProjectIconColor | undefined;
   onMovePin?: ((key: string, over: string | number, preview?: boolean) => boolean) | undefined;
@@ -1322,6 +1370,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     },
   )}`;
   const sectionLabel = props.sectionNeedsUser ? gt`A thread in its sections needs you` : null;
+  const { needsYou } = props;
+  const waitLabel = needsYou ? needsYouLabel(gt, needsYou) : null;
   // The status takes the time's place, wherever the layout puts the time.
   const statusNode = pendingSync ? (
     <PendingSyncLabel />
@@ -1348,7 +1398,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       statusLines={
         props.sessionRow ? (
           <>
-            {statusNode ? <div>{statusNode}</div> : null}
+            {waitLabel ? (
+              <div className="font-medium">{waitLabel}</div>
+            ) : statusNode ? (
+              <div>{statusNode}</div>
+            ) : null}
             {runningSubagents > 0 ? <div>{subagentsLabel}</div> : null}
             {sectionLabel ? <div>{sectionLabel}</div> : null}
           </>
@@ -1496,21 +1550,25 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     variantAction === "unsettle" &&
       !props.isActive &&
       "[&:not(:hover):not(:focus-within)_*:not(.live-activity-focus_*)]:text-secondary-label",
-    props.isActive
-      ? cn(
-          "text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
-          props.sessionRow ? "bg-sidebar-row-selected" : "bg-sidebar-row-active",
-        )
-      : isSelected || props.sweepAction !== null
-        ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
-        : hasUnsentDraft
-          ? cn(
-              groupTint ? groupedDraftSurfaceClassName : draftSurfaceClassName,
-              "text-sidebar-foreground",
-            )
-          : shouldRecede
-            ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-            : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
+    props.isActive &&
+      "forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
+    needsYou
+      ? needsYouSurfaceClassName(needsYou, props.isActive || isSelected)
+      : props.isActive
+        ? cn(
+            "text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70",
+            props.sessionRow ? "bg-sidebar-row-selected" : "bg-sidebar-row-active",
+          )
+        : isSelected || props.sweepAction !== null
+          ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
+          : hasUnsentDraft
+            ? cn(
+                groupTint ? groupedDraftSurfaceClassName : draftSurfaceClassName,
+                "text-sidebar-foreground",
+              )
+            : shouldRecede
+              ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+              : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
     shouldRecede &&
       !props.sessionRow &&
       (status === "preparing" || status === "working") &&
@@ -1556,7 +1614,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
-    statusLabel: pendingSync ? gt`Pending` : (topStatus?.label ?? null),
+    statusLabel: pendingSync ? gt`Pending` : (waitLabel ?? topStatus?.label ?? null),
     projectDisplayName: props.projectDisplayName,
     // A session row shows these only in its tooltip.
     details: props.sessionRow
@@ -2037,18 +2095,32 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
   // The pin sits after a leading project icon, where it sat before the line could be arranged.
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
-  const sessionIcon = props.sessionRow ? (
-    <SidebarAgentIcon
-      dot={
-        props.sectionNeedsUser
-          ? "attention"
-          : pendingSync
-            ? "waiting"
-            : resolveSidebarStatusDot(status, isUnread)
-      }
-      provider={providerEntry}
-    />
-  ) : null;
+  const sessionDot = needsYou
+    ? needsYou === "beside"
+      ? "working"
+      : "attention"
+    : props.sectionNeedsUser
+      ? "attention"
+      : pendingSync
+        ? "waiting"
+        : resolveSidebarStatusDot(status, isUnread);
+  const NeedsYouIcon = needsYou ? NEEDS_YOU_ICONS[needsYou] : null;
+  const sessionIcon = !props.sessionRow ? null : NeedsYouIcon && projectFavicon ? (
+    <>
+      <NeedsYouIcon
+        aria-hidden
+        className={cn(
+          "mt-0.5 size-3.5 shrink-0",
+          needsYou === "beside" ? "text-info-foreground" : "text-attention-foreground",
+        )}
+      />
+      <SidebarDottedIcon dot={sessionDot} className="mt-px">
+        {projectFavicon}
+      </SidebarDottedIcon>
+    </>
+  ) : (
+    <SidebarAgentIcon dot={sessionDot} provider={providerEntry} />
+  );
   const sessionTime =
     variantAction === "unsnooze" && props.snoozedUntil !== null ? (
       <span className="inline-flex items-center gap-1 text-info-foreground">
@@ -2060,7 +2132,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ) : (
       activityTime
     );
-  const sessionProject = props.sessionRow && props.section === "pinned" ? props.project : null;
+  const sessionProject =
+    props.sessionRow && props.section === "pinned" && !needsYou ? props.project : null;
   const metaLine = (props.sessionRow ? sessionProject === null : bottomFolds) ? null : (
     <div
       className={cn(
@@ -2110,6 +2183,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       sectionRevealKey={props.sectionRevealKey ?? null}
       familyMounted={props.isActive}
       inProjectFolder={!!inProjectFolder}
+      buttonAtEnd={needsYou !== undefined}
       providerEntries={props.sessionProviderEntries ?? NO_PROVIDER_ENTRIES}
       onNavigate={props.onThreadClick}
     />
@@ -2244,11 +2318,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 // Session rows step in just past their chats chevron, under the project icon.
                 outline
                   ? "ps-3"
-                  : props.sessionRow
-                    ? inProjectFolder
-                      ? "ps-6.5"
-                      : "ps-5"
-                    : inFolder && "ps-9",
+                  : needsYou
+                    ? cn("ps-2", nestedChats !== null && "pe-6")
+                    : props.sessionRow
+                      ? inProjectFolder
+                        ? "ps-6.5"
+                        : "ps-5"
+                      : inFolder && "ps-9",
               )}
               onClick={handleClick}
               onAuxClick={props.sessionRow ? handleClick : undefined}
