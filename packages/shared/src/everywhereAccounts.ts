@@ -1,4 +1,5 @@
 import {
+  EVERYWHERE_ENTRY_FIELDS,
   IdleCompactionMode,
   ProviderInstanceId,
   resolveIdleCompaction,
@@ -147,8 +148,4 @@ export const changedAccountSetting = (
 
 /** Where a server keeps it, for an administrator's locks. */
 export const accountSettingField = (name: AccountSettingName): keyof ServerSettings =>
-  name === "accountIdleCompaction"
-    ? "providerInstances"
-    : name === "accountStarredModels"
-      ? "favorites"
-      : "providerModelPreferences";
+  EVERYWHERE_ENTRY_FIELDS[name];

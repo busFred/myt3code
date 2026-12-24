@@ -1961,6 +1961,8 @@ export const ServerSettings = Schema.Struct({
   ),
   /** Values for everywhere and their differences; the other fields hold what applies here. */
   everywhere: ReadableEverywhereSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  /** The user's other machines: the only ones this server takes `everywhere` from. */
+  ownMachines: Schema.Array(EnvironmentId).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   /** Installed with `everywhere`: a setting still at its default takes the value from there. */
   joinedEverywhereNew: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   environmentIcon: ForwardCompatibleNullable(EnvironmentMachineKind).pipe(
@@ -2725,6 +2727,7 @@ export const ServerSettingsPatch = Schema.Struct({
   sharedDeviceSettings: Schema.optionalKey(SharedDeviceSettings),
   /** Merged per entry, the newest wins; it also changes the settings the entries name. */
   everywhere: Schema.optionalKey(EverywhereSettings),
+  ownMachines: Schema.optionalKey(Schema.Array(EnvironmentId).check(Schema.isMaxLength(128))),
   environmentIcon: Schema.optionalKey(Schema.NullOr(EnvironmentMachineKind)),
   environmentName: Schema.optionalKey(EnvironmentName),
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(ThreadEnvMode)),
@@ -2832,6 +2835,38 @@ function carriesProjectScripts(patch: ServerSettingsPatch): boolean {
   );
 }
 
+/** The settings field an entry changes, by its name before the first dot, where the two differ. */
+export const EVERYWHERE_ENTRY_FIELDS = {
+  accountHiddenModels: "providerModelPreferences",
+  accountModelOrder: "providerModelPreferences",
+  accountStarredModels: "favorites",
+  accountIdleCompaction: "providerInstances",
+} as const satisfies Readonly<Record<string, keyof ServerSettings>>;
+
+/**
+ * An entry changes the setting it names, so it takes what writing that setting takes. It also
+ * reaches the user's other machines, so it takes managing access as well.
+ */
+function requiredScopesForEverywhereEntry(
+  key: string,
+  value: unknown,
+): ReadonlyArray<AuthEnvironmentScope> {
+  const [name = ""] = key.split(/[@.]/, 1);
+  if (name === "client") return [AuthAccessWriteScope, AuthSettingsWriteScope];
+  const field = Object.hasOwn(EVERYWHERE_ENTRY_FIELDS, name)
+    ? EVERYWHERE_ENTRY_FIELDS[name as keyof typeof EVERYWHERE_ENTRY_FIELDS]
+    : name;
+  if (field === "everywhere" || !Object.hasOwn(ServerSettings.fields, field)) {
+    return [
+      AuthAccessWriteScope,
+      AuthSettingsWriteScope,
+      AuthProvidersManageScope,
+      AuthOrchestrationOperateScope,
+    ];
+  }
+  return [AuthAccessWriteScope, ...requiredScopesForServerSettingsPatch({ [field]: value })];
+}
+
 export function requiredScopesForServerSettingsPatch(
   patch: ServerSettingsPatch,
 ): ReadonlyArray<AuthEnvironmentScope> {
@@ -2839,17 +2874,16 @@ export function requiredScopesForServerSettingsPatch(
     patch.removeProjectMcpServer !== undefined || patch.setProjectMcpServer !== undefined;
   let changesSettings = false;
   let changesAccess = false;
-  // An entry changes the setting it names, so it takes what writing that setting takes.
-  const everywhereScopes = Object.entries(patch.everywhere ?? {}).flatMap(([key, { value }]) => {
-    const [setting = ""] = key.split(/[@.]/, 1);
-    return requiredScopesForServerSettingsPatch({ [setting]: value ?? null });
-  });
+  const everywhereScopes = Object.entries(patch.everywhere ?? {}).flatMap(([key, { value }]) =>
+    requiredScopesForEverywhereEntry(key, value ?? null),
+  );
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined || key === "everywhere") continue;
     if (
       key === "requireConnectDeviceApproval" ||
       key === "enablePreviewTunnel" ||
-      key === "allowLinkedAgents"
+      key === "allowLinkedAgents" ||
+      key === "ownMachines"
     ) {
       changesAccess = true;
     } else if (
