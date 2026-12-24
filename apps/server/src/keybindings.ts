@@ -1069,7 +1069,11 @@ export const layerWithPresets = Layer.effect(
             isNew: current.joinedEverywhereNew,
           })),
         ),
-        save: (entries) => settings.updateSettings({ everywhere: entries }),
+        save: (entries) =>
+          Effect.map(
+            settings.updateSettings({ everywhere: entries }),
+            ({ everywhere }) => everywhere,
+          ),
       },
     });
   }),
