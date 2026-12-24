@@ -38,6 +38,10 @@ export const agentFilesEnvironment = {
     label: "environment-data:agent-files:import-skill",
     tag: WS_METHODS.agentFilesImportSkill,
   }),
+  remove: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:agent-files:remove",
+    tag: WS_METHODS.agentFilesRemove,
+  }),
   linkRepository: createEnvironmentRpcCommand(connectionAtomRuntime, {
     label: "environment-data:agent-files:link-repository",
     tag: WS_METHODS.agentFilesLinkRepository,

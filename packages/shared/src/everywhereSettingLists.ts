@@ -74,6 +74,9 @@ export const SERVER_SETTING_TRAVEL = {
   agentFeedback: "power",
   enableProviderUpdateChecks: "shared",
   autoUpdateProviders: "power",
+  // Shortcuts can run a project's actions, but both name commands the app has anyway.
+  keybindingPreset: "shared",
+  keybindingProfiles: "shared",
 
   // Bookkeeping, and older names of settings above.
   everywhere: "here",
@@ -148,6 +151,13 @@ export const SERVER_SETTING_TRAVEL = {
 export const CLIENT_SETTING_TRAVEL = {
   notificationMode: "shared",
   inAppNotificationsEnabled: "shared",
+  notifyNeedsYouAlert: "shared",
+  notifyNeedsYouSound: "shared",
+  notifyNeedsYouVolume: "shared",
+  notifyFinishedAlert: "shared",
+  notifyFinishedSound: "shared",
+  notifyFinishedVolume: "shared",
+  notifySoundsEvenLoudness: "shared",
   diffColorScheme: "shared",
   layoutMode: "shared",
   chatWidth: "shared",
@@ -155,6 +165,9 @@ export const CLIENT_SETTING_TRAVEL = {
   chatColumnsFit: "shared",
   chatLineWidth: "shared",
   chatMinLineWidth: "shared",
+  chatColumnsWhenNarrow: "shared",
+  chatColumnsButtonScope: "shared",
+  projectColorMode: "shared",
   htmlPreviewWidth: "shared",
   usageLimitsShowUsed: "shared",
   effortDisplay: "shared",

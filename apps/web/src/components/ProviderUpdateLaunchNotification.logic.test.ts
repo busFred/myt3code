@@ -11,7 +11,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   canOneClickUpdateProviderCandidate,
   getProviderUpdateRunToastView,
-  getProviderUpdateSidebarPillView,
+  getProviderUpdateRows,
   isProviderUpdateCandidate,
   isProviderSettingsUpdateCandidate,
   reuseProviderUpdateCandidates,
@@ -126,19 +126,11 @@ describe("provider update launch notification logic", () => {
       output: null,
     });
     expect(
-      getProviderUpdateSidebarPillView(
-        [
-          { ...copilot, updateState: failed(laterCheckedAt) },
-          { ...other, updateState: failed(checkedAt) },
-        ],
-        { visibleAfterIso: sessionStartedAt },
-      ),
-    ).toMatchObject({
-      key: `failed:acpRegistry:acpRegistry_github_copilot:${laterCheckedAt}:Update failed: offline|failed:acpRegistry:acpRegistry_other_agent:${checkedAt}:Update failed: offline`,
-      title: "2 provider updates failed",
-      description:
-        "GitHub Copilot and ACP Registry failed to update. Check provider settings for details.",
-    });
+      getProviderUpdateRows([
+        { ...copilot, updateState: failed(laterCheckedAt) },
+        { ...other, updateState: failed(checkedAt) },
+      ]).map(({ name }) => name),
+    ).toEqual(["GitHub Copilot", "ACP Registry"]);
     expect(
       getProviderUpdateRunToastView([
         {
@@ -172,51 +164,44 @@ describe("provider update launch notification logic", () => {
     expect(isProviderSettingsUpdateCandidate(manual)).toBe(false);
   });
 
-  it("shows a newer success before falling back to an older failure", () => {
+  it("keeps a failed update listed beside newer ones until it is dismissed", () => {
+    const updating = (
+      name: string,
+      status: "queued" | "running" | "succeeded" | "failed",
+      time: string | null,
+    ) =>
+      provider({
+        driver: driver(name),
+        updateState: {
+          status,
+          startedAt: status === "queued" ? null : checkedAt,
+          finishedAt: time,
+          message: status === "failed" ? "Update command exited with code 1." : null,
+          output: null,
+        },
+      });
     const providers = [
-      provider({
-        driver: driver("claudeAgent"),
-        updateState: {
-          status: "failed",
-          startedAt: checkedAt,
-          finishedAt: checkedAt,
-          message: "Update command exited with code 1.",
-          output: null,
-        },
-      }),
-      provider({
-        driver: driver("codex"),
-        version: "1.2.0",
-        latestVersion: "1.2.0",
-        advisoryStatus: "current",
-        updateState: {
-          status: "succeeded",
-          startedAt: laterCheckedAt,
-          finishedAt: laterCheckedAt,
-          message: "Provider updated.",
-          output: null,
-        },
-      }),
-    ] satisfies ReadonlyArray<ServerProvider>;
-
-    const successView = getProviderUpdateSidebarPillView(providers, {
-      visibleAfterIso: sessionStartedAt,
-    });
-    expect(successView).toMatchObject({
-      key: "succeeded:codex:2026-04-23T10:01:00.000Z:Provider updated.",
-      tone: "success",
-      title: "Codex updated: v1.2.0",
-    });
-
-    const failureView = getProviderUpdateSidebarPillView(providers, {
-      visibleAfterIso: sessionStartedAt,
-      dismissedKeys: new Set(["succeeded:codex:2026-04-23T10:01:00.000Z:Provider updated."]),
-    });
-    expect(failureView).toMatchObject({
-      key: "failed:claudeAgent:2026-04-23T10:00:00.000Z:Update command exited with code 1.",
-      tone: "error",
-      title: "Claude v1.1.0 update failed",
-    });
+      updating("opencode", "queued", null),
+      updating("claudeAgent", "failed", checkedAt),
+      updating("codex", "succeeded", laterCheckedAt),
+      updating("cursor", "running", null),
+      updating("grok", "failed", "2026-04-23T09:00:00.000Z"),
+    ];
+    const rows = getProviderUpdateRows(providers, { visibleAfterIso: sessionStartedAt });
+    expect(rows.map(({ key, status }) => [key, status])).toEqual([
+      ["cursor", "running"],
+      ["claudeAgent", "failed"],
+      ["codex", "done"],
+      ["opencode", "waiting"],
+    ]);
+    const failed = rows.find(({ status }) => status === "failed")!;
+    expect(failed.detail).toBe("Update command exited with code 1.");
+    expect(
+      getProviderUpdateRows(providers, {
+        visibleAfterIso: sessionStartedAt,
+        dismissedKeys: new Set([failed.dismissKey!]),
+      }).map(({ key }) => key),
+    ).toEqual(["cursor", "codex", "opencode"]);
   });
 });
 

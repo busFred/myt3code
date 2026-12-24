@@ -25,6 +25,7 @@ import {
   resolveProviderInstanceEnabled,
   type SkillAddedResult,
   type SkillCreateInput,
+  type SkillFileRemoveInput,
   type SkillImportInput,
   type SkillRepository,
   type SkillRepositoryInput,
@@ -90,6 +91,7 @@ const decodeManifest = Schema.decodeUnknownOption(
 
 interface Repository {
   readonly name: string;
+  readonly agent?: string;
   readonly path: string;
   readonly editable: boolean;
   readonly linked: boolean;
@@ -117,15 +119,18 @@ interface RealRoots {
 const fail = (failure: AgentFilesError["failure"], message: string, cause?: unknown) =>
   new AgentFilesError({ failure, message, ...(cause === undefined ? {} : { cause }) });
 
+const isAgentFilesError = Schema.is(AgentFilesError);
 const errorCode = (cause: unknown) => (cause as NodeJS.ErrnoException | undefined)?.code;
 
 const attempt = <A>(message: string, run: () => Promise<A>) =>
   Effect.tryPromise({
     try: run,
-    catch: (cause) =>
-      errorCode(cause) === "EEXIST"
+    catch: (cause) => {
+      if (isAgentFilesError(cause)) return cause;
+      return errorCode(cause) === "EEXIST"
         ? fail("already_exists", "Something with this name is already there.", cause)
-        : fail("operation_failed", message, cause),
+        : fail("operation_failed", message, cause);
+    },
   });
 
 const orNull = <A>(promise: Promise<A>): Promise<A | null> => promise.catch(() => null);
@@ -195,7 +200,9 @@ async function listFolder(path: Path.Path, roots: RealRoots, folder: string) {
       } else if (entry.isSymbolicLink()) {
         const real = await orNull(NodeFSP.realpath(target));
         const opens = real !== null && accessTo(path, roots, real).known && (await isFile(real));
-        entries.push({ path: relative, kind: opens ? "file" : "link" });
+        entries.push(
+          opens ? { path: relative, kind: "file", isLink: true } : { path: relative, kind: "link" },
+        );
       }
     }
   };
@@ -239,6 +246,47 @@ async function repositoryFolders(path: Path.Path, root: string) {
   return { name, folders: [] };
 }
 
+const foldersIn = async (folder: string) =>
+  ((await orNull(NodeFSP.readdir(folder, { withFileTypes: true }))) ?? [])
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+    .map((entry) => entry.name)
+    .toSorted((left, right) => left.localeCompare(right));
+
+/**
+ * Codex runs plugins from `plugins/cache/<marketplace>/<plugin>/<version>`. An update can leave the
+ * version before it there, so the one installed last counts.
+ */
+async function codexRepositories(path: Path.Path, codexHome: string) {
+  const cache = await orNull(NodeFSP.realpath(path.join(codexHome, "plugins", "cache")));
+  if (cache === null) return [];
+  const repositories: Array<Repository> = [];
+  for (const marketplace of await foldersIn(cache)) {
+    const folders: Array<{ readonly name: string; readonly path: string }> = [];
+    for (const plugin of await foldersIn(path.join(cache, marketplace))) {
+      const versions: Array<{ readonly path: string; readonly at: number }> = [];
+      for (const version of await foldersIn(path.join(cache, marketplace, plugin))) {
+        const folder = path.join(cache, marketplace, plugin, version);
+        if (!(await isFolder(path.join(folder, "skills")))) continue;
+        versions.push({ path: folder, at: (await NodeFSP.stat(folder)).mtimeMs });
+      }
+      const latest = versions.toSorted((left, right) => right.at - left.at)[0];
+      if (latest !== undefined) folders.push({ name: plugin, path: latest.path });
+    }
+    if (folders.length > 0) {
+      repositories.push({
+        name: marketplace,
+        agent: "Codex",
+        path: path.join(cache, marketplace),
+        editable: false,
+        linked: false,
+        usedFromCopy: false,
+        folders,
+      });
+    }
+  }
+  return repositories;
+}
+
 export class AgentFiles extends Context.Service<
   AgentFiles,
   {
@@ -262,6 +310,11 @@ export class AgentFiles extends Context.Service<
     readonly importSkill: (
       input: SkillImportInput,
     ) => Effect.Effect<SkillAddedResult, AgentFilesError>;
+    /**
+     * Deletes a skill of the user's own, or something in one, for good. A link goes and what it
+     * leads to stays; nothing is deleted through one.
+     */
+    readonly remove: (input: SkillFileRemoveInput) => Effect.Effect<void, AgentFilesError>;
     /** Lists a repository's working copy, so its skills can be edited. */
     readonly linkRepository: (input: SkillRepositoryInput) => Effect.Effect<void, AgentFilesError>;
     /** Forgets a linked working copy and leaves its files alone. */
@@ -491,7 +544,11 @@ const make = Effect.gen(function* () {
             });
           }
         }
-        return { linked, installed: [...installed.values()] };
+        const codexPlugins: Array<Repository> = [];
+        for (const codexHome of unique(codexHomes)) {
+          codexPlugins.push(...(await codexRepositories(path, codexHome)));
+        }
+        return { linked, installed: [...installed.values(), ...codexPlugins] };
       });
       return { home, own, instructionPaths, ...repositories };
     },
@@ -572,35 +629,52 @@ const make = Effect.gen(function* () {
           ),
         });
       }
-      const ownSkills = new Map<string, AgentFileFolder>();
+      const ownFolders: Array<{
+        readonly name: string;
+        readonly path: string;
+        readonly real: string | null;
+        readonly isLink: boolean;
+        readonly agents: ReadonlyArray<string>;
+      }> = [];
       for (const [folder, agents] of found.own) {
-        const names = (await orNull(NodeFSP.readdir(folder))) ?? [];
-        for (const name of names) {
+        for (const entry of (await orNull(NodeFSP.readdir(folder, { withFileTypes: true }))) ??
+          []) {
+          const { name } = entry;
           // Claude keeps skills it syncs from the user's account in `synced`.
           if (name.startsWith(".") || (name === "synced" && agents.includes("Claude"))) continue;
           const target = path.join(folder, name);
+          const isLink = entry.isSymbolicLink();
           const real = await orNull(NodeFSP.realpath(target));
-          if (real === null || !(await isFolder(real))) continue;
-          const existing = ownSkills.get(real);
-          if (existing !== undefined) {
-            ownSkills.set(real, {
-              ...existing,
-              agents: [...new Set([...existing.agents, ...agents])],
-            });
-            continue;
-          }
-          const listed = accessTo(path, roots, real).known
-            ? await folderOf(name, target)
+          if (real === null ? !isLink : !(await isFolder(real))) continue;
+          ownFolders.push({ name, path: target, real, isLink, agents });
+        }
+      }
+      const ownSkills = new Map<string, AgentFileFolder>();
+      // The folder itself before the links to it, so deleting the row deletes the skill.
+      for (const { name, path: target, real, isLink, agents } of ownFolders.toSorted(
+        (left, right) => Number(left.isLink) - Number(right.isLink),
+      )) {
+        const key = real ?? target;
+        const existing = ownSkills.get(key);
+        if (existing !== undefined) {
+          ownSkills.set(key, {
+            ...existing,
+            agents: [...new Set([...existing.agents, ...agents])],
+          });
+          continue;
+        }
+        const listed =
+          real !== null && accessTo(path, roots, real).known
+            ? { ...(await folderOf(name, target)), ...(isLink ? { isLink } : {}) }
             : {
                 name,
                 path: target,
                 location: show(target),
-                linksTo: show(real),
+                linksTo: show(real ?? (await NodeFSP.readlink(target))),
                 entries: [],
                 truncated: false,
               };
-          ownSkills.set(real, { ...listed, agents });
-        }
+        ownSkills.set(key, { ...listed, agents });
       }
       return {
         repositories,
@@ -778,6 +852,38 @@ const make = Effect.gen(function* () {
     },
   );
 
+  const remove: AgentFiles["Service"]["remove"] = Effect.fn("AgentFiles.remove")(function* (input) {
+    const outside = fail("outside", "This is not one of your own skills.");
+    if (!path.isAbsolute(input.path) || isNetworkPath(input.path)) return yield* outside;
+    const target = path.resolve(input.path);
+    const found = yield* locations();
+    const roots = yield* realRoots(found);
+    const location = own(found).find(
+      (folder) => target !== folder && isWithinRoot(path, target, folder),
+    );
+    if (
+      location === undefined ||
+      path.relative(location, target).startsWith(".") ||
+      hasGitSegment(path, target)
+    ) {
+      return yield* outside;
+    }
+    yield* attempt("Could not delete this.", async () => {
+      const [realLocation, realParent] = await Promise.all([
+        NodeFSP.realpath(location),
+        NodeFSP.realpath(path.dirname(target)),
+      ]);
+      // A link on the way there would delete in the folder it leads to.
+      const reachedThroughLink =
+        realParent !== path.join(realLocation, path.relative(location, path.dirname(target)));
+      if (reachedThroughLink || !accessTo(path, roots, realParent).editable) throw outside;
+      const real = path.join(realParent, path.basename(target));
+      const entry = await NodeFSP.lstat(real);
+      if (entry.isDirectory()) await NodeFSP.rm(real, { recursive: true });
+      else await NodeFSP.unlink(real);
+    });
+  });
+
   const hostFolder = Effect.fn("AgentFiles.hostFolder")(function* (requested: string) {
     const home = yield* HostProcess.HomeDirectory;
     const folder = expandHomePath(requested.trim(), home);
@@ -915,6 +1021,7 @@ const make = Effect.gen(function* () {
     write,
     createSkill,
     importSkill,
+    remove,
     linkRepository,
     unlinkRepository,
   });

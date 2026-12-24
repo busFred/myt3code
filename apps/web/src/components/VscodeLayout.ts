@@ -11,6 +11,7 @@ export {
 export { sessionScopeKey } from "./sidebar/sidebarSessionChildren.logic";
 export { UsageLimitsHover } from "./usage/UsageLimitsHover";
 export {
+  canMoveToNewWindow,
   closeMissingChatTab,
   isChatOpenInPanes,
   draftsApartFrom,

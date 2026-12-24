@@ -20,6 +20,21 @@ export function settingPlaceLabel({ group, page, section }: SettingPlace, m: Tra
   return parts.filter((part, index) => part !== "" && part !== parts[index - 1]).join(" › ");
 }
 
+// The numbered jumps would fill the results with nine rows of the same.
+const SHORTCUT_ITEMS = [...OLD_ITEMS.values()].filter(
+  (item) => item.id.startsWith("keybinding-") && !/\d$/.test(item.id),
+);
+
+/** Shortcuts whose command matches every word, for "All shortcuts" on the Keyboard page. */
+export function searchShortcuts(query: string, m: Translate): readonly SettingsSearchItem[] {
+  const words = normalizeSearchText(query).split(" ").filter(Boolean);
+  if (words.length === 0) return [];
+  return SHORTCUT_ITEMS.filter((item) => {
+    const name = normalizeSearchText(m(item.title));
+    return words.every((word) => name.includes(word));
+  });
+}
+
 /** The settings that match every word, best name matches first. */
 export function searchSettingPlaces(query: string, m: Translate): readonly SettingPlace[] {
   const wanted = normalizeSearchText(query);

@@ -199,4 +199,53 @@ vp test run apps/web/src/components/chat/ComposerPendingUserInputPanel.navigatio
 vp test run apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx -t 'after Choose'
 ```
 
+**Dragging a tab** shows a "New window" spot at the bottom center, also in a maximized window. It wins
+over splitting the group below. Expect five lines or more:
+
+```bash
+grep -n 'isOverNewWindowSpot\|newWindowSpot' apps/web/src/components/chat/threadContextDrag.ts
+```
+
+**Project colors:** no two projects share a color until all 17 are used, and only the icon shows it
+unless the user picks the rows too. Expect passing tests and `"icon" as const` as the default:
+
+```bash
+grep -A2 'projectColorMode:' packages/contracts/src/settings.ts
+vp test run apps/web/src/projectIdentity.test.ts
+```
+
+**Message columns** stay when a chat gets narrow, and the columns button changes only its own tab.
+Expect `"keep"` and `"tab"` as the defaults, and passing tests:
+
+```bash
+grep -A2 -E 'chatColumns(WhenNarrow|ButtonScope): ' packages/contracts/src/settings.ts
+vp test run apps/web/src/components/chat/canvasStore.test.ts
+```
+
+**Agent updates** show on the update button, never as a bar over it. Expect no file from the first
+line, and passing tests:
+
+```bash
+git ls-files 'apps/web/src/components/sidebar/SidebarProviderUpdatePill*'
+vp test run apps/web/src/components/ProviderUpdateLaunchNotification.logic.test.ts
+```
+
+**Notifications:** "needs you" and "finishes" each have their own alert, sound and volume. The bus bell
+rings for "needs you" unless the user chose otherwise. Expect both sounds and passing tests:
+
+```bash
+git ls-files 'apps/web/src/assets/notification-*.mp3' | grep -cE 'bus-bell|meow'
+vp test run apps/web/src/notificationSettings.test.ts apps/web/src/lib/soundLevels.test.ts
+```
+
+**Shortcuts start from VS Code's keys**, and the user's own changes stay over any preset. New upstream
+defaults arrive by themselves; check that none takes a key of `VSCODE_KEYBINDINGS`. Expect `"vscode"`,
+one use of `layerWithPresets` in `server.ts`, and passing tests:
+
+```bash
+grep -A2 'keybindingPreset: KeybindingPreset' packages/contracts/src/settings.ts
+grep -n 'Keybindings.layerWithPresets' apps/server/src/server.ts
+vp test run packages/shared/src/keybindingPresets.test.ts apps/server/src/keybindings.test.ts
+```
+
 When the owner decides something new like this, add it here in the same commit.

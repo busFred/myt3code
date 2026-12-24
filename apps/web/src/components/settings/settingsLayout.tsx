@@ -1,5 +1,6 @@
 import { SettingsEditorCategory, SettingsRowLook } from "./SettingsEditorContext";
 import { SettingsGroup } from "./SettingsGroup";
+import { SettingsPresenterContext } from "./settingsPresenter";
 import { textDirection } from "../../textDirection";
 import { AuthSettingsWriteScope } from "@t3tools/contracts";
 import {
@@ -276,6 +277,18 @@ export function SettingsSection({
 }) {
   const targetRef = useSettingsSearchTarget<HTMLElement>(sectionProps.id);
   const editor = useContext(SettingsEditorCategory) !== null;
+  const presenter = useContext(SettingsPresenterContext);
+  if (presenter) {
+    return (
+      <presenter.Section
+        title={hideTitle ? null : title}
+        description={description}
+        action={titleAction || headerAction ? [titleAction, headerAction] : null}
+      >
+        {children}
+      </presenter.Section>
+    );
+  }
 
   return (
     <section
@@ -658,6 +671,27 @@ function SettingsPageRow({
             })}
       />
     ) : null;
+  const presenter = useContext(SettingsPresenterContext);
+  if (presenter) {
+    return (
+      <presenter.Row
+        id={rowProps.id}
+        title={title}
+        description={description}
+        status={status}
+        reset={renderedReset}
+        control={renderedControl}
+      >
+        {unavailable && children ? (
+          <div inert className="opacity-50">
+            {children}
+          </div>
+        ) : (
+          children
+        )}
+      </presenter.Row>
+    );
+  }
   const details = (
     <>
       {description && tooltipDescription === undefined ? (
@@ -1051,6 +1085,8 @@ export function UseOnAllDevicesButton({
   settingKeys: SharedDeviceSettingKey | readonly SharedDeviceSettingKey[];
 }) {
   const gt = useGT();
+  // In the settings window a setting is the same everywhere by itself.
+  const everywhere = useContext(SettingsPresenterContext) !== null;
   const { environments } = useEnvironments();
   const supportsSharing = (environment: (typeof environments)[number]) =>
     isConnectedWithConfig(environment) &&
@@ -1111,6 +1147,7 @@ export function UseOnAllDevicesButton({
       });
     }
   };
+  if (everywhere) return null;
   if (isShared && writable.size > 0) {
     return (
       <Menu>
@@ -1161,6 +1198,8 @@ export function SettingsPageContainer({
     select: (location) => location.state.settingsTargetHighlight !== false,
   });
   const category = useContext(SettingsEditorCategory);
+  const presenter = useContext(SettingsPresenterContext);
+  if (presenter) return children;
   const targetId = hash.replace(/^#/, "") || null;
   const clearTargetHash = () => {
     void navigate({

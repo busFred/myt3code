@@ -118,7 +118,7 @@ export function NumberControl({
   /** Null shows an empty field with `placeholder`. */
   readonly value: number | null;
   readonly onCommit: (value: number) => void;
-  /** Emptying the field; without this, an empty field goes back to its value. */
+  /** Emptying the field does this instead of keeping the old number. */
   readonly onClear?: (() => void) | undefined;
   readonly unit?: ReactNode;
   readonly min?: number;
@@ -140,7 +140,7 @@ export function NumberControl({
         placeholder={placeholder}
         disabled={disabled}
         onCommit={(draft) => {
-          if (draft.trim() === "" && value !== null) onClear?.();
+          if (draft.trim() === "" && onClear) return onClear();
           const parsed = draft.trim() === "" ? Number.NaN : Number(draft);
           const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, parsed));
           if (Number.isFinite(next) && next !== value) onCommit(next);
@@ -169,32 +169,28 @@ export function TextControl({
   );
 }
 
-/** Several lines, for a `wide` row. Saves when the field loses focus. */
+/** Several lines, for a `wide` row of a screen with a Save button. */
 export function TextAreaControl({
   value,
-  onCommit,
+  onDraft,
   placeholder,
   label,
   disabled,
 }: ControlProps & {
   readonly value: string;
-  readonly onCommit: (value: string) => void;
+  readonly onDraft: (value: string) => void;
   readonly placeholder?: string;
 }) {
   const labelProps = useRowLabel(label);
-  const [draft, setDraft] = useState<string | null>(null);
   return (
     <Textarea
       className="w-full"
+      dir="auto"
       rows={4}
       placeholder={placeholder}
       disabled={disabled}
-      value={draft ?? value}
-      onChange={(event) => setDraft(event.currentTarget.value)}
-      onBlur={() => {
-        if (draft !== null && draft !== value) onCommit(draft);
-        setDraft(null);
-      }}
+      value={value}
+      onChange={(event) => onDraft(event.currentTarget.value)}
       {...labelProps}
     />
   );
@@ -218,15 +214,21 @@ export function ValueText({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** 0 to 100, such as a volume. Saves when the thumb is let go. */
+/** A percentage, such as a volume. Saves when the thumb is let go. */
 export function SliderControl({
   value,
   onCommit,
+  min = 0,
+  max = 100,
+  step = 1,
   label,
   disabled,
 }: ControlProps & {
   readonly value: number;
   readonly onCommit: (value: number) => void;
+  readonly min?: number;
+  readonly max?: number;
+  readonly step?: number;
 }) {
   const labelProps = useRowLabel(label);
   const [draft, setDraft] = useState<number | null>(null);
@@ -239,8 +241,9 @@ export function SliderControl({
     <span className="flex items-center gap-2">
       <input
         type="range"
-        min={0}
-        max={100}
+        min={min}
+        max={max}
+        step={step}
         value={shown}
         disabled={disabled}
         className="w-32 accent-primary disabled:opacity-64"
@@ -250,7 +253,7 @@ export function SliderControl({
         onBlur={commit}
         {...labelProps}
       />
-      <span className="w-9 text-end text-sm text-muted-foreground tabular-nums">{shown}%</span>
+      <span className="w-10 text-end text-sm text-muted-foreground tabular-nums">{shown}%</span>
     </span>
   );
 }
