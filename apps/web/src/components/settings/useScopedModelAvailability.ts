@@ -126,7 +126,9 @@ export function useScopedModelDisabledReason(
   entries: readonly ProviderInstanceEntry[],
 ) {
   const gt = useGT();
-  const { targets } = useSettingsScope();
+  const { targets: selected, target, everywhere } = useSettingsScope();
+  // A value for everywhere may name an account some machine lacks; it falls back there.
+  const targets = everywhere !== undefined && target !== null ? [target] : selected;
   const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   return (instanceId: ProviderInstanceId, model: string): string | null => {
     const driver = entries.find((entry) => entry.instanceId === instanceId)?.driverKind;

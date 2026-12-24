@@ -46,8 +46,16 @@ const writeScopedSettings = createScopedSettingsWriter(readSettings);
 export function useScopedSettings<T = UnifiedSettings>(
   selector?: (settings: UnifiedSettings) => T,
 ): T {
-  const { target } = useSettingsScope();
-  return useMergedSettings(target?.settings ?? DEFAULT_SERVER_SETTINGS, selector);
+  const { target, everywhere } = useSettingsScope();
+  return useMergedSettings<T>(
+    target?.settings ?? DEFAULT_SERVER_SETTINGS,
+    everywhere === undefined
+      ? selector
+      : (settings) => {
+          const shown = { ...settings, ...everywhere.clientValues };
+          return selector ? selector(shown) : (shown as T);
+        },
+  );
 }
 
 export function useScopedSettingsMixed(keys: readonly (keyof ServerSettings)[]): boolean {
@@ -151,18 +159,24 @@ function useRunScopedPlan() {
 
 export function useUpdateScopedSettings() {
   const m = useMessages();
-  const { scope, environments, deviceOnly, targets, target } = useSettingsScope();
+  const { scope, environments, deviceOnly, targets, target, everywhere } = useSettingsScope();
   const run = useRunScopedPlan();
   /**
    * `onFailed` runs when any target rejects or drops the patch, so a draft can fall back. `source`
    * is the target the values come from, when that is not the one shown.
    */
   return (
-    patch: ScopedSettingsPatch,
+    requested: ScopedSettingsPatch,
     options?: { readonly onFailed?: () => void; readonly source?: ScopedSettingsTarget },
   ) => {
+    const patch = everywhere === undefined ? requested : everywhere.save(requested);
+    if (everywhere !== undefined && Object.keys(patch).length === 0) return;
     const source = options?.source ?? target;
-    const lacking = source && targets.length > 1 ? targetsLackingModel(targets, source, patch) : [];
+    // A value for everywhere may name an account some machine lacks; it falls back there.
+    const lacking =
+      everywhere === undefined && source && targets.length > 1
+        ? targetsLackingModel(targets, source, patch)
+        : [];
     if (lacking.length > 0) {
       toastManager.add({
         type: "warning",
