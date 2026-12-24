@@ -2,10 +2,12 @@ import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import {
   isCompactionCommandMessage,
+  isRunHeldForLater,
   type OrchestrationV2ProviderCapabilities,
 } from "@t3tools/contracts/orchestrationV2";
 import { copySorted } from "@t3tools/shared/Array";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
+import type * as DateTime from "effect/DateTime";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -54,11 +56,20 @@ export interface QueuedThreadRun {
 export interface ThreadQueueWorkflowState {
   readonly activeRun: Run | null;
   readonly queuedRuns: ReadonlyArray<QueuedThreadRun>;
+  /** Paused until a person resumes it. Messages held for later go on their own. */
   readonly isHeld: boolean;
+  /** When the messages an idle thread holds for later start their turn, unless sent sooner. */
+  readonly laterAt: DateTime.Utc | null;
   readonly canPromoteToSteer: boolean;
   /** The active run is a compaction, so promoting a queued message stops it instead of steering. */
   readonly promoteSkipsCompaction: boolean;
   readonly canSendNow: boolean;
+}
+
+export function hasPausedQueue(projection: Pick<Projection, "runs">): boolean {
+  return projection.runs.some(
+    (run) => run.status === "queued" && run.queueHeld === true && !isRunHeldForLater(run),
+  );
 }
 
 export function resolveActiveThreadRun(projection: Pick<Projection, "runs">): Run | null {
@@ -290,7 +301,8 @@ export function deriveThreadQueueWorkflowState(
   return {
     activeRun,
     queuedRuns,
-    isHeld: projection.runs.some((run) => run.status === "queued" && run.queueHeld === true),
+    isHeld: hasPausedQueue(projection),
+    laterAt: projection.runs.find(isRunHeldForLater)?.heldUntil ?? null,
     canSendNow:
       activeRun === null &&
       projection.thread.archivedAt == null &&

@@ -624,6 +624,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.batchQueuedAgentMessages !== DEFAULT_UNIFIED_SETTINGS.batchQueuedAgentMessages
       ? [gt`Batch queued messages from other threads`]
       : []),
+    ...(settings.laterMessageHoldMinutes !== DEFAULT_UNIFIED_SETTINGS.laterMessageHoldMinutes
+      ? [gt`Wait for messages sent for later`]
+      : []),
     ...(!sameSnoozePresets(settings.snoozePresets, DEFAULT_UNIFIED_SETTINGS.snoozePresets)
       ? [gt`Snooze options`]
       : []),
@@ -834,6 +837,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       autoResumeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads,
       snoozeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads,
       batchQueuedAgentMessages: DEFAULT_UNIFIED_SETTINGS.batchQueuedAgentMessages,
+      laterMessageHoldMinutes: DEFAULT_UNIFIED_SETTINGS.laterMessageHoldMinutes,
       snoozePresets: DEFAULT_UNIFIED_SETTINGS.snoozePresets,
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
       enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
@@ -891,6 +895,8 @@ export function useSettingsRestore(onRestored?: () => void) {
 }
 
 const AUTO_SETTLE_DEFAULT_DAYS = DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays ?? 7;
+
+const LATER_MESSAGE_HOLD_CHOICES = [1, 2, 5, 10, 15, 30, 60];
 
 function AutoSettleDaysInput({
   value,
@@ -2372,6 +2378,46 @@ export function ThreadsSettingsPanel() {
               }
               aria-label={gt`Batch queued messages from other threads`}
             />
+          }
+        />
+        <SettingsRow
+          serverScoped
+          {...setting("later-message-hold")}
+          description={gt`Agents can send another thread a message that is not urgent. An idle thread gets these together this long after the first one, or sooner if something else starts it.`}
+          settingKeys={["laterMessageHoldMinutes"]}
+          resetAction={
+            settings.laterMessageHoldMinutes !==
+            DEFAULT_UNIFIED_SETTINGS.laterMessageHoldMinutes ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset the wait for messages sent for later to default`}
+                onClick={() =>
+                  updateSettings({
+                    laterMessageHoldMinutes: DEFAULT_UNIFIED_SETTINGS.laterMessageHoldMinutes,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={String(settings.laterMessageHoldMinutes)}
+              onValueChange={(value) => updateSettings({ laterMessageHoldMinutes: Number(value) })}
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-full sm:w-40"
+                aria-label={gt`Wait for messages sent for later`}
+              >
+                <SelectValue>{gt`${{ count: settings.laterMessageHoldMinutes }} min`}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {LATER_MESSAGE_HOLD_CHOICES.map((minutes) => (
+                  <SelectItem key={minutes} hideIndicator value={String(minutes)}>
+                    {gt`${{ count: minutes }} min`}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
           }
         />
       </SettingsSection>
