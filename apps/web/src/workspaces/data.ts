@@ -1,74 +1,148 @@
-import { create } from "zustand";
+import { useAtomValue } from "@effect/atom-react";
+import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  EnvironmentId,
+  type EverywhereSettings,
+  isWorkspaceEntry,
+  ThreadId,
+} from "@t3tools/contracts";
+import {
+  changeWorkspace,
+  forgetThread,
+  hasRoomForThread,
+  readWorkspaceRecords,
+  removeWorkspace,
+  type WorkspaceEntryChange,
+  type WorkspaceRecord,
+  writeWorkspace,
+} from "@t3tools/shared/workspaces";
+import { Atom } from "effect/reactivity";
 
 import { randomUUID } from "../lib/utils";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import {
+  changeEverywhereEntries,
+  everywhereEntriesAtom,
+} from "../settingsWindow/everywhere/everywhereStore";
 import type { Workspace, WorkspaceChange, WorkspaceId, WorkspaceInput } from "./types";
 
-// Stand-in until the shared entries carry workspaces: they live as long as the page.
-const useWorkspaceStore = create<{ readonly workspaces: ReadonlyArray<Workspace> }>(() => ({
-  workspaces: [],
-}));
+// Entries name a thread `<machine>/<thread>`; the app's lists use scoped thread keys.
+function threadItem(threadKey: string): string | null {
+  const ref = parseScopedThreadKey(threadKey);
+  return ref === null ? null : `${ref.environmentId}/${ref.threadId}`;
+}
+function threadKeyOf(item: string): string {
+  const slash = item.indexOf("/");
+  return scopedThreadKey({
+    environmentId: EnvironmentId.make(item.slice(0, slash)),
+    threadId: ThreadId.make(item.slice(slash + 1)),
+  });
+}
+const threadKeys = (items: ReadonlySet<string>) =>
+  new Set([...items].filter((item) => /^[^/]+\/.+/s.test(item)).map(threadKeyOf));
 
-export const useWorkspaces = () => useWorkspaceStore((state) => state.workspaces);
+const fromRecord = (record: WorkspaceRecord): Workspace => ({
+  ...record,
+  threads: threadKeys(record.threads),
+  hidden: threadKeys(record.hidden),
+});
 
-export const useWorkspace = (id: WorkspaceId | null): Workspace | null =>
-  useWorkspaceStore((state) => state.workspaces.find((entry) => entry.id === id) ?? null);
+/** Changes only when a workspace does, though the entries also carry every setting. */
+const workspaceVersionAtom = Atom.make((get) =>
+  Object.entries(get(everywhereEntriesAtom))
+    .filter(([key]) => isWorkspaceEntry(key))
+    .map(([key, entry]) => `${key}\n${entry.setAt}`)
+    .sort()
+    .join("\n"),
+).pipe(Atom.withLabel("web-workspace-version"));
+
+const recordsAtom = Atom.make((get) => {
+  get(workspaceVersionAtom);
+  return readWorkspaceRecords(get.once(everywhereEntriesAtom));
+}).pipe(Atom.keepAlive, Atom.withLabel("web-workspace-records"));
+
+const workspacesAtom = Atom.make((get): ReadonlyArray<Workspace> =>
+  get(recordsAtom).map(fromRecord),
+).pipe(Atom.keepAlive, Atom.withLabel("web-workspaces"));
+
+export const useWorkspaces = (): ReadonlyArray<Workspace> => useAtomValue(workspacesAtom);
+
+export function useWorkspace(id: WorkspaceId | null): Workspace | null {
+  const workspaces = useAtomValue(workspacesAtom);
+  return workspaces.find((entry) => entry.id === id) ?? null;
+}
+
+export const readWorkspaces = (): ReadonlyArray<Workspace> => appAtomRegistry.get(workspacesAtom);
 
 export const readWorkspace = (id: WorkspaceId): Workspace | null =>
-  useWorkspaceStore.getState().workspaces.find((entry) => entry.id === id) ?? null;
+  readWorkspaces().find((entry) => entry.id === id) ?? null;
 
 /** Runs `listener` when any workspace changed, appeared or went. Returns the stop. */
 export const subscribeWorkspaces = (listener: () => void): (() => void) =>
-  useWorkspaceStore.subscribe(listener);
+  appAtomRegistry.subscribe(workspacesAtom, listener);
 
 export function createWorkspace(input: WorkspaceInput): WorkspaceId {
   const id = randomUUID();
-  useWorkspaceStore.setState(({ workspaces }) => ({
-    workspaces: [...workspaces, { ...input, id, threads: new Set(), hidden: new Set() }],
-  }));
+  changeEverywhereEntries((entries, now) =>
+    writeWorkspace(entries, { ...input, id, threads: new Set(), hidden: new Set() }, now),
+  );
   return id;
 }
 
-function changed(workspace: Workspace, change: WorkspaceChange): Workspace {
-  const having = (keys: ReadonlySet<string>, key: string) => new Set([...keys, key]);
-  const lacking = (keys: ReadonlySet<string>, key: string) =>
-    new Set([...keys].filter((entry) => entry !== key));
+function entryChange(change: WorkspaceChange): WorkspaceEntryChange | null {
   switch (change.kind) {
     case "name":
-      return { ...workspace, name: change.name };
+      return change;
     case "addProject":
-      return { ...workspace, projects: [...workspace.projects, change.project] };
+      return { kind: "project", project: change.project };
     case "removeProject":
-      return {
-        ...workspace,
-        projects: workspace.projects.filter(({ key }) => key !== change.key),
-      };
+      return { kind: "remove", member: "project", item: change.key };
+  }
+  const item = threadItem(change.threadKey);
+  if (item === null) return null;
+  switch (change.kind) {
     case "addThread":
-      return { ...workspace, threads: having(workspace.threads, change.threadKey) };
+      return { kind: "thread", item };
     case "removeThread":
-      return { ...workspace, threads: lacking(workspace.threads, change.threadKey) };
+      return { kind: "remove", member: "thread", item };
     case "hideThread":
-      return { ...workspace, hidden: having(workspace.hidden, change.threadKey) };
+      return { kind: "hidden", item };
     case "showThread":
-      return { ...workspace, hidden: lacking(workspace.hidden, change.threadKey) };
+      return { kind: "remove", member: "hidden", item };
   }
 }
 
-export function editWorkspace(id: WorkspaceId, change: WorkspaceChange): void {
-  useWorkspaceStore.setState(({ workspaces }) => ({
-    workspaces: workspaces.map((entry) => (entry.id === id ? changed(entry, change) : entry)),
-  }));
+export function editWorkspace(id: WorkspaceId, ...changes: ReadonlyArray<WorkspaceChange>): void {
+  changeEverywhereEntries((entries, now) =>
+    changes.reduce<EverywhereSettings>((current, change) => {
+      const next = entryChange(change);
+      return next === null ? current : changeWorkspace(current, id, next, now);
+    }, entries),
+  );
 }
 
 /** Removes the grouping only. `undo` brings it back as it was. */
 export function deleteWorkspace(id: WorkspaceId): { readonly undo: () => void } {
-  const deleted = readWorkspace(id);
-  useWorkspaceStore.setState(({ workspaces }) => ({
-    workspaces: workspaces.filter((entry) => entry.id !== id),
-  }));
+  const deleted = appAtomRegistry.get(recordsAtom).find((record) => record.id === id);
+  changeEverywhereEntries((entries, now) => removeWorkspace(entries, id, now));
   return {
     undo: () => {
-      if (deleted && readWorkspace(id) === null)
-        useWorkspaceStore.setState(({ workspaces }) => ({ workspaces: [...workspaces, deleted] }));
+      if (deleted === undefined || readWorkspace(id) !== null) return;
+      changeEverywhereEntries((entries, now) => writeWorkspace(entries, deleted, now));
     },
   };
+}
+
+/** Whether one more thread can be added or hidden without an older one being forgotten. */
+export const workspacesHaveRoom = (): boolean =>
+  hasRoomForThread(appAtomRegistry.get(everywhereEntriesAtom));
+
+/** For a thread that was deleted. */
+export function forgetWorkspaceThread(threadKey: string): void {
+  const item = threadItem(threadKey);
+  if (item === null) return;
+  const isMember = readWorkspaces().some(
+    ({ threads, hidden }) => threads.has(threadKey) || hidden.has(threadKey),
+  );
+  if (isMember) changeEverywhereEntries((entries, now) => forgetThread(entries, item, now));
 }
