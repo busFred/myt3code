@@ -453,13 +453,7 @@ export const layerProduction = Layer.mergeAll(
   layerFeedbackStoreProvided,
   GuestShareService.layer.pipe(Layer.provide(layerOrchestratorProvided)),
   UsageLimitRecoveryWorker.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        DelegateLaunches.layer,
-        layerThreadManagementProvided,
-        layerOrchestratorProvided,
-      ),
-    ),
+    Layer.provide(Layer.merge(layerThreadManagementProvided, layerOrchestratorProvided)),
   ),
   layerAgentSessionScannerProvided,
   layerAgentSessionImporterProvided,

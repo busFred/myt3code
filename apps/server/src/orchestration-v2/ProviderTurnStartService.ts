@@ -3579,7 +3579,7 @@ export const layer: Layer.Layer<
                 // EventSink allocates the real position, after the run's existing items.
                 ordinal: 0,
                 status: "completed",
-                title: "Waiting for a usage limit",
+                title: "Usage limit",
                 startedAt: now,
                 completedAt: now,
                 updatedAt: now,

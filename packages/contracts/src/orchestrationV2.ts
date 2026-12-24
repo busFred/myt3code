@@ -3933,8 +3933,6 @@ export const OrchestrationV2Command = Schema.Union([
     steerFollowUpOfRunId: Schema.optional(RunId),
     steerFollowUpAfterRunOrdinal: Schema.optional(NonNegativeInt),
     usageLimitRecoveryRequestId: Schema.optional(CommandId),
-    /** The login answers again before the reset the recovery waits for. */
-    usageLimitEnded: Schema.optional(Schema.Literal(true)),
     deliveryIntent: Schema.optional(Schema.Literals(["auto", "steer", "restart"])),
     explicitQueue: Schema.optional(Schema.Literal(true)),
     /** An idle thread keeps the message waiting for the `laterMessageHoldMinutes` setting. */
