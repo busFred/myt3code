@@ -455,9 +455,9 @@ export function ProviderSettingsForm({
   adaptField,
 }: ProviderSettingsFormProps) {
   const resolve = useMessages();
-  const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve).filter(
-    (field) => part === undefined || (field.signIn === true) === (part === "signIn"),
-  );
+  const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve)
+    .filter((field) => part === undefined || (field.signIn === true) === (part === "signIn"))
+    .flatMap((field) => (adaptField ? (adaptField(field) ?? []) : field));
   const isLocalAcp =
     part !== "signIn" &&
     definition.driverKind === "acpRegistry" &&

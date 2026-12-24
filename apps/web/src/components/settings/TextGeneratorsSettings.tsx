@@ -213,7 +213,7 @@ export function TextGeneratorsSettings({
 const STEPS = [msg({ context: "wizard step" })`Connect`, msg("Use it")] as const;
 
 /** Text tasks a generator can write, in the order the settings pages show them. */
-const TASKS = [
+export const TASKS = [
   { key: "textGenerationModelSelection", label: msg("Thread titles and other generated text") },
   {
     key: "sourceControlWriterModelSelection",
@@ -560,7 +560,7 @@ function TextGeneratorWizard({
 }
 
 /** One text task's model, saved as it changes, with every text generation target to pick from. */
-function TextGenerationTaskPicker({
+export function TextGenerationTaskPicker({
   environmentId,
   providers,
   settingKey,

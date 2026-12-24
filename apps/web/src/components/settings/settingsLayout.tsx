@@ -14,6 +14,7 @@ import {
   Children,
   createContext,
   isValidElement,
+  type ComponentProps,
   type ComponentPropsWithoutRef,
   type ReactElement,
   type ReactNode,
@@ -432,7 +433,12 @@ function SettingsInfoPopover({
   );
 }
 
-export function SettingsRow({
+export function SettingsRow(props: ComponentProps<typeof SettingsPageRow>) {
+  const drawRow = useContext(SettingsRowLook);
+  return drawRow === null ? <SettingsPageRow {...props} /> : drawRow(props);
+}
+
+function SettingsPageRow({
   onlyLayout,
   descriptionAsTooltip = false,
   descriptionId,
