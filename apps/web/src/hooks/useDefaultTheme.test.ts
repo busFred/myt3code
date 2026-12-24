@@ -46,6 +46,11 @@ vi.mock(
       },
     }) as never,
 );
+// As before the store has started.
+vi.mock(
+  import("../settingsWindow/everywhere/everywhereStore"),
+  () => ({ adoptAsOf: (_setAt: string, adopt: () => unknown) => adopt() }) as never,
+);
 vi.mock(import("../state/primaryEnvironment"), async () => {
   const { Atom } = await import("effect/reactivity");
   return { localEnvironmentIdAtom: Atom.make<string | null>("env-1") } as never;
