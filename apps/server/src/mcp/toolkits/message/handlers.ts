@@ -1,6 +1,7 @@
 import {
   CommandId,
   MessageId,
+  type OrchestrationV2AppThread,
   OrchestratorMcpFailure,
   RuntimeRequestId,
   ThreadId,
@@ -16,6 +17,10 @@ import { dispatchFailure, newCommandId, readThread } from "../../threadAccess.ts
 import { MessageToolkit } from "./tools.ts";
 
 const SIDE_CHAT_TITLE_MAX = 80;
+
+/** Another agent started the thread and reads its result, on this machine or a linked one. */
+const isSubagentThread = (thread: OrchestrationV2AppThread) =>
+  thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom !== undefined;
 
 const handlers = {
   send_to_user: McpToolAccess.actsAsCaller((input) =>
@@ -33,6 +38,13 @@ const handlers = {
         });
       }
       const { threads, projection } = yield* readThread();
+      if (isSubagentThread(projection.thread)) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "A subagent does not ask the user. Go on with your assumption and name it in your result, or end your turn with the question: the agent that started you answers it.",
+        });
+      }
       const random = yield* SecureRandom.SecureRandom;
       const key = yield* random.uuidV4();
       const itemId = TurnItemId.make(`turn-item:ask-user:${key}`);
@@ -71,11 +83,7 @@ const handlers = {
     Effect.gen(function* () {
       const { threads, projection, scope } = yield* readThread();
       const { thread } = projection;
-      if (
-        thread.lineage.sideChat === true ||
-        thread.lineage.relationshipToParent === "subagent" ||
-        thread.delegatedFrom !== undefined
-      ) {
+      if (thread.lineage.sideChat === true || isSubagentThread(thread)) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:

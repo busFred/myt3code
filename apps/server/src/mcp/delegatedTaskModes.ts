@@ -147,12 +147,18 @@ export const providerOptionDescriptors = (
 ): ReadonlyArray<ProviderOptionDescriptor> =>
   provider?.models.flatMap((model) => model.capabilities?.optionDescriptors ?? []) ?? [];
 
+// In the evals a child ignored this in T3's instructions and followed it in its task.
+const QUESTIONS_GO_TO_PARENT =
+  "You are a subagent: do not ask the user anything, with any tool. Assume the likely answer and name it in your result. If you cannot safely go on, end your turn with the question; the agent that gave you this task answers it.";
+
 /** The task as its child receives it, with the role the caller asked for. */
 export function taskPrompt(input: OrchestratorMcpDelegateTaskInput): string {
   // Providers run a native slash command only when the prompt starts with one.
-  return input.role === undefined ||
+  const task =
+    input.role === undefined ||
     input.role === "general" ||
     SLASH_COMMAND_PATTERN.test(input.task.trimStart())
-    ? input.task
-    : `Act as the ${input.role} sub-agent for this task.\n\n${input.task}`;
+      ? input.task
+      : `Act as the ${input.role} sub-agent for this task.\n\n${input.task}`;
+  return `${task}\n\n${QUESTIONS_GO_TO_PARENT}`;
 }

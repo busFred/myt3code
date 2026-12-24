@@ -312,10 +312,16 @@ it("rebuilds the template from this checkout and sends a child T3's task prompt"
     subagent: true,
   });
   assert.notInclude(String(child.system[2]?.text), "mcp__t3-code__watch_pull_request");
-  assert.notInclude(
-    child.t3.map((tool) => tool.name),
-    "mcp__t3-code__unwatch_pull_request",
-  );
+  for (const name of ["mcp__t3-code__unwatch_pull_request", "mcp__t3-code__ask_user"]) {
+    assert.include(
+      base.t3.map((tool) => tool.name),
+      name,
+    );
+    assert.notInclude(
+      child.t3.map((tool) => tool.name),
+      name,
+    );
+  }
   const reminders = buildMessages(makeSample(childCase, base))[0]?.content.map((b) => b.text);
   assert.equal(reminders?.[0], "<system-reminder>\n# currentDate\n</system-reminder>");
   assert.include(reminders?.[1], "Current branch: fix/date-format");
