@@ -308,10 +308,10 @@ function readDisplayWorkAreasOrEmpty(): readonly DisplayBounds[] {
 }
 
 /**
- * The bounds to save for a pop-out. At a display scale like 125 % a window reads back up to 2 px
+ * The bounds to save for a window. At a display scale like 125 % a window reads back up to 2 px
  * off what it was given, so saving that would change the window a little on every restart.
  */
-function settledPopoutBounds(
+function settledWindowBounds(
   actual: DisplayBounds,
   requested: Partial<DisplayBounds>,
 ): DisplayBounds {
@@ -698,6 +698,9 @@ export const make = Effect.gen(function* () {
       return Option.none();
     }
 
+    // See `popout.setBounds` below: a restored window would come back larger each time.
+    if (restoredPersistedBounds) window.setBounds(persistedBounds);
+
     pendingMainReveals.set(window, Effect.void);
     yield* rendererHistory.register(window.webContents, { surface: "main" });
     if (environment.platform === "darwin") {
@@ -728,11 +731,14 @@ export const make = Effect.gen(function* () {
               readDisplayBoundsOrEmpty(),
             )
           : window.getBounds();
+      const settled = restoredPersistedBounds
+        ? settledWindowBounds(bounds, persistedBounds)
+        : bounds;
       const persistableBounds = DesktopAppSettings.normalizeMainWindowBounds({
-        x: Math.round(bounds.x),
-        y: Math.round(bounds.y),
-        width: Math.round(bounds.width),
-        height: Math.round(bounds.height),
+        x: Math.round(settled.x),
+        y: Math.round(settled.y),
+        width: Math.round(settled.width),
+        height: Math.round(settled.height),
       });
       lastPersistableState =
         persistableBounds === null ? null : { bounds: persistableBounds, isMaximized };
@@ -1100,7 +1106,7 @@ export const make = Effect.gen(function* () {
       }
       const reportBounds = () => {
         if (window.isDestroyed() || popout.isDestroyed() || popout.isMinimized()) return;
-        const { x, y, width, height } = settledPopoutBounds(
+        const { x, y, width, height } = settledWindowBounds(
           popout.isMaximized() || popout.isFullScreen()
             ? popout.getNormalBounds()
             : popout.getBounds(),
