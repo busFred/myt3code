@@ -26,6 +26,8 @@ import { startKeybindingsUpdateToasts } from "./components/KeybindingsUpdateToas
 import { startThreadNotifications } from "./components/ThreadNotificationCoordinator";
 import { startGitHubStarPromptSync } from "./components/GitHubStarPrompt";
 import { startAgentOpenedPreviews } from "./components/preview/agentOpenedPreviews";
+import { requestUpdateChoice } from "./components/sidebar/updateChoiceRequest";
+import { openCommandPalette } from "./commandPaletteBus";
 import { startMainAppLocationTracking } from "./components/sidebar/mainAppLocation";
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
 import { resolveServerBackedAppDisplayName, resolveWindowTitle } from "./branding.logic";
@@ -58,6 +60,9 @@ import {
 } from "./lib/windowControlsOverlay";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
 import { getRouter, type AppRouter } from "./router";
+import { isSettingsWindowPath } from "./settingsWindow/link";
+import { answerSettingsWindows } from "./settingsWindow/mainWindow";
+import { installSettingsNavigation, isSettingsWindowPage } from "./settingsWindow/openSettings";
 import { useThreadPopoutStore } from "./threadPopoutStore";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentProjects } from "./state/projects";
@@ -92,7 +97,7 @@ function startClientAppearance(router: AppRouter): void {
     }
     if (previous?.layoutMode !== settings.layoutMode) {
       root.dataset.layoutMode = settings.layoutMode;
-      if (settings.layoutMode === "vscode") {
+      if (settings.layoutMode === "vscode" && !isSettingsWindowPage()) {
         void loadVscodeLayout().then(
           (modules) => modules.layout.installChatPaneNavigation(router),
           () => {
@@ -165,6 +170,8 @@ function startDocumentTitle(router: AppRouter): void {
   let openThreadRef = readOpenThreadRef(router);
   let onGuestPage = readOnGuestPage();
   const write = async () => {
+    // The settings window names itself, also where it shows in this tab.
+    if (isSettingsWindowPath(router.state.location.pathname)) return;
     if (!isClientSettingsHydrated() || getClientSettings().broadcastMode) {
       if (document.title !== APP_DISPLAY_NAME) document.title = APP_DISPLAY_NAME;
       return;
@@ -306,12 +313,10 @@ export function startAppServices(): AppRouter {
   syncDocumentPinchZoomAttribute();
   installDesktopPasteAsText(window.desktopBridge, window);
   guardDomAgainstPageTranslation();
+  installSettingsNavigation(router);
 
   startClientAppearance(router);
   startI18n();
-  void whenLocaleReady().then(() => startDocumentTitle(router));
-  startKeybindingsUpdateToasts();
-  startThreadNotifications(appAtomRegistry, router);
   const hostLookup = startHostEnvironmentLookup();
   appAtomRegistry.subscribe(primaryRelayTracingAllowedAtom, setServerRelayTelemetry, {
     immediate: true,
@@ -319,10 +324,21 @@ export function startAppServices(): AppRouter {
   startEnvironmentThemeRepaint();
   startThemeBackground();
   startBrowserChromeThemeSync(router);
-  startDefaultThemeAdoption();
   void startEverywhereSettings(hostLookup).catch((error) =>
     console.error("Settings that apply everywhere did not start.", safeErrorLogAttributes(error)),
   );
+  startSshPasswordPromptQueue();
+  // Alerts, drafts, previews and the rest run once, in the window that shows the app.
+  if (!isSettingsWindowPage()) startMainWindowServices(router);
+
+  return router;
+}
+
+function startMainWindowServices(router: AppRouter): void {
+  void whenLocaleReady().then(() => startDocumentTitle(router));
+  startKeybindingsUpdateToasts();
+  startThreadNotifications(appAtomRegistry, router);
+  startDefaultThemeAdoption();
   startModelPreferencesMigration();
   startGitHubStarPromptSync();
   startAgentOpenedPreviews();
@@ -347,7 +363,14 @@ export function startAppServices(): AppRouter {
   startMainAppLocationTracking(router);
   startWorkspaceFocus(router);
   startThreadVisitedMigration(appAtomRegistry);
-  startSshPasswordPromptQueue();
-
-  return router;
+  answerSettingsWindows((request) => {
+    switch (request.kind) {
+      case "choose-updates":
+        return requestUpdateChoice();
+      case "add-project":
+        return openCommandPalette({ open: "add-project" });
+      case "open":
+        return void router.navigate({ href: request.href });
+    }
+  });
 }

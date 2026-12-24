@@ -2,6 +2,7 @@ import { useNavigate, useRouter, type AnyRouter } from "@tanstack/react-router";
 
 import { GUEST_PAGE_PATH } from "../../guestPage";
 import { withoutAssistantCitationHash } from "../../lib/assistantCitationNavigation";
+import { isSettingsWindowPath } from "../../settingsWindow/link";
 import { resolveThreadRouteTarget, type ThreadRouteTarget } from "../../threadRoutes";
 
 /** Settings and Usage open as modals over the last main-app view. */
@@ -9,6 +10,7 @@ export function isAppModalPage(pathname: string) {
   return (
     pathname === "/settings" ||
     pathname.startsWith("/settings/") ||
+    pathname === "/archive" ||
     pathname === "/usage" ||
     pathname === "/usage/"
   );
@@ -80,7 +82,7 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
   appModalReturnLocations = [];
   const record = () => {
     const { pathname } = router.state.location;
-    if (isShellLessPage(pathname)) return;
+    if (isShellLessPage(pathname) || isSettingsWindowPath(pathname)) return;
     const historyIndex = router.state.location.state.__TSR_index;
     // A page at or after this entry was replaced or left by going back, so it is no longer
     // under the current entry.

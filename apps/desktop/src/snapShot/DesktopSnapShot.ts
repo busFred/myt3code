@@ -161,7 +161,7 @@ export class DesktopSnapShotError extends Schema.TaggedError<DesktopSnapShotErro
       case "window-unavailable":
         return "The active window is not available for capture.";
       case "setup-required":
-        return "Finish SnapShot setup in Settings → SnapShots.";
+        return "Finish the SnapShots setup in Settings.";
       case "capture":
         return "Could not capture the active window.";
     }

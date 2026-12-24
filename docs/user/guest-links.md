@@ -4,7 +4,7 @@ Share a single thread with a teammate in their browser—no account required. Gu
 
 ## Prerequisites and sharing
 
-- Enable **Settings → Labs → Guest links** on the host machine (turning it off pauses all active guest links on that machine).
+- Enable **Settings → Machines → My machines → Links to one session** on the host machine (turning it off pauses all active guest links on that machine).
 - Link the host to [T3 Connect](./remote-access.md) and keep it online while the guest uses the link.
 
 1. Open the thread's menu (or command palette / mobile long-press) and choose **Share with guest**.

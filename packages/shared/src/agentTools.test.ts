@@ -149,14 +149,18 @@ describe("mcpServers patches", () => {
     ]);
   });
 
-  it("asks for the same rights when a setting is written for everywhere", () => {
+  it("asks for access and the same rights when a setting is written for everywhere", () => {
     const setAt = "2026-12-24T12:00:00.000Z";
     const scopes = (key: string, value: Schema.Json) =>
       requiredScopesForServerSettingsPatch({ everywhere: { [key]: { value, setAt } } });
-    expect(scopes("client.wordWrap", true)).toEqual([AuthSettingsWriteScope]);
-    expect(scopes("autoUpdateProviders", true)).toEqual([AuthProvidersManageScope]);
+    expect(scopes("client.wordWrap", true)).toEqual([AuthAccessWriteScope, AuthSettingsWriteScope]);
+    expect(scopes("autoUpdateProviders", true)).toEqual([
+      AuthAccessWriteScope,
+      AuthProvidersManageScope,
+    ]);
     expect(scopes("requireConnectDeviceApproval", false)).toEqual([AuthAccessWriteScope]);
     expect(scopes("defaultProjectScripts@project:github.com/me/app", [])).toEqual([
+      AuthAccessWriteScope,
       AuthSettingsWriteScope,
       AuthOrchestrationOperateScope,
     ]);

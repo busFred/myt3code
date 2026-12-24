@@ -11,7 +11,7 @@ Use the composer to send prompts, attach files, reference threads or pull reques
 
 The composer renders Markdown live as you type and reveals raw markers when your cursor enters styled text. The agent receives the exact Markdown you typed.
 
-- Disable live styling, list continuation and nesting, and wrapping of selected text in **Settings → Chat → Rich text composer**.
+- Disable live styling, list continuation and nesting, and wrapping of selected text in **Settings → Sessions → Sending messages → Format as you type**.
 - Standard Markdown triggers (`- `, `1. `, `- [ ] `, `> `, `# `, `---`, and ` ``` ` + Enter) create lists, quotes, headings, rules, and code blocks.
 - In lists/quotes, `Shift+Enter` continues (or exits on an empty line), and `Tab` / `Shift+Tab` indents or outdents.
 - In code blocks, `Enter` keeps indentation, `Tab` / `Shift+Tab` indents selected lines, and closing ` ``` ` + Enter (or two blank lines) exits the block.
@@ -37,7 +37,7 @@ See [images and videos](#images-and-videos-in-messages) for previewing and savin
 
 ## Send while the agent is working
 
-Choose your default follow-up behavior in **Settings → Chat → Follow-up behavior** (per client):
+Choose your default follow-up behavior in **Settings → Sessions → Sending messages → Your next message**:
 
 - **Queue**: Holds the message on the server for the next turn.
 - **Steer**: Injects the message into the running turn (when supported by the agent).
@@ -45,7 +45,7 @@ Choose your default follow-up behavior in **Settings → Chat → Follow-up beha
 Shortcuts while a turn is running:
 
 - **Opposite action**: `Cmd+Enter` (macOS) or `Ctrl+Enter` (Windows/Linux) uses the non-default action. If your send shortcut already requires `Cmd/Ctrl+Enter`, add `Shift`. On mobile, long-press the send button or use `Cmd/Ctrl+Return` on a hardware keyboard.
-- **Send oldest queued message now**: `Ctrl+Enter` sends the first queued message immediately outside the terminal and other text inputs (including while typing in the composer on macOS, or when the composer is empty on Windows/Linux). `Cmd+Shift+Enter` (macOS) or `Ctrl+Shift+Enter` (Windows/Linux) works from anywhere outside the terminal, including while typing in the composer. Remap `thread.steerQueuedMessage` in **Settings → Keybindings**.
+- **Send oldest queued message now**: `Ctrl+Enter` sends the first queued message immediately outside the terminal and other text inputs (including while typing in the composer on macOS, or when the composer is empty on Windows/Linux). `Cmd+Shift+Enter` (macOS) or `Ctrl+Shift+Enter` (Windows/Linux) works from anywhere outside the terminal, including while typing in the composer. Remap `thread.steerQueuedMessage` in **Settings → Keyboard → All shortcuts**.
 
 - **Edit most recently queued message**: `Option+Up` (macOS) or `Alt+Up` (Windows/Linux) at the start of the composer (`thread.editQueuedMessage`).
 
@@ -58,7 +58,7 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 ## Custom models and defaults
 
 - **Remembered defaults**: T3 Code remembers your last provider, model, and options for new threads. A project's configured model overrides this. Leaving reasoning level or service tier unset uses the provider's default.
-- **Custom models**: Add unlisted models in **Settings → Providers → Models** (web and desktop; not supported for Antigravity, which uses its account catalog).
+- **Custom models**: Open the agent in **Settings → Agents → Accounts and models** and choose **Add a model by name** (web and desktop; not supported for Antigravity, which uses its account catalog).
 - **Rename a built-in model across all clients**: Add an entry in the server's `userdata/settings.json`:
 
 ```json
@@ -85,11 +85,11 @@ On web and desktop, press `ArrowUp` in an empty composer to recall earlier promp
 
 ## Suggested next prompt
 
-After a turn completes, the empty composer shows a predicted next message (tab complete) for providers that support it. It is on by default. Turn it off in **Settings → Threads → Suggest next prompt** (web and desktop). Each environment keeps its own setting.
+After a turn completes, the empty composer shows a predicted next message (tab complete) for providers that support it. It is on by default. Turn it off in **Settings → Sessions → Sending messages → Suggest your next message** (web and desktop). Choose **⋯** there to make it different on some machines.
 
 - Press `Tab` or `Right Arrow` to accept or `Escape` to dismiss. On mobile, type a space in the empty composer to accept.
 - Each suggestion uses one cached request against your plan's usage. Predictions never run tools.
-- Open threads may need a restart to pick up a change to the setting. Codex needs CLI version 0.165+ (update in **Settings → Providers**).
+- Open threads may need a restart to pick up a change to the setting. Codex needs CLI version 0.165+ (update it in **Settings → Agents → Accounts and models**).
 
 ## Edit an earlier prompt
 
@@ -109,7 +109,7 @@ On web and desktop, press `Cmd+S` (macOS) or `Ctrl+S` (Windows/Linux) to stash t
 
 ## Read replies aloud
 
-Choose a speech provider in **Settings → Voice → Read aloud**, then use **Read aloud**
+Choose a speech provider in **Settings → Voice and capture → Read aloud**, then use **Read aloud**
 beside a completed assistant reply. Select it again to stop playback. Leaving the
 thread stops it; on mobile, screens opened over the thread, such as a file preview, keep it
 reading. Code blocks are skipped by default.
@@ -117,7 +117,7 @@ reading. Code blocks are skipped by default.
 The paragraph and the word being read are highlighted, and the thread scrolls along until
 you scroll away. ElevenLabs reports when each word is spoken. For Grok TTS, OpenRouter and local
 models, the highlighted word is an estimate unless you download **Word timing** (about 200 MB) in
-**Settings → Voice → Read aloud**. With it, your environment lines the reply's words up with the
+**Settings → Voice and capture → Read aloud**. With it, your environment lines the reply's words up with the
 audio, and reading picked up at a word starts right on it rather than at its sentence. Words not
 written in the Latin alphabet are still estimated.
 
@@ -151,7 +151,7 @@ On mobile, **Background playback** allows speech to continue while the app is in
 
 ## Voice input
 
-Dictate into the composer with the microphone button or `mod+shift+d` (web and desktop). Audio stays on-device or goes only to an environment/provider you explicitly choose in **Settings → Voice**. See [Voice input](./voice-input.md) for setup, mobile dictation, and microphone priority.
+Dictate into the composer with the microphone button or `mod+shift+d` (web and desktop). Audio stays on-device or goes only to an environment/provider you explicitly choose in **Settings → Voice and capture → Dictation**. See [Voice input](./voice-input.md) for setup, mobile dictation, and microphone priority.
 
 ## Queued messages
 
@@ -163,7 +163,7 @@ Queued messages appear at the end of the thread (web/desktop) or above the compo
 
 If you stop the agent or the server restarts, queued messages pause in order. Click **Resume** in an empty composer (or send a new message) to continue. When the provider supports native continuation, **Resume** continues without sending a new prompt.
 
-Agents in other threads can send a message for later when nobody has to act on it right away. If the thread is idle, the message waits in the queue, which shows until when. After 5 minutes the agent gets everything that came in as one turn. If another agent, an automation, or a subagent result starts the thread sooner, the waiting messages join that turn. After a message from you, they follow in a turn of their own. They also follow a subagent result when the agent takes no messages during a turn. This works the same when batching queued messages is off, and these messages do not pause when the server restarts. Settling or archiving the thread removes them. Change the wait in **Settings → Threads → Queue**.
+Agents in other threads can send a message for later when nobody has to act on it right away. If the thread is idle, the message waits in the queue, which shows until when. After 5 minutes the agent gets everything that came in as one turn. If another agent, an automation, or a subagent result starts the thread sooner, the waiting messages join that turn. After a message from you, they follow in a turn of their own. They also follow a subagent result when the agent takes no messages during a turn. This works the same when batching queued messages is off, and these messages do not pause when the server restarts. Settling or archiving the thread removes them. Change the wait in **Settings → Sessions → Sending messages → Hold messages that can wait**.
 
 ## Commands and skills
 
@@ -171,13 +171,13 @@ Type `/` for commands or `$` for skills from the selected environment and provid
 
 Type `:skill-name` to use the same skill picker as a text expander on web, desktop, or mobile. Choosing a local skill inserts its instructions into your draft, without the YAML metadata. Edit or remove the text before sending; the skill file stays available for reuse. Unreadable or truncated files leave your draft unchanged. Remote-only skills still use `$` invocation.
 
-- Skills also appear in the `/` menu unless you disable **Settings → Chat → Show skills in slash menu** (under Advanced).
+- Skills also appear in the `/` menu unless you disable **Settings → Sessions → Sending messages → Skills in the / menu**.
 - Provider commands must start the message. `/model` and `$` skills work on any line.
 - `/fork` opens a new thread with the conversation through the last completed agent reply.
 - `/compact` reduces context usage when supported by the provider.
 - `/clear` starts a fresh provider session in the same thread (earlier messages and diffs stay visible above a **New session** divider).
 - After adding or changing skills, plugins, or MCP servers, run **Restart agent session** from the command palette so your next message picks up the new config.
-- Turn on **Settings → Appearance → Thread details → Context window** to view reported context usage. For automatic idle compaction on Claude, see [compact long conversations](./providers-claude.md#compact-long-conversations).
+- To view reported context usage in T3 Code's own layout, right-click the thread details card and turn on **Context window**. For automatic idle compaction on Claude, see [compact long conversations](./providers-claude.md#compact-long-conversations).
 
 ## Goals
 

@@ -1,34 +1,34 @@
 # ACP providers
 
-T3 Code can run any coding agent from the official [ACP Registry](https://agentclientprotocol.com/get-started/registry) or any local ACP-compatible command. Enable built-in providers such as Codex, Claude, Grok Build, OpenCode, Pi, and Antigravity directly in **Settings → Providers**.
+T3 Code can run any coding agent from the official [ACP Registry](https://agentclientprotocol.com/get-started/registry) or any local ACP-compatible command. Enable built-in providers such as Codex, Claude, Grok Build, OpenCode, Pi, and Antigravity directly in **Settings → Agents → Accounts and models**.
 
 T3 Code negotiates ACP v2 preview when supported and falls back to ACP v1 automatically. For `claude-agent-acp`, set `CLAUDE_AGENT_ACP_EXPERIMENTAL_V2=0` in the instance's environment overrides if you need ACP v1.
 
 ## Add an agent
 
-- **From the ACP Registry**: Open **Settings → Providers → Add provider → Show more**, search for an agent compatible with your server, click **Add**, and complete sign-in. Registry agents are third-party code—review an agent's source and license before adding it.
-- **Local ACP command**: Under **Show more → Local ACP command**, enter the executable path/name, literal arguments (one per row—no shell expansion; e.g., `dsh` with `--profile` and `acp`), and a display name.
+- **From the ACP Registry**: Choose **Add** in **Settings → Agents → Accounts and models**, then **Search** beside **From the public agent list**. Look for an agent compatible with your server, click **Add**, and complete sign-in. Registry agents are third-party code—review an agent's source and license before adding it.
+- **Local ACP command**: Choose **Set up** beside **My own command**, and enter the executable path/name, literal arguments (one per row—no shell expansion; e.g., `dsh` with `--profile` and `acp`), and a display name.
 
 ## Installation and updates
 
-Registry agents run on your T3 Code server (including when accessed remotely) and install under `<t3-home>/tools/<agent-id>/<version>/` with SHA-256 verification when provided. T3 Code checks for Registry updates in the background and installs them on the next provider refresh. Set **Executable override** to use your own local binary instead. An **Executable override** or local command stays with whatever installed it; GitHub Copilot CLI installed with npm, pnpm, Bun, or Vite+ shows its updates in **Settings → Providers**, and **Update now** or **Update all** updates it through that package manager.
+Registry agents run on your T3 Code server (including when accessed remotely) and install under `<t3-home>/tools/<agent-id>/<version>/` with SHA-256 verification when provided. T3 Code checks for Registry updates in the background and installs them on the next provider refresh. Set **Executable override** to use your own local binary instead. An **Executable override** or local command stays with whatever installed it; GitHub Copilot CLI installed with npm, pnpm, Bun, or Vite+ shows its updates in **Settings → Agents → Accounts and models**, and **Update** updates it through that package manager.
 
 ## Sign in
 
-Open the agent's account section in **Settings → Providers** and click **Sign in** (choose an auth method if multiple are offered).
+Open the agent in **Settings → Agents → Accounts and models** and click **Sign in** (choose an auth method if multiple are offered).
 
 - **Browser sign-in**: Opens the auth URL on your device while the agent runs on the server.
 - **Terminal sign-in**: Runs in an in-app terminal on the server (or uses a response field on mobile).
-- **API keys**: Add required variables in the instance's **Environment** settings.
+- **API keys**: Add required variables under **Variables** in the agent's settings.
 
 Credentials stay in the agent's own store; changing a shared login stops running threads for that agent on the server while keeping history.
 
 ## Models, commands, and native sessions
 
-- **Models & options**: Reported automatically by the agent in the model picker. Add unlisted model IDs under **Custom models**.
+- **Models & options**: Reported automatically by the agent in the model picker. Add unlisted model IDs with **Add a model by name**.
 - **Commands & skills**: Agent slash commands appear under **Provider** in `/`; `$`-prefixed commands appear in the `$` skill menu.
 - **Native sessions**: When supported by the agent, expand its provider card, choose a project, and select **List sessions** to import existing sessions into T3 Code threads.
-- **Text generation**: Select an ACP model in **Settings → Threads → Text generation model** to generate titles, commit messages, and PR descriptions.
+- **Text generation**: Select an ACP model in **Settings → Sessions → New sessions → Model for titles** to generate titles, commit messages, and PR descriptions.
 
 ## Permissions and terminals
 

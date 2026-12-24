@@ -8,6 +8,7 @@ import { AuthSettingsWriteScope } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
+import { DatabaseStorageNotice } from "~/components/settings/DatabaseStorageNotice";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { formatBytes } from "~/lib/formatBytes";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -16,6 +17,7 @@ import { serverEnvironment } from "~/state/server";
 import { useEnvironmentsWithScope } from "~/state/session";
 
 import { EverywhereRow } from "../everywhere/EverywhereRow";
+import { Panel } from "../PanelRows";
 import { ButtonControl } from "../ui/controls";
 import { Page } from "../ui/Page";
 import { Row } from "../ui/Row";
@@ -32,7 +34,24 @@ export default function MachinesStorageAndUpkeep() {
         <EverywhereRow id="storage-artifacts" />
         <CleanUpNow />
       </Section>
+      <DatabaseSpace />
     </Page>
+  );
+}
+
+/** Only while a machine's database holds at least 1 GiB that history cleanup freed. */
+function DatabaseSpace() {
+  const { environments } = useEnvironments();
+  return (
+    <Panel>
+      <DatabaseStorageNotice
+        environments={environments.filter(
+          ({ connection, serverConfig }) =>
+            connection.phase === "connected" &&
+            serverConfig?.environment.capabilities.databaseStorage === true,
+        )}
+      />
+    </Panel>
   );
 }
 

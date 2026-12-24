@@ -27,14 +27,21 @@ export type SharedRemoval = typeof SharedRemoval.Type;
 const SharedRemovals = Schema.Array(SharedRemoval);
 const decode = Schema.decodeUnknownOption(SharedRemovals);
 
-/** The newest announcement among `publications`, without the ones in `own`. */
+/**
+ * The newest announcement among what the user's own machines hold, without the ones in `own`.
+ * Any other connected server is not heard: it could keep a machine from being added or linked.
+ */
 export function readSharedRemovals(
-  publications: ReadonlyArray<SharedDeviceSettings | undefined>,
+  publications: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly settings: SharedDeviceSettings | undefined;
+  }>,
+  isMine: (environmentId: EnvironmentId) => boolean,
   own: ReadonlyArray<MachineRemoval>,
   nowMillis: number,
 ): ReadonlyArray<SharedRemoval> {
-  const entries = publications.flatMap((publication) => {
-    const entry = publication?.[SHARED_REMOVALS_KEY];
+  const entries = publications.flatMap(({ environmentId, settings }) => {
+    const entry = isMine(environmentId) ? settings?.[SHARED_REMOVALS_KEY] : undefined;
     return entry !== undefined && isSharedDeviceSettingTimeAllowed(entry.setAt, nowMillis)
       ? [entry]
       : [];

@@ -65,6 +65,28 @@ export function workspaceMenuItems(
   );
 }
 
+function checkRoom(count: number, m: M): boolean {
+  if (workspacesHaveRoom(count)) return true;
+  toastManager.add({
+    type: "error",
+    title: m(msg("Your workspaces are full")),
+    description: m(
+      msg`Together they remember ${{ count: MAX_WORKSPACE_THREADS }} added and hidden threads.`,
+    ),
+  });
+  return false;
+}
+
+/** For several selected threads. */
+export function hideThreadsInWorkspace(
+  id: WorkspaceId,
+  threadKeys: ReadonlyArray<string>,
+  m: M,
+): void {
+  if (!checkRoom(threadKeys.length, m)) return;
+  editWorkspace(id, ...threadKeys.map((threadKey) => ({ kind: "hideThread" as const, threadKey })));
+}
+
 /** Runs a `workspace:` item of the thread's menu. */
 export function runWorkspaceMenuItem(
   threadRef: ScopedThreadRef,
@@ -73,15 +95,6 @@ export function runWorkspaceMenuItem(
 ): void {
   const [, kind = "", id = ""] = action.split(":");
   if (!isKind(kind)) return;
-  if ((kind === "addThread" || kind === "hideThread") && !workspacesHaveRoom()) {
-    toastManager.add({
-      type: "error",
-      title: m(msg("Your workspaces are full")),
-      description: m(
-        msg`Together they remember ${{ count: MAX_WORKSPACE_THREADS }} added and hidden threads.`,
-      ),
-    });
-    return;
-  }
+  if ((kind === "addThread" || kind === "hideThread") && !checkRoom(1, m)) return;
   editWorkspace(id, { kind, threadKey: scopedThreadKey(threadRef) });
 }

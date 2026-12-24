@@ -10,6 +10,7 @@ import {
 
 import { linkPairKey, type LinkPair } from "./machineLinks";
 import { type MachineRemoval, MachineRemovals } from "./machineRemoval";
+import type { OwnListChanges } from "./ownMachineLists";
 
 /** One stored value, followed across windows: the settings window and the app share it. */
 function stored<T, E>(name: string, initial: T, schema: Schema.Codec<T, E>) {
@@ -44,6 +45,15 @@ export const mineStore = stored(
   "my-machines",
   null as ReadonlyArray<EnvironmentId> | null,
   Schema.NullOr(Schema.Array(EnvironmentId)),
+);
+
+const EnvironmentIds = Schema.Array(EnvironmentId);
+
+/** Changes to servers' own `ownMachines` that still have to be written there. */
+export const ownListChangesStore = stored(
+  "own-machine-lists-open",
+  {} as OwnListChanges,
+  Schema.Record(EnvironmentId, Schema.Struct({ add: EnvironmentIds, drop: EnvironmentIds })),
 );
 
 /** Machines the user was asked about, so a list put off or left unticked is not offered again. */

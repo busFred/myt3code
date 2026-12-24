@@ -915,8 +915,7 @@ it.effect.each([401, 403] as const)(
         _tag: "BitbucketAuthenticationError",
         status,
         credentialed: false,
-        detail:
-          "Bitbucket isn't connected. Add your Bitbucket token in Settings → Source control & issues.",
+        detail: "Bitbucket isn't connected. Add your Bitbucket token in Settings.",
       });
       assert.isUndefined(execute.mock.calls[0]?.[0].headers.authorization);
       assert.isTrue(execute.mock.calls[0]?.[1].aborted);
@@ -931,7 +930,7 @@ it.effect.each([401, 403] as const)(
 it.effect.each([
   [
     401,
-    'Bitbucket rejected the configured credentials. Check Settings → Source control & issues (an access token there takes precedence over an API token); API tokens require "Create API token with scopes" for Bitbucket, not classic Atlassian API tokens.',
+    'Bitbucket rejected the configured credentials. Check the Bitbucket tokens in Settings (an access token there takes precedence over an API token); API tokens require "Create API token with scopes" for Bitbucket, not classic Atlassian API tokens.',
   ],
   [403, "Your Bitbucket token can't access this repository or action."],
 ] as const)("reports distinct failures for HTTP %s when a token was sent", ([status, detail]) =>
@@ -970,8 +969,7 @@ it.effect(
         status: 429,
         credentialed: false,
         retryAt: 60_000,
-        detail:
-          "Bitbucket isn't connected. Add your Bitbucket token in Settings → Source control & issues.",
+        detail: "Bitbucket isn't connected. Add your Bitbucket token in Settings.",
       };
 
       assert.deepInclude(yield* Effect.flip(privateRead), authFailure);

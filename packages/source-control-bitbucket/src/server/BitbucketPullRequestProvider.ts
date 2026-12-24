@@ -42,8 +42,7 @@ const CAPABILITIES: PullRequestCapabilities = {
 };
 
 const UNAVAILABLE_REQUIREMENT = {
-  missing:
-    "Bitbucket needs API credentials on the server. Add them in Settings → Source control & issues.",
+  missing: "Bitbucket needs API credentials on the server. Add them in Settings.",
 };
 
 const COMMIT_READ_CAPACITY = 256;

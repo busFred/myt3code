@@ -62,6 +62,7 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { RouterContextProvider, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
+  ArchiveIcon,
   AppWindowIcon,
   ArrowLeftIcon,
   BotIcon,
@@ -820,7 +821,7 @@ function OpenCommandPaletteDialog(props: {
   ): Promise<void> => {
     // Project defaults read the synced record, but a lagging shell must not strand the draft.
     const project =
-      addProjectDraftId === null
+      addProjectDraftId === null && addProjectWorkspaceId === null
         ? null
         : ((await waitForProject(projectRef, 3_000).catch(() => null)) ?? {
             ...created,
@@ -1465,10 +1466,7 @@ function OpenCommandPaletteDialog(props: {
                 <T>Setup Required</T>
               </Button>
             }
-            label={
-              disabledHint ??
-              gt`Open Settings -> Source control & issues to configure this provider.`
-            }
+            label={disabledHint ?? gt`Set this provider up under Source control in Settings.`}
             side="left"
             align="end"
           />
@@ -2218,6 +2216,16 @@ function OpenCommandPaletteDialog(props: {
       await navigate({ to: "/settings" });
     },
   });
+  actionItems.push({
+    kind: "action",
+    value: "action:archive",
+    searchTerms: ["archive", "archived sessions", "archived threads", "unarchive"],
+    title: gt`Open archive`,
+    icon: <ArchiveIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/archive" });
+    },
+  });
 
   // Every group, so an archived project's thread still opens its own settings.
   const currentProjectGroup =
@@ -2935,6 +2943,7 @@ function OpenCommandPaletteDialog(props: {
       projectRef,
       addProjectDraftId === null ? 3_000 : 6_000,
     ).catch(() => null);
+    joinWorkspace(project);
     const paletteAfterSync = useCommandPaletteStore.getState();
     if (paletteAfterSync.open || paletteAfterSync.session !== paletteAtStart.session) return;
     const navigationResult = await settlePromise(() =>

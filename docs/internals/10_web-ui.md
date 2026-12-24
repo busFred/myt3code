@@ -203,3 +203,19 @@ that calls no hook. Lint misses some bailouts, notably `try` with `finally` and
 compiles every file and fails on any skip. Async handlers rarely need `try`: an
 atom command settles into a result, so cleanup can follow the `await`. `useStableCallback` still
 marks handlers that leave a large component, as described above.
+
+## The settings window
+
+Settings run in a page of their own: a second Electron window with its own web contents, or a second
+browser tab. It does not depend on the main window, which can reload, sleep or hide.
+
+- [`openSettings.ts`](../../apps/web/src/settingsWindow/openSettings.ts) wraps `router.navigate`, so
+  every link to `/settings/...` still works and opens the window. Do not open it another way.
+- The page starts only what settings need. A service that must run once per app, such as alerts or
+  drafts, goes into `startMainWindowServices` in `appInit.tsx`.
+- Two pages now hold copies of the same data. What one of them saves must reach the other: see
+  [`otherWindows.ts`](../../apps/web/src/lib/otherWindows.ts). To act in the main window, ask it
+  through [`mainWindow.ts`](../../apps/web/src/settingsWindow/mainWindow.ts).
+- `window.close()` destroys an Electron window without its `close` event, and with it the question
+  about unsaved edits. Use `desktopBridge.closeSettingsWindow`, and report edits that closing would
+  lose to [`unsavedEdits.ts`](../../apps/web/src/settingsWindow/unsavedEdits.ts).

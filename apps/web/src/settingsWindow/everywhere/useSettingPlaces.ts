@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   canonicalizeJson,
   type EnvironmentId,
+  type EverywhereSettings,
   PROJECT_FILE_BACKED_SETTINGS,
   type ProjectId,
   type T3ProjectFile,
@@ -26,6 +27,7 @@ import {
   everywhereEntriesAtom,
   everywhereMachinesAtom,
   readClientSetting,
+  readTrustedEntries,
   setDifference,
   setProjectOnOlderMachines,
   subscribeClientSetting,
@@ -47,14 +49,14 @@ interface ProjectCopy {
   readonly workspaceRoot: string;
 }
 
-export interface ProjectWithCopies {
+interface ProjectWithCopies {
   readonly key: string;
   readonly label: string;
   readonly copies: ReadonlyArray<ProjectCopy>;
 }
 
 /** The user's projects, one for all copies of the same repository folder. */
-export function useProjectsWithCopies(): ReadonlyArray<ProjectWithCopies> {
+function useProjectsWithCopies(): ReadonlyArray<ProjectWithCopies> {
   const projects = useProjects();
   const machines = useAtomValue(everywhereMachinesAtom);
   const own = new Set<string>(machines.map(({ id }) => id));
@@ -131,25 +133,29 @@ export function useEverywhereSetting(
     );
   });
   const clientValues = JSON.parse(clientText) as ReadonlyArray<Schema.Json>;
-  const each = names.map((name, index) =>
-    settingPlaces({
-      setting: name,
-      entries,
-      machines,
-      projects: canDifferPerProject(name)
-        ? projects.map(({ key, label, copies }) => ({
-            key,
-            label,
-            own: ownProjectValue(name, copies, machines, files),
-          }))
-        : [],
-      hereId: machines.find(({ here }) => here)?.id ?? null,
-      clientValue: isClientSetting(name) ? clientValues[index] : undefined,
-    }),
-  );
-  const [first] = each;
-  const whole =
-    typeof setting === "string" && first !== undefined ? first : placesTogether(names, each);
+  const placesIn = (entries: EverywhereSettings) =>
+    names.map((name, index) =>
+      settingPlaces({
+        setting: name,
+        entries,
+        machines,
+        projects: canDifferPerProject(name)
+          ? projects.map(({ key, label, copies }) => ({
+              key,
+              label,
+              own: ownProjectValue(name, copies, machines, files),
+            }))
+          : [],
+        hereId: machines.find(({ here }) => here)?.id ?? null,
+        clientValue: isClientSetting(name) ? clientValues[index] : undefined,
+      }),
+    );
+  const wholeIn = (entries: EverywhereSettings) => {
+    const each = placesIn(entries);
+    const [first] = each;
+    return typeof setting === "string" && first !== undefined ? first : placesTogether(names, each);
+  };
+  const whole = wholeIn(entries);
   const saveOne = (name: string, scope: EverywhereScope, value: Schema.Json | undefined) => {
     setDifference(name, scope, value);
     if (scope.kind !== "project") return;
@@ -167,7 +173,8 @@ export function useEverywhereSetting(
   return {
     places: placesOfPart(whole, part),
     set: (scope, value) => {
-      for (const change of changesForPart(whole, part, scope, value)) {
+      // The other parts are saved along, so they must not come from just anyone.
+      for (const change of changesForPart(wholeIn(readTrustedEntries()), part, scope, value)) {
         save(change.scope, change.value);
       }
     },

@@ -115,11 +115,13 @@ and paste the output into the report. A renamed file or test means finding the n
 updating the check here, not skipping it.
 
 **One machine list, driven by the owner's app:** no server decides who belongs to "My machines",
-and only the client that started a removal finishes it by itself. Expect both files, and no route
-or RPC in the server that names a machine list:
+and only the client that started a removal finishes it by itself. A machine is the owner's only
+once they confirmed it on that device, never because it gives the app every right. Expect both
+files, the rule, and no route or RPC in the server that names a machine list:
 
 ```bash
 ls apps/web/src/settingsWindow/machines/{machineRemoval,sharedRemovals}.ts
+git grep -n 'export const countsAsMine' -- apps/web/src/state/ownMachines.ts
 git grep -nE 'my-machines|myMachines|machineRemoval' -- apps/server/src packages/contracts/src
 ```
 
@@ -141,6 +143,26 @@ passing checks and tests:
 ```bash
 vp run check packages/shared/src/everywhereSettingLists.ts
 vp test run packages/shared/src/everywhereSettings.test.ts apps/web/src/settingsWindow/everywhere/appCopy.test.ts apps/server/src/keybindings.test.ts
+```
+
+**Settings are a window of their own, one set of pages:** the desktop app opens a separate window,
+a browser a separate tab, and upstream's `/settings/*` pages only lead there. The test fails for each
+setting upstream added: give it a row in `settingsWindow/registry/`, or a reason in
+`droppedSettings.ts`. Expect passing tests and one line:
+
+```bash
+vp test run apps/web/src/settingsWindow/registry.test.ts apps/web/src/settingsWindow/openSettings.test.ts apps/desktop/src/window/SettingsWindow.test.ts
+grep -n 'beforeLoad: redirectSettingsEntry' apps/web/src/routes/_chat.settings.tsx
+```
+
+**Messages name a setting, not its place:** upstream's texts say "Settings → Labs", which is wrong here
+and breaks when a place moves. Write "Turn on Thread groups in Settings". Settings search also finds
+the names of the old pages. Expect two lines, from `mcpApps.ts` (another product) and
+`sidebarRowLayout.ts` (a tool description; changing it needs an eval run):
+
+```bash
+git grep -nE '(Settings|Labs) *(→|->|>) *[A-Z]' -- apps/{server,web,desktop}/src 'packages/*/src/**' |
+  grep -vE '\.test\.|(System|Xcode) Settings|:[0-9]+: *(//|/?\*)|index\.css'
 ```
 
 **Stable releases only:** no nightly choice in a settings page or menu. Expect `= false` once, the
@@ -266,6 +288,25 @@ that asks for "the window of this thread" must say from which window. Expect pas
 vp test run apps/web/src/chatPaneLayout.logic.test.ts apps/web/src/toolTabBridge.test.ts
 git grep -l 'findPaneTabWindow(' -- apps/web/src ':!*.test.*' ':!*.logic.ts'
 vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'in the main window and in a workspace'
+```
+
+**Workspaces are only a view of whole projects:** they own no threads and never copy one, and new
+threads of their projects show up by themselves. The main window keeps listing everything. Hiding a
+thread in a workspace does not settle or archive it. A project whose machine is away stays, in gray,
+and saving the dialog never removes it. Expect passing tests:
+
+```bash
+vp test run apps/web/src/workspaces/members.test.ts
+```
+
+**Workspaces are the same on all the owner's computers**, and the newest change of each name, project
+or thread wins, so two edits at once both stay. Open tabs and window positions stay per computer.
+Agents are not restricted by a workspace. Expect passing tests, and nothing from the other two lines:
+
+```bash
+vp test run packages/shared/src/workspaces.test.ts
+git grep -nE 'closedWorkspaces|workspaceWindow' -- packages/contracts/src packages/shared/src
+git grep -nE 'orkspaceEntry|@t3tools/shared/workspaces' -- apps/server/src
 ```
 
 When the owner decides something new like this, add it here in the same commit.

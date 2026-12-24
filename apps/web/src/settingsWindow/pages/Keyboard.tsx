@@ -13,6 +13,7 @@ import { Panel } from "../PanelRows";
 import { EverywhereRow } from "../everywhere/EverywhereRow";
 import { OwnShortcuts } from "../everywhere/OwnShortcuts";
 import { SelectRow } from "../rows";
+import { KeybindingPresetRow, SaveKeybindingProfileRow } from "../rows/KeyboardRows";
 import { ButtonControl, ValueText } from "../ui/controls";
 import { Page } from "../ui/Page";
 import { Row } from "../ui/Row";
@@ -49,6 +50,8 @@ export default function Keyboard() {
   return (
     <Page id="keyboard">
       <Section id="keyboard-shortcuts">
+        <KeybindingPresetRow />
+        <SaveKeybindingProfileRow />
         {SHOWN_SHORTCUTS.map(([command, name]) => (
           <Row
             key={command}

@@ -45,6 +45,7 @@ function machines(initial: ReadonlyArray<MachineSource>) {
     });
   };
   const ops: RemovalOps = {
+    appKey: async () => "app-key",
     read: async () => [...byId.values()],
     cancelCodes: async (id) => void calls.push(`codes ${id}`),
     refuseAutoLink: async (id, removed) => void calls.push(`refuse ${id} ${removed}`),
@@ -84,12 +85,12 @@ describe("removalWork", () => {
       source("lost", [], {
         links: [link("a", { peerSessionId: AuthSessionId.make("its-link") })],
       }),
-      // Another machine that calls itself "lost" too: it claims its own link.
+      // Another machine that calls itself "lost" too.
       source("b", [], {
         links: [link("a", { peerSessionId: AuthSessionId.make("other-link") })],
       }),
     ];
-    expect(removalWork(removal({ linkNames: ["lost"] }), sources[0]!, sources)).toEqual({
+    expect(removalWork(removal(), sources[0]!, sources, null)).toEqual({
       sessionIds: ["app", "its-link"],
       connectKeys: [],
       inviteIds: [],
@@ -99,27 +100,51 @@ describe("removalWork", () => {
 
   it("takes an unclaimed link by its name only when the user ticked that name", () => {
     const sources = [source("a", [linkSession("orphan", "lost")])];
-    expect(removalWork(removal(), sources[0]!, sources)?.sessionIds).toEqual([]);
-    expect(removalWork(removal({ linkNames: ["lost"] }), sources[0]!, sources)?.sessionIds).toEqual(
-      ["orphan"],
-    );
+    expect(removalWork(removal(), sources[0]!, sources, null)?.sessionIds).toEqual([]);
+    expect(
+      removalWork(removal({ linkNames: ["lost"] }), sources[0]!, sources, null)?.sessionIds,
+    ).toEqual(["orphan"]);
+  });
+
+  it("lets no other machine shield the removed one by what it reports", () => {
+    const sources = [
+      source("a", [lostApp("app"), linkSession("ticked", "lost"), linkSession("its-link", "x")]),
+      source("lost", [], {
+        links: [link("a", { peerSessionId: AuthSessionId.make("its-link") })],
+      }),
+      // Says the removed key is this app's own, and that both links are its.
+      source("hostile", [session("h", { current: true, proofKeyThumbprint: "lost-key" })], {
+        links: ["ticked", "its-link"].map((id) =>
+          link("a", { peerSessionId: AuthSessionId.make(id) }),
+        ),
+      }),
+    ];
+    expect(
+      removalWork(removal({ linkNames: ["lost"] }), sources[0]!, sources, "app-key")?.sessionIds,
+    ).toEqual(["app", "ticked", "its-link"]);
   });
 
   it("never signs this client out, nor a machine's own desktop app", () => {
     const sources = [
       source("a", [
-        session("me", { current: true, proofKeyThumbprint: "my-key" }),
-        session("me-too", { proofKeyThumbprint: "my-key" }),
+        session("me", { current: true, proofKeyThumbprint: "reported" }),
+        session("me-too", { proofKeyThumbprint: "reported" }),
+        session("me-here", { proofKeyThumbprint: "app-key" }),
         session("desktop", { subject: "desktop-bootstrap", proofKeyThumbprint: "lost-key" }),
       ]),
     ];
-    const work = removalWork(removal({ keys: ["my-key", "lost-key"] }), sources[0]!, sources);
+    const work = removalWork(
+      removal({ keys: ["reported", "app-key", "lost-key"] }),
+      sources[0]!,
+      sources,
+      "app-key",
+    );
     expect(work?.sessionIds).toEqual([]);
   });
 
   it("knows nothing while a machine's lists are unknown", () => {
     const off = source("a", [], { access: null });
-    expect(removalWork(removal(), off, [off])).toBeNull();
+    expect(removalWork(removal(), off, [off], null)).toBeNull();
   });
 });
 

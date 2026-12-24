@@ -1,6 +1,6 @@
 # Keybindings
 
-Customize keyboard shortcuts in **Settings → Keybindings** on web and desktop. That page lists every available command ID and default binding.
+Customize keyboard shortcuts in **Settings → Keyboard → All shortcuts** on web and desktop. That list lists every available command ID and default binding.
 
 To free a default shortcut, choose **Unassign** from its row menu (**Reset to default** restores it).
 
@@ -45,7 +45,7 @@ In a browser, Firefox keeps `Ctrl+Shift+P` for a private window. Use `F1` or `mo
 | Pick workspace mode         | `mod+shift+x`   | `mod+shift+l` reuses the previous worktree directly.                                                                                     |
 | Pick Git branch             | `mod+shift+g`   |                                                                                                                                          |
 
-Configure whether `Enter` sends or requires `mod+Enter` in **Settings → Chat → Send shortcut** (`Shift+Enter` always inserts a newline).
+Configure whether `Enter` sends or requires `mod+Enter` in **Settings → Sessions → Sending messages → Send with** (`Shift+Enter` always inserts a newline).
 
 In the model picker, use `Left`/`Shift+Tab` to move to the provider list, `Right` to return to search or move into effort levels, and `Up`/`Down`/`Enter` to select.
 
@@ -54,7 +54,7 @@ In the model picker, use `Left`/`Shift+Tab` to move to the provider list, `Right
 - `mod+shift+c`: Copies the open PR's URL (or copies a thread chip link when no PR is open).
 - `mod+shift+k`: Copies the open PR's `#number`.
 
-Remap under **Copy Link or Thread** and **Copy Number** in **Settings → Keybindings**.
+Remap under **Copy Link or Thread** and **Copy Number** in **Settings → Keyboard → All shortcuts**.
 
 ## Find
 
@@ -87,7 +87,7 @@ With [several windows](./appearance.md#use-several-windows), these shortcuts act
 
 With the keyboard in the terminal drawer, `mod+W` closes that drawer's terminal, not the chat above it.
 
-Browsers may reserve these keys. In Settings → Keybindings, rebind `thread.jump.1` through `thread.jump.9` and `rightPanel.close` to use other keys.
+Browsers may reserve these keys. In Settings → Keyboard → All shortcuts, rebind `thread.jump.1` through `thread.jump.9` and `rightPanel.close` to use other keys.
 
 | Action                         | Command                    | Default               |
 | ------------------------------ | -------------------------- | --------------------- |
@@ -143,7 +143,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 ## Commands with special behavior
 
 - `thread.stop` (`Escape`): Interrupts the running turn when no dialog, menu, Find bar, or text input (except an empty composer) has focus.
-- `thread.popout` (desktop only) opens the thread in its own window or returns it to the main window. Assign a shortcut to use it. Outside the VS Code-like layout, also enable **Settings → Labs → Thread pop-out windows**.
+- `thread.popout` (desktop only) opens the thread in its own window or returns it to the main window. Assign a shortcut to use it. It works in the VS Code-like layout.
 - `thread.regenerateTitle`: Regenerates the focused thread's title (unbound by default).
 - `thread.previousTurn` / `thread.nextTurn` (unbound by default): Jumps to the previous or next prompt in the open thread, like the minimap arrows.
 - `thread.toggleRead` (unbound by default): Marks the focused thread's latest result read or unread.
@@ -152,7 +152,7 @@ The last matching rule in `keybindings.json` wins, even across different command
 - `thread.undo` (`mod+z`): Undoes recent sidebar actions (unpin, settle, snooze, archive, discard draft) within 5 seconds, including consecutive actions of the same kind.
 - `navigation.back` (`mod+[`) / `navigation.forward` (`mod+]`): Moves through visited pages.
 - On desktop, `Ctrl+Tab` (`thread.next`) and `Ctrl+Shift+Tab` (`thread.previous`) cycle through the sidebar in the same order as `mod+1` through `mod+9`. Browsers reserve these shortcuts for tabs, and in the VS Code-like layout they switch between recently used tabs instead.
-- To switch by visit history, assign shortcuts to `thread.recent.next` and `thread.recent.previous` in **Settings → Keybindings**. With a Ctrl shortcut, hold Ctrl to see the list, press Tab to move, then release Ctrl to open the selected thread. Press Escape to cancel.
+- To switch by visit history, assign shortcuts to `thread.recent.next` and `thread.recent.previous` in **Settings → Keyboard → All shortcuts**. With a Ctrl shortcut, hold Ctrl to see the list, press Tab to move, then release Ctrl to open the selected thread. Press Escape to cancel.
 - `chat.new` / `chat.newLocal` / `chat.newWithoutProject` (`mod+alt+n`): Start new threads using your [new-thread defaults](./thread-sidebar.md#start-a-thread) or [without a project](./thread-sidebar.md#start-without-a-project).
 
 ## Reserved and platform shortcuts
@@ -163,4 +163,4 @@ The last matching rule in `keybindings.json` wins, even across different command
 
 ## Desktop quit shortcut
 
-`Cmd+Q` (macOS) or `Ctrl+Q` (Windows/Linux) defaults to **Hold** mode: hold for 1.2 seconds or press twice within 500 ms. Change this in **Settings → General → Confirmations → Quit shortcut** to **Direct** or **Double press**. Quitting from the application menu always exits immediately.
+`Cmd+Q` (macOS) or `Ctrl+Q` (Windows/Linux) defaults to **Hold** mode: hold for 1.2 seconds or press twice within 500 ms. Change this in **Settings → Keyboard → Quit shortcut** to **Right away** or **Press twice**. Quitting from the application menu always exits immediately.

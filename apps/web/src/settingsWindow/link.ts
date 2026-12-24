@@ -22,12 +22,18 @@ export interface SettingsWindowTarget {
 
 export interface SettingsWindowSearch {
   readonly screen?: string;
+  /** Only at `/settings-window/link`: the link to a former settings page to follow. */
+  readonly from?: string;
 }
 
 export function validateSettingsWindowSearch(
   search: Record<string, unknown>,
 ): SettingsWindowSearch {
-  return typeof search.screen === "string" && search.screen !== "" ? { screen: search.screen } : {};
+  const { screen, from } = search;
+  return {
+    ...(typeof screen === "string" && screen !== "" ? { screen } : {}),
+    ...(typeof from === "string" && from !== "" ? { from } : {}),
+  };
 }
 
 export function parseSettingsScreens(value: string | undefined): readonly SettingsScreenRef[] {

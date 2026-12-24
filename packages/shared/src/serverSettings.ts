@@ -555,7 +555,10 @@ export function applyServerSettingsPatch(
       },
     };
   }
-  const next = deepMerge(current, patchForMerge);
+  const next = deepMerge(current, {
+    ...patchForMerge,
+    ...(patch.ownMachines ? { ownMachines: [...new Set(patch.ownMachines)] } : {}),
+  });
   let sharedDeviceSettings = current.sharedDeviceSettings;
   if (sharedDeviceSettingsPatch !== undefined) {
     const now = DateTime.toEpochMillis(DateTime.nowUnsafe());
