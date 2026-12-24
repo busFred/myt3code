@@ -19,6 +19,7 @@ import { QuitHoldOverlay } from "./components/QuitHoldOverlay";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { AppAtomRegistryProvider } from "./rpc/atomRegistry";
 import type { AppRouter } from "./router";
+import { isSettingsWindowPage } from "./settingsWindow/openSettings";
 
 function AppNotifications({ router }: { readonly router: AppRouter }) {
   const m = useStableCallback(useMessages());
@@ -43,12 +44,13 @@ function AppNotifications({ router }: { readonly router: AppRouter }) {
 
 // Keep webviews outside the router but inside its atom registry so route changes preserve them.
 export function AppRoot({ router }: { readonly router: AppRouter }) {
+  const settingsPage = isSettingsWindowPage();
   return (
     <I18nProvider>
       <AppAtomRegistryProvider>
-        <AppNotifications router={router} />
+        {settingsPage ? null : <AppNotifications router={router} />}
         <RouterProvider router={router} />
-        <ElectronBrowserHost />
+        {settingsPage ? null : <ElectronBrowserHost />}
         <QuitHoldOverlay />
       </AppAtomRegistryProvider>
     </I18nProvider>
