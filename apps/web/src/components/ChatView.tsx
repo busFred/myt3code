@@ -145,6 +145,7 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
   getUserQueuedThreadRuns,
+  hasPausedQueue,
   threadCanSteer,
   threadSupportsProviderHandoff,
 } from "@t3tools/client-runtime/state/thread-workflows";
@@ -1149,9 +1150,7 @@ export default function ChatView(props: ChatViewProps) {
   const activeActivityRun = isServerThread ? serverActivityRun : (activeThread?.latestRun ?? null);
   const activeRuntime = isServerThread ? serverRuntime : (activeThread?.runtime ?? null);
   const hasHeldQueuedRuns =
-    isServerThread &&
-    serverProjection?.runs.some((run) => run.status === "queued" && run.queueHeld === true) ===
-      true;
+    isServerThread && serverProjection !== null && hasPausedQueue(serverProjection);
   const resumableRunId =
     !isServerThread || serverProjection === null
       ? null

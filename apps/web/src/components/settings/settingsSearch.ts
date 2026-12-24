@@ -568,6 +568,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("queue agent messages combine merge one turn coordinator send")],
   },
   {
+    id: "later-message-hold",
+    title: msg("Wait for messages sent for later"),
+    to: "/settings/threads",
+    searchTerms: [msg("queue agent messages hold delay idle thread minutes wake")],
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",
