@@ -8,6 +8,7 @@ import type {
 import type { ServerConfig } from "@t3tools/contracts/server";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
@@ -73,6 +74,8 @@ export interface InMemoryStorage {
   readonly vcsRefsCache: Map<string, VcsListRefsResult>;
   readonly queryCache: Map<string, string>;
   readonly ownedDataCleared: Array<EnvironmentId>;
+  /** Tells the app that another window sharing this storage changed the saved environments. */
+  readonly changeElsewhere: () => void;
   readonly counters: {
     shellSaves: number;
     serverConfigSaves: number;
@@ -176,6 +179,7 @@ export const makeInMemoryStorage = (): InMemoryStorage => {
   const vcsRefsCache = new Map<string, VcsListRefsResult>();
   const queryCache = new Map<string, string>();
   const ownedDataCleared: Array<EnvironmentId> = [];
+  const windowListeners = new Set<() => void>();
   const counters = {
     shellSaves: 0,
     serverConfigSaves: 0,
@@ -201,6 +205,9 @@ export const makeInMemoryStorage = (): InMemoryStorage => {
     vcsRefsCache,
     queryCache,
     ownedDataCleared,
+    changeElsewhere: () => {
+      for (const notify of windowListeners) notify();
+    },
     counters,
     prRoutingPermissions: [],
     savedElsewhere: () => {
@@ -225,6 +232,16 @@ export const makeInMemoryStorage = (): InMemoryStorage => {
           listDisabled: Effect.sync(() => Array.from(disabledEnvs)),
           listRemoved: Effect.sync(() => Array.from(removedEnvs)),
           listPinned: Effect.sync(() => Array.from(pinnedEnvs)),
+          changedElsewhere: Stream.callback<void>((queue) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                const notify = () => Queue.offerUnsafe(queue, undefined);
+                windowListeners.add(notify);
+                return notify;
+              }),
+              (notify) => Effect.sync(() => windowListeners.delete(notify)),
+            ),
+          ),
           listLastConnectedRoutes: Effect.sync(
             () => new Map<EnvironmentId, string>(lastConnectedRoutes),
           ),
