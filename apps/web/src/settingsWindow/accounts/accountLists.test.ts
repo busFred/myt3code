@@ -55,18 +55,22 @@ function world(names: ReadonlyArray<string>) {
   const lists = () =>
     resolveAccountLists(
       CLAUDE,
-      names
-        .filter((name) => !off.has(name))
-        .map((name) => {
-          const known = name === "extra" ? [special, ...models] : models;
-          return {
-            environmentId: id(name),
-            label: name,
-            keepsEverywhere: true,
-            models: known,
-            list: readModelList(resolveModelPreferences(saved.get(name)!), CLAUDE, known),
-          };
-        }),
+      names.map((name) => {
+        const known = name === "extra" ? [special, ...models] : models;
+        const machine = {
+          environmentId: id(name),
+          label: name,
+          connected: !off.has(name),
+          keepsEverywhere: true,
+        };
+        if (off.has(name) && name === "unseen") return { ...machine, models: [], list: null };
+        return {
+          ...machine,
+          models: known,
+          lastSeen: off.has(name) ? saved.get(name) : undefined,
+          list: readModelList(resolveModelPreferences(saved.get(name)!), CLAUDE, known),
+        };
+      }),
       entries,
       id(names[0]!),
     );
@@ -155,4 +159,48 @@ it("lets a machine follow whose saved list only differs in a model the others la
   expect(shown("extra")).toBe("opus sonnet");
   expect(lists().own.size).toBe(0);
   expect(lists().everywhere.hidden).toContain("special");
+});
+
+it("shows a machine that is off with its last list, and leaves that list its own", () => {
+  const { off, lists, sync, phone, edit, shown } = world(["here", "away", "same", "unseen"]);
+  const seen = (name: string) => lists().machines.find(({ label }) => label === name)!;
+  phone("away", hide("sonnet"));
+  for (const name of ["away", "same", "unseen"]) off.add(name);
+  // One connected machine against two that agree with it or are unknown.
+  expect([...lists().own]).toEqual(["away"]);
+  edit(null, (list) => takeModelOut(list, "haiku"));
+  expect([...lists().own]).toEqual(["away"]);
+  expect(seen("away").list.hidden).toEqual(["sonnet"]);
+  expect(seen("same").list.hidden).toEqual(["haiku"]);
+  expect(seen("unseen").list.hidden).toEqual(["haiku"]);
+  expect(seen("unseen").models).toHaveLength(3);
+  off.clear();
+  sync();
+  expect(shown("away")).toBe("opus haiku");
+  expect(shown("same")).toBe("opus sonnet");
+  expect([...lists().own]).toEqual(["away"]);
+});
+
+it("lets machines that are off outvote nobody", () => {
+  const { off, lists, phone } = world(["here", "away", "far"]);
+  phone("away", hide("sonnet"));
+  phone("far", hide("sonnet"));
+  expect(lists().everywhere.hidden).toEqual(["sonnet"]);
+  off.add("away").add("far");
+  expect(lists().everywhere.hidden).toEqual([]);
+  expect([...lists().own]).toEqual(["away", "far"]);
+});
+
+it("changes a machine while it is off, also back to the list of everywhere", () => {
+  const { off, lists, sync, phone, edit, shown } = world(["here", "away", "far"]);
+  phone("far", hide("sonnet"));
+  off.add("away").add("far");
+  edit("away", (list) => takeModelOut(list, "opus"));
+  edit("far", () => lists().everywhere);
+  expect([...lists().own]).toEqual(["away"]);
+  off.clear();
+  sync();
+  expect(shown("here")).toBe("opus sonnet haiku");
+  expect(shown("away")).toBe("sonnet haiku");
+  expect(shown("far")).toBe("opus sonnet haiku");
 });
