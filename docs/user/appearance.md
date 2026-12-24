@@ -4,7 +4,7 @@ Customize T3 Code's theme, light/dark appearance, math rendering, motion, and cu
 
 ## Switch themes and appearance
 
-- **Web and desktop**: Open **Settings → Appearance** to choose a theme and light, dark, or system mode. Select the light or dark preview on a theme card to pair different themes with each mode.
+- **Web and desktop**: Open **Settings → Look → Theme** to choose light, dark, or system mode, and **Browse themes** there to choose a theme. Select the light or dark preview on a theme card to pair different themes with each mode.
   - Open theme picker from anywhere: `Cmd+Option+A` (macOS) or `Ctrl+Alt+A` (Windows/Linux), or **Change theme** in the command palette.
   - Cycle System / Light / Dark: `Cmd+Option+Shift+A` (macOS) or `Ctrl+Alt+Shift+A` (Windows/Linux), or **Change appearance** in the command palette.
 - **Mobile**: Open **Settings → Appearance**. Mobile uses its own themes and text/code/terminal preferences and does not follow environment themes.
@@ -14,7 +14,7 @@ To replace the desktop interface with your own build or try live edits, see [Cus
 
 ## Layout
 
-On web and desktop, choose **Settings → Appearance → Layout → VS Code-like** to switch to a sessions list with nested chats. Each group can hold tabs from any session. There is no right panel: files, diffs, terminals, browsers, and other tools open as tabs beside your chats. Choose **VS Code Modern** in the theme picker to match VS Code's colors in light or dark mode.
+On web and desktop, choose **Settings → Advanced → Experiments → Layout → VS Code** to switch to a sessions list with nested chats. Each group can hold tabs from any session. There is no right panel: files, diffs, terminals, browsers, and other tools open as tabs beside your chats. Choose **VS Code Modern** in the theme picker to match VS Code's colors in light or dark mode.
 
 The chat header shows changes, linked pull requests and issues, and machine load. The machine, folder, and branch are below the composer. In a started thread, click the folder to [move the thread](./thread-sidebar.md#move-a-thread-between-the-project-folder-and-a-worktree) or copy the path. Double-click the title to rename the thread. The **⋯** button opens the project in your editor or file manager, finds text in the thread, and has every action of the thread. Whatever does not fit in a narrow header moves into the same menu. Check context use in the composer or hover over **Usage** in the sidebar to see subscription limits.
 
@@ -40,7 +40,7 @@ In the desktop app, drag a tab onto **New window**, which shows at the bottom of
 - A chat or tool is open in one place. Opening it again brings its window forward. Tools you open from a chat go to that chat's window.
 - Closing a window returns its tabs to the main window. Chats and terminals keep running, and unsaved edits are kept. A window also closes with its last tab.
 - Windows come back when you restart the app, with their tabs, size, and position. On Linux with Wayland, the system decides the position.
-- Browser tabs stay in the main window. Settings also open there. The command palette opens in the window you use, and its actions apply to that window's chat.
+- Browser tabs stay in the main window. Settings open in a window of their own. The command palette opens in the window you use, and its actions apply to that window's chat.
 
 ### Workspace windows
 
@@ -61,16 +61,16 @@ On web and desktop, a wide chat can show its messages in columns, like a newspap
 
 - Read down a column, then continue at the top of the next. The newest message is at the bottom of the last column, and all columns scroll together.
 - If a chat is too narrow, it keeps its columns and shortens its lines. In **Settings → Look → Chat** you can have it go straight to one column or take away one at a time instead, and set the shortest line. Your choice returns when there is room. Each split pane decides for itself.
-- The line width replaces **Settings → Appearance → Chat width**. Choose a chat width there to go back to it.
-- The button is part of the [composer context](#composer-context). If you don't see it in a started thread, turn that on.
+- To go back to the standard width, clear **Line width** in **Settings → Look → Chat**.
+- The button is part of the [composer context](#composer-context). T3 Code's own layout may hide it in a started thread.
 
 ## Composer context
 
-Git-backed projects show branch and worktree controls below the composer before the first message. Turn on **Settings → Appearance → Composer context** (web and desktop) to keep those controls visible after the thread starts. The VS Code-like layout always shows them.
+Git-backed projects show branch and worktree controls below the composer before the first message. The VS Code-like layout keeps them visible after the thread starts.
 
 ## Math
 
-Web and desktop render LaTeX by default in agent replies and Markdown previews. Use **Settings → Appearance → Render math** to turn it off or to enable it on mobile.
+Web and desktop render LaTeX by default in agent replies and Markdown previews. Turn it off in **Settings → Look → Chat → Show math**. To enable it on mobile, use **Settings → Appearance → Render math** there.
 
 - Supports `$…$`, `$$…$$`, `\(…\)`, `\[…\]`, and fenced `math` blocks outside of code.
 - Currency like `$5 and $10` stays plain text; use `\$` to escape other literal dollar signs.
@@ -78,11 +78,11 @@ Web and desktop render LaTeX by default in agent replies and Markdown previews. 
 
 ## Motion
 
-Sidebars, the right panel, and the terminal drawer open immediately by default. Adjust **Settings → Appearance → Panel animations** (0–400 ms) to enable transitions, unless OS reduced motion is enabled.
+Sidebars, the right panel, and the terminal drawer open immediately by default. Choose **Fast** or **Normal** in **Settings → Look → Theme → Panel animations** to enable transitions, unless OS reduced motion is enabled.
 
 ## Custom themes
 
-On web and desktop, choose **Create theme** in **Settings → Appearance** to edit a palette, import a T3 Code or VS Code theme, or export your theme as JSON. An imported VS Code theme also colors code with its syntax colors.
+On web and desktop, choose **Create theme** in **Settings → Look → Theme → Browse themes** to edit a palette, import a T3 Code or VS Code theme, or export your theme as JSON. An imported VS Code theme also colors code with its syntax colors.
 
 ### Custom CSS
 
@@ -95,13 +95,13 @@ Open **Custom CSS** in the theme editor for styling beyond palette colors. Custo
 
 ### Ask an agent
 
-An agent running on the same machine as the server in **Full access** mode can restyle T3 Code for you (for example, "give T3 Code a solarized theme"). It publishes an [environment theme](#environment-themes) and switches connected web and desktop clients to it. Ask the agent to switch back to a built-in theme to undo. It can also arrange thread rows in the sidebar and the mobile thread list (for example, "put the branch on the top line and hide the project name"). Each device applies the layout once; your own later edits in **Settings → Appearance** (mobile: **Settings → Thread rows**) win.
+An agent running on the same machine as the server in **Full access** mode can restyle T3 Code for you (for example, "give T3 Code a solarized theme"). It publishes an [environment theme](#environment-themes) and switches connected web and desktop clients to it. Ask the agent to switch back to a built-in theme to undo. It can also arrange thread rows in the sidebar and the mobile thread list (for example, "put the branch on the top line and hide the project name"). Each device applies the layout once; your own later edits win (mobile: **Settings → Thread rows**).
 
 ## Environment themes
 
 Environment themes come from the server serving your web app or the desktop app's local environment (or local [background service](./background-service.md) when the built-in local environment is off). Hosted `app.t3.codes` and remote connections do not apply them.
 
-Select a published theme in **Settings → Appearance** to track server updates, or **Duplicate** it for an independent editable copy.
+Select a published theme in **Settings → Look → Theme → Browse themes** to track server updates, or **Duplicate** it for an independent editable copy.
 
 Manage the server default from the CLI:
 

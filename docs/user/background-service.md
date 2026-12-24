@@ -33,10 +33,9 @@ time, it asks before connecting; after that it connects on its own. If the
 service is installed but stopped, the app offers to start it or to use its own
 server for that session.
 
-On Windows and Linux, closing the window follows **Settings → General →
-Desktop app → Close window behavior**: **Always ask** (the default) shows a
-dialog, or pick **Hide to system tray**, **Quit app only** or **Quit app and
-service**. Quitting from the menu or tray always leaves the service running. If
+On Windows and Linux, closing the window follows **Settings → Keyboard →
+Closing the main window**: **Ask** (the default) shows a dialog, or pick
+**Keep running**, **Quit, agents keep working** or **Quit everything**. Quitting from the menu or tray always leaves the service running. If
 closing the window stopped the service, the app starts it again the next time
 it opens.
 
@@ -54,8 +53,8 @@ in the app. Both restart the service and ask first; the app also relaunches.
 
 New services bind to localhost only. Run `t3 up --lan` (sets `T3CODE_LAN=true` in `service.env`) to listen on LAN and Tailscale addresses for direct desktop/mobile connections, or `t3 up --no-lan` to disable it. Anyone on that network can reach the port (gated by pairing). `T3CODE_HOST` overrides `T3CODE_LAN`. Hosted `app.t3.codes` always uses T3 Connect.
 
-Enable Tailscale HTTPS with `t3 up --tailscale`, or use **Tailscale HTTPS** in
-**Settings → Sharing & access** while the desktop app is connected to the service.
+Enable Tailscale HTTPS with `t3 up --tailscale`, or use **Tailscale** in
+**Settings → Machines → Network** while the desktop app is connected to the service.
 Turn it off with `t3 up --no-tailscale` or the same switch. A changed setting
 restarts the service and interrupts running turns. `t3 status` shows the saved choice.
 
@@ -129,9 +128,9 @@ For T3 Connect issues, see [T3 Connect troubleshooting](./t3-connect-troubleshoo
 
 ## Reclaim database space
 
-T3 Code automatically prunes old internal history while keeping conversations. Older databases that still hold freed space show a **Reclaim** button in **Settings → Maintenance** when at least 1 GiB is reclaimable (pauses the server/agents during repair).
+T3 Code automatically prunes old internal history while keeping conversations. Older databases can still hold freed space. When it is at least 1 GiB, **Settings → Machines → Storage and upkeep** shows **Free up database space**. It pauses T3 Code on that machine while it works.
 
-For manually started servers (or CLI use), stop any hand-started server or desktop app and run:
+To do it from a terminal, stop any hand-started server or desktop app and run:
 
 ```sh
 t3 doctor          # Interactive repair (auto-stops/restarts a background service)

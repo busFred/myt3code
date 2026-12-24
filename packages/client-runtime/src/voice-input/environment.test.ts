@@ -136,7 +136,7 @@ describe("startSpeechSynthesis", () => {
         ),
       );
       expect(error._tag).toBe("SpeechSynthesisError");
-      expect(error.message).toBe("Download a local speech model in Settings → Voice.");
+      expect(error.message).toBe("Download a local speech model in Settings.");
     }),
   );
 });

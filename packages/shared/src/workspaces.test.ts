@@ -21,7 +21,7 @@ import {
 import {
   changeWorkspace,
   forgetThread,
-  hasRoomForThread,
+  hasRoomForThreads,
   readWorkspaceRecords,
   removeWorkspace,
   writeWorkspace,
@@ -109,8 +109,8 @@ it("leaves out hidden threads past the limit, never a name, a project or a setti
       START + 1 + index,
     );
   }
-  expect(hasRoomForThread(created)).toBe(true);
-  expect(hasRoomForThread(entries)).toBe(false);
+  expect(hasRoomForThreads(created, 1)).toBe(true);
+  expect(hasRoomForThreads(entries, 1)).toBe(false);
   const kept = mergeEverywhere({}, entries, START + DAY);
   // The rest is kept free for what is done on that machine itself.
   expect(Object.keys(kept)).toHaveLength((MAX_WORKSPACE_ENTRIES * 7) / 8 + 1);

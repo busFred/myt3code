@@ -323,7 +323,7 @@ import {
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
 import { useWorkspaceList } from "../workspaces/useWorkspaceList";
-import { workspacesOffered } from "../workspaces/threadMenu";
+import { hideThreadsInWorkspace, workspacesOffered } from "../workspaces/threadMenu";
 import { WorkspaceDialog } from "../workspaces/WorkspaceDialog";
 import { HiddenShelf, UnreachableProjects } from "../workspaces/WorkspaceListParts";
 import { WorkspaceSection } from "../workspaces/WorkspaceSection";
@@ -1490,7 +1490,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
-  // Threads that load later, or only as a count, are known by their project alone.
+  // Drafts, and threads that load later or only as a count, are known by their project alone.
   const loadedProjectKeys =
     scopedProjectKeys ??
     (workspace === null
@@ -1824,7 +1824,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const snoozedThreadKeysRef = useRef(snoozedThreadKeys);
 
   const { draftIds, routeDraftComposer } = useSidebarDrafts(
-    scopedProjectKeys,
+    loadedProjectKeys,
     routeDraftIdForRows,
     draftTerminalLabels,
     excludedEnvironmentIds,
@@ -2695,8 +2695,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       !Object.entries(store.draftThreadsByThreadKey).some(
         ([draftKey, session]) =>
           session.promotedTo == null &&
-          (scopedProjectKeys === null ||
-            scopedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
+          (loadedProjectKeys === null ||
+            loadedProjectKeys.has(`${session.environmentId}:${session.projectId}`)) &&
           (draftTerminalLabel(session, draftTerminalLabels) !== null ||
             composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
       ),
@@ -3360,6 +3360,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   ]
                 : []),
             ],
+            workspaceId === null
+              ? []
+              : [{ id: "hide-in-workspace", label: gt`Hide in this workspace (${{ count }})` }],
             [
               ...(titleRegenerationMenuItem
                 ? [
@@ -3396,6 +3399,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ),
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
+      if (clicked.value === "hide-in-workspace") {
+        if (workspaceId !== null) hideThreadsInWorkspace(workspaceId, threadKeys, messages);
+        clearSelection();
+        return;
+      }
       const actionTargets =
         clicked.value === "unpin"
           ? pinnedSelectedThreads

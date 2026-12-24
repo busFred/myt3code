@@ -10,7 +10,7 @@ The activity log shows what an agent is doing during a turn—shell commands, fi
 
 ## Hide tool calls
 
-Configure **Settings → Chat → Tool calls in chat** (web and desktop) or **Settings → Appearance → Tool calls in chat** (mobile) to reduce noise in the conversation.
+Configure **Settings → Look → Chat → Agent activity** (web and desktop) or **Settings → Appearance → Tool calls in chat** (mobile) to reduce noise in the conversation.
 
 | Mode                   | Behavior                                                                                                                                                  |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -23,7 +23,7 @@ Approvals, questions, and errors are always shown. On web and desktop, opening F
 
 ## Screen reader announcements
 
-On web and desktop, configure **Settings → Chat → Screen reader announcements** to hear turn progress for the open thread.
+On web and desktop, configure **Settings → Look → Chat → Read out** to hear turn progress for the open thread.
 
 - **Status only**: Announces when a turn starts, needs approval or input, and finishes.
 - **Status and messages**: Also reads intermediate agent messages once complete (long messages are truncated). The final reply is not read automatically so you can read it yourself after hearing **Done**.
@@ -33,6 +33,6 @@ Agent reasoning text is never read. Announcements follow actual agent activity r
 
 ### Screen reader window title
 
-Turn on **Settings → Chat → Screen reader window title** to prefix the window title with the open thread's status (**Working**, **Needs approval**, or **Needs your input**), thread title, and project name. The status prefix clears when the turn ends.
+Turn on **Settings → Look → Chat → Status in the window title** to prefix the window title with the open thread's status (**Working**, **Needs approval**, or **Needs your input**), thread title, and project name. The status prefix clears when the turn ends.
 
 > Note: This title is visible in your taskbar, window switcher, and shared screens, and time trackers that group by window title will count each status separately.

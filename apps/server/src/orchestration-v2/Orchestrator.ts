@@ -5640,7 +5640,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: "Thread groups is off on this machine. Turn it on in its Settings → Labs.",
+          cause: "Thread groups is off on this machine. Turn it on in its Settings.",
         });
       }
       if (command.expectedGroup !== undefined && !sameGroup(command.expectedGroup)) {

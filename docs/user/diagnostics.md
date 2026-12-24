@@ -4,22 +4,23 @@ Control how aggressively T3 Code runs background checks, keep your computer awak
 
 ## Background activity and power
 
-Configure under **Settings → Maintenance** (per environment):
+Configure in Settings. Choose **⋯** beside a setting to make it different on some machines:
 
-- **Background activity**: Choose **Balanced**, **Performance**, or **Battery saver**—or expand **Advanced** to customize pausing on host lock / low-power / battery, **Git fetch interval**, and provider health check intervals.
-- **Keep awake while agents work**: Prevents the host OS from sleeping while an agent turn is running, or while a pull request watch waits on running checks to resume its thread.
-- **Continue threads after restarts**: Automatically resumes supported active threads after an update, crash, or reboot ([details](./updating.md#continue-threads-after-restarts)).
-- **Provider update checks**: Enables checking for newer provider CLIs and updated model catalogs.
-- **Artifacts and logs / Delete now**: Manage disk cleanup ([Storage cleanup](./project-settings.md#storage-cleanup)) and database compaction ([Reclaim database space](./background-service.md#reclaim-database-space)).
+- **Machines → Storage and upkeep → Background work**: Choose **Balanced**, **Fast**, or **Save battery**. How often T3 Code checks on two things is set apart: **Agents → Accounts and models → Refresh status every**, and **Projects and Git → Git and pull requests → Look for new commits every**.
+- **Machines → Storage and upkeep → Stay awake while agents work**: Prevents the host OS from sleeping while an agent turn is running, or while a pull request watch waits on running checks to resume its thread.
+- **Sessions → Limits and restarts → Continue after a restart**: Automatically resumes supported active threads after an update, crash, or reboot ([details](./updating.md#continue-threads-after-restarts)).
+- **Updates → Look for agent updates**: Enables checking for newer provider CLIs and updated model catalogs.
+- **Machines → Storage and upkeep → Space**: Manage disk cleanup ([Storage cleanup](./project-settings.md#storage-cleanup)). To shrink the database, see [Reclaim database space](./background-service.md#reclaim-database-space).
 
 ## Diagnostics view
 
-Open **Settings → Maintenance → Diagnostics** (select an environment) to inspect:
+Open **Settings → Advanced → Diagnostics → Processes and logs** (choose a machine if you have several) to inspect:
 
 - Live server logs and recent failures
 - Trace spans and CPU/memory resource history
 - Running child processes (with controls to signal or stop them)
-- **OpenTelemetry export** (OTLP HTTP endpoints; see [Export diagnostics](./telemetry.md#export-diagnostics-to-your-own-opentelemetry-receiver))
+
+**Send data elsewhere** on the same page sets up **OpenTelemetry export** (OTLP HTTP endpoints; see [Export diagnostics](./telemetry.md#export-diagnostics-to-your-own-opentelemetry-receiver))
 
 On mobile, startup crashes from the last 7 days are recorded under **Settings → Diagnostics** for bug reports.
 
