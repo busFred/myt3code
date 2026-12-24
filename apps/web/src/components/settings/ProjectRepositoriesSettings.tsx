@@ -163,8 +163,8 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
       {folders.length === 0 ? (
         <p className="px-3 py-2 text-base text-muted-foreground sm:px-4 sm:text-sm">
           <T>
-            Repositories inside this folder are part of the project as soon as they are there. Add a
-            folder to bring in one from somewhere else.
+            Repositories inside this folder belong to the project by themselves. Add a folder to
+            bring in one from somewhere else.
           </T>
         </p>
       ) : (
@@ -219,7 +219,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
                 {folder.name}
               </span>
               <Badge size="sm" variant="outline">
-                <T>In workspace file</T>
+                <T>In the VS Code workspace</T>
               </Badge>
             </span>
           }

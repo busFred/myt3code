@@ -111,11 +111,17 @@ function useResolvedSettingsScope(rawSearch: SettingsScopeSearch, singleEnvironm
   return { scope, groups, search, ...selected, targets, target };
 }
 
-/** In the settings window: rows show and save the values that apply everywhere. */
+/**
+ * In the settings window: rows show and save the values that apply everywhere, or those of one
+ * project or machine on its own screen, also while it is off.
+ */
 export interface EverywhereAccess {
+  readonly ofOnePlace: boolean;
   readonly clientValues: Partial<ClientSettings>;
   /** Saves what applies everywhere and returns the rest, for each machine as before. */
   readonly save: (patch: ScopedSettingsPatch) => ScopedSettingsPatch;
+  /** Makes one place the same as everywhere again. */
+  readonly clear: (setting: string) => void;
 }
 
 const SettingsScopeContext = createContext<

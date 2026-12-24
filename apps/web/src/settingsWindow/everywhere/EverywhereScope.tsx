@@ -2,7 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import type { ServerSettings, ServerSettingsPatch } from "@t3tools/contracts";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import {
+  canDifferPerProject,
   changedServerSettings,
+  everywhereKey,
+  everywhereProjectKey,
+  type EverywhereScope as Place,
   valueOnMachine,
   withServerSettings,
 } from "@t3tools/shared/everywhereSettings";
@@ -16,14 +20,22 @@ import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import type * as Schema from "effect/Schema";
 import type { ReactNode } from "react";
 
+import { useSettingsProjectGroups } from "~/components/settings/useSettingsProjectGroups";
 import type { ScopedSettingsPatch } from "~/components/settings/scopedSettings";
 import {
   type EverywhereAccess,
   SettingsScopeOverride,
+  SettingsScopeProvider,
   useSettingsScope,
 } from "~/components/settings/SettingsScopeContext";
 
-import { everywhereEntriesAtom, everywhereMachinesAtom, setEverywhere } from "./everywhereStore";
+import {
+  everywhereEntriesAtom,
+  everywhereMachinesAtom,
+  setDifference,
+  setEverywhere,
+  setProjectOnOlderMachines,
+} from "./everywhereStore";
 import { commonValue } from "./scopes";
 
 const serverTravel: Readonly<Record<string, Travel | undefined>> = SERVER_SETTING_TRAVEL;
@@ -111,7 +123,107 @@ export function EverywhereScope({ children }: { readonly children: ReactNode }) 
         connectedEnvironments: scope.connectedEnvironments.filter(isOwn),
         targets,
         target,
-        everywhere: { clientValues: clientValues as Partial<ClientSettings>, save },
+        everywhere: {
+          ofOnePlace: false,
+          clientValues: clientValues as Partial<ClientSettings>,
+          save,
+          clear: () => undefined,
+        },
+      }}
+    >
+      {children}
+    </SettingsScopeOverride>
+  );
+}
+
+const keepScope = () => undefined;
+
+/**
+ * The values of one project or machine, on a screen of its own. What is saved there is that
+ * place's difference, so it also reaches a machine that is off now.
+ */
+export function PlaceScope({
+  place,
+  children,
+}: {
+  readonly place:
+    | { readonly kind: "machine"; readonly id: string }
+    /** `group` is the session list's key for the project. */
+    | { readonly kind: "project"; readonly group: string };
+  readonly children: ReactNode;
+}) {
+  return (
+    <SettingsScopeProvider
+      key={place.kind === "machine" ? place.id : place.group}
+      search={place.kind === "machine" ? { machine: place.id } : { project: place.group }}
+      onChange={keepScope}
+    >
+      <PlaceValues place={place}>{children}</PlaceValues>
+    </SettingsScopeProvider>
+  );
+}
+
+function PlaceValues({ place, children }: Parameters<typeof PlaceScope>[0]) {
+  const scope = useSettingsScope();
+  const entries = useAtomValue(everywhereEntriesAtom);
+  const groups = useSettingsProjectGroups();
+  const copies =
+    place.kind === "machine"
+      ? []
+      : (groups.find(({ projectKey }) => projectKey === place.group)?.memberProjects ?? []);
+  // A group in the session list can hold several folders of one repository.
+  const places: ReadonlyArray<Place> =
+    place.kind === "machine"
+      ? [place]
+      : [
+          ...new Set(copies.map((copy) => everywhereProjectKey({ ...copy, projectId: copy.id }))),
+        ].map((key) => ({ kind: "project", key }));
+  const [first] = places;
+  const targets = scope.targets.map((target) => ({
+    ...target,
+    settings: withServerSettings(target.settings, (setting) =>
+      first === undefined || (place.kind === "project" && !canDifferPerProject(setting))
+        ? undefined
+        : entries[everywhereKey(setting, first)]?.value,
+    ),
+  }));
+  const target =
+    targets.find(({ environmentId }) => environmentId === scope.target?.environmentId) ??
+    targets[0] ??
+    null;
+  const set = (setting: string, value: Schema.Json | undefined) => {
+    for (const own of places) setDifference(setting, own, value);
+    if (place.kind === "project") {
+      setProjectOnOlderMachines(
+        copies.map(({ environmentId, id }) => ({ environmentId, projectId: id })),
+        setting,
+        value,
+      );
+    }
+  };
+  const save: EverywhereAccess["save"] = (patch) => {
+    if (target === null) return patch;
+    const saved = new Set<string>();
+    const after = applyServerSettingsPatch(target.settings, patch as ServerSettingsPatch);
+    for (const { setting, value } of changedServerSettings(target.settings, after)) {
+      if (place.kind === "project" && !canDifferPerProject(setting)) continue;
+      saved.add(setting);
+      set(setting, value);
+    }
+    return restOf(patch, saved);
+  };
+  return (
+    <SettingsScopeOverride
+      value={{
+        ...scope,
+        targets,
+        target,
+        everywhere: {
+          ofOnePlace: true,
+          clientValues: {},
+          save,
+          clear: (setting) => set(setting, undefined),
+        },
       }}
     >
       {children}

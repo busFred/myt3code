@@ -22,8 +22,8 @@ import { WORKTREE_LAYOUT_COMMAND_LABELS } from "../WorktreeLayoutApprovalDialogH
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 const COMMAND_TITLES: Record<WorktreeLayoutCommandKind, string> = {
-  create: msg("Create command"),
-  remove: msg("Remove command"),
+  create: msg("Makes a worktree"),
+  remove: msg("Removes a worktree"),
 };
 
 /** The `worktreeLayout` commands each checkout's `t3.json` declares, and whether they may run. */
@@ -76,9 +76,9 @@ function CheckoutWorktreeLayout({
   // A failed first read is not a project without commands.
   if (query.data === null && query.error !== null) {
     return (
-      <SettingsSection id="project-worktree-layout" title={gt`Worktree layout`}>
+      <SettingsSection id="project-worktree-layout" title={gt`Its own worktree commands`}>
         <SettingsRow
-          title={gt`Could not load the worktree layout commands`}
+          title={gt`Could not load its worktree commands`}
           description={query.error}
           control={
             <Button size="xs" variant="outline" onClick={query.refresh}>
@@ -115,13 +115,13 @@ function CheckoutWorktreeLayout({
   };
 
   return (
-    <SettingsSection id="project-worktree-layout" title={gt`Worktree layout`}>
+    <SettingsSection id="project-worktree-layout" title={gt`Its own worktree commands`}>
       <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
         {policyDenial ?? (
           <T>
-            This project's <code>t3.json</code> sets up worktree threads with its own commands. They
-            run on this environment's machine with your permissions, and only as approved here: a
-            command whose text changes needs approval again.
+            This project's <code>t3.json</code> makes worktrees with its own commands. They can do
+            what you can on that machine, so they run only as you approved them here. A changed
+            command asks again.
           </T>
         )}
         {showCheckout ? (

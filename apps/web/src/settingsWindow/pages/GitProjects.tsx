@@ -1,20 +1,20 @@
-import { everywhereProjectKey } from "@t3tools/shared/everywhereSettings";
 import { part, plural, T, useGT } from "gt-react";
 
-import { ProjectActionsSettings } from "~/components/settings/ProjectActionsSettings";
 import { ProjectRepositoriesSettings } from "~/components/settings/ProjectRepositoriesSettings";
-import { ProjectSettingsPanel } from "~/components/settings/ProjectSettingsPanel";
-import { SettingsScopeProvider } from "~/components/settings/SettingsScopeContext";
 import { ThreadsSettingsPanel } from "~/components/settings/SettingsPanels";
 import { useSettingsProjectGroups } from "~/components/settings/useSettingsProjectGroups";
 import { ProjectFavicon } from "~/components/ProjectFavicon";
 
+import { ProjectDictionaryRow } from "~/components/settings/VoiceSettingsPanel";
+
 import { EverywhereRow } from "../everywhere/EverywhereRow";
-import { OwnSettings } from "../everywhere/OwnSettings";
+import { PlaceScope } from "../everywhere/EverywhereScope";
 import { useSettingsWindowLocation } from "../location";
 import { askMainWindow, openInMainWindow } from "../mainWindow";
 import { OneMachine } from "../machineScope";
-import { Panel, PanelRows } from "../PanelRows";
+import { Panel, PanelContent, PanelRows } from "../PanelRows";
+import { ActionsScreen } from "../projects/ActionsScreen";
+import { ProjectScreen } from "../projects/ProjectScreen";
 import { AddButton } from "../ui/AddButton";
 import { ButtonControl } from "../ui/controls";
 import { ListRow } from "../ui/ListRow";
@@ -30,16 +30,20 @@ export default function GitProjects() {
   if (screen?.name === "project" && screen.item !== undefined) {
     return <ProjectScreen projectKey={screen.item} />;
   }
-  if (screen?.name === "repositories") return <RepositoriesScreen />;
-  if (screen?.name === "actions") {
+  if (screen?.name === "repositories") return <RepositoriesScreen projectKey={screen.item} />;
+  if (screen?.name === "actions") return <ActionsScreen item={screen.item} />;
+  if (screen?.name === "words" && screen.item !== undefined) {
     return (
       <SubScreen
-        title={gt`Project actions`}
-        help={gt`Commands you can start with one click, in every project. A project's own are on its screen.`}
+        title={gt`Dictionary`}
+        parentTitle={groups.find((group) => group.projectKey === screen.item)?.displayName}
+        help={gt`Names and terms spelled your way.`}
       >
-        <Panel untitled>
-          <ProjectActionsSettings />
-        </Panel>
+        <PlaceScope place={{ kind: "project", group: screen.item }}>
+          <PanelContent id="speech-project-dictionary">
+            <ProjectDictionaryRow />
+          </PanelContent>
+        </PlaceScope>
       </SubScreen>
     );
   }
@@ -120,39 +124,15 @@ export default function GitProjects() {
   );
 }
 
-function ProjectScreen({ projectKey }: { readonly projectKey: string }) {
+function RepositoriesScreen({ projectKey }: { readonly projectKey: string | undefined }) {
   const gt = useGT();
-  const group = useSettingsProjectGroups().find((entry) => entry.projectKey === projectKey);
-  const [first] = group?.memberProjects ?? [];
-  return (
-    <SubScreen title={group?.displayName ?? gt`Project`}>
-      <SettingsScopeProvider
-        key={projectKey}
-        search={{ project: projectKey }}
-        onChange={() => undefined}
-      >
-        <Panel>
-          <ProjectSettingsPanel projectKey={projectKey} />
-        </Panel>
-      </SettingsScopeProvider>
-      {first ? (
-        <OwnSettings
-          scope={{
-            kind: "project",
-            key: everywhereProjectKey({ ...first, projectId: first.id }),
-          }}
-        />
-      ) : null}
-    </SubScreen>
+  const groups = useSettingsProjectGroups().filter(
+    (group) => projectKey === undefined || group.projectKey === projectKey,
   );
-}
-
-function RepositoriesScreen() {
-  const gt = useGT();
-  const groups = useSettingsProjectGroups();
   return (
     <SubScreen
       title={gt`Repositories`}
+      parentTitle={projectKey === undefined ? undefined : groups[0]?.displayName}
       help={gt`Everything an agent may see as part of a project.`}
     >
       {groups.map((group) => (
