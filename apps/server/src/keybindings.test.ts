@@ -8,6 +8,7 @@ import { assert, it } from "@effect/vitest";
 import { assertFailure } from "@effect/vitest/utils";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { flow } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
@@ -15,6 +16,7 @@ import * as Schema from "effect/Schema";
 import * as ServerConfig from "./config.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ServerSettings from "./serverSettings.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as SharedKeybindings from "@t3tools/shared/keybindings";
 
 const KeybindingsConfigJson = Schema.fromJsonString(KeybindingsConfig);
@@ -53,6 +55,42 @@ const readKeybindingsConfig = (configPath: string) =>
     const rawConfig = yield* fileSystem.readFileString(configPath);
     return yield* decodeKeybindingsConfigJson(rawConfig);
   });
+
+const setAt = (second: number) => `1970-01-01T00:00:0${second}.000Z`;
+
+const inFile = Effect.fn(function* (command: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+  const entries = JSON.parse(yield* fs.readFileString(keybindingsConfigPath)) as ReadonlyArray<{
+    key: string;
+    command: string;
+  }>;
+  return entries.filter((entry) => entry.command === command).map(({ key }) => key);
+});
+
+/** What this machine has of its own. */
+const own = Effect.fn(function* (command: string) {
+  const settings = yield* ServerSettings.ServerSettingsService;
+  return (yield* settings.getSettings).everywhere[`shortcut.linux.${command}@machine:here`];
+});
+
+/** A new service on the same files, as after a restart. */
+const startAgain = Effect.gen(function* () {
+  const keybindings = yield* Keybindings.Keybindings;
+  yield* keybindings.syncDefaultKeybindingsOnStartup;
+  yield* keybindings.revalidate;
+}).pipe(Effect.provide(Layer.fresh(Keybindings.layerWithPresets)));
+
+const onLinux = flow(
+  Effect.provide(
+    ServerSettings.layerTest().pipe(
+      Layer.provideMerge(
+        Layer.fresh(ServerConfig.layerTest(process.cwd(), { prefix: "t3code-keybindings-test-" })),
+      ),
+    ),
+  ),
+  Effect.provideService(HostProcess.Platform, "linux"),
+);
 
 it.layer(NodeServices.layer)("keybindings", (it) => {
   it.effect("parses shortcuts including plus key", () =>
@@ -677,6 +715,78 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
         ),
       ),
     ),
+  );
+
+  it.effect("shares shortcuts with this system's machines and never loses the file's own", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const { keybindingsConfigPath, environmentIdPath } = yield* ServerConfig.ServerConfig;
+      yield* fs.writeFileString(environmentIdPath, "here\n");
+      const newer = { key: "f2", command: "a.newer.command" };
+      const mine = { key: "alt+m", command: "chat.new" };
+      const pin = { key: "cmd+shift+p", command: "thread.pin", when: "!terminalFocus&&isLinux" };
+      const write = (entries: ReadonlyArray<object>) =>
+        fs.writeFileString(keybindingsConfigPath, JSON.stringify(entries));
+      yield* write([newer, mine, pin]);
+      yield* settings.updateSettings({
+        everywhere: {
+          "shortcut.linux.chat.new": { value: [{ key: "f6" }], setAt: setAt(0), base: null },
+          "shortcut.linux.thread.pin": {
+            value: [{ key: "f7" }],
+            setAt: setAt(0),
+            // What this machine has too, spelled another way.
+            base: [{ key: "meta+shift+p", when: "(!(terminalFocus) && isLinux)" }],
+          },
+          "shortcut.linux.terminal.toggle": { value: [{ key: "f8" }], setAt: setAt(0), base: null },
+          "shortcut.windows.diff.toggle": { value: [{ key: "f9" }], setAt: setAt(0), base: null },
+        },
+      });
+      yield* startAgain;
+      assert.deepEqual(yield* inFile("chat.new"), ["alt+m"]);
+      assert.deepEqual((yield* own("chat.new"))?.value, [{ key: "alt+m" }]);
+      assert.deepEqual(yield* inFile("thread.pin"), ["f7"]);
+      assert.deepEqual(yield* inFile("terminal.toggle"), ["f8"]);
+      assert.notInclude(yield* inFile("diff.toggle"), "f9");
+      assert.deepEqual(yield* inFile(newer.command), ["f2"]);
+
+      // Edited by hand while T3 Code was closed.
+      yield* write([newer, { key: "f4", command: "thread.pin" }]);
+      yield* startAgain;
+      assert.deepEqual((yield* own("thread.pin"))?.value, [{ key: "f4" }]);
+      yield* settings.updateSettings({
+        everywhere: {
+          "shortcut.linux.thread.pin": { value: [{ key: "f10" }], setAt: setAt(5) },
+          "shortcut.linux.chat.new": { value: [{ key: "f11" }], setAt: setAt(5) },
+          "shortcut.linux.chat.new@machine:here": { setAt: setAt(5) },
+        },
+      });
+      yield* startAgain;
+      assert.deepEqual(yield* inFile("thread.pin"), ["f4"]);
+      // "The same as everywhere" again.
+      assert.deepEqual(yield* inFile("chat.new"), ["f11"]);
+      assert.deepEqual(yield* inFile(newer.command), ["f2"]);
+    }).pipe(onLinux),
+  );
+
+  it.effect("does not take an update of the file by T3 Code for the user's edit", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const { environmentIdPath } = yield* ServerConfig.ServerConfig;
+      yield* fs.writeFileString(environmentIdPath, "here\n");
+      const old = { key: "mod+shift+3", when: "usagePageOpen" };
+      yield* settings.updateSettings({
+        everywhere: {
+          "shortcut.linux.usage.period.month": { value: [old], setAt: setAt(0), base: null },
+        },
+      });
+      // The first start also moves the old Mac key.
+      yield* startAgain;
+      yield* startAgain;
+      assert.sameMembers(yield* inFile("usage.period.month"), ["mod+alt+3", "mod+shift+3"]);
+      assert.isUndefined(yield* own("usage.period.month"));
+    }).pipe(onLinux),
   );
 
   it.effect("keeps entries it cannot decode when editing other keybindings", () =>
