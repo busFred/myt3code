@@ -52,8 +52,11 @@ import {
   useThreadPopoutStore,
 } from "~/threadPopoutStore";
 import { moveTabToNewWindow } from "~/chatPaneActions";
+import { openBranchRestoreConfirm } from "~/components/chat/ChatOverlayHosts";
+import { dismissChatOverlays } from "~/components/chat/threadOverlayRetention";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
-import { createWorkspace, deleteWorkspace, editWorkspace, openWorkspaceWindow } from "~/workspaces";
+import { createWorkspace, deleteWorkspace, editWorkspace } from "~/workspaces/data";
+import { openWorkspaceWindow } from "~/workspaces/windows";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { everywhereLoadedAtom } from "~/settingsWindow/everywhere/everywhereStore";
 import {
@@ -2120,6 +2123,19 @@ it("shows one thread in the main window and in a workspace, each with its own li
   );
   await vi.waitFor(() => expect(drawers()).toEqual([0, 1]), FIRST_DRAW);
   await act(() => useTerminalUiStateStore.getState().setTerminalOpen(threadRef, false));
+
+  // Both windows host the thread's dialogs; only the one it was opened in shows it.
+  const dialogs = () =>
+    [document, view.document].map((doc) => doc.querySelectorAll('[role="alertdialog"]').length);
+  for (const [win, shown] of [
+    [view, [0, 1]],
+    [window, [1, 0]],
+  ] as const) {
+    await use(win);
+    await act(() => openBranchRestoreConfirm(scopedThreadKey(threadRef)));
+    await vi.waitFor(() => expect(dialogs()).toEqual(shown));
+  }
+  await act(() => dismissChatOverlays(scopedThreadKey(threadRef)));
 
   // Hiding a thread there leaves the main window's list alone.
   const lists = (thread: FakeThread) =>

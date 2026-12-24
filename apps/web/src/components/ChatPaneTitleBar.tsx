@@ -23,13 +23,13 @@ export function ChatPaneTitleBar({
   controlsRef,
   shortcutsRef,
   settingsOpen,
-  title = null,
+  title,
 }: {
   controlsRef: (node: HTMLDivElement | null) => void;
   shortcutsRef: (node: HTMLDivElement | null) => void;
   settingsOpen: boolean;
-  /** Names the window in the middle, once there are several to tell apart. */
-  title?: string | null;
+  /** Names the window in the middle. */
+  title: string;
 }) {
   const gt = useGT();
   const shortcutLabel = shortcutLabelForCommand(
@@ -45,11 +45,9 @@ export function ChatPaneTitleBar({
         settingsOpen && "[&>*]:hidden",
       )}
     >
-      {title === null ? null : (
-        <span className="pointer-events-none absolute inset-x-[calc(var(--workspace-controls-right)+10rem)] truncate text-center text-sm font-medium select-none">
-          {title}
-        </span>
-      )}
+      <span className="pointer-events-none absolute inset-x-[calc(var(--workspace-controls-right)+10rem)] truncate text-center text-sm font-medium select-none">
+        {title}
+      </span>
       <div className="flex items-center pl-(--workspace-controls-left)">
         <SidebarTrigger variant="ghost" aria-label={gt`Toggle main sidebar`} />
         <div ref={shortcutsRef} className="flex [-webkit-app-region:no-drag]" />
