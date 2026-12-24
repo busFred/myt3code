@@ -219,6 +219,8 @@ export function OpenRemovalScreenBody({
           help={
             "state" in machine && machine.state === "recheck" ? (
               <T>Signed out there. It is checked once more, as it could have come back.</T>
+            ) : "waiting" in removal ? (
+              <T>Signed out when the device that started this reaches it.</T>
             ) : (
               <T>Signed out as soon as this app reaches it.</T>
             )
