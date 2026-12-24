@@ -1,5 +1,6 @@
 import {
   type ChatAttachment,
+  isRunHeldForLater,
   CommandId,
   isBlockingRuntimeRequest,
   type OrchestrationV2Command,
@@ -243,7 +244,9 @@ export function unattendedSteerAllowed(
       (turn) => turn.runAttemptId === target.activeAttemptId && turn.status === "running",
     ) &&
     !projection.runtimeRequests.some(isBlockingRuntimeRequest) &&
-    !projection.runs.some((run) => run.status === "queued" && run.queueHeld === true) &&
+    !projection.runs.some(
+      (run) => run.status === "queued" && run.queueHeld === true && !isRunHeldForLater(run),
+    ) &&
     turns?.supportsActiveSteering === true &&
     turns.activeSteeringInterruptsTools !== true &&
     !(hasAttachments && turns.activeSteeringAcceptsAttachments === false) &&
