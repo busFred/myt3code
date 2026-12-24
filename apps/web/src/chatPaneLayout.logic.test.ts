@@ -10,6 +10,7 @@ import {
   closePaneTab,
   closePaneTabs,
   closePaneWindow,
+  closeWorkspaceChats,
   closeWorkspaceWindows,
   dropPaneTab,
   EMPTY_CHAT_PANE_LAYOUT,
@@ -579,6 +580,20 @@ describe("chat pane layout", () => {
       layout: detached.layout,
       windows: detached.windows,
     });
+    // A thread hidden in the workspace leaves only that one, also while its window is closed.
+    const hidden = new Set([chatTabKey(a)]);
+    expect(show(closeWorkspaceChats(out, "w1", hidden))).toEqual([
+      [["a", "b", "diff"]],
+      [["d"]],
+      [[]],
+      [["b"]],
+    ]);
+    expect(show(openWorkspaceWindows(closeWorkspaceChats(closed, "w1", hidden), "w1"))).toEqual([
+      [["a", "b", "diff"]],
+      [["d"]],
+      [[]],
+      [["b"]],
+    ]);
     const forgotten = closeWorkspaceWindows(closed, "w1", true);
     expect(show(openWorkspaceWindows(forgotten, "w1")).at(-1)).toEqual([[]]);
   });
