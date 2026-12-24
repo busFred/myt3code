@@ -72,6 +72,7 @@ import {
   makeProviderFailureTurnItem,
 } from "@t3tools/provider-core/server/failure";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
+import { isRefusalText } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
@@ -769,6 +770,15 @@ export interface RunExecutionServiceV2StartRootRunInput {
     ReadonlyArray<OrchestrationV2ContextHandoff>,
     never
   >;
+  /**
+   * Set when a refusal by the login's usage limit costs this run nothing: takes the turn back if it
+   * did no work, and returns whether it did.
+   */
+  readonly withdrawRefusedTry?: (input: {
+    readonly refusal: string;
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly restoredHandoffs: ReadonlyArray<OrchestrationV2ContextHandoff>;
+  }) => Effect.Effect<boolean, never>;
   /**
    * Stored rows of a thread's unsettled work. Work a dead runtime left is ended from these, since
    * Stop may have settled it after the snapshots this run holds.
@@ -1542,6 +1552,9 @@ export const layer: Layer.Layer<
             ? Effect.succeed(false)
             : input.hasWorkspaceMoved(),
         );
+        // What the stored rows of a refused turn cannot show: work outside them, and held text.
+        let workSeen = false;
+        const replies = new Map<TurnItemId, string>();
         const finalizeRootRun = Effect.fn("RunExecutionService.finalizeRootRun")(function* (
           terminal: ProviderTerminalEvent,
           abandonedProviderTurn?: OrchestrationV2ProviderTurn,
@@ -1550,6 +1563,34 @@ export const layer: Layer.Layer<
             return;
           }
           const providerThread = yield* Ref.get(latestProviderThread);
+          if (
+            terminal.status === "failed" &&
+            terminal.failure.class === "usage_limit" &&
+            input.withdrawRefusedTry !== undefined &&
+            !workSeen &&
+            [...replies.values()].every((text) => isRefusalText(text, terminal.failure.message))
+          ) {
+            const restoredHandoffs =
+              terminal.promptDropped === true && input.loadDroppedInlineHandoffs !== undefined
+                ? yield* input.loadDroppedInlineHandoffs()
+                : [];
+            const withdrawn = yield* threadCommands.withLock(
+              input.run.threadId,
+              input.withdrawRefusedTry({
+                refusal: terminal.failure.message,
+                providerThread: {
+                  ...providerThread,
+                  status: finalProviderThreadStatus(terminal.threadDisposition),
+                },
+                restoredHandoffs,
+              }),
+            );
+            if (withdrawn) {
+              idleFlushClosed = true;
+              yield* Ref.set(rootRunFinalized, true);
+              return;
+            }
+          }
           const openSubagents = yield* Ref.get(openRunOwnedSubagents);
           const writeTerminal = Effect.fnUntraced(
             function* (settledTerminal: ProviderTerminalEvent) {
@@ -2346,6 +2387,21 @@ export const layer: Layer.Layer<
           accepted: boolean;
         }) {
           if (!accepted) return;
+          if (input.withdrawRefusedTry !== undefined) {
+            if (
+              event.type === "subagent.updated" ||
+              event.type === "runtime_request.updated" ||
+              event.type === "plan.updated" ||
+              (event.type === "background_work.updated" && event.pending)
+            )
+              workSeen = true;
+            else if (
+              event.type === "turn_item.updated" &&
+              event.turnItem.type === "assistant_message" &&
+              event.turnItem.runId === input.run.id
+            )
+              replies.set(event.turnItem.id, event.turnItem.text);
+          }
           const now = DateTime.toEpochMillis(yield* DateTime.now);
           if (event.type === "turn.terminal") {
             yield* Ref.set(terminalEvent, event);

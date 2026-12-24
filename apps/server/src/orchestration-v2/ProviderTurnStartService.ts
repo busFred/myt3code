@@ -107,6 +107,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { restartSteerPrompt } from "./restartSteerPrompt.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { planRefusedTryWithdrawal } from "./refusedLimitTry.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import {
@@ -3808,6 +3809,18 @@ export const layer: Layer.Layer<
             }),
           ),
         loadUnsettledWork: runControls.loadUnsettledWork,
+        // A delegated run waits for its launch, so it can also wait again.
+        ...(admissionValid === undefined && run.limitTryOfRunId === undefined
+          ? {}
+          : {
+              withdrawRefusedTry: (refused) =>
+                withdrawRefusedTry({
+                  ...refused,
+                  run: runningRun,
+                  rootNode: runningRootNode,
+                  attempt: runningAttempt,
+                }),
+            }),
         message: {
           messageId: message.id,
           text: userText,
