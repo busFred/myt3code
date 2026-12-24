@@ -600,6 +600,54 @@ it.effect("snoozes a thread indefinitely when an agent gives no wake time", () =
   );
 });
 
+it.effect("moves a thread between sections with one label, and refuses what cannot be one", () => {
+  const changes: Array<unknown> = [];
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const organize = (args: Record<string, unknown>) =>
+      server
+        .callTool({ name: "t3_thread_organize", arguments: args })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+    const set = (section: unknown) => organize({ action: "set_section", section });
+    expect((yield* set({ key: "app" })).isError).toBe(false);
+    expect((yield* set({ key: "app", name: "Area leads" })).isError).toBe(false);
+    expect((yield* organize({ action: "clear_section" })).isError).toBe(false);
+    expect(changes).toEqual([
+      "+section:app",
+      "+section:app/Area leads",
+      "-section:app",
+      "-section:app/Area leads",
+    ]);
+    expect(declaredFailure(yield* organize({ action: "clear_section" }))).toMatchObject({
+      code: "invalid_request",
+    });
+    expect(declaredFailure(yield* organize({ action: "set_section" }))).toMatchObject({
+      message: "This action needs `section`.",
+    });
+    const slash = yield* set({ key: "a/b", name: "Leads" }).pipe(Effect.result);
+    expect(slash).toMatchObject({
+      failure: { message: expect.stringContaining("cannot contain a slash") },
+    });
+    expect(changes).toHaveLength(4);
+  }).pipe(
+    Effect.provide(
+      layerThreadServer({
+        seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)],
+        wrapThreads: (real) => ({
+          dispatch: (command) =>
+            Effect.sync(() => {
+              if (command.type === "thread.tag.set")
+                changes.push(`${command.tagged ? "+" : "-"}${command.tag}`);
+            }).pipe(Effect.andThen(real.dispatch(command))),
+        }),
+      }),
+    ),
+  );
+});
+
 it.effect("keeps unexpected handler defects private through the production registration", () =>
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;

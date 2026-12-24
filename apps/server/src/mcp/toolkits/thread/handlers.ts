@@ -9,6 +9,8 @@ import {
   type RunId,
   OrchestratorMcpFailure,
   type OrchestrationV2Command,
+  isListedThreadLineage,
+  sectionTagChanges,
 } from "@t3tools/contracts";
 import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
@@ -531,6 +533,36 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         return yield* threads
           .settleThread({ ...common, byOwnAgent: caller?.id === projection.thread.id })
           .pipe(Effect.mapError(dispatchFailure));
+      }
+      if (input.action === "set_section" || input.action === "clear_section") {
+        const section =
+          input.action === "set_section" ? yield* required(input.section, "section") : null;
+        const { lineage, tags } = projection.thread;
+        if (section !== null && !isListedThreadLineage(lineage)) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "A subagent or side chat is listed under its parent and cannot use sections.",
+          });
+        }
+        const changes = sectionTagChanges(tags, section);
+        if (changes.length === 0) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "This thread is in no section and owns none.",
+          });
+        }
+        let sequence = 0;
+        for (const change of changes) {
+          ({ sequence } = yield* threads
+            .dispatch({
+              type: "thread.tag.set",
+              commandId: yield* newCommandId(),
+              threadId: projection.thread.id,
+              ...change,
+            })
+            .pipe(Effect.mapError(dispatchFailure)));
+        }
+        return { sequence };
       }
       let command: OrchestrationV2Command;
       switch (input.action) {
