@@ -19,7 +19,6 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import type * as Scope from "effect/Scope";
@@ -38,8 +37,6 @@ const FIRST_TRIAL_MS = 10 * 60_000;
 const MAX_TRIAL_MS = 6 * 60 * 60_000;
 // How long a refusal without a reset can hold launches when nothing else ends it.
 const UNDATED_HOLD_MS = 24 * 60 * 60_000;
-// Threads that stopped longer ago wait for their reset or for someone to come back.
-const EVIDENCE_MS = 7 * 24 * 60 * 60_000;
 
 type Pressure =
   | { readonly phase: "healthy" }
@@ -281,7 +278,6 @@ function updateLogin(account: Account, report: UsageReport) {
     }
     // Startup candidates need a check of the current login, even if the cached login changed.
     if (account.quota?.candidateUntil === undefined) delete account.quota;
-    delete account.evidence;
     account.modelResets.clear();
     if (account.pressure.phase !== "probing") account.pressure = { phase: "healthy" };
   }
@@ -352,11 +348,6 @@ interface Account {
   login?: { auth: ServerProvider["auth"]; at: number };
   quota?: QuotaHold;
   pressure: Pressure;
-  /**
-   * When the login last refused and last answered. It outlives the hold, for the threads that
-   * stopped on the limit.
-   */
-  evidence?: { refusedAt: number; answeredAt: number };
   readonly modelResets: Map<string, QuotaHold>;
   readonly pending: Set<Job>;
   readonly launches: Map<
@@ -450,16 +441,6 @@ export class DelegateLaunches extends Context.Service<
       EffectOutboxError,
       Scope.Scope
     >;
-    /** Names a login each time an answer shows that it takes work again after refusing some. */
-    readonly recoveries: Stream.Stream<string>;
-    /** The login, if it still takes `model` work after refusing it at `refusedAt`. */
-    readonly limitEnded: (
-      instanceId: ProviderInstanceId,
-      model: string,
-      refusedAt: number,
-    ) => Effect.Effect<string | undefined>;
-    /** A thread started on the login and got no answer, so it takes a new one to try the next. */
-    readonly doubtRecovery: (login: string) => Effect.Effect<void>;
     /** Why this attempt has not launched, or undefined when nothing here holds it. */
     readonly waitingFor: (
       instanceId: ProviderInstanceId,
@@ -510,7 +491,6 @@ const make = Effect.gen(function* () {
   );
   const accounts = new Map<string, Account>();
   const knownAccounts = new WeakMap<ProviderInstance, string>();
-  const recoveries = yield* PubSub.unbounded<string>();
   const wake = yield* Queue.sliding<void>(1);
   const signal = Queue.offer(wake, undefined).pipe(Effect.asVoid);
   const accountKey = Effect.fn("DelegateLaunches.accountKey")(function* (
@@ -554,7 +534,6 @@ const make = Effect.gen(function* () {
       const account = accountFor(key);
       if (previous.quota && (!account.quota || previous.quota.reset > account.quota.reset))
         account.quota = previous.quota;
-      if (previous.evidence) account.evidence ??= previous.evidence;
       if (
         account.pressure.phase === "healthy" ||
         (previous.pressure.phase === "recovering" &&
@@ -841,12 +820,6 @@ const make = Effect.gen(function* () {
           account.pressure = transition(account.pressure, now, { type: "quota-opened" });
         }
       }
-      const { evidence } = account;
-      if (evidence) {
-        const expiresAt = Math.max(evidence.refusedAt, evidence.answeredAt) + EVIDENCE_MS;
-        if (expiresAt > now) deadline = Math.min(deadline, expiresAt);
-        else delete account.evidence;
-      }
       const pressure = account.pressure;
       if (!pending.size) {
         if (
@@ -860,7 +833,7 @@ const make = Effect.gen(function* () {
             account.pressure = { phase: "healthy" };
             if (account.quota?.candidateUntil && account.quota.candidateUntil > now)
               deadline = Math.min(deadline, account.quota.candidateUntil);
-            else if (!launches.size && !account.evidence) accounts.delete(key);
+            else if (!launches.size) accounts.delete(key);
           }
         }
         continue;
@@ -1060,25 +1033,6 @@ const make = Effect.gen(function* () {
         return { valid, retry };
       },
     ),
-    recoveries: Stream.fromPubSub(recoveries),
-    limitEnded: Effect.fn("DelegateLaunches.limitEnded")(function* (instanceId, model, refusedAt) {
-      const { key } = yield* accountKey(instanceId);
-      const login = launchKey(key, model);
-      const account = accounts.get(login);
-      if (!account?.evidence) return;
-      const { evidence, modelResets } = account;
-      const now = yield* Clock.currentTimeMillis;
-      const modelHeld = modelResets
-        .entries()
-        .some(([id, hold]) => hold.reset > now && covers(id, hold, model));
-      return !modelHeld && evidence.answeredAt > Math.max(evidence.refusedAt, refusedAt)
-        ? login
-        : undefined;
-    }),
-    doubtRecovery: Effect.fn("DelegateLaunches.doubtRecovery")(function* (login) {
-      const evidence = accounts.get(login)?.evidence;
-      if (evidence) evidence.refusedAt = yield* Clock.currentTimeMillis;
-    }),
     waitingFor: Effect.fn("DelegateLaunches.waitingFor")(function* (instanceId, attemptId, model) {
       const { key } = yield* accountKey(instanceId);
       const account = accounts.get(launchKey(key, model));
@@ -1091,7 +1045,8 @@ const make = Effect.gen(function* () {
       const pending = account.pending.values().some((job) => job.attemptId === attemptId);
       if (!pending || pressure.phase === "healthy") return;
       return {
-        kind: "rate_limit",
+        // After a restart a stored usage limit is checked again before it counts.
+        kind: (account.quota?.candidateUntil ?? 0) > now ? "usage_limit" : "rate_limit",
         provider,
         ...(pressure.nextAt > now && { nextTryAt: pressure.nextAt }),
       };
@@ -1148,8 +1103,6 @@ const make = Effect.gen(function* () {
         limit(account, now, until);
         return yield* signal;
       }
-      const evidence = (account.evidence ??= { refusedAt: 0, answeredAt: 0 });
-      if (checkQuota) evidence.refusedAt = Math.max(evidence.refusedAt, at);
       // Claude can report a known account limit alongside an undated model limit.
       if (restoring && !item.resetAt && instance?.driverKind !== "claudeAgent") return;
       // Persisted failures identify an instance, not its current login. After a
@@ -1195,13 +1148,12 @@ const make = Effect.gen(function* () {
       if (!accounts.size || answer.isUsageLoginCurrent?.() === false) return;
       const { model, at } = answer;
       const { key, provider } = yield* accountKey(instanceId);
-      const login = launchKey(key, model);
-      const account = accounts.get(login);
+      const account = accounts.get(launchKey(key, model));
       if (!account) return;
       // What the login showed before a new sign-in is gone by the time this answer counts.
       if (provider) updateLogin(account, provider);
       const now = yield* Clock.currentTimeMillis;
-      const { evidence, quota } = account;
+      const { quota } = account;
       let recovered = false;
       for (const [id, hold] of account.modelResets) {
         if (at <= hold.at || !covers(id, hold, model)) continue;
@@ -1215,10 +1167,6 @@ const make = Effect.gen(function* () {
         recovered = true;
       }
       if (recovered) yield* signal;
-      if (!evidence || at <= evidence.refusedAt) return;
-      const reopened = evidence.answeredAt <= evidence.refusedAt;
-      evidence.answeredAt = Math.max(evidence.answeredAt, at);
-      if (reopened || recovered) yield* PubSub.publish(recoveries, login);
     }),
     finish: Effect.fn("DelegateLaunches.finish")(function* (attemptId, succeeded) {
       const now = yield* Clock.currentTimeMillis;
@@ -1238,13 +1186,13 @@ const make = Effect.gen(function* () {
   });
 });
 
-/** One short line for the thread. */
+/** One short line for the thread. It stays in its history, so it must hold afterwards too. */
 export function launchWaitLabel(wait: LaunchWait, formatTime: (at: number) => string) {
   const next = wait.nextTryAt === undefined ? "" : ` Next try ${formatTime(wait.nextTryAt)}.`;
-  if (wait.kind === "rate_limit") return `Waiting: ${wait.provider} rate limit.${next}`;
+  if (wait.kind === "rate_limit") return `${wait.provider} rate limit.${next}`;
   const scope = wait.model === undefined ? wait.provider : `${wait.provider} ${wait.model}`;
   const until = wait.until === undefined ? "" : ` until ${formatTime(wait.until)}`;
-  return `Waiting: ${scope} usage limit${until}.${next}`;
+  return `${scope} usage limit${until}.${next}`;
 }
 
 /** The same for the agent that delegated, with what else would end the wait. */

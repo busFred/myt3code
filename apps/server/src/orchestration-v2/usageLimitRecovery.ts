@@ -5,29 +5,9 @@ import type * as ProjectionStore from "./ProjectionStore.ts";
 
 export const MAX_OVERDUE_ARM_MS = 24 * 60 * 60 * 1000;
 
-type LimitedThread = ProjectionStore.ProjectionLimitRecoveryCandidate & {
-  /** The limited run that the latest one tried to continue. */
-  readonly continuedRunId?: RunId | null;
-};
-
-/** Continues an armed thread before its reset, once its login has shown that it takes work. */
-export function earlyResumeCommand(thread: LimitedThread): OrchestrationV2Command | null {
-  if (thread.limitRecovery?.autoResume !== true) return null;
-  const command = limitRecoveryCommand(thread, false, Date.parse(thread.usageLimitResetAt ?? ""));
-  // Its own id: an early try that changes nothing must not use up the resume at the reset.
-  return command?.type === "message.dispatch"
-    ? {
-        ...command,
-        commandId: CommandId.make(`${command.commandId}:early`),
-        messageId: MessageId.make(`${command.messageId}:early`),
-        usageLimitEnded: true,
-      }
-    : null;
-}
-
 export function limitRecoveryCommand(
-  thread: LimitedThread,
-  autoResumeSetting: boolean,
+  thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
+  autoResume: boolean,
   nowMs: number,
   snooze = false,
 ): OrchestrationV2Command | null {

@@ -182,7 +182,7 @@ describe("delegate launches behind a usage limit", () => {
       // People and agents read these, so they stay one line and two short sentences.
       assert.match(
         DelegateLaunches.launchWaitLabel(held!, () => "TIME"),
-        /^Waiting: [\w ]+ usage limit until TIME\. Next try TIME\.$/,
+        /^[\w ]+ usage limit until TIME\. Next try TIME\.$/,
       );
       assert.match(
         DelegateLaunches.launchWaitReason(held!),
@@ -235,14 +235,13 @@ describe("delegate launches behind a usage limit", () => {
   // Claude names the model or window a limit belongs to, so its reset stands as before.
   it.effect("keep a named model cooldown until its reset or that model's answer", () =>
     Effect.gen(function* () {
-      const { launches, started, refuse, delegate, answer } = yield* setup(logins[1]);
+      const { started, refuse, delegate, answer } = yield* setup(logins[1]);
       yield* refuse("first", "opus", { model: "opus", resetAt });
       yield* delegate("opus", { model: "opus" });
       yield* TestClock.adjust("1 second");
       yield* answer("sonnet", 500);
       yield* TestClock.adjust("2 days");
       assert.deepEqual(started, []);
-      assert.isUndefined(yield* launches.limitEnded(codex, "opus", 0));
       yield* answer("opus", 500);
       yield* TestClock.adjust("1 minute");
       assert.deepEqual(started, ["opus"]);
@@ -321,26 +320,6 @@ describe("delegate launches behind a usage limit", () => {
       yield* answer("gpt", 500);
       yield* TestClock.adjust("1 minute");
       assert.deepEqual(started, ["a", "b"]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("forget what a login showed once the instance signs in to another", () =>
-    Effect.gen(function* () {
-      const { launches, reports, refuse, answer } = yield* setup({
-        driver: "codex",
-        auth: { status: "authenticated", type: "chatgpt", email: "a@example.com" },
-      });
-      yield* refuse("first");
-      yield* TestClock.adjust("1 minute");
-      yield* SubscriptionRef.set(reports, [
-        login("1970-01-01T00:01:00.000Z", undefined, {
-          driver: "codex",
-          auth: { status: "authenticated", type: "chatgpt", email: "b@example.com" },
-        }),
-      ]);
-      yield* TestClock.adjust("1 minute");
-      yield* answer("gpt", 500);
-      assert.isUndefined(yield* launches.limitEnded(codex, "gpt", 0));
     }).pipe(Effect.scoped),
   );
 

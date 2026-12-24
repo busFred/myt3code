@@ -564,36 +564,6 @@ export const Thread = {
     }),
   }),
 
-  /** Turns on "Resume at reset", or what `request` names, for the limit that stopped the thread. */
-  armLimitResume: (
-    threadId: ThreadId,
-    request: { readonly autoResume: boolean; readonly snooze: boolean } = {
-      autoResume: true,
-      snooze: false,
-    },
-  ): CommandBuilder => ({
-    _tag: "CommandBuilder",
-    label: "resume at the usage limit's reset",
-    threadId,
-    build: Effect.fn("Story.Thread.armLimitResume")(function* (ctx, tid) {
-      const { turnItems } = yield* projectionOf(ctx.orchestrator, tid);
-      const limit = yield* orFail(
-        turnItems.findLast((item) => item.type === "error" && item.failure.resetAt != null),
-        `Thread.armLimitResume: ${tid} has no usage limit with a reset`,
-      );
-      return {
-        type: "thread.metadata.update" as const,
-        commandId: ctx.nextCommandId("arm-limit"),
-        threadId: tid,
-        limitRecovery: {
-          runId: limit.runId!,
-          resetAt: IsoDateTime.make((limit.type === "error" && limit.failure.resetAt) || ""),
-          ...request,
-        },
-      };
-    }),
-  }),
-
   snooze: (threadId: ThreadId, minutes: number): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: `thread.snooze (${minutes} minutes)`,
