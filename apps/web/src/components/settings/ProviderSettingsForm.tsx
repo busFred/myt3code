@@ -590,6 +590,8 @@ interface ProviderSettingsFormProps {
   readonly environmentId?: EnvironmentId | undefined;
   /** How each config key reads across machines, when the page edits all of them at once. */
   readonly acrossMachines?: ((configKey: string) => FieldAcrossMachines | undefined) | undefined;
+  /** Rewords a field, or leaves it out with null. */
+  readonly adaptField?: (field: ProviderSettingsFieldModel) => ProviderSettingsFieldModel | null;
 }
 
 /** For a list that differs between machines: which machine's list shows, and what an edit does. */
@@ -1050,9 +1052,12 @@ export function ProviderSettingsForm({
   managed,
   environmentId,
   acrossMachines,
+  adaptField,
 }: ProviderSettingsFormProps) {
   const resolve = useMessages();
-  const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve);
+  const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve).flatMap((field) =>
+    adaptField ? (adaptField(field) ?? []) : field,
+  );
   const isLocalAcp =
     definition.driverKind === "acpRegistry" &&
     readProviderConfigString(value, "source") === "local";
