@@ -41,6 +41,7 @@ import { DesktopWebLinkCoordinator } from "../components/desktop/DesktopWebLinkC
 import { RunningThreadKeepAlive } from "../components/desktop/RunningThreadKeepAlive";
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
 import { isShellLessPage } from "../components/sidebar/mainAppLocation";
+import { isSettingsWindowPath } from "../settingsWindow/link";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
 import { LinkedEnvironmentAutoAdd } from "../components/LinkedEnvironmentAutoAdd";
@@ -197,6 +198,23 @@ function RootRouteBranch() {
 
   if (authGateState.status !== "authenticated" && authGateState.status !== "hosted-static") {
     return <Outlet />;
+  }
+
+  // The settings window has no app shell, and leaves what runs once per app to the main window.
+  if (isSettingsWindowPath(pathname)) {
+    return (
+      <>
+        <RelayClientInstallDialog />
+        <ConnectOnboardingDialog />
+        <SshPasswordPromptDialog />
+        <ConfirmDialogHost />
+        <SecretCopyDialogHost />
+        <WorktreeLayoutApprovalDialogHost />
+        <CustomSnoozeDialogHost />
+        <Outlet />
+        <ThemeEditorHost />
+      </>
+    );
   }
 
   // Settings can reopen /welcome mid-session, so it mounts everything the app does except the
