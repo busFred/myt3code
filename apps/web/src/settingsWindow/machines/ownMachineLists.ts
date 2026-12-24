@@ -47,7 +47,8 @@ export function changesForConfirmed(input: {
   readonly unticked: ReadonlyArray<EnvironmentId>;
   readonly before: ReadonlyArray<EnvironmentId>;
 }): OwnListChanges {
-  const dropped = without(input.before, input.mine);
+  // One not offered, as when it was forgotten on this device only, was not decided about.
+  const dropped = input.before.filter((id) => input.unticked.includes(id));
   return Object.fromEntries([
     ...input.mine.map((id) => [
       id,
@@ -63,15 +64,26 @@ export function changesForConfirmed(input: {
   ]);
 }
 
-/** What to write where once `removed` is being removed from `machines`. */
-export function changesForRemoved(
-  waiting: OwnListChanges,
-  machines: ReadonlyArray<EnvironmentId>,
-  removed: EnvironmentId,
+/** `changes` without the machines `isGone` names, on either side; the same object when none is. */
+export function withoutMachines(
+  changes: OwnListChanges,
+  isGone: (environmentId: EnvironmentId) => boolean,
 ): OwnListChanges {
-  const { [removed]: _removed, ...others } = withOwnListChanges(
-    waiting,
-    Object.fromEntries(machines.map((id) => [id, { add: [], drop: [removed] }])),
+  const entries = Object.entries(changes) as Array<[EnvironmentId, OwnListChange]>;
+  if (!entries.some(([id, { add }]) => isGone(id) || add.some(isGone))) return changes;
+  return Object.fromEntries(
+    entries.flatMap(([id, change]) => {
+      if (isGone(id)) return [];
+      const gone = change.add.filter(isGone);
+      return [
+        [
+          id,
+          {
+            add: without(change.add, gone),
+            drop: [...new Set([...change.drop, ...gone])],
+          },
+        ],
+      ];
+    }),
   );
-  return others;
 }
