@@ -9,7 +9,7 @@ import {
 import {
   changeWorkspace,
   forgetThread,
-  hasRoomForThread,
+  hasRoomForThreads,
   readWorkspaceRecords,
   removeWorkspace,
   type WorkspaceEntryChange,
@@ -142,9 +142,9 @@ export function deleteWorkspace(id: WorkspaceId): { readonly undo: () => void } 
   };
 }
 
-/** Whether one more thread can be added or hidden without an older one being forgotten. */
-export const workspacesHaveRoom = (): boolean =>
-  hasRoomForThread(appAtomRegistry.get(everywhereEntriesAtom));
+/** Whether that many more threads can be added or hidden. */
+export const workspacesHaveRoom = (count = 1): boolean =>
+  hasRoomForThreads(appAtomRegistry.get(everywhereEntriesAtom), count);
 
 /** For a thread that was deleted. */
 export function forgetWorkspaceThread(threadKey: string): void {
