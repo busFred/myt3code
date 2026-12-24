@@ -183,7 +183,10 @@ function RemoveForm({
                 name,
                 computer,
                 clients: [...own, ...through.filter((device) => also.has(device.id))],
-                linkNames: linkNames.filter(isPicked),
+                // Its own name goes along unasked: a machine that has not answered may know it too.
+                linkNames: [
+                  ...new Set([...linkNames, ...(computer === null && !linkOnly ? [] : [name])]),
+                ].filter(isPicked),
                 askConnect: askConnect && openToConnect.length > 0,
               });
               if (!isMarked) sayNotMarked(name, m);
