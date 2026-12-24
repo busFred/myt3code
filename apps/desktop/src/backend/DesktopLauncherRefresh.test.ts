@@ -18,6 +18,13 @@ it("decides from the cheap file checks first, then the service", () => {
   const service = { installed: true, installedVersion: "1.2.3" };
   assert.equal(launcherRefreshDecision({ ...base, service: { installed: false } }), "refresh");
   assert.equal(launcherRefreshDecision({ ...base, service }), "refresh");
+  // Refreshing would start a service the user stopped.
+  const stopped = { ...service, problems: ["service-disabled", "service-stopped"] };
+  assert.equal(launcherRefreshDecision({ ...base, platform: "win32", service: stopped }), "skip");
+  assert.equal(
+    launcherRefreshDecision({ ...base, platform: "linux", service: stopped }),
+    "refresh",
+  );
   assert.equal(
     launcherRefreshDecision({ ...base, service: { installed: true, installedVersion: "1.2.2" } }),
     "skip",

@@ -33,6 +33,7 @@ import { runStagedServicePreflight } from "./servicePreflight.ts";
 import { acquireServiceSelectionLock } from "./serviceSelectionLock.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 import {
+  holdServiceLauncherLock,
   publishServiceLauncher,
   restoreMarkerPath,
   serviceLauncherDir,
@@ -59,6 +60,8 @@ import {
   decodeServiceUnit,
   disabledServiceTask,
   encodeServiceTask,
+  heldServiceTask,
+  SERVICE_TASK_START,
   serviceTaskIsDisabled,
   serviceUnitBaseDirOf as bootServiceBaseDirOf,
   serviceUnitEnvironmentValueOf,
@@ -102,7 +105,29 @@ export interface BootServicePlan {
   readonly installBinDir?: string;
   /** The manager accepted a detached install; its outcome is written to `logPath`. */
   readonly handedOff?: boolean;
+  /** With `deferRestart`, the restart that ends this process. The caller runs it last. */
+  readonly restart?: Effect.Effect<void, BootServiceCommandError>;
 }
+
+/**
+ * Whether ending the service ends this process. Agents on Windows run the stable copy, whose
+ * path still says so where a shell dropped the variable.
+ */
+export const runsInsideService = (input: {
+  readonly path: Path.Path;
+  readonly platform: NodeJS.Platform;
+  readonly baseDir: string;
+  readonly executablePath: string;
+  readonly serviceUnit: string | undefined;
+}) =>
+  input.serviceUnit === BOOT_SERVICE_UNIT_FILE ||
+  input.serviceUnit === BOOT_SERVICE_TASK_FILE ||
+  (input.platform === "win32" &&
+    launcherOwnsVersionsDir(
+      input.path,
+      input.path.join(input.baseDir, "runtime", "current"),
+      input.executablePath,
+    ));
 
 // systemd refuses an executable with a quote, backslash or control character even when
 // quoted. The executable lives under the T3 home, so this also catches a home with a newline.
@@ -248,7 +273,7 @@ export function renderBootServiceTask(
     `      <UserId>${escapeXmlText(options.userId)}</UserId>`,
     `    </LogonTrigger>`,
     `    <TimeTrigger>`,
-    `      <StartBoundary>2000-01-01T00:00:00</StartBoundary>`,
+    `      <StartBoundary>${SERVICE_TASK_START}</StartBoundary>`,
     `      <Repetition>`,
     `        <Interval>PT1M</Interval>`,
     `      </Repetition>`,
@@ -293,6 +318,8 @@ export type BootServiceStep = {
 
 /** Must exceed systemd TimeoutStopSec and launchd ExitTimeOut (both 90s) to avoid shutdown races. */
 const STOP_STEP_TIMEOUT = Duration.seconds(120);
+/** How long a paused Windows service stays down when the process that paused it dies. */
+const WINDOWS_HOLD = Duration.minutes(2);
 
 interface BootServiceHandoff {
   readonly prepare: ReadonlyArray<BootServiceStep>;
@@ -474,6 +501,8 @@ export interface WindowsSession {
 
 /** The steps one `schtasks` command cannot do. */
 interface WindowsTaskSteps {
+  /** Registers the unit's task, which also enables it. */
+  readonly register: Effect.Effect<void, BootServiceCommandError>;
   /** Disables the task, or the repeating trigger restarts a service that should stay stopped. */
   readonly disable: Effect.Effect<void, BootServiceCommandError>;
   /** Ends the task and waits for its launcher to exit; Task Scheduler does not wait. */
@@ -492,11 +521,7 @@ function schtasksManager(input: {
   const unitPath = scheduledTaskPath(input.path, input.session.localAppData);
   const schtasks = schtasksPath(input.session.systemRoot);
   const task = ["/TN", input.session.taskName];
-  const register = {
-    step: "registering the scheduled task",
-    command: schtasks,
-    args: ["/Create", "/XML", unitPath, ...task, "/F"],
-  };
+  const register = { step: "registering the scheduled task", run: input.steps.register };
   const run = { step: "starting the service", command: schtasks, args: ["/Run", ...task] };
   const stop: ReadonlyArray<BootServiceStep> = [
     { step: "disabling the scheduled task", run: input.steps.disable },
@@ -537,7 +562,8 @@ function schtasksManager(input: {
           args: ["/End", ...task],
           optional: true,
         },
-        { ...run, step: "restarting the service" },
+        // The task is enabled, so its repeating trigger covers a start that fails or never runs.
+        { ...run, step: "restarting the service", optional: true },
       ],
     },
     deactivate: [...stop, { step: "removing the scheduled task", run: input.steps.remove }],
@@ -761,12 +787,26 @@ export class BootServiceBaseDirUnsupportedError extends Schema.TaggedError<BootS
   }
 }
 
+export class BootServiceInsideServiceError extends Schema.TaggedError<BootServiceInsideServiceError>()(
+  "BootServiceInsideServiceError",
+  {},
+) {
+  override get message(): string {
+    return "This stops the T3 Code background service while it works, and this command runs inside that service. Run it from a terminal outside T3 Code.";
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
 export type BootServiceError =
   | BootServiceUnsupportedError
   | BootServiceBaseDirUnsupportedError
   | BootServiceOtherBaseDirError
   | BootServiceCommandError
   | BootServiceInstallError
+  | BootServiceInsideServiceError
   | BootServicePrerequisiteError
   | BootServiceUpdatePendingError
   | BootServiceDowngradeRefusedError
@@ -792,6 +832,8 @@ export class BootService extends Context.Service<
     readonly install: (options?: {
       readonly allowDowngrade?: boolean;
       readonly start?: boolean;
+      /** Return a restart that would end this process instead of running it. */
+      readonly deferRestart?: boolean;
       readonly onProgress?: (progress: PinnedRuntimeProgress) => void;
     }) => Effect.Effect<BootServicePlan, BootServiceError>;
     /**
@@ -846,11 +888,15 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   // Root under sudo must not reach or start a separate root service.
   const rootUnderSudo =
     uid === 0 && (yield* Config.String("SUDO_USER").pipe(Config.withDefault(""))) !== "";
-  const runningInsideService = [BOOT_SERVICE_UNIT_FILE, BOOT_SERVICE_TASK_FILE].includes(
-    yield* Config.String(SERVICE_UNIT_ENV).pipe(Config.withDefault("")),
-  );
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const runningInsideService = runsInsideService({
+    path,
+    platform,
+    baseDir: input.baseDir,
+    executablePath: hostExecPath,
+    serviceUnit: yield* Config.String(SERVICE_UNIT_ENV).pipe(Config.withDefault("")),
+  });
   const processRunner = yield* ProcessRunner.ProcessRunner;
   // Without a login session nothing sets this, so `--user` commands cannot find the user bus.
   // The directory only appears once lingering starts the manager, so it need not exist yet.
@@ -985,16 +1031,42 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   });
   // Under the unit lease: a launcher registering its task again reads whether it is disabled
   // first, and must not do that around this.
-  const disableWindowsTask = Effect.suspend(() =>
-    Effect.acquireUseRelease(
-      Effect.tryPromise({
-        try: () => acquireServiceSelectionLock(unitPath),
-        catch: (cause) =>
-          new BootServiceCommandError({ step: "disabling the scheduled task", cause }),
+  const withTaskLease = (
+    step: string,
+    change: (step: string) => Effect.Effect<unknown, BootServiceCommandError>,
+  ) =>
+    Effect.suspend(() =>
+      Effect.acquireUseRelease(
+        Effect.tryPromise({
+          try: () => acquireServiceSelectionLock(unitPath),
+          catch: (cause) => new BootServiceCommandError({ step, cause }),
+        }),
+        () => Effect.asVoid(change(step)),
+        (release) => Effect.sync(release),
+      ),
+    );
+  const disableWindowsTask = withTaskLease("disabling the scheduled task", (step) =>
+    changeWindowsTask(step, "/Change", "/DISABLE"),
+  );
+  const registerTaskFile = (step: string, xmlPath: string) =>
+    runStep(step, schtasks, ["/Create", "/XML", xmlPath, ...windowsTask, "/F"]);
+  const registerTaskXml = (step: string, xml: string) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const xmlPath = yield* fs.makeTempFileScoped({
+          directory: path.dirname(unitPath),
+          prefix: ".service-task-",
+        });
+        yield* fs.writeFile(xmlPath, encodeServiceTask(xml));
+        yield* registerTaskFile(step, xmlPath);
       }),
-      () => changeWindowsTask("disabling the scheduled task", "/Change", "/DISABLE"),
-      (release) => Effect.sync(release),
-    ),
+    ).pipe(
+      Effect.mapError((cause) =>
+        cause._tag === "PlatformError" ? new BootServiceCommandError({ step, cause }) : cause,
+      ),
+    );
+  const registerWindowsTask = withTaskLease("registering the scheduled task", (step) =>
+    registerTaskFile(step, unitPath),
   );
   const readUnit = () => fs.readFile(unitPath).pipe(Effect.map(decodeServiceUnit));
   /**
@@ -1004,32 +1076,16 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   const refreshWindowsTask = Effect.fn("cloud.boot_service.refresh_windows_task")(function* (
     unit: string,
   ) {
-    const register = (xmlPath: string) =>
-      runStep("registering the scheduled task", schtasks, [
-        "/Create",
-        "/XML",
-        xmlPath,
-        ...windowsTask,
-        "/F",
-      ]);
+    const step = "registering the scheduled task";
     const registered = yield* probe(schtasks, ["/Query", ...windowsTask, "/XML"]);
     if (
       Option.isSome(registered) &&
       registered.value.code === 0 &&
       !serviceTaskIsDisabled(registered.value.stdout)
     ) {
-      return yield* register(unitPath);
+      return yield* registerTaskFile(step, unitPath);
     }
-    return yield* Effect.scoped(
-      Effect.gen(function* () {
-        const disabledPath = yield* fs.makeTempFileScoped({
-          directory: path.dirname(unitPath),
-          prefix: ".service-task-",
-        });
-        yield* fs.writeFile(disabledPath, encodeServiceTask(disabledServiceTask(unit)));
-        yield* register(disabledPath);
-      }),
-    );
+    return yield* registerTaskXml(step, disabledServiceTask(unit));
   });
   // Ending the task closes the launcher's console, which the launcher takes as its SIGTERM.
   // Task Scheduler then reports the task stopped at once, so the lock says when it really is.
@@ -1059,6 +1115,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
             windows: {
               session: windowsSession,
               steps: {
+                register: registerWindowsTask,
                 disable: disableWindowsTask,
                 stopLauncher: stopWindowsLauncher,
                 remove: changeWindowsTask("removing the scheduled task", "/Delete", "/F"),
@@ -1135,13 +1192,17 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       : Effect.succeed(detectedManager),
   );
 
-  const logFailure = (error: { readonly message: string }) =>
+  const appendLog = (line: string) =>
     DateTime.now.pipe(
       Effect.flatMap((now) =>
-        fs.writeFileString(logPath, `${DateTime.formatIso(now)} ${error.message}\n`, { flag: "a" }),
+        fs.writeFileString(logPath, `${DateTime.formatIso(now)} ${line}\n`, { flag: "a" }),
       ),
       Effect.ignore,
     );
+  const logFailure = (error: { readonly message: string }) => appendLog(error.message);
+  // A Windows update can die with the service it stops; the last line says how far it came.
+  const logWindowsStep = (line: string) =>
+    platform === "win32" ? appendLog(`[service-update ${process.pid}] ${line}`) : Effect.void;
 
   const runStep = Effect.fn("cloud.boot_service.run_step")(function* (
     step: string,
@@ -1339,12 +1400,43 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
           ? fs.remove(restartMarker, { force: true }).pipe(Effect.ignore)
           : Effect.void,
     );
+  const queueRestart = (handoff: BootServiceHandoff) =>
+    logWindowsStep("Ending the old launcher and starting the selected version.").pipe(
+      Effect.andThen(stopForRestart(handoff.restart, true)),
+    );
   const handOffRestart = (handoff: BootServiceHandoff) =>
-    runSteps(handoff.prepare).pipe(Effect.andThen(stopForRestart(handoff.restart, true)));
+    runSteps(handoff.prepare).pipe(Effect.andThen(queueRestart(handoff)));
+  /**
+   * The same restart from outside the service, waited for. The task stays enabled throughout, so
+   * the service returns even if this process dies; the marker goes once a new launcher took over.
+   */
+  const replaceWindowsLauncher = Effect.fn("cloud.boot_service.replace_windows_launcher")(
+    function* (handoff: BootServiceHandoff) {
+      yield* runSteps(handoff.prepare);
+      yield* logWindowsStep("Ending the old launcher and starting the selected version.");
+      yield* stopForRestart([
+        ...handoff.restart,
+        {
+          step: "waiting for the restarted service",
+          run: fs.exists(restartPendingPath).pipe(
+            Effect.orElseSucceed(() => true),
+            Effect.repeat({
+              until: (pending) => !pending,
+              schedule: Schedule.spaced("100 millis"),
+            }),
+            Effect.asVoid,
+          ),
+          timeout: STOP_STEP_TIMEOUT,
+        },
+      ]);
+      yield* logWindowsStep("The restarted service took over.");
+    },
+  );
 
   const install = Effect.fn("cloud.boot_service.install")(function* (options?: {
     readonly allowDowngrade?: boolean;
     readonly start?: boolean;
+    readonly deferRestart?: boolean;
     readonly onProgress?: (progress: PinnedRuntimeProgress) => void;
   }) {
     let manager = yield* requireManager;
@@ -1448,12 +1540,13 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       );
       return { ...planForUnit(unit), handedOff: true };
     }
-    // Task Scheduler restarts the task itself, so the files are written as for a deferred
-    // restart while this launcher keeps running, then the restart is handed to the manager.
-    const handoff =
-      installed && start && runningInsideService && manager.kind === "schtasks"
-        ? manager.handoff
-        : undefined;
+    // On Windows the files are written as for a deferred restart while the old launcher keeps
+    // running, and the task is never disabled. Stopping first left the service down for good when
+    // that ended the updater too.
+    const handoff = installed && start && manager.kind === "schtasks" ? manager.handoff : undefined;
+    yield* logWindowsStep(
+      `Selecting t3@${input.cliVersion}${runningInsideService ? " from inside the service" : ""}.`,
+    );
     if (installed && start && handoff === undefined) {
       yield* stopForRestart(manager.stop);
     }
@@ -1544,6 +1637,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
             manager.kind === "schtasks" ? encodeServiceTask(unit) : unit,
           );
           if (!start && manager.kind === "schtasks") yield* refreshWindowsTask(unit);
+          yield* logWindowsStep(`Selected t3@${input.cliVersion}.`);
           return plan;
         }),
       ),
@@ -1551,7 +1645,9 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       Effect.tap(
         Effect.gen(function* () {
           if (handoff !== undefined) {
-            yield* handOffRestart(handoff);
+            if (!runningInsideService) yield* replaceWindowsLauncher(handoff);
+            else if (options?.deferRestart === true) yield* runSteps(handoff.prepare);
+            else yield* handOffRestart(handoff);
           } else if (start) {
             yield* runSteps(manager.activate);
             yield* withSelectionLock(
@@ -1571,12 +1667,15 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         cause._tag === "PlatformError" ? new BootServiceInstallError({ cause }) : cause,
       ),
       Effect.tapError(() =>
-        installed && start && handoff === undefined
-          ? runSteps(manager.restart).pipe(Effect.ignore)
-          : Effect.void,
+        installed && start ? runSteps(manager.restart).pipe(Effect.ignore) : Effect.void,
       ),
     );
-    return handoff !== undefined ? { ...installedPlan, handedOff: true } : installedPlan;
+    if (handoff === undefined || !runningInsideService) return installedPlan;
+    return {
+      ...installedPlan,
+      handedOff: true,
+      ...(options?.deferRestart === true ? { restart: queueRestart(handoff) } : {}),
+    };
   });
 
   const changeRunning = Effect.fn("cloud.boot_service.change_running")(function* (start: boolean) {
@@ -1648,6 +1747,20 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       yield* handOffRestart(manager.handoff);
       return "queued" as const;
     }
+    if (manager.kind === "schtasks" && manager.handoff !== undefined) {
+      const selected = yield* fs.readFileString(statePath).pipe(
+        Effect.map(serviceStateActiveVersion),
+        Effect.orElseSucceed(() => undefined),
+      );
+      // The next launcher clears this once it took over.
+      if (selected !== undefined) {
+        yield* fs.writeFileString(restartPendingPath, `${selected}\n`, { mode: 0o600 });
+      }
+      yield* replaceWindowsLauncher(manager.handoff).pipe(
+        Effect.tapError(() => runSteps(manager.restart).pipe(Effect.ignore)),
+      );
+      return "restarted" as const;
+    }
     yield* stopForRestart(manager.stop);
     yield* runSteps(manager.activate).pipe(
       Effect.tapError(() => runSteps(manager.restart).pipe(Effect.ignore)),
@@ -1660,6 +1773,68 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     ),
     Effect.withSpan("cloud.boot_service.restart"),
   );
+
+  /**
+   * Keeps the service down for the operation without disabling its task: the trigger only waits
+   * two minutes, so if this process dies the task starts the service again, and that launcher
+   * restores the normal trigger. An operation that takes longer keeps the launcher's lock, which
+   * makes a launcher started meanwhile wait or give up until the next trigger.
+   */
+  const withWindowsServiceHeld = <A, E, R>(
+    manager: BootServiceManager,
+    unit: string,
+    operation: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, E | BootServiceError, R> => {
+    let lock: { readonly close: () => void } | undefined;
+    const pause: ReadonlyArray<BootServiceStep> = [
+      {
+        step: "delaying the scheduled task",
+        run: withTaskLease("delaying the scheduled task", (step) =>
+          DateTime.now.pipe(
+            Effect.flatMap((now) =>
+              registerTaskXml(
+                step,
+                heldServiceTask(unit, DateTime.toDateUtc(DateTime.addDuration(now, WINDOWS_HOLD))),
+              ),
+            ),
+          ),
+        ),
+      },
+      {
+        step: "stopping the installed service",
+        run: runner.run({ command: schtasks, args: ["/End", ...windowsTask] }).pipe(
+          Effect.ignore,
+          Effect.andThen(
+            Effect.tryPromise({
+              try: async (signal) => {
+                lock = await holdServiceLauncherLock(launcherLockPath(Option.some(unit)), signal);
+              },
+              catch: (cause) =>
+                new BootServiceCommandError({ step: "stopping the installed service", cause }),
+            }),
+          ),
+        ),
+        timeout: STOP_STEP_TIMEOUT,
+      },
+    ];
+    const resume = Effect.gen(function* () {
+      lock?.close();
+      const registered = yield* probe(schtasks, ["/Query", ...windowsTask, "/XML"]);
+      // Only `t3 service stop` disables the task, so someone stopped the service meanwhile.
+      if (Option.isSome(registered) && serviceTaskIsDisabled(registered.value.stdout)) return;
+      yield* runSteps([
+        { step: "registering the scheduled task", run: registerWindowsTask, optional: true },
+        ...manager.restart.slice(1),
+      ]);
+      yield* logWindowsStep("Started the service again.");
+    });
+    return Effect.acquireUseRelease(
+      logWindowsStep("Pausing the service.").pipe(Effect.andThen(runSteps(pause)), Effect.exit),
+      (paused): Effect.Effect<A, E | BootServiceError, R> =>
+        Exit.isSuccess(paused) ? operation : Effect.failCause(paused.cause),
+      (_, exit) => (Exit.isFailure(exit) ? Effect.ignore(resume) : resume),
+    );
+  };
 
   const withStopped = Effect.fn("cloud.boot_service.with_stopped")(function* <A, E, R>(
     operation: Effect.Effect<A, E, R>,
@@ -1695,6 +1870,10 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
                 !problems.includes("service-disabled") || !problems.includes("service-stopped"),
             )
           : yield* launchdJobLoaded;
+    if (manager.kind === "schtasks" && restore) {
+      if (runningInsideService) return yield* new BootServiceInsideServiceError();
+      return yield* withWindowsServiceHeld(manager, unit.value, operation);
+    }
     return yield* Effect.acquireUseRelease(
       // Require every stop before repair when restoring, so the server releases the database.
       // Otherwise stops are best-effort; launchd rejects bootout of an unloaded job.
