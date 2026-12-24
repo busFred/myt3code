@@ -2397,7 +2397,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     moveThreadContextDragGhost(
       point,
       { title, count: threads.length },
-      vscodeLayout && threadRef !== null && threads.length === 1,
+      vscodeLayout && threads.length === 1 ? threadRef : null,
     );
     return true;
   };

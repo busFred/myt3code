@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type { AnyRouter } from "@tanstack/react-router";
 import { act, render } from "../../../test/render";
-import { dropChatPaneTab } from "../../chatPaneActions";
+import { dropChatPaneTab, hasRoomForDrop } from "../../chatPaneActions";
 import { EMPTY_CHAT_PANE_LAYOUT, openChatTab, openPaneWindow } from "../../chatPaneLayout.logic";
 import { useChatPaneStore } from "../../chatPaneStore";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
@@ -97,12 +97,12 @@ describe("useThreadContextDrop", () => {
     const inside = { ...edge, y: rect.bottom - 26 };
     const label = { title: "Thread", count: 1 };
 
-    moveThreadContextDrag(edge, label, true);
+    moveThreadContextDrag(edge, label, refs[0]);
     expect(pane.getAttribute("data-chat-pane-drop")).toBe("down");
     expect(dropThreadContext(edge, refs, true)).toBe(true);
     expect(onDrop).not.toHaveBeenCalled();
 
-    moveThreadContextDrag(inside, label, true);
+    moveThreadContextDrag(inside, label, refs[0]);
     expect(pane.hasAttribute("data-chat-pane-drop")).toBe(false);
     expect(composer.hasAttribute("data-thread-context-over")).toBe(true);
     expect(dropThreadContext(inside, refs, true)).toBe(true);
@@ -177,6 +177,33 @@ describe("useThreadContextDrop", () => {
     expect([mark(main), mark(other)]).toEqual([undefined, "down"]);
     view.document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(mark(other)).toBeUndefined();
+  });
+
+  it("has room for a new group only where the drop would make one", async () => {
+    const chat = (id: string) =>
+      ({
+        kind: "server",
+        threadRef: { environmentId: ENVIRONMENT_ID, threadId: id as ThreadId },
+      }) as const;
+    useChatPaneStore.setState({
+      layout: openChatTab(EMPTY_CHAT_PANE_LAYOUT, chat("a"), "pinned"),
+      windows: [],
+    });
+    using _layouts = {
+      [Symbol.dispose]: () =>
+        useChatPaneStore.setState({ layout: EMPTY_CHAT_PANE_LAYOUT, windows: [] }),
+    };
+    await using screen = await render(
+      <div data-chat-pane-grid="" style={{ width: 700, height: 600 }} />,
+    );
+    const rooms = () =>
+      ([undefined, "left", "right", "up", "down"] as const).map((direction) =>
+        hasRoomForDrop(chat("b"), { paneId: 1, ...(direction && { direction }) }),
+      );
+    // Two groups fit above each other here, but not side by side.
+    expect(rooms()).toEqual([true, false, false, true, true]);
+    screen.container.querySelector<HTMLElement>("[data-chat-pane-grid]")!.style.width = "740px";
+    expect(rooms()).toEqual([true, true, true, true, true]);
   });
 
   it("raises the window that takes a tab or a page, whichever one was used last", () => {
