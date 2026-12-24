@@ -130,6 +130,18 @@ it("writes a waiting list change while other machines are still on their way", (
   expect(ownListChangeFor(a, { add: [x], drop: [] }, gone).add).toEqual([]);
 });
 
+it("does not drop a machine again that was taken back after the removal", () => {
+  const change = { add: [], drop: [], removed: [x] };
+  const back = setRemovedMachine(removed("x"), "x", false, now + 1);
+  const published = { local: {}, a: {} };
+  expect(ownListChangeFor(a, change, app({ published, own: removed("x") })).drop).toEqual([x]);
+  expect(ownListChangeFor(a, change, app({ published, own: back })).drop).toEqual([]);
+  // Unticked by the user, which no mark takes back.
+  expect(ownListChangeFor(a, { add: [], drop: [x] }, app({ published, own: back })).drop).toEqual([
+    x,
+  ]);
+});
+
 it("keeps a list change waiting where the server would hide its list from this app", () => {
   const limited = AuthStandardClientScopes.filter((scope) => scope !== "terminal:operate");
   expect(app({ published: { a: {} }, scopes: limited })(ownListsReadyAtom)).toBe("");

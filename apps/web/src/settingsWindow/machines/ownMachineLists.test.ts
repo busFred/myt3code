@@ -45,7 +45,7 @@ it("leaves a machine alone that this device forgot, and so did not offer", () =>
 it("never brings a removed machine back through a change that still waited", () => {
   const waiting = changesForConfirmed({ mine: [a, b, c], unticked: [], before: [] });
   const changes = withoutMachines(waiting, (id) => id === c);
-  expect(after(changes, a, [c])).toEqual([b]);
+  expect(changes[a]).toEqual({ add: [b], drop: [], removed: [c] });
   expect(changes[c]).toBeUndefined();
   expect(withoutMachines(changes, (id) => id === shared)).toBe(changes);
   // Added again later: that is the last word.
@@ -53,5 +53,5 @@ it("never brings a removed machine back through a change that still waited", () 
     changes,
     changesForConfirmed({ mine: [a, b, c], unticked: [], before: [a, b] }),
   );
-  expect(after(again, a, [b])).toEqual([b, c]);
+  expect(again[a]).toEqual({ add: [b, c], drop: [], removed: [] });
 });

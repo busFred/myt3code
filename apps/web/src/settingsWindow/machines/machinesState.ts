@@ -518,7 +518,7 @@ export function startRemoval(choice: RemovalChoice): void {
     );
   });
   if (computer !== null) {
-    const drop = { add: [], drop: [computer] };
+    const drop = { add: [], drop: [], removed: [computer] };
     ownListChangesStore.update((waiting) =>
       withOwnListChanges(
         waiting,
@@ -733,12 +733,18 @@ export const ownListsReadyAtom = Atom.make((get) =>
     .join("\n"),
 ).pipe(Atom.withLabel("machines:own-lists-ready"));
 
-/** What to write of a waiting change now: only a machine still the user's is told to trust others. */
+/**
+ * What to write of a waiting change now: only a machine still the user's is told to trust others,
+ * and one taken back on another device since is not dropped.
+ */
 export const ownListChangeFor = (
   environmentId: EnvironmentId,
   change: OwnListChange,
   get?: Parameters<typeof isLeftOut>[1],
-): OwnListChange => ({ ...change, add: isLeftOut(environmentId, get) ? [] : change.add });
+): OwnListChange => ({
+  add: isLeftOut(environmentId, get) ? [] : change.add,
+  drop: [...change.drop, ...(change.removed ?? []).filter((id) => isRemoved(id, get))],
+});
 
 /** Tells the servers that can be reached with whom to exchange settings. */
 export const writeOwnLists = () =>
