@@ -423,14 +423,16 @@ export const isProviderTurnStartRunStateMissingError = Schema.is(
 
 const RESUME_PROMPT = "Continue where you left off.";
 
-// The text goes to every client, so it names the server's time zone.
-const launchTimeFormat = new Intl.DateTimeFormat(undefined, {
+const clockTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const dayAndTime = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
-  timeZoneName: "short",
 });
+/** The clock alone for a time in the coming 12 hours, with the day for one further off. */
+const launchTime = (now: number) => (at: number) =>
+  (at - now < 12 * 60 * 60_000 ? clockTime : dayAndTime).format(at);
 
 const START_GAVE_UP_MESSAGE =
   "T3 Code could not start this turn. Send the message again; if it keeps failing, check the server logs.";

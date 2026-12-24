@@ -1238,18 +1238,24 @@ const make = Effect.gen(function* () {
   });
 });
 
-/** What a delegated launch waits for and what ends it, with times as `formatTime` writes them. */
-export function describeLaunchWait(wait: LaunchWait, formatTime: (at: number) => string) {
-  if (wait.kind === "rate_limit")
-    return `Not started yet: ${wait.provider} is limiting requests, so T3 Code spaces out new launches.${wait.nextTryAt === undefined ? "" : ` Next one: ${formatTime(wait.nextTryAt)}.`}`;
-  const scope = wait.model === undefined ? wait.provider : `${wait.model} on ${wait.provider}`;
+/** One short line for the thread. */
+export function launchWaitLabel(wait: LaunchWait, formatTime: (at: number) => string) {
+  const next = wait.nextTryAt === undefined ? "" : ` Next try ${formatTime(wait.nextTryAt)}.`;
+  if (wait.kind === "rate_limit") return `Waiting: ${wait.provider} rate limit.${next}`;
+  const scope = wait.model === undefined ? wait.provider : `${wait.provider} ${wait.model}`;
   const until = wait.until === undefined ? "" : ` until ${formatTime(wait.until)}`;
+  return `Waiting: ${scope} usage limit${until}.${next}`;
+}
+
+/** The same for the agent that delegated, with what else would end the wait. */
+export function launchWaitReason(wait: LaunchWait) {
+  const time = (at: number) => DateTime.formatIso(DateTime.makeUnsafe(at)).replace(/\.\d+Z$/, "Z");
+  if (wait.kind === "rate_limit")
+    return `Held by a ${wait.provider} rate limit.${wait.nextTryAt === undefined ? "" : ` Next launch at ${time(wait.nextTryAt)}.`}`;
+  const scope = wait.model === undefined ? wait.provider : `${wait.provider} ${wait.model}`;
+  const until = wait.until === undefined ? "" : ` until ${time(wait.until)}`;
   const answer = `${wait.model === undefined ? "any turn on this login" : "a turn on that model"} gets an answer`;
-  const next =
-    wait.nextTryAt === undefined
-      ? `It starts then, or sooner once a usage check shows room or ${answer}.`
-      : `Nothing confirms ${wait.until === undefined ? "when it ends" : "that time"}, so T3 Code tries one waiting launch at ${formatTime(wait.nextTryAt)}. It starts sooner once ${answer}.`;
-  return `Not started yet: held by a usage limit of ${scope}${until}. ${next}`;
+  return `Held by a ${scope} usage limit${until}. ${wait.nextTryAt === undefined ? "Starts sooner" : `Next try ${time(wait.nextTryAt)}, or sooner`} once ${answer}.`;
 }
 
 export const layer = Layer.effect(DelegateLaunches, make);
