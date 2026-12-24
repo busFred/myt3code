@@ -16,9 +16,11 @@ import { APP_VERSION } from "~/branding";
 import { environmentCatalog } from "~/connection/catalog";
 import { type EnvironmentPresentation, useRelayEnvironmentDiscovery } from "~/state/environments";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { useClientSettings } from "../../hooks/useSettings";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { useNowSecond } from "../../hooks/useNowSecond";
 import { cn } from "../../lib/utils";
+import { formatFullTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
@@ -64,6 +66,9 @@ export function ConnectionDiagnosisHeadline({
 }) {
   return useConnectionDiagnosis(environment).diagnosis?.headline ?? null;
 }
+
+// The copied report keeps the exact time.
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/;
 
 const HOP_MARK = { ok: "✓", failed: "✕", unchecked: "–" } as const;
 const HOP_NOTE = {
@@ -129,6 +134,7 @@ export function ConnectionDiagnosisPanel({
 }) {
   const gt = useGT();
   const m = useMessages();
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const { copyToClipboard } = useCopyToClipboard({
     target: {
       target: "connection diagnostics",
@@ -187,7 +193,9 @@ export function ConnectionDiagnosisPanel({
         {diagnosis.facts.map(([label, value]) => (
           <div key={label} className="contents">
             <dt>{label}</dt>
-            <dd className="break-all text-foreground">{value}</dd>
+            <dd className="break-all text-foreground">
+              {ISO_TIME.test(value) ? formatFullTimestamp(value, timestampFormat) : value}
+            </dd>
           </div>
         ))}
       </dl>
