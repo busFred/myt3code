@@ -6,6 +6,7 @@ import {
   buildMachineList,
   type ClientRow,
   type ComputerRow,
+  isStrayLink,
   type MachineList,
   signInsToKeep,
   suggestComputer,
@@ -121,12 +122,31 @@ describe("buildMachineList", () => {
       ],
     });
     expect(
-      list.unclaimedLinks.map(({ session: { sessionId }, saysFrom }) => [sessionId, saysFrom]),
-    ).toEqual([["lost", "quill"]]);
+      list.links.map((link) => [link.session.sessionId, link.claimedBy?.label, isStrayLink(link)]),
+    ).toEqual([
+      ["claimed", "pgx", false],
+      ["lost", undefined, true],
+    ]);
     expect(list.outsideAgents.map(({ name }) => name)).toEqual(["ChatGPT"]);
     expect(clients(list).map(({ limited }) => limited)).toEqual([true]);
     expect(computer(list, "t480sw")?.saved).toBe(false);
   });
+});
+
+it("lists a link sign-in another machine claims, with who says so", () => {
+  const { links } = buildMachineList({
+    said: {},
+    appKey: "me",
+    sources: [
+      source("tower", [linkSession("lost", "quill")]),
+      source("hostile", [], {
+        links: [link("tower", { peerSessionId: AuthSessionId.make("lost") })],
+      }),
+    ],
+  });
+  expect(links.map((entry) => [entry.claimedBy?.label, isStrayLink(entry)])).toEqual([
+    ["hostile", true],
+  ]);
 });
 
 it("keeps only proven apps and ticked phones signed in, and only on confirmed machines", () => {

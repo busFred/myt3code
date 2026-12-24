@@ -14,7 +14,6 @@ import { Section } from "../ui/Section";
 import { SubScreen } from "../ui/SubScreen";
 import { blockText } from "./linkTexts";
 import {
-  type FirstTicks,
   firstTicks,
   isTicked,
   type LinkMachine,
@@ -25,6 +24,7 @@ import {
 } from "./machineLinks";
 import {
   type ComputerRow,
+  linkState,
   type MachineClient,
   signInsToKeep,
   suggestComputer,
@@ -40,7 +40,7 @@ import {
 } from "./machinesState";
 import { markAsked, mineStore, saidStore } from "./machinesStore";
 import { TickRow } from "./RemoveScreen";
-import { removingAtom } from "./removing";
+import { removedMachinesAtom, removingAtom } from "./removing";
 
 /** How long Confirm waits for machines that are connecting. */
 const READ_WAIT_MS = 5_000;
@@ -93,6 +93,7 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
   const machines = useAtomValue(linkMachinesAtom);
   const { rows } = useAtomValue(machineListAtom);
   const removing = useAtomValue(removingAtom);
+  const removed = useAtomValue(removedMachinesAtom);
   const mine = useAtomValue(mineStore.atom);
   const { presentationById } = useEnvironments();
   const local = useAtomValue(localEnvironmentIdAtom);
@@ -102,11 +103,10 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
     (local === null ? null : presentationById.get(local)?.serverConfig?.settings.ownMachines) ?? [];
   /** Set once every machine was read, or the wait is over. Nothing is ticked by itself after that. */
   const [start, setStart] = useState<{
-    readonly first: FirstTicks;
+    readonly first: ReadonlySet<EnvironmentId>;
     readonly machines: ReadonlyArray<EnvironmentId>;
     readonly apps: ReadonlySet<string>;
   } | null>(null);
-  const [openedAt] = useState(() => Date.now());
   const [waited, setWaited] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a machine that never answers must not block the button for good
   useEffect(() => {
@@ -126,6 +126,8 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
   const ticked = offered.filter(
     (machine) =>
       isTicked(start?.first ?? null, picked, machine.environmentId) &&
+      // Removed on another device, which may be heard of only now: a tick of their own takes it back.
+      (picked.get(machine.environmentId) === true || !removed.has(machine.environmentId)) &&
       // One that can't be changed here keeps the place it has.
       (!notOffered(machine) || mine?.includes(machine.environmentId) === true),
   );
@@ -161,18 +163,22 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
         added,
         mine,
         localList,
-        // One that can't be linked now is not ticked later either.
-        sources: sources.filter(({ environmentId }) =>
-          offered.some(
-            (machine) => machine.environmentId === environmentId && !notOffered(machine),
-          ),
-        ),
-        nowMillis: openedAt,
+        isRemoved: (id) => removed.has(id),
       }),
       machines: machines.map((machine) => machine.environmentId),
       apps: new Set(suggested.map(({ device }) => device.id)),
     });
   }
+  const linkedWithLocal = (id: EnvironmentId) => {
+    const own = sources.find((source) => source.environmentId === local);
+    const other = sources.find((source) => source.environmentId === id);
+    return (
+      own !== undefined &&
+      other !== undefined &&
+      linkState(own, id) === "full" &&
+      linkState(other, own.environmentId) === "full"
+    );
+  };
   /** The machines the user was asked about here. Others are offered later. */
   const asked = added === undefined ? (start?.machines ?? []) : [added];
   const flip = (key: string, on: boolean) => setPicked((current) => new Map(current).set(key, on));
@@ -208,6 +214,12 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
     confirmMine(
       [...confirmed],
       offered.flatMap(({ environmentId }) => (confirmed.has(environmentId) ? [] : [environmentId])),
+      new Set([
+        ...offered.flatMap(({ environmentId }) =>
+          picked.get(environmentId) === true ? [environmentId] : [],
+        ),
+        ...(added === undefined ? [] : [added]),
+      ]),
     );
     markAsked([...asked, ...confirmed]);
     if (nextPlan.length === 0) go({ page: "machines-list" });
@@ -309,6 +321,9 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
         </>
       }
     >
+      <p className="mt-3 text-sm">
+        <T>Tick the ones that are yours.</T>
+      </p>
       <Section title={<T>Computers</T>}>
         {offered.map((machine) => {
           const blocked = notOffered(machine);
@@ -322,9 +337,12 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
               disabled={blocked || start === null}
               checked={confirmed.has(machine.environmentId)}
               note={
-                confirmed.has(machine.environmentId) &&
-                start?.first.byLinks.has(machine.environmentId) === true ? (
-                  <T>Already linked both ways. Untick it if it isn't yours.</T>
+                linkedWithLocal(machine.environmentId) &&
+                !confirmed.has(machine.environmentId) &&
+                !removed.has(machine.environmentId) ? (
+                  <T>Already linked both ways</T>
+                ) : removed.has(machine.environmentId) ? (
+                  <T>You removed it. Tick it only if you have it back.</T>
                 ) : undefined
               }
               onChange={(on) => flip(machine.environmentId, on)}

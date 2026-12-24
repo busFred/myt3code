@@ -27,7 +27,7 @@ import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
 import { SubScreen } from "../ui/SubScreen";
 import { CodeCard } from "./CodeCard";
-import { linkMachinesAtom } from "./machinesState";
+import { linkMachinesAtom, takeBack } from "./machinesState";
 import { isBeingRemoved } from "./removing";
 import { usePairingCode } from "./usePairingCode";
 
@@ -117,9 +117,12 @@ function EnterCode() {
     const added: EnvironmentId = result.value;
     if (isBeingRemoved(added)) {
       await forget(added);
-      setError(gt`This machine is still being removed from others. Finish that first, or stop it.`);
+      setError(
+        gt`This machine is still being removed from others. Open that in the list and stop it, then add it again.`,
+      );
       return;
     }
+    takeBack([added]);
     openScreen("confirm", added);
   };
   return (

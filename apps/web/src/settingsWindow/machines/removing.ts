@@ -2,49 +2,48 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { isListedMachine } from "~/state/ownMachines";
+import { isRemoved, machineMarksAtom } from "~/state/ownMachines";
 import { environmentPresentations } from "~/state/presentation";
-import { serverEnvironment } from "~/state/server";
 
 import { removalStore } from "./machinesStore";
-import { readSharedRemovals } from "./sharedRemovals";
-
-const connectedSettingsAtom = Atom.make((get) =>
-  [...get(environmentPresentations.presentationsAtom)].flatMap(([environmentId, machine]) =>
-    machine.connection.phase === "connected"
-      ? [
-          {
-            environmentId,
-            settings: get(serverEnvironment.configValueAtom(environmentId))?.settings
-              .sharedDeviceSettings,
-          },
-        ]
-      : [],
-  ),
-).pipe(Atom.withLabel("machines:connected-settings"));
+import { readSharedRemovals, wasTakenBack } from "./sharedRemovals";
 
 /** Removals another of the user's devices is still finishing. */
 export const sharedRemovalsAtom = Atom.make((get) =>
-  readSharedRemovals(
-    get(connectedSettingsAtom),
-    (environmentId) => isListedMachine(environmentId, get),
-    get(removalStore.atom),
-    Date.now(),
-  ),
+  readSharedRemovals(get(machineMarksAtom), get(removalStore.atom), Date.now()),
 ).pipe(Atom.withLabel("machines:shared-removals"));
+
+/** This device's own open removals that wait for a word: the machine was added again elsewhere. */
+export const takenBackAtom = Atom.make((get): ReadonlySet<string> => {
+  const marks = get(machineMarksAtom);
+  return new Set(
+    get(removalStore.atom).flatMap((removal) => (wasTakenBack(marks, removal) ? [removal.id] : [])),
+  );
+}).pipe(Atom.withLabel("machines:taken-back"));
 
 /**
  * Computers being removed, by this device or another. Nothing links or signs in to them by
  * itself until every machine is done.
  */
-export const removingAtom = Atom.make(
+export const removingAtom = Atom.make((get): ReadonlySet<EnvironmentId> => {
+  const takenBack = get(takenBackAtom);
+  return new Set(
+    [
+      ...get(removalStore.atom).filter(({ id }) => !takenBack.has(id)),
+      ...get(sharedRemovalsAtom),
+    ].flatMap(({ environmentId }) => (environmentId === null ? [] : [environmentId])),
+  );
+}).pipe(Atom.withLabel("machines:removing"));
+
+/** Saved machines the user removed on any of their devices and did not take back. */
+export const removedMachinesAtom = Atom.make(
   (get): ReadonlySet<EnvironmentId> =>
     new Set(
-      [...get(removalStore.atom), ...get(sharedRemovalsAtom)].flatMap(({ environmentId }) =>
-        environmentId === null ? [] : [environmentId],
+      [...get(environmentPresentations.presentationsAtom).keys()].filter((id) =>
+        isRemoved(id, get),
       ),
     ),
-).pipe(Atom.withLabel("machines:removing"));
+).pipe(Atom.withLabel("machines:removed"));
 
 export const isBeingRemoved = (environmentId: EnvironmentId) =>
   appAtomRegistry.get(removingAtom).has(environmentId);

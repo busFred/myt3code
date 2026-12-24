@@ -206,12 +206,22 @@ function MachineConnection({
   const link = async () => {
     setBusy(true);
     setOutcomes(new Map());
-    confirmMine([...chosen]);
+    confirmMine([...chosen], [], new Set([row.environmentId]));
     await runLinks(plan, (pair, outcome) =>
       setOutcomes((current) => new Map(current).set(linkPairKey(pair), outcome)),
     ).finally(() => setBusy(false));
   };
   const online = environment.connection.phase === "connected";
+  // Taking a machine off the list ends no link, and a link gives access.
+  const stillLinked =
+    !isMine &&
+    machines.some((machine) =>
+      machine.links?.some((held) =>
+        machine.environmentId === row.environmentId
+          ? mine?.includes(held.environmentId)
+          : held.environmentId === row.environmentId && mine?.includes(machine.environmentId),
+      ),
+    );
   return (
     <Section title={<T>Connection</T>}>
       {canLeave(environment) ? <UseHere environment={environment} /> : null}
@@ -246,7 +256,9 @@ function MachineConnection({
           name={<T>Your other machines</T>}
           help={
             !isMine
-              ? gt`Not on your list, so it gets none of your settings and no links.`
+              ? stillLinked
+                ? gt`Not on your list, so it gets none of your settings. Its links with your machines stay, and give access, until you remove it.`
+                : gt`Not on your list, so it gets none of your settings and no links.`
               : others.length === 0
                 ? gt`Linked with all of them, both ways.`
                 : gt`Not fully linked with ${{ machines: nameList(others, m) }}.`
@@ -273,13 +285,23 @@ function MachineConnection({
           }
           control={
             isMine && others.length === 0 ? undefined : (
-              <ButtonControl disabled={busy || !online} onClick={() => void link()}>
-                {busy
-                  ? gt`Linking…`
-                  : isMine
-                    ? gt({ context: "verb, link this machine" })`Link`
-                    : gt`This is mine`}
-              </ButtonControl>
+              <>
+                {stillLinked ? (
+                  <ButtonControl
+                    variant="destructive-outline"
+                    onClick={() => openScreen("remove", row.environmentId)}
+                  >
+                    <T>Remove</T>
+                  </ButtonControl>
+                ) : null}
+                <ButtonControl disabled={busy || !online} onClick={() => void link()}>
+                  {busy
+                    ? gt`Linking…`
+                    : isMine
+                      ? gt({ context: "verb, link this machine" })`Link`
+                      : gt`This is mine`}
+                </ButtonControl>
+              </>
             )
           }
         />

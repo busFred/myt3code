@@ -13,7 +13,7 @@ import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
 import { SubScreen } from "../ui/SubScreen";
 import { findClient } from "./ClientScreen";
-import { cameThrough, type ComputerRow, type MachineClient } from "./machineList";
+import { cameThrough, type ComputerRow, isStrayLink, type MachineClient } from "./machineList";
 import { nameList, OpenRemovalScreenBody } from "./MachineListSection";
 import { useKeepReason } from "./MachineScreen";
 import {
@@ -26,7 +26,7 @@ import {
   stopRemoval,
 } from "./machinesState";
 import { removalStore } from "./machinesStore";
-import { sharedRemovalsAtom } from "./removing";
+import { sharedRemovalsAtom, takenBackAtom } from "./removing";
 
 /** A row with a tick, for things the user chooses from. */
 export function TickRow({
@@ -106,18 +106,27 @@ function RemoveForm({
   const gt = useGT();
   const m = useMessages();
   const { go } = useSettingsWindowLocation();
-  const { rows, unclaimedLinks } = useAtomValue(machineListAtom);
+  const { rows, links } = useAtomValue(machineListAtom);
   const sources = useAtomValue(machineSourcesAtom);
   const { environments } = useEnvironments();
   const keepReason = useKeepReason(
     computer ?? { environmentId: "" as EnvironmentId, thisComputer: false },
   );
+  // The removed computer's own claims go anyway. What any other machine claims is only its word.
+  const linkSignIns = links.filter(
+    (link) =>
+      (link.claimedBy === null || link.claimedBy.environmentId !== computer?.environmentId) &&
+      (link.saysFrom === name || (!linkOnly && isStrayLink(link))),
+  );
   const linkNames =
-    computer === null && !linkOnly
-      ? []
-      : [...new Set(unclaimedLinks.map((l) => l.saysFrom))].filter(
-          (saysFrom) => !linkOnly || saysFrom === name,
-        );
+    computer === null && !linkOnly ? [] : [...new Set(linkSignIns.map(({ saysFrom }) => saysFrom))];
+  const claimers = (saysFrom: string) => [
+    ...new Set(
+      linkSignIns.flatMap((link) =>
+        link.saysFrom === saysFrom && link.claimedBy !== null ? [link.claimedBy.label] : [],
+      ),
+    ),
+  ];
   const [names, setNames] = useState<ReadonlySet<string>>(
     () => new Set(linkNames.filter((saysFrom) => saysFrom === name)),
   );
@@ -200,7 +209,7 @@ function RemoveForm({
         />
       </Section>
       {linkNames.length === 0 ? null : (
-        <Section title={<T>Links no connected machine says are its own</T>}>
+        <Section title={<T>Link sign-ins that may be its own</T>}>
           {linkNames.map((saysFrom) => (
             <TickRow
               key={saysFrom}
@@ -208,7 +217,12 @@ function RemoveForm({
               help={
                 off.some(({ label }) => label === saysFrom)
                   ? gt`Probably your ${{ machine: saysFrom }}, which is off now.`
-                  : gt`Calls itself that on ${{ machines: nameList([...new Set(unclaimedLinks.filter((l) => l.saysFrom === saysFrom).map((l) => labelOf(l.environmentId)))], m) }}. Sign it out too if it is this machine.`
+                  : gt`Calls itself that on ${{ machines: nameList([...new Set(linkSignIns.filter((l) => l.saysFrom === saysFrom).map((l) => labelOf(l.environmentId)))], m) }}. Sign it out too if it is this machine.`
+              }
+              note={
+                claimers(saysFrom).length === 0
+                  ? undefined
+                  : gt`${{ machines: nameList(claimers(saysFrom), m) }} says one of them is its own. Any machine can say that.`
               }
               checked={names.has(saysFrom)}
               onChange={(on) => setNames(flip(names, saysFrom, on))}
@@ -278,41 +292,53 @@ export function OpenRemovalScreen({ id }: { readonly id: string }) {
   const own = useAtomValue(removalStore.atom).find((removal) => removal.id === id);
   const shared = useAtomValue(sharedRemovalsAtom).find((removal) => removal.id === id);
   const { rows } = useAtomValue(machineListAtom);
+  const takenBack = useAtomValue(takenBackAtom);
   const removal = own ?? shared;
   if (removal === undefined) {
     return <SubScreen title={gt`Removed`} help={<T>Every machine signed it out.</T>} />;
   }
   const target = removal.environmentId;
   const inList = rows.some((row) => row.type === "computer" && row.environmentId === target);
+  const isTakenBack = own !== undefined && takenBack.has(own.id);
+  const stop = (
+    <ButtonControl
+      onClick={() => {
+        stopRemoval(id);
+        go({ page: "machines-list" });
+      }}
+    >
+      <T>Stop removing</T>
+    </ButtonControl>
+  );
   return (
     <SubScreen
       title={gt`Removing ${{ name: removal.name }}`}
       help={
-        <T>
-          Until every machine has signed it out, it may still get in to your other machines through
-          the ones below. Nothing links it again by itself meanwhile.
-        </T>
+        isTakenBack ? (
+          <T>
+            You added it again on another device, so nothing more is signed out. Stop here, or
+            remove it again from the list.
+          </T>
+        ) : (
+          <T>
+            Until every machine has signed it out, it may still get in to your other machines
+            through the ones below. Nothing links it again by itself meanwhile.
+          </T>
+        )
       }
       footer={
-        own !== undefined ? (
-          <>
+        <>
+          {isTakenBack ? null : own !== undefined ? (
             <ButtonControl onClick={() => void finishRemovals()}>
               <T>Try again now</T>
             </ButtonControl>
-            <ButtonControl
-              onClick={() => {
-                stopRemoval(id);
-                go({ page: "machines-list" });
-              }}
-            >
-              <T>Stop removing</T>
+          ) : target !== null && inList ? (
+            <ButtonControl onClick={() => openScreen("remove", target)}>
+              <T>Finish it here</T>
             </ButtonControl>
-          </>
-        ) : target !== null && inList ? (
-          <ButtonControl onClick={() => openScreen("remove", target)}>
-            <T>Finish it here</T>
-          </ButtonControl>
-        ) : undefined
+          ) : null}
+          {stop}
+        </>
       }
     >
       <OpenRemovalScreenBody removal={removal} />
@@ -321,9 +347,12 @@ export function OpenRemovalScreen({ id }: { readonly id: string }) {
           name={<T>Started on another of your devices</T>}
           help={
             inList ? (
-              <T>That device finishes it, or you can from here.</T>
+              <T>That device finishes it, or you can from here. Stop it if that device is gone.</T>
             ) : (
-              <T>That device finishes it when it reaches the machines above.</T>
+              <T>
+                That device finishes it when it reaches the machines above. Stop it if that device
+                is gone, or to add this machine again.
+              </T>
             )
           }
         />

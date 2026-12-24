@@ -1,19 +1,17 @@
+import {
+  AuthAccessWriteScope,
+  type EverywhereSettings,
+  requiredScopesForServerSettingsPatch,
+} from "@t3tools/contracts";
+import { setRemovalNote, setRemovedMachine } from "@t3tools/shared/everywhereMachines";
 import { describe, expect, it } from "vite-plus/test";
-
-import { countsAsMine } from "~/state/ownMachines";
 
 import { env } from "./fixtures.testkit";
 import type { MachineRemoval } from "./machineRemoval";
-import { readSharedRemovals, SHARED_REMOVALS_KEY, sharedRemovalsToPublish } from "./sharedRemovals";
+import { hasNote, noteRemoval, readSharedRemovals, wasTakenBack } from "./sharedRemovals";
 
 const now = Date.parse("2026-12-24T12:00:00.000Z");
-const waiting = [{ environmentId: env("b"), label: "b" }];
-const publish = (setAt: string, value: unknown) =>
-  ({
-    environmentId: env("a"),
-    settings: { [SHARED_REMOVALS_KEY]: { value, setAt } },
-  }) as Parameters<typeof readSharedRemovals>[0][number];
-const all = () => true;
+const day = 24 * 60 * 60_000;
 const own: MachineRemoval = {
   id: "own",
   name: "lost",
@@ -24,46 +22,52 @@ const own: MachineRemoval = {
   startedAt: "2026-12-24T11:00:00.000Z",
   machines: [{ environmentId: env("b"), label: "b", state: "waiting", sessionIds: ["s"] }],
 };
+const finished: MachineRemoval = {
+  ...own,
+  machines: own.machines.map((machine) => ({ ...machine, state: "clean" as const })),
+};
 
-describe("shared removals", () => {
-  it("are heard only from the user's own machines", () => {
-    const forged = { id: "x", name: "good", environmentId: env("good"), waiting };
-    const said = publish("2026-12-24T11:59:00.000Z", [forged]);
-    const from = (mine: ReadonlyArray<string> | null) =>
-      readSharedRemovals(
-        [said],
-        (environmentId) =>
-          countsAsMine({
-            environmentId,
-            local: env("local"),
-            isDesktopApp: true,
-            mine: mine?.map(env) ?? null,
-          }),
-        [],
-        now,
-      ).map(({ id }) => id);
-    expect(from(null)).toEqual([]);
-    expect(from(["b"])).toEqual([]);
-    expect(from(["a"])).toEqual(["x"]);
-  });
-
-  it("cannot touch this device's own removals, whatever a machine writes", () => {
-    const forged = { id: "own", name: "x", environmentId: env("good"), waiting };
-    const erased = publish("2026-12-24T12:00:00.000Z", null);
-    expect(
-      readSharedRemovals([publish("2026-12-24T11:59:00.000Z", [forged])], all, [own], now),
-    ).toEqual([]);
-    expect(readSharedRemovals([erased], all, [own], now)).toEqual([]);
-    // What is announced again comes from this device, so erasing the note does not end it.
-    expect(sharedRemovalsToPublish([own], []).map(({ id }) => id)).toEqual(["own"]);
-  });
-
-  it("ignores what it cannot read and carries neither keys nor sessions", () => {
-    expect(
-      readSharedRemovals([publish("2026-12-24T11:00:00.000Z", [{ id: 1 }])], all, [], now),
-    ).toEqual([]);
-    expect(sharedRemovalsToPublish([own], [])).toEqual([
-      { id: "own", name: "lost", environmentId: env("lost"), waiting },
+describe("the note about an open removal", () => {
+  it("shows on other devices, with neither keys nor sessions, until it is finished", () => {
+    const noted = noteRemoval({}, own, now);
+    expect(readSharedRemovals(noted, [own], now)).toEqual([]);
+    expect(readSharedRemovals(noted, [], now)).toEqual([
+      {
+        id: "lost",
+        name: "lost",
+        environmentId: env("lost"),
+        waiting: [{ environmentId: env("b"), label: "b" }],
+      },
     ]);
+    expect(JSON.stringify(noted)).not.toMatch(/"k"|"s"/);
+    // Another device removed the same machine under an id of its own: there is one note for both.
+    const done = noteRemoval(noted, { ...finished, id: "another" }, now + 1);
+    expect(readSharedRemovals(done, [], now + 1)).toEqual([]);
   });
+
+  it("is not written again once it was stopped, and counts for 30 days", () => {
+    const noted = noteRemoval({}, own, now);
+    expect(hasNote(noted, own)).toBe(true);
+    expect(hasNote(setRemovalNote(noted, "lost", undefined, now + 1), own)).toBe(false);
+    expect(readSharedRemovals(noted, [], now + 29 * day)).toHaveLength(1);
+    expect(readSharedRemovals(noted, [], now + 31 * day)).toEqual([]);
+  });
+
+  it("ignores what it cannot read", () => {
+    expect(readSharedRemovals(setRemovalNote({}, "x", { name: 1 }, now), [], now)).toEqual([]);
+  });
+
+  it("needs the right to manage access", () => {
+    const everywhere: EverywhereSettings = noteRemoval({}, own, now);
+    expect(requiredScopesForServerSettingsPatch({ everywhere })).toContain(AuthAccessWriteScope);
+  });
+});
+
+it("holds a removal once the machine was taken back on another device after it began", () => {
+  const removed = setRemovedMachine({}, "lost", true, Date.parse(own.startedAt));
+  expect(wasTakenBack(removed, own)).toBe(false);
+  expect(wasTakenBack(setRemovedMachine(removed, "lost", false, now), own)).toBe(true);
+  expect(
+    wasTakenBack(setRemovedMachine({}, "lost", false, Date.parse(own.startedAt) - 1), own),
+  ).toBe(false);
 });
