@@ -161,6 +161,9 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     }),
   revealThreadPopout: (name) => ipcRenderer.invoke(IpcChannels.REVEAL_THREAD_POPOUT_CHANNEL, name),
   openSettingsWindow: (path) => ipcRenderer.invoke(IpcChannels.OPEN_SETTINGS_WINDOW_CHANNEL, path),
+  openLimitsWindow: () => ipcRenderer.invoke(IpcChannels.OPEN_LIMITS_WINDOW_CHANNEL),
+  fitLimitsWindow: (pageHeight) =>
+    ipcRenderer.invoke(IpcChannels.FIT_LIMITS_WINDOW_CHANNEL, pageHeight),
   onSettingsWindowNavigate: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, path: string) => listener(path);
     ipcRenderer.on(IpcChannels.SETTINGS_WINDOW_NAVIGATE_CHANNEL, handler);

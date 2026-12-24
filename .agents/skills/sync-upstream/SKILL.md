@@ -155,6 +155,15 @@ vp test run apps/web/src/settingsWindow/registry.test.ts apps/web/src/settingsWi
 grep -n 'beforeLoad: redirectSettingsEntry' apps/web/src/routes/_chat.settings.tsx
 ```
 
+**Usage limits have a small window of their own,** one line per account and nothing else: no chart, no
+pace, no pooled total. It shows the same numbers as Usage → Limits. Expect passing tests and five
+lines: three buttons, the palette and the shortcut:
+
+```bash
+vp test run apps/web/src/limitsWindow/limitGroups.test.ts
+git grep -nE '<LimitsWindowButton|action:limits-window|"usage.openLimitsWindow": \(' -- apps/web/src
+```
+
 **Messages name a setting, not its place:** upstream's texts say "Settings → Labs", which is wrong here
 and breaks when a place moves. Write "Turn on Thread groups in Settings". Settings search also finds
 the names of the old pages. Expect two lines, from `mcpApps.ts` (another product) and

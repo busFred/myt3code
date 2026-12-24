@@ -65,6 +65,8 @@ import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { settledWindowBounds } from "./settledWindowBounds.ts";
+import { makeAppPageWindow } from "./AppPageWindow.ts";
+import { fittedLimitsBounds, LIMITS_WINDOW_PATH, LIMITS_WINDOW_SIZE } from "./LimitsWindow.ts";
 import {
   makeSettingsWindow,
   SETTINGS_WINDOW_MIN_SIZE,
@@ -74,8 +76,8 @@ import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
 
 const WINDOWS_TITLEBAR_HEIGHT = 40;
-/** The settings window's own title bar, in apps/web/src/settingsWindow/SettingsWindow.tsx. */
-const SETTINGS_TITLEBAR_HEIGHT = 36;
+/** The title bar the settings and limits pages draw themselves, in apps/web/src. */
+const PAGE_WINDOW_TITLEBAR_HEIGHT = 36;
 
 class ContextMenuImageCopyError extends Schema.TaggedError<ContextMenuImageCopyError>()(
   "ContextMenuImageCopyError",
@@ -185,6 +187,10 @@ export class DesktopWindow extends Context.Service<
     readonly threadPopout: (name: string) => Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     /** Opens the settings window at a place in it, or brings it forward. */
     readonly openSettings: (path?: string) => Effect.Effect<void, DesktopWindowError>;
+    /** Opens the window with every account's usage limits, or brings it forward. */
+    readonly openLimits: () => Effect.Effect<void, DesktopWindowError>;
+    /** Makes the limits window as tall as its page. */
+    readonly fitLimits: (pageHeight: number) => Effect.Effect<void>;
     readonly setSettingsUnsaved: (unsaved: boolean) => Effect.Effect<void>;
     readonly answerSettingsClose: (proceed: boolean) => Effect.Effect<void>;
     /** False when the user keeps the settings window, and so the app, open for unsaved edits. */
@@ -600,7 +606,7 @@ export const make = Effect.gen(function* () {
   const threadPopouts = new Map<string, Electron.BrowserWindow>();
   // The theme as of the last sync, for the title bar of a pop-out opened after it.
   let shouldUseDarkColors = false;
-  let settingsWebContentsId: number | undefined;
+  const pageWebContentsIds = new Set<number>();
   // Links, context menu and quit shortcut of another window with the app's page, as the main
   // window has them.
   let dressAppWindow = (_window: Electron.BrowserWindow): void => {};
@@ -1447,7 +1453,7 @@ export const make = Effect.gen(function* () {
       {
         desktopOrigin: getDesktopOrigin(environment.isDevelopment),
         mainWebContentsId: window.webContents.id,
-        settingsWebContentsId: () => settingsWebContentsId,
+        pageWebContentsIds,
         clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
         devServerOrigin: Option.getOrUndefined(
           Option.map(environment.devServerUrl, (url) => url.origin),
@@ -1618,105 +1624,158 @@ export const make = Effect.gen(function* () {
     yield* dispatch;
   });
 
-  let pendingSettingsBoundsSave: Fiber.Fiber<void> | undefined;
-  const settingsWindow = makeSettingsWindow({
-    applicationUrl: getDesktopUrl(environment.isDevelopment),
-    initialBounds: Effect.gen(function* () {
-      const saved = (yield* desktopSettings.get).settingsWindowBounds;
-      const main = yield* electronWindow.main;
-      const displays = readDisplayBoundsOrEmpty();
-      if (saved !== null && displays.some((display) => windowFitsWithinDisplay(saved, display))) {
-        return saved;
-      }
-      const home = Option.isSome(main)
-        ? displayMatching(main.value.getBounds(), readDisplayWorkAreasOrEmpty())
-        : undefined;
-      const width = Math.min(SETTINGS_WINDOW_SIZE.width, home?.width ?? Infinity);
-      const height = Math.min(SETTINGS_WINDOW_SIZE.height, home?.height ?? Infinity);
-      return home === undefined
-        ? { width, height }
-        : {
-            x: Math.round(home.x + (home.width - width) / 2),
-            y: Math.round(home.y + (home.height - height) / 2),
-            width,
-            height,
-          };
-    }),
-    create: Effect.fnUntraced(function* (bounds) {
-      shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
-      const window = yield* electronWindow.create(
-        {
-          ...bounds,
-          minWidth: SETTINGS_WINDOW_MIN_SIZE.width,
-          minHeight: SETTINGS_WINDOW_MIN_SIZE.height,
-          show: false,
-          autoHideMenuBar: true,
-          backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
-          ...getIconOption(yield* assets.iconPaths, environment.platform),
-          title: m(msg("Settings")),
-          ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
-          webPreferences: {
-            preload: environment.preloadPath,
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-          },
-        },
-        { auxiliary: true },
-      );
-      if (environment.platform !== "darwin") {
-        window.setTitleBarOverlay({ height: SETTINGS_TITLEBAR_HEIGHT });
-      }
-      // Desktop IPC answers this window from here on, so its page can start.
-      yield* electronWindow.setSettings(window);
-      settingsWebContentsId = window.webContents.id;
-      yield* rendererHistory.register(window.webContents, { surface: "settings" });
-      const applicationUrl = getDesktopUrl(environment.isDevelopment);
-      window.webContents.on("will-navigate", (event, url) => {
-        if (isSameOriginRendererNavigation({ applicationUrl, navigationUrl: url })) return;
-        event.preventDefault();
-        if (Option.isSome(ElectronShell.parseSafeExternalUrl(url))) {
-          void runPromise(electronShell.openExternal(url));
+  /** What the windows with a page of their own share: place, look, keys and rights. */
+  const pageWindow = (page: {
+    readonly surface: "settings" | "limits";
+    readonly title: () => string;
+    readonly size: { readonly width: number; readonly height: number };
+    readonly minSize: { readonly width: number; readonly height: number };
+    readonly savedBounds: (
+      settings: DesktopAppSettings.DesktopSettings,
+    ) => DesktopAppSettings.DesktopWindowBounds | null;
+    readonly normalizeBounds: (value: unknown) => DesktopAppSettings.DesktopWindowBounds | null;
+    readonly persistBounds: (
+      bounds: DesktopAppSettings.DesktopWindowBounds,
+    ) => Effect.Effect<unknown, DesktopAppSettings.DesktopSettingsWriteError>;
+    readonly register: (window: Electron.BrowserWindow) => Effect.Effect<void>;
+    readonly onCloseKey?: (window: Electron.BrowserWindow) => void;
+  }) => {
+    let pendingBoundsSave: Fiber.Fiber<void> | undefined;
+    return {
+      applicationUrl: getDesktopUrl(environment.isDevelopment),
+      initialBounds: Effect.gen(function* () {
+        const saved = page.savedBounds(yield* desktopSettings.get);
+        const main = yield* electronWindow.main;
+        const displays = readDisplayBoundsOrEmpty();
+        if (saved !== null && displays.some((display) => windowFitsWithinDisplay(saved, display))) {
+          return saved;
         }
-      });
-      window.webContents.on("before-input-event", (_event, input) => {
-        // Cmd/Ctrl+W reaches the page, which closes the window.
-        window.webContents.setIgnoreMenuShortcuts(
-          (environment.platform === "darwin" ? input.meta : input.control) &&
+        const home = Option.isSome(main)
+          ? displayMatching(main.value.getBounds(), readDisplayWorkAreasOrEmpty())
+          : undefined;
+        const width = Math.min(page.size.width, home?.width ?? Infinity);
+        const height = Math.min(page.size.height, home?.height ?? Infinity);
+        return home === undefined
+          ? { width, height }
+          : {
+              x: Math.round(home.x + (home.width - width) / 2),
+              y: Math.round(home.y + (home.height - height) / 2),
+              width,
+              height,
+            };
+      }),
+      create: Effect.fnUntraced(function* (
+        bounds: Pick<Electron.BrowserWindowConstructorOptions, "x" | "y" | "width" | "height">,
+      ) {
+        shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
+        const window = yield* electronWindow.create(
+          {
+            ...bounds,
+            minWidth: page.minSize.width,
+            minHeight: page.minSize.height,
+            show: false,
+            autoHideMenuBar: true,
+            backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
+            ...getIconOption(yield* assets.iconPaths, environment.platform),
+            title: page.title(),
+            ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
+            webPreferences: {
+              preload: environment.preloadPath,
+              contextIsolation: true,
+              nodeIntegration: false,
+              sandbox: true,
+            },
+          },
+          { auxiliary: true },
+        );
+        if (environment.platform !== "darwin") {
+          window.setTitleBarOverlay({ height: PAGE_WINDOW_TITLEBAR_HEIGHT });
+        }
+        // Desktop IPC answers this window from here on, so its page can start.
+        yield* page.register(window);
+        const webContentsId = window.webContents.id;
+        pageWebContentsIds.add(webContentsId);
+        window.on("closed", () => pageWebContentsIds.delete(webContentsId));
+        yield* rendererHistory.register(window.webContents, { surface: page.surface });
+        const applicationUrl = getDesktopUrl(environment.isDevelopment);
+        window.webContents.on("will-navigate", (event, url) => {
+          if (isSameOriginRendererNavigation({ applicationUrl, navigationUrl: url })) return;
+          event.preventDefault();
+          if (Option.isSome(ElectronShell.parseSafeExternalUrl(url))) {
+            void runPromise(electronShell.openExternal(url));
+          }
+        });
+        window.webContents.on("before-input-event", (event, input) => {
+          const closeKey =
+            (environment.platform === "darwin" ? input.meta : input.control) &&
             !input.alt &&
             !input.shift &&
-            input.key.toLowerCase() === "w",
-        );
-      });
-      window.webContents.on("zoom-changed", (_event, direction) => {
-        window.webContents.setZoomLevel(
-          window.webContents.getZoomLevel() + (direction === "in" ? 0.5 : -0.5),
-        );
-      });
-      dressAppWindow(window);
-      if (environment.platform === "darwin") syncMacosWindowButtons(window);
-      return window;
-    }),
-    saveBounds: (bounds, last) => {
-      const normalized = DesktopAppSettings.normalizeMainWindowBounds(bounds);
-      if (normalized === null) return;
-      if (pendingSettingsBoundsSave !== undefined) {
-        runFork(Fiber.interrupt(pendingSettingsBoundsSave));
-      }
-      pendingSettingsBoundsSave = runFork(
-        Effect.sleep(last ? 0 : MAIN_WINDOW_BOUNDS_PERSIST_DEBOUNCE_MS).pipe(
-          Effect.andThen(desktopSettings.setSettingsWindowBounds(normalized)),
-          Effect.asVoid,
-          Effect.catch((error) =>
-            logWindowWarning("failed to persist settings window bounds", {
-              message: error.message,
-            }),
+            input.key.toLowerCase() === "w";
+          // Without an own answer, Cmd/Ctrl+W reaches the page, which closes the window.
+          window.webContents.setIgnoreMenuShortcuts(closeKey);
+          if (!closeKey || input.type !== "keyDown" || page.onCloseKey === undefined) return;
+          event.preventDefault();
+          page.onCloseKey(window);
+        });
+        window.webContents.on("zoom-changed", (_event, direction) => {
+          window.webContents.setZoomLevel(
+            window.webContents.getZoomLevel() + (direction === "in" ? 0.5 : -0.5),
+          );
+        });
+        dressAppWindow(window);
+        if (environment.platform === "darwin") syncMacosWindowButtons(window);
+        return window;
+      }),
+      saveBounds: (bounds: DesktopAppSettings.DesktopWindowBounds, last: boolean) => {
+        const normalized = page.normalizeBounds(bounds);
+        if (normalized === null) return;
+        if (pendingBoundsSave !== undefined) runFork(Fiber.interrupt(pendingBoundsSave));
+        pendingBoundsSave = runFork(
+          Effect.sleep(last ? 0 : MAIN_WINDOW_BOUNDS_PERSIST_DEBOUNCE_MS).pipe(
+            Effect.andThen(page.persistBounds(normalized)),
+            Effect.asVoid,
+            Effect.catch((error) =>
+              logWindowWarning("failed to persist window bounds", {
+                surface: page.surface,
+                message: error.message,
+              }),
+            ),
           ),
-        ),
-      );
-    },
-    reveal: (window) => electronWindow.reveal(window),
+        );
+      },
+      reveal: (window: Electron.BrowserWindow) => electronWindow.reveal(window),
+    };
+  };
+
+  const settingsWindow = makeSettingsWindow({
+    ...pageWindow({
+      surface: "settings",
+      title: () => m(msg("Settings")),
+      size: SETTINGS_WINDOW_SIZE,
+      minSize: SETTINGS_WINDOW_MIN_SIZE,
+      savedBounds: (settings) => settings.settingsWindowBounds,
+      normalizeBounds: DesktopAppSettings.normalizeMainWindowBounds,
+      persistBounds: desktopSettings.setSettingsWindowBounds,
+      register: electronWindow.setSettings,
+    }),
     isQuitting: () => Effect.runSyncWith(context)(Ref.get(desktopState.quitting)),
+  });
+
+  const limitsTitle = () => m(msg("Limits"));
+  const limitsWindow = makeAppPageWindow({
+    ...pageWindow({
+      surface: "limits",
+      title: limitsTitle,
+      size: LIMITS_WINDOW_SIZE,
+      minSize: DesktopAppSettings.MIN_LIMITS_WINDOW_SIZE,
+      savedBounds: (settings) => settings.limitsWindowBounds,
+      normalizeBounds: DesktopAppSettings.normalizeLimitsWindowBounds,
+      persistBounds: desktopSettings.setLimitsWindowBounds,
+      register: electronWindow.setLimits,
+      onCloseKey: (window) => window.close(),
+    }),
+    path: LIMITS_WINDOW_PATH,
+    title: limitsTitle,
   });
 
   const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
@@ -1811,6 +1870,22 @@ export const make = Effect.gen(function* () {
       if (Option.isNone(yield* electronWindow.main) && (yield* waitingForBackend)) return;
       yield* settingsWindow.open(path);
     }),
+    openLimits: Effect.fn("desktop.window.openLimits")(function* () {
+      if (yield* Ref.get(desktopState.quitting)) return;
+      if (Option.isNone(yield* electronWindow.main) && (yield* waitingForBackend)) return;
+      yield* limitsWindow.open();
+    }),
+    fitLimits: Effect.fn("desktop.window.fitLimits")(function* (pageHeight) {
+      yield* Effect.sync(() => {
+        const window = limitsWindow.live();
+        if (window === null || window.isMaximized() || window.isFullScreen()) return;
+        const bounds = window.getBounds();
+        const screen = displayMatching(bounds, readDisplayWorkAreasOrEmpty());
+        if (screen === undefined) return;
+        const height = pageHeight * window.webContents.getZoomFactor();
+        limitsWindow.place(fittedLimitsBounds(bounds, height, screen));
+      });
+    }),
     setSettingsUnsaved: settingsWindow.setUnsaved,
     answerSettingsClose: settingsWindow.answerClose,
     confirmSettingsClose: settingsWindow.confirmClose,
@@ -1829,9 +1904,12 @@ export const make = Effect.gen(function* () {
       yield* electronWindow.syncAllAppearance((window, { titleBarOverlay }) =>
         syncWindowAppearance(window, titleBarOverlay, shouldUseDarkColors, environment.platform),
       );
-      const settings = yield* electronWindow.settings;
-      if (Option.isSome(settings) && environment.platform !== "darwin") {
-        settings.value.setTitleBarOverlay({ height: SETTINGS_TITLEBAR_HEIGHT });
+      if (environment.platform !== "darwin") {
+        for (const window of [yield* electronWindow.settings, yield* electronWindow.limits]) {
+          if (Option.isSome(window)) {
+            window.value.setTitleBarOverlay({ height: PAGE_WINDOW_TITLEBAR_HEIGHT });
+          }
+        }
       }
       // Chromium makes a pop-out's window, so ElectronWindow does not know it has an overlay.
       for (const popout of threadPopouts.values()) {
