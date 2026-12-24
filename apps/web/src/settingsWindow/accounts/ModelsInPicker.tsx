@@ -67,7 +67,7 @@ export function ModelsInPicker({
   onEditCustomModel,
   onRemoveCustomModel,
 }: {
-  readonly machines: ReadonlyArray<ModelListMachine>;
+  readonly machines: ReadonlyArray<ModelListMachine & { readonly connected: boolean }>;
   readonly everywhere: ModelList;
   readonly own: ReadonlySet<EnvironmentId>;
   readonly scope: ModelListScope;
@@ -84,6 +84,7 @@ export function ModelsInPicker({
   // A machine that disconnects while its list is open has nothing left to show or change.
   const machine = machines.find(({ environmentId }) => environmentId === requestedScope);
   const scope = machine?.environmentId ?? null;
+  const isOff = machine?.connected === false;
   const list = machine?.list ?? everywhere;
   const models = machine?.models ?? modelsOnAnyMachine(machines);
   const shown = modelsInPicker(list, models);
@@ -128,10 +129,16 @@ export function ModelsInPicker({
             <Toggle value={EVERYWHERE}>
               <T>Everywhere</T>
             </Toggle>
-            {machines.map(({ environmentId, label }) => (
+            {machines.map(({ environmentId, label, connected }) => (
               <Toggle key={environmentId} value={environmentId}>
-                <span className="px-1">
+                <span className={cn("px-1", !connected && "text-muted-foreground/60")}>
                   {label}
+                  {connected ? null : (
+                    <span className="sr-only">
+                      {" "}
+                      <T>(off)</T>
+                    </span>
+                  )}
                   {own.has(environmentId) ? (
                     <span
                       role="img"
@@ -171,6 +178,12 @@ export function ModelsInPicker({
             ) : (
               gt`Same as everywhere. Change anything to give ${{ machine: machine.label }} its own list.`
             )}
+            {isOff ? (
+              <>
+                {" "}
+                {gt`${{ machine: machine?.label ?? "" }} is off and gets changes when it is back.`}
+              </>
+            ) : null}
           </p>
         </>
       ) : null}
@@ -198,12 +211,20 @@ export function ModelsInPicker({
                   model={model}
                   only={only(model.slug)}
                   starred={starred}
-                  onEdit={model.isCustom ? () => onEditCustomModel(scope, model.slug) : undefined}
+                  onEdit={
+                    model.isCustom && !isOff
+                      ? () => onEditCustomModel(scope, model.slug)
+                      : undefined
+                  }
                   onStar={() => save((now) => starModel(now, model.slug, !starred))}
-                  onTakeOut={() =>
-                    model.isCustom
-                      ? onRemoveCustomModel(scope, model.slug)
-                      : save((now) => takeModelOut(now, model.slug))
+                  onTakeOut={
+                    // A model added by name is part of the account, which only its machine can change.
+                    model.isCustom && isOff
+                      ? undefined
+                      : () =>
+                          model.isCustom
+                            ? onRemoveCustomModel(scope, model.slug)
+                            : save((now) => takeModelOut(now, model.slug))
                   }
                 />
               );
@@ -291,7 +312,7 @@ function ShownModel({
   /** Only a model added by name has something to edit. */
   readonly onEdit: (() => void) | undefined;
   readonly onStar: () => void;
-  readonly onTakeOut: () => void;
+  readonly onTakeOut: (() => void) | undefined;
 }) {
   const gt = useGT();
   const {
@@ -346,6 +367,7 @@ function ShownModel({
         size="icon-xs"
         variant="ghost-muted"
         aria-label={gt`Take ${{ model: model.name }} out`}
+        disabled={onTakeOut === undefined}
         onClick={onTakeOut}
       >
         <XIcon />
