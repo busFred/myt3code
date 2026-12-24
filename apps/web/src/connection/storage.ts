@@ -52,6 +52,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import { announceSaved, onSavedElsewhere } from "../lib/otherWindows";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 
@@ -589,6 +590,17 @@ export interface CatalogBackend {
   readonly quarantine?: (raw: string) => Effect.Effect<void, ConnectionTransientError>;
 }
 
+const catalogSavedElsewhere = Stream.callback<void>((queue) =>
+  Effect.acquireRelease(
+    Effect.sync(() =>
+      onSavedElsewhere("connection-catalog", () => void Queue.offerUnsafe(queue, undefined)),
+    ),
+    (stop) => Effect.sync(stop),
+  ).pipe(Effect.asVoid),
+);
+
+const announceCatalogSaved = Effect.sync(() => announceSaved("connection-catalog"));
+
 function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
   const bridge = window.desktopBridge;
   if (bridge !== undefined) {
@@ -604,7 +616,7 @@ function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
         }).pipe(
           Effect.flatMap((stored) =>
             stored
-              ? Effect.void
+              ? announceCatalogSaved
               : catalogFailure(
                   "save",
                   null,
@@ -619,7 +631,10 @@ function makeCatalogBackend(database: DatabaseHandle): CatalogBackend {
     read: readDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY).pipe(
       Effect.map((value) => (typeof value === "string" ? value : null)),
     ),
-    write: (raw) => writeDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY, raw),
+    write: (raw) =>
+      writeDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY, raw).pipe(
+        Effect.andThen(announceCatalogSaved),
+      ),
     quarantine: (raw) =>
       writeDatabaseValue(database, CATALOG_STORE_NAME, `${CATALOG_KEY}:corrupt:${Date.now()}`, raw),
   };
@@ -844,6 +859,11 @@ export const layer = Layer.effectContext(
     const threadWriteOrder = makeThreadCacheWriteOrder();
 
     const targetStore = Persistence.ConnectionTargetStore.of({
+      // Read again before anything asks, so routes and credentials come from the new copy too.
+      savedElsewhere: catalogSavedElsewhere.pipe(
+        Stream.debounce("200 millis"),
+        Stream.mapEffect(() => catalog.readStored.pipe(Effect.ignore)),
+      ),
       list: catalog.read.pipe(
         Effect.map((document) => document.targets),
         Effect.mapError((cause) => persistenceError("list-targets", cause)),

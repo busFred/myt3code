@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -80,6 +81,8 @@ export interface InMemoryStorage {
     threadRemoves: number;
     vcsRefsClears: number;
   };
+  /** Tells the client that another of its windows changed the maps above. */
+  readonly savedElsewhere: () => void;
   prRoutingPermissions: ReadonlyArray<StoredPullRequestRoutingPermission>;
   beforeProfileGet?:
     | ((connectionId: string) => Effect.Effect<void, ConnectionAttemptError>)
@@ -133,6 +136,7 @@ const vcsKey = (environmentId: EnvironmentId, cwd: string) => `${environmentId}:
 const queryKey = (environmentId: EnvironmentId, key: string) => `${environmentId}::${key}`;
 
 export const makeInMemoryStorage = (): InMemoryStorage => {
+  const savedElsewhereListeners = new Set<() => void>();
   const targetsByEnv = new Map<EnvironmentId, Array<PersistedConnectionTarget>>();
   const disabledEnvs = new Set<EnvironmentId>();
   const removedEnvs = new Set<EnvironmentId>();
@@ -199,10 +203,18 @@ export const makeInMemoryStorage = (): InMemoryStorage => {
     ownedDataCleared,
     counters,
     prRoutingPermissions: [],
+    savedElsewhere: () => {
+      for (const listener of savedElsewhereListeners) listener();
+    },
     makeLayer: () => {
       const targetStore = Layer.succeed(
         Persistence.ConnectionTargetStore,
         Persistence.ConnectionTargetStore.of({
+          savedElsewhere: Stream.callback<void>((queue) =>
+            Effect.sync(() => {
+              savedElsewhereListeners.add(() => void Queue.offerUnsafe(queue, undefined));
+            }),
+          ),
           list: Effect.sync(() => {
             const all: Array<ConnectionTarget> = [];
             for (const routes of targetsByEnv.values()) {
