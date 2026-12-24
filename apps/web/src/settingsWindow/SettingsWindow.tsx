@@ -1,14 +1,21 @@
 import { useDebouncedValue } from "@tanstack/react-pacer";
-import { useGT, useMessages } from "gt-react";
-import { ChevronRightIcon } from "lucide-react";
-import { Suspense, useState } from "react";
+import { Navigate, useLocation, useRouter, useSearch } from "@tanstack/react-router";
+import { T, useGT, useMessages } from "gt-react";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { Suspense, useEffect, useState } from "react";
 
 import { SettingsScopeProvider } from "~/components/settings/SettingsScopeContext";
+import { useNavigateToMainApp } from "~/components/sidebar/mainAppLocation";
 import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
-import { cn } from "~/lib/utils";
+import { isElectron } from "~/env";
+import { cn, isMacPlatform } from "~/lib/utils";
 
+import { CloseWindowDialog } from "./CloseWindowDialog";
+import { settingsWindowLink } from "./link";
 import { useSettingsWindowLocation } from "./location";
+import { resolveOldSettingsLink } from "./oldLinks";
+import { isSettingsWindowPage, onSettingsGo, settingsHaveOwnWindow } from "./openSettings";
 import { SETTINGS_PAGE_COMPONENTS } from "./pages";
 import { isSettingsPageId, SETTINGS_GROUPS } from "./registry";
 import { SearchResults } from "./SearchResults";
@@ -19,7 +26,17 @@ const keepScope = () => undefined;
 
 /** The settings window: groups and pages on the left, the open page or a search on the right. */
 export function SettingsWindow() {
+  const { from } = useSearch({ strict: false });
+  const isLink = useLocation({ select: ({ pathname }) => /\/link\/?$/.test(pathname) });
+  if (isLink) {
+    return <Navigate {...settingsWindowLink(resolveOldSettingsLink(from ?? ""))} replace />;
+  }
+  return <SettingsWindowContent />;
+}
+
+function SettingsWindowContent() {
   const gt = useGT();
+  useWindowKeysAndLinks();
   const location = useSettingsWindowLocation();
   const [query, setQuery] = useState("");
   const [searchedQuery] = useDebouncedValue(query, { wait: 150 });
@@ -34,49 +51,111 @@ export function SettingsWindow() {
     // Parts reused from the old pages read their target here; it always means every machine.
     <SettingsScopeProvider search={NO_SCOPE} onChange={keepScope}>
       <title>{gt`Settings`}</title>
-      <div className="flex h-dvh min-h-0 w-full bg-background text-foreground max-sm:flex-col">
-        <nav
-          aria-label={gt`Settings`}
-          className="w-50 shrink-0 overflow-y-auto border-border bg-muted/35 px-2 py-2.5 max-sm:max-h-64 max-sm:w-full max-sm:border-b sm:border-e"
-        >
-          <Input
-            type="search"
-            size="sm"
-            className="mb-2"
-            placeholder={gt`Search settings`}
-            aria-label={gt`Search settings`}
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape" || query === "") return;
-              event.stopPropagation();
-              setQuery("");
-            }}
-          />
-          <SettingsNav
-            current={searching ? null : location.page}
-            onOpen={(page) => {
-              if (isSettingsPageId(page)) go({ page });
-            }}
-          />
-        </nav>
-        <main
-          key={searching ? "search" : place}
-          data-settings-page-scroll
-          className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both px-5.5 pt-4.5 pb-8 max-sm:px-4"
-        >
-          <div className="mx-auto max-w-225">
-            {searching ? (
-              <SearchResults query={searchedQuery} onLeave={() => setQuery("")} onOpen={go} />
-            ) : (
-              <Suspense fallback={<Spinner className="mx-auto mt-8 size-4" />}>
-                <PageComponent />
-              </Suspense>
-            )}
-          </div>
-        </main>
+      <div className="flex h-dvh min-h-0 w-full flex-col bg-background text-foreground">
+        {isElectron && settingsHaveOwnWindow() ? <TitleBar /> : null}
+        <div className="flex min-h-0 flex-1 max-sm:flex-col">
+          <nav
+            aria-label={gt`Settings`}
+            className="w-50 shrink-0 overflow-y-auto border-border bg-muted/35 px-2 py-2.5 max-sm:max-h-64 max-sm:w-full max-sm:border-b sm:border-e"
+          >
+            {settingsHaveOwnWindow() ? null : <BackToApp />}
+            <Input
+              type="search"
+              size="sm"
+              className="mb-2"
+              placeholder={gt`Search settings`}
+              aria-label={gt`Search settings`}
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || query === "") return;
+                event.stopPropagation();
+                setQuery("");
+              }}
+            />
+            <SettingsNav
+              current={searching ? null : location.page}
+              onOpen={(page) => {
+                if (isSettingsPageId(page)) go({ page });
+              }}
+            />
+          </nav>
+          <main
+            key={searching ? "search" : place}
+            data-settings-page-scroll
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both px-5.5 pt-4.5 pb-8 max-sm:px-4"
+          >
+            <div className="mx-auto max-w-225">
+              {searching ? (
+                <SearchResults query={searchedQuery} onLeave={() => setQuery("")} onOpen={go} />
+              ) : (
+                <Suspense fallback={<Spinner className="mx-auto mt-8 size-4" />}>
+                  <PageComponent />
+                </Suspense>
+              )}
+            </div>
+          </main>
+        </div>
       </div>
+      <CloseWindowDialog />
     </SettingsScopeProvider>
+  );
+}
+
+/** Ctrl/Cmd+W closes the window, and links in other windows arrive here. */
+function useWindowKeysAndLinks() {
+  const router = useRouter();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window keys, and places other windows ask for over IPC or an event
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const modifier = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
+      if (!modifier || event.altKey || event.shiftKey || event.key.toLowerCase() !== "w") return;
+      if (event.defaultPrevented || !settingsHaveOwnWindow()) return;
+      event.preventDefault();
+      if (!event.repeat) window.close();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    const stop = onSettingsGo((href) => void router.navigate({ href }));
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      stop();
+    };
+  }, [router]);
+}
+
+/** The desktop window's title bar; the system draws its buttons over it. */
+function TitleBar() {
+  return (
+    <header
+      className={cn(
+        "drag-region flex shrink-0 items-center border-b border-border bg-muted/70 text-sm font-semibold",
+        isMacPlatform(navigator.platform)
+          ? "h-13 ps-(--desktop-window-controls-inset)"
+          : "h-[max(2.25rem,var(--native-titlebar-height,0px))] ps-3",
+      )}
+    >
+      <T>Settings</T>
+    </header>
+  );
+}
+
+/** Where settings had to open in the app's own tab, the way back. */
+function BackToApp() {
+  const router = useRouter();
+  const navigateToMainApp = useNavigateToMainApp();
+  return (
+    <button
+      type="button"
+      className={cn(NAV_ITEM_CLASS, "mb-1.5 text-primary")}
+      onClick={() => {
+        // Loaded on its own, this page did not start what the app needs.
+        if (isSettingsWindowPage()) window.location.assign(router.options.basepath ?? "/");
+        else void navigateToMainApp();
+      }}
+    >
+      <ChevronLeftIcon aria-hidden className="size-3.5 shrink-0 rtl:rotate-180" />
+      <T>Back to T3 Code</T>
+    </button>
   );
 }
 

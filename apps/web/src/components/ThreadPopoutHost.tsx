@@ -57,6 +57,8 @@ import { SharedTooltipProvider } from "./ui/shared-tooltip";
 function createPopoutRouter(router: AppRouter): AppRouter {
   const navigate = (options: NavigateOptions) => {
     const location = router.buildLocation(options);
+    // Settings have a window of their own, so the main one stays where it is.
+    if (location.pathname.startsWith("/settings")) return router.navigate(options);
     const target = useThreadPopoutStore
       .getState()
       .popouts.find(

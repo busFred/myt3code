@@ -43,6 +43,7 @@ import { RunningThreadKeepAlive } from "../components/desktop/RunningThreadKeepA
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
 import { isShellLessPage } from "../components/sidebar/mainAppLocation";
 import { isSettingsWindowPath } from "../settingsWindow/link";
+import { openSettingsWindow } from "../settingsWindow/openSettings";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { DesktopHostRequestNotice } from "../components/cloud/HostRequests";
 import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
@@ -122,8 +123,9 @@ export const Route = createRootRoute({
     if (
       authGateState.status === "authenticated" &&
       getDesktopSnapShotBridge() &&
+      !isSettingsWindowPath(location.pathname) &&
       shouldResumeSnapShotSetupOnStartup() &&
-      location.pathname !== "/settings/snap-shot"
+      !openSettingsWindow("/settings/snap-shot")
     ) {
       throw redirect({ to: "/settings/snap-shot", replace: true });
     }
