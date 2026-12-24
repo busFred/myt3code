@@ -397,11 +397,13 @@ function closeFinishedRemovals() {
   const known = marks();
   const noted = open.filter((removal) => hasNote(known, removal));
   if (noted.length > 0) {
-    changeEverywhereEntries((entries, now) =>
-      noted.reduce(
-        (all, removal) => noteRemoval(all, removal, now),
-        mergeEverywhere(entries, known, now),
-      ),
+    changeEverywhereEntries(
+      (entries, now) =>
+        noted.reduce(
+          (all, removal) => noteRemoval(all, removal, now),
+          mergeEverywhere(entries, known, now),
+        ),
+      { quiet: true },
     );
   }
   // One added again elsewhere stays until the user answered.
@@ -468,18 +470,18 @@ export function stopRemoval(id: string): void {
   );
 }
 
-/** The user's answer when a machine this device removed was added again on another one. */
-export function answerTakenBack(id: string, isMine: boolean): void {
+/** The user's answer when a machine this device removed was added again on another one; see `startRemoval`. */
+export function answerTakenBack(id: string, isMine: boolean): boolean {
   const removal = removalStore.read().find((candidate) => candidate.id === id);
   const environmentId = removal?.environmentId ?? null;
-  if (removal === undefined || environmentId === null) return;
+  if (removal === undefined || environmentId === null) return true;
   if (isMine) {
     stopRemoval(id);
     forgetRemovedEnvironment(environmentId);
     askedStore.update((asked) => asked.filter((other) => other !== environmentId));
-    return;
+    return true;
   }
-  runRemoval({
+  return runRemoval({
     ...removal,
     startedAt: new Date().toISOString(),
     machines: removal.machines.map((machine) => ({ ...machine, state: "waiting" as const })),
@@ -496,8 +498,11 @@ export interface RemovalChoice {
   readonly askConnect: boolean;
 }
 
-/** Starts a removal: recorded first, so nothing can link it again while it runs. */
-export function startRemoval(choice: RemovalChoice): void {
+/**
+ * Starts a removal: recorded first, so nothing can link it again while it runs. False when there
+ * was no room to tell the user's other devices; it is signed out all the same.
+ */
+export function startRemoval(choice: RemovalChoice): boolean {
   const sources = appAtomRegistry.get(machineSourcesAtom);
   const computer = choice.computer?.environmentId ?? null;
   // Only the removed computer knows for certain which link sign-ins are its own.
@@ -534,10 +539,10 @@ export function startRemoval(choice: RemovalChoice): void {
         ],
       })),
   };
-  runRemoval(removal);
+  return runRemoval(removal);
 }
 
-function runRemoval(removal: MachineRemoval): void {
+function runRemoval(removal: MachineRemoval): boolean {
   const computer = removal.environmentId;
   removalStore.update((removals) => [
     ...removals.filter(
@@ -546,14 +551,15 @@ function runRemoval(removal: MachineRemoval): void {
     removal,
   ]);
   const known = marks();
-  changeEverywhereEntries((entries, now) => {
-    const all = mergeEverywhere(entries, known, now);
-    return noteRemoval(
-      computer === null ? all : setRemovedMachine(all, computer, true, now),
-      removal,
-      now,
+  // Apart from the note, which must not cost the other devices the mark when there is no room.
+  const isMarked =
+    computer === null ||
+    changeEverywhereEntries(
+      (entries, now) =>
+        setRemovedMachine(mergeEverywhere(entries, known, now), computer, true, now),
+      { quiet: true },
     );
-  });
+  changeEverywhereEntries((entries, now) => noteRemoval(entries, removal, now), { quiet: true });
   if (computer !== null) {
     const drop = { add: [], drop: [], removed: [computer] };
     ownListChangesStore.update((waiting) =>
@@ -566,6 +572,7 @@ function runRemoval(removal: MachineRemoval): void {
     void forgetRemovedMachines();
   }
   void finishRemovals();
+  return isMarked;
 }
 
 /** Drops removed computers from this window's own connections. */

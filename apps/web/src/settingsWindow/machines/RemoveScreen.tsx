@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, type M, msg } from "gt-react";
 import { type ReactNode, useId, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
+import { toastManager } from "~/components/ui/toast";
 import { useEnvironments } from "~/state/environments";
 
 import { useSettingsWindowLocation } from "../location";
@@ -173,13 +174,14 @@ function RemoveForm({
             variant="destructive"
             disabled={blocked || own.some((device) => device.thisClient)}
             onClick={() => {
-              startRemoval({
+              const isMarked = startRemoval({
                 name,
                 computer,
                 clients: [...own, ...through.filter((device) => also.has(device.id))],
                 linkNames: linkNames.filter((saysFrom) => names.has(saysFrom)),
                 askConnect: askConnect && openToConnect.length > 0,
               });
+              if (!isMarked) sayNotMarked(name, m);
               go({ page: "machines-list" });
             }}
           >
@@ -287,9 +289,20 @@ function RemoveForm({
   );
 }
 
+function sayNotMarked(name: string, m: M) {
+  toastManager.add({
+    type: "error",
+    title: m(msg("Your other devices don't know")),
+    description: m(
+      msg`There was no room to note that ${{ name }} was removed. It is signed out, but your other devices still count it as yours. Remove it on each of them too.`,
+    ),
+  });
+}
+
 /** A removal under way: this device's own, or one another device started. */
 export function OpenRemovalScreen({ id }: { readonly id: string }) {
   const gt = useGT();
+  const m = useMessages();
   const { go, openScreen } = useSettingsWindowLocation();
   const own = useAtomValue(removalStore.atom).find((removal) => removal.id === id);
   const shared = useAtomValue(sharedRemovalsAtom).find((removal) => removal.id === id);
@@ -303,7 +316,7 @@ export function OpenRemovalScreen({ id }: { readonly id: string }) {
   const inList = rows.some((row) => row.type === "computer" && row.environmentId === target);
   const isTakenBack = own !== undefined && takenBack.has(own.id);
   const answer = (isMine: boolean) => {
-    answerTakenBack(id, isMine);
+    if (!answerTakenBack(id, isMine)) sayNotMarked(removal.name, m);
     go({ page: "machines-list" });
   };
   const stop = (
