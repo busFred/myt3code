@@ -145,6 +145,8 @@ import {
   workflowOpeningParentThreadId,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
+  deriveHeldSubagentResults,
+  withoutHeldSubagentResults,
   getUserQueuedThreadRuns,
   hasPausedQueue,
   threadCanSteer,
@@ -431,6 +433,7 @@ import {
   isThreadErrorBannerDismissedForSession,
   shouldShowThreadErrorBanner,
 } from "./chat/ThreadErrorBanner";
+import { HeldResultsControl } from "./chat/HeldResultsControl";
 import { QueuedRunsControl, type QueuedRunsControlHandle } from "./chat/QueuedRunsControl";
 import { useThreadLinkedPullRequest } from "./pullRequest/useThreadLinkedPullRequest";
 import { useProactivePanels } from "../hooks/useProactivePanels";
@@ -1923,9 +1926,9 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadLiveTokenUsage,
     activeProviderThread,
   );
-  const pendingBackgroundTasks = deriveThreadPendingBackgroundTasks(
-    serverProjection,
-    serverThreadShell,
+  const pendingBackgroundTasks = withoutHeldSubagentResults(
+    serverProjection ?? null,
+    deriveThreadPendingBackgroundTasks(serverProjection, serverThreadShell),
   );
   const activeWorkStartedAt =
     deriveActiveWorkStartedAt(activeActivityRun, activeRuntime, localDispatchStartedAt) ??
@@ -4022,31 +4025,46 @@ export default function ChatView(props: ChatViewProps) {
         !serverProjection?.messages.some((committed) => committed.id === message.id),
     );
   // Queued messages sit above the composer; a thread without one keeps them in the timeline.
+  const holdsResults =
+    serverProjection != null && deriveHeldSubagentResults(serverProjection) !== null;
   const queuedRunsControl =
-    hasQueuedTurns && isServerThread && activeThread ? (
-      <QueuedRunsControl
-        ref={queuedRunsControlRef}
-        placement={composerMounted ? "composer" : "timeline"}
-        canOperateThread={canOperateThread}
-        steerShortcut={steerShortcut}
-        editShortcutLabel={shortcutLabelForCommand(keybindings, "thread.editQueuedMessage", {
-          context: { composerFocus: true },
-        })}
-        environmentId={activeThread.environmentId}
-        threadId={activeThread.id}
-        optimisticMessages={optimisticUserMessages}
-        editingRunId={queuedRunEdit.editingRunId}
-        workspaceMissing={missingWorkspace !== null}
-        editBlockedReason={queuedRunEditBlockedReason(
-          { openQuestionCount: activePendingUserInput === null ? 0 : 1 },
-          messages,
-        )}
-        onEditQueuedRun={queuedRunEdit.beginEdit}
-        onCancelEdit={queuedRunEdit.cancelEdit}
-        timestampFormat={timestampFormat}
-        onOpenThread={onOpenRelatedThreadStable}
-        onImageExpand={onExpandDraftImage}
-      />
+    (hasQueuedTurns || holdsResults) && isServerThread && activeThread ? (
+      <>
+        {holdsResults ? (
+          <HeldResultsControl
+            placement={composerMounted ? "composer" : "timeline"}
+            environmentId={activeThread.environmentId}
+            threadId={activeThread.id}
+            canSendNow={canOperateThread && missingWorkspace === null}
+            timestampFormat={timestampFormat}
+          />
+        ) : null}
+        {hasQueuedTurns ? (
+          <QueuedRunsControl
+            ref={queuedRunsControlRef}
+            placement={composerMounted ? "composer" : "timeline"}
+            canOperateThread={canOperateThread}
+            steerShortcut={steerShortcut}
+            editShortcutLabel={shortcutLabelForCommand(keybindings, "thread.editQueuedMessage", {
+              context: { composerFocus: true },
+            })}
+            environmentId={activeThread.environmentId}
+            threadId={activeThread.id}
+            optimisticMessages={optimisticUserMessages}
+            editingRunId={queuedRunEdit.editingRunId}
+            workspaceMissing={missingWorkspace !== null}
+            editBlockedReason={queuedRunEditBlockedReason(
+              { openQuestionCount: activePendingUserInput === null ? 0 : 1 },
+              messages,
+            )}
+            onEditQueuedRun={queuedRunEdit.beginEdit}
+            onCancelEdit={queuedRunEdit.cancelEdit}
+            timestampFormat={timestampFormat}
+            onOpenThread={onOpenRelatedThreadStable}
+            onImageExpand={onExpandDraftImage}
+          />
+        ) : null}
+      </>
     ) : null;
   const queuedRunsInTimeline = composerMounted ? null : queuedRunsControl;
   // Above the composer the queue is already in view; only a queue at the end of the timeline is off screen.
