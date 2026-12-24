@@ -1946,8 +1946,8 @@ export const make = Effect.gen(function* () {
     }),
     openSettings: Effect.fn("desktop.window.openSettings")(function* (path) {
       if (yield* Ref.get(desktopState.quitting)) return;
-      // Its page signs in with the local server, like the main window's.
-      if (yield* waitingForBackend) return;
+      // Its page waits for the local server like the main window's; before that one, the splash shows.
+      if (Option.isNone(yield* electronWindow.main) && (yield* waitingForBackend)) return;
       yield* settingsWindow.open(path);
     }),
     setSettingsUnsaved: settingsWindow.setUnsaved,
