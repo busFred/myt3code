@@ -202,4 +202,12 @@ grep -A2 'projectColorMode:' packages/contracts/src/settings.ts
 vp test run apps/web/src/projectIdentity.test.ts
 ```
 
+**Message columns** stay when a chat gets narrow, and the columns button changes only its own tab.
+Expect `"keep"` and `"tab"` as the defaults, and passing tests:
+
+```bash
+grep -A2 -E 'chatColumns(WhenNarrow|ButtonScope): ' packages/contracts/src/settings.ts
+vp test run apps/web/src/components/chat/canvasStore.test.ts
+```
+
 When the owner decides something new like this, add it here in the same commit.

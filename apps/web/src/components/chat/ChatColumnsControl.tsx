@@ -1,20 +1,25 @@
 import {
   CHAT_LINE_WIDTH_STEP,
-  HIGHEST_CHAT_MIN_LINE_WIDTH,
-  LOWEST_CHAT_MIN_LINE_WIDTH,
   MAX_CHAT_LINE_WIDTH,
   MIN_CHAT_LINE_WIDTH,
+  type ChatColumnsButtonScope,
 } from "@t3tools/contracts/settings";
 import { T, useGT } from "gt-react";
 import { Columns2Icon, MinusIcon, PlusIcon } from "lucide-react";
-import { type CSSProperties, type ReactNode, useId } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 
-import { updateClientSettings } from "../../hooks/useSettings";
+import { useClientSettings } from "../../hooks/useSettings";
 import { Button } from "../ui/button";
-import { Checkbox } from "../ui/checkbox";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { useChatCanvas } from "./ChatCanvasContext";
+import {
+  resetOwnChatColumns,
+  setEveryChatColumns,
+  setOwnChatColumns,
+  useHasOwnChatColumns,
+} from "./chatColumnsStore";
 import { useComposerMenuProps } from "./composerEventScope";
 
 function StepButton(props: {
@@ -40,28 +45,32 @@ function StepButton(props: {
 /** Splits chats into columns and sets their line width, beside the numbers this pane shows. */
 export function ChatColumnsControl() {
   const gt = useGT();
-  const columns = useChatCanvas()?.columns ?? null;
+  const canvas = useChatCanvas();
+  const columns = canvas?.columns ?? null;
+  const chatKey = canvas?.chatKey ?? "";
+  const hasOwn = useHasOwnChatColumns(chatKey);
+  const defaultScope = useClientSettings((settings) => settings.chatColumnsButtonScope);
+  const [pickedScope, setPickedScope] = useState<ChatColumnsButtonScope | null>(null);
   const menuProps = useComposerMenuProps();
-  const shortestId = useId();
-  if (!columns) return null;
+  if (!columns || chatKey === "") return null;
   const { count, maxCount, chars, maxChars, request } = columns;
   // A pane with room for one narrow column, such as a phone's, leaves nothing to choose.
   if (maxCount === 1 && maxChars <= MIN_CHAT_LINE_WIDTH) return null;
 
-  const setCount = (chatColumns: number) =>
-    void updateClientSettings({ chatColumns, chatColumnsFit: false });
+  const scope = pickedScope ?? defaultScope;
+  const change = (next: { readonly columns?: number; readonly lineWidth?: number }) => {
+    const choice = {
+      columns: request.columns,
+      lineWidth: request.lineWidth,
+      ...next,
+      fit: next.columns === undefined && request.fit,
+    };
+    if (scope === "tab") setOwnChatColumns(chatKey, choice);
+    else setEveryChatColumns(choice);
+  };
+  const setCount = (next: number) => change({ columns: next });
   const setLineWidth = (next: number) =>
-    void updateClientSettings({
-      chatLineWidth: Math.max(MIN_CHAT_LINE_WIDTH, Math.min(maxChars, next)),
-    });
-  const shortest = request.minLineWidth;
-  const setShortest = (width: number) =>
-    void updateClientSettings({
-      chatMinLineWidth: Math.max(
-        LOWEST_CHAT_MIN_LINE_WIDTH,
-        Math.min(HIGHEST_CHAT_MIN_LINE_WIDTH, width),
-      ),
-    });
+    change({ lineWidth: Math.max(MIN_CHAT_LINE_WIDTH, Math.min(maxChars, next)) });
   // A chat width preset can sit between two steps, or past the slider's end.
   const stepDown = Math.ceil(chars / CHAT_LINE_WIDTH_STEP - 1) * CHAT_LINE_WIDTH_STEP;
   const stepUp = Math.floor(chars / CHAT_LINE_WIDTH_STEP + 1) * CHAT_LINE_WIDTH_STEP;
@@ -73,7 +82,7 @@ export function ChatColumnsControl() {
 
   return (
     <div className="ms-auto flex shrink-0 items-center" data-composer-context-control>
-      <Popover>
+      <Popover onOpenChange={(open) => open && setPickedScope(null)}>
         <SharedTooltipTrigger
           render={
             <PopoverTrigger
@@ -94,7 +103,7 @@ export function ChatColumnsControl() {
             {count} × {chars}
           </span>
         </SharedTooltipTrigger>
-        <PopoverPopup {...menuProps} side="top" align="end" width="sm" padding="compact">
+        <PopoverPopup {...menuProps} side="top" align="end" width="md" padding="compact">
           <div className="flex flex-col gap-2 text-sm">
             <div className="flex items-center justify-between gap-2">
               <T>Columns</T>
@@ -154,49 +163,38 @@ export function ChatColumnsControl() {
                 <PlusIcon />
               </StepButton>
             </div>
-            <label className="flex cursor-pointer items-center gap-2 py-0.5">
-              <Checkbox
-                checked={request.fit}
-                onCheckedChange={(checked) =>
-                  void updateClientSettings({ chatColumnsFit: checked, chatColumns: count })
-                }
-              />
-              <T>As many columns as fit</T>
-            </label>
-            {request.fit ? null : (
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor={shortestId}>
-                  <T>Fewest characters per line</T>
-                </label>
-                <div className="flex items-center gap-1">
-                  <StepButton
-                    label={gt`Allow shorter lines`}
-                    disabled={shortest <= LOWEST_CHAT_MIN_LINE_WIDTH}
-                    onClick={() => setShortest(shortest - CHAT_LINE_WIDTH_STEP)}
-                  >
-                    <MinusIcon />
-                  </StepButton>
-                  <output id={shortestId} className="w-8 text-center tabular-nums">
-                    {shortest}
-                  </output>
-                  <StepButton
-                    label={gt`Drop a column sooner`}
-                    disabled={shortest >= HIGHEST_CHAT_MIN_LINE_WIDTH}
-                    onClick={() => setShortest(shortest + CHAT_LINE_WIDTH_STEP)}
-                  >
-                    <PlusIcon />
-                  </StepButton>
-                </div>
-              </div>
-            )}
             {missing ? (
               <p role="status" className="text-xs text-muted-foreground">
                 {gt`Too narrow for ${{ count: request.columns }} columns.`}
               </p>
-            ) : count > 1 ? (
-              <p className="text-xs text-muted-foreground">
-                <T>Read down each column, then the next. They scroll together.</T>
-              </p>
+            ) : null}
+            <ToggleGroup
+              aria-label={gt`What this changes`}
+              className="w-full *:flex-1"
+              value={[scope]}
+              onValueChange={([next]) => {
+                if (next === "tab" || next === "every") setPickedScope(next);
+              }}
+            >
+              <Toggle value="tab">
+                <T>Only this tab</T>
+              </Toggle>
+              <Toggle value="every">
+                <T>Every chat</T>
+              </Toggle>
+            </ToggleGroup>
+            {hasOwn ? (
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <T>This tab differs from your settings.</T>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="link"
+                  onClick={() => resetOwnChatColumns(chatKey)}
+                >
+                  <T>Reset</T>
+                </Button>
+              </div>
             ) : null}
           </div>
         </PopoverPopup>

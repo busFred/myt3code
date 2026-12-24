@@ -109,6 +109,7 @@ const sameMeasurements = (a: ChatCanvasMeasurements, b: ChatCanvasMeasurements) 
   a.columns?.request.fit === b.columns?.request.fit &&
   a.columns?.request.lineWidth === b.columns?.request.lineWidth &&
   a.columns?.request.minLineWidth === b.columns?.request.minLineWidth &&
+  a.columns?.request.whenNarrow === b.columns?.request.whenNarrow &&
   sameEdges(a.findBar, b.findBar);
 
 /**

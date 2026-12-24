@@ -11,6 +11,8 @@ export interface DetailsCardMeasurement {
 }
 
 export const ChatCanvasContext = createContext<{
+  /** Absent where no chat can have columns of its own. */
+  chatKey?: string;
   container: { width: number; height: number };
   lane: { padding: number; minChatWidth: number };
   layout: ReturnType<typeof resolveChatCanvasLayout>;

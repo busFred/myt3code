@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import { useStore } from "zustand";
-import { useClientSettings } from "../../hooks/useSettings";
 import { ChatCanvasContext, ChatCanvasTimelineContext } from "./ChatCanvasContext";
 import { CHAT_COLUMN_GAP } from "./chatColumns";
+import { useChatColumnsRequest } from "./chatColumnsStore";
 import type { ChatCanvasPreview } from "./chatCanvasLayout";
 import {
   resolveCardLaneAnchor,
@@ -64,6 +64,7 @@ function measureTransitionWidths(element: HTMLElement, transitions: CSSTransitio
 
 export function ChatCanvas({
   store,
+  chatKey,
   threadRef,
   preview,
   composerOverlayElement,
@@ -74,6 +75,8 @@ export function ChatCanvas({
   ...props
 }: Omit<ComponentProps<"div">, "className" | "style" | "ref"> & {
   store: ChatCanvasStore;
+  /** The chat it shows, which can have columns of its own. */
+  chatKey: string;
   /** Beside the canvas, so it decides which remembered width the first layout uses. */
   rightPanelOpen: boolean;
   /** The thread whose details card sits on the canvas; other threads' measurements are stale. */
@@ -90,10 +93,13 @@ export function ChatCanvas({
   const htmlPreviewWidthProbeRef = useRef<HTMLDivElement | null>(null);
   const detailsCardWidthProbeRef = useRef<HTMLDivElement | null>(null);
   const lineWidthProbeRef = useRef<HTMLSpanElement | null>(null);
-  const requestedColumns = useClientSettings((settings) => settings.chatColumns);
-  const fitColumns = useClientSettings((settings) => settings.chatColumnsFit);
-  const lineWidth = useClientSettings((settings) => settings.chatLineWidth);
-  const minLineWidth = useClientSettings((settings) => settings.chatMinLineWidth);
+  const {
+    columns: requestedColumns,
+    fit: fitColumns,
+    lineWidth,
+    minLineWidth,
+    whenNarrow,
+  } = useChatColumnsRequest(chatKey);
   const [timelineElement, registerTimeline] = useState<HTMLElement | null>(null);
   const measurements = useStore(store, (state) => selectCanvasMeasurements(state, rightPanelOpen));
   const detailsCardMeasurement = useStore(store, (state) => state.detailsCardMeasurement);
@@ -175,7 +181,13 @@ export function ChatCanvas({
             : 0,
           ...(columnsEnabled && {
             columns: {
-              request: { columns: requestedColumns, fit: fitColumns, lineWidth, minLineWidth },
+              request: {
+                columns: requestedColumns,
+                fit: fitColumns,
+                lineWidth,
+                minLineWidth,
+                whenNarrow,
+              },
               charWidth: lineWidthProbe.getBoundingClientRect().width / LINE_WIDTH_SAMPLE.length,
             },
           }),
@@ -220,6 +232,7 @@ export function ChatCanvas({
     fitColumns,
     lineWidth,
     minLineWidth,
+    whenNarrow,
   ]);
   const detailsCardInlineOpen = useRightPanelStore((state) =>
     threadRef === null
@@ -234,6 +247,7 @@ export function ChatCanvas({
     detailsCardInlineOpen,
   });
   const context = {
+    chatKey,
     container: model.container,
     lane: model.lane,
     layout: model.layout,
