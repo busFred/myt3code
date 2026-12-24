@@ -62,6 +62,18 @@ export function WorkspaceDialog({
   ].join(" + ");
   const name = typedName.trim() || suggestedName;
 
+  // Two projects of one name are told apart by their machines.
+  const machinesNote = (group: SidebarProjectSnapshot) => {
+    const isShared = groups.some(
+      (other) => other !== group && other.displayName === group.displayName,
+    );
+    if (!isShared) return undefined;
+    const machines = new Set(
+      group.memberProjects.flatMap(({ environmentId }) => machineLabel(environmentId) ?? []),
+    );
+    return machines.size === 0 ? undefined : [...machines].join(", ");
+  };
+
   const toggle = (group: SidebarProjectSnapshot) =>
     setTicked((current) => {
       const next = new Set(current);
@@ -145,6 +157,7 @@ export function WorkspaceDialog({
                       className="size-4 shrink-0"
                     />
                   }
+                  note={machinesNote(group)}
                   checked={ticked.has(group.projectKey)}
                   onToggle={() => toggle(group)}
                 />
