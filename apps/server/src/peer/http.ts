@@ -35,6 +35,7 @@ export const layer = HttpApiBuilder.group(
     const issuer = yield* PeerClientPairing.PeerClientPairingIssuer;
     const secretReceiver = yield* PeerSettingsSecretCopy.PeerSettingsSecretReceiver;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
+    const everywhereChanges = yield* EverywhereSync.EverywhereChanges;
 
     /** The link session making this request, and the request. */
     const linkCaller = Effect.gen(function* () {
@@ -140,32 +141,32 @@ export const layer = HttpApiBuilder.group(
       )
       .handle(
         "everywhere",
-        Effect.fn("environment.peerLink.everywhere")(function* (args) {
+        Effect.fn("environment.peerLink.everywhere")(function* () {
           yield* noStore;
-          const { caller } = yield* linkCaller;
-          const entries = yield* EverywhereSync.receive(caller, args.payload.entries).pipe(
-            Effect.provideService(ServerSettings.ServerSettingsService, serverSettings),
-            Effect.catchTags({
-              ServerSettingsError: (error) =>
-                Effect.logError("Could not save settings a linked environment sent.", {
-                  operation: error.operation,
-                }).pipe(
-                  Effect.andThen(
-                    Effect.fail(
-                      new EnvironmentHttpInternalServerError({
-                        message: "The settings could not be saved.",
-                      }),
-                    ),
-                  ),
-                ),
-            }),
+          yield* everywhereCaller;
+          const { everywhere } = yield* serverSettings.getSettings.pipe(
+            Effect.tapError((error) =>
+              Effect.logError("Could not read the settings a linked environment asked for.", {
+                operation: error.operation,
+              }),
+            ),
+            Effect.mapError(
+              () =>
+                new EnvironmentHttpInternalServerError({
+                  message: "The settings could not be read.",
+                }),
+            ),
           );
-          if (entries === undefined) {
-            return yield* new EnvironmentHttpForbiddenError({
-              message: "Only a full-access link exchanges settings.",
-            });
-          }
-          return { entries };
+          return { entries: everywhere };
+        }),
+      )
+      .handle(
+        "everywhereChanged",
+        Effect.fn("environment.peerLink.everywhereChanged")(function* () {
+          yield* noStore;
+          yield* everywhereCaller;
+          yield* everywhereChanges.told;
+          return {};
         }),
       );
   }),

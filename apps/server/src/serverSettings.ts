@@ -69,6 +69,7 @@ import {
   type EverywhereHost,
   keepFileEdits,
   settleEverywhere,
+  sharedProjectChanges,
 } from "@t3tools/shared/everywhereSettings";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
@@ -191,7 +192,18 @@ const normalizeServerSettings = (
 export interface SettingsClient {
   readonly secretReferences: boolean;
   readonly httpUsageLimitSources?: boolean;
+  /** Its session has every standard client right, as the user's own apps do. */
+  readonly isOwner?: boolean;
 }
+
+/**
+ * Whether the caller may change what the user's other machines share, for a write that is not
+ * addressed to them. Only a client session that manages access may, never an agent.
+ */
+export const MayChangeOtherMachines = Context.Reference<boolean>(
+  "t3/serverSettings/MayChangeOtherMachines",
+  { defaultValue: () => false },
+);
 
 export function redactServerSettingsForClient(
   settings: ServerSettings,
@@ -210,6 +222,8 @@ export function redactServerSettingsForClient(
       );
   return redactMcpServerSecrets({
     ...shaped,
+    // These hold commands, instructions and names from the user's other machines.
+    ...(client.isOwner ? {} : { everywhere: {}, ownMachines: [] }),
     observability: mapObservabilityUrls(shaped.observability, redactConfiguredUrl),
     secretProviders: withoutUnknownSecretProviderConfigs(shaped),
     // Older clients decode only "cliproxy" sources and reject the whole settings payload otherwise.
@@ -1957,18 +1971,23 @@ const make = Effect.gen(function* () {
         }
         // An older client echoes a reference as the redacted marker; restore it before vetting so
         // a removed provider's reference is cleared below rather than restored by persistence.
-        const updated = settleEverywhere(
+        const written = withoutRedirectedSecrets(
           current,
-          withoutRedirectedSecrets(
+          withEchoedObservabilityUrls(
             current,
-            withEchoedObservabilityUrls(
-              current,
-              withEchoedSecretReferences(current, yield* update(current)),
-            ),
+            withEchoedSecretReferences(current, yield* update(current)),
           ),
-          patch.everywhere,
-          yield* everywhereHost,
         );
+        if (
+          !(yield* MayChangeOtherMachines) &&
+          sharedProjectChanges(current, written, projectKeys).length > 0
+        ) {
+          return yield* new ServerSettingsError({
+            settingsPath,
+            operation: "share-project-setting",
+          });
+        }
+        const updated = settleEverywhere(current, written, patch.everywhere, yield* everywhereHost);
         // Vet before secrets: a variable the policy hides from clients is not one they removed.
         const vetted = managed.vetWrite(current, yield* normalizeServerSettings(updated), patch);
         if (vetted._tag === "Locked") {

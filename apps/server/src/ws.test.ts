@@ -17,6 +17,7 @@ import {
   AuthOrchestrationReadScope,
   AuthSettingsWriteScope,
   type AuthAccessStreamEvent,
+  AuthStandardClientScopes,
 } from "@t3tools/contracts/auth";
 import {
   AuthSessionId,
@@ -5078,4 +5079,65 @@ it.effect(
         assert.strictEqual(omittedVisibleCheckpointItem.filesOmitted, true);
       }
     }).pipe(Effect.provide(Layer.fresh(ReplayTestLayer)), Effect.scoped),
+);
+
+const everywhereConfigRpcs = pickWsRpcs([
+  WS_METHODS.serverGetConfig,
+  WS_METHODS.serverGetSettings,
+  WS_METHODS.serverUpdateSettings,
+  WS_METHODS.subscribeServerConfig,
+]);
+
+it.effect.each([
+  { scopes: [AuthOrchestrationReadScope, AuthSettingsWriteScope], sees: false },
+  { scopes: AuthStandardClientScopes, sees: true },
+])("shows what the user's other machines share to their own clients only: $sees", (input) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const everywhere = {
+        "branchNameInstructions@machine:box": {
+          value: "for the box",
+          setAt: "1970-01-01T00:00:00.000Z",
+        },
+      };
+      const ownMachines = [EnvironmentId.make("box")];
+      yield* settings.updateSettings({ everywhere, ownMachines });
+      const client = yield* RpcTest.makeClient(everywhereConfigRpcs).pipe(
+        Effect.provide(
+          makeServerConfigRpcLayer("everywhere-test", input.scopes).pipe(
+            Layer.provide(layerServerConfigRpcServices("everywhere-test")),
+            Layer.merge(RpcAuthorization.layer(input.scopes)),
+          ),
+        ),
+      );
+      const events = yield* client[WS_METHODS.subscribeServerConfig]({}).pipe(
+        Stream.filter((event) => event.type === "snapshot" || event.type === "settingsUpdated"),
+        Stream.tap((event) =>
+          event.type === "snapshot"
+            ? settings.updateSettings({ ghqCloneLayout: true })
+            : Effect.void,
+        ),
+        Stream.take(2),
+        Stream.runCollect,
+      );
+      const shown = [
+        (yield* client[WS_METHODS.serverGetConfig]({})).settings,
+        yield* client[WS_METHODS.serverGetSettings]({}),
+        yield* client[WS_METHODS.serverUpdateSettings]({ patch: { ghqCloneLayout: false } }),
+        ...events.map((event) =>
+          event.type === "snapshot"
+            ? event.config.settings
+            : event.type === "settingsUpdated"
+              ? event.payload.settings
+              : undefined,
+        ),
+      ];
+      assert.lengthOf(shown, 5);
+      for (const reply of shown) {
+        assert.deepEqual(reply?.everywhere, input.sees ? everywhere : {});
+        assert.deepEqual(reply?.ownMachines, input.sees ? ownMachines : []);
+      }
+    }),
+  ).pipe(Effect.provide(layerConfigSources)),
 );

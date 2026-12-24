@@ -298,6 +298,27 @@ it.effect("deletes the user's own skills only, and never through a link", () =>
   ),
 );
 
+it.effect("deletes nothing but skills where the skills folder is a link to other folders", () =>
+  withHome(({ home, agentFiles, put, link, text }) =>
+    Effect.gen(function* () {
+      const remove = (name: string) =>
+        failureOf(agentFiles.remove({ path: `${home}/.claude/skills/${name}` }));
+      yield* put("Documents/taxes/2026/return.md", "taxes");
+      yield* put("Documents/notes/SKILL.md", SKILL);
+      yield* put("Documents/notes/a.md", "a");
+      yield* put(".claude/CLAUDE.md", "rules");
+      yield* link("Documents", ".claude/skills");
+
+      for (const name of ["taxes", "taxes/2026", "taxes/2026/return.md"]) {
+        assert.strictEqual(yield* remove(name), "outside", name);
+      }
+      assert.strictEqual(yield* text("Documents/taxes/2026/return.md"), "taxes");
+      assert.strictEqual(yield* remove("notes/a.md"), "allowed");
+      assert.strictEqual(yield* remove("notes"), "allowed");
+    }),
+  ),
+);
+
 it.effect("shows the text each agent gets from T3 Code", () =>
   withHome(({ agentFiles }) =>
     Effect.gen(function* () {

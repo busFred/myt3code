@@ -21,6 +21,9 @@ import {
   EnvironmentAuthorizationError,
   type AuthAccessStreamEvent,
   type AuthEnvironmentScope,
+  authScopeRequiredResponse,
+  AuthAccessWriteScope,
+  AuthStandardClientScopes,
 } from "@t3tools/contracts/auth";
 import {
   CommandId,
@@ -2323,7 +2326,11 @@ export const layerServerConfigWsRpc = (options: {
 }) =>
   ServerConfigWsRpcGroup.toLayer(
     Effect.gen(function* () {
-      const { currentSession, settingsClient, directFileAttachments } = options;
+      const { currentSession, directFileAttachments } = options;
+      const settingsClient = {
+        ...options.settingsClient,
+        isOwner: AuthStandardClientScopes.every((scope) => currentSession.scopes.includes(scope)),
+      };
       const checkpointStore = yield* CheckpointStore.CheckpointStore;
       const connectionScope = yield* Effect.scope;
       const keybindings = yield* Keybindings.Keybindings;
@@ -2551,9 +2558,16 @@ export const layerServerConfigWsRpc = (options: {
                 )
               : undefined;
             const nextPatch = { ...patch, ...(deviceHosts ? { deviceHosts } : {}) };
-            const settings = yield* providerInstanceMutation === undefined
-              ? serverSettings.updateSettings(nextPatch)
-              : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
+            const settings = yield* (
+              providerInstanceMutation === undefined
+                ? serverSettings.updateSettings(nextPatch)
+                : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch)
+            ).pipe(
+              Effect.provideService(
+                ServerSettings.MayChangeOtherMachines,
+                currentSession.scopes.includes(AuthAccessWriteScope),
+              ),
+            );
             const redacted = ServerSettings.redactServerSettingsForClient(settings, settingsClient);
             return sparseResult === true &&
               settingsDefaultsDigest === SERVER_SETTINGS_DEFAULTS_DIGEST
@@ -3754,7 +3768,12 @@ const layerWsRpc = (
         const mutateProject = Effect.fn("ws.projects.mutate")(function* (
           mutation: ProjectMutation,
         ) {
-          return yield* mutateProjectWithClone(projectService, projectCloneTracker, mutation);
+          return yield* mutateProjectWithClone(projectService, projectCloneTracker, mutation).pipe(
+            Effect.provideService(
+              ServerSettings.MayChangeOtherMachines,
+              currentSession.scopes.includes(AuthAccessWriteScope),
+            ),
+          );
         });
 
         const handlers = RemainingWsRpcGroup.of({

@@ -2508,6 +2508,7 @@ export const ServerSettingsOperation = Schema.Literals([
   "prepare-directory",
   "write-managed-setting",
   "use-disallowed-provider",
+  "share-project-setting",
 ]);
 export type ServerSettingsOperation = typeof ServerSettingsOperation.Type;
 
@@ -2539,6 +2540,9 @@ export class ServerSettingsError extends Schema.TaggedError<ServerSettingsError>
         this.managedBy,
         this.providerLabel ?? this.providerInstanceId ?? "this",
       );
+    }
+    if (this.operation === "share-project-setting") {
+      return "This project setting also applies on your other machines. Changing it needs permission to manage access.";
     }
     const provider =
       this.providerInstanceId === undefined ? "" : ` for provider ${this.providerInstanceId}`;
@@ -2841,6 +2845,8 @@ export const EVERYWHERE_ENTRY_FIELDS = {
   accountModelOrder: "providerModelPreferences",
   accountStarredModels: "favorites",
   accountIdleCompaction: "providerInstances",
+  shortcut: "keybindingProfiles",
+  workspace: "hideTaggedThreads",
 } as const satisfies Readonly<Record<string, keyof ServerSettings>>;
 
 /**

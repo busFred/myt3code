@@ -1,5 +1,8 @@
-import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
-import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import { AuthOrchestrationReadScope, AuthAccessWriteScope } from "@t3tools/contracts/auth";
+import {
+  EnvironmentHttpApi,
+  EnvironmentAuthenticatedPrincipal,
+} from "@t3tools/contracts/environmentHttp";
 import { requiredScopesForProjectMutation } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -12,6 +15,7 @@ import {
 } from "../auth/http.ts";
 import { traceLocalHandlerWork } from "../cloud/traceRelayRequest.ts";
 import * as ServerRuntimeStartup from "../serverRuntimeStartup.ts";
+import { MayChangeOtherMachines } from "../serverSettings.ts";
 import * as ProjectCloneTracker from "./ProjectCloneTracker.ts";
 import * as ProjectService from "./ProjectService.ts";
 import { mutateProjectWithClone } from "./ProjectMutation.ts";
@@ -59,7 +63,10 @@ export const layer = HttpApiBuilder.group(
           for (const scope of requiredScopesForProjectMutation(args.payload)) {
             yield* requireEnvironmentScope(scope);
           }
-          const operation = mutateProjectWithClone(projects, projectClones, args.payload);
+          const { scopes } = yield* EnvironmentAuthenticatedPrincipal;
+          const operation = mutateProjectWithClone(projects, projectClones, args.payload).pipe(
+            Effect.provideService(MayChangeOtherMachines, scopes.has(AuthAccessWriteScope)),
+          );
           return yield* startup
             .enqueueCommand(operation)
             .pipe(traceLocalHandlerWork, Effect.catch(failProjectMutation));
