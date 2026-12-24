@@ -23,6 +23,7 @@ import {
   entriesToTrust,
   filledIn,
   valueToApply,
+  whyNotKept,
 } from "./appCopy";
 import { changesForPart, type EverywhereMachine, type SettingPart, settingPlaces } from "./scopes";
 
@@ -196,5 +197,30 @@ describe("a value that gives power", () => {
     );
     expect(copy.entries[setting]?.value).toBe("full-access");
     expect(Object.keys(send(copy, "good"))).toEqual([`${setting}@machine:good`]);
+  });
+});
+
+describe("a change that does not fit", () => {
+  const setting = "branchNameInstructions";
+  const change = (copy: AppCopy, value: string, name = setting) =>
+    copyWithChange(copy, setEverywhereEntry(copy.entries, name, EVERYWHERE, value, { now }));
+  const tooLong = "x".repeat(70_000);
+
+  it("is told to the user, by its length or for lack of room", () => {
+    const saved = change(EMPTY_COPY, "short");
+    expect(whyNotKept({}, saved.entries)).toBeNull();
+    expect(whyNotKept(saved.entries, change(saved, tooLong).entries)).toBe("tooLong");
+    const filler = Array.from({ length: 8 }, (_, index) => [
+      `${setting}@machine:${index}`,
+      { value: "x".repeat(55_000), setAt: later },
+    ]);
+    const full: AppCopy = { ...EMPTY_COPY, entries: Object.fromEntries(filler) };
+    expect(whyNotKept(full.entries, change(full, "x".repeat(20_000)).entries)).toBe("noRoom");
+    expect(whyNotKept(full.entries, change(full, "short").entries)).toBeNull();
+  });
+
+  it("does not hold back the others", () => {
+    const copy = change(change(EMPTY_COPY, "short", "reviewGuideInstructions"), tooLong);
+    expect(Object.keys(send(copy, "good"))).toEqual(["reviewGuideInstructions"]);
   });
 });

@@ -1,4 +1,9 @@
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  atomCommandFailureMessage,
+  isAtomCommandInterrupted,
+  isAtomCommandOutcomeUnknown,
+  runAtomCommand,
+} from "@t3tools/client-runtime/state/runtime";
 import {
   canonicalizeJson,
   type EnvironmentId,
@@ -31,8 +36,10 @@ import {
 } from "@t3tools/shared/everywhereSettings";
 import { CLIENT_SETTING_TRAVEL } from "@t3tools/shared/everywhereSettingLists";
 import * as Schema from "effect/Schema";
+import { mSource as m, msg } from "gt-react";
 import { Atom } from "effect/reactivity";
 
+import { toastManager } from "~/components/ui/toast";
 import { isElectron } from "~/env";
 import { isLoopbackHostname } from "~/environments/primary/target";
 import {
@@ -65,6 +72,7 @@ import {
   entriesToTrust,
   filledIn,
   valueToApply,
+  whyNotKept,
 } from "./appCopy";
 import { copyAtom, everywhereLoadedAtom } from "./copyAtoms";
 import { isLocalKey, LOCAL_KEYS, type LocalKey, localSetting } from "./localSettings";
@@ -145,6 +153,8 @@ const connectedPublicationsAtom = Atom.make((get) =>
 
 // Per connection, what was already sent, so a server that refuses an entry is not asked again.
 const sent = new Map<EnvironmentId, EverywhereSettings>();
+/** Said once for each, until it takes something again. */
+const refusing = new Set<EnvironmentId>();
 
 function sendNewer(): void {
   const publications = appAtomRegistry.get(connectedPublicationsAtom);
@@ -170,10 +180,45 @@ function sendNewer(): void {
       { environmentId, input: { patch: { everywhere: newer } } },
       { reportFailure: false },
     ).then((result) => {
+      if (result._tag === "Success") {
+        refusing.delete(environmentId);
+        return;
+      }
       // Tried again with the next change or connection.
-      if (result._tag === "Failure") sent.delete(environmentId);
+      sent.delete(environmentId);
+      if (isAtomCommandInterrupted(result) || isAtomCommandOutcomeUnknown(result)) return;
+      const machine = appAtomRegistry.get(environmentPresentations.presentationAtom(environmentId));
+      if (machine?.connection.phase !== "connected" || refusing.has(environmentId)) return;
+      refusing.add(environmentId);
+      toastManager.add({
+        type: "error",
+        title: m(msg`${{ machine: machine.entry.target.label }} did not save your settings`),
+        description: atomCommandFailureMessage(result, m),
+      });
     });
   }
+}
+
+/** Saves a change made in this app, or says why not. */
+function commitChange(before: AppCopy, after: AppCopy): boolean {
+  const reason = whyNotKept(before.entries, after.entries);
+  if (reason === null) {
+    commit(after);
+    return true;
+  }
+  toastManager.add({
+    type: "error",
+    title: m(msg("Not saved for your machines")),
+    description:
+      reason === "tooLong"
+        ? m(msg("This is too long. Shorten it to about 60,000 characters, then save it again."))
+        : m(
+            msg(
+              "There is no more room. Set some machines or projects back to the same as everywhere, then save again.",
+            ),
+          ),
+  });
+  return false;
 }
 
 /** The changes this module makes itself are not choices to record. */
@@ -271,7 +316,8 @@ function recordHere(key: string, value: Json, before: Json | undefined): void {
   const differs =
     machineId !== null &&
     entries[everywhereKey(setting, { kind: "machine", id: machineId })]?.value !== undefined;
-  commit(
+  commitChange(
+    copy,
     copyWithChange(
       copy,
       setEverywhereEntry(
@@ -417,6 +463,7 @@ export function setDifferences(changes: ReadonlyArray<EverywhereChange>): void {
   const machines = appAtomRegistry.get(everywhereMachinesAtom);
   const now = Date.now();
   let copy = latestCopy();
+  const start = copy;
   const latest = copy.entries;
   const trusted = readTrustedEntries(copy);
   const onOlderMachines: Array<() => void> = [];
@@ -478,7 +525,7 @@ export function setDifferences(changes: ReadonlyArray<EverywhereChange>): void {
       }
     }
   }
-  commit(copy);
+  if (!commitChange(start, copy)) return;
   for (const write of onOlderMachines) write();
 }
 
@@ -555,5 +602,5 @@ export function changeEverywhereEntries(
   change: (entries: EverywhereSettings, now: number) => EverywhereSettings,
 ): void {
   const copy = latestCopy();
-  commit(copyWithChange(copy, change(copy.entries, Date.now())));
+  commitChange(copy, copyWithChange(copy, change(copy.entries, Date.now())));
 }
