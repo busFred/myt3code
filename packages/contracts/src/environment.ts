@@ -137,6 +137,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   projectWorktreeCleanup: Schema.optionalKey(Schema.Boolean),
   settledWorktreeCleanup: Schema.optionalKey(Schema.Boolean),
   worktreesDirectory: Schema.optionalKey(Schema.Boolean),
+  /** Applies the keybindingPreset setting. Without it, shortcuts start from T3 Code's own. */
+  keybindingPresets: Schema.optionalKey(Schema.Boolean),
   /** Sent by servers that honor the fastWorktreeCheckout setting. */
   fastWorktreeCheckout: Schema.optionalKey(Schema.Boolean),
   createWorktreeAhead: Schema.optionalKey(Schema.Boolean),

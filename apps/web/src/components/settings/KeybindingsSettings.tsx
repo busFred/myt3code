@@ -49,6 +49,7 @@ import {
 import { isElectron } from "../../env";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
 import { formatShortcutKeyParts, formatShortcutLabel } from "../../keybindings";
+import { presetShortcuts } from "../../keybindingPreset";
 import { cn } from "../../lib/utils";
 import { serverEnvironment } from "../../state/server";
 import { useSettingsScope } from "./SettingsScopeContext";
@@ -1612,12 +1613,19 @@ function keybindingAnchorIds(rows: ReturnType<typeof buildKeybindingRows>) {
 // Cache rows in a separate hook so the compiler does not rebuild them per search keystroke.
 function useKeybindingCatalog() {
   const sendShortcut = useClientSettings((settings) => settings.sendShortcut);
-  const serverKeybindings = useSettingsScope().environment?.serverConfig?.keybindings;
+  const serverConfig = useSettingsScope().environment?.serverConfig;
+  const serverKeybindings = serverConfig?.keybindings;
   const m = useMessages();
   const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []);
   return {
     commandOptions: buildKeybindingCommandOptions(merged, m),
-    allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m),
+    allRows: buildKeybindingRows(
+      merged,
+      navigator.platform,
+      sendShortcut,
+      m,
+      serverConfig ? presetShortcuts(serverConfig) : undefined,
+    ),
   };
 }
 

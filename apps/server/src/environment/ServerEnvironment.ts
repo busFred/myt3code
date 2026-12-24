@@ -66,7 +66,9 @@ export class ServerEnvironmentIdentity extends Context.Service<
   }
 >()("t3/environment/ServerEnvironment/ServerEnvironmentIdentity") {}
 
-function platformOs(platform: NodeJS.Platform): ExecutionEnvironmentDescriptor["platform"]["os"] {
+export function platformOs(
+  platform: NodeJS.Platform,
+): ExecutionEnvironmentDescriptor["platform"]["os"] {
   switch (platform) {
     case "darwin":
       return "darwin";
@@ -263,6 +265,7 @@ export const make = Effect.gen(function* () {
       projectWorktreeCleanup: true,
       settledWorktreeCleanup: true,
       worktreesDirectory: true,
+      keybindingPresets: true,
       fastWorktreeCheckout: true,
       // A Mac clones its cached checkout instead, which is about as fast.
       ...(hostPlatform === "darwin" ? {} : { createWorktreeAhead: true }),

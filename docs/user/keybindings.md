@@ -6,6 +6,29 @@ To free a default shortcut, choose **Unassign** from its row menu (**Reset to de
 
 > Note: `mod` means `Cmd` on macOS and `Ctrl` on Windows and Linux.
 
+## Start from VS Code or T3 Code
+
+**Settings → Keyboard → Start from** picks the shortcuts you start from: **VS Code** (the default), **T3 Code**, or **My profile**, the set you kept with **Save as my profile**. Shortcuts you changed yourself stay as they are, whichever you pick.
+
+The rest of this page lists T3 Code's own keys. VS Code's set differs in these:
+
+| Action                  | VS Code set                                                                                      | T3 Code's key also works |
+| ----------------------- | ------------------------------------------------------------------------------------------------ | ------------------------ |
+| Command palette         | `mod+shift+p` or `F1`                                                                            | Yes, `mod+k`             |
+| Pin a session           | Not set                                                                                          | No                       |
+| Terminal                | `` Ctrl+` ``                                                                                     | Yes, `mod+j`             |
+| New terminal, in one    | `` Ctrl+Shift+` ``                                                                               | Yes, `mod+n`             |
+| Split the terminal      | `Ctrl+Shift+5`, on a Mac `Cmd+\`                                                                 | Yes, `mod+d`             |
+| Open to the side        | `mod+\`                                                                                          | Yes, `mod+Alt+Shift+O`   |
+| Changes                 | `Ctrl+Shift+G`                                                                                   | Yes, `mod+d`             |
+| Pick Git branch         | Not set, on a Mac `Cmd+Shift+G`                                                                  | Only on a Mac            |
+| Back and forward        | Windows `Alt+Left/Right`, Linux `Ctrl+Alt+-` and `Ctrl+Shift+-`, Mac `Ctrl+-` and `Ctrl+Shift+-` | Yes, `mod+[` and `mod+]` |
+| Pick model              | `mod+Alt+.`                                                                                      | Yes, `mod+shift+m`       |
+| Pick permissions        | `mod+.`                                                                                          | Yes, `mod+shift+a`       |
+| Close a tab, on Windows | `Ctrl+F4`                                                                                        | Yes, `Ctrl+W`            |
+
+In a browser, Firefox keeps `Ctrl+Shift+P` for a private window. Use `F1` or `mod+k` there.
+
 ## Common composer shortcuts
 
 | Action                      | Default         | Notes                                                                                                                                                                    |

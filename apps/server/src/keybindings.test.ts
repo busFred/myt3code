@@ -14,6 +14,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "./config.ts";
 import * as Keybindings from "./keybindings.ts";
+import * as ServerSettings from "./serverSettings.ts";
 import * as SharedKeybindings from "@t3tools/shared/keybindings";
 
 const KeybindingsConfigJson = Schema.fromJsonString(KeybindingsConfig);
@@ -606,6 +607,76 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
         SharedKeybindings.compileResolvedKeybindingsConfig([...siblings, target]),
       );
     }).pipe(Effect.provide(layerKeybindings())),
+  );
+
+  it.effect("starts from VS Code's shortcuts and keeps the user's changes across presets", () =>
+    Effect.gen(function* () {
+      const keybindings = yield* Keybindings.Keybindings;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+      const keysOf = (command: string) =>
+        Effect.gen(function* () {
+          yield* keybindings.revalidate;
+          const { keybindings: resolved } = yield* keybindings.getSnapshot;
+          return resolved
+            .filter((rule) => rule.command === command)
+            .map(({ shortcut, whenAst }) => {
+              const off = whenAst?.type === "identifier" && whenAst.name === "false";
+              const { modKey, ctrlKey, shiftKey, key } = shortcut;
+              return off
+                ? "off"
+                : [modKey && "mod", ctrlKey && "ctrl", shiftKey && "shift", key]
+                    .filter(Boolean)
+                    .join("+");
+            });
+        });
+      assert.deepEqual(yield* keysOf("terminal.toggle"), ["mod+j", "ctrl+`"]);
+      assert.deepEqual(yield* keysOf("thread.pin"), ["off"]);
+
+      // T3 Code's own default, chosen over the preset.
+      const pin = { key: "mod+shift+p", command: "thread.pin", when: "!terminalFocus" } as const;
+      yield* keybindings.upsertKeybindingRule({
+        ...pin,
+        replace: { key: "mod+shift+p", command: "thread.pin", when: "false" },
+      });
+      yield* keybindings.upsertKeybindingRule({
+        key: "f7",
+        command: "terminal.toggle",
+        replace: { key: "ctrl+`", command: "terminal.toggle" },
+      });
+      assert.deepEqual(yield* keysOf("thread.pin"), ["mod+shift+p"]);
+      assert.deepEqual(yield* keysOf("terminal.toggle"), ["mod+j", "f7"]);
+      // Starting again must not write the defaults back over them.
+      yield* keybindings.syncDefaultKeybindingsOnStartup;
+      yield* settings.updateSettings({ keybindingPreset: "t3" });
+      assert.deepEqual(yield* keysOf("terminal.toggle"), ["mod+j", "f7"]);
+      assert.deepEqual(yield* keysOf("commandPalette.toggle"), ["mod+k"]);
+
+      // Back at the preset's keys, a command follows the preset again.
+      yield* settings.updateSettings({ keybindingPreset: "vscode" });
+      yield* keybindings.upsertKeybindingRule({
+        key: "ctrl+`",
+        command: "terminal.toggle",
+        replace: { key: "f7", command: "terminal.toggle" },
+      });
+      const saved = yield* readKeybindingsConfig(keybindingsConfigPath);
+      assert.isFalse(saved.some(({ command }) => command === "terminal.toggle"));
+      yield* settings.updateSettings({ keybindingPreset: "t3" });
+      assert.deepEqual(yield* keysOf("terminal.toggle"), ["mod+j"]);
+      assert.deepEqual(yield* keysOf("thread.pin"), ["mod+shift+p"]);
+    }).pipe(
+      Effect.provide(
+        Keybindings.layerWithPresets.pipe(
+          Layer.provideMerge(ServerSettings.layerTest()),
+          Layer.provideMerge(
+            Layer.fresh(
+              ServerConfig.layerTest(process.cwd(), { prefix: "t3code-keybindings-test-" }),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 
   it.effect("keeps entries it cannot decode when editing other keybindings", () =>
