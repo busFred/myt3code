@@ -463,9 +463,10 @@ export const make = Effect.gen(function* () {
               (message) =>
                 message.id === run.userMessageId &&
                 !retryableMessageIds.has(message.id) &&
-                message.notification === undefined &&
-                message.delegatedCompletion === undefined &&
-                (message.scheduledTaskId !== undefined || message.creationSource === "mcp"),
+                (message.batchedMessageCount !== undefined ||
+                  (message.notification === undefined &&
+                    message.delegatedCompletion === undefined &&
+                    (message.scheduledTaskId !== undefined || message.creationSource === "mcp"))),
             ),
           )
         : [];

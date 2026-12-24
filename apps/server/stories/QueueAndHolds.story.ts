@@ -620,6 +620,52 @@ describe("Spec: Threads behind a usage limit", () => {
     );
   });
 
+  it.effect("puts a refused turn with several results back whole, and delivers each once", () => {
+    const [t1, first, second] = [
+      Thread.ref("limit-joined"),
+      Thread.ref("limit-joined-first"),
+      Thread.ref("limit-joined-second"),
+    ];
+    const direct = Thread.ref("limit-joined-direct");
+    const joined = /RESULT_ONE[\s\S]*RESULT_TWO[\s\S]*REPORT$/;
+    return Story.make({
+      name: "limit-joined",
+      providers: {
+        codex: { driver: "codex", capabilities: { turns: { supportsActiveSteering: false } } },
+      },
+    })(
+      Story.runningTurn(t1, "one"),
+      Story.when(Thread.delegate(t1, "first job", { as: first })),
+      Story.turnStarts(first),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(Thread.send(t1, "two")),
+      Story.turnStarts(t1, "two"),
+      Story.when(Thread.delegate(t1, "second job", { as: second })),
+      Story.turnStarts(second),
+      Story.emit(Provider.assistantMessage(first, "RESULT_ONE")),
+      Story.emit(Provider.turnCompleted(first)),
+      Story.emit(Provider.assistantMessage(second, "RESULT_TWO")),
+      Story.emit(Provider.turnCompleted(second)),
+      Story.when(Thread.queue(t1, "REPORT", { ...fromAgent, senderThreadId: direct })),
+      limited(t1, 5 * DAY_MS),
+      ...loginAnswers(direct),
+      Story.turnStarts(t1, joined),
+      limited(t1, 5 * DAY_MS),
+      Story.advance("10 minutes"),
+      // Reading one of them now cannot take it, or the others, out of the waiting text.
+      Story.when(Thread.acknowledgeDelegated(t1, second)),
+      ...loginAnswers(direct, "again"),
+      Story.turnStarts(t1, joined),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.projection(t1, (projection) => {
+        assert.deepEqual(
+          projection.subagents.map((task) => task.completionDelivery?.state),
+          ["delivered", "acknowledged"],
+        );
+      }),
+    );
+  });
+
   it.effect("runs a person's messages instead of losing them to an early resume", () => {
     const t1 = Thread.ref("limit-user-queue");
     const direct = Thread.ref("limit-user-queue-direct");

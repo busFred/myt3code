@@ -52,6 +52,8 @@ export function withMessageReferences<Message extends PromptMessage>(
   opensThread: boolean,
 ): Message {
   if (session.prefersMessageReferences !== true) return message;
+  // One reference cannot stand for everything a batch carries.
+  if (message.batchedMessageCount !== undefined) return message;
   if ("delegatedCompletion" in message && message.delegatedCompletion !== undefined) {
     return { ...message, text: delegatedCompletionText(message.delegatedCompletion.taskIds) };
   }

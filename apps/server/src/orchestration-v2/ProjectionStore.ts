@@ -589,6 +589,8 @@ export interface ProjectionRecordFilter {
   readonly stopRunIds?: ReadonlyArray<RunId>;
   /** For each run in `runIds`, follows its earliest restart continuation at each hop. */
   readonly includeRestartContinuations?: true;
+  /** Keeps only the runs whose messages started with one of these. */
+  readonly batchedIntoRunIds?: ReadonlyArray<RunId>;
   /** Keeps only the run referenced by this message's current `run_id`. */
   readonly runForMessageId?: MessageId;
   /** Keeps only the earliest `user_message` turn item for this message, in ordinal then ID order. */
@@ -5540,6 +5542,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               }
               ${selectedRunIds === undefined ? sql`` : runIdsMatch(threadId, selectedRunIds, filter?.includeRestartContinuations)}
               ${
+                filter?.batchedIntoRunIds === undefined
+                  ? sql``
+                  : sql`AND status = 'cancelled' AND json_valid(payload_json)
+                    AND json_extract(payload_json, '$.batchedIntoRunId')
+                      IN (SELECT value FROM json_each(${encodeIdList(filter.batchedIntoRunIds)}))`
+              }
+              ${
                 filter?.runForMessageId === undefined
                   ? sql``
                   : sql`AND run_id = (
@@ -8904,6 +8913,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                       ? [message.runId]
                       : [],
                   ),
+                ),
+                // A wake that joined another run is read there.
+                ...[...runs.values()].flatMap((run) =>
+                  run.batchedIntoRunId !== undefined &&
+                  !runs.has(run.batchedIntoRunId) &&
+                  !requested.has(run.batchedIntoRunId)
+                    ? [run.batchedIntoRunId]
+                    : [],
                 ),
               ];
               if (wakeRunIds.length === 0) break;

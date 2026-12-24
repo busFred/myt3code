@@ -4,7 +4,9 @@ import {
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   startsWithProviderCommand,
   type MessageId,
+  type NodeId,
   type OrchestrationV2ConversationMessage,
+  type OrchestrationV2Notification,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts";
@@ -132,6 +134,26 @@ function isPlainPrompt(message: OrchestrationV2ConversationMessage): boolean {
   );
 }
 
+/** A finished delegated task or another notice T3 Code wrote itself, whose text is the prompt. */
+export function isServerWake(message: OrchestrationV2ConversationMessage): boolean {
+  const source = message.notification?.source;
+  return (
+    message.role === "user" &&
+    message.createdBy === "agent" &&
+    // A provider's own wake replays output it already produced.
+    message.creationSource === "server" &&
+    (message.delegatedCompletion !== undefined || source !== undefined) &&
+    // A pull request wake is checked and rewritten when it starts.
+    !(source?.kind === "monitor" && source.pullRequest !== undefined) &&
+    message.batchedMessageCount === undefined &&
+    message.context === undefined &&
+    message.idleCompaction === undefined &&
+    message.scheduledTaskId === undefined &&
+    message.text !== "" &&
+    !startsWithProviderCommand(message.text)
+  );
+}
+
 function fromAnotherThread(
   message: OrchestrationV2ConversationMessage,
   threadId: OrchestrationV2Run["threadId"],
@@ -159,6 +181,10 @@ function messageJoinsBatch(
   );
 }
 
+export const DELEGATED_RESULT_INLINE_BYTES = 16_000;
+/** Room for the line that names a result left out of the prompt. */
+const RESULT_REFERENCE_CHARS = 1_000;
+
 /** Whether another message still fits the provider's limits for one prompt. */
 function makeBatchBudget() {
   // The provider-start check's length of the batch text, kept as each message joins.
@@ -166,14 +192,26 @@ function makeBatchBudget() {
   const attachments: Array<ChatAttachment> = [];
   let entryPrefixesLength = 0;
   let count = 0;
-  let fromThreads = true;
+  let resultsLength = 0;
+  let sources: BatchSources = "threads";
   return {
     add(message: OrchestrationV2ConversationMessage): boolean {
       const next = count + 1;
-      const named = fromThreads && isFromThread(message);
+      const named = batchSources(sources, message);
       const prefixLength = batchEntryPrefix(next, "", message).length;
+      // A batch's results share the space one wake has, and the rest are only named.
+      const text =
+        message.delegatedCompletion === undefined
+          ? message.text
+          : message.text.slice(
+              0,
+              Math.max(
+                DELEGATED_RESULT_INLINE_BYTES - resultsLength,
+                RESULT_REFERENCE_CHARS * message.delegatedCompletion.taskIds.length,
+              ),
+            );
       const measured = meter.measure(
-        `${BATCH_SEPARATOR}${batchEntryRest(message, attachments.length)}`,
+        `${BATCH_SEPARATOR}${batchEntryRest({ ...message, text }, attachments.length)}`,
       );
       // Every header names the count, so each grows with its digits.
       const length =
@@ -191,61 +229,82 @@ function makeBatchBudget() {
       attachments.push(...message.attachments);
       measured.keep();
       entryPrefixesLength += prefixLength;
+      if (message.delegatedCompletion !== undefined) resultsLength += text.length;
       count = next;
-      fromThreads = named;
+      sources = named;
       return true;
     },
   };
 }
 
 /**
- * The queued messages from other threads that start with `head` as one run: `head` and the ones
- * right behind it, stopping at the first that is not one (such as a person's message), at a run
- * put ahead of its queue, or before the text or files would pass the provider's prompt limits.
- * Empty when there is nothing to merge. `ordered` is the queue in delivery order.
+ * What starts with `head` as one run, or empty when nothing joins it. T3 Code's own wakes join from
+ * anywhere in the queue; another thread's message only until the first run that cannot, such as a
+ * person's, so it overtakes none. `ordered` is the queue in delivery order.
  */
 export function queuedAgentMessageBatch(
   projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages" | "turnItems">,
   head: OrchestrationV2Run,
   ordered: ReadonlyArray<OrchestrationV2Run> = queuedRunsInDeliveryOrder(projection),
   heldForLater: ReadonlySet<OrchestrationV2Run["id"]> = new Set(),
+  conversationOf: (
+    run: OrchestrationV2Run,
+    message: OrchestrationV2ConversationMessage,
+  ) => string | null | undefined = () => undefined,
 ): ReadonlyArray<QueuedAgentMessage> {
   if (!runJoinsBatch(head)) return [];
   const start = ordered.findIndex((run) => run.id === head.id);
-  const next = start === -1 ? undefined : ordered[start + 1];
-  if (next === undefined || !runJoinsBatch(next)) return [];
-  let messages: ReadonlyMap<MessageId, OrchestrationV2ConversationMessage> | undefined;
-  let followsThreadSelection: boolean | undefined;
+  if (start === -1 || start === ordered.length - 1) return [];
+  const messages = new Map(projection.messages.map((message) => [message.id, message]));
   let runsWithUserItem: ReadonlySet<OrchestrationV2Run["id"]> | undefined;
+  let headFollows: boolean | undefined;
+  let headConversation: string | null | undefined;
+  let messagesJoin = true;
   const budget = makeBatchBudget();
   const batch: Array<QueuedAgentMessage> = [];
-  for (const run of ordered.slice(start)) {
-    if (!runJoinsBatch(run)) break;
-    messages ??= new Map(projection.messages.map((message) => [message.id, message]));
-    const message = messages.get(run.userMessageId);
-    followsThreadSelection ??= message?.followsThreadSelection === true;
-    if (
-      message === undefined ||
-      !messageJoinsBatch(
-        message,
-        projection.thread.id,
-        followsThreadSelection,
-        heldForLater.has(run.id),
-      ) ||
-      // The model recorded when a message that names none was queued says nothing about its turn.
-      (!followsThreadSelection && !modelSelectionsEqual(run.modelSelection, head.modelSelection))
-    ) {
-      break;
+  const joins = (run: OrchestrationV2Run, message: OrchestrationV2ConversationMessage) => {
+    const wake = isServerWake(message);
+    const follows = wake
+      ? message.delegatedCompletion !== undefined ||
+        message.notification?.source.kind === "monitor" ||
+        modelSelectionsEqual(run.modelSelection, projection.thread.modelSelection)
+      : message.followsThreadSelection === true;
+    const conversation = conversationOf(run, message);
+    if (batch.length === 0) {
+      headFollows = follows;
+      headConversation = conversation;
     }
+    if (
+      !runJoinsBatch(run) ||
+      follows !== headFollows ||
+      conversation !== headConversation ||
+      // The model recorded when a message that names none was queued says nothing about its turn.
+      (!follows && !modelSelectionsEqual(run.modelSelection, head.modelSelection))
+    )
+      return false;
+    if (wake) return true;
+    if (
+      !messagesJoin ||
+      !messageJoinsBatch(message, projection.thread.id, follows, heldForLater.has(run.id))
+    )
+      return false;
     // A steer that fell back to the queue keeps its own user item.
     runsWithUserItem ??= new Set(
       projection.turnItems.flatMap((item) =>
         item.type === "user_message" && item.runId !== null ? [item.runId] : [],
       ),
     );
-    if (runsWithUserItem.has(run.id)) break;
-    if (!budget.add(message)) break;
-    batch.push({ run, message });
+    return !runsWithUserItem.has(run.id);
+  };
+  for (const run of ordered.slice(start)) {
+    const message = messages.get(run.userMessageId);
+    if (message !== undefined && joins(run, message)) {
+      if (!budget.add(message)) break;
+      batch.push({ run, message });
+      continue;
+    }
+    if (batch.length === 0) return [];
+    messagesJoin = false;
   }
   return batch.length > 1 ? batch : [];
 }
@@ -285,10 +344,24 @@ export function heldMessagesForPrompt(
   return joined;
 }
 
+type BatchSources = "threads" | "agents" | "server";
+
 const isFromThread = (message: OrchestrationV2ConversationMessage) =>
   message.linkedSender !== undefined || message.senderThreadId !== undefined;
 
+const batchSources = (
+  before: BatchSources,
+  message: OrchestrationV2ConversationMessage,
+): BatchSources =>
+  before === "server" || isServerWake(message)
+    ? "server"
+    : before === "agents" || !isFromThread(message)
+      ? "agents"
+      : "threads";
+
 function agentSender(message: OrchestrationV2ConversationMessage): string {
+  if (message.delegatedCompletion !== undefined) return "T3 Code about finished delegated tasks";
+  if (isServerWake(message)) return "T3 Code";
   if (message.scheduledTaskId !== undefined)
     return `T3 Code's scheduled task ${JSON.stringify(message.scheduledTaskId)}`;
   if (!isFromThread(message)) return "an agent outside T3 Code's threads, through its tools";
@@ -311,8 +384,14 @@ function framedBody(text: string): string {
 
 const BATCH_SEPARATOR = "\n\n";
 
-const batchHeadline = (count: number | string, fromThreads: boolean) =>
-  `[T3 Code: ${count} queued messages from ${fromThreads ? "other threads' agents" : "other agents and schedules"}, not the user, sent together by T3 Code, oldest first.]`;
+const BATCH_SOURCE_NAMES: Record<BatchSources, string> = {
+  threads: "other threads' agents",
+  agents: "other agents and schedules",
+  server: "T3 Code and other agents",
+};
+
+const batchHeadline = (count: number | string, sources: BatchSources) =>
+  `[T3 Code: ${count} queued messages from ${BATCH_SOURCE_NAMES[sources]}, not the user, sent together by T3 Code, oldest first.]`;
 
 // No citation can reach into a header's count, which spaces surround.
 const batchEntryPrefix = (
@@ -340,7 +419,7 @@ function batchedAgentMessagesText(
 ): string {
   let files = 0;
   return [
-    batchHeadline(messages.length, messages.every(isFromThread)),
+    batchHeadline(messages.length, messages.reduce<BatchSources>(batchSources, "threads")),
     ...messages.map((message, index) => {
       const filesBefore = files;
       files += message.attachments.length;
@@ -349,14 +428,32 @@ function batchedAgentMessagesText(
   ].join(BATCH_SEPARATOR);
 }
 
-/** The first message carrying the whole batch; a sender stays only when every message has it. */
+/** The delegated tasks whose results a batch carries. */
+export function batchedTaskIds(batch: ReadonlyArray<QueuedAgentMessage>): ReadonlyArray<NodeId> {
+  return batch.flatMap(({ message }) => message.delegatedCompletion?.taskIds ?? []);
+}
+
+/**
+ * The first message carrying the whole batch; a sender stays only when every message has it.
+ * `wakes` has the text for all its delegated results, which make one entry, and the notification
+ * the timeline shows for a batch of nothing but T3 Code's own wakes.
+ */
 export function batchedAgentMessage(
   batch: ReadonlyArray<QueuedAgentMessage>,
   updatedAt: DateTime.Utc,
+  wakes?: { readonly resultsText: string; readonly notification: OrchestrationV2Notification },
 ): OrchestrationV2ConversationMessage {
-  const head = batch[0]!.message;
-  const messages = batch
-    .map((entry) => entry.message)
+  const { notification: _notification, ...head } = batch[0]!.message;
+  const everyMessage = batch.map((entry) => entry.message);
+  const results = everyMessage.find((message) => message.delegatedCompletion !== undefined);
+  const messages = everyMessage
+    .flatMap((message) =>
+      message.delegatedCompletion === undefined
+        ? [message]
+        : message === results
+          ? [{ ...message, text: wakes?.resultsText ?? message.text }]
+          : [],
+    )
     .toSorted((left, right) => DateTime.Order(left.createdAt, right.createdAt));
   const sameSender = messages.every(
     (message) =>
@@ -369,7 +466,10 @@ export function batchedAgentMessage(
     ...rest,
     ...(sameSender && senderThreadId !== undefined ? { senderThreadId } : {}),
     ...(sameSender && linkedSender !== undefined ? { linkedSender } : {}),
-    text: batchedAgentMessagesText(messages),
+    ...(wakes !== undefined && everyMessage.every(isServerWake)
+      ? { notification: wakes.notification }
+      : {}),
+    text: messages.length === 1 ? messages[0]!.text : batchedAgentMessagesText(messages),
     attachments: messages.flatMap((message) => message.attachments),
     batchedMessageCount: messages.length,
     updatedAt,

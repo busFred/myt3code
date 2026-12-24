@@ -1426,7 +1426,11 @@ const make = Effect.gen(function* () {
               messageRoles: ["user"],
               messageRunIds: laterRuns.map((run) => run.id),
             })).messages;
-      const messagesByRun = Map.groupBy(laterMessages, (message) => message.runId);
+      // A wake that joined another run is that run's work.
+      const joined = new Map(laterRuns.map((run) => [run.id, run.batchedIntoRunId ?? run.id]));
+      const messagesByRun = Map.groupBy(laterMessages, (message) =>
+        message.runId === null ? null : (joined.get(message.runId) ?? message.runId),
+      );
       const dropped = new Set<RunId>();
       // Work an earlier run left open is that run's, unless the answering run continues it.
       if (input.runId !== undefined) {
