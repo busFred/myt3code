@@ -1,44 +1,33 @@
-import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, MessageId, type RunId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2Command } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import type * as ProjectionStore from "./ProjectionStore.ts";
 
 export const MAX_OVERDUE_ARM_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Whether someone wants the thread quiet for longer than its limit. The snooze T3 Code set for
- * the limit itself ends with it.
- */
-export function snoozedPastLimit(
-  thread: Pick<ProjectionStore.ProjectionLimitRecoveryCandidate, "snoozedUntil" | "limitRecovery">,
-  now: DateTime.Utc,
-): boolean {
-  const until = thread.snoozedUntil == null ? 0 : DateTime.toEpochMillis(thread.snoozedUntil);
-  if (until <= DateTime.toEpochMillis(now)) return false;
-  const { limitRecovery } = thread;
-  return limitRecovery?.snooze !== true || Date.parse(limitRecovery.resetAt) !== until;
-}
+type LimitedThread = ProjectionStore.ProjectionLimitRecoveryCandidate & {
+  /** The limited run that the latest one tried to continue. */
+  readonly continuedRunId?: RunId | null;
+};
 
 /** Continues an armed thread before its reset, once its login has shown that it takes work. */
-export function earlyResumeCommand(
-  thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
-  now: DateTime.Utc,
-): OrchestrationV2Command | null {
-  if (thread.limitRecovery?.autoResume !== true || snoozedPastLimit(thread, now)) return null;
+export function earlyResumeCommand(thread: LimitedThread): OrchestrationV2Command | null {
+  if (thread.limitRecovery?.autoResume !== true) return null;
   const command = limitRecoveryCommand(thread, false, Date.parse(thread.usageLimitResetAt ?? ""));
-  // Its own id: a refused early try must not use up the resume at the reset.
+  // Its own id: an early try that changes nothing must not use up the resume at the reset.
   return command?.type === "message.dispatch"
     ? {
         ...command,
         commandId: CommandId.make(`${command.commandId}:early`),
         messageId: MessageId.make(`${command.messageId}:early`),
+        usageLimitEnded: true,
       }
     : null;
 }
 
 export function limitRecoveryCommand(
-  thread: ProjectionStore.ProjectionLimitRecoveryCandidate,
-  autoResume: boolean,
+  thread: LimitedThread,
+  autoResumeSetting: boolean,
   nowMs: number,
   snooze = false,
 ): OrchestrationV2Command | null {

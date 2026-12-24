@@ -304,8 +304,7 @@ import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
-import { limitRecoveryCommand, snoozedPastLimit } from "./usageLimitRecovery.ts";
-import * as DelegateLaunches from "./DelegateLaunches.ts";
+import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
@@ -561,8 +560,15 @@ export interface OrchestratorV2DispatchResult {
 
 export interface OrchestratorV2Shape {
   readonly resumeQueuedRuns: Effect.Effect<number, OrchestratorV2Error>;
-  /** Starts the thread's next queued run, if nothing holds its queue. */
-  readonly startQueue: (threadId: ThreadId) => Effect.Effect<void, OrchestratorV2Error>;
+  /**
+   * Starts the queue that `limitedRunId`'s usage limit holds, now that the limit ended early, if an
+   * agent's or a schedule's message waits in it and the thread still stands as that run left it.
+   * Returns the started run.
+   */
+  readonly startQueueAfterLimit: (
+    threadId: ThreadId,
+    limitedRunId: RunId,
+  ) => Effect.Effect<RunId | undefined, OrchestratorV2Error>;
   /** Threads holding messages for later: the ones waiting now, then each as it gets another. */
   readonly laterMessageThreads: Stream.Stream<
     { readonly threadId: ThreadId; readonly heldUntil?: DateTime.Utc },
@@ -1343,18 +1349,23 @@ function worktreeSetupPending(
   );
 }
 
+/** Whether a queued run waits only for its turn: its queue is not paused, nor its own time ahead. */
+function startsAtNextTurn(run: OrchestrationV2Run, now: DateTime.Utc): boolean {
+  return (
+    run.queueHeld !== true ||
+    (isRunHeldForLater(run) &&
+      run.heldUntil !== undefined &&
+      DateTime.isLessThanOrEqualTo(run.heldUntil, now))
+  );
+}
+
 function nextQueuedRun(
   projection: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "messages">,
   now: DateTime.Utc,
   deliveryOrder = queuedRunsInDeliveryOrder(projection),
 ): OrchestrationV2Run | undefined {
   return deliveryOrder.find(
-    (run) =>
-      (run.queueHeld !== true ||
-        (isRunHeldForLater(run) &&
-          run.heldUntil !== undefined &&
-          DateTime.isLessThanOrEqualTo(run.heldUntil, now))) &&
-      !pullRequestWatchWakeAwaitsRead(projection, run),
+    (run) => startsAtNextTurn(run, now) && !pullRequestWatchWakeAwaitsRead(projection, run),
   );
 }
 
@@ -1436,15 +1447,15 @@ function instanceDisabledForProject(
 }
 
 /**
- * The provider's latest run, when it stopped on its usage limit and nothing ran after it.
+ * The provider's latest run stopped on its usage limit and nothing ran after it.
  * With `now` (automatic starts), a run on another provider since does not lift
  * a reported reset still in the future; an unknown reset is lifted, as transient 429s are.
  */
-function runHoldingQueueOnLimit(
+function usageLimitHoldsQueue(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems" | "providerSessions">,
   providerInstanceId: ModelSelection["instanceId"],
   now?: DateTime.Utc,
-): OrchestrationV2Run | null {
+): boolean {
   let latestSession: OrchestrationV2ThreadProjection["providerSessions"][number] | undefined;
   for (const session of projection.providerSessions) {
     if (
@@ -1460,11 +1471,11 @@ function runHoldingQueueOnLimit(
     projection.turnItems,
     latestSession?.lastError ?? null,
   );
-  if (limited === null) return null;
-  if (latestExecutedRun(projection.runs)?.id === limited.id) return limited;
-  if (now === undefined) return null;
+  if (limited === null) return false;
+  if (latestExecutedRun(projection.runs)?.id === limited.id) return true;
+  if (now === undefined) return false;
   const resetAt = latestRootProviderFailure(limited, projection.turnItems)?.resetAt;
-  return resetAt != null && Date.parse(resetAt) > DateTime.toEpochMillis(now) ? limited : null;
+  return resetAt != null && Date.parse(resetAt) > DateTime.toEpochMillis(now);
 }
 
 function pullRequestSnapshotEndsWatch(
@@ -2162,18 +2173,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .pipe(Effect.map((policy) => policy.cwd));
   const threadForkService = yield* ThreadForkServiceV2;
   const threadDispatch = yield* ThreadCommandExecutor.ThreadCommandExecutor;
-  const launches = yield* DelegateLaunches.DelegateLaunches;
-  /** Whether nothing shows yet that the login takes work again after this run hit its limit. */
-  const limitStillHolds = (limited: OrchestrationV2Run | null) =>
-    limited?.completedAt == null
-      ? Effect.succeed(limited !== null)
-      : launches
-          .limitEnded(
-            limited.providerInstanceId,
-            limited.modelSelection.model,
-            DateTime.toEpochMillis(limited.completedAt),
-          )
-          .pipe(Effect.map((ended) => !ended));
   // Usage snapshots repeat the running turn. Once the queue is empty, only parking
   // another steer under the thread lock can give this attempt something to deliver.
   const checkedSteers = new Map<
@@ -3310,6 +3309,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         /** Treat the latest executed run as the one that just ended, as its run-end handler would. */
         readonly latestRunEnded?: boolean;
         readonly userStarted?: boolean;
+        /** The run whose usage limit has ended early, so it no longer holds the queue. */
+        readonly endedLimitOf?: RunId;
+        /** The caller tries again after a failed read, so it must not fail the message for good. */
+        readonly retriesReads?: boolean;
       },
     ) {
       if (!(yield* projectionStore.canStartQueuedRun(threadId))) return;
@@ -3411,12 +3414,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       };
       // A limited provider would fail and consume every waiting message.
       if (
-        yield* limitStillHolds(
-          runHoldingQueueOnLimit(
-            projection,
-            queuedRun.providerInstanceId,
-            options?.userStarted === true ? undefined : yield* DateTime.now,
-          ),
+        (options?.endedLimitOf === undefined ||
+          latestExecutedRun(projection.runs)?.id !== options.endedLimitOf) &&
+        usageLimitHoldsQueue(
+          projection,
+          queuedRun.providerInstanceId,
+          options?.userStarted === true ? undefined : yield* DateTime.now,
         )
       ) {
         return;
@@ -4427,7 +4430,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
     (effect, threadId, options?) =>
       effect.pipe(
-        Effect.catch((cause) => failQueuedRunStart(threadId, cause, options?.queuedRunId)),
+        Effect.catchIf(
+          (cause) =>
+            options?.retriesReads !== true ||
+            (cause._tag !== "OrchestratorProjectionError" &&
+              cause._tag !== "ProjectionStoreReadError"),
+          (cause) => failQueuedRunStart(threadId, cause, options?.queuedRunId),
+        ),
       ),
   );
 
@@ -4931,7 +4940,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (heldUntil === undefined) return undefined;
       if (DateTime.isGreaterThan(heldUntil, yield* DateTime.now)) return heldUntil;
       // Whatever keeps it from starting now, such as a running turn, starts the queue when it ends.
-      yield* startNextQueuedRun(threadId);
+      yield* startNextQueuedRun(threadId, { retriesReads: true });
       return undefined;
     },
     (effect, threadId) =>
@@ -4939,6 +4948,39 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         Effect.uninterruptible,
         Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
       ),
+  );
+
+  const startQueueAfterLimit: OrchestratorV2Shape["startQueueAfterLimit"] = Effect.fn(
+    "Orchestrator.startQueueAfterLimit",
+  )(
+    function* (threadId, limitedRunId) {
+      const { thread, runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"]);
+      const now = yield* DateTime.now;
+      if (
+        latestExecutedRun(runs)?.id !== limitedRunId ||
+        thread.settledOverride === "settled" ||
+        (thread.snoozedUntil != null && DateTime.isGreaterThan(thread.snoozedUntil, now))
+      )
+        return undefined;
+      const waiting = runs.filter((run) => run.status === "queued" && startsAtNextTurn(run, now));
+      const messages = yield* projectionStore.getMessagesById(
+        threadId,
+        waiting.map((run) => run.userMessageId),
+      );
+      if (
+        !messages
+          .values()
+          .some((message) => message.createdBy !== "user" || message.scheduledTaskId !== undefined)
+      )
+        return undefined;
+      yield* startNextQueuedRun(threadId, { endedLimitOf: limitedRunId });
+      return (yield* projectionStore.getThreadRecords(threadId, ["runs"])).runs.find(isActiveRun)
+        ?.id;
+    },
+    (effect, threadId) =>
+      threadDispatch
+        .withLock(threadId, effect)
+        .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause }))),
   );
 
   const resumeQueuedRuns = Effect.gen(function* () {
@@ -9415,7 +9457,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         projection.thread.settledOverride === "settled" ||
         projection.thread.providerInstanceId !== run.providerInstanceId ||
         projection.runtimeRequests.some(isBlockingRuntimeRequest) ||
-        snoozedPastLimit(projection.thread, now)
+        (projection.thread.snoozedUntil != null &&
+          DateTime.toEpochMillis(projection.thread.snoozedUntil) > DateTime.toEpochMillis(now))
       ) {
         yield* emit(
           events,
@@ -9432,7 +9475,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             (projection.thread.archivedAt !== null ||
               projection.thread.providerInstanceId !== run?.providerInstanceId ||
               projection.runtimeRequests.some(isBlockingRuntimeRequest) ||
-              snoozedPastLimit(projection.thread, now))
+              (projection.thread.snoozedUntil != null &&
+                DateTime.toEpochMillis(projection.thread.snoozedUntil) >
+                  DateTime.toEpochMillis(now)))
               ? { limitRecovery: { ...recovery, requestId: command.commandId } }
               : {}),
           },
@@ -10923,9 +10968,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const later = yield* joinLaterMessages(projection, {
       runId,
       // The joined messages need a run to name; only their own runs are read from it.
-      prompt: plainStart
-        ? [{ run: { id: runId } as OrchestrationV2Run, message: wakeMessage }]
-        : [],
+      prompt: [{ run: { id: runId } as OrchestrationV2Run, message: wakeMessage }],
       message: incomingMessage,
       instanceId: modelSelection.instanceId,
       startsAlone: freshContext || outputSchema !== undefined || continuedRunId !== undefined,
@@ -11964,38 +12007,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       startedAt: null,
       completedAt: null,
     };
-    const message: OrchestrationV2ConversationMessage = {
-      createdBy: command.createdBy,
-      creationSource: command.creationSource,
-      ...(command.scheduledTaskId === undefined
-        ? {}
-        : { scheduledTaskId: command.scheduledTaskId }),
-      ...(command.senderThreadId === undefined ? {} : { senderThreadId: command.senderThreadId }),
-      ...(command.linkedSender === undefined ? {} : { linkedSender: command.linkedSender }),
-      ...(command.idleCompaction === undefined ? {} : { idleCompaction: command.idleCompaction }),
-      id: command.messageId,
-      threadId: command.threadId,
-      runId,
-      nodeId: rootNodeId,
-      role: "user",
-      text: dispatchText,
-      ...(command.context ? { context: command.context } : {}),
-      attachments: command.attachments,
-      streaming: false,
-      createdAt: now,
-      updatedAt: now,
-      ...(delegatedCompletion === undefined ? {} : { delegatedCompletion }),
-      ...(askingProviderThreadId === undefined ? {} : { askingProviderThreadId }),
-      ...(notification === undefined ? {} : { notification }),
-    };
+    const message =
+      later.prompt.length === 0
+        ? wakeMessage
+        : batchedAgentMessage([{ run, message: wakeMessage }, ...later.prompt], now);
     const turnItem: OrchestrationV2TurnItem = {
       createdBy: command.createdBy,
       creationSource: command.creationSource,
       ...(command.scheduledTaskId === undefined
         ? {}
         : { scheduledTaskId: command.scheduledTaskId }),
-      ...(command.senderThreadId === undefined ? {} : { senderThreadId: command.senderThreadId }),
-      ...(command.linkedSender === undefined ? {} : { linkedSender: command.linkedSender }),
+      ...(message.senderThreadId === undefined ? {} : { senderThreadId: message.senderThreadId }),
+      ...(message.linkedSender === undefined ? {} : { linkedSender: message.linkedSender }),
+      ...(message.batchedMessageCount === undefined
+        ? {}
+        : { batchedMessageCount: message.batchedMessageCount }),
       ...(command.idleCompaction === undefined ? {} : { idleCompaction: command.idleCompaction }),
       id: idAllocator.derive.userTurnItem({ messageId: command.messageId }),
       threadId: command.threadId,
@@ -12014,9 +12040,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       type: "user_message",
       messageId: command.messageId,
       inputIntent: "turn_start",
-      text: dispatchText,
+      text: message.text,
       ...(command.context ? { context: command.context } : {}),
-      attachments: command.attachments,
+      attachments: message.attachments,
       ...(run.contextHandoffId === null
         ? modelSwitchSince(
             projection,
@@ -15886,12 +15912,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           });
     const heldBehindLimit =
       limitRecords !== null &&
-      userRuns.every(
-        (run) =>
-          runHoldingQueueOnLimit(
-            { ...limitRecords, runs: projection.runs },
-            run.providerInstanceId,
-          ) !== null,
+      userRuns.every((run) =>
+        usageLimitHoldsQueue({ ...limitRecords, runs: projection.runs }, run.providerInstanceId),
       );
     if (userRuns.length > 0 && !heldBehindLimit) {
       return "has a queued run";
@@ -20398,9 +20420,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               turnItemRunId: latest.id,
             },
           );
-          if (
-            yield* limitStillHolds(runHoldingQueueOnLimit({ ...failure, runs }, nextInstanceId))
-          ) {
+          if (usageLimitHoldsQueue({ ...failure, runs }, nextInstanceId)) {
             return yield* new OrchestratorDispatchError({
               commandId: command.commandId,
               commandType: command.type,
@@ -22037,11 +22057,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
   return OrchestratorV2.of({
     resumeQueuedRuns,
-    startQueue: Effect.fn("Orchestrator.startQueue")((threadId) =>
-      threadDispatch
-        .withLock(threadId, startNextQueuedRun(threadId))
-        .pipe(Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause }))),
-    ),
+    startQueueAfterLimit,
     laterMessageThreads,
     deliverLaterMessages,
     recoverDelegatedTasks,
@@ -22447,7 +22463,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 export const layer: Layer.Layer<
   OrchestratorV2,
   never,
-  | DelegateLaunches.DelegateLaunches
   | BackgroundCompactions
   | CheckpointServiceV2
   | FileSystem.FileSystem

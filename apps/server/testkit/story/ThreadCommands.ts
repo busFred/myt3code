@@ -564,8 +564,14 @@ export const Thread = {
     }),
   }),
 
-  /** Turns on "Resume at reset" for the usage limit that stopped the thread. */
-  armLimitResume: (threadId: ThreadId): CommandBuilder => ({
+  /** Turns on "Resume at reset", or what `request` names, for the limit that stopped the thread. */
+  armLimitResume: (
+    threadId: ThreadId,
+    request: { readonly autoResume: boolean; readonly snooze: boolean } = {
+      autoResume: true,
+      snooze: false,
+    },
+  ): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: "resume at the usage limit's reset",
     threadId,
@@ -582,7 +588,7 @@ export const Thread = {
         limitRecovery: {
           runId: limit.runId!,
           resetAt: IsoDateTime.make((limit.type === "error" && limit.failure.resetAt) || ""),
-          autoResume: true,
+          ...request,
         },
       };
     }),

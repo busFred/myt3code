@@ -262,7 +262,10 @@ export type ProjectionLimitRecoveryCandidate = Pick<
   readonly refusedContinuationOfRunId?: RunId;
 };
 
-type LimitRecoveryRow = ProjectionLimitRecoveryCandidate & { readonly latestRunModel: string };
+type LimitRecoveryRow = ProjectionLimitRecoveryCandidate & {
+  readonly latestRunModel: string;
+  readonly continuedRunId: RunId | null;
+};
 
 export type ProjectionThreadPullRequests = Pick<
   OrchestrationV2AppThread,
@@ -7576,10 +7579,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           readonly continuation_of_run_id: string | null;
           readonly refusals: number;
           readonly run_model: string;
+          readonly continued_run_id: string | null;
           readonly last_error: string | null;
         }>`
           SELECT t.payload_json, t.updated_at, r.run_id, r.completed_at, r.requested_at,
             json_extract(r.payload_json, '$.modelSelection.model') AS run_model,
+            json_extract(r.payload_json, '$.usageLimitContinuationOfRunId') AS continued_run_id,
             item.payload_json AS failure_payload_json,
             json_extract(r.payload_json, '$.usageLimitContinuationOfRunId') AS continuation_of_run_id,
             CASE WHEN ${refusedContinuation}
@@ -7677,6 +7682,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 )
                 AND (
                   ${booleanInt(options.autoResume)}
+                  -- See limitRecoveryCommand: the request moves on from a refused early try.
+                  OR (
+                    json_extract(t.payload_json, '$.limitRecovery.autoResume') = 1
+                    AND json_extract(t.payload_json, '$.limitRecovery.runId') IS json_extract(r.payload_json, '$.usageLimitContinuationOfRunId')
+                    AND julianday(r.completed_at) < julianday(json_extract(t.payload_json, '$.limitRecovery.resetAt'))
+                  )
                   OR (${booleanInt(options.snooze)} AND julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${DateTime.formatIso(options.now)}))
                   -- A per-thread resume of the run a refused continuation retries carries over.
                   OR (
@@ -7737,6 +7748,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               ? { latestRunRequestedAt: DateTime.makeUnsafe(row.requested_at) }
               : {}),
             latestRunModel: row.run_model,
+            continuedRunId: row.continued_run_id === null ? null : RunId.make(row.continued_run_id),
             latestRunCompletedAt:
               row.completed_at === null ? null : DateTime.makeUnsafe(row.completed_at),
             updatedAt: thread.updatedAt,

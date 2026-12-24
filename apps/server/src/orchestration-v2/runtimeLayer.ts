@@ -239,7 +239,6 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       BackgroundCompactionService.layer,
-      DelegateLaunches.layer,
       layerCheckpointServiceProvided,
       CommandPolicy.layer,
       layerStores,
