@@ -52,6 +52,7 @@ import {
   expandProviderModelCapabilities,
   type AuthAccessStreamEvent,
   type OrchestrationV2AppThread,
+  OrchestrationV2AppThreadJson,
   type OrchestrationV2Checkpoint,
   type OrchestrationV2CheckpointScope,
   type OrchestrationV2DomainEvent,
@@ -127,6 +128,7 @@ import * as ServerSettings from "./serverSettings.ts";
 
 import { CodexProviderCapabilities } from "./orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
+import { emptyProjection } from "./orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
@@ -3083,6 +3085,99 @@ it.effect("thread resume replays a deleted thread's deletion and nothing recorde
       Array.from(items).map((item) => item.kind === "event" && item.event.type),
       ["thread.deleted"],
     );
+  }).pipe(Effect.scoped, Effect.provide(ReplayTestLayer)),
+);
+
+const encodeAppThread = Schema.encodeEffect(OrchestrationV2AppThreadJson);
+
+// No event carries the parent history a promoted side chat starts to show.
+it.effect("sends a new snapshot in place of a side chat's promotion, live and on resume", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const now = DateTime.makeUnsafe("2026-10-13T00:00:00.000Z");
+    const threadId = ThreadId.make("thread:promoted-side-chat");
+    const parentThreadId = ThreadId.make("thread:promoted-side-chat-parent");
+    const thread: OrchestrationV2AppThread = {
+      createdBy: "user",
+      creationSource: "web",
+      id: threadId,
+      projectId: ProjectId.make("project:promoted-side-chat"),
+      title: "Side chat",
+      providerInstanceId: ProviderInstanceId.make("codex"),
+      modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "default" },
+      runtimeMode: "approval-required",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      activeProviderThreadId: null,
+      lineage: { parentThreadId, relationshipToParent: "fork", rootThreadId: parentThreadId },
+      forkedFrom: null,
+      createdAt: now,
+      updatedAt: now,
+      archivedAt: null,
+      deletedAt: null,
+      settledOverride: null,
+      settledAt: null,
+      lastVisitedAt: null,
+    };
+    const base = { threadId, occurredAt: now };
+    const stored = (sequence: number, event: object) =>
+      ({
+        sequence,
+        event: { ...base, id: EventId.make(`event:${sequence}`), ...event },
+      }) as OrchestrationV2StoredEvent;
+    const detached = {
+      type: "provider-session.detached",
+      payload: { providerSessionId: ProviderSessionId.make("session"), detachedAt: now },
+    };
+    const subscribe = (afterSequence: number, events: ReadonlyArray<OrchestrationV2StoredEvent>) =>
+      subscribeOrchestrationV2Thread({ threadId, afterSequence }).pipe(
+        Effect.flatMap(Stream.runCollect),
+        Effect.map((items) =>
+          Array.from(items, (item) =>
+            item.kind === "event" ? `${item.event.type}@${item.sequence}` : item.kind,
+          ),
+        ),
+        provideServiceOverride(ThreadManagement.ThreadManagementService, {
+          ensureLegacyTranscript: () => Effect.void,
+          getThreadSnapshot: () =>
+            Effect.succeed({
+              schemaVersion: 1,
+              snapshotSequence: 3,
+              projection: emptyProjection({
+                ...base,
+                id: EventId.make("event:created"),
+                type: "thread.created",
+                payload: thread,
+              }),
+            }),
+          streamStoredEventsFrom: (input) =>
+            Stream.fromIterable(events.filter((e) => e.sequence > (input?.afterSequence ?? 0))),
+        }),
+      );
+    const live = [
+      stored(1, detached),
+      stored(2, { type: "thread.side-chat-promoted", payload: thread }),
+      stored(3, detached),
+      stored(4, detached),
+    ];
+    assert.deepEqual(yield* subscribe(0, live), [
+      "provider-session.detached@1",
+      "snapshot",
+      "provider-session.detached@4",
+    ]);
+
+    const encoded = yield* encodeAppThread(thread);
+    yield* sql`
+      INSERT INTO orchestration_events (
+        event_id, aggregate_kind, stream_id, stream_version, event_type,
+        occurred_at, actor_kind, payload_json, metadata_json, application_event_version
+      ) VALUES (
+        'promoted-side-chat', 'thread', ${threadId}, 0, 'thread.side-chat-promoted',
+        ${DateTime.formatIso(now)}, 'server', ${JSON.stringify(encoded)}, '{}', 2
+      )
+    `;
+    assert.deepEqual(yield* subscribe(0, []), ["snapshot"]);
   }).pipe(Effect.scoped, Effect.provide(ReplayTestLayer)),
 );
 
