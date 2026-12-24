@@ -1,5 +1,6 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ContextMenuItem, ScopedThreadRef } from "@t3tools/contracts";
+import { MAX_WORKSPACE_THREADS } from "@t3tools/shared/workspaces";
 import { type M, msg } from "gt-react";
 
 import type { ThreadActionMenuId } from "../components/threadActionMenu.logic";
@@ -77,7 +78,7 @@ export function runWorkspaceMenuItem(
       type: "error",
       title: m(msg("Your workspaces are full")),
       description: m(
-        msg("They keep 1,000 projects and threads together. Show or remove some threads first."),
+        msg`Together they remember ${{ count: MAX_WORKSPACE_THREADS }} added and hidden threads.`,
       ),
     });
     return;
