@@ -51,8 +51,13 @@ it.effect.each([
         laterMessageHoldMinutes: { value: 10, setAt: at(1), base: 5 },
       },
     });
+    // The peer's answer must not decide what runs here.
     yield* peer.settings.updateSettings({
-      everywhere: { laterMessageHoldMinutes: { value: 20, setAt: at(3), base: 5 } },
+      everywhere: {
+        laterMessageHoldMinutes: { value: 20, setAt: at(3), base: 5 },
+        defaultRuntimeMode: { value: "auto", setAt: at(4), base: "full-access" },
+        "defaultProjectScripts@project:github.com/me/app": { value: [], setAt: at(4) },
+      },
     });
 
     const exchanged = yield* EverywhereSync.exchange(box.environmentId).pipe(
@@ -62,6 +67,10 @@ it.effect.each([
 
     const settled = [yield* here.getSettings, yield* peer.settings.getSettings];
     expect(exchanged._tag).toBe(outcome);
+    expect(Object.keys(settled[0]!.everywhere).sort()).toEqual([
+      "ghqCloneLayout",
+      "laterMessageHoldMinutes",
+    ]);
     expect(
       settled.map(({ ghqCloneLayout, laterMessageHoldMinutes }) => [
         ghqCloneLayout,

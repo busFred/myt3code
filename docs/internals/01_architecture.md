@@ -32,9 +32,12 @@ read those. Apps and linked servers carry newer values to machines that were off
   (`base`). Otherwise its value becomes its difference, so an update never changes a machine.
 - A write without `everywhere` (phone app, older app, agent, hand edit) is a difference for that
   machine or project.
-- `SERVER_SETTINGS` lists what a server shares; `STAYS_HERE` in `everywhereStore.ts` lists what an
-  app keeps. Never share sign-ins, secrets, network access, folders or hardware. An entry needs the
-  same rights as an ordinary write of its setting.
+- [`everywhereSettingLists.ts`](../../packages/shared/src/everywhereSettingLists.ts) sorts every
+  setting on purpose. Sign-ins, secrets, network access, folders and hardware stay `here`. An entry
+  needs the same rights as an ordinary write of its setting.
+- **Connecting gives an app power over a server, never a server over the app's other machines.** A
+  `power` setting leaves an app only if it was chosen there, and a link's answer never carries one.
+  Apps read and write settings only on machines that are the user's own (`isOwnMachine`).
 
 ## Durable intent and side effects
 

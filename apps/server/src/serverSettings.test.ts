@@ -486,6 +486,39 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
+  it.effect("keeps a model of an account this machine lacks as chosen, and works around it", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      yield* fs.writeFileString(config.environmentIdPath, "here\n");
+      const model = { instanceId: "claude_elsewhere", model: "claude-opus-5-6" };
+      const setAt = "1970-01-01T00:00:00.000Z";
+      yield* serverSettings.updateSettings({
+        everywhere: {
+          defaultModelSelection: { value: model, setAt, base: null },
+          textGenerationModelSelection: {
+            value: model,
+            setAt,
+            base: { ...DEFAULT_SERVER_SETTINGS.textGenerationModelSelection } as Schema.Json,
+          },
+        },
+      });
+
+      // Read again as at the next start, through the next writes.
+      yield* serverSettings.updateSettings({ ghqCloneLayout: true });
+      const settings = yield* serverSettings.updateSettings({ keepAwakeWhileAgentsWork: false });
+      assert.notEqual(settings.textGenerationModelSelection.instanceId, model.instanceId);
+      assert.deepEqual(Object.keys(settings.everywhere).sort(), [
+        "defaultModelSelection",
+        "textGenerationModelSelection",
+      ]);
+      const saved = yield* decodeServerSettingsJson(yield* fs.readFileString(config.settingsPath));
+      assert.equal(saved.textGenerationModelSelection.instanceId, model.instanceId);
+      assert.equal(saved.defaultModelSelection?.instanceId, model.instanceId);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("refuses to save over a settings file it cannot parse", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;
