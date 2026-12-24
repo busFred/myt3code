@@ -1,5 +1,4 @@
 import {
-  AuthProvidersManageScope,
   AuthSettingsWriteScope,
   type EnvironmentId,
   type ProviderDriverKind,
@@ -16,7 +15,6 @@ import { useGT } from "gt-react";
 import { useState } from "react";
 
 import { deriveProviderModelsForDisplay } from "../../components/settings/ProviderInstanceCard";
-import { resolveProviderInstanceCopyTargets } from "../../components/settings/providerInstanceCopy.logic";
 import { toastManager } from "../../components/ui/toast";
 import {
   modelPreferencesFailure,
@@ -39,6 +37,7 @@ import {
   readModelList,
   resolveModelLists,
 } from "./modelLists";
+import { accountConfig, useAccountOnMachines } from "./useAccountOnMachines";
 
 /** Null is "Everywhere": every machine without a list of its own. */
 export type ModelListScope = EnvironmentId | null;
@@ -53,9 +52,6 @@ interface PendingList {
 const savedPreferences = (settings: ServerSettings) =>
   JSON.stringify([settings.favorites, settings.providerModelPreferences]);
 
-const readConfig = (config: unknown): Record<string, unknown> =>
-  config !== null && typeof config === "object" ? (config as Record<string, unknown>) : {};
-
 /**
  * One account's picker on every connected machine. This is the only place that decides how a list
  * travels between machines; `modelLists.ts` only says what a list means.
@@ -69,19 +65,12 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
   // The machines answer one after the other, and until the last did they would look different.
   const [pending, setPending] = useState<ReadonlyMap<EnvironmentId, PendingList>>(new Map());
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
-  const mutateInstance = useAtomCommand(serverEnvironment.mutateProviderInstance, {
-    reportFailure: false,
-  });
+  const { targets, editConfig } = useAccountOnMachines(instanceId, driver);
 
   const liveProvider = (environmentId: EnvironmentId) =>
     providers
       .get(environmentId)
       ?.find((provider) => provider.instanceId === instanceId && provider.driver === driver);
-  const { targets } = resolveProviderInstanceCopyTargets(
-    environments,
-    { environmentId: null, instanceId, driver },
-    (environmentId) => liveProvider(environmentId) !== undefined,
-  );
   const settingsOf = (environmentId: EnvironmentId) =>
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
       ?.settings;
@@ -93,7 +82,7 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
       customModels:
         driver === "antigravity"
           ? []
-          : readCustomModelEntries(readConfig(target.instance.config).customModels),
+          : readCustomModelEntries(accountConfig(target.instance).customModels),
     });
     const waiting = pending.get(target.environmentId);
     const isWaiting =
@@ -186,44 +175,19 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
   });
 
   /** Custom models are part of the account on each machine, not of the picker's list. */
-  const editCustomModels = async (
+  const editCustomModels = (
     scope: ModelListScope,
     edit: (models: ReadonlyArray<CustomModelDefinition>) => ReadonlyArray<CustomModelDefinition>,
-  ) => {
-    const reached = new Set(reachedBy(scope).map((machine) => machine.environmentId));
-    const failures = await Promise.all(
-      targets
-        .filter((target) => reached.has(target.environmentId))
-        .map(async ({ environmentId, label, instance, locks }) => {
-          if (locks?.configKeys.has("customModels")) return `${label}: ${locks.reason}`;
-          if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) {
-            return gt`${{ label }}: this connection can't change accounts there.`;
-          }
-          const config = readConfig(instance.config);
-          const before = readCustomModelEntries(config.customModels);
-          const after = edit(before);
-          if (after === before) return null;
-          return modelPreferencesFailure(
-            label,
-            await mutateInstance({
-              environmentId,
-              input: {
-                patch: {},
-                providerInstanceMutation: {
-                  operation: "upsert",
-                  instanceId,
-                  instance: {
-                    ...instance,
-                    config: { ...config, customModels: after.map(toCustomModelSetting) },
-                  },
-                },
-              },
-            }),
-          );
-        }),
+  ) =>
+    editConfig(
+      reachedBy(scope).map((machine) => machine.environmentId),
+      "customModels",
+      (saved) => {
+        const before = readCustomModelEntries(saved);
+        const after = edit(before);
+        return after === before ? saved : after.map(toCustomModelSetting);
+      },
     );
-    return report(failures);
-  };
 
   return {
     machines,
@@ -234,7 +198,7 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
         ? everywhere
         : (machines.find((machine) => machine.environmentId === scope)?.list ?? everywhere),
     save: (scope: ModelListScope, next: ModelList) => save(reachedBy(scope), next),
-    useEverywhereList: (environmentId: EnvironmentId) =>
+    matchEverywhere: (environmentId: EnvironmentId) =>
       save(
         machines.filter((machine) => machine.environmentId === environmentId),
         everywhere,
@@ -242,6 +206,12 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
     addCustomModel: (scope: ModelListScope, model: CustomModelDefinition) =>
       editCustomModels(scope, (models) =>
         models.some((entry) => entry.slug === model.slug) ? models : [...models, model],
+      ),
+    saveCustomModel: (scope: ModelListScope, model: CustomModelDefinition) =>
+      editCustomModels(scope, (models) =>
+        models.some((entry) => entry.slug === model.slug)
+          ? models.map((entry) => (entry.slug === model.slug ? model : entry))
+          : models,
       ),
     removeCustomModel: (scope: ModelListScope, slug: string) =>
       editCustomModels(scope, (models) =>
