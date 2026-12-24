@@ -188,9 +188,11 @@ export function forgetThread(
 /** The rest is kept for names and projects, which must always fit. */
 export const MAX_WORKSPACE_THREADS = (MAX_WORKSPACE_ENTRIES * 3) / 4;
 
-/** Whether one more thread can be added or hidden. */
-export const hasRoomForThread = (entries: EverywhereSettings) =>
+/** Whether that many more threads can be added or hidden. */
+export const hasRoomForThreads = (entries: EverywhereSettings, count: number) =>
   Object.keys(entries).filter((key) => {
     const parsed = parseWorkspaceEntryKey(key);
     return parsed !== null && "member" in parsed && parsed.member !== "project";
-  }).length < MAX_WORKSPACE_THREADS;
+  }).length +
+    count <=
+  MAX_WORKSPACE_THREADS;
