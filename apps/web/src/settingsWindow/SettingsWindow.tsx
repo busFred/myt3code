@@ -50,54 +50,60 @@ function SettingsWindowContent() {
   return (
     // Parts reused from the old pages read their target here; it always means every machine.
     <SettingsScopeProvider search={NO_SCOPE} onChange={keepScope}>
-      <title>{gt`Settings`}</title>
-      <div className="flex h-dvh min-h-0 w-full flex-col bg-background text-foreground">
-        {isElectron && settingsHaveOwnWindow() ? <TitleBar /> : null}
-        <div className="flex min-h-0 flex-1 max-sm:flex-col">
-          <nav
-            aria-label={gt`Settings`}
-            className="w-50 shrink-0 overflow-y-auto border-border bg-muted/35 px-2 py-2.5 max-sm:max-h-64 max-sm:w-full max-sm:border-b sm:border-e"
-          >
-            {settingsHaveOwnWindow() ? null : <BackToApp />}
-            <Input
-              type="search"
-              size="sm"
-              className="mb-2"
-              placeholder={gt`Search settings`}
-              aria-label={gt`Search settings`}
-              value={query}
-              onChange={(event) => setQuery(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Escape" || query === "") return;
-                event.stopPropagation();
-                setQuery("");
-              }}
-            />
-            <SettingsNav
-              current={searching ? null : location.page}
-              onOpen={(page) => {
-                if (isSettingsPageId(page)) go({ page });
-              }}
-            />
-          </nav>
-          <main
-            key={searching ? "search" : place}
-            data-settings-page-scroll
-            className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both px-5.5 pt-4.5 pb-8 max-sm:px-4"
-          >
-            <div className="mx-auto max-w-225">
-              {searching ? (
-                <SearchResults query={searchedQuery} onLeave={() => setQuery("")} onOpen={go} />
-              ) : (
-                <Suspense fallback={<Spinner className="mx-auto mt-8 size-4" />}>
-                  <PageComponent />
-                </Suspense>
-              )}
-            </div>
-          </main>
+      <EverywhereScope>
+        <title>{gt`Settings`}</title>
+        <div className="flex h-dvh min-h-0 w-full flex-col bg-background text-foreground">
+          {isElectron && settingsHaveOwnWindow() ? <TitleBar /> : null}
+          <div className="flex min-h-0 flex-1 max-sm:flex-col">
+            <nav
+              aria-label={gt`Settings`}
+              className="w-52 shrink-0 select-none overflow-y-auto border-border bg-muted/35 px-2 py-2.5 max-sm:max-h-64 max-sm:w-full max-sm:border-b sm:border-e"
+            >
+              {settingsHaveOwnWindow() ? null : <BackToApp />}
+              <Input
+                type="search"
+                size="sm"
+                className="mb-2"
+                placeholder={gt`Search settings`}
+                aria-label={gt`Search settings`}
+                value={query}
+                onChange={(event) => setQuery(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape" || query === "") return;
+                  event.stopPropagation();
+                  setQuery("");
+                }}
+              />
+              <SettingsNav
+                current={searching ? null : location.page}
+                onOpen={(page) => {
+                  if (isSettingsPageId(page)) go({ page });
+                }}
+              />
+            </nav>
+            <main
+              key={searching ? "search" : place}
+              data-settings-page-scroll
+              className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both px-5.5 pt-4.5 pb-8 max-sm:px-4"
+            >
+              <div className={fills ? "sm:flex sm:min-h-full sm:flex-col" : "mx-auto max-w-225"}>
+                {searching ? (
+                  <SearchResults query={searchedQuery} onLeave={() => setQuery("")} onOpen={go} />
+                ) : (
+                  <>
+                    {/* That page has a row of its own for it. */}
+                    {location.page === "machines-list" ? null : <MineNotice />}
+                    <Suspense fallback={<Spinner className="mx-auto mt-8 size-4" />}>
+                      <PageComponent />
+                    </Suspense>
+                  </>
+                )}
+              </div>
+            </main>
+          </div>
         </div>
-      </div>
-      <CloseWindowDialog />
+        <CloseWindowDialog />
+      </EverywhereScope>
     </SettingsScopeProvider>
   );
 }

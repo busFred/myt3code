@@ -262,12 +262,13 @@ function moveDrag(
 }
 
 export function moveThreadContextDrag(
-  point: Point,
+  point: SensorPoint,
   label: { title: string; count: number },
   paneThread: ScopedThreadRef | null = null,
 ) {
-  const tab = paneThread && ({ kind: "server", threadRef: paneThread } as const);
-  moveDrag({ ...point, view: window }, label, tab, true);
+  if (paneThread)
+    tabDrag(window, { kind: "server", threadRef: paneThread }, true).move(point, label);
+  else moveDrag({ ...point, view: window }, label, null, true);
 }
 
 export function endThreadContextDrag() {
@@ -276,13 +277,15 @@ export function endThreadContextDrag() {
 }
 
 export function dropThreadContext(
-  point: Point,
+  point: SensorPoint,
   threads: ReadonlyArray<ThreadContextDropRef>,
   onPane = false,
 ): boolean {
   const threadRef = threads[0];
   if (!threadRef) return false;
-  return dropThreads({ ...point, view: window }, threads, onPane && threads.length === 1);
+  if (onPane && threads.length === 1)
+    return tabDrag(window, { kind: "server", threadRef }, true).drop(point);
+  return dropThreads({ ...point, view: window }, threads, false);
 }
 
 function dropThreads(
@@ -301,29 +304,59 @@ function dropThreads(
   return true;
 }
 
-function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromSidebar: boolean) {
-  if (!event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
-  const source = eventDocument(event).defaultView ?? window;
-  const label = { title, count: 1 };
-  let mainShown = true;
-  let canHaveWindow = false;
+/** Drags a tab, or a session of the list, over every window and to one of its own. */
+function tabDrag(source: Window, target: PaneTab, fromSidebar: boolean) {
+  const layout = loadedVscodeLayout();
+  // Asked once per drag for a tab, as the main window cannot go away in the middle of it.
+  const mainShown = source === window || window.desktopBridge?.isMainWindowShown?.() !== false;
+  const staysInMain = layout?.staysInMainWindow(target) === true;
+  const canHaveWindow = layout?.canMoveToNewWindow(target) === true && !staysInMain;
   const isShown = (view: Window) => (view === window ? mainShown : !view.document.hidden);
-  const canDropIn = (view: Window) =>
-    view === window || loadedVscodeLayout()?.staysInMainWindow(target) !== true;
-  const dropTab = (point: WindowPoint) => {
+  const dropIn = (point: WindowPoint) => {
+    if (fromSidebar && target.kind === "server")
+      return dropThreads(point, [target.threadRef], true);
     const drop = findDropTarget(point, true, false);
-    if (drop && "pane" in drop) loadedVscodeLayout()?.dropChatPaneTab(target, drop.pane);
+    if (drop && "pane" in drop) layout?.dropChatPaneTab(target, drop.pane);
+    return true;
   };
   const moveToNewWindow = (at: Point) =>
-    loadedVscodeLayout()?.moveTabToNewWindow(
-      target,
-      loadedVscodeLayout()?.windowPositionsKnown() === false ? null : at,
-    );
+    layout?.moveTabToNewWindow(target, layout.windowPositionsKnown() === false ? null : at);
   const dropOutside = (point: SensorPoint) =>
     moveToNewWindow({
       x: point.screenX - NEW_WINDOW_GRIP.x,
       y: point.screenY - NEW_WINDOW_GRIP.y,
     });
+  return {
+    move: (point: SensorPoint, label: { title: string; count: number }) => {
+      const at = windowAt(source, point, isShown);
+      const spot = canHaveWindow ? (at && isOverNewWindowSpot(at) ? "over" : "shown") : null;
+      if (at && (at.view === window || !staysInMain))
+        moveDrag(at, label, target, fromSidebar, spot);
+      else {
+        setDropMarker(null);
+        setGhost({ x: point.x, y: point.y, view: source, newWindowSpot: spot, ...label });
+      }
+    },
+    drop: (point: SensorPoint): boolean => {
+      const at = windowAt(source, point, isShown);
+      if (at && canHaveWindow && isOverNewWindowSpot(at)) moveToNewWindow(newWindowPlace(at.view));
+      else if (at) return dropIn(at);
+      else if (!isElectron) return false;
+      else if (layout?.windowPositionsKnown() === false)
+        void windowPointerLandsIn(source).then((landed) =>
+          landed ? dropIn(landed) : dropOutside(point),
+        );
+      else dropOutside(point);
+      return true;
+    },
+  };
+}
+
+function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromSidebar: boolean) {
+  if (!event.isPrimary || event.button !== 0 || event.pointerType === "touch") return;
+  const source = eventDocument(event).defaultView ?? window;
+  const label = { title, count: 1 };
+  let drag: ReturnType<typeof tabDrag> | null = null;
   return new SidebarPointerSensor({
     event,
     active: target.kind === "draft" ? target.draftId : target.threadRef.threadId,
@@ -332,39 +365,14 @@ function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromS
       onAttach: () => {},
       onFinish: endThreadContextDrag,
       onMove: (point) => {
-        const at = windowAt(source, point, isShown);
-        const spot = canHaveWindow ? (at && isOverNewWindowSpot(at) ? "over" : "shown") : null;
-        if (at && canDropIn(at.view)) moveDrag(at, label, target, fromSidebar, spot);
-        else {
-          setDropMarker(null);
-          setGhost({ x: point.x, y: point.y, view: source, newWindowSpot: spot, ...label });
-        }
+        drag?.move(point, label);
         return true;
       },
-      onDrop: (point) => {
-        const at = windowAt(source, point, isShown);
-        if (fromSidebar && target.kind === "server")
-          return at !== null && dropThreads(at, [target.threadRef], true);
-        if (at && canHaveWindow && isOverNewWindowSpot(at))
-          moveToNewWindow(newWindowPlace(at.view));
-        else if (at) dropTab(at);
-        else if (!isElectron) return false;
-        else if (loadedVscodeLayout()?.windowPositionsKnown() === false)
-          void windowPointerLandsIn(source).then((landed) =>
-            landed ? dropTab(landed) : dropOutside(point),
-          );
-        else dropOutside(point);
-        return true;
-      },
+      onDrop: (point) => drag?.drop(point) ?? false,
     },
     onStart: () => {
-      // Asked once, as the main window cannot go away in the middle of a drag.
-      if (source !== window) mainShown = window.desktopBridge?.isMainWindowShown?.() !== false;
-      if (fromSidebar) return;
-      loadedVscodeLayout()?.keepChatPaneTab(target);
-      canHaveWindow =
-        loadedVscodeLayout()?.canMoveToNewWindow(target) === true &&
-        loadedVscodeLayout()?.staysInMainWindow(target) === false;
+      if (!fromSidebar) loadedVscodeLayout()?.keepChatPaneTab(target);
+      drag = tabDrag(source, target, fromSidebar);
     },
     onMove: () => {},
     onPending: () => {},

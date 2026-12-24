@@ -249,7 +249,7 @@ import {
   restrictBelowSidebarLabel,
   restrictCarriedRowsToScrollContent,
 } from "./Sidebar.drag";
-import { SidebarPointerSensor } from "./Sidebar.pointer";
+import { type SensorPoint, SidebarPointerSensor } from "./Sidebar.pointer";
 import { createSidebarListMotion } from "./Sidebar.motion";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
@@ -2346,6 +2346,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     folderMoveRowRef.current = row;
   };
   const pointerOutsideThreadList = (point: { x: number; y: number }) => {
+    // Another window can be below or above this one, in line with the list.
+    if (point.y < 0 || point.y > window.innerHeight) return true;
     // Search results replace the thread list, so only one of them is mounted.
     const bounds = (threadListRef.current ?? searchResultsListRef.current)?.getBoundingClientRect();
     return bounds !== undefined && (point.x < bounds.left || point.x > bounds.right);
@@ -2357,7 +2359,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     scroll.outside = true;
     if (scroll.viewport.scrollTop !== scroll.top) scroll.viewport.scrollTop = scroll.top;
   };
-  const moveThreadContextDrag = (point: { x: number; y: number }) => {
+  const moveThreadContextDrag = (point: SensorPoint) => {
     // Search results cannot reorder, so their context preview starts inside the list.
     const contextDrag = searchResultsListRef.current !== null || pointerOutsideThreadList(point);
     const scroll = dragScrollRef.current;
@@ -2402,7 +2404,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     );
     return true;
   };
-  const dropThreadContextDrag = (point: { x: number; y: number }) => {
+  const dropThreadContextDrag = (point: SensorPoint) => {
     const folderMove = resolveFolderMove(point);
     if (folderMove) {
       const { thread, projectId } = folderMove;
