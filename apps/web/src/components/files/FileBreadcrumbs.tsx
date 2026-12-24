@@ -384,7 +384,7 @@ function useFoldedCrumbCount(crumbKey: string, currentIndex: number) {
         widths.set(id, width);
         return { id, width };
       });
-      const { overflowing } = fitToolbar({
+      const overflowing = fitToolbar({
         available: viewport.clientWidth,
         gap: 0,
         menuWidth: FOLDED_FOLDERS_WIDTH,

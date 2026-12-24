@@ -38,6 +38,7 @@ import {
   isPinnedSectionBoundary,
   useSetEnvironmentPinned,
 } from "../hooks/useEnvironmentPin";
+import { useLayoutMode } from "../hooks/useSettings";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { shortcutLabelForCommand } from "../keybindings";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
@@ -77,6 +78,7 @@ import {
   THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
 } from "./chat/threadDetailsPanelStyles";
 import { ComposerControl } from "./chat/ComposerControl";
+import { ThreadFolderControl } from "./chat/ThreadFolderControl";
 import {
   Menu,
   MenuGroup,
@@ -155,7 +157,10 @@ interface BranchToolbarProps {
   showGitControls: boolean;
   /** False when the project folder has no branch of its own to pick. Defaults to `showGitControls`. */
   showBranchControls?: boolean;
-  branchInHeader?: boolean;
+  /** A started thread's folder opens its moves and path, in place of the workspace choice. */
+  folderMenu?: boolean;
+  /** Takes the thread's pull request and issues, which otherwise stand beside the branch. */
+  linkedItemsTarget?: HTMLElement | null;
   draftId?: DraftId;
   onEnvModeChange: (mode: EnvMode) => void;
   envMode: EnvMode;
@@ -235,8 +240,6 @@ interface RunContextSelectorProps {
   addTargets: readonly AddProjectTarget[];
   onAddToMachine: (environmentId: EnvironmentId) => void;
   onContinueElsewhere: (() => void) | undefined;
-  /** No branch follows it in the strip, so its label may take the whole row. */
-  fillsStrip?: boolean;
 }
 
 const RunContextSelector = memo(function RunContextSelector({
@@ -263,7 +266,6 @@ const RunContextSelector = memo(function RunContextSelector({
   addTargets,
   onAddToMachine,
   onContinueElsewhere,
-  fillsStrip = false,
 }: RunContextSelectorProps) {
   const gt = useGT();
   const m = useMessages();
@@ -394,10 +396,7 @@ const RunContextSelector = memo(function RunContextSelector({
             <ComposerControl
               size="xs"
               onClick={onContinueElsewhere}
-              className={cn(
-                "min-w-0 flex-initial justify-start",
-                fillsStrip ? "max-w-full" : "max-w-[48%]",
-              )}
+              className="min-w-0 max-w-[48%] flex-initial justify-start"
               data-composer-shortcut="composer.host"
               data-composer-context-control
             />
@@ -415,7 +414,7 @@ const RunContextSelector = memo(function RunContextSelector({
       <span
         className={cn(
           "inline-flex h-7 min-w-0 flex-initial items-center justify-start gap-1 rounded-md border border-transparent px-1.75 font-normal text-foreground text-sm sm:h-6 sm:text-xs",
-          isPanel || fillsStrip ? "max-w-full" : "max-w-[48%]",
+          isPanel ? "max-w-full" : "max-w-[48%]",
           isPanel && THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
         )}
         onContextMenu={handleContextMenu}
@@ -431,11 +430,7 @@ const RunContextSelector = memo(function RunContextSelector({
     <Menu open={menuOpen} onOpenChange={setMenuOpen}>
       <MenuTrigger
         render={isPanel ? <ThreadDetailsControl part="select" /> : <ComposerControl size="xs" />}
-        className={
-          isPanel
-            ? undefined
-            : cn("min-w-0 flex-initial justify-start", fillsStrip ? "max-w-full" : "max-w-[48%]")
-        }
+        className={isPanel ? undefined : "min-w-0 max-w-[48%] flex-initial justify-start"}
         onContextMenu={handleContextMenu}
         onMouseDownCapture={
           isPanel
@@ -793,7 +788,8 @@ export const BranchToolbar = memo(function BranchToolbar({
   isServerThread,
   showGitControls,
   showBranchControls = showGitControls,
-  branchInHeader = false,
+  folderMenu = false,
+  linkedItemsTarget,
   draftId,
   onEnvModeChange,
   envMode,
@@ -813,6 +809,7 @@ export const BranchToolbar = memo(function BranchToolbar({
   trailing,
 }: BranchToolbarProps) {
   const m = useMessages();
+  const vscodeLayout = useLayoutMode() === "vscode";
   const branchSelectorRef = useRef<BranchToolbarBranchSelectorHandle>(null);
   const threadRef = scopeThreadRef(environmentId, threadId);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
@@ -893,6 +890,8 @@ export const BranchToolbar = memo(function BranchToolbar({
 
   if (!activeProject) return null;
 
+  const offersWorkspace = showGitControls && !folderMenu;
+  const branchBesideFolder = vscodeLayout && showGitControls && showBranchControls;
   const startsNewWorktree =
     showGitControls && effectiveEnvMode === "worktree" && activeWorktreePath === null;
   const offersRepositoryChoice =
@@ -977,17 +976,17 @@ export const BranchToolbar = memo(function BranchToolbar({
       data-compact={labelsOverflow ? "" : undefined}
       className="gap-1 text-xs font-normal text-foreground"
     >
-      {showGitControls ? (
+      {offersWorkspace ? (
         <div className="contents @xl/composer-surface:hidden">
-          <RunContextSelector {...runContextProps} fillsStrip={branchInHeader} />
+          <RunContextSelector {...runContextProps} />
         </div>
       ) : null}
-      {showGitControls || showEnvironmentIndicator ? (
+      {offersWorkspace || folderMenu || showEnvironmentIndicator ? (
         <div
           className={cn(
             "min-h-7 min-w-10 items-center gap-1 sm:min-h-6",
-            showGitControls ? "hidden @xl/composer-surface:flex" : "flex",
-            "flex-1",
+            offersWorkspace ? "hidden @xl/composer-surface:flex" : "flex",
+            branchBesideFolder ? "flex-initial" : "flex-1",
           )}
         >
           {showEnvironmentIndicator && availableEnvironments && (
@@ -1001,8 +1000,9 @@ export const BranchToolbar = memo(function BranchToolbar({
                 {...(showEnvironmentPicker ? { onEnvironmentChange } : {})}
                 {...(addTargets.length > 0 ? { onAddToMachine: () => onAddToMachine(null) } : {})}
                 onContinueElsewhere={onContinueElsewhere}
+                tooltipNamesMachine={vscodeLayout}
               />
-              {showGitControls ? (
+              {offersWorkspace || folderMenu ? (
                 <Separator
                   orientation="vertical"
                   className="mx-0.5 h-3.5!"
@@ -1011,7 +1011,17 @@ export const BranchToolbar = memo(function BranchToolbar({
               ) : null}
             </>
           )}
-          {showGitControls ? (
+          {folderMenu ? (
+            <ThreadFolderControl
+              threadRef={threadRef}
+              envMode={effectiveEnvMode}
+              worktreePath={activeWorktreePath}
+              workspaceRoot={activeProject.workspaceRoot}
+              isScratch={activeProject.isScratch === true}
+              isCheckout={showBranchControls}
+              projectIsRepository={showGitControls}
+            />
+          ) : offersWorkspace ? (
             <BranchToolbarEnvModeSelector
               forceNewWorktree={forceNewWorktree}
               envLocked={envModeLocked}
@@ -1046,11 +1056,15 @@ export const BranchToolbar = memo(function BranchToolbar({
                 )}
           </span>
         ) : null
-      ) : branchInHeader ? null : (
+      ) : (
         <BranchToolbarBranchSelector
+          linkedItemsTarget={linkedItemsTarget}
           forceNewWorktree={forceNewWorktree}
           ref={branchSelectorRef}
-          className="min-w-0 flex-initial justify-end @xl/composer-surface:ml-auto"
+          className={cn(
+            "min-w-0",
+            branchBesideFolder ? "flex-1" : "flex-initial justify-end @xl/composer-surface:ml-auto",
+          )}
           environmentId={environmentId}
           threadId={threadId}
           {...(draftId ? { draftId } : {})}
@@ -1064,7 +1078,12 @@ export const BranchToolbar = memo(function BranchToolbar({
           {...(onComposerFocusRequest ? { onComposerFocusRequest } : {})}
         />
       )}
-      {trailing}
+      {vscodeLayout && trailing ? (
+        // Boxed, so the strip counts its padding when it decides on labels or icons.
+        <div className="ms-auto flex shrink-0">{trailing}</div>
+      ) : (
+        trailing
+      )}
       <ChatColumnsControl />
     </ComposerSurface.ContextStrip>
   );

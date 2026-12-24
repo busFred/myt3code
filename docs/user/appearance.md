@@ -16,7 +16,7 @@ To replace the desktop interface with your own build or try live edits, see [Cus
 
 On web and desktop, choose **Settings → Appearance → Layout → VS Code-like** to switch to a sessions list with nested chats. Each group can hold tabs from any session. There is no right panel: files, diffs, terminals, browsers, and other tools open as tabs beside your chats. Choose **VS Code Modern** in the theme picker to match VS Code's colors in light or dark mode.
 
-The chat header shows the branch, the folder, changes, and machine load. The folder icon stands for the project folder or a worktree; hover over it for the path, or click it to [move the thread](./thread-sidebar.md#move-a-thread-between-the-project-folder-and-a-worktree). Double-click the title to rename the thread. The **⋯** button opens the project in your editor or file manager, finds text in the thread, and has every action of the thread. Whatever does not fit in a narrow header moves into the same menu. Check context use in the composer or hover over **Usage** in the sidebar to see subscription limits.
+The chat header shows changes, linked pull requests and issues, and machine load. The machine, folder, and branch are below the composer. In a started thread, click the folder to [move the thread](./thread-sidebar.md#move-a-thread-between-the-project-folder-and-a-worktree) or copy the path. Double-click the title to rename the thread. The **⋯** button opens the project in your editor or file manager, finds text in the thread, and has every action of the thread. Whatever does not fit in a narrow header moves into the same menu. Check context use in the composer or hover over **Usage** in the sidebar to see subscription limits.
 
 In the sessions list, the dot on an agent's icon shows a chat's status: blue is working, yellow needs you, green is a new answer, red failed, and an empty ring waits for something else. Hover over the row to read the status and the machine. A project's dot shows its most urgent chat. Settled side chats and finished subagents fold into a **Settled** line under their session.
 
@@ -57,7 +57,7 @@ On web and desktop, a wide chat can show its messages in columns, like a newspap
 
 ## Composer context
 
-Git-backed projects show branch and worktree controls below the composer before the first message. Turn on **Settings → Appearance → Composer context** (web and desktop) to keep those controls visible after the thread starts. The VS Code-like layout shows them in the chat header instead.
+Git-backed projects show branch and worktree controls below the composer before the first message. Turn on **Settings → Appearance → Composer context** (web and desktop) to keep those controls visible after the thread starts. The VS Code-like layout always shows them.
 
 ## Math
 

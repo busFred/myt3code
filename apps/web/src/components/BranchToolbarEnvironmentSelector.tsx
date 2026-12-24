@@ -38,6 +38,8 @@ interface BranchToolbarEnvironmentSelectorProps {
   onAddToMachine?: (() => void) | undefined;
   /** Moves a started thread, whose machine is otherwise fixed. */
   onContinueElsewhere?: (() => void) | undefined;
+  /** For a started thread, whose name here can shrink to an icon. */
+  tooltipNamesMachine?: boolean;
 }
 
 // Action values cannot collide with server-minted environment IDs.
@@ -54,6 +56,7 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
   onEnvironmentChange,
   onAddToMachine,
   onContinueElsewhere,
+  tooltipNamesMachine = false,
 }: BranchToolbarEnvironmentSelectorProps) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
@@ -112,6 +115,9 @@ export const BranchToolbarEnvironmentSelector = memo(function BranchToolbarEnvir
           }
           label={
             <>
+              {tooltipNamesMachine && activeEnvironment ? (
+                <div>{activeEnvironment.label}</div>
+              ) : null}
               {gt`Continue on another machine`}
               {shortcutLabel ? ` · ${shortcutLabel}` : null}
             </>

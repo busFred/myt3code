@@ -139,7 +139,7 @@ On web and desktop, subagents, side chats, and [threads on linked machines](./re
 
 ## Move a thread between the project folder and a worktree
 
-In the VS Code-like layout on web and desktop, click the folder icon beside the branch in the chat header.
+In the VS Code-like layout on web and desktop, click the folder below the composer.
 
 - **Move to a new worktree…** creates a worktree on a new branch named after the thread, starting from the last local commit, and runs the project's setup script.
 - **Move back to the project folder** returns the thread to the project's own folder. The worktree and its branch stay.
