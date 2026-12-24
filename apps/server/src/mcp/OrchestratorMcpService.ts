@@ -3353,7 +3353,8 @@ const make = Effect.gen(function* () {
       };
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {
-      const title = firstLineTitle(input.title);
+      // The child receives more than the caller wrote (taskPrompt), so name it after the latter.
+      const title = firstLineTitle(input.title) ?? (promptTitle(input.task) || undefined);
       const environmentId =
         input.target === undefined
           ? undefined

@@ -462,24 +462,29 @@ it.effect("an agent cannot answer a question its own thread asked", () =>
 );
 
 it.effect(
-  "open_side_chat asks the question in a fork of the calling thread, not of a subagent",
+  "open_side_chat asks the question in a fork of the calling thread; a subagent cannot ask the user",
   () => {
     const subagentId = ThreadId.make("mcp-core-subagent");
     const root = McpToolAccessTestkit.liveThreadShell(threadId);
     const dispatched: Array<OrchestrationV2ServerCommand> = [];
     return Effect.gen(function* () {
       const server = yield* McpServer.McpServer;
+      const call = (caller: ThreadId, name: string, input: Record<string, unknown>) =>
+        server.callTool({ name, arguments: input }).pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, {
+            ...scope,
+            thread: { ...scope.thread!, threadId: caller },
+          }),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
       const open = (caller: ThreadId) =>
-        server
-          .callTool({ name: "open_side_chat", arguments: { question: "Why three retries?" } })
-          .pipe(
-            Effect.provideService(McpInvocationContext.McpInvocationContext, {
-              ...scope,
-              thread: { ...scope.thread!, threadId: caller },
-            }),
-            Effect.provideService(McpSchema.McpServerClient, client),
-          );
+        call(caller, "open_side_chat", { question: "Why three retries?" });
       expect(declaredFailure(yield* open(subagentId))).toMatchObject({ code: "invalid_request" });
+      const asked = yield* call(subagentId, "ask_user", {
+        questions: [{ question: "Cents or dollars?" }],
+        assumption: "Cents.",
+      });
+      expect(declaredFailure(asked)).toMatchObject({ code: "invalid_request" });
       expect(dispatched).toEqual([]);
 
       const opened = yield* open(threadId);

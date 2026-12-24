@@ -47,7 +47,7 @@ const cardText = (maxLength: number) => TrimmedNonEmptyString.check(Schema.isMax
 
 const AskUserTool = Tool.make("ask_user", {
   description:
-    "Show the user a question card without waiting. Keep it short: one or two plain sentences, options of a few words. Returns at once: go on with your assumption. The answer comes later as a message that repeats the question; a dismissed card sends nothing. If you cannot safely go on without the answer, use your blocking question tool instead.",
+    "Show the user a question card without waiting. Keep it short: one or two plain sentences, options of a few words. Returns at once: go on with your assumption. The answer comes later as a message that repeats the question; a dismissed card sends nothing. If you cannot safely go on without the answer, use your blocking question tool instead. Not for subagents: put the question in your result.",
   parameters: Schema.Struct({
     questions: Schema.Array(
       Schema.Struct({
@@ -83,7 +83,7 @@ const AskUserTool = Tool.make("ask_user", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, false)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenOutsideUserThreads)
   // Behind ToolSearch it loses to Claude Code's own AskUserQuestion, which always blocks.
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
 
@@ -109,6 +109,6 @@ const OpenSideChatTool = Tool.make("open_side_chat", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, false)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenOutsideUserThreads);
 
 export const MessageToolkit = Toolkit.make(SendToUserTool, AskUserTool, OpenSideChatTool);
