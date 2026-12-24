@@ -316,23 +316,59 @@ it.effect(
     ),
 );
 
-it.effect("a check that finds nothing settles its thread and still comes back", () =>
+it.effect.each([
+  ["a check that found nothing", {}],
+  ["the inactivity rule", { settledAt: DateTime.makeUnsafe(START - 3_600_000) }],
+] as const)("a thread settled by %s leaves its checks running, past a restart too", ([, settled]) =>
+  world(({ boot, seedThread }) =>
+    Effect.gen(function* () {
+      const autoSettle = Effect.fnUntraced(function* (server: Effect.Success<typeof boot>) {
+        yield* server.dispatch({
+          type: "thread.auto-settle",
+          snapshotAt: yield* DateTime.now,
+          keepsChecks: true,
+          ...settled,
+        });
+      });
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const server = yield* boot;
+          yield* seedThread(server);
+          yield* server.save("hourly");
+          yield* autoSettle(server);
+          expect((yield* server.read("hourly")).enabled).toBe(true);
+        }),
+      );
+      const server = yield* boot;
+      yield* server.pollAt("10:00:05");
+      expect(yield* server.read("hourly")).toEqual({
+        enabled: true,
+        nextRunAt: at("11:00:00"),
+        runCount: 1,
+      });
+    }),
+  ),
+);
+
+it.effect("settling or archiving by hand pauses the checks an idle thread kept", () =>
   world(({ boot, seedThread }) =>
     Effect.gen(function* () {
       const server = yield* boot;
       yield* seedThread(server);
-      yield* server.save("quiet");
+      yield* server.save("hourly");
       yield* server.dispatch({
         type: "thread.auto-settle",
         snapshotAt: yield* DateTime.now,
-        afterQuietRun: true,
+        settledAt: DateTime.makeUnsafe(START - 3_600_000),
+        keepsChecks: true,
       });
-      expect((yield* server.read("quiet")).enabled).toBe(true);
-      yield* server.pollAt("10:00:05");
-      expect((yield* server.read("quiet")).runCount).toBe(1);
-      // Someone settling the same thread means it.
+      yield* server.save("hourly", { title: "Edited while idle" });
+      yield* server.dispatch({ type: "thread.archive" });
+      expect(yield* server.read("hourly")).toEqual({ ...PAUSED, runCount: 0 });
+      yield* server.dispatch({ type: "thread.unarchive" });
+      expect((yield* server.read("hourly")).enabled).toBe(true);
       yield* server.dispatch(settle);
-      expect(yield* server.read("quiet")).toEqual({ ...PAUSED, runCount: 1 });
+      expect(yield* server.read("hourly")).toEqual({ ...PAUSED, runCount: 0 });
     }),
   ),
 );

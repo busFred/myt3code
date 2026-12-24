@@ -145,12 +145,13 @@ vp run check packages/shared/src/everywhereSettingLists.ts
 vp test run packages/shared/src/everywhereSettings.test.ts apps/web/src/settingsWindow/everywhere/appCopy.test.ts apps/server/src/keybindings.test.ts
 ```
 
-**Settling pauses repeating checks:** settling or archiving a thread, in every way, holds back the
-interval and fixed-time tasks that wake it, and reopening it lets exactly those go on. Upstream lets
-them wake settled threads. Expect passing tests:
+**Settling pauses repeating checks:** settling a thread (by a person, an agent or a merged or closed pull
+request) or archiving it holds back the interval and fixed-time tasks that wake it, and reopening it
+lets exactly those go on. The inactivity rule and a quiet run settle without pausing. Upstream lets
+tasks wake every settled thread. Expect passing tests:
 
 ```bash
-vp test run apps/server/src/scheduledTasks/ScheduledTaskService.settling.test.ts
+vp test run apps/server/src/scheduledTasks/ScheduledTaskService.settling.test.ts apps/server/src/orchestration-v2/ThreadSettlementService.test.ts
 ```
 
 **Settings are a window of their own, one set of pages:** the desktop app opens a separate window,
