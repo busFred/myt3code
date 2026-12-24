@@ -51,6 +51,7 @@ export const SERVER_SETTING_TRAVEL = {
   holdAgentMessages: "shared",
   laterMessageHoldMinutes: "shared",
   subagentResultHoldMinutes: "shared",
+  remindUnaskedQuestions: "shared",
   promptSuggestionsEnabled: "shared",
   snoozePresets: "shared",
   snoozeLimitedThreads: "shared",

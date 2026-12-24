@@ -110,6 +110,7 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import { planRefusedTryWithdrawal } from "./refusedLimitTry.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import * as QuestionReminder from "./QuestionReminder.ts";
 import {
   ContextHandoffBackgroundWorkError,
   knownProviderFailureMessage,
@@ -3809,6 +3810,19 @@ export const layer: Layer.Layer<
             }),
           ),
         loadUnsettledWork: runControls.loadUnsettledWork,
+        planQuestionReminder: () =>
+          QuestionReminder.planQuestionReminder({
+            run: runningRun,
+            capabilities: session.providerSession.capabilities,
+          }).pipe(
+            Effect.map((read) =>
+              read === undefined ? undefined : QuestionReminder.withoutReminderOnFailure([])(read),
+            ),
+            QuestionReminder.withoutReminderOnFailure(undefined),
+            Effect.provideService(ProjectionStore.ProjectionStoreV2, projectionStore),
+            Effect.provideService(IdAllocator.IdAllocatorV2, idAllocator),
+            Effect.provideService(ServerSettings.ServerSettingsService, serverSettings),
+          ),
         // A delegated run waits for its launch, so it can also wait again.
         ...(admissionValid === undefined && run.limitTryOfRunId === undefined
           ? {}

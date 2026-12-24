@@ -130,6 +130,16 @@ Accepted limits:
 - Phone apps without `heldUntil` show a held message or result as a paused queue. Resuming it there
   only starts it early.
 
+## Questions without a card
+
+A turn that ends with a question no card asks gets one more turn that says so
+([`QuestionReminder.ts`](../../apps/server/src/orchestration-v2/QuestionReminder.ts)). Its run is
+queued in the write that ends the turn: a reaction to that write would let every client show and
+announce the thread as finished first. The reminder is an ordinary server wake, so it shares a turn
+with waiting results. It is dropped once the user writes, and recovery starts it instead of holding
+it, because nobody would resume it. Its message id marks it, so the answer to it, also after a
+restart or in a joined turn, is never reminded again.
+
 ## Desktop process isolation
 
 Native modules never load on the Electron main process startup path. Native capabilities that can
