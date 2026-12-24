@@ -1,7 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
-import { type PreviewEvent, ThreadId } from "@t3tools/contracts";
+import { type PreviewEvent, type PreviewOpenInput, ThreadId } from "@t3tools/contracts";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
@@ -31,9 +32,9 @@ const collectEvents = Effect.gen(function* () {
 }).pipe(Effect.withSpan("preview.test.collectEvents"));
 
 const layer = PreviewManager.layer.pipe(
-  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-preview-manager-" })),
-  Layer.provide(NodeCrypto.layer),
-  Layer.provide(NodeServices.layer),
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-preview-manager-" })),
+  Layer.provideMerge(NodeCrypto.layer),
+  Layer.provideMerge(NodeServices.layer),
 );
 
 it.layer(layer)("PreviewManager", (it) => {
@@ -227,6 +228,59 @@ it.layer(layer)("PreviewManager", (it) => {
 
       const list = yield* manager.list({ threadId });
       expect(list.sessions.map((s) => s.tabId)).toEqual([b.tabId]);
+    }),
+  );
+
+  it.effect("keeps the pages a desktop app draws through a restart, and no others", () =>
+    Effect.gen(function* () {
+      const threadId = freshThreadId();
+      /** One run of the server, on the same files each time. */
+      const run = <A, E>(
+        desktopBrowserFd: number | undefined,
+        use: (manager: PreviewManager.PreviewManager["Service"]) => Effect.Effect<A, E>,
+      ) =>
+        Effect.flatMap(Layer.build(Layer.fresh(PreviewManager.layer)), (context) =>
+          use(Context.get(context, PreviewManager.PreviewManager)),
+        ).pipe(
+          Effect.updateService(ServerConfig.ServerConfig, (config) => ({
+            ...config,
+            desktopBrowserFd,
+          })),
+          Effect.scoped,
+        );
+      const pages = yield* run(3, (manager) =>
+        Effect.gen(function* () {
+          const open = (port: number, options: Partial<PreviewOpenInput> = {}) =>
+            manager.open({ threadId, url: `http://localhost:${port}`, ...options });
+          const closed = yield* open(3000);
+          const headless = yield* open(3001, { runtime: "server" });
+          yield* manager.markHeadless({ threadId, tabId: headless.tabId });
+          yield* open(3002, { runtime: "server", reveal: false });
+          const kept = [yield* open(3003), yield* open(3004, { runtime: "server" })];
+          yield* manager.close({ threadId, tabId: closed.tabId });
+          return kept;
+        }),
+      );
+      const listed = (manager: PreviewManager.PreviewManager["Service"]) =>
+        manager.list({ threadId }).pipe(Effect.map(({ sessions }) => sessions));
+      const restored = yield* run(3, (manager) =>
+        Effect.gen(function* () {
+          const sessions = yield* listed(manager);
+          expect((yield* manager.open({ threadId })).tabId).not.toBe(pages[0]!.tabId);
+          return sessions;
+        }),
+      );
+      expect(restored.map(({ tabId }) => tabId).toSorted()).toEqual(
+        pages.map(({ tabId }) => tabId).toSorted(),
+      );
+      expect(restored.map(({ navStatus }) => navStatus)).toEqual(
+        expect.arrayContaining(pages.map(({ navStatus }) => navStatus)),
+      );
+      // Without a desktop app, nothing draws a page of the server's kind.
+      const alone = yield* run(undefined, listed);
+      expect(alone.some(({ runtime }) => runtime === "server")).toBe(false);
+      yield* run(3, (manager) => manager.close({ threadId }));
+      expect(yield* run(3, listed)).toEqual([]);
     }),
   );
 });

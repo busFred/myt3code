@@ -52,6 +52,7 @@ import { environmentSummaries } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
 import { readRouterThread } from "../threadRoutes";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
+import { loadedVscodeLayout } from "../vscodeLayout";
 import { getClientSettings, useClientSettings } from "./useSettings";
 import { getLocalStorageItem, useLocalStorage } from "./useLocalStorage";
 import * as Schema from "effect/Schema";
@@ -275,9 +276,33 @@ export function createNewThreadHandler(router: AnyRouter) {
     const hasEnvModeOption = options?.envMode !== undefined;
     const hasStartFromOriginOption = options?.startFromOrigin !== undefined;
     const group = options?.group;
-    const storedDraftThread = options?.openInPane
+    const projectDraftThread = options?.openInPane
       ? null
       : getDraftSessionByLogicalProjectKey(logicalProjectKey, group?.id);
+    // An empty chat another window shows stays there; the window that asks uses its own.
+    const ownDraftIds =
+      projectDraftThread !== null &&
+      !hasContent(projectDraftThread.draftId) &&
+      getClientSettings().layoutMode === "vscode"
+        ? (loadedVscodeLayout()?.draftsApartFrom(projectDraftThread.draftId) ?? null)
+        : null;
+    const storedDraftThread =
+      ownDraftIds === null
+        ? projectDraftThread
+        : (ownDraftIds
+            .filter((id) => !hasContent(id))
+            .flatMap((draftId) => {
+              const session = getDraftSession(draftId);
+              return session ? [{ ...session, draftId }] : [];
+            })
+            .find(
+              (session) =>
+                session.logicalProjectKey === projectDraftThread?.logicalProjectKey &&
+                session.group?.id === group?.id,
+            ) ?? null);
+    // The project keeps its one draft: taking its place would remove the other window's tab.
+    const independent =
+      options?.openInPane || ownDraftIds !== null ? { independent: true } : undefined;
     const storedDraftThreadRef = storedDraftThread
       ? scopeThreadRef(storedDraftThread.environmentId, storedDraftThread.threadId)
       : null;
@@ -350,6 +375,7 @@ export function createNewThreadHandler(router: AnyRouter) {
           emptyStoredDraftThread.draftId,
           {
             threadId: emptyStoredDraftThread.threadId,
+            ...independent,
             ...workspaceContext,
             ...(!isDraftAlreadyOpen ? { runtimeMode: defaultRuntimeMode } : {}),
             ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
@@ -400,6 +426,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, currentRouteTarget.draftId, {
         threadId: latestActiveDraftThread.threadId,
         createdAt: latestActiveDraftThread.createdAt,
+        ...independent,
         runtimeMode: latestActiveDraftThread.runtimeMode,
         interactionMode: latestActiveDraftThread.interactionMode,
         ...pickExplicitWorkspaceOptions(options),
@@ -420,7 +447,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, draftId, {
         threadId,
         createdAt,
-        ...(options?.openInPane ? { independent: true } : {}),
+        ...independent,
         branch: options?.branch ?? null,
         worktreePath: options?.worktreePath ?? null,
         envMode: initialEnvMode,

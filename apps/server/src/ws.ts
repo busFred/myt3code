@@ -280,6 +280,7 @@ import * as KnownWorkspaces from "./workspace/KnownWorkspaces.ts";
 import * as WorkspaceFileSystem from "./workspace/WorkspaceFileSystem.ts";
 import { readWorkflowScript } from "./orchestration-v2/workflowScriptQuery.ts";
 import * as WorkspacePaths from "./workspace/WorkspacePaths.ts";
+import * as WorkspaceSearchIndex from "./workspace/WorkspaceSearchIndex.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
 import * as VcsProvisioningService from "./vcs/VcsProvisioningService.ts";
 import * as GitWorkflowService from "./git/GitWorkflowService.ts";
@@ -1097,6 +1098,7 @@ function projectEntriesFailureContext(error: WorkspaceEntries.WorkspaceEntriesEr
   readonly normalizedCwd?: string;
   readonly timeout?: string;
   readonly detail?: string;
+  readonly message?: string;
 } {
   switch (error._tag) {
     case "WorkspaceRootNotExistsError":
@@ -1131,6 +1133,9 @@ function projectEntriesFailureContext(error: WorkspaceEntries.WorkspaceEntriesEr
         failure: "search_index_create_failed",
         normalizedCwd: error.cwd,
         detail: error.reason,
+        ...(error.reason === WorkspaceSearchIndex.WINDOWS_RUNTIME_MISSING
+          ? { message: error.reason }
+          : {}),
       };
     case "WorkspaceSearchIndexScanTimedOut":
       return {

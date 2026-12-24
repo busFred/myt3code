@@ -53,6 +53,9 @@ export const FileFinderCreate = Context.Reference<(typeof FileFinder)["create"]>
   },
 );
 
+/** What the user reads when fff's library, which needs this runtime, does not load on Windows. */
+export const WINDOWS_RUNTIME_MISSING = "File search needs Microsoft's Visual C++ Redistributable.";
+
 // A glob intersects existing extension constraints; fff ORs bare `*.ext` constraints together.
 const IMAGE_SEARCH_CONSTRAINT = `**/*.{${PROJECT_FAVICON_EXTENSIONS.map((extension) =>
   extension.slice(1).replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`),
@@ -1469,6 +1472,7 @@ const createFinder = Effect.fn("WorkspaceSearchIndex.createFinder")(function* (
   variant: WorkspaceSearchIndexVariant,
 ) {
   const create = yield* FileFinderCreate;
+  const hostIsWindows = yield* HostProcess.isWindows;
   const result = yield* Effect.try({
     try: () =>
       create({
@@ -1481,7 +1485,8 @@ const createFinder = Effect.fn("WorkspaceSearchIndex.createFinder")(function* (
     catch: (cause) =>
       new WorkspaceSearchIndexCreateFailed({
         cwd,
-        reason: "FileFinder.create threw unexpectedly.",
+        // Create reports its own failures, so it throws only when its library does not load.
+        reason: hostIsWindows ? WINDOWS_RUNTIME_MISSING : "FileFinder.create threw unexpectedly.",
         cause,
       }),
   });

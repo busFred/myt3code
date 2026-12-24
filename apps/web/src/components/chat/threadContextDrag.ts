@@ -224,19 +224,27 @@ function findDropTarget(
 function moveDrag(
   point: WindowPoint,
   label: { title: string; count: number },
-  onPane: boolean,
+  /** What a group would open, when it takes the drag. */
+  tab: PaneTab | null,
   onComposer: boolean,
 ) {
-  setDropMarker(findDropTarget(point, onPane, onComposer)?.marker ?? null);
+  const target = findDropTarget(point, tab !== null, onComposer);
+  const refused =
+    tab !== null &&
+    target !== null &&
+    "pane" in target &&
+    loadedVscodeLayout()?.hasRoomForDrop(tab, target.pane) === false;
+  setDropMarker(refused ? null : (target?.marker ?? null));
   setGhost({ x: point.x, y: point.y, view: point.view, ...label });
 }
 
 export function moveThreadContextDrag(
   point: Point,
   label: { title: string; count: number },
-  onPane = false,
+  paneThread: ScopedThreadRef | null = null,
 ) {
-  moveDrag({ ...point, view: window }, label, onPane, true);
+  const tab = paneThread && ({ kind: "server", threadRef: paneThread } as const);
+  moveDrag({ ...point, view: window }, label, tab, true);
 }
 
 export function endThreadContextDrag() {
@@ -298,7 +306,7 @@ function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromS
       onFinish: endThreadContextDrag,
       onMove: (point) => {
         const at = windowAt(source, point, isShown);
-        if (at && canDropIn(at.view)) moveDrag(at, label, true, fromSidebar);
+        if (at && canDropIn(at.view)) moveDrag(at, label, target, fromSidebar);
         else {
           setDropMarker(null);
           setGhost({ x: point.x, y: point.y, view: source, ...label });

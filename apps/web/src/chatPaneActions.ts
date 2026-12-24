@@ -51,7 +51,7 @@ import { type ClosedView, useClosedViewStore } from "./closedViewStore";
 import { openCommandPalette } from "./commandPaletteBus";
 import { agentControlledBrowserCloseConfirmation } from "./components/ChatView.logic";
 import { toastManager } from "./components/ui/toast";
-import { useComposerDraftStore } from "./composerDraftStore";
+import { type DraftId, useComposerDraftStore } from "./composerDraftStore";
 import { createNewThreadHandler } from "./hooks/useHandleNewThread";
 import { getClientSettings } from "./hooks/useSettings";
 import { confirmTerminalClose } from "./lib/terminalCloseConfirm";
@@ -269,6 +269,16 @@ export function showTabInOtherWindow(router: AnyRouter, tab: PaneTab): boolean {
   if (windowId === undefined || windowId === MAIN_PANE_WINDOW) return false;
   void showPaneTab(router, tab, { takeFocus: true });
   return true;
+}
+
+/** While another window shows the draft, the drafts the window in use has open; otherwise null. */
+export function draftsApartFrom(draftId: DraftId): DraftId[] | null {
+  const windowId = findPaneTabWindow(currentPaneLayouts(), { kind: "draft", draftId });
+  const inUse = paneWindowInUse();
+  if (windowId === undefined || windowId === inUse) return null;
+  return chatPanes(currentChatPaneLayout(inUse).root).flatMap((pane) =>
+    pane.tabs.flatMap((tab) => (tab.kind === "draft" ? [tab.draftId] : [])),
+  );
 }
 
 /** The window that has a chat open. */
@@ -733,6 +743,25 @@ function reportStaysInMainWindow() {
   });
 }
 
+/** The layouts after a drop; null when it asks for a new group and there is no room for one. */
+function layoutsAfterDrop(
+  layouts: PaneLayouts,
+  tab: PaneTab,
+  drop: ChatPaneDrop,
+): PaneLayouts | null {
+  const windowId = paneWindowId(drop.paneId);
+  const next = dropPaneTab(layouts, tab, drop, chatPaneGridSize(windowId));
+  if (next !== layouts || !drop.direction) return next;
+  const owner = findChatPane(windowPaneLayout(layouts, windowId), tab);
+  return owner?.id !== drop.paneId || owner.tabs.length > 1 ? null : next;
+}
+
+/** Whether a tab dropped there finds room, for the mark a drag shows. */
+export function hasRoomForDrop(target: PaneTab, drop: ChatPaneDrop): boolean {
+  const tab = isChatTab(target) ? resolvedChatTarget(target) : target;
+  return !drop.direction || layoutsAfterDrop(currentPaneLayouts(), tab, drop) !== null;
+}
+
 export function dropChatPaneTab(target: PaneTab, drop: ChatPaneDrop) {
   if (!mainRouter || getClientSettings().layoutMode !== "vscode") return;
   const layouts = currentPaneLayouts();
@@ -745,13 +774,10 @@ export function dropChatPaneTab(target: PaneTab, drop: ChatPaneDrop) {
     reportStaysInMainWindow();
     return;
   }
-  const next = dropPaneTab(layouts, resolved, drop, chatPaneGridSize(windowId));
-  if (next === layouts && drop.direction) {
-    const owner = findChatPane(windowPaneLayout(layouts, windowId), resolved);
-    if (owner?.id !== drop.paneId || owner.tabs.length > 1) {
-      reportSplitUnavailable();
-      return;
-    }
+  const next = layoutsAfterDrop(layouts, resolved, drop);
+  if (next === null) {
+    reportSplitUnavailable();
+    return;
   }
   updatePaneLayouts(() => next);
   if (from === MAIN_PANE_WINDOW && windowId !== from)
