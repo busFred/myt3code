@@ -33,6 +33,7 @@ import {
   type KeybindingCommand,
   type KeybindingShortcut,
   type KeybindingWhenNode,
+  type ResolvedKeybindingsConfig,
   type ServerRemoveKeybindingInput,
   type ServerUpsertKeybindingInput,
 } from "@t3tools/contracts";
@@ -101,6 +102,7 @@ import {
   unknownWhenVariables,
   whenAstToExpression,
   whenNodeRemoveLabel,
+  shortcutToKeybindingInput,
 } from "./KeybindingsSettings.logic";
 import { SettingsGroup } from "./SettingsGroup";
 import {
@@ -760,6 +762,18 @@ function rowKeybindingTarget(row: KeybindingRow): ServerRemoveKeybindingInput {
   };
 }
 
+const keybindingTargets = (keybindings: ResolvedKeybindingsConfig, command: KeybindingCommand) =>
+  keybindings
+    .filter((binding) => binding.command === command)
+    .map((binding): ServerRemoveKeybindingInput => {
+      const when = whenAstToExpression(binding.whenAst);
+      return {
+        command,
+        key: shortcutToKeybindingInput(binding.shortcut),
+        ...(when === "" ? {} : { when }),
+      };
+    });
+
 // Esc with a modifier is not a cancel.
 function isBareEscape(event: KeyboardEvent<HTMLInputElement>) {
   return (
@@ -1020,7 +1034,7 @@ function KeybindingRowMenu({
 }) {
   const gt = useGT();
   const m = useMessages();
-  const canReset = row.source === "Custom" && row.defaultKey !== null;
+  const canReset = row.changed && row.defaultKey !== null;
   const canUnassign = row.source === "Default" && row.binding !== null;
   // Reset to default is the way back; removing would drop the default for good.
   const canRemove = row.source !== "Default" && !row.isUnassigned;
@@ -1121,7 +1135,14 @@ function KeybindingHoverRowMenu(props: {
   onRemove: (row: KeybindingRow) => void;
 }) {
   return (
-    <span className="flex items-center opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+    <span
+      className={cn(
+        "flex items-center",
+        // A changed shortcut always shows its way back.
+        !props.row.changed &&
+          "opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100",
+      )}
+    >
       <KeybindingRowMenu {...props} />
     </span>
   );
@@ -1760,7 +1781,7 @@ export function KeybindingsSettingsPanel() {
     })();
   };
 
-  const removeKeybinding = (row: KeybindingRow) => {
+  const removeKeybinding = (row: KeybindingRow, reset = false) => {
     if (
       !primaryEnvironment ||
       !connectedEnvironments.every((target) =>
@@ -1771,22 +1792,28 @@ export function KeybindingsSettingsPanel() {
     if (
       everywhere?.changeShortcut(primaryEnvironment.environmentId, {
         command: row.command,
-        remove: rowKeybindingTarget(row),
+        ...(reset ? { reset } : { remove: rowKeybindingTarget(row) }),
       })
     )
       return;
     setSavingCommand(row.command);
     void (async () => {
       const results = await Promise.all(
-        writtenEnvironments.map((target) =>
-          removeKeybindingMutation({
-            environmentId: target.environmentId,
-            input: rowKeybindingTarget(row),
-          }),
-        ),
+        writtenEnvironments.map(async (target) => {
+          const { environmentId } = target;
+          // Without any keys of its own, a command has the preset's.
+          const rules = reset
+            ? keybindingTargets(target.serverConfig?.keybindings ?? [], row.command)
+            : [rowKeybindingTarget(row)];
+          for (const input of rules) {
+            const result = await removeKeybindingMutation({ environmentId, input });
+            if (result._tag === "Failure") return result;
+          }
+          return undefined;
+        }),
       );
       setSavingCommand(null);
-      const result = results.find((entry) => entry._tag === "Failure") ?? results[0];
+      const result = results.find((entry) => entry !== undefined);
       if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         toastManager.add({
@@ -1811,29 +1838,15 @@ export function KeybindingsSettingsPanel() {
     });
   };
 
-  const resetKeybinding = (row: KeybindingRow) => {
-    if (!row.defaultKey) return;
-    saveKeybinding({
-      command: row.command,
-      key: row.defaultKey,
-      when: row.defaultWhen.trim().length > 0 ? row.defaultWhen : undefined,
-      replace: {
-        command: row.command,
-        key: row.key,
-        ...(row.when.trim().length > 0 ? { when: row.when } : {}),
-      },
-    });
-  };
-
   const cancelAdd = () => setIsAddingBinding(false);
 
   const rowActions: KeybindingRowActions = {
     allRows,
     variables: whenVariables,
     onSave: saveKeybinding,
-    onReset: resetKeybinding,
+    onReset: (row) => removeKeybinding(row, true),
     onUnassign: unassignKeybinding,
-    onRemove: removeKeybinding,
+    onRemove: (row) => removeKeybinding(row),
   };
 
   return (
