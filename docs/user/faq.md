@@ -43,7 +43,7 @@ Install the [iOS](https://apps.apple.com/us/app/t3-code-remote-claude-more/id678
 
 ## Why does T3 Connect keep disconnecting?
 
-Open **Settings → Environments**, select the machine, and choose **Details**—the first failed check identifies the cause. See [T3 Connect troubleshooting](./t3-connect-troubleshooting.md). Tailscale also works great as a direct fallback.
+Open **Settings → Machines → My machines** and select the machine. **Status** says what went wrong, and **Try again** connects again. See [T3 Connect troubleshooting](./t3-connect-troubleshooting.md). Tailscale also works great as a direct fallback.
 
 ## Will I get banned for using my subscription?
 
@@ -55,7 +55,7 @@ T3 Code intentionally does not include an automatic multi-account switcher to av
 
 ## Can I use an API key or OpenRouter instead of a subscription?
 
-Yes. Add another provider instance in **Settings → Providers** with its own environment variables and endpoint (your subscription setup stays untouched). See [OpenRouter for Claude](./providers-claude.md#openrouter-and-local-routers) and [Providers](./install.md#providers).
+Yes. Add another account in **Settings → Agents → Accounts and models** with its own environment variables and endpoint (your subscription setup stays untouched). See [OpenRouter for Claude](./providers-claude.md#openrouter-and-local-routers) and [Providers](./install.md#providers).
 
 ## Does T3 Code support local models?
 
@@ -69,7 +69,7 @@ T3 Code sends no usage events, and no connection diagnostics, until you choose *
 
 ## Worktrees are eating my disk. How do I clean them up?
 
-Enable automatic cleanup in **Settings → Worktrees → Cleanup**, or run **Delete now** in **Settings → Maintenance → Cleanup**. See [Storage cleanup](./project-settings.md#storage-cleanup).
+Enable automatic cleanup in **Settings → Projects and Git → Worktrees**, or run **Clean up now** in **Settings → Machines → Storage and upkeep**. See [Storage cleanup](./project-settings.md#storage-cleanup).
 
 ## Is there voice input?
 
@@ -81,4 +81,4 @@ Yes, all three (desktop app and CLI). Note: there is no standalone `t3` binary f
 
 ## Why is my provider not showing up?
 
-Usually the provider CLI is not installed, not signed in, or not on the `PATH` of the **server machine** (especially with version managers). Authenticate on the server machine first (e.g. `codex login` or `claude auth login`) and set **Command** in **Settings → Providers** if needed.
+Usually the provider CLI is not installed, not signed in, or not on the `PATH` of the **server machine** (especially with version managers). Authenticate on the server machine first (e.g. `codex login` or `claude auth login`) and set **Program file** for the agent in **Settings → Agents → Accounts and models** if needed.

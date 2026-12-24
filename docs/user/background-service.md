@@ -55,8 +55,8 @@ With T3 Connect on, your signed-in desktop and mobile apps connect directly over
 
 To pair devices over your LAN or tailnet without T3 Connect, run `t3 up --lan` (sets `T3CODE_LAN=true` in `service.env`), or `t3 up --no-lan` to stop. `T3CODE_HOST` overrides `T3CODE_LAN`.
 
-Enable Tailscale HTTPS with `t3 up --tailscale`, or use **Tailscale HTTPS** in
-**Settings → Sharing & access** while the desktop app is connected to the service.
+Enable Tailscale HTTPS with `t3 up --tailscale`, or use **Tailscale** in
+**Settings → Machines → Network** while the desktop app is connected to the service.
 Turn it off with `t3 up --no-tailscale` or the same switch. A changed setting
 restarts the service and interrupts running turns. `t3 status` shows the saved choice.
 
@@ -130,7 +130,7 @@ For T3 Connect issues, see [T3 Connect troubleshooting](./t3-connect-troubleshoo
 
 ## Reclaim database space
 
-T3 Code automatically prunes old internal history while keeping conversations. To keep large databases small, turn on **Settings → Labs → Delete old tool calls** on each machine. Once its database passes 1 GiB, T3 Code then permanently deletes tool calls, their output and reasoning that nobody has needed for a while:
+T3 Code automatically prunes old internal history while keeping conversations. To keep large databases small, turn on **Delete old tool calls** in **Settings → Machines → Storage and upkeep**. Once its database passes 1 GiB, T3 Code then permanently deletes tool calls, their output and reasoning that nobody has needed for a while:
 
 - **Subagents:** after 2 days without activity. The parent thread keeps the prompt and the answer.
 - **Other threads:** after 30 days without activity.
@@ -140,9 +140,9 @@ Messages, answers, plans, failed steps, checkpoints, rendered pages, side chats 
 
 With or without it, very long tool input and output is shortened when it is saved.
 
-T3 Code returns freed space to the disk in the background while you keep working. With 1 GiB or more to return, that takes minutes to a few hours. To get it back at once, use **Reclaim** in **Settings → Maintenance** on any client. T3 Code on that machine goes offline for a few minutes, and running agents stop. Databases from older versions never shrink on their own until you do this once.
+T3 Code returns freed space to the disk in the background while you keep working. With 1 GiB or more to return, that takes minutes to a few hours. To get it back at once, choose **Free up database space** on the same page. T3 Code on that machine goes offline for a few minutes, and running agents stop. Databases from older versions never shrink on their own until you do this once.
 
-For manually started servers (or CLI use), stop any hand-started server or desktop app and run:
+To do it from a terminal, stop any hand-started server or desktop app and run:
 
 ```sh
 t3 doctor          # Interactive repair (auto-stops/restarts a background service)

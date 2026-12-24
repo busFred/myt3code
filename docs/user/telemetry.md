@@ -110,9 +110,9 @@ We use these IDs to find your usage events. Mobile crash reports, connection tra
 
 ## Agent feedback
 
-Ask your agent to report a T3 Code bug or missing capability to the T3 team. Choose how reports are sent in **Settings → Maintenance → Agent feedback**.
+Ask your agent to report a T3 Code bug or missing capability to the T3 team. Choose how reports are sent in **Settings → Advanced → Experiments → Agents can report problems**.
 
-- **When I ask** (default) shows you a report when you ask for one. Nothing is sent until you approve it.
+- **Only when you ask** (default) shows you a report when you ask for one. Nothing is sent until you approve it, and nothing at all while telemetry is off.
 - **Off** disables feedback tools and `t3 feedback`.
 - **Automatic** also lets agents report T3 Code problems on their own. These reports can include the problem kind, tool or command name, error code, provider, and model. They exclude report and conversation text. This mode enables `t3 feedback` CLI reporting (up to 10 reports per hour).
 
@@ -124,13 +124,13 @@ T3 Code keeps a copy of each report on your machine. See them with `t3 feedback 
 
 ## Agent activity for mobile notifications
 
-**Settings → Sharing & access → Publish agent activity** sends project and thread titles, model names, and turn status to the T3 Connect relay for [mobile notifications and live activities](./mobile-notifications.md). This is not telemetry, and the telemetry level does not change it. Turn it off on the host if you don't want it.
+**Settings → Machines → Network → Phone activity** sends project and thread titles, model names, and turn status to the T3 Connect relay for [mobile notifications and live activities](./mobile-notifications.md). This is not telemetry, and the telemetry level does not change it. Turn it off on the host if you don't want it.
 
 ## Export diagnostics to your own OpenTelemetry receiver
 
 This sends traces, metrics, and logs to a receiver that you run. It is separate from T3 Code telemetry, and Off does not stop it.
 
-Open **Settings → Maintenance → Diagnostics** (per environment), enter OTLP HTTP endpoints (for example `http://localhost:4318/v1/traces`), save, and restart the server. Use **Test** to check the connection.
+Open **Settings → Advanced → Diagnostics → Send data elsewhere** (for each machine), enter OTLP HTTP endpoints (for example `http://localhost:4318/v1/traces`), save, and restart the server. Use **Test** to check the connection.
 
 `T3CODE_OTLP_*_URL` and the standard `OTEL_EXPORTER_OTLP_*` variables override saved settings. For auth and protobuf, use `T3CODE_OTLP_HEADERS` / `T3CODE_OTLP_PROTOCOL=http/protobuf` or the standard `OTEL_EXPORTER_OTLP_*` equivalents.
 

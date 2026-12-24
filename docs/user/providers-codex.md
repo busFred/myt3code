@@ -4,7 +4,7 @@ T3 Code runs OpenAI's Codex CLI on your environment and uses the CLI's own sign-
 
 ## Set up Codex
 
-Click **Set up** next to Codex on the Welcome page, or select Codex in **Settings → Providers** and choose **Sign in**. T3 Code installs the Codex CLI if it is missing, then signs you in.
+Click **Set up** next to Codex on the Welcome page, or open Codex in **Settings → Agents → Accounts and models**. T3 Code installs the Codex CLI if it is missing, then signs you in.
 
 - **Same computer**: OpenAI's sign-in page opens in your browser. Sign in with your ChatGPT account and T3 Code updates.
 - **Another device**: T3 Code shows a code. Open the link, enter the code, and sign in. The first time, turn on device code sign-in in your ChatGPT security settings.
@@ -22,22 +22,20 @@ mkdir -p ~/.codex_personal
 CODEX_HOME=~/.codex_personal codex login
 ```
 
-| Instance       | Config folder | Account folder      |
-| -------------- | ------------- | ------------------- |
-| Codex Work     | `~/.codex`    | _(leave empty)_     |
-| Codex Personal | `~/.codex`    | `~/.codex_personal` |
+| Account        | Settings folder | Separate sign-in folder |
+| -------------- | --------------- | ----------------------- |
+| Codex Work     | `~/.codex`      | _(leave empty)_         |
+| Codex Personal | `~/.codex`      | `~/.codex_personal`     |
 
-![Settings → Providers with a Codex instance selected; its Config folder and Account folder fields are highlighted](./images/provider-instance-card.webp)
-
-- Both instances must share the same **Config folder**. Keep the account folder fresh—don't copy your full Codex home into it.
+- Both accounts must share the same **Settings folder**. Keep the separate sign-in folder fresh—don't copy your full Codex home into it.
 - The second account needs file-based credential storage (`auth.json`); see [OpenAI's credential storage guide](https://learn.chatgpt.com/docs/auth#credential-storage).
-- Use a separate **Config folder** (no account folder) if you want completely isolated sessions.
+- Use a separate **Settings folder** (and no separate sign-in folder) if you want completely isolated sessions.
 
-To switch accounts mid-thread, pick another compatible Codex instance sharing the same **Config folder** from the model picker.
+To switch accounts mid-thread, pick another compatible Codex account sharing the same **Settings folder** from the model picker.
 
 ## Connect a ChatGPT account
 
-T3 Code can also run its own Codex runtime on a ChatGPT account connection. Open **Settings → Providers → Add provider → Codex** and choose **ChatGPT account**. On mobile, choose **ChatGPT** in **Add provider**. Connections you made earlier keep working as before.
+T3 Code can also run its own Codex runtime on a ChatGPT account connection. Choose **Add** in **Settings → Agents → Accounts and models**, then **Codex**, and set **Sign in with** to **ChatGPT account**. Connections you made earlier keep working as before.
 
 - **Usage limits**: T3 Code cannot show 5-hour and weekly limits for this connection. **Manage usage** opens shared usage and credits in ChatGPT. Use a Codex CLI subscription sign-in to see limits in T3 Code.
 - **Remote sign-in**: If sign-in doesn't return automatically, paste the full `localhost` redirect URL into the sign-in panel.
@@ -52,7 +50,7 @@ T3 Code can also run its own Codex runtime on a ChatGPT account connection. Open
 - To generate audio, type `$sound` in a Codex thread, select **Sound**, and describe the clip. Try “Make a five-second stereo loop of rain falling on a tent.” T3 Code saves the WAV in the thread. Open it to play or download it. The Sound plugin must be installed and enabled for the Codex account on that environment.
 - **Async questions**: Codex can ask a question while continuing to work. It shows as a [card you can answer later](./question-attachments.md).
 - **App access approvals**: Respond to external app access requests directly in chat (one-time, session, or permanent depending on the tool).
-- **MCP OAuth sign-in**: Open **Settings → Tools**, select **Sign in** next to the server, approve in your browser, and paste the final redirect URL into **Finish sign-in** (requires provider management permission).
+- **MCP OAuth sign-in**: Open **Settings → Agents → Tools**, select **Sign in** next to the server, approve in your browser, and paste the final redirect URL into **Finish sign-in** (requires provider management permission).
 - **Daybreak**: Models with cyber access programs show a **Cyber Access** option (`Standard` or `Daybreak`, initialized from `daybreak = true` in `config.toml`).
 - **Usage limits**: Limit stops display the exhausted window, reset time, and (on workspace plans) whether credits or spend limits need adjustment.
 - **Feedback to OpenAI**: Send `/feedback <description>` in an existing Codex thread to upload conversation and Codex logs to OpenAI.

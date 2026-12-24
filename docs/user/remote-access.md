@@ -8,7 +8,7 @@ T3 Connect links your host to your other devices without router port-forwarding.
 
 - **Desktop host**: Open **Settings → Machines → Network** (with several machines, pick one under **On**), sign in, and turn on **Anywhere, with T3 Connect**. Closing the desktop app's last window stops its local server unless **Closing the main window** is set to **Keep running** on Windows or Linux; then T3 Code keeps running in the system tray until you choose **Quit** from the tray icon. Use the [background service](./background-service.md) for unattended access. With the background service installed, the desktop app uses the service instead, and quitting the app leaves it running unless you choose to stop it; see [Use the desktop app with the service](./background-service.md#use-the-desktop-app-with-the-service).
 - **CLI / headless host**: Run `t3 up` (or `t3 connect` / `t3 up --connect --lan --yes` for non-interactive scripts) and complete the printed sign-in link on any device. Check status with `t3 status [--json]`.
-- **Other devices**: Sign in to the same T3 Connect account. Every environment on the account is added and connects by itself. To leave one out on a device, switch it off or remove it in **Settings → Environments**. A removed environment stays removed on that device until you add it again or sign out.
+- **Other devices**: Sign in to the same T3 Connect account. Every environment on the account is added and connects by itself. To take a machine out for good, open it in **Settings → Machines → My machines** and choose **Remove**. This also signs out its app, browsers and links on your other machines. On mobile, switch an environment off or remove it for that phone in **Settings → Environments**.
 
 On Linux, **Keep running in tray** needs a desktop with a system tray. Without one, closing the window quits T3 Code.
 
@@ -32,11 +32,11 @@ Run `t3 connect request status` to check progress or `t3 connect request cancel`
 
 ### Name your environments
 
-Environments use their machine's name. To rename one on every device, choose **Rename…** from its menu in **Settings → Environments**, run `t3 environment name "Big Box"` on the host, or set `"environmentName"` in its `userdata/settings.json`. Connected devices show the new name right away.
+Environments use their machine's name. To rename one on every device, open it in **Settings → Machines → My machines** and change **Name**, run `t3 environment name "Big Box"` on the host, or set `"environmentName"` in its `userdata/settings.json`. Connected devices show the new name right away.
 
 ### Approve new devices
 
-By default, any device signed into your T3 Connect account can connect. Turn on **Require approval for new devices** in **Settings → Sharing & access** on the host so new devices must present a short code (valid 10 minutes) that you approve from an existing device or via `t3 auth connect-device approve <code>`. Revoke devices anytime in **Settings → Sharing & access** or `t3 auth connect-device revoke <code>`.
+By default, any device signed into your T3 Connect account can connect. Turn on **Ask before something new joins** in **Settings → Machines → Network** on the host so new devices must present a short code (valid 10 minutes) that you approve from an existing device or via `t3 auth connect-device approve <code>`. To revoke a device, open it in **Settings → Machines → My machines** and choose **Remove**, or run `t3 auth connect-device revoke <code>`.
 
 ### More machines with T3 Chat
 
@@ -44,7 +44,7 @@ Free T3 Connect accounts can link up to **3 host machines** (phones and browsers
 
 ## Pair over a LAN or private network
 
-- **Desktop host**: Enable **Settings → Sharing & access → Network access** (restarts desktop) and create a one-time pairing link.
+- **Desktop host**: Enable **Settings → Machines → Network → Your network** (restarts the server). Then choose **Add a machine or phone** in **Settings → Machines → My machines**: **Start** shows codes for a phone, **Show** one for another computer.
 - **CLI host**: Run `t3 up --lan` (background service) or `t3 serve --lan` (foreground), then run `t3 pair` to generate a QR code / pairing URL (`t3code://pair` opens directly in the desktop app).
 - **Hosted web app (`app.t3.codes`)**: Requires an HTTPS endpoint (T3 Connect or Tailscale HTTPS). For plain HTTP on a LAN, open the direct pairing URL in a local browser or pair from the desktop/mobile app. For custom CAs on Android, install the CA certificate in Android security settings.
 - **Session lifetime**: Paired devices stay signed in while active; sessions unused for 30 days must re-pair, unless you choose another lifetime (below).
@@ -55,26 +55,26 @@ Pass `--expire` to `t3 pair` or `t3 auth pairing create` with a duration such as
 
 - A browser gets a fixed end: it signs in again after that long. Phones and apps that renew their own sign-in stay signed in while used within that long instead (at least 1 hour).
 - A device paired with `never` stays signed in until you revoke it. A browser keeps its sign-in cookie for at most about 400 days, so T3 Code sets it again each time the app loads there.
-- To change an already-paired device, find its session id with `t3 auth session list` and run `t3 auth session renew <session-id> --expire never`, or use **Renew** in **Settings → Sharing & access**. A duration counts from now and can also end a session sooner (for a phone or app, at least 10 minutes unused). Making a session last longer from a device needs every permission that session has; a device with fewer can only shorten it.
+- To change an already-paired device, find its session id with `t3 auth session list` and run `t3 auth session renew <session-id> --expire never`. A duration counts from now and can also end a session sooner (for a phone or app, at least 10 minutes unused). Making a session last longer from a device needs every permission that session has; a device with fewer can only shorten it.
 - T3 Connect and desktop app sessions keep their own lifetimes. A browser renewed from another device picks up its new lifetime the next time it opens T3 Code, so open it there before its old sign-in ends.
 
 ### Reach one machine several ways
 
-A host can have multiple routes (LAN, Tailscale, VPN, public URL, SSH, T3 Connect). T3 Code learns LAN and Tailscale routes from any host that has T3 Connect or network access on. It reconnects over the route that worked last, then moves to a higher-priority route once that one is connected, so switching never interrupts your session. Reorder or add routes in **Settings → Environments** (**Add route**).
+A host can have multiple routes (LAN, Tailscale, VPN, public URL, SSH, T3 Connect). T3 Code learns LAN and Tailscale routes from any host that has T3 Connect or network access on. It reconnects over the route that worked last, then moves to a higher-priority route once that one is connected, so switching never interrupts your session. Reorder or add routes under **Addresses** on the machine's page in **Settings → Machines → My machines**.
 
-Routes T3 Code finds for a machine you added through T3 Connect still sign in through T3 Connect, so they stop working within an hour if T3 Connect is unreachable. To make one independent, choose **Pair directly** on that route while you are connected through T3 Connect. The button appears only when the machine runs a T3 Code version that supports it; update the machine if you don't see it. The host then lists this device under **Sharing & access** like any paired device, and you can revoke it there. Signing out of T3 Connect, or switching accounts, removes these routes from the device.
+Routes T3 Code finds for a machine you added through T3 Connect still sign in through T3 Connect, so they stop working within an hour if T3 Connect is unreachable. To make one independent, choose **Pair directly** on that route while you are connected through T3 Connect. The button appears only when the machine runs a T3 Code version that supports it; update the machine if you don't see it. The host then lists this device under **My machines** like any paired device, and you can remove it there. Signing out of T3 Connect, or switching accounts, removes these routes from the device.
 
 ### Tailscale HTTPS
 
 Join both devices to a tailnet with [MagicDNS and HTTPS certificates](https://tailscale.com/docs/how-to/set-up-https-certificates) enabled (on Linux, grant [operator permission](https://tailscale.com/docs/reference/troubleshooting/linux/linux-operator-permission)).
 
-- **Desktop**: Enable **Settings → Sharing & access → Tailscale HTTPS**. In WSL-only mode, sign in to Tailscale on Windows and keep WSL localhost forwarding enabled.
+- **Desktop**: Enable **Settings → Machines → Network → Tailscale**. In WSL-only mode, sign in to Tailscale on Windows and keep WSL localhost forwarding enabled.
 - **Background service**: Run `t3 up --tailscale` (turn it off with `t3 up --no-tailscale`), or use the desktop switch while the app is connected to the service. Changing it restarts the service and interrupts running turns; `t3 status` shows the saved choice.
 - **CLI**: Run `t3 serve --tailscale-serve` or `t3 pair --tailscale` (use `--tailscale-serve-port` if 443 is taken; remove with `tailscale serve --https=443 --set-path=/ off`).
 
 ### Balance new threads across machines
 
-On web and desktop with 2+ connected machines, enable **Settings → Environments → Load balancing** (per client) to auto-select a host for new threads in shared projects. Set each machine to **Prefer**, **Normal**, **Less often**, or **Manual only**.
+On web and desktop with 2+ connected machines, open **Settings → Machines → My machines → Share the work** and turn on **Do this automatically** to auto-select a host for new threads in shared projects. Set each machine to **More**, **Normal**, **Less**, or **Only when I pick it**.
 
 ### Machines that are often offline
 
@@ -82,11 +82,11 @@ T3 Code learns which machines stay online. A machine that is online less than 22
 
 ## Desktop-managed SSH
 
-In the desktop app, open **Settings → Environments → Add environment → SSH** and enter a host or SSH alias (e.g. `user@example.com`). T3 Code downloads its runtime to `~/.t3/runtime` on the Linux or Apple Silicon macOS host, starts or reuses a server, and manages port forwarding automatically.
+In the desktop app, open **Settings → Machines → My machines → Add a machine or phone**, choose **Set up** beside **A server over SSH**, and enter a host or SSH alias (e.g. `user@example.com`). T3 Code downloads its runtime to `~/.t3/runtime` on the Linux or Apple Silicon macOS host, starts or reuses a server, and manages port forwarding automatically.
 
 - Provider CLIs must be on a non-interactive login shell's `PATH` (check with `ssh user@example.com 'sh -lc "command -v claude codex"'`).
 - For 2FA/Duo hosts on macOS/Linux, enable SSH `ControlMaster` in `~/.ssh/config` and open a terminal SSH session first.
-- Revoke unused SSH sessions in **Settings → Sharing & access** or `t3 auth session revoke <id>`.
+- Remove unused SSH devices in **Settings → Machines → My machines**, or run `t3 auth session revoke <id>`.
 - If you open the T3 Code app on the host itself while a server started over SSH uses the host's default T3 home, the app stops that server and uses the home, and the SSH environment reconnects to the app's server. This interrupts work running on that server. A server from a newer T3 Code version is left running, and the app explains how to stop it.
 
 ## Browser on a remote environment
@@ -96,7 +96,7 @@ Browser tabs belong to the host environment so you and your agents share them fr
 - **Streaming & local loading**: Web and mobile stream tabs from the host. In the desktop app, tabs you open for a remote environment load locally while routing `localhost` requests to the host over the **preview tunnel** (so element picker and annotations work locally).
 - **Port forwarding (desktop)**: Forward any remote host port to your local `localhost` via the thread's **Servers** list or **Forwarded ports** in the command palette (`Cmd/Ctrl-click` forwards and opens in your browser).
 - **Open on this device (mobile)**: Tap **Open on this device** on a streamed `localhost` tab or long-press a `localhost` link in chat for native touch scrolling.
-- **Disable preview tunnel**: Turn off **Settings → Sharing & access → Preview tunnel** on the host (or via [managed policy](./managed-policy.md#other-capabilities)) to disable port forwarding and **Open on this device** (streamed tabs continue working).
+- **Disable preview tunnel**: Turn off **Settings → Machines → Network → Local web pages** on the host (or via [managed policy](./managed-policy.md#other-capabilities)) to disable port forwarding and **Open on this device** (streamed tabs continue working).
 - **Take control**: Click **Take control** before typing into an agent's tab, and release control when done.
 - **Local servers**: T3 Code lists listening ports from your terminals and agents as `http://localhost:<port>` (set a project action's **Web page** for HTTPS or subpaths). Disable discovery with `T3CODE_PORT_DISCOVERY=0`.
 
@@ -114,9 +114,10 @@ This installs an AppArmor profile for Chrome's sandbox plus missing libraries an
 
 Link two T3 Code machines so agents on one can launch, message, delegate to, and manage threads on the other.
 
-1. On the source machine, open **Settings → Environments → Linked environments → Link** (or drag from one machine's `+` to another on the Environments map, or run `t3 environment link <address> --pairing-code <code> --access <mode>`). Use **Link several…** or `--from <file>` for batch linking. Update both machines first: older versions refuse links unless **Settings → Labs → Linked environments** is on (or `"linkedEnvironmentsEnabled": true` in `userdata/settings.json`).
-2. Links are one-way and do not chain. For two-way, use the dialog's **Both ways** box: **Also link … back**, and at full access **Invite …'s desktop app** (that machine's desktop app then connects within a day; offered only over HTTPS or another secure connection).
-3. Pick how long a link lasts: 30 days (renewed while used), 1 year or Never. Change it later without a new pairing code from the link's **Expiry** menu (map details or list row); renewing a link that never expires keeps it that way. Revoke links in **Settings → Sharing & access** or **Forget**.
+- **Your own machines** (web/desktop): Add the machine in **Settings → Machines → My machines**. Under **These are my machines**, tick the ones that are yours and choose **Confirm**. That links them with each other, both ways, with full access and no end date. **Link** on a machine's page adds links that are missing.
+- **A link with less access, or one that ends**: Run `t3 environment link <address> --pairing-code <code> --access <mode>` on the machine whose agents should reach the other. Use `--from <file>` for batch linking. A link made this way is one-way and does not chain. It lasts as long as its pairing code says: make the code with `t3 pair --expire 30d`, for example.
+- Update both machines first: older versions refuse links unless `"linkedEnvironmentsEnabled": true` is in their `userdata/settings.json`.
+- To end one link, run `t3 environment unlink <environment-id>` (`t3 environment list` shows the id) on the machine that has it. To keep all other machines' agents out of a machine, turn off **Agents on other machines can work here** on its page. **Remove** there ends its links too, but also signs the machine out everywhere.
 
 To link two machines both ways from a terminal, make a code with `t3 pair` on the other machine and run:
 
@@ -126,8 +127,7 @@ t3 environment link <address> --pairing-code <code> --bidirectional --expire nev
 
 It links each machine to the other. With `--access full-access` it also invites the other machine's desktop app to connect to this one (`--no-invite-app` skips it); the invite is left only when this machine has an https or Tailscale address. The other machine reaches this one at its Tailscale address; `--self-url <url>` gives another. Each step prints its result; run the command again with a fresh code to retry the ones that failed. On the machine a link points to, `t3 auth session renew` changes its expiry.
 
-- **Your devices follow links**: Links are for agents, but a device connected to a machine also adds the machines it links to with **Full access**, so they show in your sidebar without a pairing code. A machine that device can't reach is skipped. Automatically added machines disappear when their original link is removed or loses Full access, and the device ends its session there if reachable. Manually paired machines stay saved. Remove one yourself and it stays removed until you press **Connect** on its row under Linked environments. Under **Settings → Environments → This device**, turn off **Add linked machines to this device** to stop following links.
-- **Link paired machines to this computer** is on by default in the desktop app and the web app opened on localhost. It gives agents on this computer **Full access** to new and previously paired machines, so your other apps can add them too. Existing links keep their access level. Turn it off under **Settings → Environments → This device** to stop new links. To remove a link, choose **Forget** under **Linked environments**. The server remembers when you forget a link or uncheck **Also link** while pairing. To allow it again, link manually or pair again with **Also link** checked.
+- **Your devices follow links**: Links are for agents, but a device connected to a machine also adds the machines it links to with **Full access**, so they show in your sidebar without a pairing code. A machine that device can't reach is skipped. Automatically added machines disappear when their original link is removed or loses Full access, and the device ends its session there if reachable. Manually paired machines stay saved. Remove one yourself and it stays removed until you add it again.
 - **Access boundary**: Agents never get more permissions on the target than the link's access level or their own thread mode. Below Full access, linked agents can only modify threads they started and skip project setup scripts.
 - **Delegation**: Agents can target a linked machine with `delegate_task`, or ask you to link an unlinked machine via an in-thread approval card.
 
@@ -165,7 +165,7 @@ Over a link with less than full access, the thread arrives limited the way that 
 
 ## Manage or revoke access
 
-Manage pairing links and active client sessions in **Settings → Sharing & access** or via `t3 auth --help`.
+See and remove the machines, phones and browsers that signed in in **Settings → Machines → My machines**. For pairing links and single sessions, see `t3 auth --help`.
 
 The page covers every environment at once. It lists each client once, with when it last connected to each environment, followed by the pairing links still open. Pick one environment at the top on web and desktop, or in the filter on mobile, to see only that one; on web and desktop this also shows what belongs to that computer, such as network access and its MCP address.
 
@@ -179,7 +179,7 @@ Open a device to revoke it on every environment shown that lists it and that you
 
 ## Desktop app as a remote only
 
-Switch off **Settings → Environments → Local environment** in the desktop app to run with no local server, WSL backend, or incoming connections while continuing to drive remote hosts (if a local background service uses the same T3 home, **Open in** still works locally).
+Switch off **Settings → Machines → My machines → Run agents here** in the desktop app to run with no local server, WSL backend, or incoming connections while continuing to drive remote hosts (if a local background service uses the same T3 home, **Open in** still works locally).
 
 ## Troubleshooting
 
