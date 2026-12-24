@@ -22,14 +22,17 @@ import {
 export type { AudioDestination };
 
 // Separate keys: a stale window saving ordinary preferences must not restore either grant.
-const CLEANUP_KEY = "t3code:voice-cleanup-grant:v1";
+export const CLEANUP_KEY = "t3code:voice-cleanup-grant:v1";
 const sameGrant = Schema.toEquivalence(Schema.NullOr(Grant));
-const RAW_AUDIO_KEY = "t3code:voice-raw-audio:v1";
+export const RAW_AUDIO_KEY = "t3code:voice-raw-audio:v1";
 const RawAudioChoice = Schema.NullOr(Schema.Boolean);
 
 /** Unset and false both dictate. Only unset still needs the first-use hint. */
 export function useRawAudioChoice() {
   return useLocalStorage(RAW_AUDIO_KEY, null, RawAudioChoice);
+}
+export function chooseRawAudio(enabled: boolean) {
+  writeLocalStorageValue(RAW_AUDIO_KEY, enabled, null, RawAudioChoice);
 }
 export function readRawAudioChoice() {
   return readLocalStorageValue(RAW_AUDIO_KEY, null, RawAudioChoice);

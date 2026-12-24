@@ -14,13 +14,16 @@ import {
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
 } from "@t3tools/contracts/settings";
 import { PREVIEW_VIEWPORT_PRESETS } from "@t3tools/shared/previewViewport";
+import { cloudSpeechLanguages } from "@t3tools/shared/speech";
 import type * as Schema from "effect/Schema";
-import { msg } from "gt-react";
+import { msg, part, plural } from "gt-react";
 
+import { compareLanguageLabels, languageLabel } from "~/components/settings/SpeechLanguageSelect";
 import { runtimeModeConfig, runtimeModeOptions } from "~/components/chat/runtimeModeConfig";
 
 import type { SettingId } from "../registry";
 import { modelKind } from "./modelKind";
+import { screenKind } from "./screenKind";
 import type { SettingPart } from "./scopes";
 import type { SettingChoice, SettingKind } from "./settingKinds";
 import { textKind } from "./textKind";
@@ -85,6 +88,19 @@ const DAYS = (after: ReadonlyArray<number>): SettingKind => ({
     { value: null, label: msg("Never") },
   ],
 });
+
+const countText = (list: Json, of: "choice" | "action") => {
+  const count = Array.isArray(list) ? list.length : 0;
+  return of === "choice"
+    ? msg`${plural(
+        { count },
+        { one: part`${{ count }} choice`, other: part`${{ count }} choices` },
+      )}`
+    : msg`${plural(
+        { count },
+        { one: part`${{ count }} action`, other: part`${{ count }} actions` },
+      )}`;
+};
 
 const LOGS = "storageCleanup.logsAfterDays";
 const CAPTURES = "storageCleanup.browserArtifactsAfterDays";
@@ -168,6 +184,35 @@ export const ROW_BINDINGS: Readonly<Partial<Record<SettingId, RowBinding>>> = {
     kind: choice([false, msg({ context: "files start expanded" })`Open`], [true, msg("Folded")]),
   },
 
+  "resize-image-attachments": { setting: "client.resizeImageAttachments", kind: SWITCH },
+  "voice-raw-audio": { setting: "client.voiceRawAudio", kind: SWITCH },
+  "speech-post-processing": { setting: "client.voiceCleanup", kind: SWITCH },
+  "close-window-behavior": {
+    setting: "client.closeWindowBehavior",
+    kind: choice(
+      ["tray", msg("Keep running")],
+      ["app-only", msg("Quit, agents keep working")],
+      ["app-and-service", msg("Quit everything")],
+      ["ask", msg("Ask")],
+    ),
+  },
+  "snooze-options": {
+    setting: "snoozePresets",
+    kind: screenKind("snooze", (presets) => countText(presets, "choice")),
+  },
+  "project-actions": {
+    setting: "defaultProjectScripts",
+    kind: screenKind("actions", (scripts) => countText(scripts, "action")),
+  },
+  "speech-language": {
+    setting: "client.speechLanguage",
+    kind: choice(
+      ["auto", msg("Automatic")],
+      ...cloudSpeechLanguages.languages
+        .toSorted((left, right) => compareLanguageLabels(left, right, "en"))
+        .map((code) => [code, languageLabel(code)] as const),
+    ),
+  },
   "default-model": {
     setting: "defaultModelSelection",
     kind: modelKind("agent", msg("Automatic")),

@@ -31,10 +31,8 @@ import { CLIENT_SETTING_TRAVEL } from "@t3tools/shared/everywhereSettingLists";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 
-import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "~/appearanceFonts";
 import { isElectron } from "~/env";
 import { isLoopbackHostname } from "~/environments/primary/target";
-import { HIDDEN_NAVIGATION_ENTRIES_STORAGE_KEY } from "~/hooks/useHiddenNavigationEntries";
 import {
   readLocalStorageValue,
   subscribeLocalStorageKey,
@@ -45,11 +43,9 @@ import {
   getClientSettings,
   persistClientSettingsPatch,
   setClientSettingsPatchListener,
-  shareableLocalSettings,
   startSharedDeviceSettingsAdoption,
   subscribeClientSettings,
 } from "~/hooks/useSettings";
-import { subscribeTheme } from "~/hooks/useTheme";
 import { ensureLocalApi } from "~/localApi";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentPresentations, environmentSummaries } from "~/state/presentation";
@@ -59,6 +55,7 @@ import { isOwnMachine } from "~/state/ownMachines";
 import { environmentThemeDefinitionsAtom } from "~/themePalette";
 
 import { type AppCopy, copyWithChange, EMPTY_COPY, entriesToSend } from "./appCopy";
+import { isLocalKey, LOCAL_KEYS, type LocalKey, localSetting } from "./localSettings";
 import { commonValue, type EverywhereMachine } from "./scopes";
 
 type Json = Schema.Json;
@@ -69,15 +66,13 @@ const clientSettingChecks = new Map(
     .map(([key, schema]) => [key, Schema.is(schema)]),
 );
 
-type LocalKey = keyof typeof shareableLocalSettings;
-const isLocalKey = (key: string): key is LocalKey => Object.hasOwn(shareableLocalSettings, key);
 const clientSetting = (key: string) => `client.${key}`;
 const clientKey = (setting: string) => setting.slice("client.".length);
 
 export function readClientSetting(setting: string): Json | undefined {
   const key = clientKey(setting);
   if (!isClientSetting(setting)) return undefined;
-  if (isLocalKey(key)) return shareableLocalSettings[key].read() as Json;
+  if (isLocalKey(key)) return localSetting(key).read();
   return clientSettingChecks.has(key)
     ? (getClientSettings()[key as keyof ClientSettings] as Json)
     : undefined;
@@ -185,8 +180,8 @@ function applyHere(): void {
       if (value === undefined || current === undefined) continue;
       if (canonicalizeJson(value) === canonicalizeJson(current)) continue;
       if (isLocalKey(key)) {
-        shareableLocalSettings[key].apply(value);
-        lastLocalValues.set(key, canonicalizeJson(shareableLocalSettings[key].read()));
+        localSetting(key).apply(value);
+        lastLocalValues.set(key, canonicalizeJson(localSetting(key).read()));
       } else if (clientSettingChecks.get(key)?.(value)) patch[key] = value;
     }
     if (Object.keys(patch).length > 0) {
@@ -269,7 +264,8 @@ function recordHere(key: string, value: Json, before: Json | undefined): void {
 }
 
 function recordLocalChange(key: LocalKey): void {
-  const value = shareableLocalSettings[key].read() as Json;
+  const value = localSetting(key).read();
+  if (value === undefined) return;
   const text = canonicalizeJson(value);
   const before = lastLocalValues.get(key);
   if (before === text) return;
@@ -294,7 +290,8 @@ export function adoptAsOf<A>(setAt: string, adopt: () => A): A {
   }
   const changed: Record<string, EverywhereEntry> = {};
   for (const key of ["theme", "appearanceMode"] as const) {
-    const value = shareableLocalSettings[key].read() as Json;
+    const value = localSetting(key).read();
+    if (value === undefined) continue;
     const text = canonicalizeJson(value);
     if (lastLocalValues.get(key) === text) continue;
     lastLocalValues.set(key, text);
@@ -441,9 +438,7 @@ export function setDifferences(changes: ReadonlyArray<EverywhereChange>): void {
 export function subscribeClientSetting(listener: () => void): () => void {
   const unsubscribes = [
     subscribeClientSettings(listener),
-    subscribeTheme(listener),
-    subscribeLocalStorageKey(HIDDEN_NAVIGATION_ENTRIES_STORAGE_KEY, listener),
-    subscribeLocalStorageKey(TYPOGRAPHY_ADVANCED_STORAGE_KEY, listener),
+    ...LOCAL_KEYS.map((key) => localSetting(key).subscribe(listener)),
   ];
   return () => {
     for (const unsubscribe of unsubscribes) unsubscribe();
@@ -464,8 +459,9 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
   if (!hasStored) {
     writeLocalStorageValue(STORAGE_KEY, { ...EMPTY_COPY, isNew }, NOTHING_STORED, Stored);
   }
-  for (const key of Object.keys(shareableLocalSettings).filter(isLocalKey)) {
-    const value = shareableLocalSettings[key].read() as Json;
+  for (const key of LOCAL_KEYS) {
+    const value = localSetting(key).read();
+    if (value === undefined) continue;
     lastLocalValues.set(key, canonicalizeJson(value));
     startValues.set(clientSetting(key), value);
   }
@@ -477,16 +473,7 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
       if (clientSettingChecks.has(key)) recordHere(key, value as Json, previous[key] as Json);
     }
   });
-  subscribeTheme(() => {
-    recordLocalChange("theme");
-    recordLocalChange("appearanceMode");
-  });
-  subscribeLocalStorageKey(HIDDEN_NAVIGATION_ENTRIES_STORAGE_KEY, () =>
-    recordLocalChange("hiddenNavigationEntries"),
-  );
-  subscribeLocalStorageKey(TYPOGRAPHY_ADVANCED_STORAGE_KEY, () =>
-    recordLocalChange("typographyAdvanced"),
-  );
+  for (const key of LOCAL_KEYS) localSetting(key).subscribe(() => recordLocalChange(key));
   subscribeLocalStorageKey(STORAGE_KEY, () => {
     if (Object.keys(newerEntries(readStored().entries, readEntries())).length > 0) take({});
   });

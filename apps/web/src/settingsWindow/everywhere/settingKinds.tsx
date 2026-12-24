@@ -1,4 +1,4 @@
-import { sameValue } from "@t3tools/shared/everywhereSettings";
+import { type EverywhereScope, sameValue } from "@t3tools/shared/everywhereSettings";
 import type * as Schema from "effect/Schema";
 import { type Msg, useGT, useMessages } from "gt-react";
 import type { ReactNode } from "react";
@@ -45,6 +45,8 @@ export type SettingKind =
         readonly value: Json;
         readonly onChange: (value: Json) => void;
         readonly disabled: boolean;
+        /** The project or machine; absent on the row itself. */
+        readonly place?: EverywhereScope;
       }) => ReactNode;
     };
 

@@ -9,7 +9,7 @@ import { useProjectGroupUpdate, type ProjectGroupUpdate } from "../../hooks/useP
 import { useRemoveProjectMembers } from "../../hooks/useRemoveProjectMembers";
 import { Navigate, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { InfoIcon, Trash2Icon } from "lucide-react";
-import { useContext, lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { type ComponentType, lazy, type ReactNode, Suspense, useRef, useState } from "react";
 import { T, useGT, useMessages, plural, part } from "gt-react";
 
 import { persistClientSettingsUpdate, useClientSettings } from "../../hooks/useSettings";
@@ -43,7 +43,6 @@ import {
 import { ProjectActionsSettings } from "./ProjectActionsSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ProjectRepositoriesSettings } from "./ProjectRepositoriesSettings";
-import { SettingsPresenterContext } from "./settingsPresenter";
 import { ProjectWorktreeLayoutSettings } from "./ProjectWorktreeLayoutSettings";
 import {
   defaultProjectIcon,
@@ -159,12 +158,29 @@ function sameProjectSelection(a: ProjectSelection | null, b: ProjectSelection): 
   );
 }
 
+/** A project and what can be done with it, for a screen that draws it its own way. */
+export interface ProjectView {
+  readonly group: SidebarProjectSnapshot;
+  readonly canEdit: boolean;
+  readonly rename: (title: string) => void;
+  /** The copy whose files an icon is picked from. */
+  readonly filesOf: SidebarProjectGroupMember;
+  readonly pickOutside: (() => Promise<string | null>) | undefined;
+  readonly setIcon: ((input: ProjectGroupUpdate | typeof defaultProjectIcon) => void) | undefined;
+  readonly organize: ((input: ProjectGroupUpdate) => void) | undefined;
+  /** Asks first. */
+  readonly remove: (members: ReadonlyArray<SidebarProjectGroupMember>) => void;
+}
+
 export function ProjectSettingsPanel({
   projectKey,
   environmentId = null,
   checkoutKey = null,
   unavailable,
+  View,
 }: {
+  /** Draws the project instead, as in the settings window. */
+  View?: ComponentType<ProjectView>;
   projectKey: string;
   environmentId?: EnvironmentId | null;
   checkoutKey?: string | null;
@@ -244,6 +260,7 @@ export function ProjectSettingsPanel({
       group={scopedGroup}
       allMembers={selected.memberProjects}
       hasOtherMembers={members.length < selected.memberProjects.length}
+      View={View}
     />
   );
 }
@@ -252,15 +269,15 @@ function ProjectDetail({
   group,
   allMembers,
   hasOtherMembers,
+  View,
 }: {
+  View: ComponentType<ProjectView> | undefined;
   group: SidebarProjectSnapshot;
   /** Pin and archive belong to the whole project, even when one machine is picked. */
   allMembers: ReadonlyArray<SidebarProjectGroupMember>;
   hasOtherMembers: boolean;
 }) {
   const gt = useGT();
-  // The settings window lists what differs for a project below this panel.
-  const inWindow = useContext(SettingsPresenterContext) !== null;
   const navigate = useNavigate({ from: "/settings" });
   const router = useRouter();
   const isViewingGroup = () =>
@@ -356,6 +373,27 @@ function ProjectDetail({
       });
     }
   };
+
+  if (View) {
+    return (
+      <View
+        group={group}
+        canEdit={canEditGroup}
+        rename={(title) => void updateAllMembers({ title }, gt`Failed to rename project`)}
+        filesOf={filePickerProject}
+        pickOutside={
+          pickProjectFavicon ? () => pickProjectFavicon(filePickerProject.workspaceRoot) : undefined
+        }
+        setIcon={isSavingFavicon ? undefined : (input) => void setProjectIcon(input)}
+        organize={
+          canOrganize && !isOrganizing
+            ? (input) => void organize(input, gt`Failed to change the project`)
+            : undefined
+        }
+        remove={(members) => void removeMembers(members)}
+      />
+    );
+  }
 
   const checkoutsByEnvironment = new Map<EnvironmentId, SidebarProjectGroupMember[]>();
   for (const member of group.memberProjects) {
@@ -464,17 +502,15 @@ function ProjectDetail({
   return (
     <>
       <SettingsPageContainer className="gap-6">
-        {inWindow ? null : (
-          <Alert variant="info">
-            <InfoIcon aria-hidden />
-            <AlertDescription>
-              <T>
-                Can't find a setting? Keep this project picked above and hop to any other settings
-                page.
-              </T>
-            </AlertDescription>
-          </Alert>
-        )}
+        <Alert variant="info">
+          <InfoIcon aria-hidden />
+          <AlertDescription>
+            <T>
+              Can't find a setting? Keep this project picked above and hop to any other settings
+              page.
+            </T>
+          </AlertDescription>
+        </Alert>
         <SettingsSection id="project-overview" title={gt`Project`} hideTitle>
           {!canEditGroup ? (
             <p className="px-3 py-2 text-sm text-muted-foreground sm:px-4">
@@ -624,7 +660,7 @@ function ProjectDetail({
             </>
           ) : null}
         </SettingsSection>
-        {inWindow ? null : <ProjectDefaultsSettings category="project" />}
+        <ProjectDefaultsSettings category="project" />
         <ProjectActionsSettings />
         <ProjectRepositoriesSettings members={group.memberProjects} />
         <ProjectWorktreeLayoutSettings members={group.memberProjects} />

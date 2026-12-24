@@ -1,8 +1,5 @@
 import { SelectButton } from "../ui/select";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
-import { useScopedSettingsWriteAllowed } from "./useScopedSettings";
-import { scopedSettingsTargetMember } from "./scopedSettings";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { T3ProjectFileScript } from "@t3tools/contracts/t3ProjectFile";
@@ -13,7 +10,7 @@ import {
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { PlusIcon } from "lucide-react";
 import { useMessages, T, useGT } from "gt-react";
-import { useState } from "react";
+import { type ComponentType, type ReactNode, useState } from "react";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
 import { textDirection } from "../../textDirection";
 import { useEnvironments } from "../../state/environments";
@@ -47,7 +44,19 @@ import { useSettingsScope } from "./SettingsScopeContext";
 
 const ACTION_SETTING_KEYS = ["defaultProjectScripts"] as const;
 
-export function ProjectActionsSettings() {
+export interface ProjectActionsView {
+  readonly scripts: readonly ProjectScript[];
+  readonly keybindings: ResolvedKeybindingsConfig;
+  readonly disabled: boolean;
+  /** The project's t3.json cannot be read. */
+  readonly fileInvalid: boolean;
+  readonly importMenu: ReactNode;
+  readonly onAdd: () => void;
+  readonly onEdit: (script: ProjectScript) => void;
+}
+
+/** `View` draws the list instead, as in the settings window. */
+export function ProjectActionsSettings({ View }: { View?: ComponentType<ProjectActionsView> }) {
   const m = useMessages();
   const gt = useGT();
   const { scope, targets, target, everywhere } = useSettingsScope();
@@ -178,6 +187,36 @@ export function ProjectActionsSettings() {
       </Menu>
     ) : null;
 
+  const editor = target && (
+    <ProjectScriptEditorDialog
+      environmentId={target.environmentId}
+      editScope={AuthSettingsWriteScope}
+      request={request}
+      scripts={scripts}
+      onSubmit={submit}
+      onDelete={(id) =>
+        void persist((current) => current.filter((script) => script.id !== id), id, null)
+      }
+      onClose={() => setRequest(null)}
+    />
+  );
+  if (View) {
+    return (
+      <>
+        <View
+          scripts={scripts}
+          keybindings={keybindings}
+          disabled={saving || !canWriteSettings || targets.length === 0}
+          fileInvalid={t3File.status === "invalid"}
+          importMenu={importMenu}
+          onAdd={() => setRequest({ scriptId: null, initial: EMPTY_PROJECT_SCRIPT_INPUT })}
+          onEdit={(script) => setRequest(editorRequestForScript(script, keybindings))}
+        />
+        {editor}
+      </>
+    );
+  }
+
   return (
     <SettingsSection
       id="project-actions"
@@ -243,19 +282,7 @@ export function ProjectActionsSettings() {
           className="text-warning"
         />
       ) : null}
-      {target && (
-        <ProjectScriptEditorDialog
-          environmentId={target.environmentId}
-          editScope={AuthSettingsWriteScope}
-          request={request}
-          scripts={scripts}
-          onSubmit={submit}
-          onDelete={(id) =>
-            void persist((current) => current.filter((script) => script.id !== id), id, null)
-          }
-          onClose={() => setRequest(null)}
-        />
-      )}
+      {editor}
     </SettingsSection>
   );
 }

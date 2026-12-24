@@ -171,7 +171,7 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
   const canEdit = canChange && !projectScoped;
   const writeDisabledReason =
     canManage && !canWriteSettings
-      ? gt`This connection lacks permission to change settings on the selected environment.`
+      ? gt`This connection can't change settings on this machine.`
       : undefined;
   const editDisabledReason =
     writeDisabledReason ??
@@ -316,7 +316,7 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
             <EditControl lockedReason={addLockedReason} disabledReason={editDisabledReason}>
               <Button size="sm" variant="outline" disabled={!canEdit} onClick={servers.add}>
                 <PlusIcon aria-hidden />
-                <T>Add server</T>
+                <T>Add</T>
               </Button>
             </EditControl>
           ) : null
@@ -496,7 +496,7 @@ function McpServerRows({
             canManage ? (
               <T>Add one here, or from the servers your agents use below.</T>
             ) : (
-              <T>No MCP servers configured on this environment.</T>
+              <T>None on this machine.</T>
             )
           }
         />
@@ -511,11 +511,7 @@ function McpServerRows({
 
   return section(
     <>
-      {offImpact !== null ? (
-        <p className="px-4 py-2 text-xs text-muted-foreground first:rounded-t-xl">
-          {m(GATEWAY_OFF_MESSAGES[offImpact])}
-        </p>
-      ) : null}
+      {offImpact !== null ? <McpGatewayOffRow impact={offImpact} /> : null}
       {notice}
       <div className="@container/tools-table">
         <div className={gridCols}>
@@ -576,6 +572,35 @@ function McpServerRows({
         </div>
       </div>
     </>,
+  );
+}
+
+function McpGatewayOffRow({ impact }: { readonly impact: "sign-in-and-use" | "sign-in" | "use" }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5 first:rounded-t-xl">
+      <p className="min-w-0 text-xs text-muted-foreground">
+        {impact === "sign-in" ? (
+          <T>Signing in through T3 Code is off, so you can't sign in here.</T>
+        ) : impact === "use" ? (
+          <T>Signing in through T3 Code is off, so agents don't use these sign-ins.</T>
+        ) : (
+          <T>Signing in through T3 Code is off. Turn it on below to use sign-ins here.</T>
+        )}
+      </p>
+      <Button
+        variant="outline"
+        size="sm"
+        render={
+          <Link
+            to="/settings-window/$page"
+            params={{ page: "agents-tools" }}
+            hash="mcp-gateway-beta"
+          />
+        }
+      >
+        <T>Show it</T>
+      </Button>
+    </div>
   );
 }
 
@@ -1089,7 +1114,7 @@ function AgentMcpServerRows({
       title={gt`Found in your agents`}
       description={
         <T>
-          Servers from your agents' own configs. Adding one copies it to T3 Code without changing
+          Servers from your agents' own files. Adding one copies it to T3 Code without changing
           their files.
         </T>
       }
@@ -1105,7 +1130,7 @@ function AgentMcpServerRows({
           title={
             <span className="inline-flex items-center gap-2">
               <Spinner size="sm" tone="muted" />
-              <T>Reading your agents' configs…</T>
+              <T>Reading your agents' files…</T>
             </span>
           }
           role="status"
@@ -1114,7 +1139,7 @@ function AgentMcpServerRows({
         />
       ) : (
         <SettingsRow
-          title={<T>Couldn't read your agents' configs</T>}
+          title={<T>Couldn't read your agents' files</T>}
           description={<span role="alert">{query.error}</span>}
           control={
             <Button variant="outline" size="sm" onClick={() => query.refresh()}>
@@ -1232,7 +1257,7 @@ function AgentMcpServerRows({
                   <ServerAddressText summary={summary} />
                 ) : server.unsupported === "sse" ? (
                   <span className="block truncate text-xs leading-5 text-muted-foreground">
-                    <T>SSE transport</T>
+                    <T>Older connection</T>
                   </span>
                 ) : null}
               </div>
@@ -1274,7 +1299,7 @@ function AgentMcpServerRows({
                         className="inline-flex cursor-default items-center gap-1.5 rounded-xs text-xs leading-5 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       />
                     }
-                    label={gt`Uses SSE, which T3 Code doesn't support.`}
+                    label={gt`Connects in an older way that T3 Code doesn't support.`}
                   >
                     <span aria-hidden className="size-2 shrink-0 rounded-full bg-warning" />
                     <T context="agent MCP server uses unsupported transport">Unsupported</T>

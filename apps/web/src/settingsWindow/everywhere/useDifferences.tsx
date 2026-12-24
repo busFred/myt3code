@@ -39,7 +39,8 @@ export function useDifferences({
   const [open, setOpen] = useState(false);
   const { everywhere } = places;
   const different = differentForText(places.differentFor);
-  if (everywhere === undefined) return { more: null, note: null };
+  const nowhere = places.machines.length < 2 && (of !== "project" || places.projects.length === 0);
+  if (everywhere === undefined || nowhere) return { more: null, note: null };
   return {
     more: (
       <>
@@ -123,7 +124,12 @@ function DifferencesList({
       </div>
       {kind.kind === "own" && value !== undefined && showsOwnControl(kind, value) ? (
         <div className="flex justify-end pb-1.5">
-          {kind.control({ value, onChange: (next) => onChange(scope, next), disabled: false })}
+          {kind.control({
+            value,
+            onChange: (next) => onChange(scope, next),
+            disabled: false,
+            place: scope,
+          })}
         </div>
       ) : null}
     </li>
@@ -164,11 +170,14 @@ function DifferencesList({
             </ul>
           </>
         ) : null}
-        <h3 className="mt-3 mb-1 text-sm font-semibold text-muted-foreground">
-          {of === "computer" ? <T>Computers</T> : <T>Machines</T>}
-        </h3>
+        {/* One machine has nothing to differ from. */}
+        {places.machines.length < 2 ? null : (
+          <h3 className="mt-3 mb-1 text-sm font-semibold text-muted-foreground">
+            {of === "computer" ? <T>Computers</T> : <T>Machines</T>}
+          </h3>
+        )}
         <ul>
-          {places.machines.map(({ id, label, value, here }) =>
+          {(places.machines.length < 2 ? [] : places.machines).map(({ id, label, value, here }) =>
             line(
               id,
               label,
@@ -179,7 +188,7 @@ function DifferencesList({
           )}
         </ul>
       </div>
-      {of === "project" ? (
+      {of === "project" && places.machines.length > 1 ? (
         <p className="mt-2 text-xs leading-4.25 text-muted-foreground">
           <T>If a project and a machine both differ, the project wins.</T>
         </p>

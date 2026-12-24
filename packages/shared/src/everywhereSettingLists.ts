@@ -240,6 +240,11 @@ export const CLIENT_SETTING_TRAVEL = {
   appearanceMode: "shared",
   hiddenNavigationEntries: "shared",
   typographyAdvanced: "shared",
+  resizeImageAttachments: "shared",
+  // Consent to send recordings or their text away.
+  voiceRawAudio: "power",
+  voiceCleanup: "power",
+  closeWindowBehavior: "shared",
 
   appearanceDefaultsVersion: "here",
   onboardingCompletedAt: "here",
@@ -269,7 +274,11 @@ export const CLIENT_SETTING_TRAVEL = {
   | "theme"
   | "appearanceMode"
   | "hiddenNavigationEntries"
-  | "typographyAdvanced",
+  | "typographyAdvanced"
+  | "resizeImageAttachments"
+  | "voiceRawAudio"
+  | "voiceCleanup"
+  | "closeWindowBehavior",
   Travel
 >;
 
