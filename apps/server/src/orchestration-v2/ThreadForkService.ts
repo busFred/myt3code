@@ -86,7 +86,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         input.sideChat &&
         (sourceLineage.sideChat ||
           sourceLineage.relationshipToParent === "subagent" ||
-          input.sourceProjection.thread.delegatedFrom !== undefined)
+          input.sourceProjection.thread.delegatedFrom != null)
       ) {
         return yield* new ThreadForkPlanError({
           sourceThreadId: input.sourceProjection.thread.id,
