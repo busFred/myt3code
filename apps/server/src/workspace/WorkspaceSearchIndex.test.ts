@@ -877,6 +877,21 @@ it.live("fills missing shared ancestors even when a listed parent follows its ch
   }).pipe(Effect.scoped, Effect.provide(testLayer)),
 );
 
+it.effect("names the missing runtime when fff's library does not load on Windows", () =>
+  Effect.gen(function* () {
+    const failure = yield* WorkspaceSearchIndex.make("/repo").pipe(
+      Effect.provideService(HostProcess.Platform, "win32"),
+      Effect.provideService(WorkspaceSearchIndex.FileFinderCreate, () => {
+        throw new Error("LoadLibraryExW failed");
+      }),
+      Effect.flip,
+    );
+    expect(failure).toMatchObject({
+      reason: "File search needs Microsoft's Visual C++ Redistributable.",
+    });
+  }).pipe(Effect.scoped, Effect.provide(testLayer)),
+);
+
 it.live("restricts warmup regex ranges to matched literal paths and skips empty results", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
