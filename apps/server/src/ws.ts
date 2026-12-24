@@ -48,6 +48,7 @@ import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
 import {
   AcpRegistryOperationError,
   CommandId,
+  authScopeRequiredResponse,
   authScopeResponse,
   AuthAccessStreamError,
   type AuthAccessStreamEvent,
@@ -55,7 +56,9 @@ import {
   AuthTerminalOperateScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
+  AuthAccessWriteScope,
   type AuthEnvironmentScope,
+  AuthStandardClientScopes,
   ProviderDriverKind,
   type RpcScopeAuthorization,
   type ScheduledTaskListResult,
@@ -2293,7 +2296,11 @@ export const layerServerConfigWsRpc = (options: {
 }) =>
   ServerConfigWsRpcGroup.toLayer(
     Effect.gen(function* () {
-      const { currentSession, settingsClient, directFileAttachments } = options;
+      const { currentSession, directFileAttachments } = options;
+      const settingsClient = {
+        ...options.settingsClient,
+        isOwner: AuthStandardClientScopes.every((scope) => currentSession.scopes.includes(scope)),
+      };
       const checkpointStore = yield* CheckpointStore.CheckpointStore;
       const connectionScope = yield* Effect.scope;
       const keybindings = yield* Keybindings.Keybindings;
@@ -2512,9 +2519,25 @@ export const layerServerConfigWsRpc = (options: {
                 )
               : undefined;
             const nextPatch = { ...patch, ...(deviceHosts ? { deviceHosts } : {}) };
-            const settings = yield* providerInstanceMutation === undefined
-              ? serverSettings.updateSettings(nextPatch)
-              : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
+            const settings = yield* (
+              providerInstanceMutation === undefined
+                ? serverSettings.updateSettings(nextPatch)
+                : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch)
+            ).pipe(
+              Effect.provideService(
+                ServerSettings.MayChangeOtherMachines,
+                currentSession.scopes.includes(AuthAccessWriteScope),
+              ),
+              // An older client knows this refusal, not the settings service's own.
+              Effect.mapError((error) =>
+                error.operation === "share-project-setting"
+                  ? new EnvironmentAuthorizationError({
+                      message: error.message,
+                      ...authScopeRequiredResponse(AuthAccessWriteScope),
+                    })
+                  : error,
+              ),
+            );
             const redacted = ServerSettings.redactServerSettingsForClient(settings, settingsClient);
             return sparseResult === true &&
               settingsDefaultsDigest === SERVER_SETTINGS_DEFAULTS_DIGEST
@@ -3675,7 +3698,12 @@ const layerWsRpc = (
         const mutateProject = Effect.fn("ws.projects.mutate")(function* (
           mutation: ProjectMutation,
         ) {
-          return yield* mutateProjectWithClone(projectService, projectCloneTracker, mutation);
+          return yield* mutateProjectWithClone(projectService, projectCloneTracker, mutation).pipe(
+            Effect.provideService(
+              ServerSettings.MayChangeOtherMachines,
+              currentSession.scopes.includes(AuthAccessWriteScope),
+            ),
+          );
         });
 
         const handlers = RemainingWsRpcGroup.of({

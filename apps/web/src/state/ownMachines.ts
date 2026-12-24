@@ -17,26 +17,43 @@ const read: Get = (atom) => appAtomRegistry.get(atom);
 export const isOwnerSession = (session: AsyncResult.AsyncResult<AuthSessionState, unknown>) =>
   AuthStandardClientScopes.every((scope) => sessionHasScope(session, scope));
 
-/** Whether the user's word leaves a machine in: it is on the list they confirmed, if they did. */
-const inConfirmedList = (
-  environmentId: EnvironmentId,
-  mine: ReadonlyArray<EnvironmentId> | null,
-): boolean => mine === null || mine.includes(environmentId);
+/**
+ * The rule. Until the user confirmed "These are my machines" on this device, only the machine the
+ * app belongs to is theirs. A server decides itself which rights it gives this app, so having
+ * every right there never makes it one of theirs.
+ */
+export const countsAsMine = (input: {
+  readonly environmentId: EnvironmentId;
+  /** The app's own machine: the computer it runs on, or the server its page came from. */
+  readonly local: EnvironmentId | null;
+  readonly isDesktopApp: boolean;
+  /** Null until a list was confirmed. */
+  readonly mine: ReadonlyArray<EnvironmentId> | null;
+}): boolean =>
+  input.mine?.includes(input.environmentId) === true ||
+  // A desktop app always belongs to its computer, whatever that is linked with.
+  (input.environmentId === input.local && (input.mine === null || input.isDesktopApp));
 
-/** The computer this desktop app runs on keeps the app's settings, whatever it is linked with. */
-const isThisComputer = (environmentId: EnvironmentId, get: Get): boolean =>
+const isOnList = (environmentId: EnvironmentId, get: Get) =>
+  countsAsMine({
+    environmentId,
+    local: get(localEnvironmentIdAtom),
+    isDesktopApp: window.desktopBridge !== undefined,
+    mine: get(mineStore.atom),
+  });
+const isThisComputer = (environmentId: EnvironmentId, get: Get) =>
   window.desktopBridge !== undefined && get(localEnvironmentIdAtom) === environmentId;
 
-/** True once the user confirmed a list without this machine, or removed it, connected or not. */
+/** True for a machine that is not the user's, or that is being removed, connected or not. */
 export const isLeftOut = (environmentId: EnvironmentId, get: Get = read): boolean =>
-  !isThisComputer(environmentId, get) &&
-  (!inConfirmedList(environmentId, get(mineStore.atom)) || get(removingAtom).has(environmentId));
+  !isOnList(environmentId, get) ||
+  (!isThisComputer(environmentId, get) && get(removingAtom).has(environmentId));
 
 /** `isOwnMachine` without what other devices say about removals, which is read by this rule. */
 export const isListedMachine = (environmentId: EnvironmentId, get: Get = read): boolean =>
+  isOnList(environmentId, get) &&
   (isThisComputer(environmentId, get) ||
-    (inConfirmedList(environmentId, get(mineStore.atom)) &&
-      !get(removalStore.atom).some((removal) => removal.environmentId === environmentId))) &&
+    !get(removalStore.atom).some((removal) => removal.environmentId === environmentId)) &&
   isOwnerSession(get(environmentSession.sessionStateAtom(environmentId)));
 
 /**

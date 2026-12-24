@@ -2,20 +2,18 @@ import {
   canonicalizeJson,
   type EnvironmentId,
   EnvironmentHttpApi,
-  type EverywhereSettings,
   managedCapabilityDenial,
 } from "@t3tools/contracts";
-import {
-  everywhereProjectKey,
-  newerEntries,
-  withoutPowerEntries,
-} from "@t3tools/shared/everywhereSettings";
+import { everywhereProjectKey, newerEntries } from "@t3tools/shared/everywhereSettings";
+import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 
@@ -29,45 +27,52 @@ const EverywhereApi = HttpApi.make(EnvironmentHttpApi.identifier)
   .add(EnvironmentHttpApi.groups.peerLink)
   .annotateMerge(EnvironmentHttpApi.annotations);
 
-/** A machine that was off or asleep tells nobody it is back, so its links are asked this often. */
+/** A machine that was off or asleep tells nobody it is back, so the others are asked this often. */
 const INTERVAL = Duration.minutes(10);
+/** Changes and calls that come together count as one. */
+const SETTLE = Duration.seconds(1);
+/** Between two rounds of fetching, however often another machine says that something changed. */
+const REST = Duration.seconds(5);
+
+/** That another machine said something changed. */
+export class EverywhereChanges extends Context.Service<
+  EverywhereChanges,
+  { readonly told: Effect.Effect<void>; readonly next: Effect.Effect<void> }
+>()("t3/peer/EverywhereSync/EverywhereChanges") {}
+
+export const layerChanges = Layer.effect(
+  EverywhereChanges,
+  Effect.map(Queue.sliding<void>(1), (queue) => ({
+    told: Queue.offer(queue, undefined).pipe(Effect.asVoid),
+    next: Queue.take(queue),
+  })),
+);
 
 /**
- * The linked side: takes what the linking environment has newer and answers with what is newer
- * here. Undefined refuses the caller.
+ * Whether a linking environment may read the values for everywhere, or say that its own changed.
+ * A full-access link's agents already run as this machine's user and could read its settings, so
+ * this shows them nothing new. The link's session names no machine that could be trusted, so
+ * nothing it sends is ever kept.
  */
-export const receive = Effect.fn("EverywhereSync.receive")(function* (
+export const mayAsk = (
+  settings: ServerSettings.ServerSettingsService["Service"],
   caller: EnvironmentAuth.McpClientSession,
-  incoming: EverywhereSettings,
-) {
-  const serverSettings = yield* ServerSettings.ServerSettingsService;
-  const policy = serverSettings.managedPolicy;
+): boolean => {
+  const policy = settings.managedPolicy;
   const maxRuntimeMode = policy?.limits?.maxRuntimeMode;
-  // As for client pairing: a full-access link's agents already run as this machine's user and
-  // could edit its settings, so this adds no power. Any lower link would gain some.
-  if (
-    managedCapabilityDenial(policy, "linkedEnvironments") !== undefined ||
-    !caller.peerLink ||
-    caller.access !== "full-access" ||
-    (maxRuntimeMode !== undefined && maxRuntimeMode !== "full-access")
-  ) {
-    return undefined;
-  }
-  const { everywhere } = yield* serverSettings.getSettings;
-  const newer = newerEntries(incoming, everywhere);
-  if (Object.keys(newer).length > 0) yield* serverSettings.updateSettings({ everywhere: newer });
-  return newerEntries(everywhere, incoming);
-});
+  return (
+    managedCapabilityDenial(policy, "linkedEnvironments") === undefined &&
+    caller.peerLink &&
+    caller.access === "full-access" &&
+    (maxRuntimeMode === undefined || maxRuntimeMode === "full-access")
+  );
+};
 
-/** Brings this environment and one it links to up to date with each other. */
-export const exchange = Effect.fn("EverywhereSync.exchange")(function* (
-  environmentId: EnvironmentId,
-) {
+const connect = Effect.fnUntraced(function* (environmentId: EnvironmentId) {
   const links = yield* PeerLinks.PeerLinks;
-  const serverSettings = yield* ServerSettings.ServerSettingsService;
   const httpClient = yield* HttpClient.HttpClient;
   const peer = yield* links.resolve(environmentId);
-  if (peer.capabilities.everywhereSettings !== true) return;
+  if (peer.capabilities.everywhereSettings !== true) return undefined;
   const api = yield* HttpApiClient.make(EverywhereApi, { baseUrl: peer.url }).pipe(
     // Only the address that answered as the peer may receive the token.
     Effect.provideService(
@@ -77,19 +82,41 @@ export const exchange = Effect.fn("EverywhereSync.exchange")(function* (
       ),
     ),
   );
-  const { everywhere } = yield* serverSettings.getSettings;
-  const { entries } = yield* api.peerLink
-    .everywhere({
-      headers: { authorization: `Bearer ${peer.token}` },
-      payload: { entries: everywhere },
-    })
-    .pipe(Effect.timeout(PeerLinks.probeTimeout(peer.url)));
-  // A link gives this side power over the peer, not the peer over this side. A peer with a
-  // full-access link of its own delivers these through `receive`.
-  const taken = withoutPowerEntries(entries);
-  if (Object.keys(taken).length > 0) {
-    yield* serverSettings.updateSettings({ everywhere: taken });
-  }
+  return {
+    peerLink: api.peerLink,
+    request: { headers: { authorization: `Bearer ${peer.token}` }, payload: {} },
+    timeout: Effect.timeout(PeerLinks.probeTimeout(peer.url)),
+  };
+});
+
+const isOwn = (environmentId: EnvironmentId) =>
+  ServerSettings.ServerSettingsService.pipe(
+    Effect.flatMap((settings) => settings.getSettings),
+    Effect.map(({ ownMachines }) => ownMachines.includes(environmentId)),
+  );
+
+/**
+ * Takes what one of the user's own machines has newer. Over this side's link the other machine is
+ * proven, unlike the caller of a link made there.
+ */
+export const fetchFrom = Effect.fn("EverywhereSync.fetchFrom")(function* (
+  environmentId: EnvironmentId,
+) {
+  if (!(yield* isOwn(environmentId))) return;
+  const peer = yield* connect(environmentId);
+  if (peer === undefined) return;
+  const { entries } = yield* peer.peerLink.everywhere(peer.request).pipe(peer.timeout);
+  const settings = yield* ServerSettings.ServerSettingsService;
+  // It may have been removed while it answered.
+  const { everywhere, ownMachines } = yield* settings.getSettings;
+  const newer = newerEntries(entries, everywhere);
+  if (Object.keys(newer).length === 0 || !ownMachines.includes(environmentId)) return;
+  yield* settings.updateSettings({ everywhere: newer });
+});
+
+const tell = Effect.fn("EverywhereSync.tell")(function* (environmentId: EnvironmentId) {
+  const peer = yield* connect(environmentId);
+  if (peer !== undefined) yield* peer.peerLink.everywhereChanged(peer.request).pipe(peer.timeout);
 });
 
 /** Keeps the settings service told which project here is which project everywhere. */
@@ -116,29 +143,22 @@ const refreshProjectKeys = Effect.gen(function* () {
   yield* serverSettings.setProjectKeys(keys);
 }).pipe(Effect.withSpan("EverywhereSync.refreshProjectKeys"));
 
-/** Runs for the life of the server. A machine that does not answer is asked again next time. */
-export const start = Effect.gen(function* () {
-  const links = yield* PeerLinks.PeerLinks;
-  const serverSettings = yield* ServerSettings.ServerSettingsService;
-  // What each link held after its last exchange, so a change it sent is not sent back.
-  const agreed = new Map<EnvironmentId, string>();
-  const heldHere = serverSettings.getSettings.pipe(
-    Effect.map(({ everywhere }) => canonicalizeJson(everywhere)),
-  );
-
-  const syncAll = Effect.fnUntraced(function* (onlyChanged: boolean) {
+/** Each of the user's own machines this one has a full link to. One that is off comes later. */
+const withOwnMachines = Effect.fn("EverywhereSync.withOwnMachines")(
+  function* <E, R>(use: (environmentId: EnvironmentId) => Effect.Effect<void, E, R>) {
+    const links = yield* PeerLinks.PeerLinks;
     if (links.disabled !== undefined) return;
-    const names = yield* links.names;
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const { ownMachines } = yield* settings.getSettings;
+    const names = ownMachines.length === 0 ? [] : yield* links.names;
     yield* Effect.forEach(
-      names.filter((link) => link.access === "full-access"),
+      names.filter(
+        (link) => link.access === "full-access" && ownMachines.includes(link.environmentId),
+      ),
       ({ environmentId }) =>
-        Effect.gen(function* () {
-          if (onlyChanged && agreed.get(environmentId) === (yield* heldHere)) return;
-          yield* exchange(environmentId);
-          agreed.set(environmentId, yield* heldHere);
-        }).pipe(
+        use(environmentId).pipe(
           Effect.catchCause((cause) =>
-            Effect.logDebug("Settings were not exchanged with a linked environment", {
+            Effect.logDebug("Settings were not kept the same with a linked environment", {
               environmentId,
               cause,
             }),
@@ -146,20 +166,48 @@ export const start = Effect.gen(function* () {
         ),
       { concurrency: 4, discard: true },
     );
-  });
+  },
+  Effect.ignoreCause({ log: true }),
+);
 
-  const changes = yield* serverSettings.subscribeChanges;
-  yield* changes.pipe(
-    Stream.map(({ everywhere }) => canonicalizeJson(everywhere)),
-    Stream.changes,
-    Stream.debounce(Duration.seconds(1)),
-    Stream.runForEach(() => syncAll(true).pipe(Effect.ignoreCause({ log: true }))),
+/** Runs for the life of the server. */
+export const start = Effect.gen(function* () {
+  const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const changes = yield* EverywhereChanges;
+
+  yield* changes.next.pipe(
+    Effect.andThen(Effect.sleep(SETTLE)),
+    Effect.andThen(withOwnMachines(fetchFrom)),
+    Effect.andThen(Effect.sleep(REST)),
+    Effect.forever,
     Effect.forkScoped,
   );
+
+  const updates = yield* serverSettings.subscribeChanges;
+  yield* updates.pipe(
+    Stream.map(({ everywhere, ownMachines }) => ({
+      ownMachines: canonicalizeJson(ownMachines),
+      all: canonicalizeJson([everywhere, ownMachines]),
+    })),
+    Stream.changesWith((left, right) => left.all === right.all),
+    Stream.debounce(SETTLE),
+    Stream.mapAccum(
+      () => "",
+      (before, { ownMachines }) => [ownMachines, [ownMachines !== before]] as const,
+    ),
+    // A machine just added has something to give, too.
+    Stream.runForEach((newMachines) =>
+      (newMachines ? changes.told : Effect.void).pipe(Effect.andThen(withOwnMachines(tell))),
+    ),
+    Effect.forkScoped,
+  );
+
   yield* refreshProjectKeys.pipe(
     Effect.ignoreCause({ log: true }),
-    Effect.andThen(syncAll(false).pipe(Effect.ignoreCause({ log: true }))),
+    Effect.andThen(changes.told),
     Effect.repeat(Schedule.spaced(INTERVAL)),
     Effect.forkScoped,
   );
+  // What changed here while the others could not be told, such as in the settings file.
+  yield* withOwnMachines(tell).pipe(Effect.forkScoped);
 });

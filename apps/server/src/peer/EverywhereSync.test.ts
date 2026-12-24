@@ -1,9 +1,13 @@
 import { NodeHttpServer } from "@effect/platform-node";
 import { expect, it } from "@effect/vitest";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { Toolkit } from "effect/ai";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpBody from "effect/http/HttpBody";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
@@ -19,24 +23,7 @@ const NoTools = Toolkit.make();
 // The test clock starts at 1970.
 const at = (second: number) => `1970-01-01T00:00:0${second}.000Z`;
 
-it.effect.each([
-  {
-    access: "full-access" as const,
-    outcome: "Success",
-    values: [
-      [true, 20],
-      [true, 20],
-    ],
-  },
-  {
-    access: "auto" as const,
-    outcome: "Failure",
-    values: [
-      [true, 10],
-      [false, 20],
-    ],
-  },
-])("over a link with $access, both machines end with $values", ({ access, outcome, values }) =>
+const machines = (access: "full-access" | "auto", ownMachines: ReadonlyArray<EnvironmentId>) =>
   Effect.gen(function* () {
     const peer = yield* servePeer(
       box,
@@ -46,36 +33,57 @@ it.effect.each([
     const here = Context.get(linking, ServerSettings.ServerSettingsService);
     yield* linkTo(Context.get(linking, PeerLinks.PeerLinks), peer, access);
     yield* here.updateSettings({
-      everywhere: {
-        ghqCloneLayout: { value: true, setAt: at(2), base: false },
-        laterMessageHoldMinutes: { value: 10, setAt: at(1), base: 5 },
-      },
+      ownMachines,
+      everywhere: { laterMessageHoldMinutes: { value: 10, setAt: at(1), base: 5 } },
     });
-    // The peer's answer must not decide what runs here.
     yield* peer.settings.updateSettings({
       everywhere: {
         laterMessageHoldMinutes: { value: 20, setAt: at(3), base: 5 },
         defaultRuntimeMode: { value: "auto", setAt: at(4), base: "full-access" },
-        "defaultProjectScripts@project:github.com/me/app": { value: [], setAt: at(4) },
       },
     });
+    return { peer, linking, here };
+  });
 
-    const exchanged = yield* EverywhereSync.exchange(box.environmentId).pipe(
+it.effect.each([
+  { access: "full-access" as const, own: [box.environmentId], held: 20, mode: "auto" },
+  { access: "full-access" as const, own: [], held: 10, mode: "full-access" },
+  { access: "auto" as const, own: [box.environmentId], held: 10, mode: "full-access" },
+])("over a link with $access to a machine listed as $own it takes $held", (input) =>
+  Effect.gen(function* () {
+    const { peer, linking, here } = yield* machines(input.access, input.own);
+    yield* EverywhereSync.fetchFrom(box.environmentId).pipe(
       Effect.provide(Layer.merge(Layer.succeedContext(linking), FetchHttpClient.layer)),
       Effect.exit,
     );
+    const settled = yield* here.getSettings;
+    expect(settled.laterMessageHoldMinutes).toBe(input.held);
+    expect(settled.defaultRuntimeMode).toBe(input.mode);
+    // Fetching tells the other machine nothing.
+    expect((yield* peer.settings.getSettings).laterMessageHoldMinutes).toBe(20);
+  }).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
 
-    const settled = [yield* here.getSettings, yield* peer.settings.getSettings];
-    expect(exchanged._tag).toBe(outcome);
-    expect(Object.keys(settled[0]!.everywhere).sort()).toEqual([
-      "ghqCloneLayout",
-      "laterMessageHoldMinutes",
-    ]);
-    expect(
-      settled.map(({ ghqCloneLayout, laterMessageHoldMinutes }) => [
-        ghqCloneLayout,
-        laterMessageHoldMinutes,
-      ]),
-    ).toEqual(values);
+it.effect("keeps nothing a linking machine sends, also with a full link", () =>
+  Effect.gen(function* () {
+    const { peer, linking } = yield* machines("full-access", []);
+    const { url, token } = yield* Context.get(linking, PeerLinks.PeerLinks).resolve(
+      box.environmentId,
+    );
+    const before = yield* peer.settings.getSettings;
+    const entries = {
+      laterMessageHoldMinutes: { value: 30, setAt: at(5) },
+      "client.wordWrap": { value: true, setAt: at(5) },
+    };
+    const statuses = yield* Effect.forEach(["everywhere", "everywhere-changed"], (route) =>
+      HttpClient.execute(
+        HttpClientRequest.post(`${url}/api/peer-link/${route}`).pipe(
+          HttpClientRequest.bearerToken(token),
+          HttpClientRequest.setBody(HttpBody.jsonUnsafe({ entries })),
+        ),
+      ).pipe(Effect.map(({ status }) => status)),
+    ).pipe(Effect.provide(FetchHttpClient.layer));
+    expect(statuses).toEqual([200, 200]);
+    expect(yield* peer.settings.getSettings).toEqual(before);
   }).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );

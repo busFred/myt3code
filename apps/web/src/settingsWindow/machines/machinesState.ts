@@ -1,3 +1,4 @@
+import { ManagedRelay } from "@t3tools/client-runtime/relay";
 import { linkableMachines, offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
@@ -10,16 +11,16 @@ import {
   AuthStandardClientScopes,
   CLOUD_CONNECT_SESSION_SUBJECT,
   type EnvironmentId,
-  isNeverExpiring,
-  NON_RENEWABLE_SESSION_SUBJECTS,
   resolveEnvironmentMachineKind,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
 import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
+import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "~/connection/catalog";
+import { connectionAtomRuntime } from "~/connection/runtime";
 import { randomUUID } from "~/lib/utils";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { authEnvironment } from "~/state/auth";
@@ -42,9 +43,9 @@ import { waitForAtomValue } from "~/state/waitForAtomValue";
 import {
   buildMachineList,
   type ComputerRow,
-  isFullSession,
   type MachineClient,
   type MachineSource,
+  type SignInToKeep,
 } from "./machineList";
 import {
   linkedOutcome,
@@ -68,10 +69,17 @@ import {
   changeRemoval,
   mineStore,
   openLinksStore,
+  ownListChangesStore,
   removalStore,
   saidStore,
   setLinkOpen,
 } from "./machinesStore";
+import {
+  changedOwnList,
+  changesForConfirmed,
+  changesForRemoved,
+  withOwnListChanges,
+} from "./ownMachineLists";
 import { isBeingRemoved, removingAtom, sharedRemovalsAtom } from "./removing";
 import { SHARED_REMOVALS_KEY, sharedRemovalsToPublish } from "./sharedRemovals";
 
@@ -120,8 +128,22 @@ export const machineSourcesAtom = Atom.make((get): ReadonlyArray<MachineSource> 
   });
 }).pipe(Atom.withLabel("machines:sources"));
 
+/** The key this app signs with, read from its own key store. */
+const appKeyAtom = connectionAtomRuntime
+  .atom(
+    Effect.gen(function* () {
+      const signer = yield* ManagedRelay.ManagedRelayDpopSigner;
+      return yield* signer.thumbprint;
+    }),
+  )
+  .pipe(Atom.keepAlive, Atom.withLabel("machines:app-key"));
+
 export const machineListAtom = Atom.make((get) =>
-  buildMachineList({ sources: get(machineSourcesAtom), said: get(saidStore.atom) }),
+  buildMachineList({
+    sources: get(machineSourcesAtom),
+    said: get(saidStore.atom),
+    appKey: AsyncResult.getOrElse(get(appKeyAtom), () => null),
+  }),
 ).pipe(Atom.withLabel("machines:list"));
 
 /** The same machines as places to link from and to. */
@@ -158,9 +180,12 @@ export const linkMachinesAtom = Atom.make((get): ReadonlyArray<LinkMachine> => {
 }).pipe(Atom.withLabel("machines:linkable"));
 
 /** One change at a time over every window of this app, where the browser can tell. */
-export async function exclusively(task: () => Promise<void>): Promise<void> {
+export async function exclusively(
+  task: () => Promise<void>,
+  lock = "t3code:machines",
+): Promise<void> {
   if (typeof navigator === "undefined" || navigator.locks === undefined) return task();
-  await navigator.locks.request("t3code:machines", task);
+  await navigator.locks.request(lock, task);
 }
 
 /** Keeps the machines' lists live for as long as `task` runs. */
@@ -205,6 +230,15 @@ async function readAgain(environmentId: EnvironmentId): Promise<boolean> {
 }
 
 const removalOps: RemovalOps = {
+  appKey: async () => {
+    await waitForAtomValue({
+      registry: appAtomRegistry,
+      atom: appKeyAtom,
+      predicate: (result) => result._tag !== "Initial",
+      timeoutMs: READ_TIMEOUT_MS,
+    });
+    return AsyncResult.getOrElse(appAtomRegistry.get(appKeyAtom), () => null);
+  },
   read: async (environmentId) => {
     const fresh = await readAgain(environmentId);
     const sources = appAtomRegistry.get(machineSourcesAtom);
@@ -431,6 +465,13 @@ export function startRemoval(choice: RemovalChoice): void {
     openLinksStore.update((pairs) =>
       pairs.filter(({ from, to }) => from !== computer && to !== computer),
     );
+    ownListChangesStore.update((waiting) =>
+      changesForRemoved(
+        waiting,
+        removal.machines.map(({ environmentId }) => environmentId),
+        computer,
+      ),
+    );
     void forgetRemovedMachines();
   }
   void publishRemovals();
@@ -586,37 +627,75 @@ export const listsLoaded = (ids: ReadonlyArray<EnvironmentId>) =>
     timeoutMs: READ_TIMEOUT_MS,
   });
 
-/** Gives a client's sign-ins no end. Desktop and T3 Connect ones keep their own lifetimes. */
-export async function keepSignedIn(clients: ReadonlyArray<MachineClient>): Promise<void> {
-  for (const { places } of clients) {
-    for (const { environmentId, session } of places) {
-      if (
-        session === null ||
-        isNeverExpiring(session.expiresAt) ||
-        NON_RENEWABLE_SESSION_SUBJECTS.includes(session.subject) ||
-        !isFullSession(session)
-      ) {
-        continue;
-      }
-      await runAtomCommand(
-        appAtomRegistry,
-        authEnvironment.renewClient,
-        {
-          environmentId,
-          input: {
-            sessionId: session.sessionId,
-            lifetime: NEVER,
-            expectedSubject: session.subject,
-          },
-        },
-        QUIET,
-      );
-    }
+export async function keepSignedIn(signIns: ReadonlyArray<SignInToKeep>): Promise<void> {
+  for (const { environmentId, session } of signIns) {
+    await runAtomCommand(
+      appAtomRegistry,
+      authEnvironment.renewClient,
+      {
+        environmentId,
+        input: { sessionId: session.sessionId, lifetime: NEVER, expectedSubject: session.subject },
+      },
+      QUIET,
+    );
   }
 }
 
-/** The user said which machines are theirs. One added on purpose is no longer a removed one. */
-export function confirmMine(ids: ReadonlyArray<EnvironmentId>): void {
+/**
+ * The user said which machines are theirs, and which of the offered ones are not. One added on
+ * purpose is no longer a removed one.
+ */
+export function confirmMine(
+  ids: ReadonlyArray<EnvironmentId>,
+  unticked: ReadonlyArray<EnvironmentId> = [],
+): void {
   for (const id of ids) if (readRemoved().includes(id)) forgetRemovedEnvironment(id);
+  const changes = changesForConfirmed({ mine: ids, unticked, before: mineStore.read() ?? [] });
   mineStore.update(() => ids);
+  ownListChangesStore.update((waiting) => withOwnListChanges(waiting, changes));
 }
+
+/** Servers whose list of own machines waits for a change and can take it now. */
+export const ownListsReadyAtom = Atom.make((get) =>
+  (Object.keys(get(ownListChangesStore.atom)) as EnvironmentId[])
+    .filter(
+      (environmentId) =>
+        get(environmentPresentations.presentationAtom(environmentId))?.connection.phase ===
+          "connected" &&
+        get(serverEnvironment.configValueAtom(environmentId))?.environment.capabilities
+          .ownMachines === true &&
+        sessionHasScope(
+          get(environmentSession.sessionStateAtom(environmentId)),
+          AuthAccessWriteScope,
+        ),
+    )
+    .join("\n"),
+).pipe(Atom.withLabel("machines:own-lists-ready"));
+
+/** Tells the servers that can be reached with whom to exchange settings. */
+export const writeOwnLists = () =>
+  exclusively(async () => {
+    for (const id of appAtomRegistry.get(ownListsReadyAtom).split("\n")) {
+      const environmentId = id as EnvironmentId;
+      const change = ownListChangesStore.read()[environmentId];
+      const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+      if (change === undefined || config === null) continue;
+      // Whatever waited here, only a machine still confirmed is told to trust others.
+      const add = isListedMachine(environmentId) ? change.add : [];
+      const next = changedOwnList(config.settings.ownMachines, { ...change, add });
+      if (next !== null) {
+        const written = await runAtomCommand(
+          appAtomRegistry,
+          serverEnvironment.updateSettings,
+          { environmentId, input: { patch: { ownMachines: next } } },
+          QUIET,
+        );
+        if (written._tag !== "Success") continue;
+      }
+      ownListChangesStore.update((waiting) => {
+        const { [environmentId]: done, ...others } = waiting;
+        // Changed again meanwhile: the next run writes that.
+        return JSON.stringify(done) === JSON.stringify(change) ? others : waiting;
+      });
+    }
+  }, "t3code:own-machine-lists");

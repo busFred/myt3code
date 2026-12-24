@@ -100,7 +100,7 @@ import {
   EnvironmentSpeechStatus,
   EnvironmentSpeechTranscriptionResult,
 } from "./speech.ts";
-import { PeerLinkEverywhereRequest, PeerLinkEverywhereResponse } from "./everywhereSettings.ts";
+import { PeerLinkEverywhereResponse } from "./everywhereSettings.ts";
 import { PeerLinkClientPairingCredential, PeerLinkClientPairingRequest } from "./peerLink.ts";
 import {
   PeerLinkSettingsSecretRequest,
@@ -1448,8 +1448,21 @@ class EnvironmentPeerLinkHttpApi extends HttpApiGroup.make("peerLink")
   .add(
     HttpApiEndpoint.post("everywhere", "/api/peer-link/everywhere", {
       headers: OptionalBearerHeaders,
-      payload: PeerLinkEverywhereRequest,
+      payload: Schema.Struct({}),
       success: PeerLinkEverywhereResponse,
+      error: [
+        EnvironmentHttpUnauthorizedError,
+        EnvironmentHttpForbiddenError,
+        EnvironmentHttpInternalServerError,
+      ],
+    }),
+  )
+  // Says only that something changed: this environment then fetches from its own machines.
+  .add(
+    HttpApiEndpoint.post("everywhereChanged", "/api/peer-link/everywhere-changed", {
+      headers: OptionalBearerHeaders,
+      payload: Schema.Struct({}),
+      success: Schema.Struct({}),
       error: [
         EnvironmentHttpUnauthorizedError,
         EnvironmentHttpForbiddenError,
