@@ -1,4 +1,5 @@
-import { T, useGT, useMessages, Var } from "gt-react";
+import { useDebouncedValue } from "@tanstack/react-pacer";
+import { useGT, useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { Suspense, useState } from "react";
 
@@ -9,8 +10,8 @@ import { cn } from "~/lib/utils";
 
 import { useSettingsWindowLocation } from "./location";
 import { SETTINGS_PAGE_COMPONENTS } from "./pages";
-import { isSettingsPageId, SETTINGS_GROUPS, type SettingPlace } from "./registry";
-import { searchSettingPlaces, settingPlaceLabel } from "./search";
+import { isSettingsPageId, SETTINGS_GROUPS } from "./registry";
+import { SearchResults } from "./SearchResults";
 import type { SettingsGroupDefinition } from "./registry/types";
 
 const NO_SCOPE = {};
@@ -21,7 +22,8 @@ export function SettingsWindow() {
   const gt = useGT();
   const location = useSettingsWindowLocation();
   const [query, setQuery] = useState("");
-  const searching = query.trim() !== "";
+  const [searchedQuery] = useDebouncedValue(query, { wait: 150 });
+  const searching = query.trim() !== "" && searchedQuery.trim() !== "";
   const PageComponent = SETTINGS_PAGE_COMPONENTS[location.page];
   const place = `${location.page}/${location.screens.map(({ name, item }) => `${name}:${item ?? ""}`).join("/")}`;
   const go = (target: Parameters<typeof location.go>[0]) => {
@@ -65,17 +67,7 @@ export function SettingsWindow() {
         >
           <div className="mx-auto max-w-225">
             {searching ? (
-              <SearchResults
-                query={query}
-                onOpen={({ page, section, setting }) => {
-                  if (!isSettingsPageId(page.id)) return;
-                  go({
-                    page: page.id,
-                    screens: section.screen === undefined ? [] : [{ name: section.screen }],
-                    setting: setting.id,
-                  });
-                }}
-              />
+              <SearchResults query={searchedQuery} onLeave={() => setQuery("")} onOpen={go} />
             ) : (
               <Suspense fallback={<Spinner className="mx-auto mt-8 size-4" />}>
                 <PageComponent />
@@ -162,47 +154,5 @@ function SettingsNav({
         );
       })}
     </ul>
-  );
-}
-
-function SearchResults({
-  query,
-  onOpen,
-}: {
-  readonly query: string;
-  readonly onOpen: (place: SettingPlace) => void;
-}) {
-  const m = useMessages();
-  const places = searchSettingPlaces(query, m);
-  return (
-    <>
-      <h1 className="text-xl leading-6.5 font-semibold" aria-live="polite">
-        <T>
-          <Var>{places.length}</Var> found
-        </T>
-      </h1>
-      {places.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          <T>Nothing matches.</T>
-        </p>
-      ) : (
-        <ul className="mt-3">
-          {places.map((place) => (
-            <li key={place.setting.id}>
-              <button
-                type="button"
-                className="block w-full cursor-pointer border-b border-border px-1.5 py-2.5 text-start outline-none hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                onClick={() => onOpen(place)}
-              >
-                <span className="block text-sm font-medium">{m(place.setting.name)}</span>
-                <span className="mt-px block text-xs leading-4.25 text-muted-foreground">
-                  {settingPlaceLabel(place, m)}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
   );
 }

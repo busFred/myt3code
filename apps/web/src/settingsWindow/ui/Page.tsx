@@ -2,6 +2,7 @@ import { useMessages } from "gt-react";
 import type { ReactNode } from "react";
 
 import { type SettingsPageId, settingsPageDefinition } from "../registry";
+import { useSettingsSearch } from "../searchContext";
 
 /** A page of the settings window. `action` is the button at the top right, such as `AddButton`. */
 export function Page({
@@ -14,6 +15,7 @@ export function Page({
   readonly children?: ReactNode;
 }) {
   const m = useMessages();
+  if (useSettingsSearch()) return children;
   return (
     <>
       <PageHeading title={m(settingsPageDefinition(id).name)} action={action} />

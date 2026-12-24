@@ -64,7 +64,7 @@ interface BoundRowProps<Key extends SettingKey> {
   readonly id: SettingId;
   readonly setting: Key;
   readonly help?: ReactNode;
-  readonly disabled?: boolean;
+  readonly disabled?: boolean | undefined;
 }
 
 export function SwitchRow({ setting, disabled, ...row }: BoundRowProps<KeysWith<boolean>>) {

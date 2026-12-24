@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { cn } from "~/lib/utils";
 
+import { useSettingsSearch } from "../searchContext";
+
 /**
  * One item of a list, such as a machine or an account: 35 px, and the whole row opens it.
  * Give it a status `dot` or an `icon`, not both; a dot only ever means status.
@@ -23,6 +25,7 @@ export function ListRow({
   readonly detail?: ReactNode;
   readonly onOpen: () => void;
 }) {
+  if (useSettingsSearch()) return null;
   return (
     <button
       type="button"
