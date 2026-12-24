@@ -4,42 +4,42 @@ import { T, useGT } from "gt-react";
 import { PlayIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { useScopedSettings } from "~/components/settings/useScopedSettings";
 import { Button } from "~/components/ui/button";
 import { toastManager } from "~/components/ui/toast";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
-import { updateClientSettings, useClientSettings } from "~/hooks/useSettings";
 import { notificationChoices, type NotificationKind } from "~/notificationSettings";
 import { OWN_SOUND_STORAGE_KEY, OwnSound } from "~/ownNotificationSound";
 import { chooseOwnSound, tryNotificationSound } from "~/threadNotifications";
 
+import { SwitchRow, useSettingValue } from "../rows";
 import { ButtonControl, SelectControl, SliderControl, SwitchControl } from "../ui/controls";
 import { Row } from "../ui/Row";
-import type { RowExtras } from "./rowExtras";
 
-type KindRow = RowExtras & {
+interface KindRow {
   /** "input" when a session needs the user, "completion" when one finishes. */
   readonly kind: NotificationKind;
-};
+}
 
-const ROW_IDS = {
+const ROWS = {
   input: {
-    alert: "notify-needs-you",
-    sound: "notify-needs-you-sound",
-    volume: "notify-needs-you-volume",
+    alert: { id: "notify-needs-you", setting: "notifyNeedsYouAlert" },
+    sound: { id: "notify-needs-you-sound", setting: "notifyNeedsYouSound" },
+    volume: { id: "notify-needs-you-volume", setting: "notifyNeedsYouVolume" },
   },
   completion: {
-    alert: "notify-finished",
-    sound: "notify-finished-sound",
-    volume: "notify-finished-volume",
+    alert: { id: "notify-finished", setting: "notifyFinishedAlert" },
+    sound: { id: "notify-finished-sound", setting: "notifyFinishedSound" },
+    volume: { id: "notify-finished-volume", setting: "notifyFinishedVolume" },
   },
 } as const;
 
-const useChoice = (kind: NotificationKind) =>
-  notificationChoices(useClientSettings((settings) => settings))[kind];
+const useChoice = (kind: NotificationKind) => notificationChoices(useScopedSettings())[kind];
 
-export function NotificationAlertRow({ kind, ...extras }: KindRow) {
+export function NotificationAlertRow({ kind }: KindRow) {
   const gt = useGT();
   const { alert } = useChoice(kind);
+  const { set } = useSettingValue(ROWS[kind].alert.setting);
   const [problem, setProblem] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const change = async (next: boolean) => {
@@ -57,14 +57,11 @@ export function NotificationAlertRow({ kind, ...extras }: KindRow) {
         return;
       }
     }
-    void updateClientSettings(
-      kind === "input" ? { notifyNeedsYouAlert: next } : { notifyFinishedAlert: next },
-    );
+    set(next);
   };
   return (
     <Row
-      id={ROW_IDS[kind].alert}
-      {...extras}
+      id={ROWS[kind].alert.id}
       {...(problem === null ? {} : { help: problem })}
       control={
         <SwitchControl checked={alert} disabled={asking} onChange={(next) => void change(next)} />
@@ -111,14 +108,12 @@ function useOwnSoundPicker(onKept?: () => void) {
   };
 }
 
-export function NotificationSoundRow({ kind, ...extras }: KindRow) {
+export function NotificationSoundRow({ kind }: KindRow) {
   const gt = useGT();
   const { sound } = useChoice(kind);
   const [own] = useLocalStorage(OWN_SOUND_STORAGE_KEY, null, OwnSound);
-  const save = (next: NotificationSound) =>
-    void updateClientSettings(
-      kind === "input" ? { notifyNeedsYouSound: next } : { notifyFinishedSound: next },
-    );
+  const { set } = useSettingValue(ROWS[kind].sound.setting);
+  const save = (next: NotificationSound) => set(next);
   const picker = useOwnSoundPicker(() => save("own"));
   const play = async () => {
     const played = await settlePromise(() => tryNotificationSound(kind));
@@ -127,8 +122,7 @@ export function NotificationSoundRow({ kind, ...extras }: KindRow) {
   };
   return (
     <Row
-      id={ROW_IDS[kind].sound}
-      {...extras}
+      id={ROWS[kind].sound.id}
       control={
         <>
           <SelectControl
@@ -159,34 +153,23 @@ export function NotificationSoundRow({ kind, ...extras }: KindRow) {
   );
 }
 
-export function NotificationVolumeRow({ kind, ...extras }: KindRow) {
+export function NotificationVolumeRow({ kind }: KindRow) {
   const { sound, volume } = useChoice(kind);
+  const { set } = useSettingValue(ROWS[kind].volume.setting);
   return (
     <Row
-      id={ROW_IDS[kind].volume}
-      {...extras}
-      control={
-        <SliderControl
-          value={volume}
-          disabled={sound === "none"}
-          onCommit={(next) =>
-            void updateClientSettings(
-              kind === "input" ? { notifyNeedsYouVolume: next } : { notifyFinishedVolume: next },
-            )
-          }
-        />
-      }
+      id={ROWS[kind].volume.id}
+      control={<SliderControl value={volume} disabled={sound === "none"} onCommit={set} />}
     />
   );
 }
 
-export function OwnSoundRow(extras: RowExtras) {
+export function OwnSoundRow() {
   const [own] = useLocalStorage(OWN_SOUND_STORAGE_KEY, null, OwnSound);
   const picker = useOwnSoundPicker();
   return (
     <Row
       id="notify-own-sound"
-      {...extras}
       control={
         <>
           {own ? (
@@ -202,18 +185,6 @@ export function OwnSoundRow(extras: RowExtras) {
   );
 }
 
-export function EvenLoudnessRow(extras: RowExtras) {
-  const even = useClientSettings((settings) => settings.notifySoundsEvenLoudness);
-  return (
-    <Row
-      id="notify-even-loudness"
-      {...extras}
-      control={
-        <SwitchControl
-          checked={even}
-          onChange={(next) => void updateClientSettings({ notifySoundsEvenLoudness: next })}
-        />
-      }
-    />
-  );
+export function EvenLoudnessRow() {
+  return <SwitchRow id="notify-even-loudness" setting="notifySoundsEvenLoudness" />;
 }
