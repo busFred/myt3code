@@ -14,6 +14,7 @@ import {
   type ClientSettingsPatch,
   DEFAULT_CLIENT_SETTINGS,
 } from "@t3tools/contracts/settings";
+import { withoutOwnWord } from "@t3tools/shared/everywhereMachines";
 import {
   EVERYWHERE,
   type EverywhereScope,
@@ -540,7 +541,8 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
     (publications) =>
       take(
         publications.reduce<EverywhereSettings>(
-          (all, { entries }) => mergeEverywhere(all, entries, Date.now()),
+          (all, { environmentId, entries }) =>
+            mergeEverywhere(all, withoutOwnWord(entries, environmentId), Date.now()),
           {},
         ),
       ),
