@@ -128,6 +128,26 @@ describe("Spec: Results held for an idle parent", () => {
     },
   );
 
+  it.effect(
+    "starts at once when one subagent waits for approval, though another still works",
+    () => {
+      const { parent, children, steps } = threeAtWork("held-one-blocked");
+      const [a, b, c] = children;
+      return Story.make({ name: "held-one-blocked" })(
+        ...steps,
+        ...finishes(a, "RESULT_A"),
+        Story.runs(parent, ["completed", "queued:held"]),
+        Story.emit(Provider.approvalRequest(b, { id: "ask" })),
+        Story.turnStarts(parent, /RESULT_A/),
+        Story.emit(Provider.turnCompleted(parent)),
+        // While someone has to answer, nothing is held for the others either.
+        ...finishes(c, "RESULT_C"),
+        Story.turnStarts(parent, /RESULT_C/),
+        Story.emit(Provider.turnCompleted(parent)),
+      );
+    },
+  );
+
   it.effect("leaves a person's turn alone and follows it at once", () => {
     const { parent, children, steps } = threeAtWork("held-user");
     const [a, b] = children;
