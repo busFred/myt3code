@@ -114,6 +114,7 @@ export const MACHINES_GROUP = {
               id: "t3-connect",
               name: msg("Anywhere, with T3 Connect"),
               help: msg("Needs a sign-in."),
+              keywords: [msg("account sign out profile phones T3 Chat approve a waiting machine")],
             },
           ],
         },

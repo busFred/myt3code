@@ -44,6 +44,11 @@ export const GIT_GROUP = {
               differs: "never",
             },
             {
+              id: "import-projects",
+              name: msg("Import projects"),
+              help: msg("Those your agents worked on before, with their sessions."),
+            },
+            {
               id: "ghq-clone-layout",
               name: msg("Sort clones into folders"),
               help: msg("Uses github.com/owner/repo below that folder."),

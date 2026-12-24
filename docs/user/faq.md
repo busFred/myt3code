@@ -27,7 +27,7 @@ Yes, for the source code. The [MIT License](https://github.com/pingdotgg/t3code/
 
 ## Can I connect more than 3 machines with T3 Connect?
 
-Yes. Link a paid T3 Chat account from your account menu → **T3 Chat → Link T3 Chat**: T3 Chat Pro raises the limit to 10 machines, and Premier raises it to 100. See [More machines with T3 Chat](./remote-access.md#more-machines-with-t3-chat).
+Yes. Link a paid T3 Chat account in **Settings → Machines → Network → Account → Link T3 Chat**: T3 Chat Pro raises the limit to 10 machines, and Premier raises it to 100. See [More machines with T3 Chat](./remote-access.md#more-machines-with-t3-chat).
 
 ## Why is my Claude 5-hour limit draining so fast?
 
@@ -43,7 +43,7 @@ Install the [iOS](https://apps.apple.com/us/app/t3-code-remote-claude-more/id678
 
 ## Why does T3 Connect keep disconnecting?
 
-Open **Settings → Machines → My machines** and select the machine. **Status** says what went wrong, and **Try again** connects again. See [T3 Connect troubleshooting](./t3-connect-troubleshooting.md). Tailscale also works great as a direct fallback.
+Open **Settings → Machines → My machines** and select the machine. **Status** says what went wrong, **Why?** shows where it breaks and what to try, and **Try again** connects again. See [T3 Connect troubleshooting](./t3-connect-troubleshooting.md). Tailscale also works great as a direct fallback.
 
 ## Will I get banned for using my subscription?
 

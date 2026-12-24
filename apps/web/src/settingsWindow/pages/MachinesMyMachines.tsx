@@ -17,6 +17,7 @@ import {
   RemoveLinkScreen,
 } from "../machines/RemoveScreen";
 import { ShareWorkScreen } from "../machines/ShareWorkScreen";
+import { WhyScreen } from "../machines/WhyScreen";
 import { AddButton } from "../ui/AddButton";
 import { Page } from "../ui/Page";
 
@@ -31,6 +32,9 @@ export default function MachinesMyMachines() {
       break;
     case "addresses":
       if (machine !== undefined) return <AddressesScreen environmentId={machine} />;
+      break;
+    case "why":
+      if (machine !== undefined) return <WhyScreen environmentId={machine} />;
       break;
     case "remove":
       if (machine !== undefined) return <RemoveComputerScreen environmentId={machine} />;

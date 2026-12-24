@@ -4,7 +4,7 @@ The Welcome page runs on a fresh local installation to help you verify an agent,
 
 - On a fresh desktop install, it first offers an optional sign-in to T3 Connect. Signing in opens T3 Connect setup, where you choose what to share. **Skip for now** goes straight to agent setup, and you can sign in later in **Settings → Machines → Network**.
 - Reopen it anytime from **Settings → About → Welcome page → Open**.
-- To import more projects later, open the Welcome page again and choose **Find my projects**.
+- To import more projects later, choose **Open** beside **Import projects** in **Settings → Projects and Git → Projects**.
 - Hosted `app.t3.codes` skips this page and prompts you to sign in to T3 Connect and run `t3 connect` on your computer instead.
 
 ## Agents
