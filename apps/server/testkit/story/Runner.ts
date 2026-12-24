@@ -64,6 +64,7 @@ export interface StoryOptions extends Pick<
     readonly backgroundCompactionEnabled?: boolean;
     readonly batchQueuedAgentMessages?: boolean;
     readonly laterMessageHoldMinutes?: number;
+    readonly subagentResultHoldMinutes?: number;
   };
 }
 

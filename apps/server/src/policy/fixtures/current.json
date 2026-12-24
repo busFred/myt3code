@@ -17,6 +17,7 @@
     "backgroundCompactionEnabled": { "value": false, "locked": true },
     "batchQueuedAgentMessages": { "value": true, "locked": true },
     "laterMessageHoldMinutes": { "value": 5, "locked": true },
+    "subagentResultHoldMinutes": { "value": 5, "locked": true },
     "branchNameInstructions": { "value": "", "locked": true },
     "branchNamePrefix": { "value": "corp", "locked": false },
     "branchNamingMode": { "value": "static", "locked": true },
