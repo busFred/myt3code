@@ -2990,6 +2990,17 @@ code {
     gap: 0;
   }
 
+  [data-slot="composer-context-strip"],
+  [data-slot="composer-context-strip"] > div {
+    gap: 0;
+  }
+
+  [data-slot="composer-context-strip"] :is(button, span)[data-composer-context-control],
+  [data-slot="composer-context-strip"] button {
+    gap: 0.25rem;
+    padding-inline: 0.25rem;
+  }
+
   [data-chat-pane-tab] {
     border-radius: 0;
     border-inline-end: 1px solid var(--border);

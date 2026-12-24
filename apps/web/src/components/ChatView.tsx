@@ -4310,7 +4310,7 @@ export default function ChatView(props: ChatViewProps) {
             className={cn(
               "relative bg-background [[data-panel-animations=true]_&]:motion-safe:transition-[padding-left] [[data-panel-animations=true]_&]:motion-safe:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:motion-safe:ease-out",
               paneSlots
-                ? "flex h-(--chat-header-height) shrink-0 items-center ps-3 pe-1.5"
+                ? "flex h-(--chat-header-height) shrink-0 items-center ps-3"
                 : isElectron
                   ? cn(
                       "drag-region flex h-[var(--workspace-topbar-height)] min-h-[var(--workspace-topbar-height)] shrink-0 items-center px-3 sm:px-5",
