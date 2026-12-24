@@ -38,7 +38,7 @@ export type EverywhereEntry = typeof EverywhereEntry.Type;
  */
 const Entries = Schema.Record(Schema.String, EverywhereEntry);
 
-const KEY = /^[a-z][a-zA-Z0-9.-]{0,95}(@(machine|project):.+)?$/s;
+const KEY = /^[a-z][a-zA-Z0-9._-]{0,95}(@(machine|project):.+)?$/s;
 const isEntry = Schema.is(EverywhereEntry);
 const fits = (key: string, entry: EverywhereEntry) =>
   key.length <= MAX_KEY_LENGTH && KEY.test(key) && bytes(entry) <= MAX_VALUE_BYTES;
