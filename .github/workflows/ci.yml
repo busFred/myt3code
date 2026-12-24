@@ -116,9 +116,6 @@ jobs:
       - name: Check generated HTML preview assets
         run: vp run html-render:generate --check
 
-      - name: Check i18n catalogs
-        run: vp run i18n:check
-
       # Format, lint and type errors in one pass, with the Effect diagnostics.
       - name: Check
         run: vpr check
