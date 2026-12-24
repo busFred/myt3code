@@ -322,7 +322,7 @@ function lastRunSummary(
   return entries.map((entry) => `${entry.label}: ${entry.counts}`).join(" · ");
 }
 
-function CleanupResults({
+export function CleanupResults({
   report,
   environmentLabel,
 }: {
@@ -429,7 +429,7 @@ function CleanupResults({
   );
 }
 
-const storageCleanupReportsAtom = environmentAtomList(
+export const storageCleanupReportsAtom = environmentAtomList(
   "web-storage-cleanup-reports",
   (environmentId) => serverEnvironment.storageCleanupReport({ environmentId, input: {} }),
 );

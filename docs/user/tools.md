@@ -88,9 +88,9 @@ can still use it.
 
 ## Per project
 
-Ask an agent to add a server for one project only, or to switch one off there. The settings
-window lists only the servers of a whole machine, so ask an agent or use the file to change these
-later. In the file, `projectSettingsOverrides`, keyed by project id, changes these for one project:
+Ask an agent to add a server for one project only, or to switch one off there. Choose
+**Tools** on the project's page in **Settings → Projects and Git → Projects** to see the servers it
+adds, sign in to or out of one, or remove it. In the file, `projectSettingsOverrides`, keyed by project id, changes these for one project:
 
 ```json
 {
