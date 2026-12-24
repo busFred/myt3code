@@ -35,6 +35,7 @@ const router = vi.hoisted(() => {
     },
   };
 });
+vi.mock("../workspaces/data", () => ({ forgetWorkspaceThread: () => {} }));
 vi.mock("gt-react", async (importOriginal) => {
   const gt = await importOriginal<typeof import("gt-react")>();
   return { ...gt, useMessages: () => gt.mSource };
