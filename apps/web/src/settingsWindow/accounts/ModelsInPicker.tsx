@@ -41,6 +41,8 @@ import {
 } from "./modelLists";
 import type { ModelListScope } from "./useModelLists";
 
+type ModelListEdit = (list: ModelList, models: ReadonlyArray<ServerProviderModel>) => ModelList;
+
 const EVERYWHERE = "everywhere";
 
 function joinNames(names: ReadonlyArray<string>, resolve: MessageResolver): string {
@@ -70,7 +72,8 @@ export function ModelsInPicker({
   readonly own: ReadonlySet<EnvironmentId>;
   readonly scope: ModelListScope;
   readonly onScopeChange: (scope: ModelListScope) => void;
-  readonly onSave: (scope: ModelListScope, next: ModelList) => void;
+  /** `edit` gets the list as it is by then, which a quick second click has already changed. */
+  readonly onSave: (scope: ModelListScope, edit: ModelListEdit) => void;
   readonly onUseEverywhereList: (environmentId: EnvironmentId) => void;
   readonly onEditCustomModel: (scope: ModelListScope, slug: string) => void;
   readonly onRemoveCustomModel: (scope: ModelListScope, slug: string) => void;
@@ -98,7 +101,7 @@ export function ModelsInPicker({
       ? undefined
       : gt`${{ machines: joinNames(names, m) }} only`;
   };
-  const save = (next: ModelList) => onSave(scope, next);
+  const save = (edit: ModelListEdit) => onSave(scope, edit);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -106,7 +109,7 @@ export function ModelsInPicker({
   );
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
-    save(moveModel(list, String(active.id), String(over.id), models));
+    save((now, all) => moveModel(now, String(active.id), String(over.id), all));
   };
 
   return (
@@ -196,11 +199,11 @@ export function ModelsInPicker({
                   only={only(model.slug)}
                   starred={starred}
                   onEdit={model.isCustom ? () => onEditCustomModel(scope, model.slug) : undefined}
-                  onStar={() => save(starModel(list, model.slug, !starred))}
+                  onStar={() => save((now) => starModel(now, model.slug, !starred))}
                   onTakeOut={() =>
                     model.isCustom
                       ? onRemoveCustomModel(scope, model.slug)
-                      : save(takeModelOut(list, model.slug))
+                      : save((now) => takeModelOut(now, model.slug))
                   }
                 />
               );
@@ -237,7 +240,7 @@ export function ModelsInPicker({
                 size="xs"
                 variant="ghost-muted"
                 aria-label={gt`Add ${{ model: model.name }}`}
-                onClick={() => save(putModelIn(list, model.slug, models))}
+                onClick={() => save((now, all) => putModelIn(now, model.slug, all))}
               >
                 <PlusIcon />
                 <T>Add</T>

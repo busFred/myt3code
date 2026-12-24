@@ -3,6 +3,7 @@ import {
   type EnvironmentId,
   type ProviderDriverKind,
   type ProviderInstanceId,
+  type ServerProviderModel,
   type ServerSettings,
 } from "@t3tools/contracts";
 import {
@@ -12,7 +13,7 @@ import {
 } from "@t3tools/shared/model";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import { useGT } from "gt-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { deriveProviderModelsForDisplay } from "../../components/settings/ProviderInstanceCard";
 import { toastManager } from "../../components/ui/toast";
@@ -34,6 +35,7 @@ import {
   type ModelList,
   type ModelListMachine,
   modelListPatch,
+  modelsOnAnyMachine,
   readModelList,
   resolveModelLists,
 } from "./modelLists";
@@ -64,6 +66,16 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
   const legacy = useClientSettings();
   // The machines answer one after the other, and until the last did they would look different.
   const [pending, setPending] = useState<ReadonlyMap<EnvironmentId, PendingList>>(new Map());
+  // A second click before the next render has to build on the first one.
+  const latestPending = useRef(pending);
+  const updatePending = (
+    update: (
+      lists: ReadonlyMap<EnvironmentId, PendingList>,
+    ) => ReadonlyMap<EnvironmentId, PendingList>,
+  ) => {
+    latestPending.current = update(latestPending.current);
+    setPending(latestPending.current);
+  };
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
   const { targets, editConfig } = useAccountOnMachines(instanceId, driver);
 
@@ -74,31 +86,35 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
   const settingsOf = (environmentId: EnvironmentId) =>
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
       ?.settings;
-  const machines = targets.flatMap((target): ModelListMachine[] => {
-    const settings = settingsOf(target.environmentId);
-    if (!settings) return [];
-    const models = deriveProviderModelsForDisplay({
-      liveModels: liveProvider(target.environmentId)?.models,
-      customModels:
-        driver === "antigravity"
-          ? []
-          : readCustomModelEntries(accountConfig(target.instance).customModels),
+  const machinesWith = (
+    waitingLists: ReadonlyMap<EnvironmentId, PendingList>,
+  ): ReadonlyArray<ModelListMachine> =>
+    targets.flatMap((target): ModelListMachine[] => {
+      const settings = settingsOf(target.environmentId);
+      if (!settings) return [];
+      const models = deriveProviderModelsForDisplay({
+        liveModels: liveProvider(target.environmentId)?.models,
+        customModels:
+          driver === "antigravity"
+            ? []
+            : readCustomModelEntries(accountConfig(target.instance).customModels),
+      });
+      const waiting = waitingLists.get(target.environmentId);
+      const isWaiting =
+        waiting !== undefined &&
+        (waiting.saves > 0 || waiting.savedAtReply === savedPreferences(settings));
+      return [
+        {
+          environmentId: target.environmentId,
+          label: target.label,
+          models,
+          list: isWaiting
+            ? waiting.list
+            : readModelList(resolveModelPreferences(settings, legacy), instanceId, models),
+        },
+      ];
     });
-    const waiting = pending.get(target.environmentId);
-    const isWaiting =
-      waiting !== undefined &&
-      (waiting.saves > 0 || waiting.savedAtReply === savedPreferences(settings));
-    return [
-      {
-        environmentId: target.environmentId,
-        label: target.label,
-        models,
-        list: isWaiting
-          ? waiting.list
-          : readModelList(resolveModelPreferences(settings, legacy), instanceId, models),
-      },
-    ];
-  });
+  const machines = machinesWith(pending);
   const { everywhere, own } = resolveModelLists(machines, primaryEnvironmentId);
 
   const reachedBy = (scope: ModelListScope) =>
@@ -113,22 +129,36 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
     return false;
   };
 
-  const save = async (reached: ReadonlyArray<ModelListMachine>, next: ModelList) => {
+  const save = async (
+    scope: ModelListScope,
+    edit: (
+      list: ModelList,
+      models: ReadonlyArray<ServerProviderModel>,
+      everywhere: ModelList,
+    ) => ModelList,
+  ) => {
+    const now = machinesWith(latestPending.current);
+    const lists = resolveModelLists(now, primaryEnvironmentId);
+    const reached = now.filter(({ environmentId }) =>
+      scope === null ? !lists.own.has(environmentId) : environmentId === scope,
+    );
+    const only = scope === null ? undefined : reached[0];
+    const next = edit(
+      only?.list ?? lists.everywhere,
+      only?.models ?? modelsOnAnyMachine(now),
+      lists.everywhere,
+    );
     const failures = await Promise.all(
-      reached.map(async ({ environmentId, label, models }) => {
+      reached.map(async ({ environmentId, label, models, list }) => {
         const settings = settingsOf(environmentId);
         if (!settings) return null;
+        const preferences = resolveModelPreferences(settings, legacy);
+        const patch = modelListPatch(instanceId, models, preferences, list, next);
+        if (patch === null) return null;
         if (!readEnvironmentScope(environmentId, AuthSettingsWriteScope)) {
           return gt`${{ label }}: this connection can't change settings there.`;
         }
-        const patch = modelListPatch(
-          instanceId,
-          models,
-          resolveModelPreferences(settings, legacy),
-          next,
-        );
-        if (patch === null && !pending.has(environmentId)) return null;
-        setPending((current) =>
+        updatePending((current) =>
           new Map(current).set(environmentId, {
             list: next,
             saves: (current.get(environmentId)?.saves ?? 0) + 1,
@@ -137,16 +167,13 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
         );
         let failure: string | null;
         try {
-          failure =
-            patch === null
-              ? null
-              : modelPreferencesFailure(
-                  label,
-                  await updateSettings({
-                    environmentId,
-                    input: { patch: await prepareModelPreferencesPatch(settings, patch) },
-                  }),
-                );
+          failure = modelPreferencesFailure(
+            label,
+            await updateSettings({
+              environmentId,
+              input: { patch: await prepareModelPreferencesPatch(settings, patch) },
+            }),
+          );
         } catch {
           failure = gt`${{ label }}: could not read the models saved before. Try again.`;
         }
@@ -158,7 +185,7 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
   };
   const settle = useStableCallback((environmentId: EnvironmentId, failed: boolean) => {
     const settings = settingsOf(environmentId);
-    setPending((current) => {
+    updatePending((current) => {
       const entry = current.get(environmentId);
       if (!entry) return current;
       const next = new Map(current);
@@ -193,16 +220,9 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
     machines,
     everywhere,
     own,
-    listFor: (scope: ModelListScope) =>
-      scope === null
-        ? everywhere
-        : (machines.find((machine) => machine.environmentId === scope)?.list ?? everywhere),
-    save: (scope: ModelListScope, next: ModelList) => save(reachedBy(scope), next),
+    save,
     matchEverywhere: (environmentId: EnvironmentId) =>
-      save(
-        machines.filter((machine) => machine.environmentId === environmentId),
-        everywhere,
-      ),
+      save(environmentId, (_list, _models, shared) => shared),
     addCustomModel: (scope: ModelListScope, model: CustomModelDefinition) =>
       editCustomModels(scope, (models) =>
         models.some((entry) => entry.slug === model.slug) ? models : [...models, model],

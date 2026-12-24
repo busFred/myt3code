@@ -214,14 +214,17 @@ export function resolveModelLists(
   };
 }
 
-/** The change that turns the saved list into `next`, or null when nothing differs. */
+/**
+ * The change that turns `current`, as saved or on its way there, into `next`; null when they are
+ * the same. `preferences` only says under which names a star was saved.
+ */
 export function modelListPatch(
   instanceId: ProviderInstanceId,
   models: ReadonlyArray<ServerProviderModel>,
   preferences: ModelPreferences,
+  current: ModelList,
   next: ModelList,
 ): ServerSettingsPatch | null {
-  const current = readModelList(preferences, instanceId, models);
   const starChanges = (slugs: ReadonlyArray<string>, favorite: boolean) =>
     slugs.flatMap((model) =>
       modelFavoriteChanges(
