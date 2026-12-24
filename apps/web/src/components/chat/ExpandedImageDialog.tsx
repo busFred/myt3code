@@ -40,6 +40,7 @@ import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { expandedImageKey } from "./ExpandedImagePreview";
 import { registerChatOverlay } from "./threadOverlayRetention";
+import { actingChatWindow } from "../toolTab/threadToolHost";
 import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
 import { mediaMimeType, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -481,6 +482,8 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
 // Keep preview state outside ChatView to isolate dialog renders.
 type ExpandedImagePreviewState = {
   readonly threadKey: string;
+  /** Several windows can show the thread; the one it was opened in shows the image. */
+  readonly view: Window | null;
   readonly preview: ExpandedImagePreview;
   readonly fromTimeline: boolean;
 } | null;
@@ -507,7 +510,12 @@ export function openExpandedImagePreview(
   preview: ExpandedImagePreview,
   fromTimeline = false,
 ): void {
-  setExpandedImagePreview({ threadKey, preview, fromTimeline });
+  setExpandedImagePreview({
+    threadKey,
+    view: actingChatWindow(threadKey),
+    preview,
+    fromTimeline,
+  });
 }
 
 function closeExpandedImagePreview(): void {
@@ -528,7 +536,8 @@ export function ExpandedImageDialogHost({
   readonly onAttachFile?: AttachPreviewFile | undefined;
 }) {
   const state = useAtomValue(expandedImagePreviewAtom);
-  if (state?.threadKey !== threadKey) return null;
+  const view = useOwnerWindow();
+  if (state?.threadKey !== threadKey || (state.view ?? view) !== view) return null;
   const { preview, fromTimeline } = state;
   return (
     <ExpandedImageDialog

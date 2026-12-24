@@ -47,8 +47,7 @@ import { useVscodeLayout } from "../vscodeLayout";
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
-import { APP_DISPLAY_NAME } from "../branding";
-import { useWorkspaces } from "../workspaces/data";
+import { APP_BASE_NAME } from "../branding";
 import ThreadSidebar from "./Sidebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
@@ -444,7 +443,6 @@ export function AppSidebarLayout({
   const gt = useGT();
   const layout = useVscodeLayout(useLayoutMode() === "vscode" && showSidebar);
   const titleBar = layout !== null;
-  const hasWorkspaces = useWorkspaces().length > 0;
   const [titleBarSlot, setTitleBarSlot] = useState<HTMLDivElement | null>(null);
   const [shortcutsSlot, setShortcutsSlot] = useState<HTMLDivElement | null>(null);
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
@@ -546,7 +544,7 @@ export function AppSidebarLayout({
               controlsRef={setTitleBarSlot}
               shortcutsRef={setShortcutsSlot}
               settingsOpen={settingsOpen}
-              title={hasWorkspaces ? APP_DISPLAY_NAME : null}
+              title={APP_BASE_NAME}
             />
             <div className="relative flex min-h-0 flex-1 overflow-hidden bg-(--app-chrome-background) [&>[data-slot=sidebar-inset]]:h-auto">
               <layout.SidebarShortcutsSlot value={shortcutsSlot}>

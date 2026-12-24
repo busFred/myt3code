@@ -12,7 +12,7 @@ import {
   agentDelegateWorktrees,
   agentWorkingDirectories,
 } from "@t3tools/client-runtime/workspace-basename-lookup";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
@@ -29,6 +29,8 @@ import { MessageCopyButton } from "./MessageCopyButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
+import { useOwnerWindow } from "~/lib/ownerWindow";
+import { bringHere, usePlaceElsewhere } from "~/onePlace";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { readEnvironmentThreadsWithFamily, readThreadTurnItems } from "../../state/entities";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
@@ -441,7 +443,24 @@ export function HtmlRenderTimelineRow({
 export function McpAppTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "mcp-app" }> }) {
   const ctx = use(TimelineRowCtx);
   const { awaitingUser } = use(TimelineRowActivityCtx);
+  const view = useOwnerWindow();
+  const placeKey = `${ctx.activeThreadEnvironmentId}:app:${row.mcpApp.attachmentId}`;
+  const elsewhere = usePlaceElsewhere(placeKey, true, { followsUse: false });
 
+  if (elsewhere !== null && elsewhere !== view) {
+    return (
+      <div className="mx-1 flex min-w-0 items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-muted-foreground text-xs">
+        <span>
+          <T>
+            The <Var>{row.mcpApp.server}</Var> app is open in another window
+          </T>
+        </span>
+        <Button size="xs" variant="ghost" onClick={() => bringHere(placeKey, view)}>
+          <T>Show here</T>
+        </Button>
+      </div>
+    );
+  }
   return (
     <div className="min-w-0 px-1">
       <McpAppFrame
