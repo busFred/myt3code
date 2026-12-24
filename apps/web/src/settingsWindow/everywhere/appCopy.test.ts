@@ -10,6 +10,7 @@ import {
   mergeEverywhere,
   setEverywhereEntry,
 } from "@t3tools/shared/everywhereSettings";
+import { isRemovedMachine, setRemovedMachine } from "@t3tools/shared/everywhereMachines";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -22,8 +23,10 @@ import {
   entriesToSend,
   entriesToTrust,
   filledIn,
+  leftOutForItsDate,
   valueToApply,
   whyNotKept,
+  withPossibleDates,
 } from "./appCopy";
 import { changesForPart, type EverywhereMachine, type SettingPart, settingPlaces } from "./scopes";
 
@@ -222,5 +225,30 @@ describe("a change that does not fit", () => {
   it("does not hold back the others", () => {
     const copy = change(change(EMPTY_COPY, "short", "reviewGuideInstructions"), tooLong);
     expect(Object.keys(send(copy, "good"))).toEqual(["reviewGuideInstructions"]);
+  });
+});
+
+describe("a removal noted while a clock is wrong", () => {
+  const day = 24 * 60 * 60 * 1_000;
+  const removed = setRemovedMachine({}, "lost", true, now + 3 * day);
+  const settings = setEverywhereEntry({}, "client.wordWrap", EVERYWHERE, true, { now });
+
+  it("is told apart from one the server took, or has no room for", () => {
+    const taken = mergeEverywhere(settings, removed, now + 3 * day);
+    const leftOut = mergeEverywhere(settings, { ...settings, ...removed }, now);
+    expect(leftOutForItsDate({ ...settings, ...removed }, taken)).toBe(false);
+    expect(leftOutForItsDate({ ...settings, ...removed }, leftOut)).toBe(true);
+    const full = Array.from({ length: 500 }, (_, index) => [
+      `machine.removed@item:${index}`,
+      { value: true, setAt: later },
+    ]);
+    expect(leftOutForItsDate(removed, Object.fromEntries(full))).toBe(false);
+  });
+
+  it("is sent again once the clock of this device is right", () => {
+    const right = withPossibleDates({ ...settings, ...removed }, now);
+    expect(isRemovedMachine(mergeEverywhere({}, right, now), "lost")).toBe(true);
+    expect(right["client.wordWrap"]).toBe(settings["client.wordWrap"]);
+    expect(withPossibleDates(right, now)).toBe(right);
   });
 });
