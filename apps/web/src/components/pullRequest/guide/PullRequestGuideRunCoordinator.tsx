@@ -6,11 +6,8 @@ import { AsyncResult, type AtomRegistry } from "effect/reactivity";
 
 import { getClientSettings } from "~/hooks/useSettings";
 import { observedPullRequestTitle, pullRequestEnvironment } from "~/state/pullRequests";
-import {
-  hasDesktopNotifications,
-  hasNotificationSound,
-  playNotificationSound,
-} from "~/threadNotifications";
+import { notificationChoices } from "~/notificationSettings";
+import { playNotificationSound } from "~/threadNotifications";
 
 import { toastManager } from "../../ui/toast";
 import { readPullRequestListPreferences } from "../pullRequestListPreferences";
@@ -112,12 +109,8 @@ function watchGuideRun(
         },
       });
     };
-    const mode = getClientSettings().notificationMode;
-    if (hasNotificationSound(mode)) {
-      void playNotificationSound(failure === null ? "completion" : "input", () =>
-        hasNotificationSound(getClientSettings().notificationMode),
-      );
-    }
+    const kind = failure === null ? "completion" : "input";
+    void playNotificationSound(kind);
     if (looking) {
       const toastId = toastManager.add({
         type: failure === null ? "success" : "error",
@@ -143,7 +136,7 @@ function watchGuideRun(
       return;
     }
     if (
-      !hasDesktopNotifications(mode) ||
+      !notificationChoices(getClientSettings())[kind].alert ||
       typeof Notification === "undefined" ||
       Notification.permission !== "granted"
     )

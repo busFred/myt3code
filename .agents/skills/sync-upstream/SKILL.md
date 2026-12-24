@@ -220,4 +220,12 @@ git ls-files 'apps/web/src/components/sidebar/SidebarProviderUpdatePill*'
 vp test run apps/web/src/components/ProviderUpdateLaunchNotification.logic.test.ts
 ```
 
+**Notifications:** "needs you" and "finishes" each have their own alert, sound and volume. The bus bell
+rings for "needs you" unless the user chose otherwise. Expect both sounds and passing tests:
+
+```bash
+git ls-files 'apps/web/src/assets/notification-*.mp3' | grep -cE 'bus-bell|meow'
+vp test run apps/web/src/notificationSettings.test.ts apps/web/src/lib/soundLevels.test.ts
+```
+
 When the owner decides something new like this, add it here in the same commit.
