@@ -26,6 +26,7 @@ import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
+import { LimitsWindowButton } from "../../limitsWindow/LimitsWindowButton";
 import { ensureLocalApi } from "../../localApi";
 import { environmentPresentations } from "../../state/presentation";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
@@ -264,7 +265,10 @@ function UsageLimitsList({
             </MenuPopup>
           </Menu>
         </div>
-        {provider.url ? <ManageUsage url={provider.url} /> : null}
+        <div className="flex shrink-0 items-center gap-1">
+          {provider.url ? <ManageUsage url={provider.url} /> : null}
+          <LimitsWindowButton size="icon-xs" />
+        </div>
       </div>
       {provider.info ? (
         <p className="line-clamp-2 text-xs text-muted-foreground">{provider.info}</p>

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as WrappedRouteImport } from './routes/wrapped'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as PairRouteImport } from './routes/pair'
+import { Route as LimitsWindowRouteImport } from './routes/limits-window'
 import { Route as GuestRouteImport } from './routes/guest'
 import { Route as ConnectAgentRouteImport } from './routes/connect-agent'
 import { Route as ConnectRouteImport } from './routes/connect'
@@ -74,6 +75,11 @@ const WelcomeRoute = WelcomeRouteImport.update({
 const PairRoute = PairRouteImport.update({
   id: '/pair',
   path: '/pair',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LimitsWindowRoute = LimitsWindowRouteImport.update({
+  id: '/limits-window',
+  path: '/limits-window',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GuestRoute = GuestRouteImport.update({
@@ -331,6 +337,7 @@ export interface FileRoutesByFullPath {
   '/connect': typeof ConnectRoute
   '/connect-agent': typeof ConnectAgentRoute
   '/guest': typeof GuestRoute
+  '/limits-window': typeof LimitsWindowRoute
   '/pair': typeof PairRoute
   '/welcome': typeof WelcomeRoute
   '/wrapped': typeof WrappedRoute
@@ -382,6 +389,7 @@ export interface FileRoutesByTo {
   '/connect': typeof ConnectRoute
   '/connect-agent': typeof ConnectAgentRoute
   '/guest': typeof GuestRoute
+  '/limits-window': typeof LimitsWindowRoute
   '/pair': typeof PairRoute
   '/welcome': typeof WelcomeRoute
   '/wrapped': typeof WrappedRoute
@@ -436,6 +444,7 @@ export interface FileRoutesById {
   '/connect': typeof ConnectRoute
   '/connect-agent': typeof ConnectAgentRoute
   '/guest': typeof GuestRoute
+  '/limits-window': typeof LimitsWindowRoute
   '/pair': typeof PairRoute
   '/welcome': typeof WelcomeRoute
   '/wrapped': typeof WrappedRoute
@@ -491,6 +500,7 @@ export interface FileRouteTypes {
     | '/connect'
     | '/connect-agent'
     | '/guest'
+    | '/limits-window'
     | '/pair'
     | '/welcome'
     | '/wrapped'
@@ -542,6 +552,7 @@ export interface FileRouteTypes {
     | '/connect'
     | '/connect-agent'
     | '/guest'
+    | '/limits-window'
     | '/pair'
     | '/welcome'
     | '/wrapped'
@@ -595,6 +606,7 @@ export interface FileRouteTypes {
     | '/connect'
     | '/connect-agent'
     | '/guest'
+    | '/limits-window'
     | '/pair'
     | '/welcome'
     | '/wrapped'
@@ -649,6 +661,7 @@ export interface RootRouteChildren {
   ConnectRoute: typeof ConnectRoute
   ConnectAgentRoute: typeof ConnectAgentRoute
   GuestRoute: typeof GuestRoute
+  LimitsWindowRoute: typeof LimitsWindowRoute
   PairRoute: typeof PairRoute
   WelcomeRoute: typeof WelcomeRoute
   WrappedRoute: typeof WrappedRoute
@@ -679,6 +692,13 @@ declare module '@tanstack/react-router' {
       path: '/pair'
       fullPath: '/pair'
       preLoaderRoute: typeof PairRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/limits-window': {
+      id: '/limits-window'
+      path: '/limits-window'
+      fullPath: '/limits-window'
+      preLoaderRoute: typeof LimitsWindowRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/guest': {
@@ -1123,6 +1143,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConnectRoute: ConnectRoute,
   ConnectAgentRoute: ConnectAgentRoute,
   GuestRoute: GuestRoute,
+  LimitsWindowRoute: LimitsWindowRoute,
   PairRoute: PairRoute,
   WelcomeRoute: WelcomeRoute,
   WrappedRoute: WrappedRoute,

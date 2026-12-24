@@ -68,7 +68,9 @@ import { startProviderAuthDelivery } from "./providerAuthDelivery";
 import { getRouter, type AppRouter } from "./router";
 import { isSettingsWindowPath } from "./settingsWindow/link";
 import { answerSettingsWindows } from "./settingsWindow/mainWindow";
-import { installSettingsNavigation, isSettingsWindowPage } from "./settingsWindow/openSettings";
+import { installSettingsNavigation } from "./settingsWindow/openSettings";
+import { isLimitsWindowPath } from "./limitsWindow/openLimits";
+import { isOwnWindowPage } from "./ownWindowPage";
 import { useThreadPopoutStore } from "./threadPopoutStore";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentProjects } from "./state/projects";
@@ -107,7 +109,7 @@ function startClientAppearance(router: AppRouter): void {
     }
     if (previous?.layoutMode !== settings.layoutMode) {
       root.dataset.layoutMode = settings.layoutMode;
-      if (settings.layoutMode === "vscode" && !isSettingsWindowPage()) {
+      if (settings.layoutMode === "vscode" && !isOwnWindowPage()) {
         void loadVscodeLayout().then(
           (modules) => modules.layout.installChatPaneNavigation(router),
           () => {
@@ -181,7 +183,8 @@ function startDocumentTitle(router: AppRouter): void {
   let onGuestPage = readOnGuestPage();
   const write = async () => {
     // The settings window names itself, also where it shows in this tab.
-    if (isSettingsWindowPath(router.state.location.pathname)) return;
+    const { pathname } = router.state.location;
+    if (isSettingsWindowPath(pathname) || isLimitsWindowPath(pathname)) return;
     if (!isClientSettingsHydrated() || getClientSettings().broadcastMode) {
       if (document.title !== APP_DISPLAY_NAME) document.title = APP_DISPLAY_NAME;
       return;
@@ -318,7 +321,7 @@ export function startAppServices(): AppRouter {
   if (isElectron) {
     syncDocumentElectronPlatformClasses(navigator.platform);
     syncDocumentWindowControlsOverlayClass();
-    if (!isSettingsWindowPage()) syncMainWindowFullscreen();
+    if (!isOwnWindowPage()) syncMainWindowFullscreen();
   }
 
   syncDocumentPinchZoomAttribute();
