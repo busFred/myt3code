@@ -39,7 +39,7 @@ export const makeSweep = Effect.gen(function* () {
   type Limited = Effect.Success<ReturnType<typeof projections.getLimitRecoveryCandidates>>[number];
   /**
    * Goes on with a thread whose usage limit ended, by its reset or because the login answers again.
-   * Before the reset each answer allows one start, and a refused one is taken back. Returns whether
+   * Every start here needs a claim, and a refused one is taken back. Returns whether
    * it started something, or when to look again.
    */
   const goOn = Effect.fnUntraced(function* (thread: Limited, nowMs: number) {
@@ -52,10 +52,11 @@ export const makeSweep = Effect.gen(function* () {
     const wakesAt = thread.snoozedUntil == null ? 0 : DateTime.toEpochMillis(thread.snoozedUntil);
     if (wakesAt > nowMs) return wakesAt;
     const failedAt = DateTime.toEpochMillis(thread.latestRunCompletedAt ?? thread.updatedAt);
-    const resetAt =
-      thread.usageLimitResetAt == null ? Infinity : Date.parse(thread.usageLimitResetAt);
+    const stated = Date.parse(thread.usageLimitResetAt ?? "");
+    // As in limitRecoveryCommand, one that was past when the run failed says nothing.
+    const resetAt = stated > failedAt ? stated : Infinity;
     const claim = (instanceId: Limited["providerInstanceId"], model: string) =>
-      launches.claimTry(instanceId, model, failedAt);
+      launches.claimTry(instanceId, model, failedAt, resetAt <= nowMs);
     // At its reset an armed thread resumes as a candidate of the sweep.
     if (
       thread.limitRecovery?.autoResume === true &&
@@ -72,11 +73,7 @@ export const makeSweep = Effect.gen(function* () {
     }
     if (thread.unattendedQueueAt === null) return Infinity;
     if (thread.unattendedQueueAt > nowMs) return thread.unattendedQueueAt;
-    const started = yield* orchestrator.startQueueAfterLimit(
-      thread.id,
-      thread.latestRunId,
-      resetAt <= nowMs ? undefined : claim,
-    );
+    const started = yield* orchestrator.startQueueAfterLimit(thread.id, thread.latestRunId, claim);
     return started || (resetAt > nowMs ? resetAt : Infinity);
   });
   yield* forkParked(
@@ -144,7 +141,7 @@ export const makeSweep = Effect.gen(function* () {
           Effect.logWarning("orchestration-v2.limit-recovery.early-resume-failed", {
             threadId: thread.id,
             cause,
-          }).pipe(Effect.as(Infinity)),
+          }).pipe(Effect.as(true as const)),
         ),
       );
       if (next === true) acted = true;
