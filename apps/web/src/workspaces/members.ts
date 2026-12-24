@@ -14,7 +14,7 @@ type Project = Pick<
 >;
 type Thread = Pick<EnvironmentThreadShell, "environmentId" | "id" | "projectId" | "lineage">;
 
-export const projectKeyOf = (project: Project) =>
+const projectKeyOf = (project: Project) =>
   everywhereProjectKey({ ...project, projectId: project.id });
 
 const isCopy = (entry: WorkspaceProject, project: Project) =>
