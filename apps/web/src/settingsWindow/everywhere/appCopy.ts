@@ -1,0 +1,84 @@
+import {
+  type EverywhereEntry,
+  type EverywhereSettings,
+  isSharedDeviceSettingTimeAllowed,
+} from "@t3tools/contracts";
+import {
+  everywhereKey,
+  isPowerEntry,
+  newerEntries,
+  parseEverywhereKey,
+  sameValue,
+} from "@t3tools/shared/everywhereSettings";
+
+/** A choice made in this app about a setting that gives power. */
+export interface MadeHere {
+  readonly entry: EverywhereEntry;
+  /** For a machine made "the same as everywhere": the value the user saw there. */
+  readonly everywhere?: EverywhereEntry;
+}
+
+/** What an app keeps of the values for everywhere. */
+export interface AppCopy {
+  readonly entries: EverywhereSettings;
+  readonly madeHere: Readonly<Record<string, MadeHere>>;
+}
+
+export const EMPTY_COPY: AppCopy = { entries: {}, madeHere: {} };
+
+const sameEntry = (left: EverywhereEntry | undefined, right: EverywhereEntry | undefined) =>
+  left !== undefined &&
+  right !== undefined &&
+  left.setAt === right.setAt &&
+  sameValue(left.value, right.value) &&
+  sameValue(left.base, right.base);
+
+/** `entries` after a change made in this app; without this, an entry counts as received. */
+export function copyWithChange(copy: AppCopy, entries: EverywhereSettings): AppCopy {
+  const madeHere: Record<string, MadeHere> = {};
+  for (const [key, entry] of Object.entries(entries)) {
+    if (!isPowerEntry(key)) continue;
+    const made = copy.madeHere[key];
+    if (sameEntry(made?.entry, entry)) madeHere[key] = made!;
+    else if (!sameEntry(copy.entries[key], entry)) {
+      const { setting, scope } = parseEverywhereKey(key);
+      const everywhere =
+        scope.kind === "machine" && entry.value === undefined ? entries[setting] : undefined;
+      madeHere[key] = { entry, ...(everywhere === undefined ? {} : { everywhere }) };
+    }
+  }
+  return { entries, madeHere };
+}
+
+/**
+ * What to send to one of the user's machines. Connecting gives the app power over a machine, never
+ * the machine over the app's others: an entry that gives power goes out only when it was chosen in
+ * this app, whatever another machine published.
+ */
+export function entriesToSend(input: {
+  readonly copy: AppCopy;
+  readonly machineId: string;
+  /** What the machine has. */
+  readonly held: EverywhereSettings;
+  /** What it was already sent over this connection. */
+  readonly sent: EverywhereSettings;
+  readonly now: number;
+}): EverywhereSettings {
+  const { entries, madeHere } = input.copy;
+  const chosenHere = (key: string, entry: EverywhereEntry) => {
+    if (sameEntry(madeHere[key]?.entry, entry)) return true;
+    const own = everywhereKey(key, { kind: "machine", id: input.machineId });
+    return (
+      parseEverywhereKey(key).scope.kind === "everywhere" &&
+      sameEntry(madeHere[own]?.entry, entries[own]) &&
+      sameEntry(madeHere[own]?.everywhere, entry)
+    );
+  };
+  return Object.fromEntries(
+    Object.entries(newerEntries(newerEntries(entries, input.held), input.sent)).filter(
+      ([key, entry]) =>
+        isSharedDeviceSettingTimeAllowed(entry.setAt, input.now) &&
+        (!isPowerEntry(key) || chosenHere(key, entry)),
+    ),
+  );
+}

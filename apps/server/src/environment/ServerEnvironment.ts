@@ -272,6 +272,7 @@ export const make = Effect.gen(function* () {
       hostPressure: true,
       environmentThemes: true,
       sharedDeviceSettings: true,
+      everywhereSettings: true,
       usageLimitSources: true,
       providerWorkspaceSnapshotsOnDemand: true,
       modelCatalogRefresh: true,

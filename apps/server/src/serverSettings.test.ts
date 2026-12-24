@@ -390,6 +390,67 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
+  it.effect("keeps values for everywhere on disk and a hand edit as this machine's own", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      yield* fs.writeFileString(config.environmentIdPath, "here\n");
+      const everywhere = {
+        // An empty object must survive the stripping of defaults.
+        "client.threadDetailsItems": { value: {}, setAt: "1970-01-01T00:00:00.000Z" },
+        fallbackModelSelection: { value: null, setAt: "1970-01-01T00:00:00.000Z" },
+        laterMessageHoldMinutes: { value: 20, setAt: "1970-01-01T00:00:00.000Z", base: 5 },
+      };
+      const updated = yield* serverSettings.updateSettings({ everywhere });
+      assert.equal(updated.laterMessageHoldMinutes, 20);
+
+      const raw = yield* fs.readFileString(config.settingsPath);
+      assert.deepEqual((yield* decodeServerSettingsJson(raw)).everywhere, everywhere);
+
+      yield* writeFileStringAtomically({
+        filePath: config.settingsPath,
+        contents: raw.replace('"laterMessageHoldMinutes": 20', '"laterMessageHoldMinutes": 7'),
+      });
+      const next = yield* serverSettings.updateSettings({ ghqCloneLayout: true });
+      assert.equal(next.laterMessageHoldMinutes, 7);
+      assert.equal(next.everywhere["laterMessageHoldMinutes@machine:here"]?.value, 7);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect("keeps a model of an account this machine lacks as chosen, and works around it", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      yield* fs.writeFileString(config.environmentIdPath, "here\n");
+      const model = { instanceId: "claude_elsewhere", model: "claude-opus-5-6" };
+      const setAt = "1970-01-01T00:00:00.000Z";
+      yield* serverSettings.updateSettings({
+        everywhere: {
+          defaultModelSelection: { value: model, setAt, base: null },
+          textGenerationModelSelection: {
+            value: model,
+            setAt,
+            base: { ...DEFAULT_SERVER_SETTINGS.textGenerationModelSelection } as Schema.Json,
+          },
+        },
+      });
+
+      // Read again as at the next start, through the next writes.
+      yield* serverSettings.updateSettings({ ghqCloneLayout: true });
+      const settings = yield* serverSettings.updateSettings({ keepAwakeWhileAgentsWork: false });
+      assert.notEqual(settings.textGenerationModelSelection.instanceId, model.instanceId);
+      assert.deepEqual(Object.keys(settings.everywhere).sort(), [
+        "defaultModelSelection",
+        "textGenerationModelSelection",
+      ]);
+      const saved = yield* decodeServerSettingsJson(yield* fs.readFileString(config.settingsPath));
+      assert.equal(saved.textGenerationModelSelection.instanceId, model.instanceId);
+      assert.equal(saved.defaultModelSelection?.instanceId, model.instanceId);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("refuses to save over a settings file it cannot parse", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;

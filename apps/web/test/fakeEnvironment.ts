@@ -615,6 +615,8 @@ export function installFakeEnvironment(
     readonly scratchWorkspaceRoot?: string;
     /** Hosts browser tabs on the server, so a client without the desktop app syncs them. */
     readonly serverBrowser?: boolean;
+    /** Keeps settings that apply everywhere, as this version's server does. */
+    readonly everywhereSettings?: boolean;
   },
 ): Disposable {
   threads = fixtures;
@@ -626,14 +628,14 @@ export function installFakeEnvironment(
   );
   baseServerConfig = {
     ...config,
-    ...(options?.serverBrowser
-      ? {
-          environment: {
-            ...config.environment,
-            capabilities: { ...config.environment.capabilities, serverBrowser: true },
-          },
-        }
-      : {}),
+    environment: {
+      ...config.environment,
+      capabilities: {
+        ...config.environment.capabilities,
+        ...(options?.serverBrowser ? { serverBrowser: true } : {}),
+        ...(options?.everywhereSettings ? { everywhereSettings: true } : {}),
+      },
+    },
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
   dispatched = [];
