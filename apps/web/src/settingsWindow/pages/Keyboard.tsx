@@ -17,6 +17,7 @@ import { primaryServerKeybindingsAtom } from "~/state/server";
 import { useSettingsWindowLocation } from "../location";
 import { Panel } from "../PanelRows";
 import { SelectRow } from "../rows";
+import { KeybindingPresetRow, SaveKeybindingProfileRow } from "../rows/KeyboardRows";
 import { ButtonControl, SelectControl, ValueText } from "../ui/controls";
 import { Page } from "../ui/Page";
 import { Row } from "../ui/Row";
@@ -52,6 +53,8 @@ export default function Keyboard() {
   return (
     <Page id="keyboard">
       <Section id="keyboard-shortcuts">
+        <KeybindingPresetRow />
+        <SaveKeybindingProfileRow />
         {SHOWN_SHORTCUTS.map(([command, name]) => (
           <Row
             key={command}

@@ -20,6 +20,12 @@ export const ADVANCED_GROUP = {
               help: msg("T3 Code's own layout has fewer features in this version."),
               differs: "computer",
             },
+            {
+              id: "side-thread-open-target",
+              name: msg("Open subagents in"),
+              help: msg("For subagents on other machines. Those here open as a tab."),
+              differs: "computer",
+            },
           ],
         },
         {
