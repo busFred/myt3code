@@ -7,7 +7,7 @@ A T3 Connect connection passes through four stages:
 3. **The host's tunnel** (`cloudflared`) forwards the request to the host.
 4. **T3 Code on the host** answers.
 
-When a connection fails, open **Settings → Environments**, select the environment, and choose **Details**—the first failed stage identifies the cause below. On the host itself, run `t3 connect status` or check **Settings → Sharing & access**.
+When a connection fails, open **Settings → Machines → My machines** and select the machine: **Status** says what went wrong. On the host itself, run `t3 connect status` or check **Anywhere, with T3 Connect** in **Settings → Machines → Network**.
 
 ## The host's tunnel is offline
 
@@ -36,7 +36,7 @@ The host's T3 Connect address failed DNS, TLS, connection, or timed out.
 
 1. Confirm the host is online and run `t3 connect status`.
 2. If only the host fails, check DNS/VPN/proxy (stale DNS caches clear in ~30 minutes).
-3. If the address no longer points to this host, re-link it: toggle **T3 Connect** off and on in **Settings → Sharing & access**, or run `t3 connect link` and restart the server.
+3. If the address no longer points to this host, re-link it: toggle **Anywhere, with T3 Connect** off and on in **Settings → Machines → Network**, or run `t3 connect link` and restart the server.
 
 ## This device can't reach T3 Connect
 
@@ -49,7 +49,7 @@ The issue is on the client device's network:
 ## Sign-in, account, or link problems
 
 - **Different account**: Sign in to the same T3 Connect account on both sides (on host: `t3 connect logout && t3 connect`).
-- **T3 Connect disabled on host**: Turn on **Settings → Sharing & access → T3 Connect** or run `t3 connect`.
+- **T3 Connect disabled on host**: Turn on **Settings → Machines → Network → Anywhere, with T3 Connect** or run `t3 connect`.
 - **Link not yet applied**: Restart T3 Code on the host (`t3 service restart` or restart desktop app).
 - **Expired session**: Sign out of T3 Connect and sign back in.
 - **Waiting for device approval**: Approve the displayed code from an existing device or run `t3 auth connect-device approve <code>` on the host ([Approve new devices](./remote-access.md#approve-new-devices)).
