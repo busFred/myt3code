@@ -17,7 +17,7 @@ import {
 import { CSS as DndCSS } from "@dnd-kit/utilities";
 import type { EnvironmentId, ServerProviderModel } from "@t3tools/contracts";
 import { T, useGT, useMessages, msg } from "gt-react";
-import { GripVerticalIcon, PlusIcon, StarIcon, XIcon } from "lucide-react";
+import { GripVerticalIcon, PencilIcon, PlusIcon, StarIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -62,6 +62,7 @@ export function ModelsInPicker({
   onScopeChange,
   onSave,
   onUseEverywhereList,
+  onEditCustomModel,
   onRemoveCustomModel,
 }: {
   readonly machines: ReadonlyArray<ModelListMachine>;
@@ -71,6 +72,7 @@ export function ModelsInPicker({
   readonly onScopeChange: (scope: ModelListScope) => void;
   readonly onSave: (scope: ModelListScope, next: ModelList) => void;
   readonly onUseEverywhereList: (environmentId: EnvironmentId) => void;
+  readonly onEditCustomModel: (scope: ModelListScope, slug: string) => void;
   readonly onRemoveCustomModel: (scope: ModelListScope, slug: string) => void;
 }) {
   const gt = useGT();
@@ -193,6 +195,7 @@ export function ModelsInPicker({
                   model={model}
                   only={only(model.slug)}
                   starred={starred}
+                  onEdit={model.isCustom ? () => onEditCustomModel(scope, model.slug) : undefined}
                   onStar={() => save(starModel(list, model.slug, !starred))}
                   onTakeOut={() =>
                     model.isCustom
@@ -275,12 +278,15 @@ function ShownModel({
   model,
   only,
   starred,
+  onEdit,
   onStar,
   onTakeOut,
 }: {
   readonly model: ServerProviderModel;
   readonly only: string | undefined;
   readonly starred: boolean;
+  /** Only a model added by name has something to edit. */
+  readonly onEdit: (() => void) | undefined;
   readonly onStar: () => void;
   readonly onTakeOut: () => void;
 }) {
@@ -314,6 +320,16 @@ function ShownModel({
         </Button>
       </span>
       <ModelName model={model} only={only} />
+      {onEdit ? (
+        <Button
+          size="icon-xs"
+          variant="ghost-muted"
+          aria-label={gt`Edit ${{ model: model.name }}`}
+          onClick={onEdit}
+        >
+          <PencilIcon />
+        </Button>
+      ) : null}
       <Button
         size="icon-xs"
         variant="ghost-muted"
