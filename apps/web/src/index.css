@@ -3063,3 +3063,14 @@ code {
     border-radius: 0;
   }
 }
+
+/* Lists, tabs and headers: a drag there moves something or is a slip, and never selects text. */
+[data-app-sidebar],
+[data-chat-header],
+[data-chat-pane-tab-bar] {
+  user-select: none;
+
+  :is(input, textarea, [contenteditable]) {
+    user-select: text;
+  }
+}
