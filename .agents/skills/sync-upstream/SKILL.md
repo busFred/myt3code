@@ -124,7 +124,7 @@ grep -n '^- English only' AGENTS.md
 ```
 
 **Stable releases only:** no nightly choice in a settings page or menu. Expect `= false` once, the
-two places that read it, and one `value="nightly"` picker, in `SettingsPanels.tsx` behind it:
+two places that read it, and two `value="nightly"` options, both in `SettingsPanels.tsx` behind it:
 
 ```bash
 git grep -nE 'OFFERS_UPDATE_TRACK( =|:| \?| &&)|value="nightly"' -- apps/web/src
@@ -153,8 +153,8 @@ grep -nF 'const enabledByDefault = false' apps/server/src/telemetry/AnalyticsSer
 grep -nE '\*\.deb' .github/workflows/release.yml .github/workflows/release-desktop.yml
 ```
 
-**Links, downloads, updates and issue reports go to the fork.** Expect the fork
-in the download page, the release page, the boot error page (download and issue) and `cliRelease.ts`.
+**Links, downloads, updates and issue reports go to the fork.** Expect the fork in
+the download page, the release page, the boot error page (download and issue) and `cliRelease.ts`.
 Upstream may remain only as the accepted old update feed, the "upstream released" notice and two
 links to user docs. The triage agent (`apps/server/src/triage`) still works against upstream.
 
