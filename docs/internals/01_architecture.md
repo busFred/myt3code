@@ -45,7 +45,10 @@ read those. Apps and the user's other servers carry newer values to machines tha
 - **A server takes entries only by fetching them**, over its own link, from a machine on its
   `ownMachines` list ([`EverywhereSync.ts`](../../apps/server/src/peer/EverywhereSync.ts)). A link's
   session on the receiving side carries only a name the caller chose, so nothing a linking machine
-  sends is kept; it can only say that something changed.
+  sends is kept. It is placed another way: each machine, asked over the other's own link, names the
+  session of its link there. Only a link placed so, of a machine on the list, gets an answer or can
+  say that something changed, and only a machine with full access here may give `power` values. So a
+  pair needs both links and both lists. Both forget the sessions on restart and ask again.
 - Shortcuts are entries by operating system and command, `shortcut.linux.terminal.toggle`; null
   follows the preset. Only the server writes `keybindings.json`. `keybindings-everywhere.json` beside
   it holds what both had when they last agreed. Without it, a hand edit could not be told from an

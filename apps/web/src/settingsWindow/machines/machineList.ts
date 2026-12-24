@@ -5,7 +5,9 @@ import {
   DESKTOP_APP_SESSION_SUBJECTS,
   type EnvironmentId,
   type EnvironmentMachineKind,
+  isNeverExpiring,
   MCP_CLIENT_SESSION_SUBJECT,
+  NON_RENEWABLE_SESSION_SUBJECTS,
   type PeerLinkSummary,
   sessionGrantsScope,
 } from "@t3tools/contracts";
@@ -162,17 +164,25 @@ interface ClientDraft {
   places: Array<ClientPlace>;
 }
 
-function collectClients(sources: ReadonlyArray<MachineSource>) {
-  const ownKeys = new Set(
-    sources.flatMap((source) =>
-      (source.access?.clientSessions ?? []).flatMap((session) =>
-        session.current && session.proofKeyThumbprint !== undefined
-          ? [session.proofKeyThumbprint]
-          : [],
-      ),
+/**
+ * This app's keys as far as one machine is concerned: the one it signs with, from its own key
+ * store, and the one that machine says it signed in with there. A machine's word never counts
+ * for another, or it could pass someone else's device off as this app.
+ */
+export const ownKeysOn = (
+  source: Pick<MachineSource, "access">,
+  appKey: string | null,
+): ReadonlySet<string> =>
+  new Set([
+    ...(appKey === null ? [] : [appKey]),
+    ...(source.access?.clientSessions ?? []).flatMap((session) =>
+      session.current && session.proofKeyThumbprint !== undefined
+        ? [session.proofKeyThumbprint]
+        : [],
     ),
-  );
-  const isOwn = (key: string | undefined) => key !== undefined && ownKeys.has(key);
+  ]);
+
+function collectClients(sources: ReadonlyArray<MachineSource>, appKey: string | null) {
   const drafts = new Map<string, ClientDraft>();
   const draftOf = (id: string, key: string | null) => {
     const known = drafts.get(id);
@@ -189,14 +199,16 @@ function collectClients(sources: ReadonlyArray<MachineSource>) {
     return draft;
   };
   for (const source of sources) {
+    const ownKeys = ownKeysOn(source, appKey);
+    const isOwn = (key: string | undefined) => key !== undefined && ownKeys.has(key);
     for (const session of source.access?.clientSessions ?? []) {
       if (session.subject === MCP_CLIENT_SESSION_SUBJECT) continue;
       const key = session.proofKeyThumbprint;
+      const own = session.current || isOwn(key);
       const draft = draftOf(
-        session.current || isOwn(key) ? THIS_CLIENT_ID : clientId(source.environmentId, session),
-        key ?? null,
+        own ? THIS_CLIENT_ID : clientId(source.environmentId, session),
+        own ? appKey : (key ?? null),
       );
-      draft.key ??= key ?? null;
       draft.names.push({
         name: sessionName(session.client),
         at: session.issuedAt.epochMilliseconds,
@@ -215,7 +227,10 @@ function collectClients(sources: ReadonlyArray<MachineSource>) {
     // An approved T3 Connect device can sign in again whenever it wants, so it has access too.
     for (const device of source.access?.connectDevices ?? []) {
       const key = device.proofKeyThumbprint;
-      const draft = draftOf(isOwn(key) ? THIS_CLIENT_ID : keyClientId(key), key);
+      const draft = draftOf(
+        isOwn(key) ? THIS_CLIENT_ID : keyClientId(key),
+        isOwn(key) ? appKey : key,
+      );
       if (draft.places.some((place) => place.environmentId === source.environmentId)) continue;
       draft.names.push({
         name: sessionName(device.client),
@@ -236,8 +251,10 @@ function collectClients(sources: ReadonlyArray<MachineSource>) {
 export function buildMachineList(input: {
   readonly sources: ReadonlyArray<MachineSource>;
   readonly said: Readonly<Record<string, EnvironmentId>>;
+  /** The key this app signs with, from its own key store; null until read, or when it has none. */
+  readonly appKey: string | null;
 }): MachineList {
-  const { sources, said } = input;
+  const { sources, said, appKey } = input;
   const computers = new Map<EnvironmentId, Omit<ComputerRow, "clients">>();
   for (const source of sources) {
     computers.set(source.environmentId, {
@@ -267,7 +284,7 @@ export function buildMachineList(input: {
   const underComputer = new Map<EnvironmentId, Array<ComputerClient>>();
   const rows: Array<MachineRow> = [];
   const clientRows: Array<ClientRow> = [];
-  for (const [id, draft] of collectClients(sources)) {
+  for (const [id, draft] of collectClients(sources, appKey)) {
     const newest = draft.names.reduce((latest, name) => (name.at > latest.at ? name : latest));
     const [name = newest.name, via = null] = newest.name.split(VIA_SEPARATOR);
     const device: MachineClient = {
@@ -280,7 +297,6 @@ export function buildMachineList(input: {
       places: draft.places,
     };
     const owners = new Set(draft.desktopOf);
-    // Each server says which session is this client's own, so all of them are this app's.
     if (draft.thisClient && thisComputer !== undefined) owners.add(thisComputer);
     const [owner] = owners;
     const saidOwner = said[id];
@@ -375,6 +391,40 @@ export function suggestComputer(
   const [only] = matches;
   return matches.size === 1 && only !== undefined ? only : null;
 }
+
+/** A client's full sign-ins that end by themselves and could be kept. */
+const endingSignIns = (device: MachineClient) =>
+  device.places.flatMap(({ environmentId, session }) =>
+    session !== null &&
+    !isNeverExpiring(session.expiresAt) &&
+    !NON_RENEWABLE_SESSION_SUBJECTS.includes(session.subject) &&
+    isFullSession(session)
+      ? [{ environmentId, session }]
+      : [],
+  );
+
+/**
+ * The sign-ins that confirming gives no end: those of apps proven to be on a confirmed machine,
+ * and of phones the user ticked, on confirmed machines only. A client that is only said or
+ * guessed to be on one chose its name itself, so it keeps its end.
+ */
+export function signInsToKeep(input: {
+  readonly computers: ReadonlyArray<Pick<ComputerRow, "environmentId" | "clients">>;
+  readonly tickedPhones: ReadonlyArray<MachineClient>;
+  readonly chosen: ReadonlySet<EnvironmentId>;
+}) {
+  return [
+    ...input.computers.flatMap((row) =>
+      input.chosen.has(row.environmentId)
+        ? row.clients.flatMap(({ device, by }) => (by === "proven" ? [device] : []))
+        : [],
+    ),
+    ...input.tickedPhones,
+  ]
+    .flatMap(endingSignIns)
+    .filter(({ environmentId }) => input.chosen.has(environmentId));
+}
+export type SignInToKeep = ReturnType<typeof signInsToKeep>[number];
 
 /** Whether a client was paired through the machine called `name`, as its label says. */
 export const cameThrough = (device: Pick<MachineClient, "places">, name: string) =>

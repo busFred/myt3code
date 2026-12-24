@@ -7,6 +7,7 @@ import {
   type ClientRow,
   type ComputerRow,
   type MachineList,
+  signInsToKeep,
   suggestComputer,
 } from "./machineList";
 
@@ -22,6 +23,7 @@ describe("buildMachineList", () => {
     const phone = { client: { label: "Phone", deviceType: "mobile" as const } };
     const list = buildMachineList({
       said: {},
+      appKey: "me",
       sources: [
         source("tower", [session("a", { ...phone, proofKeyThumbprint: "k" }), session("b", phone)]),
         source("pgx", [session("c", { ...phone, proofKeyThumbprint: "k" }), session("d", phone)]),
@@ -43,7 +45,7 @@ describe("buildMachineList", () => {
       source("pgx", [session("mine", { current: true, proofKeyThumbprint: "mine" })]),
       source("slate", []),
     ];
-    const plain = buildMachineList({ said: {}, sources });
+    const plain = buildMachineList({ said: {}, appKey: "me", sources });
     expect(computer(plain, "tower")?.clients.map(({ device, by }) => [device.name, by])).toEqual([
       ["own", "proven"],
       ["mine", "proven"],
@@ -51,7 +53,7 @@ describe("buildMachineList", () => {
     // Its name mentions slate, which proves nothing.
     expect(clients(plain).map(({ device }) => device.name)).toEqual(["slate app"]);
 
-    const told = buildMachineList({ said: { "key:other": env("slate") }, sources });
+    const told = buildMachineList({ said: { "key:other": env("slate") }, appKey: "me", sources });
     expect(clients(told)).toEqual([]);
     expect(computer(told, "slate")?.clients.map(({ by }) => by)).toEqual(["said"]);
   });
@@ -59,6 +61,7 @@ describe("buildMachineList", () => {
   it("shows this browser once, though its sign-ins share no key", () => {
     const list = buildMachineList({
       said: {},
+      appKey: "me",
       sources: [
         source("a", [session("cookie", { current: true, method: "browser-session-cookie" })]),
         source("b", [session("keyed", { current: true, proofKeyThumbprint: "me" })]),
@@ -70,9 +73,24 @@ describe("buildMachineList", () => {
     ]);
   });
 
+  it("shows a device as itself though another machine says its key is this app's", () => {
+    const list = buildMachineList({
+      said: {},
+      appKey: "me",
+      sources: [
+        source("a", [session("theirs", { proofKeyThumbprint: "k" })]),
+        source("hostile", [session("h", { current: true, proofKeyThumbprint: "k" })]),
+      ],
+    });
+    const theirs = clients(list).find(({ device }) => device.name === "theirs")?.device;
+    expect(theirs).toMatchObject({ thisClient: false, key: "k" });
+    expect(clients(list).find(({ device }) => device.thisClient)?.device.key).toBe("me");
+  });
+
   it("keeps an approved T3 Connect device without a session in the list", () => {
     const list = buildMachineList({
       said: {},
+      appKey: "me",
       sources: [
         source("tower", [], {
           access: {
@@ -89,6 +107,7 @@ describe("buildMachineList", () => {
   it("lists link sign-ins no reachable machine claims, and marks limited clients", () => {
     const list = buildMachineList({
       said: {},
+      appKey: "me",
       sources: [
         source("tower", [
           linkSession("claimed", "pgx"),
@@ -108,6 +127,35 @@ describe("buildMachineList", () => {
     expect(clients(list).map(({ limited }) => limited)).toEqual([true]);
     expect(computer(list, "t480sw")?.saved).toBe(false);
   });
+});
+
+it("keeps only proven apps and ticked phones signed in, and only on confirmed machines", () => {
+  const list = buildMachineList({
+    said: { "key:said": env("laptop") },
+    appKey: "me",
+    sources: [
+      source("tower", [
+        session("app", { proofKeyThumbprint: "laptop-app" }),
+        session("said", { proofKeyThumbprint: "said" }),
+        session("Firefox on laptop", { proofKeyThumbprint: "guessed" }),
+        session("phone", { client: { label: "phone", deviceType: "mobile" } }),
+      ]),
+      source("laptop", [
+        session("own", { subject: "desktop-bootstrap", proofKeyThumbprint: "laptop-app" }),
+      ]),
+      source("shared", [session("app there", { proofKeyThumbprint: "laptop-app" })]),
+    ],
+  });
+  const computers = list.rows.filter((row): row is ComputerRow => row.type === "computer");
+  const phone = clients(list).find(({ device }) => device.phone)!.device;
+  const kept = (tickedPhones: ReadonlyArray<typeof phone>) =>
+    signInsToKeep({
+      computers,
+      tickedPhones,
+      chosen: new Set([env("tower"), env("laptop")]),
+    }).map(({ session: { sessionId } }) => sessionId);
+  expect(kept([])).toEqual(["app"]);
+  expect(kept([phone])).toEqual(["app", "phone"]);
 });
 
 describe("suggestComputer", () => {
