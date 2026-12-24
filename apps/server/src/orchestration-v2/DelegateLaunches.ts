@@ -507,13 +507,15 @@ export class DelegateLaunches extends Context.Service<
     /** Rises whenever a login takes work after a refusal or a try, so `claimTry` can succeed. */
     readonly answerCount: Effect.Effect<number>;
     /**
-     * Allows one start on a login before the reset of the limit that stopped a run at `failedAt`.
-     * Each answer allows one: the started run's own answer allows the next.
+     * Allows one start on a login after the limit that stopped a run at `failedAt`. Before the reset
+     * each answer allows one: the started run's own answer allows the next. Once the reset has
+     * passed it takes no answer. Refused tries in a row space the next one out either way.
      */
     readonly claimTry: (
       instanceId: ProviderInstanceId,
       model: string,
       failedAt: number,
+      resetPassed?: boolean,
     ) => Effect.Effect<LimitTry | undefined>;
   }
 >()("t3/orchestration-v2/DelegateLaunches") {}
@@ -1236,20 +1238,24 @@ const make = Effect.gen(function* () {
       if (recovered) yield* signal;
     }),
     answerCount: Effect.sync(() => answerCount),
-    claimTry: Effect.fn("DelegateLaunches.claimTry")(function* (instanceId, model, failedAt) {
+    claimTry: Effect.fn("DelegateLaunches.claimTry")(function* (
+      instanceId,
+      model,
+      failedAt,
+      resetPassed = false,
+    ) {
       const { key } = yield* accountKey(instanceId);
       const login = launchKey(key, model);
-      const known = evidence.get(login);
+      const known = evidenceFor(login);
       const account = accounts.get(login);
       const now = yield* Clock.currentTimeMillis;
       if (
-        !known?.fresh ||
-        known.answeredAt <= failedAt ||
+        (!resetPassed && (!known.fresh || known.answeredAt <= failedAt)) ||
         (known.refusedTries > 0 && now < known.triedAt + trialDelay(known.refusedTries - 1)) ||
         (account && holdsOn(account, model).some((hold) => refuses(hold) && opensAt(hold) > now))
       )
         return undefined;
-      const { answeredAt, triedAt } = known;
+      const { answeredAt, fresh, triedAt } = known;
       known.fresh = false;
       known.trying = true;
       known.triedAt = now;
@@ -1257,7 +1263,7 @@ const make = Effect.gen(function* () {
         answeredAt,
         giveBack: Effect.sync(() => {
           if (!known.trying || known.triedAt !== now) return;
-          known.fresh = true;
+          known.fresh = fresh;
           known.trying = false;
           known.triedAt = triedAt;
         }),

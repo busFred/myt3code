@@ -703,6 +703,76 @@ describe("Spec: Threads behind a usage limit", () => {
     );
   });
 
+  it.effect("loses no report to a reset that was already past, or that did not hold", () => {
+    const [stale, wrong] = [Thread.ref("limit-stale-reset"), Thread.ref("limit-wrong-reset")];
+    const queueTwo = (threadId: ThreadId) =>
+      Story.when(
+        Thread.queue(threadId, "REPORT 1", fromAgent),
+        Thread.queue(threadId, "REPORT 2", fromAgent),
+      );
+    const bothWait = (threadId: ThreadId) => [
+      Story.advance("5 seconds"),
+      Story.advance("5 seconds"),
+      Story.runs(threadId, ["failed", "queued", "queued"]),
+    ];
+    return Story.make({
+      name: "limit-stale-reset",
+      settings: { batchQueuedAgentMessages: false },
+    })(
+      Story.runningTurn(stale, "work"),
+      queueTwo(stale),
+      limited(stale, -60_000),
+      ...bothWait(stale),
+      ...loginAnswers(Thread.ref("limit-stale-reset-direct")),
+      Story.turnStarts(stale, /REPORT 1$/),
+      ...finishes(stale),
+      Story.turnStarts(stale, /REPORT 2$/),
+      Story.emit(Provider.turnCompleted(stale)),
+
+      Story.runningTurn(wrong, "work"),
+      queueTwo(wrong),
+      limited(wrong, 60 * 60_000),
+      ...bothWait(wrong),
+      Story.advance("1 hour"),
+      Story.turnStarts(wrong, /REPORT 1$/),
+      limited(wrong, -60_000),
+      ...bothWait(wrong),
+      // Nobody else asks, so it tries again by itself, but not at every look.
+      Story.advance("10 minutes"),
+      Story.turnStarts(wrong, /REPORT 1$/),
+      Story.emit(Provider.turnCompleted(wrong)),
+      Story.turnStarts(wrong, /REPORT 2$/),
+      Story.emit(Provider.turnCompleted(wrong)),
+    );
+  });
+
+  it.effect("starts a waiting report on the next look after a read failed once", () => {
+    const t1 = Thread.ref("limit-failed-read");
+    let failRead = false;
+    return Story.make({
+      name: "limit-failed-read",
+      wrapProjectionStore: (store) => ({
+        ...store,
+        canStartQueuedRun: Effect.fn("test.canStartQueuedRun")(function* (threadId) {
+          if (!failRead || threadId !== t1) return yield* store.canStartQueuedRun(threadId);
+          failRead = false;
+          return yield* new ProjectionStore.ProjectionStoreReadError({ threadId });
+        }),
+      }),
+    })(
+      Story.runningTurn(t1, "work"),
+      Story.when(Thread.queue(t1, "REPORT", fromAgent)),
+      limited(t1, 5 * DAY_MS),
+      ...loginAnswers(Thread.ref("limit-failed-read-direct")).slice(0, -1),
+      Story.projection(t1, () => void (failRead = true)),
+      Story.advance("1 second"),
+      Story.runs(t1, ["failed", "queued"]),
+      Story.advance("5 seconds"),
+      Story.turnStarts(t1, /REPORT$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
   it.effect("goes on after a restart, with the queue and the request kept", () => {
     const [armed, queued] = [Thread.ref("limit-restart-a"), Thread.ref("limit-restart-q")];
     return Story.make({ name: "limit-restart", continueThreadsAfterServerUpdate: true })(

@@ -3573,9 +3573,10 @@ export const layer: Layer.Layer<
             subagentRunIds: [run.id],
           },
         );
-        const { runs } = yield* projectionStore.getThreadRecords(run.threadId, ["runs"], {
+        const { runs, thread } = yield* projectionStore.getThreadRecords(run.threadId, ["runs"], {
           runStatuses: ["queued"],
         });
+        if (thread.archivedAt !== null || thread.deletedAt !== null) return false;
         const plan = planRefusedTryWithdrawal({
           ...input,
           records: { ...own, runs },
