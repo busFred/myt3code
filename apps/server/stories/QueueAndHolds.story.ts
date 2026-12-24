@@ -348,13 +348,13 @@ describe("Spec: Queue and Holds", () => {
         Story.turnStarts(
           t1,
           [
-            "Which database?",
-            "Options:",
-            "- SQLite: One file",
-            "- Postgres",
-            "Answer: Postgres",
+            "Postgres",
             "",
-            "(Answers the question in item item:ask of this thread.)",
+            "> Which database?",
+            ">",
+            "> Options: SQLite (One file) · Postgres",
+            ">",
+            "> Asked in item item:ask",
           ].join("\n"),
         ),
         Story.projection(t1, (p) =>
@@ -373,7 +373,7 @@ describe("Spec: Queue and Holds", () => {
         Thread.askWithoutWaiting(t1, "ask-live", { question: "Which color?", options: [] }),
       ),
       Story.when(Thread.respond(t1, "ask-live", { answers: { "0": "Blue" } })),
-      Story.call(Provider.steerTurn, { threadId: t1, text: /Which color\?\nAnswer: Blue/ }),
+      Story.call(Provider.steerTurn, { threadId: t1, text: /Blue\n\n> Which color\?/ }),
       Story.succeed(Provider.steerTurn),
       Story.runs(t1, ["running"]),
     );
