@@ -7,13 +7,18 @@ import {
   AuthAccessReadScope,
   AuthAccessWriteScope,
   type AuthSessionId,
-  AuthSettingsWriteScope,
   AuthStandardClientScopes,
   CLOUD_CONNECT_SESSION_SUBJECT,
   type EnvironmentId,
   resolveEnvironmentMachineKind,
   type PeerLinkSummary,
 } from "@t3tools/contracts";
+import {
+  isRemovedMachine,
+  setRemovalNote,
+  setRemovedMachine,
+} from "@t3tools/shared/everywhereMachines";
+import { mergeEverywhere } from "@t3tools/shared/everywhereSettings";
 import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -29,7 +34,13 @@ import {
   readRemoved,
   rememberRemovedEnvironment,
 } from "~/state/pairedMachineLinks";
-import { isListedMachine } from "~/state/ownMachines";
+import {
+  isLeftOut,
+  isOwnerSession,
+  isRemoved,
+  lookedAroundAtom,
+  machineMarksAtom,
+} from "~/state/ownMachines";
 import { peerLinkEnvironment } from "~/state/peerLinks";
 import { setPeerLinkExpiry } from "~/state/peerLinkSessions";
 import { mintPairingCode } from "~/state/peerPairingCode";
@@ -40,6 +51,7 @@ import { serverEnvironment } from "~/state/server";
 import { environmentSession, sessionHasScope } from "~/state/session";
 import { waitForAtomValue } from "~/state/waitForAtomValue";
 
+import { changeEverywhereEntries } from "../everywhere/everywhereStore";
 import {
   buildMachineList,
   type ComputerRow,
@@ -54,6 +66,7 @@ import {
   linkPairKey,
   type LinkPairOutcome,
   type LinkPairPlan,
+  openLinksOf,
   planLinks,
   runLinkPlan,
 } from "./machineLinks";
@@ -62,10 +75,11 @@ import {
   isRemovalFinished,
   type MachineRemoval,
   type RemovalOps,
-  removalWaitsFor,
+  removalGoesOn,
   runRemovalOn,
 } from "./machineRemoval";
 import {
+  askedStore,
   changeRemoval,
   mineStore,
   openLinksStore,
@@ -77,11 +91,12 @@ import {
 import {
   changedOwnList,
   changesForConfirmed,
-  changesForRemoved,
+  type OwnListChange,
   withOwnListChanges,
+  withoutMachines,
 } from "./ownMachineLists";
-import { isBeingRemoved, removingAtom, sharedRemovalsAtom } from "./removing";
-import { SHARED_REMOVALS_KEY, sharedRemovalsToPublish } from "./sharedRemovals";
+import { isBeingRemoved, removingAtom, takenBackAtom } from "./removing";
+import { hasNote, noteKey, noteRemoval } from "./sharedRemovals";
 
 const NEVER = { _tag: "never" } as const;
 const QUIET = { reportFailure: false, reportDefect: false } as const;
@@ -307,35 +322,52 @@ const removalOps: RemovalOps = {
   },
 };
 
-/** Tells the user's other devices what is still open. Failing only costs them the line. */
-async function publishRemovals(finished: ReadonlySet<string> = new Set()): Promise<void> {
-  const value = sharedRemovalsToPublish(
-    removalStore.read(),
-    appAtomRegistry.get(sharedRemovalsAtom),
-    finished,
+const marks = () => appAtomRegistry.get(machineMarksAtom);
+
+/** Machines the user took back, by a new tick or by adding them again. Tells every device. */
+export function takeBack(ids: ReadonlyArray<EnvironmentId>): void {
+  const removed = ids.filter((id) => isRemovedMachine(marks(), id));
+  if (removed.length === 0) return;
+  askedStore.update((asked) => asked.filter((id) => !removed.includes(id)));
+  const known = marks();
+  changeEverywhereEntries((entries, now) =>
+    removed.reduce(
+      (all, id) => setRemovedMachine(all, id, false, now),
+      mergeEverywhere(entries, known, now),
+    ),
   );
-  const setAt = new Date().toISOString();
-  await Promise.all(
-    appAtomRegistry.get(machineSourcesAtom).map(async ({ environmentId, online }) => {
-      const session = appAtomRegistry.get(environmentSession.sessionStateAtom(environmentId));
-      if (
-        !online ||
-        !isListedMachine(environmentId) ||
-        !sessionHasScope(session, AuthSettingsWriteScope)
-      ) {
-        return;
-      }
-      await runAtomCommand(
-        appAtomRegistry,
-        serverEnvironment.updateSettings,
-        {
-          environmentId,
-          input: { patch: { sharedDeviceSettings: { [SHARED_REMOVALS_KEY]: { value, setAt } } } },
-        },
-        QUIET,
-      );
-    }),
-  );
+}
+
+/** Machines this device still keeps somewhere though they were removed. */
+export const toDropAtom = Atom.make((get) =>
+  [
+    ...new Set([
+      ...(get(mineStore.atom) ?? []),
+      ...get(openLinksStore.atom).flatMap(({ from, to }) => [from, to]),
+      ...Object.entries(get(ownListChangesStore.atom)).flatMap(([id, { add }]) => [
+        id as EnvironmentId,
+        ...add,
+      ]),
+    ]),
+  ]
+    .filter((id) => isRemoved(id, get))
+    .join("\n"),
+).pipe(Atom.withLabel("machines:to-drop"));
+
+/** Drops removed machines from everything this device keeps, for good. */
+export function dropRemovedMachines(): void {
+  const isGone = (id: EnvironmentId) => isRemoved(id);
+  if (mineStore.read()?.some(isGone)) {
+    mineStore.update((mine) => mine?.filter((id) => !isGone(id)) ?? null);
+  }
+  if (openLinksStore.read().some(({ from, to }) => isGone(from) || isGone(to))) {
+    openLinksStore.update((pairs) => pairs.filter(({ from, to }) => !isGone(from) && !isGone(to)));
+  }
+  const waiting = ownListChangesStore.read();
+  const without = withoutMachines(waiting, isGone);
+  if (without !== waiting) {
+    ownListChangesStore.update((changes) => withoutMachines(changes, isGone));
+  }
 }
 
 /** Connected machines on T3 Connect where any device of that account gets in unasked. */
@@ -359,14 +391,28 @@ export const canFinishRemovalOn = (environmentId: EnvironmentId) =>
     AuthAccessWriteScope,
   );
 
-async function closeFinishedRemovals() {
-  const finished = new Set(
-    removalStore.read().flatMap((removal) => (isRemovalFinished(removal) ? [removal.id] : [])),
-  );
-  if (finished.size > 0) {
-    removalStore.update((removals) => removals.filter(({ id }) => !finished.has(id)));
+/** Notes how far removals are, unless the user stopped the note, and closes finished ones. */
+function closeFinishedRemovals() {
+  const open = removalStore.read();
+  const known = marks();
+  const noted = open.filter((removal) => hasNote(known, removal));
+  if (noted.length > 0) {
+    changeEverywhereEntries(
+      (entries, now) =>
+        noted.reduce(
+          (all, removal) => noteRemoval(all, removal, now),
+          mergeEverywhere(entries, known, now),
+        ),
+      { quiet: true },
+    );
   }
-  await publishRemovals(finished);
+  // One added again elsewhere stays until the user answered.
+  const takenBack = appAtomRegistry.get(takenBackAtom);
+  const isDone = (removal: MachineRemoval) =>
+    isRemovalFinished(removal) && !takenBack.has(removal.id);
+  if (open.some(isDone)) {
+    removalStore.update((removals) => removals.filter((removal) => !isDone(removal)));
+  }
 }
 
 /** Goes over every machine that still waits and is connected, until no more can be done now. */
@@ -375,10 +421,14 @@ export const finishRemovals = () =>
     withSources(async () => {
       const failed = new Set<string>();
       for (;;) {
+        const takenBack = appAtomRegistry.get(takenBackAtom);
         const next = removalStore
           .read()
           .flatMap((removal) =>
-            removalWaitsFor(removal).map(({ environmentId }) => ({ removal, environmentId })),
+            removalGoesOn(removal, takenBack.has(removal.id)).map(({ environmentId }) => ({
+              removal,
+              environmentId,
+            })),
           )
           .find(
             ({ removal, environmentId }) =>
@@ -397,15 +447,45 @@ export const finishRemovals = () =>
         changeRemoval(removal.id, (current) =>
           afterRemovalCheck(current, environmentId, result.found),
         );
-        await closeFinishedRemovals();
+        closeFinishedRemovals();
       }
     }),
   );
 
-/** Gives a removal up. What it signed out already stays signed out. */
+/**
+ * Gives a removal up, this device's own or one another device noted. What was signed out stays
+ * signed out, and the machine stays off the list until it is ticked or added again.
+ */
 export function stopRemoval(id: string): void {
+  const own = removalStore.read().find((removal) => removal.id === id);
   removalStore.update((removals) => removals.filter((removal) => removal.id !== id));
-  void publishRemovals(new Set([id]));
+  const known = marks();
+  changeEverywhereEntries((entries, now) =>
+    setRemovalNote(
+      mergeEverywhere(entries, known, now),
+      own === undefined ? id : noteKey(own),
+      undefined,
+      now,
+    ),
+  );
+}
+
+/** The user's answer when a machine this device removed was added again on another one; see `startRemoval`. */
+export function answerTakenBack(id: string, isMine: boolean): boolean {
+  const removal = removalStore.read().find((candidate) => candidate.id === id);
+  const environmentId = removal?.environmentId ?? null;
+  if (removal === undefined || environmentId === null) return true;
+  if (isMine) {
+    stopRemoval(id);
+    forgetRemovedEnvironment(environmentId);
+    askedStore.update((asked) => asked.filter((other) => other !== environmentId));
+    return true;
+  }
+  return runRemoval({
+    ...removal,
+    startedAt: new Date().toISOString(),
+    machines: removal.machines.map((machine) => ({ ...machine, state: "waiting" as const })),
+  });
 }
 
 export interface RemovalChoice {
@@ -418,8 +498,11 @@ export interface RemovalChoice {
   readonly askConnect: boolean;
 }
 
-/** Starts a removal: recorded first, so nothing can link it again while it runs. */
-export function startRemoval(choice: RemovalChoice): void {
+/**
+ * Starts a removal: recorded first, so nothing can link it again while it runs. False when there
+ * was no room to tell the user's other devices; it is signed out all the same.
+ */
+export function startRemoval(choice: RemovalChoice): boolean {
   const sources = appAtomRegistry.get(machineSourcesAtom);
   const computer = choice.computer?.environmentId ?? null;
   // Only the removed computer knows for certain which link sign-ins are its own.
@@ -456,26 +539,40 @@ export function startRemoval(choice: RemovalChoice): void {
         ],
       })),
   };
+  return runRemoval(removal);
+}
+
+function runRemoval(removal: MachineRemoval): boolean {
+  const computer = removal.environmentId;
   removalStore.update((removals) => [
-    ...removals.filter((other) => computer === null || other.environmentId !== computer),
+    ...removals.filter(
+      (other) => other.id !== removal.id && (computer === null || other.environmentId !== computer),
+    ),
     removal,
   ]);
-  if (computer !== null) {
-    mineStore.update((mine) => mine?.filter((id) => id !== computer) ?? null);
-    openLinksStore.update((pairs) =>
-      pairs.filter(({ from, to }) => from !== computer && to !== computer),
+  const known = marks();
+  // Apart from the note, which must not cost the other devices the mark when there is no room.
+  const isMarked =
+    computer === null ||
+    changeEverywhereEntries(
+      (entries, now) =>
+        setRemovedMachine(mergeEverywhere(entries, known, now), computer, true, now),
+      { quiet: true },
     );
+  changeEverywhereEntries((entries, now) => noteRemoval(entries, removal, now), { quiet: true });
+  if (computer !== null) {
+    const drop = { add: [], drop: [], removed: [computer] };
     ownListChangesStore.update((waiting) =>
-      changesForRemoved(
+      withOwnListChanges(
         waiting,
-        removal.machines.map(({ environmentId }) => environmentId),
-        computer,
+        Object.fromEntries(removal.machines.map(({ environmentId }) => [environmentId, drop])),
       ),
     );
+    dropRemovedMachines();
     void forgetRemovedMachines();
   }
-  void publishRemovals();
   void finishRemovals();
+  return isMarked;
 }
 
 /** Drops removed computers from this window's own connections. */
@@ -589,6 +686,13 @@ export const runLinks = (
 
 /** Tries the links left open again. Only machines that are connected now are asked. */
 export async function retryOpenLinks(automatic: boolean): Promise<void> {
+  // One of them may have been removed on another device meanwhile.
+  if (!appAtomRegistry.get(lookedAroundAtom)) return;
+  // Links are only for machines still confirmed, whatever was meant when the pair was stored.
+  const mine = (mineStore.read() ?? []).filter((id) => !isRemoved(id));
+  if (openLinksOf(openLinksStore.read(), mine) !== openLinksStore.read()) {
+    openLinksStore.update((pairs) => openLinksOf(pairs, mine));
+  }
   const open = new Set(openLinksStore.read().map(linkPairKey));
   if (open.size === 0) return;
   await withSources(async () => {
@@ -642,16 +746,20 @@ export async function keepSignedIn(signIns: ReadonlyArray<SignInToKeep>): Promis
 }
 
 /**
- * The user said which machines are theirs, and which of the offered ones are not. One added on
- * purpose is no longer a removed one.
+ * The user said which machines are theirs, and which of the offered ones are not. `now` are the
+ * ones they ticked or added just now: only that brings a removed machine back.
  */
 export function confirmMine(
   ids: ReadonlyArray<EnvironmentId>,
-  unticked: ReadonlyArray<EnvironmentId> = [],
+  unticked: ReadonlyArray<EnvironmentId>,
+  now: ReadonlySet<EnvironmentId>,
 ): void {
-  for (const id of ids) if (readRemoved().includes(id)) forgetRemovedEnvironment(id);
-  const changes = changesForConfirmed({ mine: ids, unticked, before: mineStore.read() ?? [] });
-  mineStore.update(() => ids);
+  takeBack(ids.filter((id) => now.has(id)));
+  const mine = ids.filter((id) => !isRemoved(id));
+  for (const id of mine) if (readRemoved().includes(id)) forgetRemovedEnvironment(id);
+  const changes = changesForConfirmed({ mine, unticked, before: mineStore.read() ?? [] });
+  mineStore.update(() => mine);
+  openLinksStore.update((pairs) => openLinksOf(pairs, mine));
   ownListChangesStore.update((waiting) => withOwnListChanges(waiting, changes));
 }
 
@@ -664,13 +772,24 @@ export const ownListsReadyAtom = Atom.make((get) =>
           "connected" &&
         get(serverEnvironment.configValueAtom(environmentId))?.environment.capabilities
           .ownMachines === true &&
-        sessionHasScope(
-          get(environmentSession.sessionStateAtom(environmentId)),
-          AuthAccessWriteScope,
-        ),
+        // Without every right the server hides its list, and a change would look already made.
+        isOwnerSession(get(environmentSession.sessionStateAtom(environmentId))),
     )
     .join("\n"),
 ).pipe(Atom.withLabel("machines:own-lists-ready"));
+
+/**
+ * What to write of a waiting change now: only a machine still the user's is told to trust others,
+ * and one taken back on another device since is not dropped.
+ */
+export const ownListChangeFor = (
+  environmentId: EnvironmentId,
+  change: OwnListChange,
+  get?: Parameters<typeof isLeftOut>[1],
+): OwnListChange => ({
+  add: isLeftOut(environmentId, get) ? [] : change.add,
+  drop: [...change.drop, ...(change.removed ?? []).filter((id) => isRemoved(id, get))],
+});
 
 /** Tells the servers that can be reached with whom to exchange settings. */
 export const writeOwnLists = () =>
@@ -680,9 +799,8 @@ export const writeOwnLists = () =>
       const change = ownListChangesStore.read()[environmentId];
       const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
       if (change === undefined || config === null) continue;
-      // Whatever waited here, only a machine still confirmed is told to trust others.
-      const add = isListedMachine(environmentId) ? change.add : [];
-      const next = changedOwnList(config.settings.ownMachines, { ...change, add });
+      const now = ownListChangeFor(environmentId, change);
+      const next = changedOwnList(config.settings.ownMachines, now);
       if (next !== null) {
         const written = await runAtomCommand(
           appAtomRegistry,
@@ -690,7 +808,10 @@ export const writeOwnLists = () =>
           { environmentId, input: { patch: { ownMachines: next } } },
           QUIET,
         );
-        if (written._tag !== "Success") continue;
+        // Done only once the server really holds it.
+        if (written._tag !== "Success" || changedOwnList(written.value.ownMachines, now) !== null) {
+          continue;
+        }
       }
       ownListChangesStore.update((waiting) => {
         const { [environmentId]: done, ...others } = waiting;

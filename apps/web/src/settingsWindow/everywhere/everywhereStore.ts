@@ -33,6 +33,7 @@ import {
   serverSettingPatch,
   setEverywhereEntry,
   valueOnMachine,
+  withoutSpentEntries,
 } from "@t3tools/shared/everywhereSettings";
 import { CLIENT_SETTING_TRAVEL } from "@t3tools/shared/everywhereSettingLists";
 import * as Schema from "effect/Schema";
@@ -60,7 +61,8 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentPresentations, environmentSummaries } from "~/state/presentation";
 import { hostEnvironmentIdAtom, primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { serverEnvironment } from "~/state/server";
-import { isLeftOut, isOwnMachine } from "~/state/ownMachines";
+import { environmentSession } from "~/state/session";
+import { isLeftOut, isOwnerSession, isOwnMachine } from "~/state/ownMachines";
 import { environmentThemeDefinitionsAtom } from "~/themePalette";
 
 import {
@@ -70,11 +72,16 @@ import {
   entriesToSend,
   entriesToTrust,
   filledIn,
+  leftOutForItsDate,
   valueToApply,
   whyNotKept,
+  withPossibleDates,
 } from "./appCopy";
+import { copyAtom, everywhereLoadedAtom } from "./copyAtoms";
 import { isLocalKey, LOCAL_KEYS, type LocalKey, localSetting } from "./localSettings";
 import { commonValue, type EverywhereMachine } from "./scopes";
+
+export { everywhereEntriesAtom, everywhereLoadedAtom } from "./copyAtoms";
 
 type Json = Schema.Json;
 
@@ -122,15 +129,6 @@ const Stored = Schema.Struct({
 });
 const NOTHING_STORED: typeof Stored.Type = { ...EMPTY_COPY, isNew: false };
 
-/** This app's copy, kept so that it also carries changes to machines that were off. */
-const copyAtom = Atom.make<AppCopy>(EMPTY_COPY).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("web-everywhere-copy"),
-);
-export const everywhereEntriesAtom = Atom.make((get) => get(copyAtom).entries).pipe(
-  Atom.withLabel("web-everywhere-entries"),
-);
-
 let isNew = false;
 let started = false;
 
@@ -160,6 +158,7 @@ const connectedPublicationsAtom = Atom.make((get) =>
 const sent = new Map<EnvironmentId, EverywhereSettings>();
 /** Said once for each, until it takes something again. */
 const refusing = new Set<EnvironmentId>();
+const wrongClock = new Set<EnvironmentId>();
 
 function sendNewer(): void {
   const publications = appAtomRegistry.get(connectedPublicationsAtom);
@@ -187,6 +186,24 @@ function sendNewer(): void {
     ).then((result) => {
       if (result._tag === "Success") {
         refusing.delete(environmentId);
+        if (!leftOutForItsDate(newer, result.value.everywhere)) wrongClock.delete(environmentId);
+        else if (!wrongClock.has(environmentId)) {
+          wrongClock.add(environmentId);
+          const label = appAtomRegistry.get(
+            environmentPresentations.presentationAtom(environmentId),
+          )?.entry.target.label;
+          toastManager.add({
+            type: "error",
+            title: m(
+              msg`${{ machine: label ?? environmentId }} did not note that you removed or added a machine`,
+            ),
+            description: m(
+              msg(
+                "Its clock and the clock of this device are more than a day apart. Set the wrong one right, then open T3 Code here again.",
+              ),
+            ),
+          });
+        }
         return;
       }
       // Tried again with the next change or connection.
@@ -204,16 +221,17 @@ function sendNewer(): void {
   }
 }
 
-/** Saves a change made in this app, or says why not. */
-function commitChange(before: AppCopy, after: AppCopy): boolean {
+/** Saves a change made in this app, or says why not, unless the caller does with its own words. */
+function commitChange(before: AppCopy, after: AppCopy, quiet = false): boolean {
   const reason = whyNotKept(before.entries, after.entries);
   if (reason === null) {
     commit(after);
     return true;
   }
+  if (quiet) return false;
   toastManager.add({
     type: "error",
-    title: m(msg("Not saved for your machines")),
+    title: m(msg("Not saved")),
     description:
       reason === "tooLong"
         ? m(msg("This is too long. Shorten it to about 60,000 characters, then save it again."))
@@ -241,15 +259,23 @@ function applyHere(): void {
   const entries = readEntries();
   const trusted = readTrustedEntries();
   const machineId = thisMachineId();
+  putInPlace(
+    Object.keys(entries).flatMap((setting) => {
+      if (!isClientSetting(setting) || setting.includes("@")) return [];
+      const value = valueToApply(entries, trusted, setting, machineId);
+      return value === undefined ? [] : [[setting, value] as const];
+    }),
+  );
+}
+
+function putInPlace(values: ReadonlyArray<readonly [setting: string, value: Json]>): void {
   const patch: Record<string, unknown> = {};
   applying = true;
   try {
-    for (const setting of Object.keys(entries)) {
-      if (!isClientSetting(setting) || setting.includes("@")) continue;
+    for (const [setting, value] of values) {
       const key = clientKey(setting);
-      const value = valueToApply(entries, trusted, setting, machineId);
       const current = readClientSetting(setting);
-      if (value === undefined || current === undefined) continue;
+      if (current === undefined) continue;
       if (canonicalizeJson(value) === canonicalizeJson(current)) continue;
       if (isLocalKey(key)) {
         localSetting(key).apply(value);
@@ -301,7 +327,8 @@ const readStored = () => readLocalStorageValue(STORAGE_KEY, NOTHING_STORED, Stor
 function latestCopy(): AppCopy {
   const copy = readCopy();
   const stored = readStored();
-  const entries = mergeEverywhere(copy.entries, stored.entries, Date.now());
+  const now = Date.now();
+  const entries = withoutSpentEntries(mergeEverywhere(copy.entries, stored.entries, now), now);
   return entries === copy.entries
     ? copy
     : { entries, madeHere: { ...copy.madeHere, ...stored.madeHere } };
@@ -321,7 +348,7 @@ function recordHere(key: string, value: Json, before: Json | undefined): void {
   const differs =
     machineId !== null &&
     entries[everywhereKey(setting, { kind: "machine", id: machineId })]?.value !== undefined;
-  commitChange(
+  const isKept = commitChange(
     copy,
     copyWithChange(
       copy,
@@ -334,6 +361,10 @@ function recordHere(key: string, value: Json, before: Json | undefined): void {
       ),
     ),
   );
+  if (isKept || before === undefined) return;
+  // Otherwise the next change from elsewhere would undo it, long after the message. The app is
+  // still saving the refused value, so this has to come after that.
+  queueMicrotask(() => putInPlace([[setting, before]]));
 }
 
 function recordLocalChange(key: LocalKey): void {
@@ -382,7 +413,10 @@ export const everywhereMachinesAtom = Atom.make((get): ReadonlyArray<EverywhereM
   return [...presentations].flatMap(([environmentId, { entry, connection, serverConfig }]) => {
     const connected = connection.phase === "connected" && serverConfig !== null;
     // Off, a machine can't say what this app may do there, but the user's list still counts.
-    if (isLeftOut(environmentId, get) || (connected && !isOwnMachine(environmentId, get))) {
+    if (
+      isLeftOut(environmentId, get) ||
+      (connected && !isOwnerSession(get(environmentSession.sessionStateAtom(environmentId))))
+    ) {
       return [];
     }
     return [
@@ -552,7 +586,10 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
   isNew = hasStored
     ? stored.isNew
     : (await ensureLocalApi().persistence.getClientSettings()) === null;
-  appAtomRegistry.set(copyAtom, { entries: stored.entries, madeHere: stored.madeHere });
+  appAtomRegistry.set(copyAtom, {
+    entries: withPossibleDates(stored.entries, Date.now()),
+    madeHere: stored.madeHere,
+  });
   if (!hasStored) {
     writeLocalStorageValue(STORAGE_KEY, { ...EMPTY_COPY, isNew }, NOTHING_STORED, Stored);
   }
@@ -599,16 +636,14 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
   appAtomRegistry.subscribe(environmentThemeDefinitionsAtom, applyHere);
 }
 
-/** Changes entries that are no setting, such as a workspace's. */
+/**
+ * Changes entries that are no setting, such as a workspace's. False when they were not kept: then
+ * none of them were, so what must not be lost to another goes in a change of its own.
+ */
 export function changeEverywhereEntries(
   change: (entries: EverywhereSettings, now: number) => EverywhereSettings,
-): void {
+  { quiet = false }: { readonly quiet?: boolean } = {},
+): boolean {
   const copy = latestCopy();
-  commitChange(copy, copyWithChange(copy, change(copy.entries, Date.now())));
+  return commitChange(copy, copyWithChange(copy, change(copy.entries, Date.now())), quiet);
 }
-
-/** False until this app has read the copy it saved, so what is missing may only be unread. */
-export const everywhereLoadedAtom = Atom.make(false).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("web-everywhere-loaded"),
-);

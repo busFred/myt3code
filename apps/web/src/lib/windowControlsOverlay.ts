@@ -61,6 +61,18 @@ export function syncDocumentWindowControlsOverlayClass(): () => void {
   return onWindowControlsOverlayGeometryChange(update);
 }
 
+/**
+ * Marks the main window's body in full screen, where the native buttons are gone while the overlay
+ * still reports their place. The desktop app answers for the main window only.
+ */
+export function syncMainWindowFullscreen(): void {
+  const bridge = window.desktopBridge;
+  const mark = (fullscreen: boolean) =>
+    document.body.toggleAttribute("data-window-fullscreen", fullscreen);
+  bridge?.onWindowFullscreenStateChange?.(mark);
+  mark(bridge?.getWindowFullscreenState?.() === true);
+}
+
 function subscribeTitlebarArea(listener: () => void): () => void {
   const overlay = getWindowControlsOverlay();
   overlay?.addEventListener("geometrychange", listener);

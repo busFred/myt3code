@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { connectLinkedMachine } from "~/components/LinkedEnvironmentAutoAdd";
 import { environmentCatalog } from "~/connection/catalog";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { lookedAroundAtom } from "~/state/ownMachines";
 import { environmentPresentations } from "~/state/presentation";
 import { environmentSession, sessionHasScope } from "~/state/session";
 
@@ -17,7 +18,9 @@ import {
   listsLoaded,
   machineSourcesAtom,
   ownListsReadyAtom,
+  dropRemovedMachines,
   retryOpenLinks,
+  toDropAtom,
   writeOwnLists,
 } from "./machinesState";
 import { mineStore, openLinksStore, removalStore } from "./machinesStore";
@@ -102,6 +105,13 @@ export function MachinesCoordinator() {
   const hasOpenLinks = useAtomValue(openLinksStore.atom, (pairs) => pairs.length > 0);
   const expired = useAtomValue(expiredKeyAtom);
   const ownLists = useAtomValue(ownListsReadyAtom);
+  const toDrop = useAtomValue(toDropAtom);
+  const lookedAround = useAtomValue(lookedAroundAtom);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- another device removes a machine, and this one learns of it from a server
+  useEffect(() => {
+    if (toDrop !== "") dropRemovedMachines();
+  }, [toDrop]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- servers connect on their own, and the list may be confirmed in the settings window
   useEffect(() => {
@@ -124,8 +134,8 @@ export function MachinesCoordinator() {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- links wait for machines that connect on their own
   useEffect(() => {
-    if (hasOpenLinks && ready !== "") void retryOpenLinks(true);
-  }, [ready, hasOpenLinks]);
+    if (hasOpenLinks && ready !== "" && lookedAround) void retryOpenLinks(true);
+  }, [ready, hasOpenLinks, lookedAround]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a host ends a sign-in on its own time, and the machine to ask may connect later
   useEffect(() => {

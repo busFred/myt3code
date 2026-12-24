@@ -61,12 +61,17 @@ export interface ComputerClient {
   readonly by: "proven" | "said";
 }
 
-/** A link's sign-in on a machine that no machine this client reaches says is its own. */
-export interface UnclaimedLink {
+/**
+ * A link's sign-in on a machine. Any machine can say that one is its own, so that never hides a
+ * sign-in: it is only said beside it.
+ */
+export interface LinkSignIn {
   readonly environmentId: EnvironmentId;
   readonly session: AuthClientSession;
   /** The machine it says it comes from. It chose that name itself. */
   readonly saysFrom: string;
+  /** The machine that says it is its own; null when none does. */
+  readonly claimedBy: { readonly environmentId: EnvironmentId; readonly label: string } | null;
 }
 
 export interface ComputerRow {
@@ -100,7 +105,7 @@ export interface OutsideAgent {
 export interface MachineList {
   readonly outsideAgents: ReadonlyArray<OutsideAgent>;
   readonly rows: ReadonlyArray<MachineRow>;
-  readonly unclaimedLinks: ReadonlyArray<UnclaimedLink>;
+  readonly links: ReadonlyArray<LinkSignIn>;
 }
 
 const keyClientId = (key: string) => `key:${key}`;
@@ -116,7 +121,7 @@ const clientId = (environmentId: EnvironmentId, session: AuthClientSession) =>
     : keyClientId(session.proofKeyThumbprint);
 
 /** Whether a session may do everything a normal pairing gives. */
-export const isFullSession = (session: AuthClientSession) =>
+const isFullSession = (session: AuthClientSession) =>
   AuthStandardClientScopes.every((scope) =>
     sessionGrantsScope({ ...session, authenticated: true }, scope),
   );
@@ -347,17 +352,24 @@ export function buildMachineList(input: {
         : [],
     );
   });
-  const unclaimedLinks = sources.flatMap((source) => {
+  const links = sources.flatMap((source) => {
     const owners = linkSessionOwners(sources, source.environmentId);
-    return (source.access?.clientSessions ?? []).flatMap((session): UnclaimedLink[] => {
+    return (source.access?.clientSessions ?? []).flatMap((session): LinkSignIn[] => {
       const saysFrom = linkSessionName(session);
-      return saysFrom === null || owners.has(session.sessionId)
-        ? []
-        : [{ environmentId: source.environmentId, session, saysFrom }];
+      if (saysFrom === null) return [];
+      const claimer = computers.get(owners.get(session.sessionId) ?? source.environmentId);
+      const claimedBy =
+        owners.has(session.sessionId) && claimer !== undefined
+          ? { environmentId: claimer.environmentId, label: claimer.name }
+          : null;
+      return [{ environmentId: source.environmentId, session, saysFrom, claimedBy }];
     });
   });
-  return { rows: [...rows, ...clientRows], unclaimedLinks, outsideAgents };
+  return { rows: [...rows, ...clientRows], links, outsideAgents };
 }
+
+/** Whether a link sign-in needs a look: no machine says it is its own, or one by another name does. */
+export const isStrayLink = ({ saysFrom, claimedBy }: LinkSignIn) => claimedBy?.label !== saysFrom;
 
 const words = (text: string) =>
   text

@@ -1,14 +1,10 @@
 import {
   type EnvironmentId,
   isNeverExpiring,
-  mcpClientScopes,
   type PeerLink,
   type PeerLinkSummary,
-  sessionGrantsScope,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-
-import { linkSessionName, linkState, type MachineSource } from "./machineList";
 
 /** What this client knows of a machine it could link. */
 export interface LinkMachine {
@@ -45,41 +41,18 @@ export type LinkPairPlan = LinkPair &
     | { readonly action: "none"; readonly blocked: LinkPairBlock }
   );
 
-/**
- * Whether the app's own machine has full links with `other` in both directions, by its own
- * records. `other` only names its link's session, whose random id is part of the link itself:
- * naming one that this machine lists as a full link shows that it holds it.
- */
-function linkedBothWays(local: MachineSource, other: MachineSource, nowMillis: number): boolean {
-  if (linkState(local, other.environmentId) !== "full") return false;
-  const named = new Set(
-    (other.links ?? []).flatMap((link) =>
-      link.environmentId === local.environmentId && link.peerSessionId !== undefined
-        ? [link.peerSessionId]
-        : [],
-    ),
-  );
-  return (local.access?.clientSessions ?? []).some(
-    (session) =>
-      named.has(session.sessionId) &&
-      linkSessionName(session) !== null &&
-      DateTime.toEpochMillis(session.expiresAt) > nowMillis &&
-      mcpClientScopes("full-access").every((scope) =>
-        sessionGrantsScope({ ...session, authenticated: true }, scope),
-      ),
-  );
-}
-
-/** What "These are my machines" starts with, worked out once, before the user can confirm. */
-export interface FirstTicks {
-  readonly ticked: ReadonlySet<EnvironmentId>;
-  /** The ones ticked only for their links, which the screen says beside them. */
-  readonly byLinks: ReadonlySet<EnvironmentId>;
+/** The pairs with both ends among `mine`; the same list when that is all of them. */
+export function openLinksOf(
+  pairs: ReadonlyArray<LinkPair>,
+  mine: ReadonlyArray<EnvironmentId>,
+): ReadonlyArray<LinkPair> {
+  const kept = pairs.filter(({ from, to }) => mine.includes(from) && mine.includes(to));
+  return kept.length === pairs.length ? pairs : kept;
 }
 
 /**
- * A machine's own claims never count: ticking gives it full links to the others. Links tick only
- * on the first look through all machines, so someone who came to add one confirms no other.
+ * What "These are my machines" starts with, worked out once, before the user can confirm. Only
+ * the user's own word ticks one: a link shows that someone set it up, not whose machine it is.
  */
 export function firstTicks(input: {
   readonly local: EnvironmentId | null;
@@ -88,35 +61,23 @@ export function firstTicks(input: {
   readonly mine: ReadonlyArray<EnvironmentId> | null;
   /** What the app's own machine has as the user's machines, confirmed on another device. */
   readonly localList: ReadonlyArray<EnvironmentId>;
-  readonly sources: ReadonlyArray<MachineSource>;
-  readonly nowMillis: number;
-}): FirstTicks {
-  const { local, added, mine, sources } = input;
-  const ticked = new Set([
+  /** Removed on any of the user's devices. Only a tick of their own takes one back. */
+  readonly isRemoved: (environmentId: EnvironmentId) => boolean;
+}): ReadonlySet<EnvironmentId> {
+  const { local, added, mine, localList } = input;
+  return new Set([
     ...(local === null ? [] : [local]),
     ...(added === undefined ? [] : [added]),
-    ...(mine ?? []),
-    ...input.localList,
+    ...[...(mine ?? []), ...localList].filter((id) => !input.isRemoved(id)),
   ]);
-  const own = sources.find((source) => source.environmentId === local);
-  const byLinks = new Set(
-    own === undefined || added !== undefined || mine !== null
-      ? []
-      : sources.flatMap((source) =>
-          !ticked.has(source.environmentId) && linkedBothWays(own, source, input.nowMillis)
-            ? [source.environmentId]
-            : [],
-        ),
-  );
-  return { ticked: new Set([...ticked, ...byLinks]), byLinks };
 }
 
 /** The user's own word first, then the first ticks: a machine that shows up later has none. */
 export const isTicked = (
-  first: FirstTicks | null,
+  first: ReadonlySet<EnvironmentId> | null,
   picked: ReadonlyMap<string, boolean>,
   environmentId: EnvironmentId,
-): boolean => picked.get(environmentId) ?? first?.ticked.has(environmentId) === true;
+): boolean => picked.get(environmentId) ?? first?.has(environmentId) === true;
 
 export const linkPairKey = ({ from, to }: LinkPair) => `${from}>${to}`;
 

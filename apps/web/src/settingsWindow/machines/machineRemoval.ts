@@ -142,6 +142,13 @@ export const isRemovalFinished = (removal: MachineRemoval) =>
 export const removalWaitsFor = (removal: MachineRemoval) =>
   removal.machines.filter((machine) => machine.state !== "clean");
 
+/**
+ * Where a removal goes on. Another device saying that the machine is back may be the removed one
+ * itself, through a machine that was off. So that holds only machines already signed out once.
+ */
+export const removalGoesOn = (removal: MachineRemoval, isTakenBack: boolean) =>
+  removal.machines.filter(({ state }) => (isTakenBack ? state === "waiting" : state !== "clean"));
+
 /** What the runner does on a machine, with this client's own sign-in there. */
 export interface RemovalOps {
   /** The key this app signs with, so that it never signs itself out. */

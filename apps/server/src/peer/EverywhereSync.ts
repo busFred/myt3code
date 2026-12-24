@@ -1,4 +1,5 @@
 import {
+  type AuthClientSession,
   type AuthSessionId,
   canonicalizeJson,
   type EnvironmentId,
@@ -14,6 +15,7 @@ import {
   newerEntries,
 } from "@t3tools/shared/everywhereSettings";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -27,6 +29,7 @@ import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as SessionStore from "../auth/SessionStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
@@ -76,6 +79,13 @@ const acceptsFullLinks = ({ managedPolicy }: ServerSettings.ServerSettingsServic
   );
 };
 
+const isFullLinkSession = (
+  session: Pick<AuthClientSession, "subject" | "client" | "scopes">,
+): boolean =>
+  session.subject === MCP_CLIENT_SESSION_SUBJECT &&
+  session.client.label?.startsWith(PeerLinks.LINK_CLIENT_NAME_PREFIX) === true &&
+  mcpClientScopes("full-access").every((scope) => session.scopes.includes(scope));
+
 /**
  * Whether the machine that names `sessionId` as its link's session has full access here, by this
  * machine's own list of sessions. Its ids are random, so only the link's owner can name one.
@@ -87,11 +97,7 @@ const hasFullAccessHere = Effect.fn("EverywhereSync.hasFullAccessHere")(function
   if (sessionId === undefined || !acceptsFullLinks(settings)) return false;
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
   return (yield* auth.listSessions()).some(
-    (session) =>
-      session.sessionId === sessionId &&
-      session.subject === MCP_CLIENT_SESSION_SUBJECT &&
-      session.client.label?.startsWith(PeerLinks.LINK_CLIENT_NAME_PREFIX) === true &&
-      mcpClientScopes("full-access").every((scope) => session.scopes.includes(scope)),
+    (session) => session.sessionId === sessionId && isFullLinkSession(session),
   );
 });
 
@@ -100,6 +106,16 @@ const readOwnMachines = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
   const { everywhere, ownMachines } = yield* settings.getSettings;
   return ownMachines.filter((id) => !isRemovedMachine(everywhere, id));
+});
+
+/**
+ * Which of the user's machines a session here belongs to. When two name the same one, either may
+ * have learned the other's id, so neither is believed.
+ */
+const ownerOf = Effect.fnUntraced(function* (sessionId: AuthSessionId) {
+  const { sessions } = yield* EverywhereChanges;
+  const naming = (yield* readOwnMachines).filter((id) => sessions.get(id) === sessionId);
+  return naming.length === 1 ? naming[0] : undefined;
 });
 
 const isFullLink = (caller: EnvironmentAuth.McpClientSession) =>
@@ -122,11 +138,11 @@ export const answer = Effect.fn("EverywhereSync.answer")(function* (
   if (asker === undefined || !(yield* isFullLink(caller))) return undefined;
   if (!(yield* readOwnMachines).includes(asker)) return undefined;
   const links = yield* PeerLinks.PeerLinks;
-  const { sessions, told } = yield* EverywhereChanges;
+  const { told } = yield* EverywhereChanges;
   const link = Option.getOrUndefined(
     yield* links.get(asker).pipe(Effect.orElseSucceed(() => Option.none())),
   );
-  const isProven = sessions.get(asker) === caller.sessionId;
+  const isProven = (yield* ownerOf(caller.sessionId)) === asker;
   // Without a full link there, asking would not prove it either.
   if (!isProven && link?.access === "full-access") yield* told;
   const settings = yield* ServerSettings.ServerSettingsService;
@@ -140,10 +156,10 @@ export const answer = Effect.fn("EverywhereSync.answer")(function* (
 export const hear = Effect.fn("EverywhereSync.hear")(function* (
   caller: EnvironmentAuth.McpClientSession,
 ) {
-  const { sessions, told } = yield* EverywhereChanges;
-  const own = yield* readOwnMachines;
-  const isOwn = own.some((id) => sessions.get(id) === caller.sessionId);
-  if (!isOwn || !(yield* isFullLink(caller))) return false;
+  const { told } = yield* EverywhereChanges;
+  if ((yield* ownerOf(caller.sessionId)) === undefined || !(yield* isFullLink(caller))) {
+    return false;
+  }
   yield* told;
   return true;
 });
@@ -196,14 +212,16 @@ export const fetchFrom = Effect.fn("EverywhereSync.fetchFrom")(function* (
       payload: { environmentId: yield* environment.getEnvironmentId },
     })
     .pipe(peer.timeout);
-  const mayGivePower = yield* hasFullAccessHere(linkSessionId);
+  const isLinkedHere = yield* hasFullAccessHere(linkSessionId);
   const { sessions } = yield* EverywhereChanges;
-  if (linkSessionId === undefined || !mayGivePower) sessions.delete(environmentId);
+  if (linkSessionId === undefined || !isLinkedHere) sessions.delete(environmentId);
   else if (sessions.get(environmentId) !== linkSessionId) {
     sessions.set(environmentId, linkSessionId);
     // It may have asked before this side knew it.
     yield* tell(environmentId).pipe(Effect.ignoreCause({ log: "Debug" }));
   }
+  const mayGivePower =
+    linkSessionId !== undefined && (yield* ownerOf(linkSessionId)) === environmentId;
   const settings = yield* ServerSettings.ServerSettingsService;
   const { everywhere } = yield* settings.getSettings;
   const newer = Object.fromEntries(
@@ -266,6 +284,30 @@ const withOwnMachines = Effect.fn("EverywhereSync.withOwnMachines")(
   Effect.ignoreCause({ log: true }),
 );
 
+/**
+ * Asks for a round when a machine makes a full link to this one: until then neither could know the
+ * other's session. A link of this side's own may be made by the command line, in another process;
+ * the machine it leads to sees it here all the same.
+ */
+export const askWhenLinked = Effect.gen(function* () {
+  const sessions = yield* SessionStore.SessionStore;
+  const { told } = yield* EverywhereChanges;
+  const startedAt = yield* DateTime.now;
+  const seen = new Set<AuthSessionId>();
+  yield* sessions.streamChanges.pipe(
+    Stream.runForEach((change) => {
+      if (change.type !== "clientUpserted") return Effect.void;
+      const { clientSession: session } = change;
+      // Using or renewing a link says the same thing again.
+      if (seen.has(session.sessionId) || DateTime.isLessThan(session.issuedAt, startedAt)) {
+        return Effect.void;
+      }
+      seen.add(session.sessionId);
+      return isFullLinkSession(session) ? told : Effect.void;
+    }),
+  );
+});
+
 /** Runs for the life of the server. */
 export const start = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
@@ -297,6 +339,8 @@ export const start = Effect.gen(function* () {
     ),
     Effect.forkScoped,
   );
+
+  yield* askWhenLinked.pipe(Effect.forkScoped);
 
   yield* refreshProjectKeys.pipe(
     Effect.ignoreCause({ log: true }),

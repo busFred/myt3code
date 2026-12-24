@@ -1,81 +1,96 @@
-import {
-  EnvironmentId,
-  isSharedDeviceSettingTimeAllowed,
-  type SharedDeviceSettings,
-} from "@t3tools/contracts";
+import { EnvironmentId, type EverywhereSettings, machineEntryKey } from "@t3tools/contracts";
+import { removalNotes, setRemovalNote } from "@t3tools/shared/everywhereMachines";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { type MachineRemoval, removalWaitsFor } from "./machineRemoval";
 
-/** Where open removals are announced, in the settings every machine keeps for all clients. */
-export const SHARED_REMOVALS_KEY = "openMachineRemovals";
-const MAX_SHARED = 12;
+/** A removal nobody finished in this time counts as given up: its device may be gone too. */
+const NOTE_DAYS = 30;
+/** What fits a note of 4 KB. */
+const MAX_WAITING = 24;
+const MAX_LABEL = 60;
+const CLIENT_PREFIX = "client:";
 
-/**
- * An open removal as the user's other devices see it. Any machine can write or erase one, so it
- * only ever shows a line and keeps the machine from being linked again: finishing it takes the
- * user's click, and an entry that went away proves nothing.
- */
-const SharedRemoval = Schema.Struct({
-  id: Schema.String,
+const RemovalNote = Schema.Struct({
   name: Schema.String,
-  environmentId: Schema.NullOr(EnvironmentId),
   waiting: Schema.Array(Schema.Struct({ environmentId: EnvironmentId, label: Schema.String })),
 });
-export type SharedRemoval = typeof SharedRemoval.Type;
-const SharedRemovals = Schema.Array(SharedRemoval);
-const decode = Schema.decodeUnknownOption(SharedRemovals);
+const decode = Schema.decodeUnknownOption(RemovalNote);
 
 /**
- * The newest announcement among what the user's own machines hold, without the ones in `own`.
- * Any other connected server is not heard: it could keep a machine from being added or linked.
+ * An open removal as the user's other devices see it. It only shows a line and keeps the machine
+ * from being linked again: finishing it takes the user's click, and one that went away proves
+ * nothing.
  */
+export interface SharedRemoval {
+  /** What the note is about: there is one per machine, whoever wrote it. */
+  readonly id: string;
+  readonly name: string;
+  readonly environmentId: EnvironmentId | null;
+  readonly waiting: (typeof RemovalNote.Type)["waiting"];
+}
+
+/** One note per machine, or per removal of a phone or another client, which has no machine id. */
+export const noteKey = (removal: Pick<MachineRemoval, "id" | "environmentId">): string =>
+  removal.environmentId ?? `${CLIENT_PREFIX}${removal.id}`;
+
+/** The removals other devices are still finishing, without the ones in `own`. */
 export function readSharedRemovals(
-  publications: ReadonlyArray<{
-    readonly environmentId: EnvironmentId;
-    readonly settings: SharedDeviceSettings | undefined;
-  }>,
-  isMine: (environmentId: EnvironmentId) => boolean,
+  marks: EverywhereSettings,
   own: ReadonlyArray<MachineRemoval>,
   nowMillis: number,
 ): ReadonlyArray<SharedRemoval> {
-  const entries = publications.flatMap(({ environmentId, settings }) => {
-    const entry = isMine(environmentId) ? settings?.[SHARED_REMOVALS_KEY] : undefined;
-    return entry !== undefined && isSharedDeviceSettingTimeAllowed(entry.setAt, nowMillis)
-      ? [entry]
-      : [];
+  const ownKeys = new Set(own.map(noteKey));
+  return removalNotes(marks).flatMap(({ machineId, note, setAt }) => {
+    const read = Option.getOrNull(decode(note));
+    return read === null ||
+      read.waiting.length === 0 ||
+      ownKeys.has(machineId) ||
+      nowMillis - Date.parse(setAt) > NOTE_DAYS * 24 * 60 * 60_000
+      ? []
+      : [
+          {
+            id: machineId,
+            environmentId: machineId.startsWith(CLIENT_PREFIX)
+              ? null
+              : EnvironmentId.make(machineId),
+            ...read,
+          },
+        ];
   });
-  const [first, ...rest] = entries;
-  if (first === undefined) return [];
-  const newest = rest.reduce(
-    (latest, entry) => (entry.setAt > latest.setAt ? entry : latest),
-    first,
-  );
-  const ownIds = new Set(own.map((removal) => removal.id));
-  return Option.getOrElse(decode(newest.value), () => []).filter(
-    (removal) => !ownIds.has(removal.id) && removal.waiting.length > 0,
+}
+
+/** Tells the user's other devices what `removal` still waits for; nothing more once it is done. */
+export function noteRemoval(
+  entries: EverywhereSettings,
+  removal: MachineRemoval,
+  nowMillis: number,
+): EverywhereSettings {
+  const waiting = removalWaitsFor(removal);
+  return setRemovalNote(
+    entries,
+    noteKey(removal),
+    waiting.length === 0
+      ? undefined
+      : {
+          name: removal.name.slice(0, MAX_LABEL),
+          waiting: waiting.slice(0, MAX_WAITING).map(({ environmentId, label }) => ({
+            environmentId,
+            label: label.slice(0, MAX_LABEL),
+          })),
+        },
+    nowMillis,
   );
 }
 
-/** What to announce: this device's open removals beside the others', without `finished`. */
-export function sharedRemovalsToPublish(
-  own: ReadonlyArray<MachineRemoval>,
-  others: ReadonlyArray<SharedRemoval>,
-  finished: ReadonlySet<string> = new Set(),
-): ReadonlyArray<SharedRemoval> {
-  return [
-    ...own.map((removal): SharedRemoval => ({
-      id: removal.id,
-      name: removal.name,
-      environmentId: removal.environmentId,
-      waiting: removalWaitsFor(removal).map(({ environmentId, label }) => ({
-        environmentId,
-        label,
-      })),
-    })),
-    ...others,
-  ]
-    .filter((removal) => !finished.has(removal.id) && removal.waiting.length > 0)
-    .slice(0, MAX_SHARED);
+/** Whether a note is there. One that was stopped on another device is not written again. */
+export const hasNote = (entries: EverywhereSettings, removal: MachineRemoval): boolean =>
+  entries[machineEntryKey({ fact: "removing", machineId: noteKey(removal) })]?.value !== undefined;
+
+/** Whether another device says that the machine was taken back after `removal` began. */
+export function wasTakenBack(entries: EverywhereSettings, removal: MachineRemoval): boolean {
+  if (removal.environmentId === null) return false;
+  const mark = entries[machineEntryKey({ fact: "removed", machineId: removal.environmentId })];
+  return mark?.value === false && mark.setAt > removal.startedAt;
 }
