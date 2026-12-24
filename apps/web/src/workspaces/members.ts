@@ -6,7 +6,7 @@ import type {
 import type { EnvironmentId } from "@t3tools/contracts";
 import { everywhereProjectKey } from "@t3tools/shared/everywhereSettings";
 
-import type { Workspace, WorkspaceProject } from "./types";
+import type { Workspace, WorkspaceChange, WorkspaceProject } from "./types";
 
 type Project = Pick<
   EnvironmentProject,
@@ -130,5 +130,44 @@ export function unreachableProjects(
     if (projects.some((listed) => isProject(project, listed))) return [];
     const away = project.copies.find(({ machine }) => !connected.has(machine));
     return [{ project, machine: away ? { id: away.machine, label: away.label } : null }];
+  });
+}
+
+export interface ListedProjectGroup {
+  readonly name: string;
+  readonly projects: ReadonlyArray<Project>;
+}
+
+/**
+ * What saving the edit dialog changes. A project nobody can see here is in no group, so it stays.
+ * One that stays ticked is written again only when its key changed or a copy of it is new.
+ */
+export function projectChanges(
+  workspace: Pick<Workspace, "projects">,
+  groups: ReadonlyArray<ListedProjectGroup & { readonly ticked: boolean }>,
+  machineLabel: (machine: EnvironmentId) => string | null | undefined,
+): ReadonlyArray<WorkspaceChange> {
+  return groups.flatMap((group): ReadonlyArray<WorkspaceChange> => {
+    const held = entriesOfProjects(workspace, group.projects);
+    if (!group.ticked) return held.map(({ key }) => ({ kind: "removeProject", key }));
+    const now = workspaceProjectsOf(group.name, group.projects, machineLabel);
+    const outdated = held.filter(({ key }) => now.every((entry) => entry.key !== key));
+    const written = now.flatMap((entry): ReadonlyArray<WorkspaceChange> => {
+      const known = held.find(({ key }) => key === entry.key);
+      const isKnown = (copy: WorkspaceProject["copies"][number]) =>
+        known?.copies.some(
+          ({ machine, projectId }) => machine === copy.machine && projectId === copy.projectId,
+        ) === true;
+      if (known !== undefined && known.name === entry.name && entry.copies.every(isKnown)) {
+        return [];
+      }
+      const others = (known?.copies ?? []).filter((copy) =>
+        entry.copies.every(
+          ({ machine, projectId }) => machine !== copy.machine || projectId !== copy.projectId,
+        ),
+      );
+      return [{ kind: "addProject", project: { ...entry, copies: [...entry.copies, ...others] } }];
+    });
+    return [...written, ...outdated.map(({ key }) => ({ kind: "removeProject" as const, key }))];
   });
 }

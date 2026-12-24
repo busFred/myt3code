@@ -1,8 +1,10 @@
 export {
+  areWorkspacesLoaded,
   createWorkspace,
   deleteWorkspace,
   editWorkspace,
   readWorkspace,
+  readWorkspaces,
   subscribeWorkspaces,
   useWorkspace,
   useWorkspaces,
