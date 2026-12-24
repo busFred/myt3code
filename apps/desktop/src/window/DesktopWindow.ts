@@ -73,6 +73,8 @@ import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
 
 const WINDOWS_TITLEBAR_HEIGHT = 40;
+/** The settings window's own title bar, in apps/web/src/settingsWindow/SettingsWindow.tsx. */
+const SETTINGS_TITLEBAR_HEIGHT = 36;
 
 class ContextMenuImageCopyError extends Schema.TaggedError<ContextMenuImageCopyError>()(
   "ContextMenuImageCopyError",
@@ -1683,6 +1685,9 @@ export const make = Effect.gen(function* () {
         },
         { auxiliary: true },
       );
+      if (environment.platform !== "darwin") {
+        window.setTitleBarOverlay({ height: SETTINGS_TITLEBAR_HEIGHT });
+      }
       // Desktop IPC answers this window from here on, so its page can start.
       yield* electronWindow.setSettings(window);
       settingsWebContentsId = window.webContents.id;
@@ -1845,6 +1850,10 @@ export const make = Effect.gen(function* () {
       yield* electronWindow.syncAllAppearance((window, { titleBarOverlay }) =>
         syncWindowAppearance(window, titleBarOverlay, shouldUseDarkColors, environment.platform),
       );
+      const settings = yield* electronWindow.settings;
+      if (Option.isSome(settings) && environment.platform !== "darwin") {
+        settings.value.setTitleBarOverlay({ height: SETTINGS_TITLEBAR_HEIGHT });
+      }
       // Chromium makes a pop-out's window, so ElectronWindow does not know it has an overlay.
       for (const popout of threadPopouts.values()) {
         yield* syncWindowAppearance(popout, true, shouldUseDarkColors, environment.platform);
