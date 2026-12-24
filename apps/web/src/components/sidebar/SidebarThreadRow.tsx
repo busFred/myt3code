@@ -2243,10 +2243,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute inset-y-0 start-2 z-10 w-0.5",
+              // A border, as contrast themes drop backgrounds.
+              "pointer-events-none absolute inset-y-0 start-2 z-10 border-s-2",
               props.projectColor
-                ? cn("bg-current opacity-50", projectIconColorClassName(props.projectColor))
-                : "bg-sidebar-border",
+                ? cn("border-current opacity-50", projectIconColorClassName(props.projectColor))
+                : "border-sidebar-border",
             )}
           />
         ) : inSection ? (
