@@ -1230,7 +1230,10 @@ export interface DesktopBridge {
   /** In the settings window: closing it, or quitting, waits for `answerSettingsWindowClose`. */
   onSettingsWindowClose?: (listener: () => void) => () => void;
   answerSettingsWindowClose?: (proceed: boolean) => Promise<void>;
-  /** Whether the app is quitting, so a window that closes was not closed by the user. */
+  /**
+   * Whether the app is quitting, so a window that closes was not closed by the user. True as well
+   * when the app cannot answer any more.
+   */
   isQuitting?: () => boolean;
   /**
    * Whether the main window is on screen. `document.hidden` cannot tell while it draws other

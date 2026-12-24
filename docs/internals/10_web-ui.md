@@ -142,7 +142,8 @@ below. The traps:
   the route's parameters. In another window those name the main window's thread, and an action such
   as archive then hits the wrong chat.
 - A dragged-out window that closes returns its tabs only if the user closed it. The desktop app says
-  whether it is quitting, since windows then close one by one before this page unloads.
+  whether it is quitting, since windows then close one by one before this page unloads. It cannot
+  answer once the main window is gone, so no answer counts as quitting (`isQuitting` in the preload).
 - A drag's pointer events stay with the window it began in, so the target window comes from screen
   coordinates. Wayland does not give those. There a drop waits for the window the released pointer
   enters, and no window shows drop marks for a drag from another one.
