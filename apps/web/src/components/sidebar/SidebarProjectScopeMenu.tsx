@@ -4,7 +4,14 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { part, plural, T, useGT } from "gt-react";
-import { CheckIcon, FolderIcon, FolderPlusIcon, ListFilterIcon, SettingsIcon } from "lucide-react";
+import {
+  CheckIcon,
+  FolderIcon,
+  FolderPlusIcon,
+  LayoutGridIcon,
+  ListFilterIcon,
+  SettingsIcon,
+} from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -40,6 +47,7 @@ import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 
 const ALL_PROJECTS_SCOPE_VALUE = "all";
+const EDIT_WORKSPACE_VALUE = "edit-workspace";
 
 const EMPTY_PROJECT_GROUP_MAP: ReadonlyMap<string, SidebarProjectSnapshot> = new Map();
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
@@ -80,6 +88,8 @@ export interface SidebarProjectScopeMenuProps {
   readonly onToggleProjectScopeKey: (key: string) => void;
   readonly onOpenProjectSettings: (projectGroup: SidebarProjectSnapshot) => void;
   readonly onOpenAddProject: () => void;
+  /** Set in a workspace's window. */
+  readonly onEditWorkspace?: (() => void) | undefined;
 }
 
 /**
@@ -102,6 +112,7 @@ export function SidebarProjectScopeMenu({
   onToggleProjectScopeKey,
   onOpenProjectSettings,
   onOpenAddProject,
+  onEditWorkspace,
 }: SidebarProjectScopeMenuProps) {
   const gt = useGT();
   const selected = environments.filter(
@@ -142,6 +153,7 @@ export function SidebarProjectScopeMenu({
   // Keeping string keys available while closed lets Base UI track selectedIndex before open
   // without allocating row maps or search sets.
   const baseKeys: readonly string[] = [
+    ...(onEditWorkspace ? [EDIT_WORKSPACE_VALUE] : []),
     ADD_PROJECT_SCOPE_ITEM_VALUE,
     ALL_PROJECTS_SCOPE_VALUE,
     ...scopeGroups.map((project) => project.projectKey),
@@ -171,7 +183,11 @@ export function SidebarProjectScopeMenu({
     !hasPopupContent || normalizedQuery.length === 0
       ? orderedKeys
       : orderedKeys.filter((key) => {
-          if (key === ALL_PROJECTS_SCOPE_VALUE || key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
+          if (
+            key === ALL_PROJECTS_SCOPE_VALUE ||
+            key === ADD_PROJECT_SCOPE_ITEM_VALUE ||
+            key === EDIT_WORKSPACE_VALUE
+          ) {
             return false;
           }
           const project = projectGroupByScopeKey.get(key);
@@ -182,6 +198,7 @@ export function SidebarProjectScopeMenu({
         });
 
   const labelForKey = (key: string) => {
+    if (key === EDIT_WORKSPACE_VALUE) return gt`Edit workspace…`;
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) return gt`Add project`;
     if (key === ALL_PROJECTS_SCOPE_VALUE) return gt`All projects`;
     return projectGroupByScopeKey.get(key)?.displayName ?? key;
@@ -204,6 +221,11 @@ export function SidebarProjectScopeMenu({
   };
 
   const commitKeySelection = (key: string) => {
+    if (key === EDIT_WORKSPACE_VALUE) {
+      dispatchMenu({ type: "open-changed", open: false });
+      onEditWorkspace?.();
+      return;
+    }
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
       dispatchMenu({ type: "open-changed", open: false });
       onOpenAddProject();
@@ -256,6 +278,7 @@ export function SidebarProjectScopeMenu({
         }
         if (!key) return;
         if (
+          key !== EDIT_WORKSPACE_VALUE &&
           key !== ADD_PROJECT_SCOPE_ITEM_VALUE &&
           key !== ALL_PROJECTS_SCOPE_VALUE &&
           eventDetails.event instanceof MouseEvent &&
@@ -382,7 +405,8 @@ export function SidebarProjectScopeMenu({
           aria-label={gt`Projects`}
           renderItem={(key, index) => {
             const label = labelForKey(key);
-            if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) {
+            if (key === ADD_PROJECT_SCOPE_ITEM_VALUE || key === EDIT_WORKSPACE_VALUE) {
+              const Icon = key === EDIT_WORKSPACE_VALUE ? LayoutGridIcon : FolderPlusIcon;
               return (
                 <ComboboxItem
                   key={key}
@@ -392,7 +416,7 @@ export function SidebarProjectScopeMenu({
                   hideIndicator
                   value={key}
                 >
-                  <FolderPlusIcon className="size-4 shrink-0" />
+                  <Icon className="size-4 shrink-0" />
                   <span dir="auto" className="min-w-0 truncate text-sm">
                     {label}
                   </span>

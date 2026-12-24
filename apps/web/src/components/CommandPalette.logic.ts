@@ -99,6 +99,8 @@ export type CommandPaletteOpenIntent =
       readonly kind: "add-project";
       /** The draft a project is being picked for; one with user content moves to it. */
       readonly draftId?: DraftId;
+      /** The workspace the project joins, when asked for in its window. */
+      readonly workspaceId?: string;
     }
   | {
       readonly kind: "search";
@@ -125,7 +127,11 @@ export type CommandPaletteUiAction =
       readonly query: string;
       readonly linkedThreads?: CommandPaletteLinkedThreads;
     }
-  | { readonly _tag: "OpenAddProject"; readonly draftId?: DraftId }
+  | {
+      readonly _tag: "OpenAddProject";
+      readonly draftId?: DraftId;
+      readonly workspaceId?: string;
+    }
   | { readonly _tag: "OpenNewThreadIn" }
   | { readonly _tag: "OpenWorkspaceFolder"; readonly target: WorkspaceFolderPickerTarget }
   | { readonly _tag: "OpenChangeTheme" }
@@ -189,6 +195,7 @@ export function reduceCommandPaletteUiState(
       return openWithIntent({
         kind: "add-project",
         ...(action.draftId ? { draftId: action.draftId } : {}),
+        ...(action.workspaceId ? { workspaceId: action.workspaceId } : {}),
       });
     case "OpenWorkspaceFolder":
       return openWithIntent({ kind: "change-workspace-folder", target: action.target });

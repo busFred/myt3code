@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   entriesOfProjects,
+  projectChanges,
   unreachableProjects,
   workspaceHasProject,
   workspaceProjectsOf,
@@ -88,4 +89,31 @@ it("says where a project is that this computer cannot see", () => {
   expect(unreachableProjects(workspace, [thesis], new Set([HERE]))).toEqual([]);
   const copy = project("copy", { repository: "github.com/me/thesis" });
   expect(unreachableProjects(workspace, [copy], new Set([HERE]))).toEqual([]);
+});
+
+it("saves only what changed, and leaves a project alone that is not listed here", () => {
+  const app = project("app");
+  const thesis = project("thesis", { on: PGX, repository: "github.com/me/thesis" });
+  const workspace = {
+    projects: [
+      ...workspaceProjectsOf("app", [app], label),
+      ...workspaceProjectsOf("thesis", [thesis], label),
+    ],
+  };
+  const group = (listed: ReturnType<typeof project>, ticked: boolean) => ({
+    name: listed.id,
+    projects: [listed],
+    ticked,
+  });
+  const paper = project("paper");
+  expect(projectChanges(workspace, [group(app, true), group(paper, false)], label)).toEqual([]);
+  expect(projectChanges(workspace, [group(app, false), group(paper, true)], label)).toMatchObject([
+    { kind: "removeProject", key: "folder/app" },
+    { kind: "addProject", project: { key: "folder/paper" } },
+  ]);
+  const pushed = project("app", { repository: "github.com/me/app" });
+  expect(projectChanges(workspace, [group(pushed, true)], label)).toMatchObject([
+    { kind: "addProject", project: { key: "github.com/me/app" } },
+    { kind: "removeProject", key: "folder/app" },
+  ]);
 });

@@ -23,6 +23,7 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   changeEverywhereEntries,
   everywhereEntriesAtom,
+  everywhereLoadedAtom,
 } from "../settingsWindow/everywhere/everywhereStore";
 import type { Workspace, WorkspaceChange, WorkspaceId, WorkspaceInput } from "./types";
 
@@ -77,15 +78,17 @@ export const readWorkspaces = (): ReadonlyArray<Workspace> => appAtomRegistry.ge
 export const readWorkspace = (id: WorkspaceId): Workspace | null =>
   readWorkspaces().find((entry) => entry.id === id) ?? null;
 
-export const readWorkspaces = (): ReadonlyArray<Workspace> =>
-  useWorkspaceStore.getState().workspaces;
+/** Until then a workspace that is missing may only be unread. */
+export const areWorkspacesLoaded = (): boolean => appAtomRegistry.get(everywhereLoadedAtom);
 
-/** False until the saved workspaces are read; one that is missing before that is not deleted. */
-export const areWorkspacesLoaded = (): boolean => true;
+const changesAtom = Atom.make((get) => ({
+  workspaces: get(workspacesAtom),
+  loaded: get(everywhereLoadedAtom),
+})).pipe(Atom.withLabel("web-workspace-changes"));
 
-/** Runs `listener` when any workspace changed, appeared or went, and once they are loaded. Returns the stop. */
+/** Runs `listener` when any workspace changed, appeared or went, and once they are loaded. */
 export const subscribeWorkspaces = (listener: () => void): (() => void) =>
-  appAtomRegistry.subscribe(workspacesAtom, listener);
+  appAtomRegistry.subscribe(changesAtom, listener);
 
 export function createWorkspace(input: WorkspaceInput): WorkspaceId {
   const id = randomUUID();

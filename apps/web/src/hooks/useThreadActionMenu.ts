@@ -72,6 +72,13 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import { buildPhysicalToLogicalProjectKeyMap } from "../sidebarProjectGrouping";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import {
+  isWorkspaceMenuItem,
+  runWorkspaceMenuItem,
+  workspaceMenuItems,
+  workspacesOffered,
+} from "../workspaces/threadMenu";
+import { useWorkspaceWindow } from "../workspaces/windows";
 import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useClientSettings } from "./useSettings";
@@ -129,6 +136,7 @@ export function useThreadActionMenu(input: {
     turnThreadIntoProject,
     leaveThreadSection,
   } = useThreadActions();
+  const windowWorkspaceId = useWorkspaceWindow();
   const setThreadGroups = useSetThreadGroups();
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
@@ -261,6 +269,10 @@ export function useThreadActionMenu(input: {
           ...buildThreadActionMenuItems(menuState, m),
         ];
     const run = async (action: ThreadActionMenuId) => {
+      if (isWorkspaceMenuItem(action)) {
+        runWorkspaceMenuItem(threadRef, action, m);
+        return;
+      }
       if (action === "open-to-side") {
         if (tabToSide) tabToSide.run();
         else layout?.openThreadToSide({ kind: "server", threadRef });

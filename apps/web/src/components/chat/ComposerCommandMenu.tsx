@@ -15,6 +15,7 @@ import {
   FolderIcon,
   MessagesSquareIcon,
   PackageIcon,
+  SearchIcon,
   SettingsIcon,
   UserRoundIcon,
   type LucideIcon,
@@ -94,6 +95,14 @@ export type ComposerCommandItem =
       type: "environment";
       environmentId: EnvironmentId;
       machine: EnvironmentMachineKind;
+      label: string;
+      description: string;
+    }
+  | {
+      id: string;
+      /** The last row in a workspace: looks further than its projects. */
+      type: "search-all";
+      run: () => void;
       label: string;
       description: string;
     }
@@ -336,6 +345,9 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   return (
     <CommandItem
       render={<div id={props.optionId} />}
+      {...(props.item.type === "search-all"
+        ? { className: "mt-1.25 rounded-none border-t border-border" }
+        : {})}
       aria-selected={props.isActive}
       value={props.item.id}
       data-composer-item-id={props.item.id}
@@ -365,6 +377,9 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       ) : null}
       {props.item.type === "thread" ? (
         <MessagesSquareIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
+      ) : null}
+      {props.item.type === "search-all" ? (
+        <SearchIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
       ) : null}
       {props.item.type === "environment" ? (
         <EnvironmentMachineIcon

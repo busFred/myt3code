@@ -57,6 +57,7 @@ import {
   slashCommandItemsForPromptPosition,
 } from "./composerSlashCommandSearch";
 import { threadOpens } from "~/state/threadOpens";
+import { useWorkspaceMentions } from "~/workspaces/useWorkspaceMentions";
 
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
@@ -154,6 +155,13 @@ export function useComposerMenuItems({
   const environmentIdentities = useEnvironmentIdentities();
   const environmentMachines = useEnvironmentMachines();
   const offersMachines = useAtomValue(offersLinkedEnvironmentsAtom(environmentId));
+  const mentions = useWorkspaceMentions({
+    environmentId,
+    gitCwd,
+    query: isPathTrigger ? pathTriggerQuery : null,
+    threads: environmentThreadShells,
+    projects,
+  });
   const workspaceEntries = useComposerPathSearch(
     {
       environmentId,
@@ -232,7 +240,7 @@ export function useComposerMenuItems({
       return [
         ...matchComposerThreadItems(
           {
-            shells: environmentThreadShells,
+            shells: mentions.threads,
             environmentId,
             linkedEnvironments,
             excludeThreadId: activeThreadId,
@@ -241,7 +249,7 @@ export function useComposerMenuItems({
             threadOpens,
           },
           messages,
-        ),
+        ).map(mentions.withProject),
         // An answer to an agent's question carries thread links, not machines.
         ...(questionAttachmentTarget === null && offersMachines
           ? matchComposerEnvironmentItems(
@@ -260,7 +268,7 @@ export function useComposerMenuItems({
           query: pathTriggerQuery,
         }),
         ...matchComposerProjectItems({
-          projects,
+          projects: mentions.projects,
           environmentId,
           query: pathTriggerQuery,
         }).map((item) => ({
@@ -279,6 +287,7 @@ export function useComposerMenuItems({
             .slice(0, Math.max(0, entry.path.lastIndexOf("/")))
             .normalize("NFC"),
         })),
+        ...mentions.items,
       ];
     }
     if (composerTrigger.kind === "slash-command") {
@@ -481,7 +490,7 @@ export function useComposerMenuItems({
     isPending: workspaceEntries.isPending || isThreadSearchPending,
   });
   const isLoading =
-    (composerTriggerKind === "path" && workspaceEntries.isPending) ||
+    (composerTriggerKind === "path" && (workspaceEntries.isPending || mentions.isPending)) ||
     ((composerTriggerKind === "skill" || composerTriggerKind === "slash-command") &&
       workspaceSkillsScanning) ||
     (composerTriggerKind === "pull-request" &&
