@@ -91,7 +91,11 @@ export function onSettingsGo(go: (href: string) => void): () => void {
 export function installSettingsNavigation(router: AnyRouter): void {
   const navigate = router.navigate;
   router.navigate = ((options: NavigateOptions) => {
-    const target = router.buildLocation(options as never);
+    // `buildLocation` leaves out `href`, which redirects and stored places use.
+    const target =
+      options.href === undefined
+        ? router.buildLocation(options as never)
+        : { href: options.href, pathname: options.href.split(/[?#]/)[0] ?? "" };
     const inSettings = isSettingsWindowPath(router.state.location.pathname);
     if (isArchivePath(target.pathname)) {
       if (!inSettings || !settingsHaveOwnWindow()) return navigate({ href: "/archive" } as never);
