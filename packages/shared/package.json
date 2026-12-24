@@ -278,6 +278,10 @@
       "types": "./src/everywhereShortcuts.ts",
       "import": "./src/everywhereShortcuts.ts"
     },
+    "./everywhereMachines": {
+      "types": "./src/everywhereMachines.ts",
+      "import": "./src/everywhereMachines.ts"
+    },
     "./everywhereSettings": {
       "types": "./src/everywhereSettings.ts",
       "import": "./src/everywhereSettings.ts"

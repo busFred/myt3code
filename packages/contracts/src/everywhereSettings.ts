@@ -9,7 +9,7 @@ const MAX_VALUE_BYTES = 64 * 1024;
 const MAX_TOTAL_BYTES = 512 * 1024;
 /** Workspaces have a share of their own, so hiding many threads never pushes out a setting. */
 export const MAX_WORKSPACE_ENTRIES = 1_000;
-const MAX_WORKSPACE_VALUE_BYTES = 4 * 1024;
+const MAX_SMALL_VALUE_BYTES = 4 * 1024;
 const MAX_WORKSPACE_BYTES = 256 * 1024;
 
 const encoder = new TextEncoder();
@@ -67,18 +67,49 @@ export function parseWorkspaceEntryKey(key: string): WorkspaceEntryKey | null {
     : { workspaceId, fact: fact as "name" | "deleted" };
 }
 export const isWorkspaceEntry = (key: string) => WORKSPACE_KEY.test(key);
+/**
+ * What the user's machines tell each other about one of them, by its id: `removed`, true until it
+ * is added again, and `removing`, the note about a removal still going on.
+ */
+const MACHINE_KEY = /^machine\.(removed|removing)@item:(.+)$/s;
+
+export interface MachineEntryKey {
+  readonly fact: "removed" | "removing";
+  readonly machineId: string;
+}
+
+export const machineEntryKey = ({ fact, machineId }: MachineEntryKey) =>
+  `machine.${fact}@item:${machineId}`;
+
+export function parseMachineEntryKey(key: string): MachineEntryKey | null {
+  const [, fact, machineId] = MACHINE_KEY.exec(key) ?? [];
+  return fact === undefined || machineId === undefined
+    ? null
+    : { fact: fact as MachineEntryKey["fact"], machineId };
+}
+
 const isEntry = Schema.is(EverywhereEntry);
 const fits = (key: string, entry: EverywhereEntry) =>
   key.length <= MAX_KEY_LENGTH &&
-  (isWorkspaceEntry(key)
-    ? bytes(entry) <= MAX_WORKSPACE_VALUE_BYTES
-    : KEY.test(key) && bytes(entry) <= MAX_VALUE_BYTES);
+  (kindOf(key) === "settings"
+    ? KEY.test(key) && bytes(entry) <= MAX_VALUE_BYTES
+    : bytes(entry) <= MAX_SMALL_VALUE_BYTES);
+
+const kindOf = (key: string) =>
+  isWorkspaceEntry(key)
+    ? "workspaces"
+    : parseMachineEntryKey(key) === null
+      ? "settings"
+      : "machines";
 
 /**
  * What finds room first: values for everywhere, which are few, before differences, of which there
- * can be any number. What a workspace is, then its projects, then single threads.
+ * can be any number. What a workspace is, then its projects, then single threads. That a machine
+ * is removed before the note about how far it is.
  */
 const rankOf = (key: string) => {
+  const machine = parseMachineEntryKey(key);
+  if (machine !== null) return machine.fact === "removed" ? 0 : 1;
   const parsed = parseWorkspaceEntryKey(key);
   if (parsed === null) return key.includes("@") ? 1 : 0;
   if ("fact" in parsed) return 0;
@@ -89,11 +120,12 @@ const byRankThenNewest = (
   [rightKey, right]: readonly [string, EverywhereEntry],
 ) => rankOf(leftKey) - rankOf(rightKey) || right.setAt.localeCompare(left.setAt);
 const SHARES = [
-  { ofWorkspaces: false, entries: MAX_ENTRIES, bytes: MAX_TOTAL_BYTES },
-  { ofWorkspaces: true, entries: MAX_WORKSPACE_ENTRIES, bytes: MAX_WORKSPACE_BYTES },
+  { of: "settings", entries: MAX_ENTRIES, bytes: MAX_TOTAL_BYTES },
+  { of: "workspaces", entries: MAX_WORKSPACE_ENTRIES, bytes: MAX_WORKSPACE_BYTES },
+  { of: "machines", entries: 500, bytes: 128 * 1024 },
 ] as const;
 const shareOf = (entries: EverywhereSettings, share: (typeof SHARES)[number]) =>
-  Object.entries(entries).filter(([key]) => isWorkspaceEntry(key) === share.ofWorkspaces);
+  Object.entries(entries).filter(([key]) => kindOf(key) === share.of);
 
 export const EverywhereSettings = Entries.check(
   Schema.makeFilter((entries) =>
