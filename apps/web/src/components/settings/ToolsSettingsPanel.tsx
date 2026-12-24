@@ -327,7 +327,7 @@ function ToolsSections({ environmentId }: { readonly environmentId: EnvironmentI
         sectionId="mcp-servers"
         title={gt`MCP servers`}
         headerAction={
-          canManage ? (
+          canManage && !projectScoped ? (
             <EditControl lockedReason={addLockedReason} disabledReason={editDisabledReason}>
               <Button size="sm" variant="outline" disabled={!canEdit} onClick={servers.add}>
                 <PlusIcon aria-hidden />
@@ -508,7 +508,7 @@ function McpServerRows({
         <SettingsRow
           title={<T>No MCP servers</T>}
           description={
-            canManage ? (
+            canEdit ? (
               <T>Add one here, or from the servers your agents use below.</T>
             ) : (
               <T>None on this machine.</T>
