@@ -12,6 +12,7 @@ import {
   annotateEnvironmentRequest,
   failEnvironmentInternal,
   failEnvironmentInvalidRequest,
+  failEnvironmentScopeRequired,
   requireEnvironmentScope,
 } from "../auth/http.ts";
 import { traceLocalHandlerWork } from "../cloud/traceRelayRequest.ts";
@@ -26,6 +27,9 @@ const failProjectMutation = Effect.fn("environment.projects.failMutation")(funct
 ) {
   if (cause._tag === "ProjectNotEmptyError") {
     return yield* failEnvironmentInvalidRequest("project_not_empty");
+  }
+  if (cause._tag === "ProjectInvalidError" && cause.requiredScope !== undefined) {
+    return yield* failEnvironmentScopeRequired(cause.requiredScope, cause.detail);
   }
   if (
     cause._tag === "ProjectNotFoundError" ||

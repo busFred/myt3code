@@ -1,6 +1,8 @@
 import {
+  addEverywhereEntries,
   type EverywhereEntry,
   type EverywhereSettings,
+  fitEverywhereSettings,
   isSharedDeviceSettingTimeAllowed,
 } from "@t3tools/contracts";
 import {
@@ -97,6 +99,20 @@ export function copyWithChange(copy: AppCopy, entries: EverywhereSettings): AppC
   return { entries, madeHere };
 }
 
+/** Why a change cannot be kept: other machines would leave it out without a word. */
+export function whyNotKept(
+  before: EverywhereSettings,
+  after: EverywhereSettings,
+): "tooLong" | "noRoom" | null {
+  const changed = Object.entries(after).filter(([key, entry]) => before[key] !== entry);
+  if (changed.some(([key, entry]) => addEverywhereEntries({}, { [key]: entry })[key] !== entry)) {
+    return "tooLong";
+  }
+  const others = Object.fromEntries(Object.entries(before).filter(([key]) => key in after));
+  const kept = addEverywhereEntries(others, Object.fromEntries(changed));
+  return changed.every(([key, entry]) => kept[key] === entry) ? null : "noRoom";
+}
+
 /**
  * What to send to one of the user's machines. Connecting gives the app power over a machine, never
  * the machine over the app's others: an entry that gives power goes out only when it was chosen in
@@ -121,11 +137,14 @@ export function entriesToSend(input: {
       sameEntry(madeHere[own]?.everywhere, entry)
     );
   };
-  return Object.fromEntries(
-    Object.entries(newerEntries(newerEntries(entries, input.held), input.sent)).filter(
-      ([key, entry]) =>
-        isSharedDeviceSettingTimeAllowed(entry.setAt, input.now) &&
-        (!isPowerEntry(key) || chosenHere(key, entry)),
+  // One that does not fit would have the server refuse all of them.
+  return fitEverywhereSettings(
+    Object.fromEntries(
+      Object.entries(newerEntries(newerEntries(entries, input.held), input.sent)).filter(
+        ([key, entry]) =>
+          isSharedDeviceSettingTimeAllowed(entry.setAt, input.now) &&
+          (!isPowerEntry(key) || chosenHere(key, entry)),
+      ),
     ),
   );
 }
