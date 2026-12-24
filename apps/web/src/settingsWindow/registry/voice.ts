@@ -50,6 +50,12 @@ export const VOICE_GROUP = {
               differs: "computer",
             },
             {
+              id: "speech-translate",
+              name: msg("Translate to English"),
+              help: msg("Speak any language and get English text."),
+              differs: "computer",
+            },
+            {
               id: "speech-hardware",
               name: msg("Hardware"),
               help: msg("Also when to free the memory."),
@@ -95,6 +101,13 @@ export const VOICE_GROUP = {
               name: msg("Clean up the text"),
               help: msg("Sends the text, never the audio."),
               differs: "computer",
+            },
+            {
+              id: "speech-cleanup-instructions",
+              name: msg("Instructions"),
+              help: msg("What to fix, and what to leave as you said it."),
+              differs: "computer",
+              indent: true,
             },
             {
               id: "speech-post-processing-model",

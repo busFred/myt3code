@@ -51,6 +51,7 @@ import {
   shouldContinueDesktopUpdateCheckAnimation,
   shouldShowDesktopUpdateCheckIcon,
 } from "./DesktopUpdateStatusIcon";
+import { SidebarProviderUpdateButton, useProviderUpdates } from "./SidebarProviderUpdates";
 import { SidebarUpdateReleaseNotes } from "./SidebarUpdateReleaseNotes";
 import { SidebarUpdateCapsule } from "./SidebarUpdateCapsule";
 import { UpdateEverythingDialog } from "./UpdateEverythingDialog";
@@ -331,6 +332,7 @@ function SidebarUpdateControl() {
     updateChoice,
   );
   const checkProviderUpdates = useCheckProviderUpdates();
+  const providerUpdates = useProviderUpdates();
   const providerCheckFailed = useAtomValue(providerUpdateCheckFailedAtom);
   const runsEverything = everything.hasUpdates && !isDownloading;
   // A local update alone still confirms through the dialog when it would leave servers behind.
@@ -716,7 +718,8 @@ function SidebarUpdateControl() {
       {manualVersion && state && !run ? (
         <ManualUpdateNotice version={manualVersion} channel={state.channel} />
       ) : null}
-      {control}
+      <SidebarProviderUpdateButton {...providerUpdates} />
+      {providerUpdates.updating && run === null ? null : control}
       {confirmDialog}
     </>
   );

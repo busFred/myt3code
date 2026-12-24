@@ -30,6 +30,13 @@ export type TreeRowNote =
   | { readonly kind: "link"; readonly to?: string | undefined }
   | { readonly kind: "missing" };
 
+/** What deleting a row takes away: a link goes alone, whatever it leads to. */
+export interface Removal {
+  readonly path: string;
+  readonly name: string;
+  readonly kind: "skill" | "folder" | "file" | "link";
+}
+
 export interface TreeRow {
   readonly key: string;
   readonly depth: number;
@@ -42,6 +49,7 @@ export interface TreeRow {
   readonly note?: TreeRowNote | undefined;
   readonly isFolder?: boolean;
   readonly document?: AgentDocument;
+  readonly removal?: Removal;
 }
 
 export interface TreeSection {
@@ -94,6 +102,27 @@ function folderRows(
   ];
 }
 
+function removable(folder: AgentFileFolder, rows: ReadonlyArray<TreeRow>): ReadonlyArray<TreeRow> {
+  const links = new Set(
+    folder.entries.flatMap((entry) =>
+      entry.isLink || entry.kind === "link" ? [`${folder.path}/${entry.path}`] : [],
+    ),
+  );
+  const isLink = folder.isLink === true || folder.linksTo !== undefined;
+  return rows.map((row) => {
+    const path = row.key;
+    if (row.name.kind !== "entry") return row;
+    const removal = (kind: Removal["kind"]) => ({
+      ...row,
+      removal: { path, name: fileBasename(path), kind },
+    });
+    if (path === folder.path) return removal(isLink ? "link" : "skill");
+    // What shows below a link belongs to the folder it leads to.
+    if (isLink) return row;
+    return removal(links.has(path) ? "link" : row.isFolder ? "folder" : "file");
+  });
+}
+
 export function skillSections(files: AgentSkillFiles): ReadonlyArray<TreeSection> {
   return [
     ...files.repositories.map((repository) => ({
@@ -106,7 +135,7 @@ export function skillSections(files: AgentSkillFiles): ReadonlyArray<TreeSection
       key: "own",
       name: null,
       rows: files.ownSkills.flatMap((folder) =>
-        folderRows(folder, undefined, { kind: "agents", agents: folder.agents }),
+        removable(folder, folderRows(folder, undefined, { kind: "agents", agents: folder.agents })),
       ),
     },
   ];

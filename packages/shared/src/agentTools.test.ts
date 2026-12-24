@@ -1,4 +1,6 @@
 import {
+  AuthAccessWriteScope,
+  AuthOrchestrationOperateScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   DEFAULT_SERVER_SETTINGS,
@@ -7,6 +9,7 @@ import {
   ServerSettings,
   type McpServerConfig,
 } from "@t3tools/contracts";
+import type * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
 import { applyThreadToolOverrides } from "./agentTools.ts";
@@ -143,6 +146,19 @@ describe("mcpServers patches", () => {
     ).toEqual([AuthSettingsWriteScope]);
     expect(requiredScopesForServerSettingsPatch({ disabledSkills: ["grill-me"] })).toEqual([
       AuthSettingsWriteScope,
+    ]);
+  });
+
+  it("asks for the same rights when a setting is written for everywhere", () => {
+    const setAt = "2026-12-24T12:00:00.000Z";
+    const scopes = (key: string, value: Schema.Json) =>
+      requiredScopesForServerSettingsPatch({ everywhere: { [key]: { value, setAt } } });
+    expect(scopes("client.wordWrap", true)).toEqual([AuthSettingsWriteScope]);
+    expect(scopes("autoUpdateProviders", true)).toEqual([AuthProvidersManageScope]);
+    expect(scopes("requireConnectDeviceApproval", false)).toEqual([AuthAccessWriteScope]);
+    expect(scopes("defaultProjectScripts@project:github.com/me/app", [])).toEqual([
+      AuthSettingsWriteScope,
+      AuthOrchestrationOperateScope,
     ]);
   });
 });

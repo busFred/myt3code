@@ -1,6 +1,6 @@
 import { T, useGT, Var } from "gt-react";
-import { ChevronRightIcon, XIcon } from "lucide-react";
-import type { KeyboardEvent, ReactElement, ReactNode } from "react";
+import { ChevronRightIcon, Trash2Icon, XIcon } from "lucide-react";
+import type { KeyboardEvent, MouseEvent, ReactElement, ReactNode } from "react";
 
 import { requestConfirmDialog } from "~/confirmDialog";
 import { Button } from "~/components/ui/button";
@@ -8,12 +8,14 @@ import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Spinner } from "~/components/ui/spinner";
 import { isSaveChord } from "~/components/workflows/WorkflowDefinitionEditor.logic";
 import { cn, isMacPlatform } from "~/lib/utils";
+import { readLocalApi } from "~/localApi";
 
 import { AgentFileEditor } from "./AgentFileEditor";
 import {
   type AgentDocument,
   isDirty,
   type OpenDocument,
+  type Removal,
   type TreeRow,
   type TreeSection,
   visibleRows,
@@ -26,12 +28,14 @@ export function AgentFilesBrowser({
   tabs,
   canWrite,
   onUnlink,
+  onRemove,
   onSaved,
 }: {
   readonly sections: ReadonlyArray<TreeSection>;
   readonly tabs: AgentFileTabs;
   readonly canWrite: boolean;
   readonly onUnlink?: (folder: string) => void;
+  readonly onRemove?: (removal: Removal) => void;
   /** A file that was missing exists now. */
   readonly onSaved: () => void;
 }) {
@@ -76,6 +80,7 @@ export function AgentFilesBrowser({
               section={section}
               tabs={tabs}
               {...(onUnlink === undefined || !canWrite ? {} : { onUnlink })}
+              {...(onRemove === undefined || !canWrite ? {} : { onRemove })}
             />
           ))}
         </nav>
@@ -142,10 +147,12 @@ function TreeSectionRows({
   section,
   tabs,
   onUnlink,
+  onRemove,
 }: {
   readonly section: TreeSection;
   readonly tabs: AgentFileTabs;
   readonly onUnlink?: (folder: string) => void;
+  readonly onRemove?: (removal: Removal) => void;
 }) {
   const { name, repository, rows } = section;
   return (
@@ -159,9 +166,15 @@ function TreeSectionRows({
           ) : (
             <WithTooltip label={repository.location}>
               <span>
-                <T>
-                  <Var>{name}</Var> repo
-                </T>
+                {repository.agent === undefined ? (
+                  <T>
+                    <Var>{name}</Var> repo
+                  </T>
+                ) : (
+                  <T>
+                    <Var>{name}</Var> repo (<Var>{repository.agent}</Var>)
+                  </T>
+                )}
               </span>
             </WithTooltip>
           )}
@@ -194,8 +207,8 @@ function TreeSectionRows({
       ) : (
         <ul>
           {visibleRows(rows, tabs.openFolders).map((row) => (
-            <li key={row.key}>
-              <TreeRowButton row={row} tabs={tabs} />
+            <li key={row.key} className="group/row relative">
+              <TreeRowButton row={row} tabs={tabs} {...(onRemove ? { onRemove } : {})} />
             </li>
           ))}
         </ul>
@@ -208,50 +221,86 @@ function SectionNote({ children }: { readonly children: ReactNode }) {
   return <p className="px-1.25 pb-1 text-xs leading-4 text-muted-foreground">{children}</p>;
 }
 
-function TreeRowButton({ row, tabs }: { readonly row: TreeRow; readonly tabs: AgentFileTabs }) {
+function TreeRowButton({
+  row,
+  tabs,
+  onRemove,
+}: {
+  readonly row: TreeRow;
+  readonly tabs: AgentFileTabs;
+  readonly onRemove?: (removal: Removal) => void;
+}) {
+  const gt = useGT();
   const { document, note } = row;
+  const removal = onRemove === undefined ? undefined : row.removal;
+  const showMenu = async (event: MouseEvent<HTMLButtonElement>) => {
+    const api = readLocalApi();
+    if (removal === undefined || api === undefined) return;
+    event.preventDefault();
+    const clicked = await api.contextMenu.show(
+      [{ id: "delete", label: gt({ context: "verb" })`Delete`, destructive: true, icon: "trash" }],
+      { x: event.clientX, y: event.clientY },
+      "mouse",
+    );
+    if (clicked === "delete") onRemove?.(removal);
+  };
   const open = row.isFolder === true && tabs.openFolders.has(row.key);
   const linkTarget = note?.kind === "link" ? note.to : undefined;
   return (
-    <WithTooltip
-      label={linkTarget === undefined ? row.location : `${row.location ?? ""} → ${linkTarget}`}
-    >
-      <button
-        type="button"
-        aria-disabled={document === undefined && row.isFolder !== true}
-        aria-expanded={row.isFolder === true ? open : undefined}
-        aria-current={document !== undefined && document.key === tabs.current ? "true" : undefined}
-        className="flex w-full cursor-pointer items-center gap-1 rounded-sm px-1.25 py-0.75 text-start whitespace-nowrap outline-none hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-disabled:cursor-default aria-disabled:text-muted-foreground aria-[current=true]:bg-foreground/12 pointer-coarse:min-h-11"
-        style={{ paddingInlineStart: 5 + row.depth * 13 }}
-        onClick={() => {
-          if (document !== undefined) tabs.open(document);
-          else if (row.isFolder === true) tabs.toggleFolder(row.key);
-        }}
+    <>
+      <WithTooltip
+        label={linkTarget === undefined ? row.location : `${row.location ?? ""} → ${linkTarget}`}
       >
-        {row.isFolder === true ? (
-          <ChevronRightIcon
-            aria-hidden
-            className={cn("size-3 shrink-0", open ? "rotate-90" : "rtl:rotate-180")}
-          />
-        ) : (
-          <span className="w-3 shrink-0" />
-        )}
-        <span className="shrink-0">
-          <RowName name={row.name} />
-        </span>
-        {note === undefined ? null : (
-          <span className="min-w-0 truncate ps-1 text-xs text-muted-foreground">
-            {note.kind === "agents" ? (
-              note.agents.join(", ")
-            ) : note.kind === "link" ? (
-              <T context="a file system link">link</T>
-            ) : (
-              <T>none yet</T>
-            )}
+        <button
+          type="button"
+          aria-disabled={document === undefined && row.isFolder !== true}
+          aria-expanded={row.isFolder === true ? open : undefined}
+          aria-current={
+            document !== undefined && document.key === tabs.current ? "true" : undefined
+          }
+          className="flex w-full cursor-pointer items-center gap-1 rounded-sm px-1.25 py-0.75 text-start whitespace-nowrap outline-none hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-disabled:cursor-default aria-disabled:text-muted-foreground aria-[current=true]:bg-foreground/12 pointer-coarse:min-h-11"
+          style={{ paddingInlineStart: 5 + row.depth * 13 }}
+          onContextMenu={(event) => void showMenu(event)}
+          onClick={() => {
+            if (document !== undefined) tabs.open(document);
+            else if (row.isFolder === true) tabs.toggleFolder(row.key);
+          }}
+        >
+          {row.isFolder === true ? (
+            <ChevronRightIcon
+              aria-hidden
+              className={cn("size-3 shrink-0", open ? "rotate-90" : "rtl:rotate-180")}
+            />
+          ) : (
+            <span className="w-3 shrink-0" />
+          )}
+          <span className="shrink-0">
+            <RowName name={row.name} />
           </span>
-        )}
-      </button>
-    </WithTooltip>
+          {note === undefined ? null : (
+            <span className="min-w-0 truncate ps-1 text-xs text-muted-foreground">
+              {note.kind === "agents" ? (
+                note.agents.join(", ")
+              ) : note.kind === "link" ? (
+                <T context="a file system link">link</T>
+              ) : (
+                <T>none yet</T>
+              )}
+            </span>
+          )}
+        </button>
+      </WithTooltip>
+      {removal === undefined ? null : (
+        <button
+          type="button"
+          aria-label={gt`Delete ${{ name: removal.name }}`}
+          className="absolute end-1 top-0.75 flex size-4.5 cursor-pointer items-center justify-center rounded-sm bg-background text-muted-foreground opacity-0 outline-none group-hover/row:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:top-0 pointer-coarse:h-11 pointer-coarse:w-9 pointer-coarse:opacity-100"
+          onClick={() => onRemove?.(removal)}
+        >
+          <Trash2Icon aria-hidden className="size-3" />
+        </button>
+      )}
+    </>
   );
 }
 

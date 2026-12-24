@@ -16,6 +16,8 @@ export const AgentFileEntry = Schema.Struct({
   path: Schema.String,
   /** A `link` leads out of the known folders, or to a folder listed elsewhere, and does not open. */
   kind: Schema.Literals(["file", "folder", "link"]),
+  /** A link that opens. Removing it leaves the file it leads to. */
+  isLink: Schema.optionalKey(Schema.Boolean),
 });
 export type AgentFileEntry = typeof AgentFileEntry.Type;
 
@@ -27,6 +29,8 @@ export const AgentFileFolder = Schema.Struct({
   agents: Schema.Array(Schema.String),
   /** Where it leads, when it is a link out of the known folders. Its files are not listed then. */
   linksTo: Schema.optionalKey(Schema.String),
+  /** A link to a folder listed here. Removing it leaves that folder. */
+  isLink: Schema.optionalKey(Schema.Boolean),
   /** Parents come before their children. */
   entries: Schema.Array(AgentFileEntry),
   /** More files than are listed. */
@@ -38,6 +42,8 @@ export const SkillRepository = Schema.Struct({
   name: Schema.String,
   path: AgentFilePath,
   location: Schema.String,
+  /** The agent whose plugins these are, when it is not Claude. */
+  agent: Schema.optionalKey(Schema.String),
   /** False for the copy a plugin manager keeps, which its next update replaces. */
   editable: Schema.Boolean,
   /** Linked in T3 Code, so it can be unlinked there. */
@@ -112,6 +118,10 @@ export const AgentFileWriteInput = Schema.Struct({
   previousContents: Schema.NullOr(Schema.String),
 });
 export type AgentFileWriteInput = typeof AgentFileWriteInput.Type;
+
+/** A skill of the user's own, or something in one. */
+export const SkillFileRemoveInput = Schema.Struct({ path: AgentFilePath });
+export type SkillFileRemoveInput = typeof SkillFileRemoveInput.Type;
 
 export const SkillName = TrimmedNonEmptyString.check(
   Schema.isMaxLength(64),

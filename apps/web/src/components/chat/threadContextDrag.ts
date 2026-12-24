@@ -40,6 +40,7 @@ export function useThreadContextDrop(
 
 const DROP_TARGET_ATTRIBUTE = "data-thread-context-drop";
 const DROP_OVER_ATTRIBUTE = "data-thread-context-over";
+export const NEW_WINDOW_SPOT_ATTRIBUTE = "data-new-window-spot";
 
 export interface ThreadContextDragGhost {
   readonly x: number;
@@ -48,6 +49,8 @@ export interface ThreadContextDragGhost {
   readonly count: number;
   /** The window it is drawn in, which is the one under the pointer. */
   readonly view: Window;
+  /** The spot that gives a dragged tab its own window; null when the tab cannot have one. */
+  readonly newWindowSpot: "shown" | "over" | null;
 }
 
 let ghost: ThreadContextDragGhost | null = null;
@@ -135,6 +138,25 @@ function windowAt(
 const LANDING_MS = 250;
 /** Where a new window holds the pointer that dropped its tab: over its title bar. */
 const NEW_WINDOW_GRIP = { x: 60, y: 15 };
+/** The size the desktop app gives a new window, to center one over the window it comes from. */
+const NEW_WINDOW_SIZE = { width: 1080, height: 800 };
+const NEW_WINDOW_STEP = 24;
+
+function isOverNewWindowSpot({ view, x, y }: WindowPoint): boolean {
+  const spot = view.document.querySelector(`[${NEW_WINDOW_SPOT_ATTRIBUTE}]`);
+  if (!spot) return false;
+  const { left, right, top, bottom } = spot.getBoundingClientRect();
+  return x >= left && x <= right && y >= top && y <= bottom;
+}
+
+/** Over the middle of `view`, a step further for each window that is already open. */
+function newWindowPlace(view: Window) {
+  const step = ((paneViewsByUse().length - 1) % 4) * NEW_WINDOW_STEP;
+  return {
+    x: view.screenX + (view.outerWidth - NEW_WINDOW_SIZE.width) / 2 + step,
+    y: view.screenY + (view.outerHeight - NEW_WINDOW_SIZE.height) / 2 + step,
+  };
+}
 
 /**
  * Where the window positions are unknown, the released pointer still enters the window under it,
@@ -227,15 +249,16 @@ function moveDrag(
   /** What a group would open, when it takes the drag. */
   tab: PaneTab | null,
   onComposer: boolean,
+  newWindowSpot: ThreadContextDragGhost["newWindowSpot"] = null,
 ) {
-  const target = findDropTarget(point, tab !== null, onComposer);
+  const target = newWindowSpot === "over" ? null : findDropTarget(point, tab !== null, onComposer);
   const refused =
     tab !== null &&
     target !== null &&
     "pane" in target &&
     loadedVscodeLayout()?.hasRoomForDrop(tab, target.pane) === false;
   setDropMarker(refused ? null : (target?.marker ?? null));
-  setGhost({ x: point.x, y: point.y, view: point.view, ...label });
+  setGhost({ x: point.x, y: point.y, view: point.view, newWindowSpot, ...label });
 }
 
 export function moveThreadContextDrag(
@@ -283,6 +306,7 @@ function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromS
   const source = eventDocument(event).defaultView ?? window;
   const label = { title, count: 1 };
   let mainShown = true;
+  let canHaveWindow = false;
   const isShown = (view: Window) => (view === window ? mainShown : !view.document.hidden);
   const canDropIn = (view: Window) =>
     view === window || loadedVscodeLayout()?.staysInMainWindow(target) !== true;
@@ -290,13 +314,16 @@ function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromS
     const drop = findDropTarget(point, true, false);
     if (drop && "pane" in drop) loadedVscodeLayout()?.dropChatPaneTab(target, drop.pane);
   };
-  const dropOutside = (point: SensorPoint) =>
+  const moveToNewWindow = (at: Point) =>
     loadedVscodeLayout()?.moveTabToNewWindow(
       target,
-      loadedVscodeLayout()?.windowPositionsKnown() === false
-        ? null
-        : { x: point.screenX - NEW_WINDOW_GRIP.x, y: point.screenY - NEW_WINDOW_GRIP.y },
+      loadedVscodeLayout()?.windowPositionsKnown() === false ? null : at,
     );
+  const dropOutside = (point: SensorPoint) =>
+    moveToNewWindow({
+      x: point.screenX - NEW_WINDOW_GRIP.x,
+      y: point.screenY - NEW_WINDOW_GRIP.y,
+    });
   return new SidebarPointerSensor({
     event,
     active: target.kind === "draft" ? target.draftId : target.threadRef.threadId,
@@ -306,10 +333,11 @@ function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromS
       onFinish: endThreadContextDrag,
       onMove: (point) => {
         const at = windowAt(source, point, isShown);
-        if (at && canDropIn(at.view)) moveDrag(at, label, target, fromSidebar);
+        const spot = canHaveWindow ? (at && isOverNewWindowSpot(at) ? "over" : "shown") : null;
+        if (at && canDropIn(at.view)) moveDrag(at, label, target, fromSidebar, spot);
         else {
           setDropMarker(null);
-          setGhost({ x: point.x, y: point.y, view: source, ...label });
+          setGhost({ x: point.x, y: point.y, view: source, newWindowSpot: spot, ...label });
         }
         return true;
       },
@@ -317,7 +345,9 @@ function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromS
         const at = windowAt(source, point, isShown);
         if (fromSidebar && target.kind === "server")
           return at !== null && dropThreads(at, [target.threadRef], true);
-        if (at) dropTab(at);
+        if (at && canHaveWindow && isOverNewWindowSpot(at))
+          moveToNewWindow(newWindowPlace(at.view));
+        else if (at) dropTab(at);
         else if (!isElectron) return false;
         else if (loadedVscodeLayout()?.windowPositionsKnown() === false)
           void windowPointerLandsIn(source).then((landed) =>
@@ -330,7 +360,11 @@ function startTabDrag(event: PointerEvent, target: PaneTab, title: string, fromS
     onStart: () => {
       // Asked once, as the main window cannot go away in the middle of a drag.
       if (source !== window) mainShown = window.desktopBridge?.isMainWindowShown?.() !== false;
-      if (!fromSidebar) loadedVscodeLayout()?.keepChatPaneTab(target);
+      if (fromSidebar) return;
+      loadedVscodeLayout()?.keepChatPaneTab(target);
+      canHaveWindow =
+        loadedVscodeLayout()?.canMoveToNewWindow(target) === true &&
+        loadedVscodeLayout()?.staysInMainWindow(target) === false;
     },
     onMove: () => {},
     onPending: () => {},
