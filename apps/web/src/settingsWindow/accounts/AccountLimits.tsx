@@ -73,9 +73,12 @@ function LimitRow({
       }
       control={
         <span className="flex items-center gap-2 text-sm whitespace-nowrap tabular-nums">
-          <span aria-hidden className="h-1.5 w-30 overflow-hidden rounded-full bg-foreground/12">
+          <span
+            aria-hidden
+            className="h-1.5 w-30 overflow-hidden rounded-full bg-foreground/12 forced-colors:outline"
+          >
             <span
-              className="block h-full rounded-full"
+              className="block h-full rounded-full forced-colors:bg-[Highlight]!"
               style={{ width: `${percent}%`, backgroundColor: color }}
             />
           </span>

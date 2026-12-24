@@ -31,6 +31,14 @@ export class ElectronTheme extends Context.Service<
   }
 >()("@t3tools/desktop/electron/ElectronTheme") {}
 
+/** Windows' contrast themes replace the page's colors, whatever look the app has. */
+function isDark(rgba: string): boolean {
+  const [red = 0, green = 0, blue = 0] = Array.from(rgba.matchAll(/[\da-f]{2}/gi), ([channel]) =>
+    Number.parseInt(channel, 16),
+  );
+  return red * 0.299 + green * 0.587 + blue * 0.114 < 128;
+}
+
 type WatchSystemColorScheme = (onChange: (scheme: LinuxColorScheme) => void) => {
   readonly stop: () => void;
 };
@@ -63,7 +71,11 @@ export const makeWith = Effect.fn("ElectronTheme.make")(function* (
   }
 
   return ElectronTheme.of({
-    shouldUseDarkColors: Effect.sync(() => Electron.nativeTheme.shouldUseDarkColors),
+    shouldUseDarkColors: Effect.sync(() =>
+      Electron.nativeTheme.inForcedColorsMode
+        ? isDark(Electron.systemPreferences.getColor("window"))
+        : Electron.nativeTheme.shouldUseDarkColors,
+    ),
     setSource: Effect.fn("ElectronTheme.setSource")(function (theme) {
       return Effect.try({
         try: () => {

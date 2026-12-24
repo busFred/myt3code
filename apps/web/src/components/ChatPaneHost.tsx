@@ -947,18 +947,28 @@ function PaneGroup({
   const place = panes.indexOf(pane);
   const withoutRoom = singleGroup && !maximized && focused;
   const [tabsHidden, setTabsHidden] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const actions = (
     <Menu
+      open={actionsOpen}
       onOpenChange={(open) => {
+        setActionsOpen(open);
         const strip = tabStrip.current;
         if (open && strip) setTabsHidden(strip.scrollWidth > strip.clientWidth + 1);
       }}
     >
-      <MenuTrigger
-        render={<Button variant="ghost" size="icon-xs" aria-label={gt`Chat pane actions`} />}
+      <SharedTooltipTrigger
+        render={
+          <MenuTrigger
+            render={<Button variant="ghost" size="icon-xs" aria-label={gt`Chat pane actions`} />}
+          />
+        }
+        label={gt`Chat pane actions`}
+        side="bottom"
+        disabled={actionsOpen}
       >
         <EllipsisIcon />
-      </MenuTrigger>
+      </SharedTooltipTrigger>
       <MenuPopup align="end">
         {tabsHidden ? <HiddenTabsMenu pane={pane} /> : null}
         <MenuItem
