@@ -89,6 +89,54 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
     );
   });
 
+  it.effect("reconnects a machine another window removed and added, paused and resumed", () => {
+    const box = Story.Host.define("env-box", { httpBaseUrl: "https://box.example.test" });
+    return Story.make({ name: "follow-remove-pause-resume", hosts: [box] })(
+      Story.Client.pair(box),
+      Story.Client.awaitConnected(box),
+      Story.do("another window removes it and adds it again", (state) =>
+        Effect.gen(function* () {
+          const { storage } = state;
+          const targets = storage.targetsByEnv.get(box.environmentId)!;
+          const listed = (present: boolean) =>
+            SubscriptionRef.changes(state.registry().entries).pipe(
+              Stream.filter((entries) => entries.has(box.environmentId) === present),
+              Stream.runHead,
+            );
+          storage.targetsByEnv.delete(box.environmentId);
+          storage.changeElsewhere();
+          yield* listed(false);
+          storage.targetsByEnv.set(box.environmentId, targets);
+          storage.changeElsewhere();
+          yield* listed(true);
+        }),
+      ),
+      Story.Client.awaitConnected(box),
+      Story.do("another window pauses and pins it", (state) =>
+        Effect.gen(function* () {
+          state.storage.disabledEnvs.add(box.environmentId);
+          state.storage.pinnedEnvs.add(box.environmentId);
+          state.storage.changeElsewhere();
+          const entry = yield* SubscriptionRef.changes(state.registry().entries).pipe(
+            Stream.map((entries) => entries.get(box.environmentId)),
+            Stream.filter((current) => current?.enabled === false),
+            Stream.runHead,
+          );
+          expect(entry).toMatchObject({ value: { enabled: false, pinned: true } });
+        }),
+      ),
+      Story.Client.awaitPhase(box, "available"),
+      Connection.expectTransport(box, { allSocketsClosed: true }),
+      Story.do("another window resumes it", (state) =>
+        Effect.sync(() => {
+          state.storage.disabledEnvs.delete(box.environmentId);
+          state.storage.changeElsewhere();
+        }),
+      ),
+      Story.Client.awaitConnected(box),
+    );
+  });
+
   it.effect(
     "ignores offline for primary, gates relay while offline, honors retryNow, and prioritizes disconnect over wakeups",
     () => {

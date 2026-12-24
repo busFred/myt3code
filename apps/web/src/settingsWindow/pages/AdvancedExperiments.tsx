@@ -21,6 +21,14 @@ export default function AdvancedExperiments() {
             { value: "native", label: gt`T3 Code` },
           ]}
         />
+        <SelectRow
+          id="side-thread-open-target"
+          setting="sideThreadOpenTarget"
+          options={[
+            { value: "panel", label: gt`Side panel` },
+            { value: "main", label: gt`Main view` },
+          ]}
+        />
       </Section>
       <Section id="experiments-early">
         <SwitchRow id="thread-groups" setting="threadGroupsEnabled" />

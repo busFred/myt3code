@@ -236,6 +236,10 @@ function layerPool(
           dispatchSnapShotEvent: () => Effect.void,
           zoomMain: () => Effect.die("unexpected zoom"),
           allowThreadPopout: () => Effect.void,
+          openSettings: () => Effect.void,
+          setSettingsUnsaved: () => Effect.void,
+          answerSettingsClose: () => Effect.void,
+          confirmSettingsClose: Effect.succeed(true),
           revealThreadPopout: () => Effect.void,
           threadPopout: () => Effect.succeedNone,
           runMainContentsCommand:

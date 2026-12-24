@@ -62,6 +62,7 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { RouterContextProvider, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
+  ArchiveIcon,
   AppWindowIcon,
   ArrowLeftIcon,
   BotIcon,
@@ -2216,6 +2217,16 @@ function OpenCommandPaletteDialog(props: {
     icon: <SettingsIcon className={ITEM_ICON_CLASS} />,
     run: async () => {
       await navigate({ to: "/settings" });
+    },
+  });
+  actionItems.push({
+    kind: "action",
+    value: "action:archive",
+    searchTerms: ["archive", "archived sessions", "archived threads", "unarchive"],
+    title: gt`Open archive`,
+    icon: <ArchiveIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/archive" });
     },
   });
 

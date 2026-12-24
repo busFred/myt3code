@@ -8,6 +8,7 @@ import { useHiddenNavigationEntries } from "~/hooks/useHiddenNavigationEntries";
 
 import { useSettingsWindowLocation } from "../location";
 import { SelectRow, SwitchRow } from "../rows";
+import { ProjectColorRow } from "../rows/ProjectColorRow";
 import { ButtonControl, SwitchControl, ValueText } from "../ui/controls";
 import { Page } from "../ui/Page";
 import { Row } from "../ui/Row";
@@ -39,6 +40,7 @@ export default function LookSessionList() {
             { value: "manual", label: gt`My own order` },
           ]}
         />
+        <ProjectColorRow />
       </Section>
       <Section id="session-list-sessions">
         <SwitchRow id="working-shelf" setting="sidebarWorkingShelfEnabled" />

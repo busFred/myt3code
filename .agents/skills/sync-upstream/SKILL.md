@@ -143,6 +143,16 @@ vp run check packages/shared/src/everywhereSettingLists.ts
 vp test run packages/shared/src/everywhereSettings.test.ts apps/web/src/settingsWindow/everywhere/appCopy.test.ts apps/server/src/keybindings.test.ts
 ```
 
+**Settings are a window of their own, one set of pages:** the desktop app opens a separate window,
+a browser a separate tab, and upstream's `/settings/*` pages only lead there. The test fails for each
+setting upstream added: give it a row in `settingsWindow/registry/`, or a reason in
+`droppedSettings.ts`. Expect passing tests and one line:
+
+```bash
+vp test run apps/web/src/settingsWindow/registry.test.ts apps/web/src/settingsWindow/openSettings.test.ts apps/desktop/src/window/SettingsWindow.test.ts
+grep -n 'beforeLoad: redirectSettingsEntry' apps/web/src/routes/_chat.settings.tsx
+```
+
 **Stable releases only:** no nightly choice in a settings page or menu. Expect `= false` once, the
 two places that read it, and two `value="nightly"` options, both in `SettingsPanels.tsx` behind it:
 

@@ -79,13 +79,16 @@ function createSettingsRouter(initialEntry = "/settings/general") {
 
 describe("settings scope navigation", () => {
   it.each([
-    ["/settings", "/settings/general"],
-    ["/settings/", "/settings/general"],
-    ["/settings/integrations/", "/settings/browser"],
-  ])("redirects %s to %s", (pathname, to) => {
-    const location = { pathname, hash: "" } as ParsedLocation;
+    ["/settings", "/settings-window/link?from=%2Fsettings"],
+    [
+      "/settings/voice#voice-raw-audio",
+      "/settings-window/link?from=%2Fsettings%2Fvoice%23voice-raw-audio",
+    ],
+    ["/settings/archived", "/archive"],
+  ])("sends %s to its new place", (href, to) => {
+    const location = { pathname: href.split("#")[0], href } as ParsedLocation;
     expect(() => redirectSettingsEntry({ location })).toThrow(
-      expect.objectContaining({ options: expect.objectContaining({ to }) }),
+      expect.objectContaining({ options: expect.objectContaining({ href: to }) }),
     );
   });
 

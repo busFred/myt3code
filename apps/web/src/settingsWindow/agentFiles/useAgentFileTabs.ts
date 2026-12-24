@@ -13,6 +13,7 @@ import { use } from "react";
 import { agentFilesEnvironment } from "~/state/agentFiles";
 import { useAtomCommand } from "~/state/use-atom-command";
 
+import { setUnsavedEdits } from "../unsavedEdits";
 import {
   type AgentDocument,
   isDirty,
@@ -56,16 +57,6 @@ const tabsAtom = Atom.family((_key: string) =>
 
 const isAgentFilesError = Schema.is(AgentFilesError);
 
-const windowsWithUnsaved = new Set<string>();
-const holdUnload = (event: BeforeUnloadEvent) => event.preventDefault();
-/** Edits outlive the page that shows them, so the question at closing can't belong to it. */
-function guardUnload(key: string, unsaved: boolean) {
-  if (unsaved) windowsWithUnsaved.add(key);
-  else windowsWithUnsaved.delete(key);
-  if (windowsWithUnsaved.size > 0) window.addEventListener("beforeunload", holdUnload);
-  else window.removeEventListener("beforeunload", holdUnload);
-}
-
 /** The open tabs of a page for one machine, and what can be done with them. */
 export function useAgentFileTabs(page: AgentFilesPageId, environmentId: EnvironmentId) {
   const registry = use(RegistryContext);
@@ -79,7 +70,9 @@ export function useAgentFileTabs(page: AgentFilesPageId, environmentId: Environm
 
   const update = (change: (state: TabsState) => TabsState) => {
     registry.update(atom, change);
-    guardUnload(key, Object.values(registry.get(atom).documents).some(isDirty));
+    // Edits outlive the page that shows them, so the question at closing can't belong to it.
+    const { documents } = registry.get(atom);
+    setUnsavedEdits(key, Object.values(documents).some(isDirty) ? saveAll : null);
   };
   const setDocument = (
     name: string,
@@ -183,6 +176,12 @@ export function useAgentFileTabs(page: AgentFilesPageId, environmentId: Environm
     }
     setError(document.key, atomCommandFailureMessage(result, await getMessages()));
     return false;
+  };
+
+  const saveAll = async (): Promise<boolean> => {
+    const { tabs, documents } = registry.get(atom);
+    const changed = tabs.filter(({ key }) => documents[key] && isDirty(documents[key]));
+    return (await Promise.all(changed.map(save))).every(Boolean);
   };
 
   return {

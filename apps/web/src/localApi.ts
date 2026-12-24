@@ -1,3 +1,4 @@
+import { announceClientSettingsSaved } from "./lib/otherWindows";
 import type {
   ConfirmDialogOptions,
   ContextMenuItem,
@@ -84,7 +85,9 @@ export function createLocalApi(): LocalApi {
       },
       setClientSettings: async (settings) => {
         if (window.desktopBridge) {
-          return window.desktopBridge.setClientSettings(settings);
+          await window.desktopBridge.setClientSettings(settings);
+          announceClientSettingsSaved();
+          return;
         }
         writeBrowserClientSettings(settings);
       },
