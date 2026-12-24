@@ -4946,7 +4946,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
   );
 
-  /** Whether a subagent of this thread still works, so more results can come without anyone's help. */
+  /**
+   * Whether more results can come without anyone's help: a subagent of this thread still works and
+   * none waits for an answer or an approval.
+   */
   const subagentStillWorks = Effect.fn("Orchestrator.subagentStillWorks")(function* (
     threadId: ThreadId,
     finishedTaskIds: ReadonlyArray<NodeId> = [],
@@ -4954,10 +4957,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const { subagents } = yield* projectionStore.getThreadRecords(threadId, ["subagents"], {
       subagentStatuses: ["pending", "running", "waiting"],
     });
+    let works = false;
     for (const task of subagents) {
       if (task.origin !== "app_owned" || finishedTaskIds.includes(task.id)) continue;
       if (task.childThreadId === null) {
-        if (task.remoteChild !== undefined) return true;
+        works ||= task.remoteChild !== undefined;
         continue;
       }
       const { runtimeRequests } = yield* projectionStore.getThreadRecords(
@@ -4965,12 +4969,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ["runtimeRequests"],
         { runtimeRequestStatuses: ["pending"] },
       );
-      if (!runtimeRequests.some(isBlockingRuntimeRequest)) return true;
+      if (runtimeRequests.some(isBlockingRuntimeRequest)) return false;
+      works = true;
     }
-    return false;
+    return works;
   });
 
-  /** Starts the turn for held results once no subagent of the thread works on by itself. */
+  /** Starts the turn for held results once no more can come by themselves. */
   const releaseHeldResults = Effect.fn("Orchestrator.releaseHeldResults")(function* (
     threadId: ThreadId,
   ) {
