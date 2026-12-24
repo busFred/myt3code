@@ -5,6 +5,7 @@ import type * as Electron from "electron";
 import * as NodeEvents from "node:events";
 
 import { SETTINGS_WINDOW_CLOSE_CHANNEL } from "../ipc/channels.ts";
+import type { DesktopWindowBounds } from "../settings/DesktopAppSettings.ts";
 import { makeSettingsWindow, settingsWindowPath } from "./SettingsWindow.ts";
 
 class FakeWindow extends NodeEvents.EventEmitter {
@@ -19,7 +20,8 @@ class FakeWindow extends NodeEvents.EventEmitter {
   isMinimized = () => false;
   isMaximized = () => false;
   isFullScreen = () => false;
-  getBounds = () => ({ x: 0, y: 0, width: 1000, height: 760 });
+  // As at a display scale of 125 %: a little larger than it was given.
+  getBounds = () => ({ x: 99, y: 50, width: 1002, height: 761 });
   setBounds = () => {};
   show = () => {};
   loadURL = () => Promise.resolve();
@@ -38,16 +40,17 @@ class FakeWindow extends NodeEvents.EventEmitter {
 
 const openWindow = Effect.fnUntraced(function* () {
   const window = new FakeWindow();
+  const saved: DesktopWindowBounds[] = [];
   const settings = makeSettingsWindow({
     applicationUrl: "t3code://app/",
-    initialBounds: Effect.succeed({ width: 1000, height: 760 }),
+    initialBounds: Effect.succeed({ x: 100, y: 50, width: 1000, height: 760 }),
     create: () => Effect.succeed(window as unknown as Electron.BrowserWindow),
-    saveBounds: () => {},
+    saveBounds: (bounds) => void saved.push(bounds),
     reveal: () => Effect.void,
     isQuitting: () => false,
   });
   yield* settings.open();
-  return { window, settings };
+  return { window, settings, saved };
 });
 
 describe("SettingsWindow", () => {
@@ -57,6 +60,14 @@ describe("SettingsWindow", () => {
       assert.isTrue(yield* settings.confirmClose);
       assert.isTrue(window.close());
       assert.deepEqual(window.sent, []);
+    }),
+  );
+
+  it.effect("saves the size it was opened with, not what the window reads back", () =>
+    Effect.gen(function* () {
+      const { window, saved } = yield* openWindow();
+      window.close();
+      assert.deepEqual(saved, [{ x: 100, y: 50, width: 1000, height: 760 }]);
     }),
   );
 
