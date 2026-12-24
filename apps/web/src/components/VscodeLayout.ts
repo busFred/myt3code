@@ -13,6 +13,7 @@ export { UsageLimitsHover } from "./usage/UsageLimitsHover";
 export {
   closeMissingChatTab,
   isChatOpenInPanes,
+  draftsApartFrom,
   restoreClosedTab,
   canOpenThreadToSide,
   openThreadInChatPane,
