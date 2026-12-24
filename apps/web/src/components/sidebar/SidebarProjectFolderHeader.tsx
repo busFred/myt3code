@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-status";
 import type { ContextMenuSource } from "@t3tools/contracts";
 import { ChevronDownIcon, PinIcon, PlusIcon } from "lucide-react";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { memo, useState } from "react";
 
 import { observeResize } from "~/lib/observeResize";
@@ -44,6 +44,44 @@ const FOLDER_DOT_LABEL = {
   unread: msg({ context: "project folder status, read after its name" })`, done`,
   working: msg({ context: "project folder status, read after its name" })`, working`,
 } as const;
+
+type HintStatus =
+  | "approval"
+  | "attention"
+  | "limited"
+  | "failed"
+  | "working"
+  | "unread"
+  | "waiting";
+
+const HINT_ORDER: readonly HintStatus[] = [
+  "approval",
+  "attention",
+  "limited",
+  "failed",
+  "working",
+  "unread",
+  "waiting",
+];
+
+function sessionHint(status: HintStatus, count: number) {
+  switch (status) {
+    case "approval":
+      return msg`${plural({ count }, { one: part`${{ count }} session needs approval`, other: part`${{ count }} sessions need approval` })}`;
+    case "attention":
+      return msg`${plural({ count }, { one: part`${{ count }} session needs you`, other: part`${{ count }} sessions need you` })}`;
+    case "limited":
+      return msg`${plural({ count }, { one: part`${{ count }} session at a usage limit`, other: part`${{ count }} sessions at a usage limit` })}`;
+    case "failed":
+      return msg`${plural({ count }, { one: part`${{ count }} session failed`, other: part`${{ count }} sessions failed` })}`;
+    case "working":
+      return msg`${plural({ count }, { one: part`${{ count }} session working`, other: part`${{ count }} sessions working` })}`;
+    case "unread":
+      return msg`${plural({ count }, { one: part`${{ count }} session done, not opened yet`, other: part`${{ count }} sessions done, not opened yet` })}`;
+    case "waiting":
+      return msg`${plural({ count }, { one: part`${{ count }} session waiting`, other: part`${{ count }} sessions waiting` })}`;
+  }
+}
 
 function folderSection(group: SidebarProjectSnapshot) {
   return group.archived ? "archived" : group.pinned ? "pinned" : "open";
@@ -101,18 +139,25 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   }));
   const sessions = props.sessionCount !== undefined;
   const dot = sessions ? null : resolveSidebarFolderDot(dottedThreads);
-  const iconDot = sessions
-    ? mostUrgentSidebarDot(
-        dottedThreads
-          .map((thread) =>
-            resolveSidebarStatusDot(
-              resolveThreadListRowStatus(thread),
-              hasUnseenCompletion(thread),
-            ),
-          )
-          .concat(props.sectionNeedsUser ? "attention" : null),
-      )
-    : null;
+  const sessionStates = sessions
+    ? dottedThreads.map((thread) => {
+        const status = resolveThreadListRowStatus(thread);
+        return { status, dot: resolveSidebarStatusDot(status, hasUnseenCompletion(thread)) };
+      })
+    : [];
+  const iconDot = mostUrgentSidebarDot([
+    ...sessionStates.map((state) => state.dot),
+    sessions && props.sectionNeedsUser ? "attention" : null,
+  ]);
+  const hintStatuses = sessionStates.map(({ status, dot }) =>
+    status === "approval" || status === "limited" ? status : dot,
+  );
+  const hints = HINT_ORDER.flatMap((status) => {
+    const matching = hintStatuses.filter((candidate) => candidate === status).length;
+    return matching === 0 ? [] : [m(sessionHint(status, matching))];
+  });
+  if (sessions && props.sectionNeedsUser) hints.push(gt`A thread in its sections needs you`);
+  const nameHint = cutOffName === group.displayName ? group.displayName : null;
   const count = props.sessionCount ?? (collapsed ? hiddenThreads.length : 0);
   const hasCount = count > 0;
   const iconFallbacks = groupIconFallbacks(group.memberProjects, group);
@@ -121,7 +166,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       data-testid="sidebar-project-folder"
       className={cn(
         "group/project-folder relative list-none first:mt-0",
-        props.sessionCount === undefined ? "mt-2" : "mt-1.5",
+        sessions ? "mt-px" : "mt-2",
       )}
     >
       <span
@@ -136,52 +181,67 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
               ),
         )}
       />
-      <button
-        type="button"
-        data-sidebar-row={rowId}
-        data-project-folder={group.projectKey}
-        aria-expanded={!collapsed}
-        draggable={!!props.onDragProject}
-        onDragStart={(event) => {
-          event.dataTransfer.setData(PROJECT_DRAG_TYPE, "");
-          event.dataTransfer.effectAllowed = "move";
-          props.onDragProject?.(group.projectKey);
-        }}
-        onDragEnd={() => props.onDragProject?.(null)}
-        onDragOver={(event) => {
-          if (!canDrop || !event.dataTransfer.types.includes(PROJECT_DRAG_TYPE)) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "move";
-          setDragOver(true);
-        }}
-        onDragLeave={(event) => {
-          if (
-            event.relatedTarget instanceof Node &&
-            event.currentTarget.contains(event.relatedTarget)
-          )
-            return;
-          setDragOver(false);
-        }}
-        onDrop={(event) => {
-          if (!canDrop || !event.dataTransfer.types.includes(PROJECT_DRAG_TYPE)) return;
-          event.preventDefault();
-          setDragOver(false);
-          props.onDropProject(group);
-        }}
-        data-thread-move-over={dragOver ? "" : undefined}
-        onClick={() => props.onToggle(group)}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          props.onContextMenu(
-            group,
-            { x: event.clientX, y: event.clientY },
-            contextMenuSourceOf(event),
-          );
-        }}
-        className={cn(
-          "relative flex w-full cursor-pointer [&[draggable=true]]:cursor-grab items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70",
-          sessions ? "h-7 gap-1.5 ps-1.5 pe-7" : "h-8",
-        )}
+      <SharedTooltipTrigger
+        side="right"
+        align="start"
+        disabled={hints.length === 0 && nameHint === null}
+        label={
+          <div className="flex flex-col gap-0.5">
+            {nameHint ? <span className="font-medium">{nameHint}</span> : null}
+            {hints.map((hint) => (
+              <span key={hint}>{hint}</span>
+            ))}
+          </div>
+        }
+        render={
+          <button
+            type="button"
+            data-sidebar-row={rowId}
+            data-project-folder={group.projectKey}
+            aria-expanded={!collapsed}
+            draggable={!!props.onDragProject}
+            onDragStart={(event) => {
+              event.dataTransfer.setData(PROJECT_DRAG_TYPE, "");
+              event.dataTransfer.effectAllowed = "move";
+              props.onDragProject?.(group.projectKey);
+            }}
+            onDragEnd={() => props.onDragProject?.(null)}
+            onDragOver={(event) => {
+              if (!canDrop || !event.dataTransfer.types.includes(PROJECT_DRAG_TYPE)) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = "move";
+              setDragOver(true);
+            }}
+            onDragLeave={(event) => {
+              if (
+                event.relatedTarget instanceof Node &&
+                event.currentTarget.contains(event.relatedTarget)
+              )
+                return;
+              setDragOver(false);
+            }}
+            onDrop={(event) => {
+              if (!canDrop || !event.dataTransfer.types.includes(PROJECT_DRAG_TYPE)) return;
+              event.preventDefault();
+              setDragOver(false);
+              props.onDropProject(group);
+            }}
+            data-thread-move-over={dragOver ? "" : undefined}
+            onClick={() => props.onToggle(group)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              props.onContextMenu(
+                group,
+                { x: event.clientX, y: event.clientY },
+                contextMenuSourceOf(event),
+              );
+            }}
+            className={cn(
+              "relative flex w-full cursor-pointer [&[draggable=true]]:cursor-grab items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70",
+              sessions ? "h-7 gap-1.5 ps-1.5 pe-7" : "h-8",
+            )}
+          />
+        }
       >
         {props.sessionCount !== undefined ? (
           <ChevronDownIcon
@@ -199,28 +259,21 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             className="pointer-events-none size-4 shrink-0"
           />
         </SidebarDottedIcon>
-        <SharedTooltipTrigger
-          render={
-            <span
-              ref={(name) => {
-                if (name === null) return;
-                return observeResize(name, () =>
-                  setCutOffName(name.scrollWidth > name.clientWidth ? group.displayName : null),
-                );
-              }}
-              className={cn(
-                "min-w-0 truncate font-semibold text-sidebar-foreground text-sm",
-                !sessions && "flex-1",
-              )}
-              dir={textDirection(group.displayName)}
-            />
-          }
-          label={group.displayName}
-          align="start"
-          disabled={cutOffName !== group.displayName}
+        <span
+          ref={(name) => {
+            if (name === null) return;
+            return observeResize(name, () =>
+              setCutOffName(name.scrollWidth > name.clientWidth ? group.displayName : null),
+            );
+          }}
+          className={cn(
+            "min-w-0 truncate font-semibold text-sidebar-foreground text-sm",
+            !sessions && "flex-1",
+          )}
+          dir={textDirection(group.displayName)}
         >
           {group.displayName}
-        </SharedTooltipTrigger>
+        </span>
         {iconDot ? <span className="sr-only">{m(FOLDER_DOT_LABEL[iconDot])}</span> : null}
         {sessions ? (
           <span className="shrink-0 text-xs tabular-nums text-sidebar-muted-foreground">
@@ -264,7 +317,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             )}
           />
         ) : null}
-      </button>
+      </SharedTooltipTrigger>
       {/* In the native list it sits over the count, which hides on hover or focus. */}
       <span
         className={cn(

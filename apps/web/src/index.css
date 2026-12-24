@@ -1649,6 +1649,20 @@ html[data-theme-id] [data-chat-header] [data-toolbar-control][data-pressed] {
   background-color: var(--toolbar-control-hover);
 }
 
+/* Flat in the VS Code-like layout, like the buttons of the tab strip right above. */
+html[data-theme-id][data-layout-mode="vscode"]
+  [data-chat-header]
+  :is([data-slot="button"], [data-slot="menu-trigger"], [data-toolbar-control]) {
+  --control-icon-color: var(--contrast-toolbar-foreground);
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--contrast-toolbar-foreground);
+
+  &:is(:hover, [data-pressed]) {
+    background-color: var(--accent);
+  }
+}
+
 html[data-theme-id] [data-chat-header] [data-slot="separator"] {
   background-color: var(--contrast-toolbar-border);
 }

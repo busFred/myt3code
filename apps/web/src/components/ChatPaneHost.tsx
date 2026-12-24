@@ -105,7 +105,7 @@ import {
 } from "../commandPaletteStore";
 import { useResizeDrag } from "../hooks/useResizeDrag";
 import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
-import { getClientSettings } from "../hooks/useSettings";
+import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { APP_DISPLAY_NAME } from "../branding";
 import { isElectron } from "../env";
@@ -133,7 +133,9 @@ import {
   registerCommands,
   registerMenuAction,
 } from "../shortcuts/dispatcher";
-import { readProject, readThreadShell, useQuietThreadShell } from "../state/entities";
+import { readProject, readThreadShell, useProject, useQuietThreadShell } from "../state/entities";
+import { useProjectIconFallbacks } from "../state/projects";
+import { useUiStateStore } from "../uiStateStore";
 import { previewEnvironment } from "../state/preview";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { readEnvironmentScope } from "../state/session";
@@ -204,7 +206,14 @@ import { Popover, PopoverPopup } from "./ui/popover";
 import { usePortalContainer } from "./ui/portal-container";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { SidebarInset } from "./ui/sidebar";
-import { resolveThreadListRowStatus } from "@t3tools/client-runtime/state/thread-status";
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+} from "@t3tools/client-runtime/state/thread-status";
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
+import { ProjectFavicon } from "./ProjectFavicon";
+import { resolveThreadLastVisitedAt } from "./Sidebar.logic";
+import { resolveSidebarStatusDot, SidebarDottedIcon } from "./sidebar/SidebarStatusDot";
 
 function usePaneTabTitle(target: PaneTab) {
   const gt = useGT();
@@ -239,16 +248,19 @@ function PaneTabIcon({ tab }: { tab: PaneTab }) {
 
 function ChatTabIcon({ tab }: { tab: ThreadRouteTarget }) {
   const ref = tab.kind === "server" ? tab.threadRef : null;
-  const lineage = useAtomValue(
-    ref ? environmentThreadShells.quietThreadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
-    (shell) => shell?.lineage,
+  const shell = useQuietThreadShell(ref);
+  const draft = useComposerDraftStore((store) =>
+    tab.kind === "draft" ? store.getDraftSession(tab.draftId) : null,
   );
-  const Icon = lineage?.sideChat
-    ? MessageSquareIcon
-    : lineage?.relationshipToParent === "subagent"
-      ? BotIcon
-      : MessagesSquareIcon;
-  return <Icon aria-hidden className="size-3.5 shrink-0" />;
+  const owner = shell ?? draft;
+  const project = useProject(owner ? scopeProjectRef(owner.environmentId, owner.projectId) : null);
+  const grouping = useClientSettings(selectProjectGroupingSettings);
+  const fallbacks = useProjectIconFallbacks(project, grouping);
+  if (shell?.lineage.sideChat) return <MessageSquareIcon aria-hidden className="size-3.5" />;
+  if (shell?.lineage.relationshipToParent === "subagent")
+    return <BotIcon aria-hidden className="size-3.5" />;
+  if (project === null) return <MessagesSquareIcon aria-hidden className="size-3.5" />;
+  return <ProjectFavicon project={project} fallbackProjects={fallbacks} className="size-3.5" />;
 }
 
 function RecentTabOption({
@@ -416,6 +428,19 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
     ref ? environmentThreadShells.threadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
     (shell) => (shell ? resolveThreadListRowStatus(shell) : "ready"),
   );
+  const localLastVisitedAt = useUiStateStore((state) =>
+    ref ? state.threadLastVisitedAtById[scopedThreadKey(ref)] : undefined,
+  );
+  const isUnread = useAtomValue(
+    ref ? environmentThreadShells.threadShellAtom(ref) : EMPTY_CHAT_PANE_ATOM,
+    (shell) =>
+      shell !== null &&
+      hasUnseenCompletion({
+        ...shell,
+        lastVisitedAt: resolveThreadLastVisitedAt(shell.lastVisitedAt, localLastVisitedAt),
+      }),
+  );
+  const dot = resolveSidebarStatusDot(status, isUnread);
   const label = {
     connecting: gt`Connecting`,
     reconnecting: gt`Reconnecting`,
@@ -429,7 +454,7 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
     waiting: gt({ context: "thread status" })`Waiting`,
     failed: gt`Failed`,
     limited: gt`Rate limited`,
-    ready: gt`Ready`,
+    ready: gt`Done`,
   }[status];
   return (
     <PaneTabFrame
@@ -453,22 +478,12 @@ function ChatPaneTab({ pane, tab }: { pane: ChatPane; tab: ThreadRouteTarget }) 
         render={<span className="relative inline-flex shrink-0" />}
         label={label}
         side="bottom"
-        disabled={status === "ready"}
+        disabled={dot === null}
       >
-        <PaneTabIcon tab={tab} />
-        {status !== "ready" ? (
-          <span
-            role="img"
-            aria-label={label}
-            className={cn(
-              "absolute -end-0.5 -bottom-0.5 size-1.5 rounded-full bg-muted-foreground ring-1 ring-background",
-              (status === "working" || status === "preparing") && "bg-info-foreground",
-              (status === "approval" || status === "input" || status === "request") &&
-                "bg-warning-foreground",
-              status === "failed" && "bg-destructive",
-            )}
-          />
-        ) : null}
+        <SidebarDottedIcon dot={dot} className="size-3.5">
+          <PaneTabIcon tab={tab} />
+        </SidebarDottedIcon>
+        {dot ? <span className="sr-only">{label}</span> : null}
       </SharedTooltipTrigger>
       <PaneTabTitle pane={pane} tab={tab} title={title} />
     </PaneTabFrame>

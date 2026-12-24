@@ -1535,7 +1535,10 @@ it("draws a file, a diff and a terminal of a thread whose chat is not mounted", 
 const shownGroups = (doc: Document = document) =>
   Array.from(doc.querySelectorAll<HTMLElement>("[data-chat-pane]"), (group) => {
     const tabs = Array.from(group.querySelectorAll('[role="tab"]'), (tab) => {
-      const name = tab.textContent.replace(TERMINAL_TAB, "Terminal");
+      const shown = tab.cloneNode(true) as Element;
+      // A project's initials are its icon.
+      for (const icon of shown.querySelectorAll('[aria-hidden="true"]')) icon.remove();
+      const name = shown.textContent.replace(TERMINAL_TAB, "Terminal");
       return tab.getAttribute("aria-selected") === "true" ? `[${name}]` : name;
     });
     return `${group.dataset.chatPaneFocused === "true" ? "*" : ""}${tabs.join(" ")}`;
