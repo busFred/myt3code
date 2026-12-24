@@ -94,6 +94,12 @@ export const SESSIONS_GROUP = {
               differs: "computer",
             },
             {
+              id: "hold-agent-messages",
+              name: msg("Hold agents' ordinary messages"),
+              help: msg("Otherwise only messages sent for later wait. Urgent ones never do."),
+              differs: "machine",
+            },
+            {
               id: "later-message-hold",
               name: msg("Hold messages that can wait"),
               help: msg("Agents' reports to an idle session arrive together after this time."),

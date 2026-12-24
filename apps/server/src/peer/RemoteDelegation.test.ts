@@ -2309,6 +2309,13 @@ const followUpsBehindEachOther = Effect.fnUntraced(function* (
       interactionMode: "default",
       branch: null,
       worktreePath: null,
+      // What the delegation stamps there: a subagent's thread takes a message at once.
+      linkOrigin: { sessionId: "session:laptop", label: "Laptop" },
+      delegatedFrom: {
+        environmentId: laptop.environmentId,
+        threadId: parentThreadId,
+        title: "Parent",
+      },
     });
     yield* Ref.set(thread.real, a.threads);
   }

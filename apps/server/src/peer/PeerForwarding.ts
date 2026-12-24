@@ -108,13 +108,13 @@ const refusesBeforePosition = (failure: { readonly code: string; readonly messag
   failure.code === "invalid_request" && BEFORE_POSITION_REFUSAL.test(failure.message);
 
 // Older peers reject the mode during parameter validation, before they send anything.
-const LATER_MODE_REFUSAL =
+const MODE_REFUSAL =
   /^Invalid parameters for tool 't3_thread_send': Expected [^\n]*\n\s*at \["mode"\]/;
-const laterModeUnknownThere = new OrchestratorMcpFailure({
-  code: "invalid_request",
-  message:
-    "Nothing was sent: that environment runs an older T3 Code without mode `later`. Send it with mode `auto` or `queue`, or update T3 Code there.",
-});
+const modeUnknownThere = (mode: "later" | "urgent") =>
+  new OrchestratorMcpFailure({
+    code: "invalid_request",
+    message: `Nothing was sent: that environment runs an older T3 Code without mode \`${mode}\`. ${mode === "later" ? "Send it with mode `auto` or `queue`" : "Send it with mode `auto`, which starts an idle thread at once there"}, or update T3 Code there.`,
+  });
 
 /** A newest-page read, retried as the peer always served it when the peer refuses the cursor. */
 const readNewestOrRetry = Effect.fn("PeerForwarding.readNewestOrRetry")(function* <A>(
@@ -295,14 +295,15 @@ const make = Effect.gen(function* () {
         environmentId,
         args,
       ).pipe(
-        Effect.mapError((failure) =>
-          tool.name === "t3_thread_send" &&
-          (args as OrchestratorMcpThreadSendInput).mode === "later" &&
-          failure.code === "invalid_request" &&
-          LATER_MODE_REFUSAL.test(failure.message)
-            ? laterModeUnknownThere
-            : failure,
-        ),
+        Effect.mapError((failure) => {
+          if (tool.name !== "t3_thread_send") return failure;
+          const { mode } = args as OrchestratorMcpThreadSendInput;
+          return (mode === "later" || mode === "urgent") &&
+            failure.code === "invalid_request" &&
+            MODE_REFUSAL.test(failure.message)
+            ? modeUnknownThere(mode)
+            : failure;
+        }),
       );
     const newest = newestPage(tool.name, params);
     const forwarded: Effect.Effect<

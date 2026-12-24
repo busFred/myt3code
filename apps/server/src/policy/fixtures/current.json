@@ -16,6 +16,7 @@
     "backgroundActivityProfile": { "value": "balanced", "locked": true },
     "backgroundCompactionEnabled": { "value": false, "locked": true },
     "batchQueuedAgentMessages": { "value": true, "locked": true },
+    "holdAgentMessages": { "value": true, "locked": true },
     "laterMessageHoldMinutes": { "value": 5, "locked": true },
     "subagentResultHoldMinutes": { "value": 5, "locked": true },
     "branchNameInstructions": { "value": "", "locked": true },
