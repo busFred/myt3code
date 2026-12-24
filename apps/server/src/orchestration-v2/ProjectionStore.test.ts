@@ -8946,6 +8946,34 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         }
       }
 
+      // A newer card the agent does not wait on leaves the blocking question in front.
+      yield* projectionStore.apply({
+        id: EventId.make("event:projection-shell-question:newer-card"),
+        type: "runtime-request.updated",
+        threadId,
+        nodeId: rootNodeId,
+        driver,
+        occurredAt: now,
+        payload: {
+          id: RuntimeRequestId.make("request:projection-shell-newer-card"),
+          nodeId: rootNodeId,
+          providerTurnId: null,
+          nativeRequestRef: null,
+          kind: "user_input",
+          status: "pending",
+          responseCapability: { type: "message" },
+          createdAt: DateTime.add(now, { minutes: 1 }),
+          resolvedAt: null,
+        },
+      });
+      const withCard = yield* projectionStore.getThreadProjection(threadId);
+      for (const front of [
+        (yield* projectionStore.getShellSnapshot()).threads.find((row) => row.id === threadId),
+        ProjectionStore.threadShellFromProjection(withCard),
+      ]) {
+        assert.equal(front?.pendingRuntimeRequest?.id, requestId);
+      }
+
       yield* projectionStore.apply(
         runEvent("event:projection-shell-interruptible:waiting", "run.updated", {
           ...run,
@@ -9809,7 +9837,11 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
               yield* projectionStore.getThreadProjection(threadId),
             ),
           ]) {
-            assert.equal(shell?.pendingRuntimeRequest?.id, fresh ? requestId : "secret:b");
+            // The agent waits for a secret, so a newer card it does not wait on stays behind it.
+            assert.equal(
+              shell?.pendingRuntimeRequest?.id,
+              fresh && responseCapability.type === "live" ? requestId : "secret:b",
+            );
           }
         }
       }

@@ -889,6 +889,7 @@ export const MAX_HANDOFF_SUBAGENT_BRANCHES = 500;
 
 export const OrchestratorMcpThreadImportInput = Schema.Struct({
   group: Schema.optional(ThreadGroup),
+  section: Schema.optional(ThreadSection),
   /** Set when the thread was pinned, with its place among the pins. */
   pin: Schema.optional(
     Schema.Struct({

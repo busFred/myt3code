@@ -78,17 +78,14 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
+  isBlockingRuntimeRequest,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { ProviderRequestKind } from "@t3tools/contracts/providerPolicy";
-import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts";
-import { projectTurnItemForWire } from "./WireProjection.ts";
 import * as Digest from "effect/crypto/Digest";
 import * as Stream from "effect/Stream";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { HANDOFF_COMMAND_OUTPUT_CHARS } from "@t3tools/provider-core/server/handoffBudget";
-import { makeThreadFind } from "./ThreadFind.ts";
-import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import { truncatedCommandNotificationPrefix } from "@t3tools/shared/toolActivity";
 import {
@@ -99,12 +96,6 @@ import {
   threadErrorSummary,
   usageLimitRunPresentedAsLatest,
 } from "@t3tools/shared/orchestrationV2ThreadError";
-import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
-import {
-  anchorsModelSwitch,
-  isModelSwitchCandidate,
-  isShownUserMessageItem,
-} from "./modelSwitch.ts";
 import {
   createOrchestrationV2TurnItemVisibility,
   withPreviousProviderTurnUsage,
@@ -2596,6 +2587,7 @@ export function threadShellFromProjection(
       .toSorted(
         (left, right) =>
           Number(left.kind === "user_input") - Number(right.kind === "user_input") ||
+          Number(isBlockingRuntimeRequest(right)) - Number(isBlockingRuntimeRequest(left)) ||
           DateTime.toEpochMillis(right.createdAt) - DateTime.toEpochMillis(left.createdAt),
       )[0] ?? null,
   );
@@ -2638,6 +2630,7 @@ export function threadShellFromProjection(
     if (
       waitingCard !== null &&
       (pendingRuntimeRequest === null ||
+        pendingRuntimeRequest.blocking === false ||
         DateTime.toEpochMillis(waitingCard.createdAt) >=
           DateTime.toEpochMillis(pendingRuntimeRequest.createdAt))
     ) {
@@ -13383,6 +13376,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE request.thread_id = t.thread_id
                   AND request.status = 'pending'
                 ORDER BY (request.kind = 'user_input') ASC,
+                  (json_extract(request.payload_json, '$.responseCapability.type') IS 'message') ASC,
                   request.created_at DESC, request.runtime_request_id DESC
                 LIMIT 1
               ) AS pending_request_payload_json,
@@ -14124,6 +14118,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           if (
             waitingCard !== null &&
             (pendingRuntimeRequest === null ||
+              pendingRuntimeRequest.blocking === false ||
               DateTime.toEpochMillis(waitingCard.createdAt) >=
                 DateTime.toEpochMillis(pendingRuntimeRequest.createdAt))
           ) {

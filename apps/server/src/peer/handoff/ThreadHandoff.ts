@@ -153,10 +153,14 @@ const movedBranch = (handoffId: string, index: number, from: string | null) => {
   return `${HandoffGit.MOVED_BRANCH_PREFIX}${handoffId.slice(0, 8)}/${index + 1}-${slug || "subagent"}`;
 };
 
-// An older peer can omit the group or pin, but must not silently lose the branches.
-const refusesArgument = (failure: OrchestratorMcpFailure, name: string) =>
+// An older peer can omit the group, the pin and the section, but must not silently lose the branches.
+// PeerForwarding puts its own sentence before the peer's refusal.
+export const refusesArgument = (
+  failure: Pick<OrchestratorMcpFailure, "code" | "message">,
+  name: string,
+) =>
   failure.code === "invalid_request" &&
-  /^Invalid parameters for tool 't3_thread_import': Unknown arguments? (.+?)\. Accepted arguments: /
+  /Invalid parameters for tool 't3_thread_import': Unknown arguments? (.+?)\. Accepted arguments: /
     .exec(failure.message)?.[1]
     ?.split(", ")
     .includes(`"${name}"`) === true;
@@ -866,7 +870,9 @@ const make = Effect.gen(function* () {
         ...(subagentBranches.length === 0 ? {} : { subagentBranches }),
         ...(bundle === undefined ? {} : { bundle }),
       };
-      const placement: Pick<OrchestratorMcpThreadImportInput, "group" | "pin"> = {
+      const section = threadSectionOf(thread.tags);
+      const placement: Pick<OrchestratorMcpThreadImportInput, "group" | "pin" | "section"> = {
+        ...(section === null ? {} : { section }),
         ...(thread.group ? { group: thread.group } : {}),
         ...(thread.pinnedAt
           ? { pin: { pinnedAt: thread.pinnedAt, orderKey: thread.pinOrderKey ?? null } }
@@ -884,14 +890,15 @@ const make = Effect.gen(function* () {
       const sendImport = importWith({ ...importArgs, ...placement }).pipe(
         Effect.catchIf(
           (error) =>
-            (refusesArgument(error, "group") || refusesArgument(error, "pin")) &&
+            (["group", "pin", "section"] as const).some((name) => refusesArgument(error, name)) &&
             !refusesArgument(error, "subagentBranches"),
           (error) => {
-            const { group, pin } = placement;
+            const { group, pin, section } = placement;
             return importWith({
               ...importArgs,
               ...(group && !refusesArgument(error, "group") ? { group } : {}),
               ...(pin && !refusesArgument(error, "pin") ? { pin } : {}),
+              ...(section && !refusesArgument(error, "section") ? { section } : {}),
             });
           },
         ),

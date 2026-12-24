@@ -759,6 +759,29 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
     },
   );
 
+  it.effect("stopping a delegated child keeps the question it does not wait on", () => {
+    const parent = Thread.ref("stopped-question-parent");
+    const child = Thread.ref("stopped-question-child");
+    return Story.make({ name: "delegated-stopped-question" })(
+      Story.runningTurn(parent, "Delegate work"),
+      Story.when(Thread.delegate(parent, "Run checks", { as: child })),
+      Story.turnStarts(child, /Run checks/),
+      Story.when(Thread.askWithoutWaiting(child, "ask-child", { question: "Color?", options: [] })),
+      Story.when(Thread.stop(child)),
+      Story.turnInterrupts(child),
+      Story.projection(parent, (p) => assert.equal(p.subagents[0]?.status, "interrupted")),
+      Story.projection(child, (p) =>
+        assert.equal(
+          p.runtimeRequests.find((request) => request.id === "ask-child")?.status,
+          "pending",
+        ),
+      ),
+      // The parent hears that its task stopped.
+      Story.call(Provider.steerTurn, { threadId: parent }),
+      Story.succeed(Provider.steerTurn),
+    );
+  });
+
   it.effect("keeps a finished delegate's session until its detached command ends", () => {
     let commandRunning = true;
     const detachedCommandStory = Story.make({

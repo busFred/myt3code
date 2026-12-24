@@ -40,26 +40,28 @@ const SendToUserTool = Tool.make(SEND_TO_USER_TOOL_NAME, {
   // Claude Code defers MCP tools behind ToolSearch; Anthropic says to declare this from the first request.
   .annotate(Tool.Meta, { "anthropic/alwaysLoad": true });
 
+const cardText = (maxLength: number) => TrimmedNonEmptyString.check(Schema.isMaxLength(maxLength));
+
 const AskUserTool = Tool.make("ask_user", {
   description:
     "Show the user a question card without waiting. Returns at once: go on with your assumption. The answer comes later as a message that repeats the question; a dismissed card sends nothing. If you cannot safely go on without the answer, use your blocking question tool instead.",
   parameters: Schema.Struct({
     questions: Schema.Array(
       Schema.Struct({
-        question: TrimmedNonEmptyString,
-        header: Schema.optional(TrimmedNonEmptyString).annotate({ description: "1-3 words." }),
+        question: cardText(SEND_TO_USER_MAX_LENGTH),
+        header: Schema.optional(cardText(40)).annotate({ description: "1-3 words." }),
         options: Schema.optional(
           Schema.Array(
             Schema.Struct({
-              label: TrimmedNonEmptyString,
-              description: Schema.optional(TrimmedNonEmptyString),
+              label: cardText(200),
+              description: Schema.optional(cardText(500)),
             }),
           ).check(Schema.isMaxLength(9)),
         ).annotate({ description: "The user can always type an answer instead." }),
         multiSelect: Schema.optional(Schema.Boolean),
       }),
     ).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
-    assumption: TrimmedNonEmptyString.annotate({
+    assumption: cardText(1_000).annotate({
       description: "What you do until they answer. Shown on the card.",
     }),
   }),
@@ -86,7 +88,7 @@ const OpenSideChatTool = Tool.make("open_side_chat", {
   description:
     "Open a side chat of this thread that starts with the user's question; an agent answers it there with this thread's context. Only when the user asked for a side chat or picked one on a card: never suggest one. It opens beside this thread if the user has it in front. Give its `link` in your reply, and don't answer the question here too.",
   parameters: Schema.Struct({
-    question: TrimmedNonEmptyString.annotate({
+    question: cardText(SEND_TO_USER_MAX_LENGTH).annotate({
       description: "The user's question or topic, in their words.",
     }),
   }),

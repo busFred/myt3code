@@ -253,11 +253,18 @@ describe("projectThreadAwarenessV2", () => {
     ).toMatchObject({ phase });
   });
 
-  it("reports an async question as input while the run keeps working", () => {
+  it.each([
+    ["running", "running"],
+    ["completed", "completed"],
+    ["failed", "failed"],
+    // Nothing else to report, so the question is what the thread waits for.
+    ["idle", "waiting_for_input"],
+  ] as const)("reports a %s thread with a question it doesn't wait on as %s", (status, phase) => {
     const input = {
       environmentId: "env-1" as EnvironmentId,
       project,
       thread: v2Thread({
+        status,
         pendingRuntimeRequest: {
           id: RuntimeRequestId.make("request-async"),
           kind: "user_input",
@@ -266,10 +273,7 @@ describe("projectThreadAwarenessV2", () => {
         },
       }),
     };
-    expect(projectThreadAwarenessV2(input)).toMatchObject({
-      phase: "waiting_for_input",
-      headline: "Waiting for input",
-    });
+    expect(projectThreadAwarenessV2(input)).toMatchObject({ phase });
   });
 
   it("does not present authentication refreshes as user approvals", () => {

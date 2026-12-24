@@ -783,10 +783,20 @@ it.live("a thread whose subagents were stopped moves with their task and their w
           })),
         ],
       });
+      for (const tag of ["laptop only", "section:release/Area leads"]) {
+        yield* a.orchestrator.dispatch({
+          type: "thread.tag.set",
+          commandId: CommandId.make(`command:tag:${tag}`),
+          threadId,
+          tag: ThreadTag.make(tag),
+          tagged: true,
+        });
+      }
       yield* a.handoff.start({ threadId, environmentId: box.environmentId });
       const moved = (yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff;
       if (moved?.state !== "departed") return yield* Effect.die("the thread did not move");
       const there = yield* idle(b.orchestrator, moved.threadId);
+      expect(there.thread.tags).toEqual(["section:release/Area leads"]);
       const reports = there.messages.find((message) =>
         message.text.includes("Task: SUBAGENT_TASK: bisect the flake"),
       );
@@ -815,6 +825,20 @@ it.live("a thread whose subagents were stopped moves with their task and their w
     }),
   ).pipe(Effect.provide(layerTestHost)),
 );
+
+it("recognizes the arguments an older machine refuses, however the refusal reaches it", () => {
+  const refusal =
+    'Invalid parameters for tool \'t3_thread_import\': Unknown arguments "group", "section". Accepted arguments: source.';
+  for (const message of [
+    refusal,
+    `The linked environment's T3 Code version does not support this call. Update it there. ${refusal}`,
+  ]) {
+    const failure = { code: "invalid_request" as const, message };
+    expect(
+      ["group", "section", "scratch"].map((name) => ThreadHandoff.refusesArgument(failure, name)),
+    ).toEqual([true, true, false]);
+  }
+});
 
 it.live("moves only this No project folder and resumes once after a lost reply", () =>
   Effect.scoped(

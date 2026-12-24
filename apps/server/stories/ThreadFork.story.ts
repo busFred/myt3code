@@ -248,6 +248,78 @@ describe("Spec: Thread Fork, Side Chats & Merge Back", () => {
     );
   });
 
+  it.effect("a side chat with a held message or newer activity stays open", () => {
+    const parent = Thread.ref("settle-held-parent");
+    const second = Thread.ref("settle-newer-parent");
+    const held = Thread.ref("settle-held");
+    const newer = Thread.ref("settle-newer");
+    const open = (thread: typeof parent) =>
+      Story.projection(thread, (p) => assert.notEqual(p.thread.settledOverride, "settled"));
+    return story(
+      Story.runningTurn(parent, "parent work"),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.when(Thread.fork(parent, held, { sideChat: true })),
+      Story.when(Thread.later(held, "a report for later")),
+
+      Story.when(Thread.settle(parent)),
+      Story.call(Provider.unloadThread, { threadId: parent }),
+      Story.succeed(Provider.unloadThread),
+      open(held),
+      Story.runs(held, ["queued:held"]),
+
+      // Automatic settlement dates itself back, here to before the side chat was last used.
+      Story.runningTurn(second, "more parent work"),
+      Story.emit(Provider.turnCompleted(second)),
+      Story.advance("10 minutes"),
+      Story.turnStarts(held, /a report for later/),
+      Story.when(Thread.fork(second, newer, { sideChat: true })),
+      Story.when(Thread.autoSettle(second, { settledMsAgo: 60_000 })),
+      Story.projection(second, (p) => assert.equal(p.thread.settledOverride, "settled")),
+      open(newer),
+    );
+  });
+
+  it.effect("a side chat that never got its context cannot become a session", () => {
+    const parent = Thread.ref("promote-empty-parent");
+    const side = Thread.ref("promote-empty-side");
+    return story(
+      // Opened in the parent's first turn, so only the side chat's own first turn builds its context.
+      Story.runningTurn(parent, "parent work"),
+      Story.when(Thread.fork(parent, side, { sideChat: true })),
+      Story.when(Thread.later(side, "a report for later")),
+      Story.runs(side, ["queued:held"]),
+      Story.when(Thread.promoteSideChat(side)),
+      Story.rejected("OrchestratorDispatchError", /Send a message in this side chat/),
+      Story.when(Thread.cancelQueued(side, 0)),
+      Story.when(Thread.promoteSideChat(side)),
+      Story.rejected("OrchestratorDispatchError", /Send a message in this side chat/),
+
+      Story.when(Thread.send(side, "side question")),
+      Story.turnStarts(side, /side question/),
+      Story.emit(Provider.turnCompleted(side)),
+      Story.when(Thread.promoteSideChat(side)),
+      Story.projection(side, (p) => assert.isUndefined(p.thread.lineage.sideChat)),
+    );
+  });
+
+  it.effect("a side chat with an open guest link cannot become a session", () => {
+    const parent = Thread.ref("promote-guest-parent");
+    const side = Thread.ref("promote-guest-side");
+    return story(
+      Story.runningTurn(parent, "PRIVATE parent work"),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.when(Thread.fork(parent, side, { sideChat: true })),
+      Story.when(Thread.openGuestLink(side, 5)),
+      Story.when(Thread.promoteSideChat(side)),
+      Story.rejected("OrchestratorDispatchError", /guest link/),
+      Story.projection(side, (p) => assert.isTrue(p.thread.lineage.sideChat)),
+      // An expired link shows a guest nothing.
+      Story.advance("6 minutes"),
+      Story.when(Thread.promoteSideChat(side)),
+      Story.projection(side, (p) => assert.isUndefined(p.thread.lineage.sideChat)),
+    );
+  });
+
   it.effect(
     "turns a side chat into a listed fork that keeps its conversation and outlives its parent",
     () => {

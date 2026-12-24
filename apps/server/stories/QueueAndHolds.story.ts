@@ -365,6 +365,29 @@ describe("Spec: Queue and Holds", () => {
     },
   );
 
+  it.effect("an answer an agent gave to an open question is not recorded as the user's", () => {
+    const story = Story.make({ name: "queue-open-question-agent" });
+    const t1 = Thread.ref("queue-open-question-agent");
+    return story(
+      Story.runningTurn(t1, "first"),
+      Story.when(Thread.askWithoutWaiting(t1, "ask-agent", { question: "Color?", options: [] })),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(
+        Thread.respond(t1, "ask-agent", {
+          answers: { "0": "Blue" },
+          createdBy: "agent",
+          creationSource: "mcp",
+        }),
+      ),
+      Story.turnStarts(t1, /not from the user[\s\S]*Blue/),
+      Story.projection(t1, (p) => {
+        const answer = p.messages.find((message) => message.id === "async-answer:ask-agent");
+        assert.equal(answer?.createdBy, "agent");
+        assert.equal(answer?.creationSource, "mcp");
+      }),
+    );
+  });
+
   it.effect("a question asked and answered in one turn reaches the running agent", () => {
     const story = Story.make({ name: "queue-open-question-steer" });
     const t1 = Thread.ref("queue-open-question-steer");

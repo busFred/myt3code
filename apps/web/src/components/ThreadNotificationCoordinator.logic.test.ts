@@ -1,9 +1,12 @@
+import { EnvironmentId, RunId, RuntimeRequestId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { makeThreadFixture } from "../test-fixtures";
 import {
   createThreadNotificationGate,
   isSnoozedForNotification,
   RELEASED_COMPLETION_GRACE_MS,
+  resolveNotificationStatus,
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
 
@@ -165,4 +168,34 @@ describe("isSnoozedForNotification", () => {
   ])("a completion %s is suppressed: %s", (_name, shell, completedAt, now, expected) => {
     expect(isSnoozedForNotification(shell, completedAt, now)).toBe(expected);
   });
+});
+
+it("a question the agent doesn't wait on hides neither a finished nor a failed run", () => {
+  const statusOf = (status: "running" | "completed" | "failed", blocking: boolean) => {
+    const base = makeThreadFixture().source;
+    const at = base.createdAt;
+    const { status: shown, finished } = resolveNotificationStatus(
+      EnvironmentId.make("env"),
+      {
+        ...base,
+        status,
+        latestRunId: RunId.make("run"),
+        activeRunId: status === "running" ? RunId.make("run") : null,
+        latestRunRequestedAt: at,
+        latestRunCompletedAt: status === "running" ? null : at,
+        pendingRuntimeRequest: {
+          id: RuntimeRequestId.make("card"),
+          kind: "user_input",
+          createdAt: at,
+          blocking,
+        },
+      },
+      null,
+    );
+    return [shown, finished];
+  };
+  expect(statusOf("running", false)).toEqual(["input", false]);
+  expect(statusOf("completed", false)).toEqual(["input", true]);
+  expect(statusOf("failed", false)).toEqual(["failed", false]);
+  expect(statusOf("completed", true)).toEqual(["input", false]);
 });
