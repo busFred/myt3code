@@ -18,7 +18,7 @@ import * as DateTime from "effect/DateTime";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 
 /** How often a delegated task goes back to waiting after a refusal before it fails like any run. */
-export const MAX_REFUSED_TASK_ATTEMPTS = 8;
+const MAX_REFUSED_TASK_ATTEMPTS = 8;
 
 const WITHDRAWN = "command:limit-try-withdrawn:";
 
