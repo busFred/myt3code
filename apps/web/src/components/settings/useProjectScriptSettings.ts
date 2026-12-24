@@ -131,8 +131,11 @@ export function useProjectScriptSettings(
         : settings.defaultProjectScripts;
       const nextScripts = transform(current);
       const effectiveScripts = nextScripts ?? settings.defaultProjectScripts;
-      const shared = project ? undefined : everywhere;
-      if (index === 0) shared?.save({ defaultProjectScripts: nextScripts ?? [] });
+      const shared = everywhere;
+      if (index === 0) {
+        if (nextScripts === null) shared?.clear("defaultProjectScripts");
+        else shared?.save({ defaultProjectScripts: nextScripts });
+      }
       const result = shared
         ? AsyncResult.success({ ...settings, defaultProjectScripts: nextScripts ?? [] })
         : await updateSettings({

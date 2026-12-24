@@ -54,7 +54,7 @@ const TRACKER_ICONS: Partial<Record<string, TrackerIcon>> = {
 export function IssueTrackerSettings({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
-  const title = gt`Issue trackers`;
+  const title = gt`Trackers`;
   const query = useEnvironmentQuery(
     issueTrackerEnvironment.connections({ environmentId, input: {} }),
   );
@@ -76,7 +76,7 @@ export function IssueTrackerSettings({ environmentId }: { readonly environmentId
     return (
       <SettingsSection id={searchableSetting("issue-trackers").id} title={title}>
         <SettingsRow
-          title={gt`Could not load issue trackers`}
+          title={gt`Could not load the trackers`}
           description={query.error}
           control={
             <Button size="xs" variant="outline" onClick={query.refresh}>
@@ -206,7 +206,7 @@ function TrackerRow({
             ) : null}
             {tracker.connected && tracker.account === null ? (
               <Badge variant="destructive" size="sm">
-                <T>Credential rejected</T>
+                <T>Key refused</T>
               </Badge>
             ) : null}
           </div>
@@ -240,7 +240,7 @@ function TrackerRow({
                 title={<label htmlFor={inputId}>{tracker.credential.label}</label>}
                 description={
                   <>
-                    <T>Stored on the server.</T>
+                    <T>Kept on this machine.</T>
                     {tracker.credential.helpUrl ? (
                       <>
                         {" "}
@@ -364,7 +364,7 @@ function ProjectBindings({
     <>
       <SettingsRow
         title={gt`Projects`}
-        description={gt`Pick one or more ${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }}s for each project. Their issues list beside the repository's own, and agents file new issues in the first one unless asked for another.`}
+        description={gt`Pick the ${{ tracker: tracker.displayName }} ${{ scope: tracker.scopeNoun }}s of each project. Agents put new issues in the first one.`}
       />
       {projects.map((project) => {
         // A project bound to another tracker or account keeps that binding; this picker shows it unbound.
@@ -388,7 +388,7 @@ function ProjectBindings({
                 >
                   <SelectValue>
                     {value.length === 0
-                      ? gt`Not bound`
+                      ? gt`Not linked`
                       : value
                           .map(
                             (key) => tracker.scopes.find((scope) => scope.key === key)?.name ?? key,

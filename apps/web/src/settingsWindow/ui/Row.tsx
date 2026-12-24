@@ -43,7 +43,7 @@ interface RowProps {
 export function Row({ id, binding, ...props }: RowProps) {
   const setting = id === undefined ? undefined : settingDefinition(id);
   const search = useSettingsSearch();
-  const everywhere = useOptionalSettingsScope()?.everywhere !== undefined;
+  const everywhere = useOptionalSettingsScope()?.everywhere?.ofOnePlace === false;
   const ofOneMachine = use(SectionOfOneMachine);
   if (setting !== undefined && !settingFitsThisComputer(setting)) return null;
   if (search && (id === undefined || !search.ids.has(id))) return null;

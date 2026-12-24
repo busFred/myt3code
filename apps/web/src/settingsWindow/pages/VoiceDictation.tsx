@@ -14,12 +14,13 @@ import {
 import { useClientSettings } from "~/hooks/useSettings";
 import { microphoneOrder, preferredMicrophoneId } from "~/speech/microphoneOrder";
 import { useVoiceTranscriptionDestination } from "~/speech/useEnvironmentSpeechInput";
-import { chooseTranscriptCleanup, useCleanupGrant, useRawAudioChoice } from "~/speech/voiceConsent";
+import { useCleanupGrant } from "~/speech/voiceConsent";
 
 import { useSettingsWindowLocation } from "../location";
 import { PanelContent, PanelRows } from "../PanelRows";
+import { EverywhereRow } from "../everywhere/EverywhereRow";
 import { SelectRow, SwitchRow, useSettingValue } from "../rows";
-import { ButtonControl, SwitchControl, TextAreaControl, TextControl } from "../ui/controls";
+import { ButtonControl, TextAreaControl, TextControl } from "../ui/controls";
 import { Page } from "../ui/Page";
 import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
@@ -119,7 +120,6 @@ function ListeningSection() {
   const microphoneId = useClientSettings((settings) =>
     preferredMicrophoneId(microphoneOrder(settings), microphones),
   );
-  const [rawAudio, setRawAudio] = useRawAudioChoice();
   return (
     <Section id="dictation-listening">
       <Row
@@ -146,10 +146,7 @@ function ListeningSection() {
           { value: "toggle", label: gt`Press to start and stop` },
         ]}
       />
-      <Row
-        id="voice-raw-audio"
-        control={<SwitchControl checked={rawAudio === true} onChange={setRawAudio} />}
-      />
+      <EverywhereRow id="voice-raw-audio" />
     </Section>
   );
 }
@@ -189,10 +186,7 @@ function TidyingSection() {
         setting="speechRemoveFillerWords"
         disabled={destination.device}
       />
-      <Row
-        id="speech-post-processing"
-        control={<SwitchControl checked={cleanup} onChange={chooseTranscriptCleanup} />}
-      />
+      <EverywhereRow id="speech-post-processing" />
       {cleanup ? (
         <>
           <Row

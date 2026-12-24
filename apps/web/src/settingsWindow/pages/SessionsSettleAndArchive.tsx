@@ -9,6 +9,7 @@ import { SnoozePresetsRow } from "~/components/settings/SnoozePresetsSettings";
 
 import { useSettingsWindowLocation } from "../location";
 import { PanelContent } from "../PanelRows";
+import { ScreenPlace } from "../everywhere/screenKind";
 import { Lockable, SwitchRow, useSettingValue } from "../rows";
 import { ButtonControl, NumberControl, SwitchControl } from "../ui/controls";
 import { Page } from "../ui/Page";
@@ -22,9 +23,11 @@ export default function SessionsSettleAndArchive() {
   if (screen?.name === "snooze") {
     return (
       <SubScreen title={gt`Snooze choices`}>
-        <PanelContent id="snooze-options">
-          <SnoozePresetsRow />
-        </PanelContent>
+        <ScreenPlace item={screen.item}>
+          <PanelContent id="snooze-options">
+            <SnoozePresetsRow />
+          </PanelContent>
+        </ScreenPlace>
       </SubScreen>
     );
   }
