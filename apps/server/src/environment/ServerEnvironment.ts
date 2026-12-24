@@ -351,6 +351,7 @@ export const make = Effect.gen(function* () {
       wrappedHistory: true,
       htmlPreviewTheme: true,
       agentFeedback: true,
+      linkedAgentsSwitch: true,
       cloudMintKeyManifests: true,
       telemetryTiers: true,
       wsAckWindow: MAX_SOCKET_ACK_WINDOW,

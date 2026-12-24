@@ -97,6 +97,10 @@ revocation and ceilings hold, not what a full-scope session can do once issued.
   `desktop-bootstrap`, or `desktop-service`, which only the local
   `t3 pair --desktop-service` mints, since it writes the environment's
   database.
+- `allowLinkedAgents` off turns linked agents away from `/mcp`, but a full-access link can still pair
+  a client. The switch is a preference and its help text says so.
+- A machine that was off when another was removed still trusts it until the client that started the
+  removal reaches it. "My machines" shows that until the machine's own lists say otherwise.
 - `filesystem:read` reads anything the server's OS user can read, including
   paths outside projects.
 - Plain HTTP on a LAN or tailnet. T3 Connect devices use it when they can reach

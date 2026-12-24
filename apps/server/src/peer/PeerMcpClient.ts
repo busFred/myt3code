@@ -133,11 +133,11 @@ const fromLinkError = (error: PeerLinkError) =>
         message: error.message,
       });
 
-/** A peer whose links are off, by policy or an older one's Labs beta. Not final: a task there resumes once they are on. */
+/** A peer whose links are off, by its user, policy or an older one's Labs beta. Not final: a task there resumes once they are on. */
 const linkedEnvironmentsOffThere = new OrchestratorMcpFailure({
   code: "orchestration_error",
   message:
-    "The linked environment has linked environments turned off, by its organization's policy or, on an older version, in its Settings → Labs.",
+    "The linked environment does not let agents on other machines work there now: its user switched that off, or its organization's policy does.",
 });
 
 /** A peer that refuses the link: revoked there, or, once the expiry it last named passed, ended. */

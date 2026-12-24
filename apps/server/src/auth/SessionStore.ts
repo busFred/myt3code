@@ -594,6 +594,9 @@ function toClientMetadata(record: {
   };
 }
 
+const proofKeyOf = (proofKeyThumbprint: string | null | undefined) =>
+  proofKeyThumbprint ? { proofKeyThumbprint } : {};
+
 function toAuthClientSession(input: Omit<AuthClientSession, "current">): AuthClientSession {
   return {
     ...input,
@@ -684,6 +687,7 @@ const make = Effect.gen(function* () {
         scopes: row.value.scopes,
         method: row.value.method,
         client: toClientMetadata(row.value.client),
+        ...proofKeyOf(row.value.proofKeyThumbprint),
         issuedAt: row.value.issuedAt,
         expiresAt: row.value.expiresAt,
         lastConnectedAt: row.value.lastConnectedAt,
@@ -866,6 +870,7 @@ const make = Effect.gen(function* () {
           scopes: claims.scopes,
           method: claims.method,
           client,
+          ...proofKeyOf(claims.jkt),
           issuedAt,
           expiresAt: sessionExpiresAt,
           lastConnectedAt: null,
@@ -1315,6 +1320,7 @@ const make = Effect.gen(function* () {
           scopes: row.scopes,
           method: row.method,
           client: toClientMetadata(row.client),
+          ...proofKeyOf(row.proofKeyThumbprint),
           issuedAt: row.issuedAt,
           expiresAt: row.expiresAt,
           lastConnectedAt: row.lastConnectedAt,

@@ -1357,6 +1357,59 @@ it.effect("gives outside clients an upload URL on the origin their request reach
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
+it.effect("refuses only linked agents while agents on other machines are switched off", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const scope = (token: string, linked: boolean): McpInvocationContext.McpInvocationScope => ({
+        environmentId,
+        requestNamespace: `client:${token}`,
+        thread: undefined,
+        client: { sessionId: token, label: token, access: "full-access", linked },
+        capabilities: new Set(["orchestration"]),
+        issuedAt: 1,
+      });
+      const scopes = new Map([
+        ["Bearer linked", scope("linked", true)],
+        ["Bearer outside", scope("outside", false)],
+      ]);
+      const settingsContext = yield* Layer.build(ServerSettings.layerTest());
+      const settings = Context.get(settingsContext, ServerSettings.ServerSettingsService);
+      yield* HttpRouter.serve(
+        McpHttpServer.layerMcpTransport(McpHttpServer.layerToolSearch).pipe(
+          Layer.provide(Layer.succeedContext(settingsContext)),
+          Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
+          Layer.provide(layerSessionRegistry),
+          Layer.provide(
+            Layer.succeed(McpHttpServer.McpClientAuthenticator)({
+              authenticate: (request) =>
+                Effect.succeed(scopes.get(request.headers.authorization ?? "")),
+            }),
+          ),
+        ),
+        { disableListenLog: true, disableLogger: true },
+      ).pipe(Layer.build);
+      const httpClient = yield* HttpClient.HttpClient;
+      const status = (token: string) =>
+        httpClient
+          .post("/mcp", {
+            headers: {
+              accept: "application/json, text/event-stream",
+              authorization: `Bearer ${token}`,
+            },
+            body: HttpBody.text(
+              `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
+              "application/json",
+            ),
+          })
+          .pipe(Effect.map((response) => response.status));
+      expect(yield* status("linked")).toBe(200);
+      yield* settings.updateSettings({ allowLinkedAgents: false });
+      expect(yield* status("linked")).toBe(403);
+      expect(yield* status("outside")).toBe(200);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
 it.effect("offers agent feedback tools only while the setting is on, to every client", () =>
   Effect.scoped(
     Effect.gen(function* () {

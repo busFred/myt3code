@@ -1,0 +1,132 @@
+import { useAtomValue } from "@effect/atom-react";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { AuthAccessWriteScope, type EnvironmentId } from "@t3tools/contracts";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { useEffect } from "react";
+
+import { connectLinkedMachine } from "~/components/LinkedEnvironmentAutoAdd";
+import { environmentCatalog } from "~/connection/catalog";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { environmentPresentations } from "~/state/presentation";
+import { environmentSession, sessionHasScope } from "~/state/session";
+
+import {
+  exclusively,
+  finishRemovals,
+  forgetRemovedMachines,
+  listsLoaded,
+  machineSourcesAtom,
+  retryOpenLinks,
+} from "./machinesState";
+import { mineStore, openLinksStore, removalStore } from "./machinesStore";
+import { removingAtom } from "./removing";
+import { type SignInTries, signInAgainThrough } from "./signInAgain";
+
+/** Connected machines that have said what this client may do there; before that nothing can run. */
+const readyKeyAtom = Atom.make((get) =>
+  [...get(environmentPresentations.presentationsAtom)]
+    .flatMap(([environmentId, machine]) =>
+      machine.connection.phase === "connected" &&
+      sessionHasScope(get(environmentSession.sessionStateAtom(environmentId)), AuthAccessWriteScope)
+        ? [environmentId]
+        : [],
+    )
+    .toSorted()
+    .join("\n"),
+).pipe(Atom.withLabel("machines:ready"));
+
+/** A removal that did not finish on a machine that is on is tried again this often. */
+const REMOVAL_RETRY_MS = 60_000;
+
+/** Machines whose host said this client's sign-in ran out, not that it was signed out. */
+const expiredKeyAtom = Atom.make((get) =>
+  [...get(environmentPresentations.presentationsAtom).keys()]
+    .filter((environmentId) => {
+      const state = AsyncResult.getOrElse(
+        get(environmentCatalog.stateAtom(environmentId)),
+        () => null,
+      );
+      return state?.lastFailure?.failureCause === "session_expired";
+    })
+    .join("\n"),
+).pipe(Atom.withLabel("machines:expired"));
+
+const tries = new Map<EnvironmentId, SignInTries>();
+
+async function signInAgain(environmentId: EnvironmentId): Promise<void> {
+  const mine = new Set(mineStore.read() ?? []);
+  if (!mine.has(environmentId)) return;
+  const unsubscribe = appAtomRegistry.subscribe(machineSourcesAtom, () => {}, { immediate: true });
+  try {
+    await listsLoaded([...mine]);
+    const through = signInAgainThrough({
+      environmentId,
+      expired: appAtomRegistry.get(expiredKeyAtom).split("\n").includes(environmentId),
+      mine,
+      removing: appAtomRegistry.get(removingAtom),
+      sources: appAtomRegistry.get(machineSourcesAtom),
+      tries: tries.get(environmentId),
+      nowMillis: Date.now(),
+    });
+    const label = appAtomRegistry
+      .get(machineSourcesAtom)
+      .find((source) => source.environmentId === environmentId)?.label;
+    if (through === null || label === undefined) return;
+    const count = (tries.get(environmentId)?.count ?? 0) + 1;
+    tries.set(environmentId, { count, lastAt: Date.now() });
+    const result = await connectLinkedMachine(through, {
+      environmentId,
+      label,
+      access: "full-access",
+    }).catch(() => null);
+    if (result?.type !== "connected") return;
+    tries.delete(environmentId);
+    await runAtomCommand(appAtomRegistry, environmentCatalog.retryNow, environmentId, {
+      reportFailure: false,
+    });
+  } finally {
+    unsubscribe();
+  }
+}
+
+/**
+ * Finishes what the user asked for on machines that were off: removals first, then links. Also
+ * signs this client in again where its sign-in ran out. The settings window runs it too, as it can
+ * be open alone; the two take turns.
+ */
+export function MachinesCoordinator() {
+  const ready = useAtomValue(readyKeyAtom);
+  const removals = useAtomValue(removalStore.atom);
+  const hasOpenLinks = useAtomValue(openLinksStore.atom, (pairs) => pairs.length > 0);
+  const expired = useAtomValue(expiredKeyAtom);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- machines connect on their own, and a removal may start in the settings window
+  useEffect(() => {
+    if (removals.length === 0) return;
+    void forgetRemovedMachines();
+    if (ready === "") return;
+    void finishRemovals();
+    const timer = setInterval(() => void finishRemovals(), REMOVAL_RETRY_MS);
+    return () => clearInterval(timer);
+    // Its own progress changes `removals`; only a new one or a new connection starts it again.
+  }, [ready, removals.length]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- links wait for machines that connect on their own
+  useEffect(() => {
+    if (hasOpenLinks && ready !== "") void retryOpenLinks(true);
+  }, [ready, hasOpenLinks]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a host ends a sign-in on its own time, and the machine to ask may connect later
+  useEffect(() => {
+    if (expired === "" || ready === "") return;
+    const run = () => {
+      for (const id of expired.split("\n") as EnvironmentId[])
+        void exclusively(() => signInAgain(id));
+    };
+    run();
+    const timer = setInterval(run, 5 * 60_000);
+    return () => clearInterval(timer);
+  }, [ready, expired]);
+
+  return null;
+}

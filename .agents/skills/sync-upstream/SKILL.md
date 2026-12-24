@@ -114,6 +114,15 @@ Upstream brings these back. After the rebase, run each check from the repo root,
 and paste the output into the report. A renamed file or test means finding the new name and
 updating the check here, not skipping it.
 
+**One machine list, driven by the owner's app:** no server decides who belongs to "My machines",
+and only the client that started a removal finishes it by itself. Expect both files, and no route
+or RPC in the server that names a machine list:
+
+```bash
+ls apps/web/src/settingsWindow/machines/{machineRemoval,sharedRemovals}.ts
+git grep -nE 'my-machines|myMachines|machineRemoval' -- apps/server/src packages/contracts/src
+```
+
 **English only:** no web or desktop catalogs, no catalog scripts, the line in `AGENTS.md`. Expect
 one line, from `AGENTS.md`:
 

@@ -48,6 +48,7 @@ import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoo
 import { DesktopHostRequestNotice } from "../components/cloud/HostRequests";
 import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
 import { LinkedEnvironmentAutoAdd } from "../components/LinkedEnvironmentAutoAdd";
+import { MachinesCoordinator } from "../settingsWindow/machines/MachinesCoordinator";
 import { ChatGptWelcomeCoordinator } from "../components/settings/ChatGptWelcomeCoordinator";
 import { ThemeEditorHost } from "../components/settings/ThemeEditorHost";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
@@ -216,6 +217,7 @@ function RootRouteBranch() {
         <SecretCopyDialogHost />
         <WorktreeLayoutApprovalDialogHost />
         <CustomSnoozeDialogHost />
+        <MachinesCoordinator />
         <Outlet />
         <ThemeEditorHost />
       </>

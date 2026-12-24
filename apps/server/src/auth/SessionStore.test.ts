@@ -656,6 +656,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
       });
       const client = yield* sessions.issue({
         subject: "one-time-token",
+        method: "dpop-access-token",
+        proofKeyThumbprint: "iphone-key",
         scopes: ["orchestration:read"],
         method: "dpop-access-token",
         proofKeyThumbprint: "iphone-key",
