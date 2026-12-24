@@ -13,6 +13,7 @@ import {
   canonicalJsonDigest,
   type ChatAttachment,
   CommandId,
+  isBlockingRuntimeRequest,
   isCompactionCommandMessage,
   isDelegatedAppThread,
   isListedThreadLineage,
@@ -1194,7 +1195,7 @@ const make = Effect.gen(function* () {
     if (
       turns?.supportsActiveSteering !== true ||
       turns.activeSteeringInterruptsTools === true ||
-      target.runtimeRequests.some((request) => request.status === "pending") ||
+      target.runtimeRequests.some(isBlockingRuntimeRequest) ||
       !(yield* isProviderInstanceEnabledForProject({
         projectId: target.thread.projectId,
         instanceId: steerableRun.providerInstanceId,

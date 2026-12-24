@@ -206,6 +206,29 @@ it("stays on an unanswered question or one with pending draft work when the comp
   await expect.element(screen.getByRole("status")).toHaveTextContent("Question 2");
 });
 
+it("frees the composer when a question is set aside, and keeps its answer for later", async () => {
+  await using screen = await render(
+    <PendingRequestsProbe
+      environmentId={EnvironmentId.make("aside-environment")}
+      projection={questionProjection(threadRef.threadId)}
+    />,
+  );
+  expect(screen).toBeDefined();
+  const active = () => requests.activePendingUserInput?.requestId;
+  const toggle = (id: string) => act(() => requests.onToggleUserInput(RuntimeRequestId.make(id)));
+  await act(() => requests.onChangeActivePendingUserInputCustomAnswer("question-0", "Draft"));
+
+  await toggle("second");
+  expect(active()).toBe("second");
+  await toggle("second");
+  expect(active()).toBeUndefined();
+  expect(requests.pendingUserInputs).toHaveLength(2);
+
+  await toggle("first");
+  expect(active()).toBe("first");
+  expect(requests.activePendingDraftAnswers["question-0"]?.customAnswer).toBe("Draft");
+});
+
 it("isolates drafts by environment, thread and request and discards only resolved requests", async () => {
   using _timers = fakeTimers();
   const environmentId = EnvironmentId.make("scope-environment");

@@ -591,7 +591,31 @@ export function derivePendingThreadRequests(
     });
   }
 
-  return { approvals, userInputs };
+  // The agent stands still for a blocking question, so one never waits behind a card that can.
+  return {
+    approvals,
+    userInputs: userInputs.sort(
+      (left, right) =>
+        Number(left.responseMode === "message") - Number(right.responseMode === "message"),
+    ),
+  };
+}
+
+/**
+ * The question the composer answers. Setting a question aside leaves the composer to ordinary
+ * messages, except for one the agent stands still for: that comes back once no other is open.
+ */
+export function activeUserInput<
+  Input extends Pick<ThreadPendingUserInput, "requestId" | "responseMode">,
+>(
+  userInputs: ReadonlyArray<Input>,
+  isSetAside: (requestId: RuntimeRequestId) => boolean,
+): Input | null {
+  return (
+    userInputs.find((input) => !isSetAside(input.requestId)) ??
+    userInputs.find((input) => input.responseMode !== "message") ??
+    null
+  );
 }
 
 export function createQuestionHistoryProjector<

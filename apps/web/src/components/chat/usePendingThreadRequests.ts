@@ -12,6 +12,7 @@ import {
   type UserInputAttachments,
 } from "@t3tools/contracts";
 import {
+  activeUserInput,
   derivePendingThreadRequests,
   questionAnswerModel,
   seedUserInputDraftAnswers,
@@ -58,6 +59,7 @@ import {
   usePendingUserInputAnswers,
   usePendingUserInputQuestionIndex,
   useQuestionAttachmentPreparation,
+  useSetAsideUserInputs,
 } from "../../questionAttachments";
 import {
   derivePendingApprovals,
@@ -346,7 +348,29 @@ export function usePendingThreadRequests(input: {
     pendingRequests.userInputs.length === 0
       ? NO_PENDING_USER_INPUTS
       : derivePendingUserInputs(pendingRequests.userInputs);
-  const activePendingUserInput = pendingUserInputs[0] ?? null;
+  const setAsideKey = (requestId: RuntimeRequestId) =>
+    userInputDraftKey(environmentId, activeThreadId, requestId);
+  const setAsideRequestIds = useSetAsideUserInputs(
+    useShallow((setAside) =>
+      pendingUserInputs.flatMap(({ requestId }) =>
+        setAside[setAsideKey(requestId)] ? [requestId] : [],
+      ),
+    ),
+  );
+  const activePendingUserInput = activeUserInput(pendingUserInputs, (requestId) =>
+    setAsideRequestIds.includes(requestId),
+  );
+  /** Opens a question in place of the one open now, or closes that one, which frees the composer. */
+  const onToggleUserInput = (requestId: RuntimeRequestId) => {
+    const opens = activePendingUserInput?.requestId !== requestId;
+    useSetAsideUserInputs.setState((existing) => {
+      const next = { ...existing };
+      for (const input of pendingUserInputs) next[setAsideKey(input.requestId)] = true;
+      if (opens) delete next[setAsideKey(requestId)];
+      return next;
+    }, true);
+  };
+  const onToggleUserInputStable = useStableCallback(onToggleUserInput);
   const activePendingRequestKey = userInputDraftKey(
     environmentId,
     activeThreadId,
@@ -759,6 +783,7 @@ export function usePendingThreadRequests(input: {
     respondingRequestIds,
     onRespondToApproval: onRespondToApprovalStable,
     onDismissUserInput: onDismissUserInputStable,
+    onToggleUserInput: onToggleUserInputStable,
     onSelectActivePendingUserInputOption: onSelectActivePendingUserInputOptionStable,
     onChangeActivePendingUserInputCustomAnswer,
     onAdvanceActivePendingUserInput,

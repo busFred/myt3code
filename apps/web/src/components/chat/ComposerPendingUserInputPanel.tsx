@@ -27,6 +27,8 @@ import ChatMarkdown from "../ChatMarkdown";
 
 interface PendingUserInputPanelProps {
   pendingUserInputs: PendingUserInput[];
+  /** The question the composer answers; the others show as closed rows. */
+  activeRequestId: RuntimeRequestId | null;
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
   disabled?: boolean;
@@ -36,10 +38,15 @@ interface PendingUserInputPanelProps {
   /** False when the option could not be taken; the panel then does not select it. */
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onDismiss: (requestId: RuntimeRequestId) => void;
+  /** Closes the active question, or opens another in its place. */
+  onToggle: (requestId: RuntimeRequestId) => void;
 }
+
+const NO_ANSWERS: Record<string, PendingUserInputDraftAnswer> = {};
 
 export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserInputPanel({
   pendingUserInputs,
+  activeRequestId,
   cwd,
   threadRef,
   disabled = false,
@@ -48,29 +55,32 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   questionIndex,
   onToggleOption,
   onDismiss,
+  onToggle,
 }: PendingUserInputPanelProps) {
-  if (pendingUserInputs.length === 0) return null;
-  const activePrompt = pendingUserInputs[0];
-  if (!activePrompt) return null;
-
-  return (
-    <ComposerPendingUserInputCard
-      key={activePrompt.requestId}
-      prompt={activePrompt}
-      cwd={cwd}
-      threadRef={threadRef}
-      disabled={disabled}
-      isResponding={respondingRequestIds.includes(activePrompt.requestId)}
-      answers={answers}
-      questionIndex={questionIndex}
-      onToggleOption={onToggleOption}
-      onDismiss={onDismiss}
-    />
-  );
+  return pendingUserInputs.map((prompt) => {
+    const active = prompt.requestId === activeRequestId;
+    return (
+      <ComposerPendingUserInputCard
+        key={prompt.requestId}
+        prompt={prompt}
+        active={active}
+        cwd={cwd}
+        threadRef={threadRef}
+        disabled={disabled}
+        isResponding={respondingRequestIds.includes(prompt.requestId)}
+        answers={active ? answers : NO_ANSWERS}
+        questionIndex={active ? questionIndex : 0}
+        onToggleOption={onToggleOption}
+        onDismiss={onDismiss}
+        onToggle={onToggle}
+      />
+    );
+  });
 });
 
 const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard({
   prompt,
+  active,
   cwd,
   threadRef,
   disabled,
@@ -79,8 +89,10 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   questionIndex,
   onToggleOption,
   onDismiss,
+  onToggle,
 }: {
   prompt: PendingUserInput;
+  active: boolean;
   cwd: string | undefined;
   threadRef: ScopedThreadRef;
   disabled: boolean;
@@ -89,6 +101,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   questionIndex: number;
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onDismiss: (requestId: RuntimeRequestId) => void;
+  onToggle: (requestId: RuntimeRequestId) => void;
 }) {
   const gt = useGT();
   // Message-mode requests remain answerable after their provider turn ends.
@@ -110,7 +123,10 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     (option) =>
       !customAnswerActive && progress.selectedOptionValues.includes(option.value ?? option.label),
   );
-  const isCollapsed = collapsedQuestionId !== null && collapsedQuestionId === activeQuestion?.id;
+  // The agent waits for a blocking question, so closing it keeps the composer as its answer box.
+  const togglesComposer = !active || prompt.responseMode === "message";
+  const isCollapsed =
+    !active || (collapsedQuestionId !== null && collapsedQuestionId === activeQuestion?.id);
 
   if (
     optimisticSingleSelect &&
@@ -211,7 +227,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       open={!isCollapsed}
       data-pending-user-input-options={shortcutOptionCount > 0 ? shortcutOptionCount : undefined}
       onOpenChange={(open) => {
-        setCollapsedQuestionId(open ? null : activeQuestion.id);
+        if (togglesComposer) onToggle(prompt.requestId);
+        else setCollapsedQuestionId(open ? null : activeQuestion.id);
       }}
     >
       <CollapsibleTrigger
@@ -219,7 +236,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         title={
           isCollapsed
             ? gt`Show the question and its options`
-            : gt`Hide the question and its options`
+            : togglesComposer
+              ? gt`Set the question aside to write a message`
+              : gt`Hide the question and its options`
         }
         data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
         className="px-4 py-1.5"

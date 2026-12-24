@@ -551,7 +551,9 @@ export interface ChatComposerProps {
   activePendingApproval: PendingApproval | null;
   pendingApprovals: PendingApproval[];
   onHeldRequestIdsChange: (requestIds: ReadonlySet<string>) => void;
+  /** Every open question; the composer answers `activePendingUserInput`, if any. */
   pendingUserInputs: PendingUserInput[];
+  activePendingUserInput: PendingUserInput | null;
   activePendingIsResponding: boolean;
   respondingRequestIds: RuntimeRequestId[];
 
@@ -629,6 +631,7 @@ export interface ChatComposerProps {
   onInterrupt: () => void;
   onSelectActivePendingUserInputOption: (questionId: string, optionValue: string) => boolean;
   onDismissActivePendingUserInput: (requestId: RuntimeRequestId) => void;
+  onTogglePendingUserInput: (requestId: RuntimeRequestId) => void;
   onPreviousActivePendingUserInputQuestion: () => void;
   onChangeActivePendingUserInputCustomAnswer: (
     questionId: string,
@@ -763,6 +766,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     pendingApprovals,
     onHeldRequestIdsChange,
     pendingUserInputs: incomingPendingUserInputs,
+    activePendingUserInput: incomingActiveUserInput,
     activePendingIsResponding: incomingPendingIsResponding,
     respondingRequestIds,
     runtimeMode,
@@ -802,6 +806,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onInterrupt,
     onSelectActivePendingUserInputOption,
     onDismissActivePendingUserInput,
+    onTogglePendingUserInput,
     onPreviousActivePendingUserInputQuestion,
     onChangeActivePendingUserInputCustomAnswer,
     onProviderModelSelect,
@@ -828,7 +833,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   } = usePendingUserInputDraft({
     environmentId,
     activeThreadId,
-    activePendingUserInput: incomingPendingUserInputs[0] ?? null,
+    activePendingUserInput: incomingActiveUserInput,
     supportsQuestionAttachments,
   });
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -852,10 +857,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     incomingPendingApproval && !heldRequestIds.has(incomingPendingApproval.requestId)
       ? incomingPendingApproval
       : null;
-  const holdingUserInput = incomingPendingUserInputs[0]
-    ? heldRequestIds.has(incomingPendingUserInputs[0].requestId)
+  const holdingUserInput = incomingActiveUserInput
+    ? heldRequestIds.has(incomingActiveUserInput.requestId)
     : false;
-  const pendingUserInputs = holdingUserInput ? [] : incomingPendingUserInputs;
+  const questionCards = holdingUserInput ? [] : incomingPendingUserInputs;
+  const pendingUserInputs =
+    holdingUserInput || incomingActiveUserInput === null ? [] : [incomingActiveUserInput];
   const activePendingProgress = holdingUserInput ? null : incomingPendingProgress;
   const activePendingIsResponding = !holdingUserInput && incomingPendingIsResponding;
   const isLiteralPendingAnswer = activePendingProgress?.activeQuestion?.initialAnswer !== undefined;
@@ -1577,7 +1584,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const isChoiceOnlyPendingQuestion =
     activePendingProgress?.activeQuestion?.allowCustomAnswer === false;
-  const showComposerTopDrawer = pendingUserInputs.length > 0;
+  const showComposerTopDrawer = questionCards.length > 0;
   const showCollapsedMobilePromptRow = isComposerCollapsedMobile;
   const showComposerAttachAction =
     fileStagingLimit !== null &&
@@ -3416,7 +3423,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     fork:
       !isEditingQueuedMessage &&
       pendingApprovals.length === 0 &&
-      incomingPendingUserInputs.length === 0 &&
+      incomingActiveUserInput === null &&
       !composerDraftHasNonPromptContent(composerDraft),
     freshSession: props.onFreshSession !== undefined,
   });
@@ -4912,9 +4919,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
-                {pendingUserInputs.length > 0 ? (
+                {questionCards.length > 0 ? (
                   <ComposerPendingUserInputPanel
-                    pendingUserInputs={pendingUserInputs}
+                    pendingUserInputs={questionCards}
+                    activeRequestId={activePendingUserInput?.requestId ?? null}
                     cwd={gitCwd ?? undefined}
                     threadRef={routeThreadRef}
                     disabled={!canOperateThread}
@@ -4927,6 +4935,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     questionIndex={activePendingQuestionIndex}
                     onToggleOption={onSelectActivePendingUserInputOption}
                     onDismiss={onDismissActivePendingUserInput}
+                    onToggle={onTogglePendingUserInput}
                   />
                 ) : null}
               </ComposerBanner.Root>

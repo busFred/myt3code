@@ -1196,7 +1196,11 @@ const threadStartCommand = Command.make("start", {
   ),
 );
 
-const PendingRequestList = Schema.Struct({ requestIds: Schema.Array(RuntimeRequestId) });
+const WaitingQuestions = Schema.Struct({
+  thread: OrchestratorMcpThreadReadResult.fields.thread.mapFields(
+    Struct.pick(["pendingQuestionRequestIds"]),
+  ),
+});
 const PendingQuestions = Schema.Struct({
   requestId: RuntimeRequestId,
   questions: Schema.Array(
@@ -1251,11 +1255,13 @@ const answerPendingQuestion = Effect.fn("cli.thread.answerPendingQuestion")(func
   threadId: ThreadId,
   message: string,
 ) {
-  const { requestIds } = yield* tools.call(
-    "t3_pending_request",
-    { action: "list", threadId },
-    PendingRequestList,
+  // A question the agent does not wait on takes no message: the thread still reads those.
+  const { thread } = yield* tools.call(
+    "t3_thread_read",
+    { threadId, limit: 1, runLimit: 1 },
+    WaitingQuestions,
   );
+  const requestIds = thread.pendingQuestionRequestIds ?? [];
   const [requestId, ...others] = requestIds;
   if (requestId === undefined) return null;
   if (others.length > 0) {

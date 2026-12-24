@@ -342,15 +342,16 @@ it.effect("send answers the question a thread waits on instead of queuing behind
     let questions: ReadonlyArray<Record<string, unknown>> = [];
     const withSession = provideToolSession((tool, args) => {
       calls.push({ tool, args });
+      if (tool === "t3_thread_read") {
+        return Effect.succeed({
+          structuredContent: { thread: { pendingQuestionRequestIds: ["request-1"] } },
+        });
+      }
       if (tool !== "t3_pending_request") return Effect.die(`unexpected ${tool} call`);
       const action = (args as { readonly action: string }).action;
       return Effect.succeed({
         structuredContent:
-          action === "list"
-            ? { requestIds: ["request-1"] }
-            : action === "read"
-              ? { requestId: "request-1", questions }
-              : { sequence: 7 },
+          action === "read" ? { requestId: "request-1", questions } : { sequence: 7 },
       });
     });
     const send = (message: string) =>
