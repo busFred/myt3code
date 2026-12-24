@@ -2994,6 +2994,10 @@ code {
 
   [data-chat-pane-tabs] {
     align-self: stretch;
+  }
+
+  [data-chat-pane-tabs],
+  [data-chat-pane-tabs] > :is([role="tablist"], [role="group"]) {
     gap: 0;
   }
 

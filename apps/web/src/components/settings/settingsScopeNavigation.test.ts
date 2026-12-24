@@ -92,6 +92,28 @@ describe("settings scope navigation", () => {
     );
   });
 
+  it("ends the preload of a hovered link", async () => {
+    let runs = 0;
+    const root = createRootRoute();
+    const settings = createRoute({
+      getParentRoute: () => root,
+      path: "settings",
+      beforeLoad: (options) => {
+        if (++runs > 5) throw new Error("the redirect came back to itself");
+        redirectSettingsEntry(options);
+      },
+    });
+    const voice = createRoute({ getParentRoute: () => settings, path: "voice" });
+    const home = createRoute({ getParentRoute: () => root, path: "/" });
+    const router = createRouter({
+      routeTree: root.addChildren([home, settings.addChildren([voice])]),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    });
+    await router.load();
+    await router.preloadRoute({ to: "/settings/voice" });
+    expect(runs).toBe(1);
+  });
+
   it("clears a checkout when selecting all environments and all projects", async () => {
     const router = createSettingsRouter();
     await router.navigate({ to: "/settings/general", search: checkoutSearch, hash: "old-setting" });
