@@ -1,3 +1,4 @@
+import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import {
   scopedThreadKey,
   scopeProjectRef,
@@ -51,7 +52,6 @@ import {
   isClientSettingsHydrated,
   subscribeClientSettingsHydration,
   startModelPreferencesMigration,
-  startSharedDeviceSettingsAdoption,
   subscribeClientSettings,
 } from "./hooks/useSettings";
 import { syncBrowserChromeTheme } from "./hooks/useTheme";
@@ -340,10 +340,13 @@ export function startAppServices(): AppRouter {
   startEnvironmentThemeRepaint();
   startThemeBackground();
   startBrowserChromeThemeSync(router);
-  startSharedDeviceSettingsAdoption();
+  void startEverywhereSettings(hostLookup).catch((error) =>
+    console.error("Settings that apply everywhere did not start.", safeErrorLogAttributes(error)),
+  );
   startSshPasswordPromptQueue();
+  startSaveWork();
   // Alerts, drafts, previews and the rest run once, in the window that shows the app.
-  if (!isSettingsWindowPage()) startMainWindowServices(router);
+  if (!isOwnWindowPage()) startMainWindowServices(router);
 
   return router;
 }

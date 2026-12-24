@@ -45,8 +45,8 @@ export function readHostEnvironmentId(): string | null {
   return appAtomRegistry.get(hostEnvironmentIdAtom);
 }
 
-export function startHostEnvironmentLookup(): void {
-  void window.desktopBridge
+export async function startHostEnvironmentLookup(): Promise<void> {
+  await window.desktopBridge
     ?.getHostEnvironmentId?.()
     .then((environmentId) => appAtomRegistry.set(hostEnvironmentIdAtom, environmentId))
     .catch(() => {});

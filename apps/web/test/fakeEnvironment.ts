@@ -643,14 +643,14 @@ export function installFakeEnvironment(
   );
   baseServerConfig = {
     ...config,
-    ...(options?.serverBrowser
-      ? {
-          environment: {
-            ...config.environment,
-            capabilities: { ...config.environment.capabilities, serverBrowser: true },
-          },
-        }
-      : {}),
+    environment: {
+      ...config.environment,
+      capabilities: {
+        ...config.environment.capabilities,
+        ...(options?.serverBrowser ? { serverBrowser: true } : {}),
+        ...(options?.everywhereSettings ? { everywhereSettings: true } : {}),
+      },
+    },
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
   };
   dispatched = [];

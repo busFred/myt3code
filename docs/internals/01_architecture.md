@@ -22,10 +22,19 @@ but its renderer follows the same boundary.
 
 ## Settings ownership
 
-Client preferences live in the current client; environment defaults and project overrides live on
-their owning server. An unavailable settings target must never fall back to another environment.
-**All environments** is an explicit bulk edit of currently connected servers, not a durable global
-default or sync promise.
+A setting applies everywhere unless a machine or project has its own value. Each server keeps the
+dated values in `everywhere`; its other fields hold what applies there, so code and the phone apps
+read those. Apps and linked servers carry newer values to machines that were off.
+[`everywhereSettings.ts`](../../packages/shared/src/everywhereSettings.ts) holds the rules:
+
+- The newest value wins. A project's beats a machine's, a machine's beats everywhere.
+- A machine that meets a setting for the first time follows only if it held the common value
+  (`base`). Otherwise its value becomes its difference, so an update never changes a machine.
+- A write without `everywhere` (phone app, older app, agent, hand edit) is a difference for that
+  machine or project.
+- `SERVER_SETTINGS` lists what a server shares; `STAYS_HERE` in `everywhereStore.ts` lists what an
+  app keeps. Never share sign-ins, secrets, network access, folders or hardware. An entry needs the
+  same rights as an ordinary write of its setting.
 
 ## Durable intent and side effects
 

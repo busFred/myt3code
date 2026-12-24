@@ -250,6 +250,17 @@ function revertFailedClientSettingsPatch(
   });
 }
 
+type ClientSettingsPatchListener = (
+  patch: ClientSettingsPatch,
+  previous: Readonly<Record<string, unknown>>,
+) => void;
+let clientSettingsPatchListener: ClientSettingsPatchListener | null = null;
+
+/** Hears each change made in this window, with the values it replaces. */
+export function setClientSettingsPatchListener(listener: ClientSettingsPatchListener): void {
+  clientSettingsPatchListener = listener;
+}
+
 export function persistClientSettingsPatch(
   patch: ClientSettingsPatch,
   persist: (settings: ClientSettings) => Promise<void> = defaultClientSettingsPersistence,
@@ -265,6 +276,7 @@ export function persistClientSettingsPatch(
   } else {
     replaceClientSettingsSnapshot({ ...getClientSettingsSnapshot(), ...patch });
   }
+  clientSettingsPatchListener?.(patch, previous ?? {});
   return enqueueClientSettingsPersistence(async () => {
     if (deferPatch) {
       try {
@@ -957,7 +969,7 @@ function sharedStorageSetting<T>(key: string, fallback: T, schema: Schema.Codec<
 }
 
 const isAppearanceMode = Schema.is(Schema.Literals(["light", "dark", "system"]));
-const shareableLocalSettings = {
+export const shareableLocalSettings = {
   appearanceMode: {
     isValid: isAppearanceMode,
     read: () => getThemeSnapshot().appearanceMode,
@@ -1110,7 +1122,9 @@ export async function prepareDeviceSettingsShare(
   };
 }
 
-export function startSharedDeviceSettingsAdoption() {
+export function startSharedDeviceSettingsAdoption(
+  adoptEntry: (key: SharedDeviceSettingKey, entry: SharedDeviceSettingEntry) => void,
+) {
   const invalid = new Set<string>();
   const reportFailure = (error: unknown) => {
     console.error(`${CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE} shared settings adoption failed`, {
@@ -1119,7 +1133,7 @@ export function startSharedDeviceSettingsAdoption() {
   };
   let pending = false;
   let running = false;
-  const adopt = async () => {
+  const adopt = () => {
     while (pending) {
       pending = false;
       const entries = newestSharedDeviceSettings(
@@ -1127,41 +1141,13 @@ export function startSharedDeviceSettingsAdoption() {
         readDeviceSettingReceipt,
         invalid,
       );
-      const clientEntries: Array<[SharedDeviceSettingKey, SharedDeviceSettingEntry]> = [];
       for (const [key, entry] of entries) {
         try {
-          if (entry.setAt <= readDeviceSettingReceipt(key)) continue;
-          if (entry.value === null) {
-            recordAppliedDeviceSetting(key, entry.setAt);
-          } else if (isShareableLocalSetting(key)) {
-            if (shareableLocalSettings[key].apply(entry.value))
-              recordAppliedDeviceSetting(key, entry.setAt);
-          } else {
-            clientEntries.push([key, entry]);
-          }
+          recordAppliedDeviceSetting(key, entry.setAt);
+          adoptEntry(key, entry);
         } catch (error) {
           reportFailure(error);
         }
-      }
-      if (clientEntries.length > 0) {
-        await enqueueClientSettingsPersistence(async () => {
-          await ensureClientSettingsHydrated();
-          const unapplied = clientEntries.filter(
-            ([key, entry]) => entry.setAt > readDeviceSettingReceipt(key),
-          );
-          if (unapplied.length === 0) return;
-          const patch = Object.fromEntries(unapplied.map(([key, entry]) => [key, entry.value]));
-          const previous = snapshotKeys(Object.keys(patch));
-          const next = { ...getClientSettingsSnapshot(), ...patch };
-          replaceClientSettingsSnapshot(next);
-          try {
-            await defaultClientSettingsPersistence(next);
-          } catch (error) {
-            revertFailedClientSettingsPatch(patch, previous);
-            throw error;
-          }
-          for (const [key, entry] of unapplied) recordAppliedDeviceSetting(key, entry.setAt);
-        }).catch(reportFailure);
       }
     }
     running = false;
@@ -1170,7 +1156,7 @@ export function startSharedDeviceSettingsAdoption() {
     pending = true;
     if (running) return;
     running = true;
-    queueMicrotask(() => void adopt());
+    queueMicrotask(adopt);
   };
   appAtomRegistry.subscribe(sharedDevicePublicationsAtom, schedule, { immediate: true });
   appAtomRegistry.subscribe(pendingDeviceSettingsSharesAtom, schedule);

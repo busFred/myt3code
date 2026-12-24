@@ -1,0 +1,449 @@
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import {
+  canonicalizeJson,
+  type EnvironmentId,
+  EverywhereEntry,
+  type EverywhereSettings,
+  isSharedDeviceSettingTimeAllowed,
+  ReadableEverywhereSettings,
+  requiredScopesForServerSettingsPatch,
+} from "@t3tools/contracts";
+import {
+  ClientSettingsFields,
+  type ClientSettings,
+  type ClientSettingsPatch,
+  DEFAULT_CLIENT_SETTINGS,
+} from "@t3tools/contracts/settings";
+import {
+  EVERYWHERE,
+  type EverywhereScope,
+  everywhereKey,
+  isClientSetting,
+  keepOwnValues,
+  mergeEverywhere,
+  newerEntries,
+  serverSettingPatch,
+  setEverywhereEntry,
+  valueOnMachine,
+} from "@t3tools/shared/everywhereSettings";
+import * as Schema from "effect/Schema";
+import { Atom } from "effect/reactivity";
+
+import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "~/appearanceFonts";
+import { isElectron } from "~/env";
+import { isLoopbackHostname } from "~/environments/primary/target";
+import { HIDDEN_NAVIGATION_ENTRIES_STORAGE_KEY } from "~/hooks/useHiddenNavigationEntries";
+import {
+  readLocalStorageValue,
+  subscribeLocalStorageKey,
+  writeLocalStorageValue,
+} from "~/hooks/useLocalStorage";
+import {
+  ensureClientSettingsHydrated,
+  getClientSettings,
+  persistClientSettingsPatch,
+  setClientSettingsPatchListener,
+  shareableLocalSettings,
+  startSharedDeviceSettingsAdoption,
+} from "~/hooks/useSettings";
+import { subscribeTheme } from "~/hooks/useTheme";
+import { ensureLocalApi } from "~/localApi";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { readEnvironments } from "~/state/environments";
+import { environmentSummaries } from "~/state/presentation";
+import { hostEnvironmentIdAtom, primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import { serverEnvironment } from "~/state/server";
+import { readEnvironmentScope } from "~/state/session";
+import { environmentThemeDefinitionsAtom } from "~/themePalette";
+
+import { commonValue, type EverywhereMachine } from "./scopes";
+
+type Json = Schema.Json;
+
+/**
+ * An app's settings that stay on it. All others apply everywhere, also ones added later: leave out
+ * hardware, sign-ins, folders, notes about what this app already showed, and lists keyed by ids
+ * that mean something on one machine only.
+ */
+const STAYS_HERE = new Set<string>([
+  "appearanceDefaultsVersion",
+  "onboardingCompletedAt",
+  "githubStarPromptDismissed",
+  "labsWarningAccepted",
+  "language",
+  // Kept on each server.
+  "favorites",
+  "providerModelPreferences",
+  "voiceMicrophone",
+  "voiceMicrophones",
+  "readAloud",
+  "browserProfiles",
+  "browserDefaultProfileId",
+  "snapShotEnabled",
+  "snapShotShortcut",
+  "autoAddLinkedEnvironments",
+  "loadBalancingEnabled",
+  "loadBalancingWeights",
+  "pullRequestMergeMethodOverrides",
+  "sidebarProjectGroupingOverrides",
+  // Agents set this one for T3's own layout, with a date of its own.
+  "sidebarRowLayout",
+  "sidebarRowLayoutSetAt",
+] satisfies Array<keyof ClientSettings>);
+
+const clientValueChecks = new Map(
+  Object.entries(ClientSettingsFields.fields)
+    .filter(([key]) => !STAYS_HERE.has(key))
+    .map(([key, schema]) => [key, Schema.is(schema)]),
+);
+
+type LocalKey = keyof typeof shareableLocalSettings;
+const isLocalKey = (key: string): key is LocalKey => Object.hasOwn(shareableLocalSettings, key);
+const clientSetting = (key: string) => `client.${key}`;
+const clientKey = (setting: string) => setting.slice("client.".length);
+
+export function readClientSetting(setting: string): Json | undefined {
+  const key = clientKey(setting);
+  if (!isClientSetting(setting)) return undefined;
+  if (isLocalKey(key)) return shareableLocalSettings[key].read() as Json;
+  return clientValueChecks.has(key)
+    ? (getClientSettings()[key as keyof ClientSettings] as Json)
+    : undefined;
+}
+
+const startValues = new Map<string, Json>();
+const defaultOf = (setting: string) =>
+  startValues.get(setting) ??
+  (DEFAULT_CLIENT_SETTINGS[clientKey(setting) as keyof ClientSettings] as Json | undefined);
+
+const STORAGE_KEY = "t3code:everywhere:v1";
+const Stored = Schema.Struct({
+  entries: ReadableEverywhereSettings,
+  /** This app was installed with everywhere: what is still at its default follows. */
+  isNew: Schema.Boolean,
+});
+const NOTHING_STORED: typeof Stored.Type = { entries: {}, isNew: false };
+
+/** This app's copy, kept so that it also carries changes to machines that were off. */
+export const everywhereEntriesAtom = Atom.make<EverywhereSettings>({}).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("web-everywhere-entries"),
+);
+
+let isNew = false;
+let started = false;
+
+/** Which machine this app counts as. Null in a browser that may run on any computer. */
+export function thisMachineId(): string | null {
+  const primary = appAtomRegistry.get(primaryEnvironmentIdAtom);
+  if (isElectron) return primary ?? appAtomRegistry.get(hostEnvironmentIdAtom);
+  return isLoopbackHostname(window.location.hostname) ? primary : null;
+}
+
+export const readEntries = () => appAtomRegistry.get(everywhereEntriesAtom);
+
+const connectedPublicationsAtom = Atom.make((get) =>
+  get(environmentSummaries.connectedEnvironmentIdsAtom).flatMap((environmentId) => {
+    const config = get(serverEnvironment.configValueAtom(environmentId));
+    return config?.environment.capabilities.everywhereSettings === true
+      ? [{ environmentId, entries: config.settings.everywhere }]
+      : [];
+  }),
+).pipe(Atom.withLabel("web-everywhere-publications"));
+
+// Per connection, what was already sent, so a server that refuses an entry is not asked again.
+const sent = new Map<EnvironmentId, EverywhereSettings>();
+
+function sendNewer(): void {
+  const publications = appAtomRegistry.get(connectedPublicationsAtom);
+  const connected = new Set(publications.map(({ environmentId }) => environmentId));
+  for (const environmentId of sent.keys()) {
+    if (!connected.has(environmentId)) sent.delete(environmentId);
+  }
+  const now = Date.now();
+  for (const { environmentId, entries } of publications) {
+    const before = sent.get(environmentId) ?? {};
+    const newer = Object.fromEntries(
+      Object.entries(newerEntries(newerEntries(readEntries(), entries), before)).filter(
+        ([key, entry]) =>
+          isSharedDeviceSettingTimeAllowed(entry.setAt, now) &&
+          requiredScopesForServerSettingsPatch({ everywhere: { [key]: entry } }).every((scope) =>
+            readEnvironmentScope(environmentId, scope),
+          ),
+      ),
+    );
+    if (Object.keys(newer).length === 0) continue;
+    sent.set(environmentId, { ...before, ...newer });
+    void runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.updateSettings,
+      { environmentId, input: { patch: { everywhere: newer } } },
+      { reportFailure: false },
+    ).then((result) => {
+      // Tried again with the next change or connection.
+      if (result._tag === "Failure") sent.delete(environmentId);
+    });
+  }
+}
+
+/** The changes this module makes itself are not choices to record. */
+let applying = false;
+const lastLocalValues = new Map<LocalKey, string>();
+
+function applyHere(): void {
+  const entries = readEntries();
+  const machineId = thisMachineId();
+  const patch: Record<string, unknown> = {};
+  applying = true;
+  try {
+    for (const setting of Object.keys(entries)) {
+      if (!isClientSetting(setting) || setting.includes("@")) continue;
+      const key = clientKey(setting);
+      const value = valueOnMachine(entries, setting, machineId);
+      const current = readClientSetting(setting);
+      if (value === undefined || current === undefined) continue;
+      if (canonicalizeJson(value) === canonicalizeJson(current)) continue;
+      if (isLocalKey(key)) {
+        shareableLocalSettings[key].apply(value);
+        lastLocalValues.set(key, canonicalizeJson(shareableLocalSettings[key].read()));
+      } else if (clientValueChecks.get(key)?.(value)) patch[key] = value;
+    }
+    if (Object.keys(patch).length > 0) {
+      void persistClientSettingsPatch(patch as ClientSettingsPatch);
+    }
+  } finally {
+    applying = false;
+  }
+}
+
+function commit(entries: EverywhereSettings): void {
+  if (entries !== readEntries()) {
+    appAtomRegistry.set(everywhereEntriesAtom, entries);
+    writeLocalStorageValue(STORAGE_KEY, { entries, isNew }, NOTHING_STORED, Stored, {
+      keepRejected: true,
+    });
+  }
+  applyHere();
+  sendNewer();
+}
+
+/** Newer entries from servers or another window. */
+function take(incoming: EverywhereSettings): void {
+  const known = readEntries();
+  const merged = mergeEverywhere(known, incoming, Date.now());
+  const machineId = thisMachineId();
+  commit(
+    merged === known || machineId === null
+      ? merged
+      : keepOwnValues({
+          known,
+          entries: merged,
+          machineId,
+          read: readClientSetting,
+          defaultOf: isNew ? defaultOf : undefined,
+        }),
+  );
+}
+
+const readStored = () => readLocalStorageValue(STORAGE_KEY, NOTHING_STORED, Stored);
+
+/** Another window may have written since this one last read. */
+const latestEntries = () => mergeEverywhere(readEntries(), readStored().entries, Date.now());
+
+/**
+ * A setting changed in the app itself, such as the theme from the command palette: it applies
+ * everywhere, or to this machine when that has its own value.
+ */
+function recordHere(key: string, value: Json, before: Json | undefined): void {
+  const setting = clientSetting(key);
+  const entries = latestEntries();
+  const machineId = thisMachineId();
+  const current = valueOnMachine(entries, setting, machineId);
+  if (current !== undefined && canonicalizeJson(current) === canonicalizeJson(value)) return;
+  const differs =
+    machineId !== null &&
+    entries[everywhereKey(setting, { kind: "machine", id: machineId })]?.value !== undefined;
+  commit(
+    setEverywhereEntry(
+      entries,
+      setting,
+      differs ? { kind: "machine", id: machineId } : EVERYWHERE,
+      value,
+      { now: Date.now(), base: before },
+    ),
+  );
+}
+
+function recordLocalChange(key: LocalKey): void {
+  const value = shareableLocalSettings[key].read() as Json;
+  const text = canonicalizeJson(value);
+  const before = lastLocalValues.get(key);
+  if (before === text) return;
+  lastLocalValues.set(key, text);
+  if (!applying) recordHere(key, value, before === undefined ? undefined : JSON.parse(before));
+}
+
+const isEntry = Schema.is(EverywhereEntry);
+
+/**
+ * Runs `adopt`, which takes a theme an agent set on a server, and dates the change as the agent's,
+ * so a choice someone made since then stays.
+ */
+export function adoptAsOf<A>(setAt: string, adopt: () => A): A {
+  if (!started) return adopt();
+  applying = true;
+  let result: A;
+  try {
+    result = adopt();
+  } finally {
+    applying = false;
+  }
+  const changed: Record<string, EverywhereEntry> = {};
+  for (const key of ["theme", "appearanceMode"] as const) {
+    const value = shareableLocalSettings[key].read() as Json;
+    const text = canonicalizeJson(value);
+    if (lastLocalValues.get(key) === text) continue;
+    lastLocalValues.set(key, text);
+    const entry = { value, setAt };
+    if (isEntry(entry)) changed[clientSetting(key)] = entry;
+  }
+  if (Object.keys(changed).length > 0) take(changed);
+  return result;
+}
+
+const machinesNow = (): ReadonlyArray<EverywhereMachine> =>
+  readEnvironments().map(({ environmentId, label, connection, serverConfig }) => ({
+    id: environmentId,
+    label,
+    settings: connection.phase === "connected" ? (serverConfig?.settings ?? null) : null,
+    // Unknown while it was never connected; then the entry waits until it can take it.
+    keepsEverywhere:
+      serverConfig == null || serverConfig.environment.capabilities.everywhereSettings === true,
+  }));
+
+/** An older version keeps only its own values; it is set with an ordinary patch while connected. */
+function setOlderMachine(environmentId: EnvironmentId, setting: string, value: Json): void {
+  const patch = serverSettingPatch(setting, value);
+  if (patch === null) return;
+  void runAtomCommand(
+    appAtomRegistry,
+    serverEnvironment.updateSettings,
+    { environmentId, input: { patch } },
+    { reportFailure: true },
+  );
+}
+
+/** Sets `setting` everywhere. Machines and projects with their own value keep it. */
+export function setEverywhere(setting: string, value: Json): void {
+  setDifference(setting, EVERYWHERE, value);
+}
+
+/** Gives one machine or project its own value; `undefined` makes it the same as everywhere. */
+export function setDifference(
+  setting: string,
+  scope: EverywhereScope,
+  value: Json | undefined,
+): void {
+  const machines = machinesNow();
+  const now = Date.now();
+  let entries = latestEntries();
+  const before =
+    entries[setting]?.value ??
+    (isClientSetting(setting)
+      ? readClientSetting(setting)
+      : commonValue(setting, machines, thisMachineId()));
+
+  const target = scope.kind === "machine" ? machines.find(({ id }) => id === scope.id) : undefined;
+  if (target !== undefined && !target.keepsEverywhere && !isClientSetting(setting)) {
+    const next = value === undefined ? before : value;
+    if (next !== undefined) setOlderMachine(target.id, setting, next);
+    return;
+  }
+  if (scope.kind === "everywhere") {
+    // With one machine there is nothing to differ from.
+    const only = machines.length === 1 ? machines[0] : undefined;
+    const own = only && everywhereKey(setting, { kind: "machine", id: only.id });
+    if (only && own && entries[own]?.value !== undefined) {
+      entries = setEverywhereEntry(entries, setting, { kind: "machine", id: only.id }, undefined, {
+        now,
+      });
+    }
+  } else if (entries[setting] === undefined && before !== undefined) {
+    // "The same" needs something to be the same as.
+    entries = setEverywhereEntry(entries, setting, EVERYWHERE, before, { now, base: before });
+  }
+  commit(setEverywhereEntry(entries, setting, scope, value, { now, base: before }));
+
+  if (scope.kind !== "everywhere" || value === undefined || before === undefined) return;
+  for (const machine of machines) {
+    if (machine.keepsEverywhere || machine.settings === null) continue;
+    const own = commonValue(setting, [machine], null);
+    if (own !== undefined && canonicalizeJson(own) === canonicalizeJson(before)) {
+      setOlderMachine(machine.id, setting, value);
+    }
+  }
+}
+
+/** Runs for the life of the page. */
+export async function startEverywhereSettings(hostLookup: Promise<unknown>): Promise<void> {
+  // Which computer this is decides whose values are kept, and unread settings look like defaults.
+  await hostLookup;
+  await ensureClientSettingsHydrated();
+  const hasStored = window.localStorage.getItem(STORAGE_KEY) !== null;
+  const stored = readStored();
+  isNew = hasStored
+    ? stored.isNew
+    : (await ensureLocalApi().persistence.getClientSettings()) === null;
+  appAtomRegistry.set(everywhereEntriesAtom, stored.entries);
+  if (!hasStored) {
+    writeLocalStorageValue(STORAGE_KEY, { entries: {}, isNew }, NOTHING_STORED, Stored);
+  }
+  for (const key of Object.keys(shareableLocalSettings).filter(isLocalKey)) {
+    const value = shareableLocalSettings[key].read() as Json;
+    lastLocalValues.set(key, canonicalizeJson(value));
+    startValues.set(clientSetting(key), value);
+  }
+  started = true;
+
+  setClientSettingsPatchListener((patch, previous) => {
+    if (applying) return;
+    for (const [key, value] of Object.entries(patch)) {
+      if (clientValueChecks.has(key)) recordHere(key, value as Json, previous[key] as Json);
+    }
+  });
+  subscribeTheme(() => {
+    recordLocalChange("theme");
+    recordLocalChange("appearanceMode");
+  });
+  subscribeLocalStorageKey(HIDDEN_NAVIGATION_ENTRIES_STORAGE_KEY, () =>
+    recordLocalChange("hiddenNavigationEntries"),
+  );
+  subscribeLocalStorageKey(TYPOGRAPHY_ADVANCED_STORAGE_KEY, () =>
+    recordLocalChange("typographyAdvanced"),
+  );
+  subscribeLocalStorageKey(STORAGE_KEY, () => {
+    const { entries } = readStored();
+    if (Object.keys(newerEntries(entries, readEntries())).length > 0) take(entries);
+  });
+  // A machine on an older version still shares once, with "Use on all my devices".
+  // It replaces what this app holds, so that counts as the common value.
+  startSharedDeviceSettingsAdoption((key, { value, setAt }) => {
+    const setting = clientSetting(key);
+    const base = readClientSetting(setting);
+    if (value === null || base === undefined) return;
+    take({ [setting]: { value, setAt, base } });
+  });
+  appAtomRegistry.subscribe(
+    connectedPublicationsAtom,
+    (publications) =>
+      take(
+        publications.reduce<EverywhereSettings>(
+          (all, { entries }) => mergeEverywhere(all, entries, Date.now()),
+          {},
+        ),
+      ),
+    { immediate: true },
+  );
+  // A theme can only apply once its definition arrived.
+  appAtomRegistry.subscribe(environmentThemeDefinitionsAtom, applyHere);
+}
