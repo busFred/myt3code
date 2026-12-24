@@ -44,6 +44,12 @@ import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskServ
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
+const PausedChecks = {
+  pausedScheduledTasks: Schema.optional(
+    Schema.Array(Schema.Struct({ scheduledTaskId: ScheduledTaskId, title: Schema.String })),
+  ),
+};
+
 const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
   description:
     "Pin, snooze, settle, archive, or mark a thread unread. Omit `threadId` for this thread, `snoozedUntil` to never wake. This thread settles or archives at turn end; a failed turn or queued message cancels it. Settling a thread settles its idle side chats. Settling or archiving pauses its repeating scheduled tasks until it reopens; the result lists them. promote_side_chat turns a side chat into a session of its own. set_section with `section.name` lists a thread in that section under the session that owns `section.key`; without a name, the thread owns that key's sections. clear_section undoes either.",
@@ -68,15 +74,16 @@ const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
     section: Schema.optional(ThreadSection),
   }),
   success: Schema.Union([
-    OrchestrationV2DispatchCommandResult,
-    Schema.Struct({ settlesWhenTurnEnds: Schema.Literal(true) }),
-    Schema.Struct({ archivesWhenTurnEnds: Schema.Literal(true) }),
+    Schema.Struct({ ...OrchestrationV2DispatchCommandResult.fields, ...PausedChecks }),
+    Schema.Struct({ settlesWhenTurnEnds: Schema.Literal(true), ...PausedChecks }),
+    Schema.Struct({ archivesWhenTurnEnds: Schema.Literal(true), ...PausedChecks }),
   ]),
   failure: OrchestratorMcpFailure,
   failureMode: "return" as const,
   dependencies: [
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
+    ScheduledTaskService.ScheduledTaskService,
     SecureRandom.SecureRandom,
   ],
 })
