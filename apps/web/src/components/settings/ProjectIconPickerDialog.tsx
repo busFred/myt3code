@@ -1,4 +1,5 @@
 import { deriveProjectIdentity } from "../../projectIdentity";
+import { readProjectColor } from "../../state/projectColors";
 import { textDirection } from "~/textDirection";
 import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts/project";
 import { T, useGT, useMessages } from "gt-react";
@@ -54,7 +55,10 @@ export function initialProjectIconDraft(
   return {
     mode: current?.kind ?? "lucide",
     iconName: current?.kind === "lucide" ? current.name : DEFAULT_ICON,
-    color: current && current.kind !== "emoji" ? current.color : automatic.color,
+    color:
+      current && current.kind !== "emoji"
+        ? current.color
+        : (readProjectColor(name) ?? automatic.color),
     letters: current?.kind === "monogram" ? current.text : automatic.monogram,
     emoji: current?.kind === "emoji" ? current.emoji : "💻",
   };

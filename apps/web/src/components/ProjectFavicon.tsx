@@ -11,6 +11,7 @@ import { createElement, lazy, Suspense, useState } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
 import { projectFaviconUrlAtom, refreshProjectFaviconUrl } from "../state/assets";
+import { useProjectIconColor } from "../state/projectColors";
 import { deriveProjectIdentity } from "../projectIdentity";
 import { projectIconColorClassName } from "../projectIconColors";
 import { ProjectMonogram } from "./ProjectMonogram";
@@ -219,6 +220,15 @@ function AutomaticProjectFavicon(input: ProjectFaviconProps) {
   );
 }
 
+function AutomaticProjectMonogram(props: {
+  readonly title: string;
+  readonly className?: string | undefined;
+}) {
+  const identity = deriveProjectIdentity(props.title);
+  const color = useProjectIconColor(props.title) ?? identity.color;
+  return <ProjectMonogram text={identity.monogram} color={color} className={props.className} />;
+}
+
 function ProjectFaviconFallback({
   className,
   icon: Icon,
@@ -231,10 +241,7 @@ function ProjectFaviconFallback({
   readonly projectName?: string | undefined;
 }) {
   if (projectName && projectName.trim().length > 0) {
-    const identity = deriveProjectIdentity(projectName);
-    return (
-      <ProjectMonogram text={identity.monogram} color={identity.color} className={className} />
-    );
+    return <AutomaticProjectMonogram title={projectName} className={className} />;
   }
 
   if (emoji) {

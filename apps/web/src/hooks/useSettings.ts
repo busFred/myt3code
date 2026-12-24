@@ -920,6 +920,7 @@ const shareableClientSettings = Struct.pick(ClientSettingsFields.fields, [
   "notificationMode",
   "panelAnimationDurationMs",
   "persistComposerContextStrip",
+  "projectColorMode",
   "screenReaderAnnouncements",
   "screenReaderWindowTitle",
   "sendShortcut",

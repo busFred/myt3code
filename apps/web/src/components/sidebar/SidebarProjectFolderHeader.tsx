@@ -13,6 +13,7 @@ import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { projectIconColorClassName } from "../../projectIconColors";
 import { projectAccentColor } from "../../projectIdentity";
+import { useProjectRowColors } from "../../state/projectColors";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -156,6 +157,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const nameHint = cutOffName === group.displayName ? group.displayName : null;
   const count = props.sessionCount ?? (collapsed ? hiddenThreads.length : 0);
   const hasCount = count > 0;
+  const rowColors = useProjectRowColors();
   const iconFallbacks = groupIconFallbacks(group.memberProjects, group);
   return (
     <li
@@ -171,10 +173,13 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           "pointer-events-none absolute inset-0 rounded-(--control-radius)",
           group.isScratch
             ? "border border-dashed border-sidebar-muted-foreground/50"
-            : cn(
-                "bg-current opacity-15",
-                projectIconColorClassName(projectAccentColor([group, ...iconFallbacks])),
-              ),
+            : rowColors &&
+                cn(
+                  "bg-current opacity-15",
+                  projectIconColorClassName(
+                    projectAccentColor([group, ...iconFallbacks], rowColors),
+                  ),
+                ),
         )}
       />
       <SharedTooltipTrigger
