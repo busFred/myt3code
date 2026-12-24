@@ -296,6 +296,13 @@ grep -A5 '^\[data-app-sidebar\],' apps/web/src/index.css | grep -c 'user-select:
 grep -c 'data-window-fullscreen' apps/web/src/index.css
 ```
 
+**Queued messages** always show Send now, Edit and Remove as icons, also in the folded card: nothing
+appears or moves on hover, and shortcuts are only in the hints. Expect `0`:
+
+```bash
+grep -cE 'group-hover/queued|<Kbd' apps/web/src/components/chat/QueuedRunsControl.tsx
+```
+
 **`t3 update` asks one question** for the service and the desktop app together. Expect one line:
 
 ```bash
