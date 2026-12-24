@@ -29,6 +29,13 @@ export default function SessionsSendingMessages() {
           min={1}
           max={60}
         />
+        <NumberRow
+          id="subagent-result-hold"
+          setting="subagentResultHoldMinutes"
+          unit={gt`minutes`}
+          min={0}
+          max={60}
+        />
       </Section>
       <Section id="messages-box">
         <SelectRow

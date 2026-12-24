@@ -99,6 +99,14 @@ export const SESSIONS_GROUP = {
               help: msg("Agents' reports to an idle session arrive together after this time."),
               differs: "machine",
             },
+            {
+              id: "subagent-result-hold",
+              name: msg("Hold subagent results"),
+              help: msg(
+                "While other subagents still work, results wait this long to arrive together. 0 is off.",
+              ),
+              differs: "machine",
+            },
           ],
         },
         {
