@@ -33,6 +33,7 @@ import {
   serverSettingPatch,
   setEverywhereEntry,
   valueOnMachine,
+  withoutSpentEntries,
 } from "@t3tools/shared/everywhereSettings";
 import { CLIENT_SETTING_TRAVEL } from "@t3tools/shared/everywhereSettingLists";
 import * as Schema from "effect/Schema";
@@ -199,13 +200,14 @@ function sendNewer(): void {
   }
 }
 
-/** Saves a change made in this app, or says why not. */
-function commitChange(before: AppCopy, after: AppCopy): boolean {
+/** Saves a change made in this app, or says why not, unless the caller does with its own words. */
+function commitChange(before: AppCopy, after: AppCopy, quiet = false): boolean {
   const reason = whyNotKept(before.entries, after.entries);
   if (reason === null) {
     commit(after);
     return true;
   }
+  if (quiet) return false;
   toastManager.add({
     type: "error",
     title: m(msg("Not saved for your machines")),
@@ -296,7 +298,8 @@ const readStored = () => readLocalStorageValue(STORAGE_KEY, NOTHING_STORED, Stor
 function latestCopy(): AppCopy {
   const copy = readCopy();
   const stored = readStored();
-  const entries = mergeEverywhere(copy.entries, stored.entries, Date.now());
+  const now = Date.now();
+  const entries = withoutSpentEntries(mergeEverywhere(copy.entries, stored.entries, now), now);
   return entries === copy.entries
     ? copy
     : { entries, madeHere: { ...copy.madeHere, ...stored.madeHere } };
@@ -597,10 +600,14 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
   appAtomRegistry.subscribe(environmentThemeDefinitionsAtom, applyHere);
 }
 
-/** Changes entries that are no setting, such as a workspace's. */
+/**
+ * Changes entries that are no setting, such as a workspace's. False when they were not kept: then
+ * none of them were, so what must not be lost to another goes in a change of its own.
+ */
 export function changeEverywhereEntries(
   change: (entries: EverywhereSettings, now: number) => EverywhereSettings,
-): void {
+  { quiet = false }: { readonly quiet?: boolean } = {},
+): boolean {
   const copy = latestCopy();
-  commitChange(copy, copyWithChange(copy, change(copy.entries, Date.now())));
+  return commitChange(copy, copyWithChange(copy, change(copy.entries, Date.now())), quiet);
 }

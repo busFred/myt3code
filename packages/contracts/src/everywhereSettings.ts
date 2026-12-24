@@ -147,6 +147,9 @@ const isEverywhereSettings: (entries: EverywhereSettings) => boolean =
 
 /** Of each share, what other copies may fill; the rest is for choices made on this copy. */
 const INCOMING_PART = 7 / 8;
+/** That the user removed a machine may use all of its share, also when another copy brings it. */
+const partFor = (key: string, entry: EverywhereEntry) =>
+  parseMachineEntryKey(key)?.fact === "removed" && entry.value === true ? 1 : INCOMING_PART;
 
 /**
  * `current` with those of `incoming` that fit, the newest first. Nothing is ever dropped to make
@@ -163,11 +166,12 @@ export function addEverywhereEntries(
     let total = own.reduce((sum, [key, entry]) => sum + bytes({ [key]: entry }), 2);
     for (const [key, entry] of shareOf(incoming, share).sort(byRankThenNewest)) {
       const before = current[key];
+      const part = partFor(key, entry);
       const more = bytes({ [key]: entry }) - (before === undefined ? 0 : bytes({ [key]: before }));
       if (
         !fits(key, entry) ||
-        (before === undefined && count >= share.entries * INCOMING_PART) ||
-        (more > 0 && total + more > share.bytes * INCOMING_PART)
+        (before === undefined && count >= share.entries * part) ||
+        (more > 0 && total + more > share.bytes * part)
       ) {
         continue;
       }
