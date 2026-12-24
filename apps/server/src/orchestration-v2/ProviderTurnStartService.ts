@@ -3997,7 +3997,8 @@ export const layer: Layer.Layer<
           // holds it; the provider turn runs after it is released.
           let { thread } = yield* projectionStore.getThreadRecords(input.threadId, []);
           let admission;
-          if (input.launchSlot && isDelegatedAppThread(thread)) {
+          if (input.launchSlot) {
+            const delegated = isDelegatedAppThread(thread);
             const { runs, messages } = yield* projectionStore.getThreadRecords(
               input.threadId,
               ["runs", "messages"],
@@ -4013,8 +4014,12 @@ export const layer: Layer.Layer<
               run?.status === "starting" &&
               attemptId != null &&
               messages.some(
-                (message) => message.id === run.userMessageId && message.createdBy === "agent",
-              )
+                (message) =>
+                  message.id === run.userMessageId &&
+                  (message.createdBy === "agent" ||
+                    (!delegated && message.scheduledTaskId !== undefined)),
+              ) &&
+              (delegated || (yield* returnsFromLimit(run)))
             ) {
               admission = yield* launches.acquire(
                 run.providerInstanceId,

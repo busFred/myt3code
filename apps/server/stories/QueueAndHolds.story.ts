@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import { ScheduledTaskId, RuntimeRequestId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-
+import * as Effect from "effect/Effect";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 
 const codexModel = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
@@ -425,6 +425,72 @@ describe("Spec: Queue and Holds", () => {
       Story.runs(t1, ["running"]),
     );
   });
+});
+
+describe("Spec: Threads behind a usage limit", () => {
+  // The driver only names the provider here: every one of them goes through the same shared code.
+  it.effect.each(["codex", "claudeAgent", "cursor", "opencode", "antigravity"] as const)(
+    "a later answer on a %s login starts what its limit held, and nothing else",
+    (driver) => {
+      const model = { instanceId: ProviderInstanceId.make(driver), model: "model" };
+      const [queued, armed, stopped, snoozed, paused, direct] = [
+        "queued",
+        "armed",
+        "stopped",
+        "snoozed",
+        "paused",
+        "direct",
+      ].map((name) => Thread.ref(`limit-${name}-${driver}`)) as [
+        ThreadId,
+        ThreadId,
+        ThreadId,
+        ThreadId,
+        ThreadId,
+        ThreadId,
+      ];
+      const limited = (threadId: ThreadId, resetInMs?: number) =>
+        Story.emit(
+          Provider.turnFailed(threadId, {
+            message: "Usage limit reached",
+            class: "usage_limit",
+            code: "usage_limit",
+            ...(resetInMs === undefined ? {} : { resetInMs }),
+          }),
+        );
+      const days = 5 * 24 * 60 * 60_000;
+      const fromAgent = { createdBy: "agent", creationSource: "mcp" } as const;
+      return Story.make({
+        name: `limit-recovery-${driver}`,
+        defaultModel: model,
+        providers: { [driver]: { driver } },
+      })(
+        ...[queued, armed, stopped, snoozed, paused].flatMap((threadId) =>
+          Story.runningTurn(threadId, "work"),
+        ),
+        Story.when(Thread.queue(queued, "REPORT", fromAgent)),
+        Story.when(Thread.queue(paused, "REPORT", fromAgent)),
+        // Some providers name no reset. The queue waits behind those limits too.
+        limited(queued),
+        ...[armed, stopped, snoozed, paused].map((threadId) => limited(threadId, days)),
+        Story.when(Thread.armLimitResume(armed)),
+        Story.when(Thread.armLimitResume(snoozed)),
+        Story.when(Thread.snooze(snoozed, 600)),
+        Story.when(Thread.stop(paused)),
+        Story.advance("1 hour"),
+        Story.runs(queued, ["failed", "queued"]),
+        Story.runningTurn(direct, "hello"),
+        Story.advance("1 second"),
+        Story.emit(Provider.turnCompleted(direct)),
+        Story.turnStarts(queued, /REPORT$/),
+        Story.turnStarts(armed, /Continue where you left off/),
+        Story.runs(stopped, ["failed"]),
+        Story.runs(snoozed, ["failed"]),
+        Story.runs(paused, ["failed", "queued:held"]),
+        Story.emit(Provider.turnCompleted(queued)),
+        Story.emit(Provider.turnCompleted(armed)),
+      );
+    },
+  );
 });
 
 describe("Spec: Messages held for later", () => {

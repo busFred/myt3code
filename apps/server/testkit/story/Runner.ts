@@ -29,6 +29,7 @@ import * as LaterMessageService from "../../src/orchestration-v2/LaterMessageSer
 import * as Orchestrator from "../../src/orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../../src/orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ProviderRuntimeRecoveryService from "../../src/orchestration-v2/ProviderRuntimeRecoveryService.ts";
+import * as UsageLimitRecoveryWorker from "../../src/orchestration-v2/UsageLimitRecoveryWorker.ts";
 import * as ProviderReplayHarness from "../ProviderReplayHarness.ts";
 import * as Calls from "./Calls.ts";
 import { isRecord } from "./Match.ts";
@@ -149,6 +150,7 @@ const run = Effect.fn("Story.run")(function* (
     return scope;
   });
   let laterMessages = yield* startLaterMessages;
+  yield* UsageLimitRecoveryWorker.watchRecoveries.pipe(Effect.provide(runtime));
   const previewActivity = Context.get(runtime, PreviewAgentActivity.PreviewAgentActivity);
 
   const recorded: Array<OrchestrationV2StoredEvent> = [];
