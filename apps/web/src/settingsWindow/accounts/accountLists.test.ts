@@ -1,0 +1,158 @@
+import {
+  DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
+  type EverywhereSettings,
+  ProviderInstanceId,
+  type ServerSettings,
+  type ServerSettingsPatch,
+} from "@t3tools/contracts";
+import {
+  EVERYWHERE,
+  mergeEverywhere,
+  readServerSetting,
+  setEverywhereEntry,
+  settleEverywhere,
+} from "@t3tools/shared/everywhereSettings";
+import { applyServerSettingsPatch, resolveModelPreferences } from "@t3tools/shared/serverSettings";
+import { expect, it } from "vite-plus/test";
+
+import { modelListChanges, resolveAccountLists } from "./accountLists";
+import {
+  type ModelList,
+  modelsInPicker,
+  readModelList,
+  starModel,
+  takeModelOut,
+} from "./modelLists";
+
+const CLAUDE = ProviderInstanceId.make("claudeAgent");
+const id = (name: string) => EnvironmentId.make(name);
+const models = ["opus", "sonnet", "haiku"].map((slug) => ({
+  slug,
+  name: slug,
+  isCustom: false,
+  capabilities: null,
+}));
+const special = { ...models[0]!, slug: "special", name: "special" };
+
+/** Machines and this app's copy; a machine that is off hears nothing until it is back. */
+function world(names: ReadonlyArray<string>) {
+  const saved = new Map<string, ServerSettings>(
+    names.map((name) => [name, DEFAULT_SERVER_SETTINGS]),
+  );
+  const off = new Set<string>();
+  let entries: EverywhereSettings = {};
+  let now = Date.parse("2026-12-24T12:00:00.000Z");
+  const settle = (name: string, patch: ServerSettingsPatch) => {
+    const before = saved.get(name)!;
+    const host = { machineId: name, projects: new Map(), now };
+    saved.set(
+      name,
+      settleEverywhere(before, applyServerSettingsPatch(before, patch), patch.everywhere, host),
+    );
+    entries = mergeEverywhere(entries, saved.get(name)!.everywhere, now);
+  };
+  const lists = () =>
+    resolveAccountLists(
+      CLAUDE,
+      names
+        .filter((name) => !off.has(name))
+        .map((name) => {
+          const known = name === "extra" ? [special, ...models] : models;
+          return {
+            environmentId: id(name),
+            label: name,
+            keepsEverywhere: true,
+            models: known,
+            list: readModelList(resolveModelPreferences(saved.get(name)!), CLAUDE, known),
+          };
+        }),
+      entries,
+      id(names[0]!),
+    );
+  const sync = () => {
+    for (const name of names) if (!off.has(name)) settle(name, { everywhere: entries });
+  };
+  return {
+    off,
+    lists,
+    sync,
+    phone: (name: string, patch: ServerSettingsPatch) => {
+      now += 1000;
+      settle(name, patch);
+    },
+    edit: (scope: string | null, change: (list: ModelList) => ModelList) => {
+      now += 1000;
+      const current = lists();
+      const list =
+        scope === null
+          ? current.everywhere
+          : current.machines.find(({ environmentId }) => environmentId === scope)!.list;
+      const at = scope === null ? null : id(scope);
+      for (const { setting, scope: where, value } of modelListChanges(
+        CLAUDE,
+        current,
+        entries,
+        at,
+        change(list),
+      )) {
+        // As `setDifferences` in everywhereStore.ts does.
+        const base = readServerSetting(saved.get(names[0]!)!, setting);
+        if (where !== EVERYWHERE && entries[setting] === undefined) {
+          entries = setEverywhereEntry(entries, setting, EVERYWHERE, base, { now, base });
+        }
+        entries = setEverywhereEntry(entries, setting, where, value, { now, base });
+      }
+      sync();
+    },
+    shown: (name: string) =>
+      modelsInPicker(
+        readModelList(resolveModelPreferences(saved.get(name)!), CLAUDE, models),
+        models,
+      )
+        .map(({ slug }) => slug)
+        .join(" "),
+  };
+}
+
+const hide = (model: string): ServerSettingsPatch => ({
+  setModelsHidden: [{ provider: CLAUDE, model, hidden: true }],
+});
+
+it("brings a machine that was off up to date, and keeps the one with its own list", () => {
+  const { off, lists, sync, edit, shown } = world(["here", "own", "away"]);
+  edit("own", (list) => takeModelOut(list, "sonnet"));
+  expect([...lists().own]).toEqual(["own"]);
+  off.add("away");
+  edit(null, (list) => starModel(takeModelOut(list, "haiku"), "sonnet", true));
+  expect(shown("here")).toBe("sonnet opus");
+  expect(shown("own")).toBe("opus haiku");
+  off.clear();
+  sync();
+  expect(shown("away")).toBe("sonnet opus");
+
+  edit("own", () => lists().everywhere);
+  expect(shown("own")).toBe("sonnet opus");
+  expect(lists().own.size).toBe(0);
+});
+
+it("holds a whole list as its own when the phone app changed one part of it", () => {
+  const { lists, phone, edit, shown } = world(["here", "phoned"]);
+  edit(null, (list) => takeModelOut(list, "haiku"));
+  phone("phoned", hide("sonnet"));
+  expect([...lists().own]).toEqual(["phoned"]);
+  edit(null, (list) => starModel(list, "sonnet", true));
+  expect(shown("here")).toBe("sonnet opus");
+  expect(shown("phoned")).toBe("opus");
+  expect(lists().machines.find(({ label }) => label === "phoned")?.list.starred).toEqual([]);
+});
+
+it("lets a machine follow whose saved list only differs in a model the others lack", () => {
+  const { lists, phone, edit, shown } = world(["here", "extra"]);
+  phone("extra", hide("special"));
+  expect(lists().own.size).toBe(0);
+  edit(null, (list) => takeModelOut(list, "haiku"));
+  expect(shown("extra")).toBe("opus sonnet");
+  expect(lists().own.size).toBe(0);
+  expect(lists().everywhere.hidden).toContain("special");
+});

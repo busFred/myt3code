@@ -12,6 +12,7 @@ import {
   toCustomModelSetting,
 } from "@t3tools/shared/model";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
+import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import { useRef, useState } from "react";
 
@@ -28,17 +29,17 @@ import {
   useEnvironments,
   usePrimaryEnvironmentId,
 } from "../../state/environments";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
-  type ModelList,
-  type ModelListMachine,
-  modelListPatch,
-  modelsOnAnyMachine,
-  readModelList,
-  resolveModelLists,
-} from "./modelLists";
+  everywhereEntriesAtom,
+  everywhereMachinesAtom,
+  setDifferences,
+} from "../everywhere/everywhereStore";
+import { type AccountMachine, modelListChanges, resolveAccountLists } from "./accountLists";
+import { type ModelList, modelListPatch, modelsOnAnyMachine, readModelList } from "./modelLists";
 import { accountConfig, useAccountOnMachines } from "./useAccountOnMachines";
 
 /** Null is "Everywhere": every machine without a list of its own. */
@@ -55,8 +56,8 @@ const savedPreferences = (settings: ServerSettings) =>
   JSON.stringify([settings.favorites, settings.providerModelPreferences]);
 
 /**
- * One account's picker on every connected machine. This is the only place that decides how a list
- * travels between machines; `modelLists.ts` only says what a list means.
+ * One account's picker on every connected machine. Saved with the values for everywhere, which
+ * also reach a machine that is off now; one with an older version is written to directly.
  */
 export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDriverKind) {
   const gt = useGT();
@@ -64,7 +65,8 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
   const providers = useEnvironmentProvidersIgnoringCheckedAt();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const legacy = useClientSettings();
-  // The machines answer one after the other, and until the last did they would look different.
+  const everywhereMachines = useAtomValue(everywhereMachinesAtom);
+  // Only for older versions: they answer one after the other, and look different until the last did.
   const [pending, setPending] = useState<ReadonlyMap<EnvironmentId, PendingList>>(new Map());
   // A second click before the next render has to build on the first one.
   const latestPending = useRef(pending);
@@ -88,8 +90,8 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
       ?.settings;
   const machinesWith = (
     waitingLists: ReadonlyMap<EnvironmentId, PendingList>,
-  ): ReadonlyArray<ModelListMachine> =>
-    targets.flatMap((target): ModelListMachine[] => {
+  ): ReadonlyArray<AccountMachine> =>
+    targets.flatMap((target): AccountMachine[] => {
       const settings = settingsOf(target.environmentId);
       if (!settings) return [];
       const models = deriveProviderModelsForDisplay({
@@ -107,6 +109,9 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
         {
           environmentId: target.environmentId,
           label: target.label,
+          keepsEverywhere: everywhereMachines.some(
+            ({ id, keepsEverywhere }) => id === target.environmentId && keepsEverywhere,
+          ),
           models,
           list: isWaiting
             ? waiting.list
@@ -114,8 +119,12 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
         },
       ];
     });
-  const machines = machinesWith(pending);
-  const { everywhere, own } = resolveModelLists(machines, primaryEnvironmentId);
+  const { machines, everywhere, own } = resolveAccountLists(
+    instanceId,
+    machinesWith(pending),
+    useAtomValue(everywhereEntriesAtom),
+    primaryEnvironmentId,
+  );
 
   const reachedBy = (scope: ModelListScope) =>
     machines.filter((machine) =>
@@ -137,19 +146,27 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
       everywhere: ModelList,
     ) => ModelList,
   ) => {
-    const now = machinesWith(latestPending.current);
-    const lists = resolveModelLists(now, primaryEnvironmentId);
-    const reached = now.filter(({ environmentId }) =>
+    const entries = appAtomRegistry.get(everywhereEntriesAtom);
+    const lists = resolveAccountLists(
+      instanceId,
+      machinesWith(latestPending.current),
+      entries,
+      primaryEnvironmentId,
+    );
+    const reached = lists.machines.filter(({ environmentId }) =>
       scope === null ? !lists.own.has(environmentId) : environmentId === scope,
     );
     const only = scope === null ? undefined : reached[0];
     const next = edit(
       only?.list ?? lists.everywhere,
-      only?.models ?? modelsOnAnyMachine(now),
+      only?.models ?? modelsOnAnyMachine(lists.machines),
       lists.everywhere,
     );
+    const changes = modelListChanges(instanceId, lists, entries, scope, next);
+    if (changes.length > 0) setDifferences(changes);
     const failures = await Promise.all(
-      reached.map(async ({ environmentId, label, models, list }) => {
+      reached.map(async ({ environmentId, label, models, list, keepsEverywhere }) => {
+        if (keepsEverywhere) return null;
         const settings = settingsOf(environmentId);
         if (!settings) return null;
         const preferences = resolveModelPreferences(settings, legacy);

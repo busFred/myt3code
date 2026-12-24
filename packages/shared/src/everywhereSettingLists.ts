@@ -294,5 +294,13 @@ export const CLIENT_SETTING_TRAVEL = {
   Travel
 >;
 
+/** What each account has of its own, by its id. Models added by name stay: they carry options. */
+export const ACCOUNT_SETTING_TRAVEL = {
+  accountHiddenModels: "shared",
+  accountStarredModels: "shared",
+  accountModelOrder: "shared",
+  accountIdleCompaction: "shared",
+} as const satisfies Readonly<Record<string, Travel>>;
+
 export const settingsThatTravel = (table: Readonly<Record<string, Travel>>): readonly string[] =>
   Object.keys(table).filter((key) => table[key] !== "here");
