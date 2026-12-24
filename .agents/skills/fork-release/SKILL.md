@@ -21,7 +21,7 @@ and the newest `bd recall release-*` note first.
 
 ## Before tagging
 
-1. `vp run check`, `vp run i18n:check` and `vp run knip:check` (the release workflow fails on
+1. `vp run check` and `vp run knip:check` (the release workflow fails on
    them). There is no `vp run typecheck`; `vp run check` covers types, lint and format.
 2. Run every test file the release changed. When UI text changed, also run the full suites of
    apps/desktop, apps/mobile and apps/mobile-nitro: tests can assert on prefixes of old text
