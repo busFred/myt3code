@@ -541,7 +541,7 @@ function PaneTabFrame({
           onDoubleClick={() => doubleClickPaneTab(pane, tab)}
           onKeyDown={openContextMenuFromKeyboard}
           onPointerDown={(event) => startChatPaneTabDrag(event.nativeEvent, tab, title)}
-          className="flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-t-md px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex h-7 min-w-0 cursor-pointer select-none items-center gap-1.5 rounded-t-md px-2 text-sm focus-visible:outline-2 focus-visible:outline-ring"
         >
           {children}
         </button>
