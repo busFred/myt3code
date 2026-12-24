@@ -103,6 +103,8 @@ below. The traps:
 - What a chat owns once stays once. Its draft, sends and queue are shared by thread. The terminal
   drawer is in one window (`terminalDrawerPlace.ts`), as two would answer the shell twice. What is
   typed in one window must not open menus in the other: check `workingWindow()`.
+- Every mounted chat of a thread runs its effects. One that writes to the server, speaks, opens
+  something or shows a dialog must do so in one window: ask `isActingChat` (`threadToolHost.ts`).
 - A workspace's own window has a session list and stays without tabs. Closing it keeps its tabs in
   `closedWorkspaces`; they never go to the main window. Workspace windows are saved apart from
   `windows`, so an older version reads past them.
