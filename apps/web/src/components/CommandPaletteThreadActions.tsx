@@ -5,6 +5,7 @@ import {
   CircleCheckIcon,
   ClockIcon,
   CopyIcon,
+  FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
   GitBranchIcon,
@@ -26,6 +27,9 @@ import {
   Trash2Icon,
 } from "lucide-react";
 
+import { useMessages } from "gt-react";
+import { readThreadFolderMove, useMoveThreadFolder } from "../hooks/useMoveThreadFolder";
+import { useLayoutMode } from "../hooks/useSettings";
 import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
 import {
   ADDON_ICON_CLASS,
@@ -77,8 +81,14 @@ export function useCommandPaletteThreadActions(input: {
   readonly projectCwd: string | null;
 }): Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> {
   const { readMenu } = useThreadActionMenu({ ...input, canShareWithGuest: false });
-  const menu = readMenu();
+  const m = useMessages();
+  const inVscodeLayout = useLayoutMode() === "vscode";
+  const moveThreadFolder = useMoveThreadFolder();
+  const menu = readMenu({ forPalette: true });
   if (!menu) return [];
+  const { threadRef } = input;
+  // The server says so when the project turns out to be no repository.
+  const folderMove = inVscodeLayout && threadRef ? readThreadFolderMove(threadRef, true, m) : null;
 
   const toPaletteItem = (
     item: ContextMenuItem<ThreadActionMenuId>,
@@ -123,5 +133,22 @@ export function useCommandPaletteThreadActions(input: {
     };
   };
 
-  return menu.items.flatMap((item) => toPaletteItem(item) ?? []);
+  return [
+    ...menu.items.flatMap((item) => toPaletteItem(item) ?? []),
+    ...(folderMove && threadRef
+      ? [
+          {
+            kind: "action" as const,
+            value: "thread-action:move-folder",
+            searchTerms: ["worktree", "folder", "checkout"],
+            title: folderMove.label,
+            icon: <FolderGit2Icon className={ITEM_ICON_CLASS} />,
+            ...(folderMove.disabledReason
+              ? { disabled: true, description: folderMove.disabledReason }
+              : {}),
+            run: () => moveThreadFolder(threadRef, folderMove.to),
+          },
+        ]
+      : []),
+  ];
 }

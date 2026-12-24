@@ -82,6 +82,7 @@ export function AssistantSelectionToolbar({
   getShortcutContext,
   onAskInSideChat,
   readFromHere,
+  floating = true,
 }: {
   viewport: HTMLElement | null;
   isWorking: boolean;
@@ -95,6 +96,8 @@ export function AssistantSelectionToolbar({
     readonly canRead: (messageId: MessageId) => boolean;
     readonly read: (messageId: MessageId, node: Node, offset: number) => void;
   };
+  /** Shows the actions beside the selection too, and not only in its right-click menu. */
+  floating?: boolean;
 }) {
   const [selection, setSelection] = useState<
     | (Quote & {
@@ -118,6 +121,7 @@ export function AssistantSelectionToolbar({
   const portalContainer = usePortalContainer();
   const citeLabel = gt({ context: "verb, button that quotes the selected text" })`Cite`;
   const askLabel = gt`Ask in side chat`;
+  const readLabel = gt`Read from here`;
   const dismiss = () => {
     actionsRef.current?.cancel();
     setSelection(null);
@@ -137,8 +141,7 @@ export function AssistantSelectionToolbar({
   });
 
   const openMenu = useEffectEvent((event: MouseEvent | KeyboardEvent) => {
-    if (!viewport || hiddenThread || (!onCite && !onAskInSideChat) || event.defaultPrevented)
-      return;
+    if (!viewport || hiddenThread || event.defaultPrevented) return;
     const target = isElementOfAnyWindow(event.target) ? event.target : null;
     if (
       target?.closest(
@@ -166,7 +169,9 @@ export function AssistantSelectionToolbar({
       return;
     const range = quote?.sourceAnchor.range ?? resolveAssistantCitationRange(source, citation);
     const api = readLocalApi();
-    if (!range || !api) return;
+    // Beside the bar, the menu offers reading only through the bar.
+    const readable = !floating && readFromHere?.canRead(citation.messageId) === true;
+    if (!range || !api || (!onCite && !onAskInSideChat && !readable)) return;
     event.preventDefault();
     event.stopPropagation();
     dismiss();
@@ -179,6 +184,7 @@ export function AssistantSelectionToolbar({
             ? [{ id: "cite", label: disabled ? gt`Shorten selection` : citeLabel, disabled }]
             : []),
           ...(onAskInSideChat ? [{ id: "ask", label: askLabel, disabled }] : []),
+          ...(readable ? [{ id: "read", label: readLabel }] : []),
           { id: "copy", label: gt`Copy`, separatorBefore: true },
           { id: "select-all", label: gt`Select all` },
         ],
@@ -201,6 +207,9 @@ export function AssistantSelectionToolbar({
         if (!current) return;
         if (action === "cite" || action === "ask") {
           applyQuote(action, { citation, sourceAnchor: { source, range: current, viewport } });
+        } else if (action === "read") {
+          readFromHere?.read(citation.messageId, current.startContainer, current.startOffset);
+          finish();
         } else if (action === "copy") {
           const selection = view.getSelection();
           selection?.removeAllRanges();
@@ -216,26 +225,31 @@ export function AssistantSelectionToolbar({
       if (!event.isComposing) openMenu(event);
       return;
     }
+    if (event.isComposing || event.defaultPrevented) return;
     const toolbar = toolbarRef.current;
-    if (!toolbar || event.isComposing || event.defaultPrevented) return;
+    if (!toolbar && floating) return;
     const citeButton = citeButtonRef.current;
-    if (citeButton && !citeButton.disabled) {
+    const canCite = floating ? citeButton !== null && !citeButton.disabled : onCite !== undefined;
+    if (canCite) {
       const context = getShortcutContext?.(event.target) ?? {
         editableFocus: isEditableFocused(event.target),
       };
       if (
         resolveShortcutCommand(event, keybindings, { context }) === "chat.citeSelection" &&
         // Screen readers can select reply text while focus stays in the composer.
-        (!context.editableFocus ||
+        ((floating && !context.editableFocus) ||
           (viewport !== null && captureAssistantTextSelection(viewport, view.getSelection())))
       ) {
+        const quote = floating || !viewport ? null : captureQuote(viewport, threadRef);
         event.preventDefault();
         event.stopPropagation();
-        citeButton.click();
+        if (quote) applyQuote("cite", quote);
+        else citeButton?.click();
         return;
       }
     }
     if (
+      !toolbar ||
       backgroundThread ||
       toolbar.contains(event.target as Node) ||
       event.key !== "Tab" ||
@@ -391,7 +405,7 @@ export function AssistantSelectionToolbar({
     };
   }, [environmentId, hiddenThread, threadId, view, viewport]);
 
-  if (!selection || hiddenThread) return null;
+  if (!floating || !selection || hiddenThread) return null;
   const tooLong = selection.citation.text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH;
   const { messageId } = selection.citation;
   const readable = readFromHere?.canRead(messageId) === true;
@@ -446,7 +460,7 @@ export function AssistantSelectionToolbar({
       {readable ? (
         <Button type="button" size="sm" variant="ghost" onClick={read}>
           <Volume2Icon aria-hidden="true" />
-          {gt`Read from here`}
+          {readLabel}
         </Button>
       ) : null}
     </div>,

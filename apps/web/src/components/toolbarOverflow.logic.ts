@@ -17,6 +17,8 @@ export function fitToolbar(input: {
   readonly menuWidth: number;
   readonly items: readonly ToolbarItemSize[];
   readonly leaveOrder: readonly string[];
+  /** The menu button is there even when every item fits. */
+  readonly menuAlwaysShown?: boolean;
 }): ToolbarFit {
   const widths = new Map(
     input.items.flatMap(({ id, width }) => (width > 0 ? [[id, width] as const] : [])),
@@ -26,8 +28,8 @@ export function fitToolbar(input: {
   // Subpixel widths add up to slightly more than the box they came from.
   const fits = (extra: number) => needed(extra) <= input.available + 0.5;
   const overflowing: string[] = [];
-  if (fits(0)) return { overflowing, tight: false };
   const withMenu = input.menuWidth + input.gap;
+  if (fits(input.menuAlwaysShown ? withMenu : 0)) return { overflowing, tight: false };
   for (const id of input.leaveOrder) {
     if (!widths.delete(id)) continue;
     overflowing.push(id);
