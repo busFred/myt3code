@@ -1,3 +1,4 @@
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import { type EnvironmentId, T3_PROJECT_FILE_NAME, type T3ProjectFile } from "@t3tools/contracts";
 import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import { useAtomValue } from "@effect/atom-react";
@@ -13,6 +14,7 @@ import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
 import {
   applyPendingScopedWrites,
   pendingScopedWritesAtom,
+  type ScopedSettingsPatch,
   resolveScopedSettingsTargets,
   selectScopedSettingsEnvironments,
 } from "./scopedSettings";
@@ -109,12 +111,26 @@ function useResolvedSettingsScope(rawSearch: SettingsScopeSearch, singleEnvironm
   return { scope, groups, search, ...selected, targets, target };
 }
 
+/**
+ * In the settings window: rows show and save the values that apply everywhere, or those of one
+ * project or machine on its own screen, also while it is off.
+ */
+export interface EverywhereAccess {
+  readonly ofOnePlace: boolean;
+  readonly clientValues: Partial<ClientSettings>;
+  /** Saves what applies everywhere and returns the rest, for each machine as before. */
+  readonly save: (patch: ScopedSettingsPatch) => ScopedSettingsPatch;
+  /** Makes one place the same as everywhere again. */
+  readonly clear: (setting: string) => void;
+}
+
 const SettingsScopeContext = createContext<
   | (ReturnType<typeof useResolvedSettingsScope> & {
       singleEnvironment: boolean;
       deviceOnly: boolean;
       search: SettingsScopeSearch;
       selectScope: (next: SettingsScopeSearch) => void;
+      everywhere?: EverywhereAccess;
     })
   | null
 >(null);
@@ -135,6 +151,18 @@ export function SettingsScopeProvider({
 }) {
   const resolved = useResolvedSettingsScope(search, singleEnvironment);
   const value = { ...resolved, singleEnvironment, deviceOnly, selectScope: onChange };
+  return <SettingsScopeContext value={value}>{children}</SettingsScopeContext>;
+}
+
+type SettingsScopeValue = NonNullable<ReturnType<typeof useOptionalSettingsScope>>;
+
+export function SettingsScopeOverride({
+  value,
+  children,
+}: {
+  readonly value: SettingsScopeValue;
+  readonly children: ReactNode;
+}) {
   return <SettingsScopeContext value={value}>{children}</SettingsScopeContext>;
 }
 

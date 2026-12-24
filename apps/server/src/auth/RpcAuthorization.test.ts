@@ -1,4 +1,5 @@
 import {
+  AuthAccessReadScope,
   AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
@@ -16,7 +17,9 @@ import {
   TurnItemId,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
+  AuthSessionId,
   AuthSourceControlWriteScope,
+  AuthStandardClientScopes,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
   CommandId,
@@ -28,6 +31,7 @@ import {
   WsRpcGroup,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
@@ -308,6 +312,79 @@ it.effect("reads a linked environment's thread only for a client that may read t
     expect((yield* reader[WS_METHODS.peerLinksNames]({})).links).toEqual([
       { environmentId: input.environmentId, label: "Box" },
     ]);
+  }).pipe(Effect.scoped),
+);
+
+it.effect("shows client sessions and their device keys only with access:read", () =>
+  Effect.gen(function* () {
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (
+          tag,
+        ): tag is Exclude<
+          keyof typeof RPC_REQUIRED_SCOPES,
+          typeof WS_METHODS.subscribeAuthAccess
+        > => tag !== WS_METHODS.subscribeAuthAccess,
+      ),
+    );
+    const now = yield* DateTime.now;
+    let reads = 0;
+    const handlers = group.toLayer({
+      [WS_METHODS.subscribeAuthAccess]: () =>
+        Stream.sync(() => {
+          reads += 1;
+          return {
+            version: 1 as const,
+            revision: 1,
+            type: "snapshot" as const,
+            payload: {
+              pairingLinks: [],
+              clientSessions: [
+                {
+                  sessionId: AuthSessionId.make("session:phone"),
+                  subject: "one-time-token",
+                  scopes: [AuthOrchestrationReadScope],
+                  method: "dpop-access-token" as const,
+                  client: { deviceType: "mobile" as const },
+                  proofKeyThumbprint: "phone-key",
+                  issuedAt: now,
+                  expiresAt: now,
+                  lastConnectedAt: null,
+                  connected: false,
+                  current: false,
+                },
+              ],
+            },
+          };
+        }),
+    });
+    const outsider = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(
+        Layer.merge(
+          handlers,
+          RpcAuthorization.layer(
+            AuthStandardClientScopes.filter((scope) => scope !== AuthAccessReadScope),
+          ),
+        ),
+      ),
+    );
+    expect(
+      yield* outsider[WS_METHODS.subscribeAuthAccess]({}).pipe(Stream.runCollect, Effect.flip),
+    ).toMatchObject({
+      _tag: "EnvironmentAuthorizationError",
+      requiredPermission: AuthAccessReadScope,
+    });
+    expect(reads).toBe(0);
+
+    const reader = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(Layer.merge(handlers, RpcAuthorization.layer([AuthAccessReadScope]))),
+    );
+    const [event] = Array.from(
+      yield* reader[WS_METHODS.subscribeAuthAccess]({}).pipe(Stream.runCollect),
+    );
+    expect(event).toMatchObject({
+      payload: { clientSessions: [{ proofKeyThumbprint: "phone-key" }] },
+    });
   }).pipe(Effect.scoped),
 );
 

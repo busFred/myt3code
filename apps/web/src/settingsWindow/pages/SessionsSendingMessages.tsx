@@ -1,18 +1,15 @@
 import { useGT } from "gt-react";
 
-import { useResizeImageAttachments } from "~/hooks/useResizeImageAttachments";
 import { isMacPlatform } from "~/lib/utils";
 
+import { EverywhereRow } from "../everywhere/EverywhereRow";
 import { NumberRow, SelectRow, SwitchRow } from "../rows";
-import { SwitchControl } from "../ui/controls";
 import { Page } from "../ui/Page";
-import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
 
 export default function SessionsSendingMessages() {
   const gt = useGT();
   const modifier = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
-  const [shrinkImages, setShrinkImages] = useResizeImageAttachments();
   return (
     <Page id="sessions-messages">
       <Section id="messages-while-working">
@@ -48,10 +45,7 @@ export default function SessionsSendingMessages() {
         />
         <SwitchRow id="composer-rich-text" setting="composerRichTextEnabled" />
         <SwitchRow id="skills-in-slash-menu" setting="showSkillsInSlashMenu" />
-        <Row
-          id="resize-image-attachments"
-          control={<SwitchControl checked={shrinkImages} onChange={setShrinkImages} />}
-        />
+        <EverywhereRow id="resize-image-attachments" />
       </Section>
       <Section id="messages-answers">
         <SelectRow

@@ -7,7 +7,7 @@ import { QRCodeSvg } from "../ui/qr-code";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 
-const stores = [
+export const MOBILE_APP_STORES = [
   {
     label: msg("iPhone and iPad"),
     store: "App Store",
@@ -32,7 +32,7 @@ export function MobileAppSettingsRow() {
       description={gt`Connect to your server from your phone or tablet.`}
       control={
         <div className="flex items-center gap-2">
-          {stores.map(({ label, store, url, Icon }) => (
+          {MOBILE_APP_STORES.map(({ label, store, url, Icon }) => (
             <Popover key={store}>
               <PopoverTrigger render={<Button size="sm" variant="outline" />}>
                 <Icon />

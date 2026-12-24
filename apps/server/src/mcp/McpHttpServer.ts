@@ -330,21 +330,24 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const runtimeModeCeiling = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
   const linksDisabled = managedCapabilityDenial(serverSettings.managedPolicy, "linkedEnvironments");
-  // A managed policy turns links off here: they wait until it no longer does.
-  const linkedEnvironmentsOff = HttpServerResponse.jsonUnsafe(
-    { error: "linked_environments_off", message: linksDisabled },
-    { status: 403, headers: { "cache-control": "no-store" } },
-  );
+  // Off here by managed policy or the user's own switch: linked work waits until it is on again.
+  const linkedEnvironmentsOff = (message: string) =>
+    HttpServerResponse.jsonUnsafe(
+      { error: "linked_environments_off", message },
+      { status: 403, headers: { "cache-control": "no-store" } },
+    );
   const settingsFlags = serverSettings.getSettings.pipe(
     Effect.map((settings) => ({
       agentFeedback: settings.agentFeedback.mode,
       workflows: settings.workflowsEnabled,
       threadGroups: settings.threadGroupsEnabled,
+      allowLinkedAgents: settings.allowLinkedAgents,
     })),
     Effect.orElseSucceed(() => ({
       agentFeedback: "off" as const,
       workflows: false,
       threadGroups: false,
+      allowLinkedAgents: false,
     })),
   );
   const pullRequests = yield* Effect.serviceOption(PullRequestService.PullRequestService);
@@ -469,9 +472,12 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     );
     if (asked === undefined) return invalidModeLimit;
     const limited = McpInvocationContext.withRuntimeModeCeiling(asked, runtimeModeCeiling);
-    const { agentFeedback, workflows, threadGroups } = yield* settingsFlags;
-    if (limited.client?.linked === true && linksDisabled !== undefined) {
-      return linkedEnvironmentsOff;
+    const { agentFeedback, workflows, threadGroups, allowLinkedAgents } = yield* settingsFlags;
+    if (limited.client?.linked === true) {
+      if (linksDisabled !== undefined) return linkedEnvironmentsOff(linksDisabled);
+      if (!allowLinkedAgents) {
+        return linkedEnvironmentsOff("Agents on other machines are switched off here.");
+      }
     }
     const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
     const forge =

@@ -270,6 +270,10 @@
       "types": "./src/workspaces.ts",
       "import": "./src/workspaces.ts"
     },
+    "./everywhereAccounts": {
+      "types": "./src/everywhereAccounts.ts",
+      "import": "./src/everywhereAccounts.ts"
+    },
     "./everywhereSettings": {
       "types": "./src/everywhereSettings.ts",
       "import": "./src/everywhereSettings.ts"

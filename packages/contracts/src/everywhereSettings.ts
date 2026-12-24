@@ -42,7 +42,7 @@ export type EverywhereEntry = typeof EverywhereEntry.Type;
  */
 const Entries = Schema.Record(Schema.String, EverywhereEntry);
 
-const KEY = /^[a-z][a-zA-Z0-9.-]{0,95}(@(machine|project):.+)?$/s;
+const KEY = /^[a-z][a-zA-Z0-9._-]{0,95}(@(machine|project):.+)?$/s;
 /**
  * One entry for each fact, so two computers that change different things both win. An item is a
  * project's key, or `<machine>/<thread>`.

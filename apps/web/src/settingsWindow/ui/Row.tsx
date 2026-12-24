@@ -1,8 +1,13 @@
+import { canDifferPerProject } from "@t3tools/shared/everywhereSettings";
 import { T, useMessages } from "gt-react";
 import { type ReactNode, use, useId } from "react";
 
+import { useOptionalSettingsScope } from "~/components/settings/SettingsScopeContext";
 import { cn } from "~/lib/utils";
 
+import { ROW_BINDINGS, type RowBinding } from "../everywhere/rowBindings";
+import { useDifferences } from "../everywhere/useDifferences";
+import { useEverywhereSetting } from "../everywhere/useSettingPlaces";
 import { type SettingId, settingDefinition, settingFitsThisComputer } from "../registry";
 import type { SettingDefinition } from "../registry/types";
 import { RowLabelContext } from "./rowLabel";
@@ -30,15 +35,64 @@ interface RowProps {
   readonly badge?: ReactNode;
   /** Full-width content below the row, such as a preview or a list. */
   readonly children?: ReactNode;
+  /** The setting behind the row, for its ⋯; `ROW_BINDINGS` has those of rows without it. */
+  readonly binding?: RowBinding | undefined;
 }
 
 /** One setting: its name, a line of help, and its control on the right. */
-export function Row({ id, ...props }: RowProps) {
+export function Row({ id, binding, ...props }: RowProps) {
   const setting = id === undefined ? undefined : settingDefinition(id);
   const search = useSettingsSearch();
+  const everywhere = useOptionalSettingsScope()?.everywhere?.ofOnePlace === false;
+  const ofOneMachine = use(SectionOfOneMachine);
   if (setting !== undefined && !settingFitsThisComputer(setting)) return null;
   if (search && (id === undefined || !search.ids.has(id))) return null;
-  return <VisibleRow {...props} setting={setting} />;
+  const bound = binding ?? (id === undefined ? undefined : ROW_BINDINGS[id]);
+  if (bound === undefined || !everywhere || ofOneMachine || props.more !== undefined) {
+    return <VisibleRow {...props} setting={setting} />;
+  }
+  return <RowWithDifferences {...props} setting={setting} binding={bound} />;
+}
+
+function RowWithDifferences({
+  binding,
+  ...props
+}: Omit<RowProps, "id" | "binding"> & {
+  readonly setting: SettingDefinition | undefined;
+  readonly binding: RowBinding;
+}) {
+  const m = useMessages();
+  const { places, set } = useEverywhereSetting(binding.setting, binding.part);
+  const { setting, name, note } = props;
+  const differs = setting?.differs;
+  const differences = useDifferences({
+    name: setting === undefined ? (typeof name === "string" ? name : "") : m(setting.name),
+    kind: binding.kind,
+    places,
+    of:
+      differs === "project" || differs === "computer"
+        ? differs
+        : [binding.setting].flat().every(canDifferPerProject)
+          ? "project"
+          : "machine",
+    onChange: set,
+  });
+  return (
+    <VisibleRow
+      {...props}
+      more={differences.more}
+      note={
+        note && differences.note ? (
+          <>
+            {note}
+            <div>{differences.note}</div>
+          </>
+        ) : (
+          (note ?? differences.note)
+        )
+      }
+    />
+  );
 }
 
 function VisibleRow({
@@ -53,7 +107,7 @@ function VisibleRow({
   anchor,
   badge,
   children,
-}: Omit<RowProps, "id"> & { readonly setting: SettingDefinition | undefined }) {
+}: Omit<RowProps, "id" | "binding"> & { readonly setting: SettingDefinition | undefined }) {
   const indent = ownIndent ?? setting?.indent === true;
   const m = useMessages();
   const nameId = useId();

@@ -134,7 +134,7 @@ export function savedBackendStatus(
   }
 }
 
-function useCopyMcpUrl() {
+export function useCopyMcpUrl() {
   const messages = useMessages();
   const gt = useGT();
   return useCopyToClipboard<{ url: string }>({

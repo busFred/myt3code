@@ -35,6 +35,7 @@ import {
   type EverywhereMachine,
   type EverywhereProject,
   placesOfPart,
+  placesTogether,
   type SettingPart,
   type SettingPlaces,
   settingPlaces,
@@ -101,13 +102,19 @@ export interface EverywhereSetting {
   readonly set: (scope: EverywhereScope, value: Schema.Json | undefined) => void;
 }
 
-/** Where a setting, or one part of it, is the same and where it differs, and how to change that. */
-export function useEverywhereSetting(setting: string, part?: SettingPart): EverywhereSetting {
+/**
+ * Where a setting, one part of it, or several that one row shows are the same and where they
+ * differ, and how to change that.
+ */
+export function useEverywhereSetting(
+  setting: string | ReadonlyArray<string>,
+  part?: SettingPart,
+): EverywhereSetting {
+  const names = typeof setting === "string" ? [setting] : setting;
   const entries = useAtomValue(everywhereEntriesAtom);
   const machines = useAtomValue(everywhereMachinesAtom);
-  const withProjects = canDifferPerProject(setting);
   const projects = useProjectsWithCopies();
-  const fileMembers = isFileBacked(setting)
+  const fileMembers = names.some(isFileBacked)
     ? projects.flatMap(({ copies }) =>
         copies.map(({ environmentId, projectId, workspaceRoot }): ProjectFileMember => [
           environmentId,
@@ -119,28 +126,42 @@ export function useEverywhereSetting(setting: string, part?: SettingPart): Every
   const files = useAtomValue(memberProjectFilesAtom(JSON.stringify(fileMembers)));
   // A string, so that equal values keep the same snapshot.
   const clientText = useSyncExternalStore(subscribeClientSetting, () => {
-    const value = isClientSetting(setting) ? readClientSetting(setting) : undefined;
-    return value === undefined ? undefined : canonicalizeJson(value);
+    return canonicalizeJson(
+      names.map((name) => (isClientSetting(name) ? (readClientSetting(name) ?? null) : null)),
+    );
   });
-  const whole = settingPlaces({
-    setting,
-    entries,
-    machines,
-    projects: withProjects
-      ? projects.map(({ key, label, copies }) => ({
-          key,
-          label,
-          own: ownProjectValue(setting, copies, machines, files),
-        }))
-      : [],
-    hereId: machines.find(({ here }) => here)?.id ?? null,
-    clientValue: clientText === undefined ? undefined : (JSON.parse(clientText) as Schema.Json),
-  });
-  const save = (scope: EverywhereScope, value: Schema.Json | undefined) => {
-    setDifference(setting, scope, value);
+  const clientValues = JSON.parse(clientText) as ReadonlyArray<Schema.Json>;
+  const each = names.map((name, index) =>
+    settingPlaces({
+      setting: name,
+      entries,
+      machines,
+      projects: canDifferPerProject(name)
+        ? projects.map(({ key, label, copies }) => ({
+            key,
+            label,
+            own: ownProjectValue(name, copies, machines, files),
+          }))
+        : [],
+      hereId: machines.find(({ here }) => here)?.id ?? null,
+      clientValue: isClientSetting(name) ? clientValues[index] : undefined,
+    }),
+  );
+  const [first] = each;
+  const whole =
+    typeof setting === "string" && first !== undefined ? first : placesTogether(names, each);
+  const saveOne = (name: string, scope: EverywhereScope, value: Schema.Json | undefined) => {
+    setDifference(name, scope, value);
     if (scope.kind !== "project") return;
     const copies = projects.find(({ key }) => key === scope.key)?.copies ?? [];
-    setProjectOnOlderMachines(copies, setting, value);
+    setProjectOnOlderMachines(copies, name, value);
+  };
+  const save = (scope: EverywhereScope, value: Schema.Json | undefined) => {
+    if (typeof setting === "string") return saveOne(setting, scope, value);
+    for (const name of names) {
+      const values = value as Readonly<Record<string, Schema.Json>> | undefined;
+      saveOne(name, scope, values?.[name]);
+    }
   };
   if (part === undefined) return { places: whole, set: save };
   return {
