@@ -166,12 +166,10 @@ import {
   SidebarThreadHostPressureLine,
 } from "./SidebarThreadHostPressure";
 import { MiddleTruncate } from "../ui/middle-truncate";
+import { SESSION_ROW_START } from "./sessionRowStart";
+import { SECTION_SEPARATOR_CLASS_NAME, SidebarSectionLine } from "./SidebarSectionLine";
 import type { NeedsYouKind } from "./needsYou.logic";
-import {
-  resolveSidebarStatusDot,
-  SidebarDottedIcon,
-  type SidebarStatusDot,
-} from "./SidebarStatusDot";
+import { resolveSidebarStatusDot, SidebarDottedIcon, SidebarRowDot } from "./SidebarStatusDot";
 import {
   resolveSidebarRowLines,
   sidebarRowItemFlexClassName,
@@ -338,29 +336,6 @@ export function SidebarProviderStack(props: {
       })}
       {current}
     </span>
-  );
-}
-
-/** The agent a row belongs to, with the row's status dot. */
-export function SidebarAgentIcon(props: {
-  dot: SidebarStatusDot | null;
-  provider: SidebarProviderEntry | null;
-}) {
-  const { provider } = props;
-  return (
-    <SidebarDottedIcon dot={props.dot} className="mt-px">
-      {provider ? (
-        <ProviderInstanceIcon
-          driverKind={provider.driverKind}
-          displayName={provider.displayName}
-          acpRegistryAgentId={provider.acpRegistryAgentId}
-          acpRegistryIconUrl={provider.acpRegistryIconUrl}
-          iconClassName="size-4"
-        />
-      ) : (
-        <BotIcon aria-hidden className="size-4 text-icon-muted" />
-      )}
-    </SidebarDottedIcon>
   );
 }
 
@@ -1614,7 +1589,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     projectDisplayName: props.projectDisplayName,
     // A session row shows these only in its tooltip.
     details: props.sessionRow
-      ? [props.environmentLabel, runningSubagents > 0 ? subagentsLabel : null, sectionLabel]
+      ? [
+          providerEntry?.displayName ?? null,
+          props.environmentLabel,
+          runningSubagents > 0 ? subagentsLabel : null,
+          sectionLabel,
+        ]
       : [],
     isActive: props.isActive,
   });
@@ -2111,9 +2091,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {projectFavicon}
       </SidebarDottedIcon>
     </>
-  ) : (
-    <SidebarAgentIcon dot={sessionDot} provider={providerEntry} />
-  );
+  ) : null;
   const sessionTime =
     variantAction === "unsnooze" && props.snoozedUntil !== null ? (
       <span className="inline-flex items-center gap-1 text-info-foreground">
@@ -2132,7 +2110,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       className={cn(
         // A kept line holds its height with nothing on it.
         "flex min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
-        props.sessionRow ? "h-4 ps-6" : "mt-0.5 min-h-4",
+        props.sessionRow ? "h-4" : "mt-0.5 min-h-4",
         // Clipped across only: the line can be shorter than the badge's reach below the icon.
         LINE_BADGE_ROOM_CLASS_NAME,
         titleLine === "bottom" &&
@@ -2163,6 +2141,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
   const inProjectFolder = props.sessionRow && props.navigationParent?.startsWith("folder:");
+  const inSection = props.sessionRow && props.navigationParent?.includes(":group:section:");
+  const rowPlace = variant === "outline" ? "group" : inProjectFolder || inSection ? "line" : "edge";
   const nestedChats = props.SessionControls ? (
     <props.SessionControls
       sessionKey={threadKey}
@@ -2175,7 +2155,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       sectionReveal={props.sectionReveal ?? null}
       sectionRevealKey={props.sectionRevealKey ?? null}
       familyMounted={props.isActive}
-      inProjectFolder={!!inProjectFolder}
+      place={rowPlace}
       buttonAtEnd={needsYou !== undefined}
       providerEntries={props.sessionProviderEntries ?? NO_PROVIDER_ENTRIES}
       onNavigate={props.onThreadClick}
@@ -2234,7 +2214,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           (outline || props.sessionRow) && "relative",
           // Rows paint only inside their own box, so the list's 1px gap moves inside the row and
           // the project guide runs unbroken from row to row.
-          props.sessionRow && "group/thread-item -mb-px border-b border-sidebar-border pb-px",
+          props.sessionRow && "group/thread-item",
+          inSection
+            ? SECTION_SEPARATOR_CLASS_NAME
+            : props.sessionRow && "-mb-px border-b border-sidebar-border pb-px",
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
             props.groupTint &&
@@ -2258,6 +2241,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 : "bg-sidebar-border",
             )}
           />
+        ) : inSection ? (
+          <SidebarSectionLine />
+        ) : null}
+        {props.sessionRow && !needsYou ? (
+          <SidebarRowDot dot={sessionDot} className={SESSION_ROW_START[rowPlace].dot} />
         ) : null}
         {outline && props.dragInGroup !== false ? (
           // One opacity group: the rail and the branch share pixels where they meet, and two
@@ -2308,15 +2296,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     )
                   : cn("flex items-center gap-2.5 px-2.5", props.sessionRow ? "h-7" : "h-9"),
                 // Lines titles up with the folder name, past its chevron and icon.
-                // Session rows step in just past their chats chevron, under the project icon.
-                outline
-                  ? "ps-3"
-                  : needsYou
-                    ? cn("ps-2", nestedChats !== null && "pe-6")
-                    : props.sessionRow
-                      ? inProjectFolder
-                        ? "ps-6.5"
-                        : "ps-5"
+                needsYou
+                  ? cn("ps-2", nestedChats !== null && "pe-6")
+                  : props.sessionRow
+                    ? SESSION_ROW_START[rowPlace].title
+                    : outline
+                      ? "ps-3"
                       : inFolder && "ps-9",
               )}
               onClick={handleClick}
