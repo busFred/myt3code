@@ -42,6 +42,15 @@ In the desktop app, drag a tab onto **New window**, which shows at the bottom of
 - Windows come back when you restart the app, with their tabs, size, and position. On Linux with Wayland, the system decides the position.
 - Browser tabs stay in the main window. Settings open in a window of their own. The command palette opens in the window you use, and its actions apply to that window's chat.
 
+### Workspace windows
+
+A workspace has a window of its own, with a session list and tabs. A session can be open there and in the main window at once: both show the same messages and unsent text.
+
+- A file, diff, or terminal opens in the window where you ask for it. If it is open in the other one, it moves. Browser tabs stay in the main window.
+- The terminal at the bottom is in one of the windows. **Show here** brings it over.
+- A tab you drag out of the workspace belongs to it and returns to it.
+- Closing the window keeps its tabs for the next time. They do not go to the main window.
+
 ### Keyboard
 
 The **Chat Pane** keyboard commands use `mod+Alt+Shift`. Add `U` for **New Side Chat**, `O` for **Open to the Side** (starts a new session), `Right` or `Left` for **Focus Next** or **Focus Previous**, `W` for **Close**, and `M` for **Maximize or Restore**. See [Keybindings](./keybindings.md#chat-panes) for command IDs and platform keys.

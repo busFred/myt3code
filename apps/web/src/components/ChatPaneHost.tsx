@@ -1505,7 +1505,7 @@ export function PaneWindow({
   );
   const announcement = tab ? <RecentTabAnnouncement tab={tab} /> : null;
   if (workspaceId !== null && isHome) {
-    const owner = chatPaneOwner(layout, pane!, ownerTab);
+    const threadRef = tab && paneTabThreadRef(tab);
     return (
       <RouterContextProvider router={router}>
         <WorkspaceWindowContext value={workspaceId}>
@@ -1514,7 +1514,9 @@ export function PaneWindow({
               <WorkspaceFrame
                 workspaceId={workspaceId}
                 named={named}
-                target={tab && isChatTab(tab) ? tab : owner && { kind: "server", threadRef: owner }}
+                target={
+                  tab && isChatTab(tab) ? tab : threadRef ? { kind: "server", threadRef } : null
+                }
               >
                 <div className="sr-only">{announcement}</div>
                 {grid}
@@ -1608,6 +1610,9 @@ function PaneGrid({
   const router = useRouter();
   const view = useOwnerWindow();
   const isMain = windowId === MAIN_PANE_WINDOW;
+  const besideList = useChatPaneStore(
+    (state) => isMain || state.windows.some(({ id, isHome }) => id === windowId && isHome),
+  );
   const [grid, setGrid] = useState<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [menuPaneId, setMenuPaneId] = useState<number | null>(null);
@@ -1785,7 +1790,7 @@ function PaneGrid({
         data-chat-pane-workspace=""
         className={cn(
           "flex min-h-0 min-w-0 flex-1 overflow-hidden bg-(--app-chrome-background) p-1.5",
-          isMain ? "ps-0" : "pt-0",
+          besideList ? "ps-0" : "pt-0",
         )}
       >
         <div ref={setGrid} data-chat-pane-grid="" className="relative min-h-0 min-w-0 flex-1">
