@@ -7,6 +7,10 @@ const MAX_ENTRIES = 4_000;
 const MAX_KEY_LENGTH = 640;
 const MAX_VALUE_BYTES = 64 * 1024;
 const MAX_TOTAL_BYTES = 512 * 1024;
+/** Workspaces have a share of their own, so hiding many threads never pushes out a setting. */
+export const MAX_WORKSPACE_ENTRIES = 1_000;
+const MAX_WORKSPACE_VALUE_BYTES = 4 * 1024;
+const MAX_WORKSPACE_BYTES = 256 * 1024;
 
 const encoder = new TextEncoder();
 const bytes = (value: unknown) => encoder.encode(JSON.stringify(value) ?? "").length;
@@ -39,19 +43,63 @@ export type EverywhereEntry = typeof EverywhereEntry.Type;
 const Entries = Schema.Record(Schema.String, EverywhereEntry);
 
 const KEY = /^[a-z][a-zA-Z0-9.-]{0,95}(@(machine|project):.+)?$/s;
+/**
+ * One entry for each fact, so two computers that change different things both win. An item is a
+ * project's key, or `<machine>/<thread>`.
+ */
+const WORKSPACE_KEY =
+  /^workspace\.([a-zA-Z0-9-]{1,64})\.(?:(name|deleted)|(project|thread|hidden)@item:(.+))$/s;
+
+export type WorkspaceEntryKey =
+  | { readonly workspaceId: string; readonly fact: "name" | "deleted" }
+  | {
+      readonly workspaceId: string;
+      readonly member: "project" | "thread" | "hidden";
+      readonly item: string;
+    };
+
+export function parseWorkspaceEntryKey(key: string): WorkspaceEntryKey | null {
+  const match = WORKSPACE_KEY.exec(key);
+  if (match === null) return null;
+  const [, workspaceId = "", fact, member, item = ""] = match;
+  return fact === undefined
+    ? { workspaceId, member: member as "project" | "thread" | "hidden", item }
+    : { workspaceId, fact: fact as "name" | "deleted" };
+}
+export const isWorkspaceEntry = (key: string) => WORKSPACE_KEY.test(key);
 const isEntry = Schema.is(EverywhereEntry);
 const fits = (key: string, entry: EverywhereEntry) =>
-  key.length <= MAX_KEY_LENGTH && KEY.test(key) && bytes(entry) <= MAX_VALUE_BYTES;
+  key.length <= MAX_KEY_LENGTH &&
+  (isWorkspaceEntry(key)
+    ? bytes(entry) <= MAX_WORKSPACE_VALUE_BYTES
+    : KEY.test(key) && bytes(entry) <= MAX_VALUE_BYTES);
+
+/** What a workspace is comes before what is in it, and its projects before single threads. */
+const workspaceRank = (key: string) => {
+  const parsed = parseWorkspaceEntryKey(key);
+  if (parsed === null || "fact" in parsed) return 0;
+  return parsed.member === "project" ? 1 : 2;
+};
+const SHARES = [
+  { ofWorkspaces: false, entries: MAX_ENTRIES, bytes: MAX_TOTAL_BYTES },
+  { ofWorkspaces: true, entries: MAX_WORKSPACE_ENTRIES, bytes: MAX_WORKSPACE_BYTES },
+] as const;
+const shareOf = (entries: EverywhereSettings, share: (typeof SHARES)[number]) =>
+  Object.entries(entries).filter(([key]) => isWorkspaceEntry(key) === share.ofWorkspaces);
 
 export const EverywhereSettings = Entries.check(
-  Schema.isMaxProperties(MAX_ENTRIES),
-  Schema.makeFilter(
-    (entries) =>
-      Object.entries(entries).every(([key, entry]) => fits(key, entry)) &&
-      bytes(entries) <= MAX_TOTAL_BYTES,
+  Schema.makeFilter((entries) =>
+    SHARES.every((share) => {
+      const own = shareOf(entries, share);
+      return (
+        own.length <= share.entries &&
+        own.every(([key, entry]) => fits(key, entry)) &&
+        bytes(Object.fromEntries(own)) <= share.bytes
+      );
+    }),
   ),
 );
-export type EverywhereSettings = typeof EverywhereSettings.Type;
+export type EverywhereSettings = typeof Entries.Type;
 const isEverywhereSettings: (entries: EverywhereSettings) => boolean =
   Schema.is(EverywhereSettings);
 
@@ -59,17 +107,20 @@ const isEverywhereSettings: (entries: EverywhereSettings) => boolean =
 export function fitEverywhereSettings(entries: EverywhereSettings): EverywhereSettings {
   if (isEverywhereSettings(entries)) return entries;
   const kept: Record<string, EverywhereEntry> = {};
-  let count = 0;
-  let total = 2;
-  for (const [key, entry] of Object.entries(entries).sort(([, left], [, right]) =>
-    right.setAt.localeCompare(left.setAt),
-  )) {
-    if (count === MAX_ENTRIES) break;
-    const size = bytes({ [key]: entry });
-    if (!fits(key, entry) || total + size > MAX_TOTAL_BYTES) continue;
-    kept[key] = entry;
-    count += 1;
-    total += size;
+  for (const share of SHARES) {
+    let count = 0;
+    let total = 2;
+    for (const [key, entry] of shareOf(entries, share).sort(
+      ([leftKey, left], [rightKey, right]) =>
+        workspaceRank(leftKey) - workspaceRank(rightKey) || right.setAt.localeCompare(left.setAt),
+    )) {
+      if (count === share.entries) break;
+      const size = bytes({ [key]: entry });
+      if (!fits(key, entry) || total + size > share.bytes) continue;
+      kept[key] = entry;
+      count += 1;
+      total += size;
+    }
   }
   return kept;
 }
