@@ -8,6 +8,7 @@ import { Input } from "~/components/ui/input";
 import { Spinner } from "~/components/ui/spinner";
 import { cn } from "~/lib/utils";
 
+import { EverywhereScope } from "./everywhere/EverywhereScope";
 import { useSettingsWindowLocation } from "./location";
 import { SETTINGS_PAGE_COMPONENTS } from "./pages";
 import { isSettingsPageId, SETTINGS_GROUPS } from "./registry";
@@ -33,49 +34,51 @@ export function SettingsWindow() {
   return (
     // Parts reused from the old pages read their target here; it always means every machine.
     <SettingsScopeProvider search={NO_SCOPE} onChange={keepScope}>
-      <title>{gt`Settings`}</title>
-      <div className="flex h-dvh min-h-0 w-full bg-background text-foreground max-sm:flex-col">
-        <nav
-          aria-label={gt`Settings`}
-          className="w-50 shrink-0 overflow-y-auto border-border bg-muted/35 px-2 py-2.5 max-sm:max-h-64 max-sm:w-full max-sm:border-b sm:border-e"
-        >
-          <Input
-            type="search"
-            size="sm"
-            className="mb-2"
-            placeholder={gt`Search settings`}
-            aria-label={gt`Search settings`}
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape" || query === "") return;
-              event.stopPropagation();
-              setQuery("");
-            }}
-          />
-          <SettingsNav
-            current={searching ? null : location.page}
-            onOpen={(page) => {
-              if (isSettingsPageId(page)) go({ page });
-            }}
-          />
-        </nav>
-        <main
-          key={searching ? "search" : place}
-          data-settings-page-scroll
-          className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both px-5.5 pt-4.5 pb-8 max-sm:px-4"
-        >
-          <div className="mx-auto max-w-225">
-            {searching ? (
-              <SearchResults query={searchedQuery} onLeave={() => setQuery("")} onOpen={go} />
-            ) : (
-              <Suspense fallback={<Spinner className="mx-auto mt-8 size-4" />}>
-                <PageComponent />
-              </Suspense>
-            )}
-          </div>
-        </main>
-      </div>
+      <EverywhereScope>
+        <title>{gt`Settings`}</title>
+        <div className="flex h-dvh min-h-0 w-full bg-background text-foreground max-sm:flex-col">
+          <nav
+            aria-label={gt`Settings`}
+            className="w-50 shrink-0 overflow-y-auto border-border bg-muted/35 px-2 py-2.5 max-sm:max-h-64 max-sm:w-full max-sm:border-b sm:border-e"
+          >
+            <Input
+              type="search"
+              size="sm"
+              className="mb-2"
+              placeholder={gt`Search settings`}
+              aria-label={gt`Search settings`}
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || query === "") return;
+                event.stopPropagation();
+                setQuery("");
+              }}
+            />
+            <SettingsNav
+              current={searching ? null : location.page}
+              onOpen={(page) => {
+                if (isSettingsPageId(page)) go({ page });
+              }}
+            />
+          </nav>
+          <main
+            key={searching ? "search" : place}
+            data-settings-page-scroll
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both px-5.5 pt-4.5 pb-8 max-sm:px-4"
+          >
+            <div className="mx-auto max-w-225">
+              {searching ? (
+                <SearchResults query={searchedQuery} onLeave={() => setQuery("")} onOpen={go} />
+              ) : (
+                <Suspense fallback={<Spinner className="mx-auto mt-8 size-4" />}>
+                  <PageComponent />
+                </Suspense>
+              )}
+            </div>
+          </main>
+        </div>
+      </EverywhereScope>
     </SettingsScopeProvider>
   );
 }
