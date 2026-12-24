@@ -301,6 +301,34 @@ function readDisplayBoundsOrEmpty(): readonly DisplayBounds[] {
   }
 }
 
+function readDisplayWorkAreasOrEmpty(): readonly DisplayBounds[] {
+  try {
+    return Electron.screen.getAllDisplays().map((display) => display.workArea);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The bounds to save for a pop-out. At a display scale like 125 % a window reads back up to 2 px
+ * off what it was given, so saving that would change the window a little on every restart.
+ */
+function settledPopoutBounds(
+  actual: DisplayBounds,
+  requested: Partial<DisplayBounds>,
+): DisplayBounds {
+  const settle = (key: keyof DisplayBounds) => {
+    const given = requested[key];
+    return given !== undefined && Math.abs(actual[key] - given) <= 2 ? given : actual[key];
+  };
+  return {
+    x: settle("x"),
+    y: settle("y"),
+    width: settle("width"),
+    height: settle("height"),
+  };
+}
+
 function windowBoundsEqual(
   left: DesktopAppSettings.DesktopWindowBounds,
   right: DesktopAppSettings.DesktopWindowBounds,
@@ -1043,7 +1071,14 @@ export const make = Effect.gen(function* () {
       return {
         action: "allow",
         overrideBrowserWindowOptions: {
-          ...resolveThreadPopoutBounds(requested, readDisplayBoundsOrEmpty(), workArea),
+          ...resolveThreadPopoutBounds(
+            requested,
+            // A new window keeps clear of the taskbar; a saved one goes back to where it was.
+            requested?.width === undefined
+              ? readDisplayWorkAreasOrEmpty()
+              : readDisplayBoundsOrEmpty(),
+            workArea,
+          ),
           minWidth: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.width,
           minHeight: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.height,
           autoHideMenuBar: true,
@@ -1114,8 +1149,13 @@ export const make = Effect.gen(function* () {
         void runPromise(electronApp.quit);
       },
     });
-    window.webContents.on("did-create-window", (popout, { frameName }) => {
+    window.webContents.on("did-create-window", (popout, { frameName, options }) => {
       threadPopouts.set(frameName, popout);
+      const { x, y, width = 0, height = 0 } = options;
+      const requested = { ...(x === undefined || y === undefined ? {} : { x, y }), width, height };
+      // Electron sets a new window's bounds several times, and at a scale like 125 % each round
+      // makes it larger.
+      popout.setBounds(requested);
       // The app runs in this window's page. A covered or minimized page stops its frames,
       // timers and resize observers, which would freeze every pop-out it draws.
       holdBackgroundThrottlingOff(window.webContents, "thread-popouts", true);

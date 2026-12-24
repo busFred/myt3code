@@ -26,6 +26,7 @@ vi.mock("electron", async (importOriginal) => ({
     getAllDisplays: vi.fn(() => [
       {
         bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+        workArea: { x: 0, y: 0, width: 1920, height: 1040 },
       },
     ]),
     getDisplayMatching: vi.fn(() => ({ workArea: { x: 0, y: 0, width: 1024, height: 1040 } })),
@@ -53,7 +54,11 @@ import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
-import { QUIT_SHORTCUT_CHANNEL, SNAP_SHOT_EVENT_CHANNEL } from "../ipc/channels.ts";
+import {
+  QUIT_SHORTCUT_CHANNEL,
+  SNAP_SHOT_EVENT_CHANNEL,
+  THREAD_POPOUT_BOUNDS_CHANNEL,
+} from "../ipc/channels.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
 import { QUIT_HOLD_DURATION_MS } from "./QuitHold.ts";
@@ -1193,6 +1198,11 @@ describe("DesktopWindow", () => {
           [1024, 800, "hiddenInset"],
         );
         assert.deepEqual(openHandler(popout), { action: "deny" });
+        // A tab dropped near a corner opens its window clear of the screen's edge and the taskbar.
+        yield* desktopWindow.allowThreadPopout("t3-thread-popout:1", { x: 1800, y: 900 });
+        const dropped = openHandler(popout);
+        const place = dropped.action === "allow" ? dropped.overrideBrowserWindowOptions : undefined;
+        assert.deepEqual([place?.x, place?.y, place?.width, place?.height], [840, 240, 1080, 800]);
 
         const answerPermission = vi.mocked(
           fakeWindow.window.webContents.session.setPermissionRequestHandler,
@@ -1288,6 +1298,43 @@ describe("DesktopWindow", () => {
       }),
   );
 
+  it.effect("saves a pop-out at the size it asked for, not the one a display scale rounds to", () =>
+    Effect.gen(function* () {
+      const fakeWindow = makeFakeBrowserWindow();
+      const popout = makeFakeBrowserWindow();
+      const layer = layerTest({
+        window: fakeWindow.window,
+        createCount: yield* Ref.make(0),
+        mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+      });
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        const saved = { x: 101, y: 53, width: 803, height: 601 };
+        popout.getBounds.mockReturnValue({ x: 100, y: 52, width: 804, height: 603 });
+        const reported = (options: object) => {
+          fakeWindow.webContentsListeners.get("did-create-window")?.(popout.window, {
+            frameName: "t3-thread-popout:1",
+            options,
+          });
+          return fakeWindow.send.mock.lastCall;
+        };
+        assert.deepEqual(reported(saved), [
+          THREAD_POPOUT_BOUNDS_CHANNEL,
+          "t3-thread-popout:1",
+          saved,
+        ]);
+        assert.deepEqual(popout.setBounds.mock.lastCall, [saved]);
+        // A size the user gave it is kept.
+        assert.deepEqual(reported({ ...saved, width: 700 }), [
+          THREAD_POPOUT_BOUNDS_CHANNEL,
+          "t3-thread-popout:1",
+          { ...saved, width: 804 },
+        ]);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
   it.effect("conceals pop-out windows with the main window during hold-to-quit", () =>
     Effect.gen(function* () {
       vi.useFakeTimers();
@@ -1307,7 +1354,7 @@ describe("DesktopWindow", () => {
         if (!didCreateWindow) {
           return yield* Effect.die("did-create-window listener was not registered");
         }
-        didCreateWindow(popout.window, { frameName: "t3-thread-popout:1" });
+        didCreateWindow(popout.window, { frameName: "t3-thread-popout:1", options: {} });
 
         const popoutBeforeInput = popout.webContentsListeners.get("before-input-event");
         if (!popoutBeforeInput) {
