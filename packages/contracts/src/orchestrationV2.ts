@@ -967,6 +967,8 @@ export const OrchestrationV2Run = Schema.Struct({
   queueHeld: Schema.optional(Schema.Boolean),
   /** With `queueHeld`: an idle thread's `later` message, let go at this time or by any earlier start. */
   heldUntil: Schema.optional(Schema.DateTimeUtc),
+  /** With `heldUntil`: settling the thread keeps this message, which reopens it at its time. */
+  keepOnSettle: Schema.optional(Schema.Literal(true)),
   /** The sender asked for a separate turn; it holds back later auto sends only once it has waited a while. */
   explicitQueue: Schema.optional(Schema.Literal(true)),
   steerWhenReadyRunId: Schema.optional(RunId),
@@ -3944,6 +3946,8 @@ export const OrchestrationV2Command = Schema.Union([
     explicitQueue: Schema.optional(Schema.Literal(true)),
     /** An idle thread keeps the message waiting for the `laterMessageHoldMinutes` setting. */
     holdWhenIdle: Schema.optional(Schema.Literal(true)),
+    /** With `holdWhenIdle`: settling the thread keeps the message, which reopens it at its time. */
+    keepOnSettle: Schema.optional(Schema.Literal(true)),
     delegatedCompletion: Schema.optional(
       Schema.Struct({
         parentRunId: RunId,

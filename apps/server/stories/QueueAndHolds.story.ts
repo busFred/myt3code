@@ -1279,6 +1279,33 @@ describe("Spec: Messages held for later", () => {
     },
   );
 
+  it.effect(
+    "keeps an ordinary held message through a settle, and reopens the thread for it",
+    () => {
+      const t1 = Thread.ref("ordinary-settle");
+      return Story.make({ name: "ordinary-settle" })(
+        ...idle(t1),
+        Story.when(Thread.later(t1, "ORDINARY", { keepOnSettle: true }), Thread.later(t1, "LATER")),
+        Story.when(Thread.settle(t1)),
+        Story.runs(t1, ["completed", "queued:held", "cancelled:held"]),
+        Story.projection(t1, ({ thread }) => assert.equal(thread.settledOverride, "settled")),
+        Story.call(Provider.unloadThread, { threadId: t1 }),
+        Story.succeed(Provider.unloadThread),
+        Story.reconcile("startup"),
+        Story.advance("4 minutes"),
+        Story.projection(t1, ({ thread }) => assert.equal(thread.settledOverride, "settled")),
+        Story.advance("1 minute"),
+        Story.turnStarts(t1, /ORDINARY$/),
+        Story.projection(t1, ({ thread }) => {
+          assert.isNull(thread.settledOverride);
+          assert.isNull(thread.settledAt);
+        }),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.advance("10 minutes"),
+      );
+    },
+  );
+
   it.effect("sends one held message now and takes the others into its turn", () => {
     const t1 = Thread.ref("later-send-now");
     return Story.make({ name: "later-send-now" })(

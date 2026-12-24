@@ -1043,7 +1043,7 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
         getProjectThreadRecords: (input) => Effect.succeed(records(input.threadId)),
         getThreadShell: (threadId) => Effect.succeed(shells.get(threadId) ?? null),
         sendToThread: (input) => {
-          modes.push(input.mode);
+          modes.push(input.holdWhenIdle === true ? `${input.mode}, held` : input.mode);
           return Effect.succeed(makeSendResult(input, RunId.make("run-sent")));
         },
       });
@@ -1073,14 +1073,14 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
           },
         });
 
-        expect(yield* sentAs({})).toBe("later");
-        expect(yield* sentAs({ mode: "auto" })).toBe("later");
+        expect(yield* sentAs({})).toBe("auto, held");
+        expect(yield* sentAs({ mode: "auto" })).toBe("auto, held");
         expect(
           yield* sentAs(
             {},
             client({ environmentId, threadId: ThreadId.make("thread-there"), title: "There" }),
           ),
-        ).toBe("later");
+        ).toBe("auto, held");
 
         expect(yield* sentAs({ mode: "urgent" })).toBe("auto");
         expect(yield* sentAs({ mode: "queue" })).toBe("queue");

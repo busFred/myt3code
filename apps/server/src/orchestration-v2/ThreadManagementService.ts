@@ -178,6 +178,8 @@ export interface ThreadManagementSendInput {
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly modelSelection?: ModelSelection;
   readonly mode: ThreadManagementSendMode;
+  /** With `auto`: waits at an idle thread as a `later` message does, and outlasts settling it. */
+  readonly holdWhenIdle?: true;
   /** Start a new provider session; the orchestrator queues it instead of steering. */
   readonly freshContext?: boolean;
   /** Ask the run for a result as data matching this JSON Schema; it is queued, never steered. */
@@ -1087,6 +1089,9 @@ const make = Effect.gen(function* () {
       dispatchMode,
       ...(autoDelivery ? { deliveryIntent: "auto" } : {}),
       ...(mode === "later" ? { holdWhenIdle: true as const } : {}),
+      ...(mode === "auto" && input.holdWhenIdle === true
+        ? { holdWhenIdle: true as const, keepOnSettle: true as const }
+        : {}),
       ...(mode === "queue" ? { explicitQueue: true as const } : {}),
       createdBy: input.createdBy,
       creationSource: input.creationSource,

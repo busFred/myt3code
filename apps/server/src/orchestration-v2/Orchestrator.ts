@@ -3276,6 +3276,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (storedQueuedRun === undefined) {
         return;
       }
+      // Settling keeps an ordinary held message. It reopens the thread as a new message does.
+      if (projection.thread.settledOverride === "settled") {
+        const now = yield* DateTime.now;
+        const runId = storedQueuedRun.id;
+        yield* writeSystemEvents([
+          {
+            type: "thread.unsettled",
+            threadId,
+            providerInstanceId: projection.thread.providerInstanceId,
+            occurredAt: now,
+            payload: {
+              ...projection.thread,
+              settledOverride: null,
+              settledAt: null,
+              unsettledAt: now,
+              updatedAt: now,
+            },
+          },
+        ]);
+        projection = yield* readCommandProjection(threadId, recentRuns);
+        storedQueuedRun = projection.runs.find((run) => run.id === runId);
+        if (storedQueuedRun === undefined) return;
+      }
       const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
       // The ones held for later share a turn whatever the queue does: that is what they waited for.
       const startable = { ...projection, runs: projection.runs.map(withoutLaterHold) };
@@ -6174,6 +6197,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
 
       for (const run of automaticQueuedRuns) {
+        if (isRunHeldForLater(run) && run.keepOnSettle === true) continue;
         yield* dispatchQueuedRunCancel(
           {
             type: "queued-run.cancel",
@@ -10308,6 +10332,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(steerWhenReadyRunId === undefined ? {} : { steerWhenReadyRunId }),
         // A restart cancels its run; nobody knows whether the provider read the steer, so a person decides.
         ...(heldUntil === undefined ? {} : { heldUntil }),
+        ...(heldForLater && command.keepOnSettle === true ? { keepOnSettle: true as const } : {}),
         ...(heldUntil !== undefined ||
         worktreeMissingRun !== undefined ||
         (steerFollowUpSource?.status === "cancelled" &&
