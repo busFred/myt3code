@@ -312,6 +312,11 @@ export const ScheduledTask = Schema.Struct({
   /** Shell command run before each scheduled run; the run starts only if it exits 0. */
   gateScript: Schema.optional(TrimmedNonEmptyString),
   webhook: Schema.optional(ScheduledTaskWebhookEndpoint),
+  /**
+   * On, but held back while the thread it wakes is settled or archived. Sent with `enabled: false`,
+   * so apps that don't know this read it as paused.
+   */
+  pausedWhileSettled: Schema.optionalKey(Schema.Boolean),
   /** Why the task cannot run regardless of `enabled`, such as a managed policy refusing webhooks. */
   blockedByPolicy: Schema.optionalKey(Schema.String),
 });
