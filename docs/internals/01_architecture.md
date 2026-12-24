@@ -92,6 +92,21 @@ provider cannot roll back its conversation, reject the revert before touching th
 Thread settlement is server-owned. Clients render persisted settlement state rather than deriving it
 from local clocks or PR caches.
 
+## Wakes that share a turn
+
+A turn that starts from the queue takes the subagent results, finished commands and other threads'
+messages that wait with it. Each joined wake keeps its own run, cancelled at once, whose
+`batchedIntoRunId` names the run that carries it. Read a joined wake's outcome from that run: its own
+"cancelled" would deliver the results again. The carrying message (`batchedMessageCount`) is never
+rewritten, also when it returns to the queue, because the other wakes exist nowhere else.
+
+Accepted limits:
+
+- Going back to 0.1.17-rev.3 in the middle of a joined turn delivers its results once more: that
+  version reads only a joined wake's own "cancelled".
+- Phone apps without `heldUntil` show a held message or result as a paused queue. Resuming it there
+  only starts it early.
+
 ## Desktop process isolation
 
 Native modules never load on the Electron main process startup path. Native capabilities that can

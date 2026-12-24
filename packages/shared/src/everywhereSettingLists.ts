@@ -48,7 +48,9 @@ export const SERVER_SETTING_TRAVEL = {
   speechProjectCustomWords: "shared",
 
   fallbackModelSelection: "shared",
+  holdAgentMessages: "shared",
   laterMessageHoldMinutes: "shared",
+  subagentResultHoldMinutes: "shared",
   promptSuggestionsEnabled: "shared",
   snoozePresets: "shared",
   snoozeLimitedThreads: "shared",

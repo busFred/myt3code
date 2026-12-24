@@ -620,6 +620,110 @@ describe("Spec: Threads behind a usage limit", () => {
     );
   });
 
+  it.effect("puts a refused turn with several results back whole, and delivers each once", () => {
+    const [t1, first, second] = [
+      Thread.ref("limit-joined"),
+      Thread.ref("limit-joined-first"),
+      Thread.ref("limit-joined-second"),
+    ];
+    const direct = Thread.ref("limit-joined-direct");
+    const joined = /RESULT_ONE[\s\S]*RESULT_TWO[\s\S]*REPORT$/;
+    return Story.make({
+      name: "limit-joined",
+      providers: {
+        codex: { driver: "codex", capabilities: { turns: { supportsActiveSteering: false } } },
+      },
+    })(
+      Story.runningTurn(t1, "one"),
+      Story.when(Thread.delegate(t1, "first job", { as: first })),
+      Story.turnStarts(first),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(Thread.send(t1, "two")),
+      Story.turnStarts(t1, "two"),
+      Story.when(Thread.delegate(t1, "second job", { as: second })),
+      Story.turnStarts(second),
+      Story.emit(Provider.assistantMessage(first, "RESULT_ONE")),
+      Story.emit(Provider.turnCompleted(first)),
+      Story.emit(Provider.assistantMessage(second, "RESULT_TWO")),
+      Story.emit(Provider.turnCompleted(second)),
+      Story.when(Thread.queue(t1, "REPORT", { ...fromAgent, senderThreadId: direct })),
+      limited(t1, 5 * DAY_MS),
+      ...loginAnswers(direct),
+      Story.turnStarts(t1, joined),
+      limited(t1, 5 * DAY_MS),
+      Story.advance("10 minutes"),
+      // Reading one of them now cannot take it, or the others, out of the waiting text.
+      Story.when(Thread.acknowledgeDelegated(t1, second)),
+      ...loginAnswers(direct, "again"),
+      Story.turnStarts(t1, joined),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.projection(t1, (projection) => {
+        assert.deepEqual(
+          projection.subagents.map((task) => task.completionDelivery?.state),
+          ["delivered", "acknowledged"],
+        );
+      }),
+    );
+  });
+
+  const ordinary = { keepOnSettle: true } as const;
+
+  it.effect("starts a held message behind a limit whose reset is days old", () => {
+    const t1 = Thread.ref("limit-old-reset");
+    return Story.make({ name: "limit-old-reset" })(
+      Story.runningTurn(t1, "work"),
+      limited(t1, DAY_MS),
+      Story.advance("4 days"),
+      Story.when(Thread.later(t1, "REPORT", ordinary)),
+      Story.runs(t1, ["failed", "queued:held"]),
+      Story.advance("5 minutes"),
+      Story.turnStarts(t1, /REPORT$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("tries a held message again and again behind an old limit without a reset", () => {
+    const t1 = Thread.ref("limit-undated");
+    return Story.make({ name: "limit-undated" })(
+      Story.runningTurn(t1, "work"),
+      limited(t1),
+      Story.advance("8 days"),
+      Story.when(Thread.later(t1, "REPORT", ordinary)),
+      Story.advance("5 minutes"),
+      Story.turnStarts(t1, /REPORT$/),
+      limited(t1),
+      Story.runs(t1, ["failed", "queued"]),
+      Story.advance("1 hour"),
+      Story.turnStarts(t1, /REPORT$/),
+      limited(t1),
+      Story.runs(t1, ["failed", "queued"]),
+      Story.advance("6 hours"),
+      Story.turnStarts(t1, /REPORT$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("queues instead of holding while a limit's reset is still ahead", () => {
+    const [t1, child] = [Thread.ref("limit-ahead"), Thread.ref("limit-ahead-child")];
+    const second = Thread.ref("limit-ahead-second");
+    return Story.make({ name: "limit-ahead" })(
+      Story.runningTurn(t1, "work"),
+      ...[child, second].flatMap((thread) => [
+        Story.when(Thread.delegate(t1, "job", { as: thread })),
+        Story.turnStarts(thread),
+      ]),
+      limited(t1, DAY_MS),
+      Story.emit(Provider.assistantMessage(child, "RESULT")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.when(Thread.later(t1, "REPORT", ordinary)),
+      Story.runs(t1, ["failed", "queued", "queued"]),
+      // Nobody was there at the reset, nor for days after it.
+      Story.advance("4 days"),
+      Story.turnStarts(t1, /RESULT[\s\S]*REPORT$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
   it.effect("runs a person's messages instead of losing them to an early resume", () => {
     const t1 = Thread.ref("limit-user-queue");
     const direct = Thread.ref("limit-user-queue-direct");
@@ -947,6 +1051,16 @@ describe("Spec: Messages held for later", () => {
     },
   );
 
+  it.effect("starts an ordinary message at once in a thread that never had a turn", () => {
+    const t1 = Thread.ref("ordinary-new-thread");
+    return Story.make({ name: "ordinary-new-thread" })(
+      Story.when(Thread.create(t1)),
+      Story.when(Thread.later(t1, "ORDINARY", { keepOnSettle: true })),
+      Story.turnStarts(t1, /ORDINARY$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
   it.effect("holds a message for a thread that never ran", () => {
     const t1 = Thread.ref("later-new-thread");
     return Story.make({ name: "later-new-thread", settings: { laterMessageHoldMinutes: 1 } })(
@@ -988,17 +1102,91 @@ describe("Spec: Messages held for later", () => {
                     }),
               ),
             ]),
-        Story.turnStarts(t1, /WAKE/),
-        ...["ALPHA", "BRAVO"].flatMap((text) => [
-          Story.call(Provider.steerTurn, { threadId: t1, text: new RegExp(`${text}$`) }),
-          Story.succeed(Provider.steerTurn),
-        ]),
+        // Only a scheduled prompt keeps to itself.
+        ...(wake !== "scheduled run"
+          ? [Story.turnStarts(t1, /^(?=[\s\S]*WAKE)[\s\S]*ALPHA[\s\S]*BRAVO/)]
+          : [
+              Story.turnStarts(t1, /WAKE/),
+              ...["ALPHA", "BRAVO"].flatMap((text) => [
+                Story.call(Provider.steerTurn, { threadId: t1, text: new RegExp(`${text}$`) }),
+                Story.succeed(Provider.steerTurn),
+              ]),
+            ]),
         Story.emit(Provider.turnCompleted(t1)),
         // Their time passes without another turn.
         Story.advance("10 minutes"),
       );
     },
   );
+
+  it.effect(
+    "an urgent message is read after its sender's held one, in one prompt or its own turn",
+    () => {
+      const t1 = Thread.ref("order-urgent");
+      const t2 = Thread.ref("order-urgent-fresh");
+      return Story.make({ name: "order-urgent" })(
+        ...[t1, t2].flatMap(idle),
+        Story.when(Thread.later(t1, "FIRST", { keepOnSettle: true })),
+        Story.advance("1 minute"),
+        Story.when(Thread.send(t1, "URGENT", auto)),
+        Story.turnStarts(t1, batchOf("FIRST", "URGENT")),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.when(Thread.later(t2, "FIRST", { keepOnSettle: true })),
+        Story.advance("1 minute"),
+        Story.when(Thread.send(t2, "FRESH", { ...auto, freshContext: true })),
+        Story.call(Provider.unloadThread, { threadId: t2 }),
+        Story.succeed(Provider.unloadThread),
+        Story.turnStarts(t2, /FIRST$/),
+        Story.emit(Provider.turnCompleted(t2)),
+        Story.turnStarts(t2, /FRESH$/),
+        Story.emit(Provider.turnCompleted(t2)),
+        Story.advance("10 minutes"),
+      );
+    },
+  );
+
+  it.effect(
+    "a second message does not overtake its sender's held one behind a person's turn",
+    () => {
+      const t1 = Thread.ref("order-behind-user");
+      const other = { ...auto, senderThreadId: Thread.ref("other") };
+      return Story.make({ name: "order-behind-user" })(
+        ...idle(t1),
+        Story.when(Thread.later(t1, "FIRST", { keepOnSettle: true })),
+        Story.when(Thread.send(t1, "USER")),
+        Story.turnStarts(t1, "USER"),
+        Story.advance("1 minute"),
+        Story.when(Thread.send(t1, "SECOND", auto)),
+        // Another sender's message has nothing to overtake.
+        Story.when(Thread.send(t1, "OTHER", other)),
+        Story.call(Provider.steerTurn, { threadId: t1, text: /OTHER$/ }),
+        Story.succeed(Provider.steerTurn),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, batchOf("FIRST", "SECOND")),
+        Story.emit(Provider.turnCompleted(t1)),
+      );
+    },
+  );
+
+  it.effect("a message for later that a newer one passed says when it was sent", () => {
+    const t1 = Thread.ref("order-later");
+    return Story.make({ name: "order-later" })(
+      ...idle(t1),
+      Story.when(Thread.later(t1, "REPORT")),
+      Story.when(Thread.send(t1, "USER")),
+      Story.turnStarts(t1, "USER"),
+      Story.advance("1 minute"),
+      Story.when(Thread.send(t1, "NEWER", auto)),
+      Story.call(Provider.steerTurn, { threadId: t1, text: /NEWER$/ }),
+      Story.succeed(Provider.steerTurn),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(
+        t1,
+        /^\[T3 Code: sent 1970-01-01T00:00:00\.000Z, before newer messages you already have, by the agent in T3 thread "thread:lead"\.\]\nREPORT$/,
+      ),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
 
   it.effect("starts held messages as one turn after a person's turn, also past a restart", () => {
     const t1 = Thread.ref("later-after");
@@ -1224,6 +1412,33 @@ describe("Spec: Messages held for later", () => {
         Story.when(Thread.later(t1, "BRAVO")),
         Story.when(Thread.settle(t1)),
         Story.runs(t1, ["completed", "completed", "cancelled:held"]),
+        Story.advance("10 minutes"),
+      );
+    },
+  );
+
+  it.effect(
+    "keeps an ordinary held message through a settle, and reopens the thread for it",
+    () => {
+      const t1 = Thread.ref("ordinary-settle");
+      return Story.make({ name: "ordinary-settle" })(
+        ...idle(t1),
+        Story.when(Thread.later(t1, "ORDINARY", { keepOnSettle: true }), Thread.later(t1, "LATER")),
+        Story.when(Thread.settle(t1)),
+        Story.runs(t1, ["completed", "queued:held", "cancelled:held"]),
+        Story.projection(t1, ({ thread }) => assert.equal(thread.settledOverride, "settled")),
+        Story.call(Provider.unloadThread, { threadId: t1 }),
+        Story.succeed(Provider.unloadThread),
+        Story.reconcile("startup"),
+        Story.advance("4 minutes"),
+        Story.projection(t1, ({ thread }) => assert.equal(thread.settledOverride, "settled")),
+        Story.advance("1 minute"),
+        Story.turnStarts(t1, /ORDINARY$/),
+        Story.projection(t1, ({ thread }) => {
+          assert.isNull(thread.settledOverride);
+          assert.isNull(thread.settledAt);
+        }),
+        Story.emit(Provider.turnCompleted(t1)),
         Story.advance("10 minutes"),
       );
     },

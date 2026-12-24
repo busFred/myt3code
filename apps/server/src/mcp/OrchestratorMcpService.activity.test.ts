@@ -38,6 +38,7 @@ import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import type * as McpInvocationContext from "./McpInvocationContext.ts";
 import { idleThreadProjection, liveThreadShell } from "./McpToolAccess.testkit.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 
 const encodeThreadRead = Schema.encodeEffect(OrchestratorMcpThreadReadResult);
@@ -1011,6 +1012,92 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
           expect(underHugeTitle.items[0]?.text?.length).toBeGreaterThan(1_000);
         }).pipe(Effect.provide(layer));
       }),
+  );
+
+  it.effect("an ordinary message waits at an idle top-level thread, and nothing else does", () =>
+    Effect.gen(function* () {
+      const topLevel = ThreadId.make("thread-mcp-orchestrator-idle");
+      const subagent = ThreadId.make("thread-mcp-orchestrator-subagent");
+      const shells = new Map(
+        [
+          makeShell({ threadId: parentThreadId, title: "Parent" }),
+          makeShell({ threadId: topLevel, title: "Idle" }),
+          makeShell({
+            threadId: subagent,
+            title: "Subagent",
+            lineage: {
+              parentThreadId: topLevel,
+              relationshipToParent: "subagent",
+              rootThreadId: topLevel,
+            },
+          }),
+        ].map((shell) => [shell.id, shell]),
+      );
+      const records = (threadId: ThreadId) =>
+        makeProjection(shells.get(threadId)!, {
+          runs: [makeRun({ id: RunId.make("run-live"), ordinal: 1, status: "running" })],
+        });
+      const modes: Array<string> = [];
+      const layer = layerService({
+        getThreadRecords: (threadId) => Effect.succeed(records(threadId)),
+        getProjectThreadRecords: (input) => Effect.succeed(records(input.threadId)),
+        getThreadShell: (threadId) => Effect.succeed(shells.get(threadId) ?? null),
+        sendToThread: (input) => {
+          modes.push(input.holdWhenIdle === true ? `${input.mode}, held` : input.mode);
+          return Effect.succeed(makeSendResult(input, RunId.make("run-sent")));
+        },
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const sentAs = (
+          input: Partial<Parameters<typeof service.sendToThread>[1]>,
+          scope = makeScope(),
+        ) =>
+          service
+            .sendToThread(scope, { threadId: topLevel, message: "hi", ...input })
+            .pipe(Effect.map(() => modes.at(-1)));
+        // A linked environment's agent has no thread here; an outside client names none.
+        const client = (
+          senderThread?: NonNullable<
+            McpInvocationContext.McpInvocationScope["client"]
+          >["senderThread"],
+        ): McpInvocationContext.McpInvocationScope => ({
+          ...makeScope(),
+          thread: undefined,
+          client: {
+            sessionId: "client",
+            label: "Laptop",
+            access: "full-access",
+            ...(senderThread === undefined ? {} : { linked: true, senderThread }),
+          },
+        });
+
+        expect(yield* sentAs({})).toBe("auto, held");
+        expect(yield* sentAs({ mode: "auto" })).toBe("auto, held");
+        expect(
+          yield* sentAs(
+            {},
+            client({ environmentId, threadId: ThreadId.make("thread-there"), title: "There" }),
+          ),
+        ).toBe("auto, held");
+
+        expect(yield* sentAs({ mode: "urgent" })).toBe("auto");
+        expect(yield* sentAs({ mode: "queue" })).toBe("queue");
+        expect(yield* sentAs({ mode: "steer" })).toBe("steer");
+        expect(yield* sentAs({ threadId: subagent })).toBe("auto");
+        expect(yield* sentAs({ threadId: parentThreadId })).toBe("auto");
+        expect(yield* sentAs({ freshContext: true })).toBe("auto");
+        expect(yield* sentAs({ outputSchema: { type: "object" } })).toBe("auto");
+        expect(yield* sentAs({ message: "/compact" })).toBe("auto");
+        expect(yield* sentAs({}, client())).toBe("auto");
+
+        yield* settings.updateSettings({ holdAgentMessages: false });
+        expect(yield* sentAs({})).toBe("auto");
+        expect(yield* sentAs({ mode: "later" })).toBe("later");
+        yield* settings.updateSettings({ holdAgentMessages: true });
+      }).pipe(Effect.provide(layer));
+    }),
   );
 
   it.effect("readThread and sendToThread reach threads in other projects", () =>

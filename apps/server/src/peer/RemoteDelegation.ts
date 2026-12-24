@@ -810,11 +810,14 @@ const make = Effect.gen(function* () {
     for (const id of known) {
       if (pending.includes(id)) continue;
       const messageId = MessageId.make(`message:${prefix}${id}`);
-      const { runs } = yield* threads.getThreadRecords(parentThreadId, ["runs"], {
-        runForMessageId: messageId,
-      });
+      const { runs, messages } = yield* threads.getThreadRecords(
+        parentThreadId,
+        ["runs", "messages"],
+        { runForMessageId: messageId, messageIds: [messageId] },
+      );
       const queued = runs.find((run) => run.status === "queued" && run.userMessageId === messageId);
-      if (queued) {
+      // A joined wake back in the queue also carries what else waited with the question.
+      if (queued && messages[0]?.batchedMessageCount === undefined) {
         yield* threads.dispatch({
           type: "queued-run.cancel",
           commandId: CommandId.make(`cancel:${prefix}${id}`),

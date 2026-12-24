@@ -178,6 +178,8 @@ export interface ThreadManagementSendInput {
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly modelSelection?: ModelSelection;
   readonly mode: ThreadManagementSendMode;
+  /** With `auto`: waits at an idle thread as a `later` message does, and outlasts settling it. */
+  readonly holdWhenIdle?: true;
   /** Start a new provider session; the orchestrator queues it instead of steering. */
   readonly freshContext?: boolean;
   /** Ask the run for a result as data matching this JSON Schema; it is queued, never steered. */
@@ -1087,6 +1089,9 @@ const make = Effect.gen(function* () {
       dispatchMode,
       ...(autoDelivery ? { deliveryIntent: "auto" } : {}),
       ...(mode === "later" ? { holdWhenIdle: true as const } : {}),
+      ...(mode === "auto" && input.holdWhenIdle === true
+        ? { holdWhenIdle: true as const, keepOnSettle: true as const }
+        : {}),
       ...(mode === "queue" ? { explicitQueue: true as const } : {}),
       createdBy: input.createdBy,
       creationSource: input.creationSource,
@@ -1426,7 +1431,11 @@ const make = Effect.gen(function* () {
               messageRoles: ["user"],
               messageRunIds: laterRuns.map((run) => run.id),
             })).messages;
-      const messagesByRun = Map.groupBy(laterMessages, (message) => message.runId);
+      // A wake that joined another run is that run's work.
+      const joined = new Map(laterRuns.map((run) => [run.id, run.batchedIntoRunId ?? run.id]));
+      const messagesByRun = Map.groupBy(laterMessages, (message) =>
+        message.runId === null ? null : (joined.get(message.runId) ?? message.runId),
+      );
       const dropped = new Set<RunId>();
       // Work an earlier run left open is that run's, unless the answering run continues it.
       if (input.runId !== undefined) {

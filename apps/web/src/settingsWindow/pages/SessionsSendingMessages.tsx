@@ -22,11 +22,19 @@ export default function SessionsSendingMessages() {
           ]}
         />
         <SwitchRow id="batch-queued-agent-messages" setting="batchQueuedAgentMessages" />
+        <SwitchRow id="hold-agent-messages" setting="holdAgentMessages" />
         <NumberRow
           id="later-message-hold"
           setting="laterMessageHoldMinutes"
           unit={gt`minutes`}
           min={1}
+          max={60}
+        />
+        <NumberRow
+          id="subagent-result-hold"
+          setting="subagentResultHoldMinutes"
+          unit={gt`minutes`}
+          min={0}
           max={60}
         />
       </Section>

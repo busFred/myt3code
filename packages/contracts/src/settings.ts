@@ -127,6 +127,12 @@ const LaterMessageHoldMinutes = Schema.Number.check(
   }),
 );
 
+const MAX_SUBAGENT_RESULT_HOLD_MINUTES = 60;
+const SubagentResultHoldMinutes = Schema.Number.check(
+  Schema.isInt(),
+  Schema.isBetween({ minimum: 0, maximum: MAX_SUBAGENT_RESULT_HOLD_MINUTES }),
+);
+
 export const MAX_SNOOZE_PRESET_MINUTES = 30 * 24 * 60;
 export const MAX_SNOOZE_PRESETS = 8;
 export const SnoozePresetDay = Schema.Literals([
@@ -1802,8 +1808,18 @@ export const ServerSettings = Schema.Struct({
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** Starts a thread's leading queued messages from other threads as one turn instead of one each. */
   batchQueuedAgentMessages: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
-  /** How long an idle thread's first `later` message waits before a turn starts for it. */
+  /** Whether other threads' ordinary messages wait at an idle thread too, not only `later` ones. */
+  holdAgentMessages: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  // 0 would keep apps up to 0.1.17-rev.3 from reading these settings, so off is `holdAgentMessages`.
+  /** How long an idle thread's first held message waits before a turn starts for it. */
   laterMessageHoldMinutes: LaterMessageHoldMinutes.pipe(
+    Schema.withDecodingDefault(Effect.succeed(5)),
+  ),
+  /**
+   * How long an idle thread keeps a subagent's result while others still work, so they wake it once.
+   * 0 starts a turn for each at once.
+   */
+  subagentResultHoldMinutes: SubagentResultHoldMinutes.pipe(
     Schema.withDecodingDefault(Effect.succeed(5)),
   ),
   snoozePresets: SnoozePresetSettings.pipe(
@@ -2620,7 +2636,9 @@ export const ServerSettingsPatch = Schema.Struct({
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),
   batchQueuedAgentMessages: Schema.optionalKey(Schema.Boolean),
+  holdAgentMessages: Schema.optionalKey(Schema.Boolean),
   laterMessageHoldMinutes: Schema.optionalKey(LaterMessageHoldMinutes),
+  subagentResultHoldMinutes: Schema.optionalKey(SubagentResultHoldMinutes),
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),
   hideTaggedThreads: Schema.optionalKey(Schema.Boolean),
   guestSharingEnabled: Schema.optionalKey(Schema.Boolean),

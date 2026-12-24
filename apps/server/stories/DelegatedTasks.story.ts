@@ -292,6 +292,45 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
     );
   });
 
+  it.effect("drops a failure once its child works again, never a result or a lone failure", () => {
+    const parent = Thread.ref("outdated-parent");
+    const [retried, done, lost] = ["retried", "done", "lost"].map((name) =>
+      Thread.ref(`outdated-${name}`),
+    ) as [
+      ReturnType<typeof Thread.ref>,
+      ReturnType<typeof Thread.ref>,
+      ReturnType<typeof Thread.ref>,
+    ];
+    const again = (child: ReturnType<typeof Thread.ref>, text: string) =>
+      Thread.send(child, text, {
+        createdBy: "agent",
+        creationSource: "mcp",
+        senderThreadId: parent,
+      });
+    return noContinueStory(
+      Story.runningTurn(parent, "delegate three"),
+      ...[retried, done, lost].flatMap((child) => [
+        Story.when(Thread.delegate(parent, `work ${child}`, { as: child })),
+        Story.turnStarts(child),
+      ]),
+      Story.emit(Provider.assistantMessage(retried, "PARTIAL_RETRIED")),
+      Story.emit(Provider.turnFailed(retried, { message: "OLD_FAILURE" })),
+      Story.call(Provider.steerTurn, { threadId: parent }),
+      Story.fail(Provider.steerTurn, Provider.steerDeclined()),
+      Story.emit(Provider.assistantMessage(done, "FIRST_RESULT")),
+      Story.emit(Provider.turnCompleted(done)),
+      Story.emit(Provider.assistantMessage(lost, "PARTIAL_LOST")),
+      Story.emit(Provider.turnFailed(lost, { message: "LONE_FAILURE" })),
+      Story.runs(parent, ["running", "queued"]),
+      Story.when(again(retried, "try again"), again(done, "one more thing")),
+      Story.turnStarts(retried),
+      Story.turnStarts(done),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.turnStarts(parent, /^(?![\s\S]*OLD_FAILURE)[\s\S]*FIRST_RESULT[\s\S]*LONE_FAILURE/),
+      Story.emit(Provider.turnCompleted(parent)),
+    );
+  });
+
   it.effect(
     "stopping a delegated child with a queued message does not report the task ended until discarded",
     () => {

@@ -39,7 +39,10 @@ export const isUnreadSteer = (item: OrchestrationV2TurnItem) =>
   (item.inputIntent === "steer" || item.inputIntent === "promoted_queued_to_steer");
 
 /** Clients show nothing for a reply its provider withdrew, and the refusal reads the same way. */
-function withdrawnItem(item: OrchestrationV2TurnItem, now: DateTime.Utc): OrchestrationV2TurnItem {
+export function withdrawnItem(
+  item: OrchestrationV2TurnItem,
+  now: DateTime.Utc,
+): OrchestrationV2TurnItem {
   const { id, threadId, runId, nodeId, parentItemId } = item;
   return {
     id,

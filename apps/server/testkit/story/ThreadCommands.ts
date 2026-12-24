@@ -118,6 +118,7 @@ interface SendOptions {
   readonly notification?: OrchestrationV2Notification;
   readonly explicitQueue?: true;
   readonly holdWhenIdle?: true;
+  readonly keepOnSettle?: true;
 }
 
 const dispatchMessage = (
@@ -146,6 +147,7 @@ const dispatchMessage = (
   ...(options.notification === undefined ? {} : { notification: options.notification }),
   ...(options.explicitQueue === undefined ? {} : { explicitQueue: options.explicitQueue }),
   ...(options.holdWhenIdle === undefined ? {} : { holdWhenIdle: options.holdWhenIdle }),
+  ...(options.keepOnSettle === undefined ? {} : { keepOnSettle: options.keepOnSettle }),
   dispatchMode,
   createdBy: options.createdBy ?? "user",
   creationSource: options.creationSource ?? "web",
