@@ -666,6 +666,64 @@ describe("Spec: Threads behind a usage limit", () => {
     );
   });
 
+  const ordinary = { keepOnSettle: true } as const;
+
+  it.effect("starts a held message behind a limit whose reset is days old", () => {
+    const t1 = Thread.ref("limit-old-reset");
+    return Story.make({ name: "limit-old-reset" })(
+      Story.runningTurn(t1, "work"),
+      limited(t1, DAY_MS),
+      Story.advance("4 days"),
+      Story.when(Thread.later(t1, "REPORT", ordinary)),
+      Story.runs(t1, ["failed", "queued:held"]),
+      Story.advance("5 minutes"),
+      Story.turnStarts(t1, /REPORT$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("tries a held message again and again behind an old limit without a reset", () => {
+    const t1 = Thread.ref("limit-undated");
+    return Story.make({ name: "limit-undated" })(
+      Story.runningTurn(t1, "work"),
+      limited(t1),
+      Story.advance("8 days"),
+      Story.when(Thread.later(t1, "REPORT", ordinary)),
+      Story.advance("5 minutes"),
+      Story.turnStarts(t1, /REPORT$/),
+      limited(t1),
+      Story.runs(t1, ["failed", "queued"]),
+      Story.advance("1 hour"),
+      Story.turnStarts(t1, /REPORT$/),
+      limited(t1),
+      Story.runs(t1, ["failed", "queued"]),
+      Story.advance("6 hours"),
+      Story.turnStarts(t1, /REPORT$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("queues instead of holding while a limit's reset is still ahead", () => {
+    const [t1, child] = [Thread.ref("limit-ahead"), Thread.ref("limit-ahead-child")];
+    const second = Thread.ref("limit-ahead-second");
+    return Story.make({ name: "limit-ahead" })(
+      Story.runningTurn(t1, "work"),
+      ...[child, second].flatMap((thread) => [
+        Story.when(Thread.delegate(t1, "job", { as: thread })),
+        Story.turnStarts(thread),
+      ]),
+      limited(t1, DAY_MS),
+      Story.emit(Provider.assistantMessage(child, "RESULT")),
+      Story.emit(Provider.turnCompleted(child)),
+      Story.when(Thread.later(t1, "REPORT", ordinary)),
+      Story.runs(t1, ["failed", "queued", "queued"]),
+      // Nobody was there at the reset, nor for days after it.
+      Story.advance("4 days"),
+      Story.turnStarts(t1, /RESULT[\s\S]*REPORT$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
   it.effect("runs a person's messages instead of losing them to an early resume", () => {
     const t1 = Thread.ref("limit-user-queue");
     const direct = Thread.ref("limit-user-queue-direct");
