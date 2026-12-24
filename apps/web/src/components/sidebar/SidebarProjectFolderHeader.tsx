@@ -61,6 +61,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   hiddenThreads: readonly EnvironmentThreadShell[];
   /** The rows on screen, for a heading whose dot stands for every thread in the folder. */
   shownThreads?: readonly EnvironmentThreadShell[] | undefined;
+  /** A thread in a section under one of these sessions waits for the user. */
+  sectionNeedsUser?: boolean | undefined;
   onDragProject: ((key: string | null) => void) | undefined;
   draggedProject: SidebarProjectSnapshot | undefined;
   onDropProject: (group: SidebarProjectSnapshot) => void;
@@ -97,9 +99,14 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   const dot = sessions ? null : resolveSidebarFolderDot(dottedThreads);
   const iconDot = sessions
     ? mostUrgentSidebarDot(
-        dottedThreads.map((thread) =>
-          resolveSidebarStatusDot(resolveThreadListRowStatus(thread), hasUnseenCompletion(thread)),
-        ),
+        dottedThreads
+          .map((thread) =>
+            resolveSidebarStatusDot(
+              resolveThreadListRowStatus(thread),
+              hasUnseenCompletion(thread),
+            ),
+          )
+          .concat(props.sectionNeedsUser ? "attention" : null),
       )
     : null;
   const count = props.sessionCount ?? (collapsed ? hiddenThreads.length : 0);
