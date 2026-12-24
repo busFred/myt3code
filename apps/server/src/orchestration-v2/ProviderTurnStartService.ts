@@ -3,7 +3,6 @@ import {
   classifyCodexManagedError,
   isCodexRejectedAudioInput,
 } from "../provider/CodexManagedErrors.ts";
-import { usageLimitBlockedRun } from "@t3tools/shared/orchestrationV2ThreadError";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
@@ -3535,43 +3534,6 @@ export const layer: Layer.Layer<
       });
     });
 
-    /**
-     * This start waited for a usage limit: the thread's own resume, or a message queued behind it.
-     * One sent straight to the stopped thread starts at once, as it did not wait with the others.
-     */
-    const returnsFromLimit = Effect.fn("ProviderTurnStartService.returnsFromLimit")(function* (
-      run: OrchestrationV2Run,
-    ) {
-      if (!(yield* launches.recovering(run.providerInstanceId, run.modelSelection.model)))
-        return false;
-      if (run.usageLimitContinuationOfRunId !== undefined) return true;
-      const { turnItems: sent } = yield* projectionStore.getThreadRecords(
-        run.threadId,
-        ["turnItems"],
-        { turnItemTypes: ["user_message", "notification"], turnItemRunIds: [run.id] },
-      );
-      if (
-        !sent.some(
-          (item) =>
-            item.type === "notification" ||
-            (item.type === "user_message" && item.inputIntent === "queued_turn"),
-        )
-      )
-        return false;
-      const { runs, turnItems } = yield* projectionStore.getThreadRecords(
-        run.threadId,
-        ["runs", "turnItems"],
-        { turnItemTypes: ["error"], turnItemStatuses: ["failed"] },
-      );
-      return (
-        usageLimitBlockedRun(
-          runs.filter((other) => other.id !== run.id),
-          turnItems,
-          null,
-        ) !== null
-      );
-    });
-
     /** Shows in the thread that a usage limit keeps its run from starting. */
     const recordLaunchWait = Effect.fn("ProviderTurnStartService.recordLaunchWait")(
       function* (
@@ -3647,8 +3609,7 @@ export const layer: Layer.Layer<
           // holds it; the provider turn runs after it is released.
           const { thread } = yield* projectionStore.getThreadRecords(input.threadId, []);
           let admission;
-          if (input.launchSlot) {
-            const delegated = isDelegatedAppThread(thread);
+          if (input.launchSlot && isDelegatedAppThread(thread)) {
             const { runs, messages } = yield* projectionStore.getThreadRecords(
               input.threadId,
               ["runs", "messages"],
@@ -3664,12 +3625,8 @@ export const layer: Layer.Layer<
               run?.status === "starting" &&
               attemptId != null &&
               messages.some(
-                (message) =>
-                  message.id === run.userMessageId &&
-                  (message.createdBy === "agent" ||
-                    (!delegated && message.scheduledTaskId !== undefined)),
-              ) &&
-              (delegated || (yield* returnsFromLimit(run)))
+                (message) => message.id === run.userMessageId && message.createdBy === "agent",
+              )
             ) {
               admission = yield* launches.acquire(
                 run.providerInstanceId,

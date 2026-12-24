@@ -35,7 +35,7 @@ const logins = [
   },
   { driver: "cursor", auth: { status: "unknown" } },
 ] as const;
-type Login = (typeof logins)[number];
+type Login = { readonly driver: string; readonly auth: ServerProvider["auth"] };
 
 const login = (
   checkedAt: string,
@@ -95,7 +95,8 @@ const setup = Effect.fnUntraced(function* (as: Login = logins[0]) {
   const refuse = Effect.fnUntraced(function* (
     attempt: string,
     model = "gpt",
-    modelCooldown?: { model: string; resetAt: string },
+    modelCooldown?: { model: string; resetAt: string; accountResetAt?: string },
+    reset: string | null = resetAt,
   ) {
     yield* launches.observe(
       codex,
@@ -109,7 +110,7 @@ const setup = Effect.fnUntraced(function* (as: Login = logins[0]) {
           class: "usage_limit",
           code: "usageLimitExceeded",
           message: "You've hit your usage limit.",
-          resetAt,
+          resetAt: reset,
           retryable: false,
         },
       } as never,
@@ -139,7 +140,7 @@ const setup = Effect.fnUntraced(function* (as: Login = logins[0]) {
   const answer = Effect.fnUntraced(function* (model: string, ago: Duration.Input) {
     yield* launches.answered(codex, {
       model,
-      requestedAt: DateTime.toEpochMillis(yield* DateTime.now) - Duration.toMillis(ago),
+      at: DateTime.toEpochMillis(yield* DateTime.now) - Duration.toMillis(ago),
     });
   });
   return { launches, reports, started, refuse, delegate, answer };
@@ -180,10 +181,10 @@ describe("delegate launches behind a usage limit", () => {
       yield* TestClock.adjust("599 seconds");
       assert.deepEqual(started, ["a"]);
       assert.isUndefined(yield* launches.waitingFor(codex, RunAttemptId.make("a"), "gpt"));
-      // While that one runs the others wait for it, and its refusal starts a longer wait.
+      // While that one runs the others wait for it, and longer than they did for the first.
       yield* TestClock.adjust("5 minutes");
       yield* refuse("a");
-      yield* TestClock.adjust("29 minutes");
+      yield* TestClock.adjust("24 minutes");
       assert.deepEqual(started, ["a"]);
       yield* TestClock.adjust("1 minute");
       assert.deepEqual(started, ["a", "b"]);
@@ -191,20 +192,6 @@ describe("delegate launches behind a usage limit", () => {
       yield* answer("gpt", "30 seconds");
       yield* TestClock.adjust("1 minute");
       assert.deepEqual(started, ["a", "b", "c"]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("let the next launch test the limit when the first ends without an answer", () =>
-    Effect.gen(function* () {
-      const { launches, started, refuse, delegate } = yield* setup();
-      yield* refuse("first");
-      yield* delegate("a", { parent: "one" });
-      yield* delegate("b", { parent: "two" });
-      yield* TestClock.adjust("1 second");
-      yield* TestClock.adjust("10 minutes");
-      yield* launches.finish(RunAttemptId.make("a"), false);
-      yield* TestClock.adjust("10 seconds");
-      assert.deepEqual(started, ["a", "b"]);
     }).pipe(Effect.scoped),
   );
 
@@ -222,7 +209,7 @@ describe("delegate launches behind a usage limit", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("keep a model's own limit when another model answers", () =>
+  it.effect("start on any model once another model answers on the login", () =>
     Effect.gen(function* () {
       const { started, refuse, delegate, answer } = yield* setup();
       yield* refuse("first", "limited");
@@ -231,10 +218,7 @@ describe("delegate launches behind a usage limit", () => {
       yield* TestClock.adjust("1 minute");
       yield* answer("other", "30 seconds");
       yield* TestClock.adjust("1 minute");
-      assert.deepEqual(started, ["other"]);
-      yield* answer("limited", "30 seconds");
-      yield* TestClock.adjust("1 minute");
-      assert.deepEqual(started, ["other", "limited"]);
+      assert.sameMembers(started, ["other", "limited"]);
     }).pipe(Effect.scoped),
   );
 
@@ -248,25 +232,105 @@ describe("delegate launches behind a usage limit", () => {
       yield* answer("sonnet", 500);
       yield* TestClock.adjust("2 days");
       assert.deepEqual(started, []);
-      assert.isFalse(yield* launches.limitEnded(codex, "opus", 0));
+      assert.isUndefined(yield* launches.limitEnded(codex, "opus", 0));
       yield* answer("opus", 500);
       yield* TestClock.adjust("1 minute");
       assert.deepEqual(started, ["opus"]);
     }).pipe(Effect.scoped),
   );
 
-  it.effect("read a second refusal after another model's answer as the model's own limit", () =>
+  it.effect("keep a named cooldown that came with an account limit after the account answers", () =>
     Effect.gen(function* () {
-      const { launches, refuse, answer } = yield* setup();
-      yield* refuse("first", "one");
+      const { started, refuse, delegate, answer } = yield* setup(logins[1]);
+      yield* refuse("first", "opus", {
+        model: "opus",
+        resetAt,
+        accountResetAt: "1970-01-01T01:00:00.000Z",
+      });
+      yield* delegate("opus", { model: "opus" });
+      yield* delegate("sonnet", { model: "sonnet", parent: "two" });
       yield* TestClock.adjust("1 minute");
-      yield* answer("two", 500);
-      assert.isTrue(yield* launches.limitEnded(codex, "one", 0));
+      yield* answer("sonnet", 500);
+      yield* TestClock.adjust("1 day");
+      assert.deepEqual(started, ["sonnet"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keep a confirmed limit confirmed when it refuses again", () =>
+    Effect.gen(function* () {
+      const { reports, started, refuse, delegate } = yield* setup();
+      yield* refuse("first");
+      yield* delegate("a");
+      yield* TestClock.adjust("5 minutes");
+      yield* SubscriptionRef.set(reports, [login("1970-01-01T00:05:00.000Z", 100)]);
       yield* TestClock.adjust("1 minute");
-      yield* refuse("second", "one");
+      yield* refuse("second", "gpt", undefined, "1970-01-05T00:01:00.000Z");
+      yield* TestClock.adjust("2 days");
+      assert.deepEqual(started, []);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("space trials further apart also when none of them answers", () =>
+    Effect.gen(function* () {
+      const { started, refuse, delegate } = yield* setup();
+      yield* refuse("first");
+      for (const name of ["a", "b", "c", "d"]) yield* delegate(name, { parent: name });
+      yield* TestClock.adjust("1 second");
+      // Refusals of the user's own turns say nothing new and move nothing.
+      yield* TestClock.adjust("8 minutes");
+      yield* refuse("own");
+      yield* TestClock.adjust("2 minutes");
+      assert.deepEqual(started, ["a"]);
+      yield* TestClock.adjust("29 minutes");
+      assert.deepEqual(started, ["a"]);
       yield* TestClock.adjust("1 minute");
-      yield* answer("two", 500);
-      assert.isFalse(yield* launches.limitEnded(codex, "one", 2 * 60_000));
+      assert.deepEqual(started, ["a", "b"]);
+      yield* TestClock.adjust("89 minutes");
+      assert.deepEqual(started, ["a", "b"]);
+      yield* TestClock.adjust("1 minute");
+      assert.deepEqual(started, ["a", "b", "c"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("try one at a time after a refusal that names no reset", () =>
+    Effect.gen(function* () {
+      const { launches, started, refuse, delegate, answer } = yield* setup();
+      yield* refuse("first", "gpt", undefined, null);
+      yield* delegate("a", { parent: "one" });
+      yield* delegate("b", { parent: "two" });
+      yield* TestClock.adjust("1 second");
+      assert.deepEqual(yield* launches.waitingFor(codex, RunAttemptId.make("a"), "gpt"), {
+        kind: "usage_limit",
+        provider: "Codex",
+        nextTryAt: 10 * 60_000,
+      });
+      yield* TestClock.adjust("9 minutes");
+      assert.deepEqual(started, []);
+      yield* TestClock.adjust("1 minute");
+      assert.deepEqual(started, ["a"]);
+      yield* answer("gpt", 500);
+      yield* TestClock.adjust("1 minute");
+      assert.deepEqual(started, ["a", "b"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("forget what a login showed once the instance signs in to another", () =>
+    Effect.gen(function* () {
+      const { launches, reports, refuse, answer } = yield* setup({
+        driver: "codex",
+        auth: { status: "authenticated", type: "chatgpt", email: "a@example.com" },
+      });
+      yield* refuse("first");
+      yield* TestClock.adjust("1 minute");
+      yield* SubscriptionRef.set(reports, [
+        login("1970-01-01T00:01:00.000Z", undefined, {
+          driver: "codex",
+          auth: { status: "authenticated", type: "chatgpt", email: "b@example.com" },
+        }),
+      ]);
+      yield* TestClock.adjust("1 minute");
+      yield* answer("gpt", 500);
+      assert.isUndefined(yield* launches.limitEnded(codex, "gpt", 0));
     }).pipe(Effect.scoped),
   );
 

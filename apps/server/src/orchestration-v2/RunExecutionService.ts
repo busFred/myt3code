@@ -26,6 +26,7 @@ import {
   type RunAttemptId,
   type ThreadId,
   type TurnItemId,
+  type RunId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Cause from "effect/Cause";
@@ -781,28 +782,10 @@ const ANSWER_ITEM_TYPES: ReadonlySet<string> = new Set([
   "file_search",
   "web_search",
 ]);
-// A tool call can end a response the provider began streaming this long before it.
-const RESPONSE_LEAD_MS = 30_000;
 
-/**
- * When the request that `event` shows an answer to was made at the earliest. Text alone does not
- * count: Claude writes its limit notice as a reply. A slash command can end without the model.
- */
-function answeredRequestTime(
-  event: ProviderAdapter.ProviderAdapterEvent,
-  { run, attempt, message }: RunExecutionServiceV2StartRootRunInput,
-): number | undefined {
-  const startedAt = attempt.startedAt ?? run.startedAt;
-  if (startedAt === null) return;
-  const turnAt = DateTime.toEpochMillis(startedAt);
-  if (event.type === "turn.terminal")
-    return event.status === "completed" && !isSlashCommand(message) ? turnAt : undefined;
-  if (event.type !== "turn_item.updated") return;
-  const item = event.turnItem;
-  if (item.runId !== run.id || item.parentItemId !== null || item.startedAt === null) return;
-  return ANSWER_ITEM_TYPES.has(item.type)
-    ? Math.max(turnAt, DateTime.toEpochMillis(item.startedAt) - RESPONSE_LEAD_MS)
-    : undefined;
+/** A tool call shows that the model answered. Text does not: Claude writes its limit as a reply. */
+export function isModelAnswer(item: OrchestrationV2TurnItem, runId: RunId): boolean {
+  return item.runId === runId && item.parentItemId === null && ANSWER_ITEM_TYPES.has(item.type);
 }
 
 export class RunExecutionServiceV2 extends Context.Service<
@@ -2001,6 +1984,11 @@ export const layer: Layer.Layer<
           return { event, accepted };
         });
         const timedRetries = new Map<string, number>();
+        // A tool call from before this attempt is not its answer.
+        let lastAnswerAt =
+          input.attempt.startedAt === null
+            ? 0
+            : DateTime.toEpochMillis(input.attempt.startedAt) - 1;
         // Per-event ingestion avoids adding a span for every provider snapshot.
         const ingestDelivered = Effect.fnUntraced(function* (
           event: ProviderAdapter.ProviderAdapterEvent,
@@ -2093,11 +2081,22 @@ export const layer: Layer.Layer<
               }
             }
           }
-          const requestedAt = answeredRequestTime(event, input);
-          if (requestedAt !== undefined) {
+          // Updates of one tool call are one answer. A slash command can end without the model.
+          const answeredAt =
+            event.type === "turn.terminal"
+              ? event.status === "completed" && !isSlashCommand(input.message)
+                ? DateTime.toEpochMillis(yield* DateTime.now)
+                : 0
+              : event.type === "turn_item.updated" &&
+                  event.turnItem.startedAt !== null &&
+                  isModelAnswer(event.turnItem, input.run.id)
+                ? DateTime.toEpochMillis(event.turnItem.startedAt)
+                : 0;
+          if (answeredAt > lastAnswerAt) {
+            lastAnswerAt = answeredAt;
             yield* launches.answered(input.run.providerInstanceId, {
               model: input.run.modelSelection.model,
-              requestedAt,
+              at: answeredAt,
               isUsageLoginCurrent: input.session.isUsageLoginCurrent,
             });
           }

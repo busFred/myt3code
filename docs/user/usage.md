@@ -45,7 +45,7 @@ Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigr
 
 ### When an agent hits a limit
 
-Subagents that an agent starts, queued messages, and threads set to resume at the reset wait for the limit to end. The waiting thread says until when. The provider's reset time is not always right, for example when a proxy switches between accounts. So the wait also ends as soon as any turn on the same login gets an answer. When no usage report confirms the limit, T3 Code lets one waiting subagent try after 10 minutes and then less and less often. Waiting threads start one after another, and if the login refuses again, the rest keep waiting. Threads you stopped or snoozed stay as they are.
+Subagents that an agent starts wait for the limit to end, and say until when. Threads set to resume at the reset wait too, as do messages from agents and automations that are queued behind the limit. The provider's reset time is not always right, for example when a proxy switches between accounts. So the wait also ends as soon as any turn on the same login gets an answer. When no usage report confirms the limit, T3 Code lets one waiting subagent try after 10 minutes and then less and less often. Threads start one at a time: the next one goes once the last one got its first answer. If the login refuses again, the rest keep waiting, and a thread you set to resume at the reset still does. Threads you stopped, archived or snoozed stay as they are, also with **Snooze until reset**.
 
 ## Connect a CLIProxyAPI hub
 

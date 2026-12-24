@@ -886,7 +886,27 @@ export const layer: Layer.Layer<
                         usageLimitResets.resetAt(input.event.driver, endpoint, model),
                       ),
                     );
-              const failure = hubResetAt === null ? reported : { ...reported, resetAt: hubResetAt };
+              // An early try that is refused without a reset still waits for the one it came before.
+              const askedResetAt =
+                reported.class !== "usage_limit" ||
+                reported.resetAt != null ||
+                hubResetAt !== null ||
+                input.runId === undefined
+                  ? null
+                  : yield* projections
+                      .getThreadRecords(input.threadId, ["runs"], { runIds: [input.runId] })
+                      .pipe(
+                        Effect.map(({ thread: { limitRecovery }, runs }) =>
+                          limitRecovery?.autoResume === true &&
+                          limitRecovery.runId === runs[0]?.usageLimitContinuationOfRunId &&
+                          Date.parse(limitRecovery.resetAt) > DateTime.toEpochMillis(occurredAt)
+                            ? limitRecovery.resetAt
+                            : null,
+                        ),
+                        Effect.orElseSucceed(() => null),
+                      );
+              const resetAt = hubResetAt ?? askedResetAt;
+              const failure = resetAt === null ? reported : { ...reported, resetAt };
               return [
                 ...ended,
                 yield* makeDomainEvent(input, {
