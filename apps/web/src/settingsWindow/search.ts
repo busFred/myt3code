@@ -20,7 +20,10 @@ export function settingPlaceLabel({ group, page, section }: SettingPlace, m: Tra
   return parts.filter((part, index) => part !== "" && part !== parts[index - 1]).join(" › ");
 }
 
-const SHORTCUT_ITEMS = [...OLD_ITEMS.values()].filter((item) => item.id.startsWith("keybinding-"));
+// The numbered jumps would fill the results with nine rows of the same.
+const SHORTCUT_ITEMS = [...OLD_ITEMS.values()].filter(
+  (item) => item.id.startsWith("keybinding-") && !/\d$/.test(item.id),
+);
 
 /** Shortcuts whose command matches every word, for "All shortcuts" on the Keyboard page. */
 export function searchShortcuts(query: string, m: Translate): readonly SettingsSearchItem[] {

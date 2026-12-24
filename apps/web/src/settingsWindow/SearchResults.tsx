@@ -42,7 +42,7 @@ export function SearchResults({
     if (place.section.onScreen !== undefined || !isSettingsPageId(place.page.id)) continue;
     pages.set(place.page.id, [...(pages.get(place.page.id) ?? []), place]);
   }
-  const shortcuts = searchShortcuts(query, m);
+  const shortcuts = searchShortcuts(query, m).slice(0, SHORTCUTS_AT_ONCE);
   const found = rowCount + linked.length + shortcuts.length;
   const hiddenPages = Math.max(0, pages.size - shown.pages);
   return (
@@ -76,7 +76,7 @@ export function SearchResults({
           }}
         />
       ))}
-      {shortcuts.slice(0, SHORTCUTS_AT_ONCE).map((shortcut) => (
+      {shortcuts.map((shortcut) => (
         <LinkedResult
           key={shortcut.id}
           name={m(shortcut.title)}
