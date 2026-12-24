@@ -212,4 +212,12 @@ grep -A2 -E 'chatColumns(WhenNarrow|ButtonScope): ' packages/contracts/src/setti
 vp test run apps/web/src/components/chat/canvasStore.test.ts
 ```
 
+**Agent updates** show on the update button, never as a bar over it. Expect no file from the first
+line, and passing tests:
+
+```bash
+git ls-files 'apps/web/src/components/sidebar/SidebarProviderUpdatePill*'
+vp test run apps/web/src/components/ProviderUpdateLaunchNotification.logic.test.ts
+```
+
 When the owner decides something new like this, add it here in the same commit.
