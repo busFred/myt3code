@@ -34,7 +34,7 @@ Drag a chat or tab into another group’s tab bar or center to open it there. Dr
 
 ### Use several windows
 
-In the desktop app, drag a tab out of the window, or choose **Move to new window** from its menu. The new window has its own groups, tabs, and splits, and everything works there as it does in the main window.
+In the desktop app, drag a tab onto **New window**, which shows at the bottom of the window while you drag, or out of the window. **Move to new window** in the tab's menu does the same. The new window has its own groups, tabs, and splits, and everything works there as it does in the main window.
 
 - Drag tabs between windows, onto a tab bar or the edge of a group. **Move to main window** in the tab's menu brings one back.
 - A chat or tool is open in one place. Opening it again brings its window forward. Tools you open from a chat go to that chat's window.

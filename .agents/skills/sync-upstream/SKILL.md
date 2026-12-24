@@ -187,4 +187,11 @@ vp test run apps/web/src/components/chat/ComposerPendingUserInputPanel.navigatio
 vp test run apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx -t 'after Choose'
 ```
 
+**Dragging a tab** shows a "New window" spot at the bottom center, also in a maximized window. It wins
+over splitting the group below. Expect five lines or more:
+
+```bash
+grep -n 'isOverNewWindowSpot\|newWindowSpot' apps/web/src/components/chat/threadContextDrag.ts
+```
+
 When the owner decides something new like this, add it here in the same commit.
