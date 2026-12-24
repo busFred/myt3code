@@ -3562,6 +3562,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
           [rows[0]!.id, "running", "Provider retry", true, 2, 4_000],
           [rows[0]!.id, "failed", "Usage limit reached", null, 2, 4_000],
         ]);
+        AdapterHarness.assertRefusedWithoutWork(harness);
         const { startedAt, ordinal } = rows[0]!;
         assert.ok(startedAt);
         assert.isTrue(rows.every((r) => r.startedAt === startedAt && r.ordinal === ordinal));

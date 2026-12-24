@@ -519,6 +519,7 @@ export function suite<R = never, E = never, LE = never>(
                   `expected usage_limit failure, got ${terminal.failure.class}: ${terminal.failure.message}`,
                 );
               }
+              AdapterHarness.assertRefusedWithoutWork(harness);
               yield* harness.assertCanonicalInvariants();
               if (fixture.verify) yield* fixture.verify(harness);
             }),
