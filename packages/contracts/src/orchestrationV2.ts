@@ -659,8 +659,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   unsettledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
-  /** The last settle followed a scheduled check that found nothing, so its checks keep running. */
-  settledAfterQuietRun: Schema.optional(Schema.Boolean),
+  /** The last settle was a quiet check's or the inactivity rule's, so the checks keep running. */
+  settledKeepingChecks: Schema.optional(Schema.Boolean),
   snoozedUntil: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   lastSnoozeWakeAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -3814,7 +3814,7 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     expectedLatestRunId: Schema.optional(RunId),
     settledAt: Schema.optional(Schema.DateTimeUtc),
-    afterQuietRun: Schema.optional(Schema.Literal(true)),
+    keepsChecks: Schema.optional(Schema.Literal(true)),
   }),
   /** Rejects changes since snapshotAt to preserve user actions. */
   Schema.Struct({
@@ -3823,7 +3823,7 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     snapshotAt: Schema.DateTimeUtc,
     settledAt: Schema.optional(Schema.DateTimeUtc),
-    afterQuietRun: Schema.optional(Schema.Literal(true)),
+    keepsChecks: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.unsettle"),

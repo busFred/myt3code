@@ -7036,11 +7036,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ...thread,
             settledOverride: "settled",
             settledAt: alreadySettled ? thread.settledAt : (command.settledAt ?? now),
-            ...(command.afterQuietRun === true
-              ? { settledAfterQuietRun: true }
-              : thread.settledAfterQuietRun === undefined
+            ...(command.keepsChecks === true
+              ? { settledKeepingChecks: true }
+              : thread.settledKeepingChecks === undefined
                 ? {}
-                : { settledAfterQuietRun: false }),
+                : { settledKeepingChecks: false }),
             // Settled threads refuse recovery, so an armed resume would stay hidden until un-settled.
             limitRecovery: thread.limitRecovery
               ? { ...thread.limitRecovery, autoResume: false, snooze: false }
@@ -8073,7 +8073,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandId: CommandId.make(`${command.commandId}:side-chat:${threadId}`),
           threadId,
           settledAt,
-          ...(command.afterQuietRun === true ? { afterQuietRun: true as const } : {}),
+          ...(command.keepsChecks === true ? { keepsChecks: true as const } : {}),
         },
         events,
         effects,
@@ -20537,7 +20537,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             commandId: command.commandId,
             threadId: command.threadId,
             ...(command.settledAt === undefined ? {} : { settledAt: command.settledAt }),
-            ...(command.afterQuietRun === true ? { afterQuietRun: true as const } : {}),
+            ...(command.keepsChecks === true ? { keepsChecks: true as const } : {}),
           },
           events,
           effects,

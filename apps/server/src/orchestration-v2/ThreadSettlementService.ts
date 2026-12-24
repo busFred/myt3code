@@ -289,14 +289,15 @@ export function worktreeUsedByOtherThread(
   );
 }
 
-export function resolveAutoSettlementAt(input: {
+/** An idle thread's checks go on: a weekly one would otherwise stop unseen after its first week. */
+export function resolveAutoSettlement(input: {
   readonly thread: ProjectionStore.ProjectionSettlementCandidate;
   readonly pullRequest: SettlementPullRequest | null;
   readonly nowMs: number;
   readonly autoSettleAfterDays: number | null;
   readonly autoSettleOnMerge: boolean;
   readonly autoSettleKeepPullRequests?: boolean;
-}): DateTime.Utc | null {
+}): { readonly settledAt: DateTime.Utc; readonly keepsChecks?: true } | null {
   const { thread } = input;
   let pullRequest = input.pullRequest;
   let savedLinks = thread.pullRequests ?? [];
@@ -339,7 +340,7 @@ export function resolveAutoSettlementAt(input: {
   if (!isAutoSettlementCandidate(thread, input.nowMs)) return null;
   const activityAtMs = threadActivityAtMs(thread);
   if (pullRequest !== null && pullRequestSettles(thread, pullRequest, input.autoSettleOnMerge)) {
-    return DateTime.makeUnsafe(activityAtMs);
+    return { settledAt: DateTime.makeUnsafe(activityAtMs) };
   }
   // Snooze defers inactivity settlement only; a finished pull request still settles the thread.
   if (isSnoozed(thread, input.nowMs)) return null;
@@ -356,9 +357,12 @@ export function resolveAutoSettlementAt(input: {
   const inactivityAtMs =
     latestMillis([activityAtMs, toMillis(thread.lastSnoozeWakeAt), timerWakeAtMs]) ?? activityAtMs;
   return inactivityAtMs < input.nowMs - input.autoSettleAfterDays * DAY_MS
-    ? DateTime.makeUnsafe(inactivityAtMs)
+    ? { settledAt: DateTime.makeUnsafe(inactivityAtMs), keepsChecks: true }
     : null;
 }
+
+export const resolveAutoSettlementAt = (input: Parameters<typeof resolveAutoSettlement>[0]) =>
+  resolveAutoSettlement(input)?.settledAt ?? null;
 
 class ThreadSettlementServiceV2 extends Context.Service<
   ThreadSettlementServiceV2,
@@ -494,7 +498,7 @@ export const make = Effect.gen(function* () {
             commandId: CommandId.make(`server:auto-settle:${thread.id}:${uuid}`),
             threadId: thread.id,
             snapshotAt: thread.updatedAt,
-            ...(endedQuietly(thread) ? { afterQuietRun: true as const } : {}),
+            ...(endedQuietly(thread) ? { keepsChecks: true as const } : {}),
           });
           return null;
         }
@@ -504,7 +508,7 @@ export const make = Effect.gen(function* () {
           thread.projectId,
         ).settings;
         const decisionNow = yield* DateTime.now;
-        const settledAt = resolveAutoSettlementAt({
+        const settlement = resolveAutoSettlement({
           thread,
           pullRequest,
           nowMs: DateTime.toEpochMillis(decisionNow),
@@ -512,7 +516,7 @@ export const make = Effect.gen(function* () {
           autoSettleOnMerge: currentSettings.sidebarAutoSettleOnMerge,
           autoSettleKeepPullRequests: currentSettings.sidebarAutoSettleKeepPullRequests,
         });
-        if (settledAt === null) return thread;
+        if (settlement === null) return thread;
         // A terminal still running a program keeps its thread open; a later sweep settles it.
         if (yield* terminals.hasActiveSubprocess({ threadId: thread.id })) return null;
         const uuid = yield* random.uuidV4();
@@ -521,7 +525,7 @@ export const make = Effect.gen(function* () {
           commandId: CommandId.make(`server:auto-settle:${thread.id}:${uuid}`),
           threadId: thread.id,
           snapshotAt: thread.updatedAt,
-          settledAt,
+          ...settlement,
         });
         return null;
       },

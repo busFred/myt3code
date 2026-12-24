@@ -112,8 +112,8 @@ runs the tasks as before. Traps:
 - Write back the stored task, never the reported one, or a held-back check is turned off for good.
 - `kept_on_settled_at` names the settling during which someone turned the check on. The next settling
   has another time, so it pauses the check again.
-- A scheduled check that finds nothing settles its own thread. `settledAfterQuietRun` tells that apart;
-  without it every quiet check would stop after one run.
+- Two settles pause nothing, marked by `settledKeepingChecks`. A check that finds nothing settles its own
+  thread, so it would stop after one run; the inactivity rule would end a weekly check unseen.
 
 ## Wakes that share a turn
 

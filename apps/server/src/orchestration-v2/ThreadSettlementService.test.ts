@@ -237,6 +237,27 @@ describe("resolveAutoSettlementAt", () => {
     ).toEqual(at(-4 * DAY_MS));
   });
 
+  it("keeps the checks of an idle thread, not of one whose pull request finished", () => {
+    const input = {
+      thread: shell({ latestUserMessageAt: at(-8 * DAY_MS) }),
+      pullRequest: null,
+      nowMs: NOW_MS,
+      autoSettleAfterDays: 7,
+      autoSettleOnMerge: true,
+    };
+    const settledAt = at(-8 * DAY_MS);
+    expect(ThreadSettlementService.resolveAutoSettlement(input)).toEqual({
+      settledAt,
+      keepsChecks: true,
+    });
+    expect(
+      ThreadSettlementService.resolveAutoSettlement({
+        ...input,
+        pullRequest: { state: "merged", mergedAt: DateTime.formatIso(at(-1)) },
+      }),
+    ).toEqual({ settledAt });
+  });
+
   it("settles an idle thread with an open persisted link only while retention is off", () => {
     const input = {
       thread: shell({

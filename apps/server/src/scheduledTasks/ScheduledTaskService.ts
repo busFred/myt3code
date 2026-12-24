@@ -311,8 +311,8 @@ const ThreadSettling = Schema.fromJsonString(
   Schema.Struct({
     /** Names the current settling or archiving, by its time; null while the thread is open. */
     since: Schema.NullOr(Schema.String),
-    /** A check that found nothing settled the thread, which its checks outlive. */
-    quiet: Schema.NullOr(Schema.Int),
+    /** A quiet check or the inactivity rule settled the thread, which its checks outlive. */
+    keepsChecks: Schema.NullOr(Schema.Int),
     reopenedAt: Schema.NullOr(Schema.String),
   }),
 );
@@ -325,8 +325,8 @@ const selectThreadSettling = (sql: SqlClient.SqlClient, threadId: Statement.Frag
       CASE WHEN json_extract(thread.payload_json, '$.settledOverride') = 'settled'
         THEN COALESCE(json_extract(thread.payload_json, '$.settledAt'), 'settled') END
     ),
-    'quiet', thread.archived_at IS NULL
-      AND json_extract(thread.payload_json, '$.settledAfterQuietRun') IS 1,
+    'keepsChecks', thread.archived_at IS NULL
+      AND json_extract(thread.payload_json, '$.settledKeepingChecks') IS 1,
     'reopenedAt', json_extract(thread.payload_json, '$.unsettledAt')
   )
   FROM orchestration_v2_projection_threads AS thread
@@ -350,7 +350,9 @@ function pausedWhileSettled(row: ScheduledTaskRow, task: ScheduledTask): boolean
   if (!task.enabled || !isRepeatingCheck(task)) return false;
   const settling = threadSettlingOf(row);
   return (
-    settling?.since != null && settling.quiet !== 1 && settling.since !== row.kept_on_settled_at
+    settling?.since != null &&
+    settling.keepsChecks !== 1 &&
+    settling.since !== row.kept_on_settled_at
   );
 }
 
@@ -360,10 +362,10 @@ function skipsSlot(row: ScheduledTaskRow, task: ScheduledTask): boolean {
   if (!isRepeatingCheck(task) || row.kept_on_settled_at !== null || task.nextRunAt === null)
     return false;
   const settling = threadSettlingOf(row);
-  // `quiet` outlives the reopening, so it still tells how the thread was settled.
+  // `keepsChecks` outlives the reopening, so it still tells how the thread was settled.
   return (
     settling?.reopenedAt != null &&
-    settling.quiet !== 1 &&
+    settling.keepsChecks !== 1 &&
     Date.parse(task.nextRunAt) < Date.parse(settling.reopenedAt)
   );
 }
@@ -2438,7 +2440,9 @@ export const layer = Layer.effect(
         NodeSqliteClient.readOnly,
         Effect.mapError((cause) => taskError("Could not read the destination thread.", { cause })),
       );
-      return Option.getOrNull(decodeThreadSettling(row?.settling))?.since ?? null;
+      const settling = Option.getOrNull(decodeThreadSettling(row?.settling));
+      // Nothing is paused, and settling by hand from here keeps this time but does pause.
+      return settling?.keepsChecks === 1 ? null : (settling?.since ?? null);
     });
 
     const upsert: ScheduledTaskService["Service"]["upsert"] = Effect.fn(
