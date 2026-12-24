@@ -20,6 +20,8 @@ The chat header shows the branch, changes, and machine load. Check context use i
 
 In the sessions list, the dot on an agent's icon shows a chat's status: blue is working, yellow needs you, green is a new answer, red failed, and an empty ring waits for something else. Hover over the row to read the status and the machine. A project's dot shows its most urgent chat. Settled side chats and finished subagents fold into a **Settled** line under their session.
 
+A session can have more sections beside **Side chats** and **Subagents**, such as "Area leads". Ask an agent to put a thread in a section under another session. The thread can be in another project or on another connected machine, and shows only in that section. Right-click it and choose **Show in project list** to take it out. When the session above it is settled, snoozed, archived, deleted, or hidden by a filter, its threads return to their own places in the list. Settling that session does not settle them. The native layout and mobile keep listing these threads in their projects.
+
 Click a chat to preview it. The next preview replaces the italic tab. Double-click the row or tab, or send a message, to keep it. Double-click a tab you already keep to give its group most of the window; double-click again to share the space evenly. Ctrl-click (Command-click on macOS) or middle-click to open a tab and keep it immediately.
 
 Choose **+** in a group's tab bar to open a tool or a new chat in that group. A tool belongs to the group's current chat; hover over its tab to see which one. An empty group lists the same choices. Closing a chat leaves its tools open.

@@ -36,12 +36,13 @@ import {
   ListTodoIcon,
   type LucideIcon,
   MessageSquareIcon,
+  MessagesSquareIcon,
   ServerIcon,
 } from "lucide-react";
 import { serverEnvironment } from "~/state/server";
 import { environmentSummaries } from "~/state/presentation";
 import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { use, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 
 import { openContextMenuFromKeyboard } from "~/contextMenuSource";
 import { useSideChatMenu } from "~/hooks/useThreadActionMenu";
@@ -65,6 +66,7 @@ import { showPreviewTab } from "../preview/showPreviewPopup";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { resolveSidebarStatusDot } from "./SidebarStatusDot";
+import { ThreadSectionsContext } from "./threadSectionsContext";
 import {
   RelativeTimeLabel,
   resolveSidebarThreadStatus,
@@ -226,6 +228,10 @@ export type SidebarSessionChildrenProps = {
   collapsedGroups: ReadonlySet<string>;
   onToggleGroup: (group: string) => void;
   inProjectFolder: boolean;
+  sectionThreadCount: number;
+  /** The section that lists the open thread, and that thread. */
+  sectionReveal: string | null;
+  sectionRevealKey: string | null;
 };
 
 export function SidebarSessionFamily({ sessionKey }: { sessionKey: string | null }) {
@@ -255,16 +261,31 @@ export function SidebarSessionControls(props: SidebarSessionControlsProps) {
     useAtomValue(props.tasksLoaded ? sessionTaskStepsAtom(props.sessionKey) : noTaskStepsAtom) ??
     NO_ITEMS;
   const nestedCount =
+    props.sectionThreadCount +
     props.threads.length +
     props.tasks.length +
     browserTabs.length +
     servers.length +
     taskSteps.length;
   // Nested chats open only from the chevron; opening the session itself leaves them as they were.
-  const [chatsExpanded, setChatsExpanded] = useState(false);
+  // Threads in sections are listed nowhere else, so a session that has some starts open.
+  const [expandedChoice, setChatsExpanded] = useState<boolean | null>(null);
+  const chatsExpanded = expandedChoice ?? props.sectionThreadCount > 0;
   const [collapsedChildGroups, setCollapsedChildGroups] = useState<ReadonlySet<string>>(
     new Set(["side-chats", "subagents", "browser", "servers", "tasks", "automations"]),
   );
+  const { sectionReveal, sectionRevealKey } = props;
+  const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  if (revealedKey !== sectionRevealKey) {
+    setRevealedKey(sectionRevealKey);
+    if (sectionReveal !== null) {
+      setChatsExpanded(true);
+      setCollapsedChildGroups(
+        (previous) =>
+          new Set([...previous].filter((id) => id !== labelledSectionId(sectionReveal))),
+      );
+    }
+  }
   const chatsLabel = chatsExpanded
     ? gt`Hide items (${{ count: nestedCount }})`
     : gt`Show items (${{ count: nestedCount }})`;
@@ -317,6 +338,8 @@ export function SidebarSessionControls(props: SidebarSessionControlsProps) {
 }
 
 const PAGE_SIZE = 50;
+
+const labelledSectionId = (name: string) => `section:${name}`;
 
 const threadRowKey = (thread: EnvironmentThreadShell) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
@@ -404,6 +427,47 @@ function SessionItemRow(props: SessionItemRowProps) {
   );
 }
 
+const stopPropagation = (event: SyntheticEvent) => event.stopPropagation();
+// A nested session row takes its own drags and file drops; the row around it must not take them too.
+const KEEPS_OWN_DRAGS = {
+  onPointerDown: stopPropagation,
+  onDragEnter: stopPropagation,
+  onDragOver: stopPropagation,
+  onDragLeave: stopPropagation,
+  onDrop: stopPropagation,
+};
+
+function LabelledSections(props: {
+  sessionKey: string;
+  revealKey: string | null;
+  sectionProps: (id: string) => {
+    sessionKey: string;
+    sectionKey: string;
+    expanded: boolean;
+    onToggle: () => void;
+  };
+}) {
+  const { sectionsOf, renderThread } = use(ThreadSectionsContext);
+  return sectionsOf(props.sessionKey).map((section) => (
+    <SessionSection
+      key={section.name}
+      {...props.sectionProps(labelledSectionId(section.name))}
+      icon={MessagesSquareIcon}
+      label={section.name}
+      items={section.open}
+      settledItems={section.settled}
+      itemClassName={SECTION_SESSION_CLASS}
+      revealKey={props.revealKey}
+      itemKey={threadRowKey}
+      renderItem={(thread, parentRowId) => (
+        <ul role="presentation" {...KEEPS_OWN_DRAGS}>
+          {renderThread(thread, parentRowId)}
+        </ul>
+      )}
+    />
+  ));
+}
+
 const TASK_STEP_ICON = {
   completed: <CheckIcon aria-hidden className="size-3.5 text-success" />,
   running: <CircleDotIcon aria-hidden className="size-3.5 text-primary" />,
@@ -488,17 +552,23 @@ function SessionThreadRow(props: {
 function SessionSectionRows<A>(props: {
   parentKey: string;
   items: readonly A[];
+  itemClassName?: string | undefined;
+  /** An item the list mounts wherever it stands. */
+  revealKey?: string | null | undefined;
   itemKey: (item: A) => string;
   renderItem: (item: A, parentKey: string) => ReactNode;
 }) {
   const gt = useGT();
-  const { parentKey, items } = props;
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const { parentKey, items, revealKey = null } = props;
+  const [pagedLimit, setLimit] = useState(PAGE_SIZE);
+  const revealIndex =
+    revealKey === null ? -1 : items.findIndex((item) => props.itemKey(item) === revealKey);
+  const limit = Math.max(pagedLimit, revealIndex + 1);
   const more = Math.min(PAGE_SIZE, items.length - limit);
   return (
     <>
       {items.slice(0, limit).map((item) => (
-        <li key={props.itemKey(item)} className={SECTION_ITEM_CLASS}>
+        <li key={props.itemKey(item)} className={props.itemClassName ?? SECTION_ITEM_CLASS}>
           {props.renderItem(item, parentKey)}
         </li>
       ))}
@@ -519,6 +589,8 @@ function SessionSectionRows<A>(props: {
 }
 
 const SECTION_ITEM_CLASS = "ms-5.5 border-t border-sidebar-border";
+// A session's row brings its own chevron, so it starts further left for its icon to line up.
+const SECTION_SESSION_CLASS = "ms-1.5 border-t border-sidebar-border";
 
 /** One heading under a session with its rows, and the settled ones folded into a last line. */
 function SessionSection<A>(props: {
@@ -532,11 +604,20 @@ function SessionSection<A>(props: {
   badgeClassName?: string | undefined;
   expanded: boolean;
   onToggle: () => void;
+  itemClassName?: string | undefined;
+  revealKey?: string | null | undefined;
   itemKey: (item: A) => string;
   renderItem: (item: A, parentKey: string) => ReactNode;
 }) {
   const { icon: Icon, sectionKey, items, settledItems = NO_ITEMS, expanded } = props;
+  const { revealKey = null } = props;
   const [settledOpen, setSettledOpen] = useState(false);
+  const [revealedKey, setRevealedKey] = useState<string | null>(null);
+  if (revealedKey !== revealKey) {
+    setRevealedKey(revealKey);
+    if (revealKey !== null && settledItems.some((item) => props.itemKey(item) === revealKey))
+      setSettledOpen(true);
+  }
   if (items.length + settledItems.length === 0) return null;
   const settledKey = `${sectionKey}:settled`;
   const count = props.badge ?? (items.length > 0 ? items.length : null);
@@ -566,6 +647,8 @@ function SessionSection<A>(props: {
           <SessionSectionRows
             parentKey={sectionKey}
             items={items}
+            itemClassName={props.itemClassName}
+            revealKey={revealKey}
             itemKey={props.itemKey}
             renderItem={props.renderItem}
           />
@@ -594,6 +677,8 @@ function SessionSection<A>(props: {
             <SessionSectionRows
               parentKey={settledKey}
               items={settledItems}
+              itemClassName={props.itemClassName}
+              revealKey={revealKey}
               itemKey={props.itemKey}
               renderItem={props.renderItem}
             />
@@ -694,6 +779,13 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
       )}
     >
       <ul>
+        {props.sectionThreadCount > 0 ? (
+          <LabelledSections
+            sessionKey={props.sessionKey}
+            revealKey={props.sectionRevealKey}
+            sectionProps={sectionProps}
+          />
+        ) : null}
         <SessionSection
           {...sectionProps("side-chats")}
           icon={MessageSquareIcon}

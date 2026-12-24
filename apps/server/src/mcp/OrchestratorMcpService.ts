@@ -76,6 +76,7 @@ import {
   isBlockingRuntimeRequest,
   liveQuestionRequestIds,
   SECRET_REQUEST_UNSAVED_NOTE,
+  threadSectionOf,
 } from "@t3tools/contracts";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
@@ -1046,6 +1047,11 @@ function threadSnooze(
   };
 }
 
+function threadSectionField(thread: Pick<OrchestrationV2ThreadShell, "tags">) {
+  const section = threadSectionOf(thread.tags);
+  return section === null ? {} : { section };
+}
+
 // Provider-internal links (parentTaskId, providerInstanceId) stay out of agent results.
 function threadBackgroundWork(
   thread: Pick<OrchestrationV2ThreadShell, "blockedOnThreadWait" | "pendingBackgroundTasks">,
@@ -1141,6 +1147,7 @@ function listItemFromShell(
     ...threadSnooze(shell, nowMs),
     pinned: shell.pinnedAt != null,
     ...(scope.threadGroups === true && shell.group ? { group: shell.group } : {}),
+    ...threadSectionField(shell),
     ...threadBackgroundWork(shell),
     waitingForInput:
       shell.pendingRuntimeRequest !== null && shell.pendingRuntimeRequest.blocking !== false,
@@ -1244,6 +1251,7 @@ function threadDetail(
     ...threadSnooze(shell, nowMs),
     ...(shell.pinnedAt != null ? { pinned: true } : {}),
     ...(scope.threadGroups === true && shell.group ? { group: shell.group } : {}),
+    ...threadSectionField(shell),
     ...(backgroundWork.blockedOnThreadWait ? { blockedOnThreadWait: true } : {}),
     ...(pendingBackgroundTasks.length === 0 ? {} : { pendingBackgroundTasks }),
     createdAt: DateTime.formatIso(projection.thread.createdAt),

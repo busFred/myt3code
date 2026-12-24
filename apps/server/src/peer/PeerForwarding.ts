@@ -102,6 +102,8 @@ export const remoteTarget = (scope: Scope, environmentId: EnvironmentId | undefi
 // Older peers reject beforePosition during parameter validation.
 const BEFORE_POSITION_REFUSAL =
   /^Invalid parameters for tool 't3_thread_read': Unknown arguments? (?:"[^"]+", )*"beforePosition"(?:, "[^"]+")*\. Accepted arguments: /;
+// The call already passed this version's own check, so the peer's version is what differs.
+const INVALID_PARAMETERS = "Invalid parameters for tool ";
 const refusesBeforePosition = (failure: { readonly code: string; readonly message: string }) =>
   failure.code === "invalid_request" && BEFORE_POSITION_REFUSAL.test(failure.message);
 
@@ -318,7 +320,16 @@ const make = Effect.gen(function* () {
       : newest === undefined
         ? forwardTool(params)
         : readNewestOrRetry(forwardTool, newest, params);
-    return Effect.andThen(requireEnabled, forwarded);
+    return Effect.andThen(requireEnabled, forwarded).pipe(
+      Effect.mapError((failure) =>
+        failure.code === "invalid_request" && failure.message.startsWith(INVALID_PARAMETERS)
+          ? new OrchestratorMcpFailure({
+              code: failure.code,
+              message: `The linked environment's T3 Code version does not support this call. Update it there. ${failure.message}`,
+            })
+          : failure,
+      ),
+    );
   };
 
   /**

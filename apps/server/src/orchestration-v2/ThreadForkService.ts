@@ -11,6 +11,7 @@ import {
   OrchestrationV2ThreadProjection,
   ThreadGroup,
   ThreadId,
+  withoutSectionTags,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -115,6 +116,8 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
       const targetThread: OrchestrationV2AppThread = {
         ...inherited,
         ...(input.group === undefined ? {} : { group: input.group }),
+        // Whoever listed the source in a section, or gave it some, did not mean its forks.
+        ...(inherited.tags ? { tags: withoutSectionTags(inherited.tags) } : {}),
         // PR context follows the conversation; watches and review ownership stay with the source.
         pullRequests: input.sourceProjection.thread.pullRequests?.map(
           ({ watch: _watch, reviewTarget: _reviewTarget, ...link }) => link,

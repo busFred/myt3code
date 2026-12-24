@@ -20,6 +20,7 @@ import {
   type ScopedThreadRef,
   type ThreadId,
   type ContextMenuSource,
+  threadSectionOf,
 } from "@t3tools/contracts";
 import { useRouter } from "@tanstack/react-router";
 import { type M, useMessages, msg } from "gt-react";
@@ -110,6 +111,7 @@ export function useThreadActionMenu(input: {
     deleteThread,
     markThreadUnread,
     turnThreadIntoProject,
+    leaveThreadSection,
   } = useThreadActions();
   const setThreadGroups = useSetThreadGroups();
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
@@ -190,6 +192,7 @@ export function useThreadActionMenu(input: {
         canContinueElsewhere:
           threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
         canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+        canLeaveSection: layout !== null && threadSectionOf(thread.source.tags)?.name !== undefined,
         canTurnIntoSession:
           isSideChat && readEnvironmentSupportsSideChatPromotion(threadRef.environmentId),
         ...(shortcutLabel ? { shortcutLabel } : {}),
@@ -265,6 +268,11 @@ export function useThreadActionMenu(input: {
           return;
         case "ungroup":
           void setThreadGroups(ungrouped([thread]));
+          return;
+        case "leave-section":
+          await reportFailure(m(msg("Could not show the thread in the project list")), () =>
+            leaveThreadSection(thread),
+          );
           return;
         case "find":
           onFind?.(threadRef);
