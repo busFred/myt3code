@@ -12,13 +12,23 @@ export const launcherRefreshDecision = (input: {
         readonly installed: boolean;
         readonly otherBaseDir?: string | undefined;
         readonly installedVersion?: string | undefined;
+        readonly problems?: ReadonlyArray<string> | undefined;
       }
     | undefined;
   readonly appVersion: string;
+  readonly platform?: NodeJS.Platform | undefined;
 }) => {
   if (!input.launchersRecorded || input.installComplete) return "skip";
   if (input.service === undefined) return "check-service";
   const serviceHere = input.service.installed && input.service.otherBaseDir === undefined;
+  // On Windows only `t3 service stop` disables the service, and updating would start it again.
+  if (
+    serviceHere &&
+    input.platform === "win32" &&
+    input.service.problems?.includes("service-disabled") === true
+  ) {
+    return "skip";
+  }
   // An older service is the app's update prompt's to move; this never restarts one.
   return serviceHere && input.service.installedVersion !== input.appVersion ? "skip" : "refresh";
 };
@@ -36,6 +46,7 @@ export const refreshInstalledCommand = Effect.fn("DesktopLauncherRefresh.refresh
         environment.path.join(runtimeDir, "versions", environment.appVersion, ".install-complete"),
       ),
       appVersion: environment.appVersion,
+      platform: environment.platform,
     };
     if (launcherRefreshDecision(state) !== "check-service") return;
     const service = yield* runBundledCli("status", ["service", "status", "--json"]).pipe(
