@@ -41,7 +41,7 @@ const FILE_READ_LANES = 2;
 const FILE_READ_TIMEOUT = "10 seconds";
 
 // NTFS reaches .git through trailing dots/spaces, stream suffixes and GIT~1; compare uppercased names.
-const isGitMetadataName = (segment: string) => {
+export const isGitMetadataName = (segment: string) => {
   const name = (segment.split(":")[0] ?? "").replace(/[. ]+$/, "").toUpperCase();
   return name === ".GIT" || name === "GIT~1";
 };
