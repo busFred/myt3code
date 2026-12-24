@@ -80,6 +80,8 @@ model.
   reports never decides about another: the app's own key comes from its key store, a removal takes
   the removed machine's word for its links and nobody else's, and only the app's own machine's
   records tick a machine before the user confirmed one.
+  Links tick only on the first look through all machines, never beside one being added, and
+  nothing ticks by itself once Confirm can be pressed: rows arrive while the screen is open.
 - **A removal is finished by the client that started it.** It keeps the record on its own device
   and counts a machine as done only after reading that machine's lists again. The copy in
   `sharedDeviceSettings` can be written or erased by any machine, so other clients only show it

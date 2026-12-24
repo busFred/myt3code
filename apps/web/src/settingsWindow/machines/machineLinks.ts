@@ -70,12 +70,18 @@ function linkedBothWays(local: MachineSource, other: MachineSource, nowMillis: n
   );
 }
 
+/** What "These are my machines" starts with, worked out once, before the user can confirm. */
+export interface FirstTicks {
+  readonly ticked: ReadonlySet<EnvironmentId>;
+  /** The ones ticked only for their links, which the screen says beside them. */
+  readonly byLinks: ReadonlySet<EnvironmentId>;
+}
+
 /**
- * Whether "These are my machines" starts with a machine ticked. A machine's own claims never
- * count: ticking gives it full links to the others.
+ * A machine's own claims never count: ticking gives it full links to the others. Links tick only
+ * on the first look through all machines, so someone who came to add one confirms no other.
  */
-export function tickedAtFirst(input: {
-  readonly environmentId: EnvironmentId;
+export function firstTicks(input: {
   readonly local: EnvironmentId | null;
   /** Just added on purpose. */
   readonly added: EnvironmentId | undefined;
@@ -84,15 +90,33 @@ export function tickedAtFirst(input: {
   readonly localList: ReadonlyArray<EnvironmentId>;
   readonly sources: ReadonlyArray<MachineSource>;
   readonly nowMillis: number;
-}): boolean {
-  const { environmentId, local, mine, sources } = input;
-  if (environmentId === local || environmentId === input.added) return true;
-  if (mine?.includes(environmentId) || input.localList.includes(environmentId)) return true;
-  if (mine !== null) return false;
+}): FirstTicks {
+  const { local, added, mine, sources } = input;
+  const ticked = new Set([
+    ...(local === null ? [] : [local]),
+    ...(added === undefined ? [] : [added]),
+    ...(mine ?? []),
+    ...input.localList,
+  ]);
   const own = sources.find((source) => source.environmentId === local);
-  const other = sources.find((source) => source.environmentId === environmentId);
-  return own !== undefined && other !== undefined && linkedBothWays(own, other, input.nowMillis);
+  const byLinks = new Set(
+    own === undefined || added !== undefined || mine !== null
+      ? []
+      : sources.flatMap((source) =>
+          !ticked.has(source.environmentId) && linkedBothWays(own, source, input.nowMillis)
+            ? [source.environmentId]
+            : [],
+        ),
+  );
+  return { ticked: new Set([...ticked, ...byLinks]), byLinks };
 }
+
+/** The user's own word first, then the first ticks: a machine that shows up later has none. */
+export const isTicked = (
+  first: FirstTicks | null,
+  picked: ReadonlyMap<string, boolean>,
+  environmentId: EnvironmentId,
+): boolean => picked.get(environmentId) ?? first?.ticked.has(environmentId) === true;
 
 export const linkPairKey = ({ from, to }: LinkPair) => `${from}>${to}`;
 

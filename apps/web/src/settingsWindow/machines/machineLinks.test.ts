@@ -9,13 +9,14 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { at, env, link, linkSession, source } from "./fixtures.testkit";
 import {
+  firstTicks,
+  isTicked,
   linkedOutcome,
   type LinkMachine,
   type LinkPairOutcome,
   linkPairKey,
   planLinks,
   runLinkPlan,
-  tickedAtFirst,
 } from "./machineLinks";
 
 const never = DateTime.makeUnsafe(NEVER_EXPIRES_AT_MILLIS);
@@ -125,7 +126,7 @@ describe("runLinkPlan", () => {
   });
 });
 
-describe("tickedAtFirst", () => {
+describe("firstTicks", () => {
   const theirs = (id: string, access: Parameters<typeof mcpClientScopes>[0] = "full-access") => ({
     ...linkSession(id, "h"),
     scopes: mcpClientScopes(access),
@@ -135,9 +136,10 @@ describe("tickedAtFirst", () => {
   const claims = (id: string) => ({
     links: [link("local", { peerSessionId: AuthSessionId.make(id) })],
   });
-  const ticked = (over: Partial<Parameters<typeof tickedAtFirst>[0]>) =>
-    tickedAtFirst({
-      environmentId: env("h"),
+  const toH = { links: [link("h")] };
+  const bothWays = [source("local", [theirs("s")], toH), source("h", [], claims("s"))];
+  const first = (over: Partial<Parameters<typeof firstTicks>[0]>) =>
+    firstTicks({
       local: env("local"),
       added: undefined,
       mine: null,
@@ -146,35 +148,47 @@ describe("tickedAtFirst", () => {
       nowMillis: DateTime.toEpochMillis(at),
       ...over,
     });
+  const ticked = (over: Partial<Parameters<typeof firstTicks>[0]>) => [...first(over).ticked];
 
-  it("is only for machines the app's own machine has full links with, both ways", () => {
-    const toH = { links: [link("h")] };
-    expect(
-      ticked({ sources: [source("local", [theirs("s")], toH), source("h", [], claims("s"))] }),
-    ).toBe(true);
+  it("ticks by links only what the app's own machine has full links with, both ways", () => {
+    expect([...first({ sources: bothWays }).byLinks]).toEqual(["h"]);
     // What the other machine says of itself, with nothing here that bears it out.
-    expect(ticked({ sources: [source("local", [], toH), source("h", [], claims("s"))] })).toBe(
-      false,
-    );
+    expect(ticked({ sources: [source("local", [], toH), source("h", [], claims("s"))] })).toEqual([
+      "local",
+    ]);
     expect(
       ticked({ sources: [source("local", [theirs("s")]), source("h", [], claims("s"))] }),
-    ).toBe(false);
+    ).toEqual(["local"]);
     // One way only: such as a shared server.
-    expect(ticked({ sources: [source("local", [theirs("s")], toH), source("h", [])] })).toBe(false);
+    expect(ticked({ sources: [source("local", [theirs("s")], toH), source("h", [])] })).toEqual([
+      "local",
+    ]);
     expect(
       ticked({
         sources: [source("local", [theirs("s", "auto")], toH), source("h", [], claims("s"))],
       }),
-    ).toBe(false);
+    ).toEqual(["local"]);
   });
 
-  it("follows the confirmed lists, and never ticks one the user left out", () => {
-    const sources = [
-      source("local", [theirs("s")], { links: [link("h")] }),
-      source("h", [], claims("s")),
-    ];
-    expect(ticked({ sources, mine: [env("local")] })).toBe(false);
-    expect(ticked({ mine: [env("h")] })).toBe(true);
-    expect(ticked({ localList: [env("h")] })).toBe(true);
+  it("ticks beside a machine just added only the app's own and the confirmed ones", () => {
+    const added = env("b");
+    expect(ticked({ sources: bothWays, added })).toEqual(["local", "b"]);
+    expect(ticked({ sources: bothWays, added, localList: [env("c")] })).toEqual([
+      "local",
+      "b",
+      "c",
+    ]);
+    expect(ticked({ sources: bothWays, added, mine: [env("d")] })).toEqual(["local", "b", "d"]);
+  });
+
+  it("ticks no machine the user left out before", () => {
+    expect(ticked({ sources: bothWays, mine: [env("local")] })).toEqual(["local"]);
+  });
+
+  it("leaves what shows up later unticked until the user ticks it", () => {
+    const before = first({ sources: [bothWays[0]!] });
+    expect(isTicked(before, new Map(), env("h"))).toBe(false);
+    expect(isTicked(before, new Map([["h", true]]), env("h"))).toBe(true);
+    expect(isTicked(before, new Map([["local", false]]), env("local"))).toBe(false);
   });
 });
