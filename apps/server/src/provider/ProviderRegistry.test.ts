@@ -480,7 +480,6 @@ function makeMutableServerSettingsService(
           Effect.map((subscription) => Stream.fromSubscription(subscription)),
         );
       },
-      setProjectKeys: () => Effect.void,
     } satisfies ServerSettingsModule.ServerSettingsService["Service"];
   });
 }
@@ -3419,7 +3418,6 @@ it.layer(
               Effect.as(mutableServerSettings.streamChanges),
             ),
           ),
-          setProjectKeys: () => Effect.void,
         } satisfies ServerSettingsModule.ServerSettingsService["Service"];
         const scope = yield* Scope.make();
         yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
