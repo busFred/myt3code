@@ -51,7 +51,10 @@ export function WorkspaceDialog({
   const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
   // Empty follows the ticked projects.
   const [typedName, setTypedName] = useState(workspace?.name ?? "");
-  const tickedGroups = groups.filter((group) => ticked.has(group.projectKey));
+  // In the order they were ticked, which the name follows.
+  const tickedGroups = [...ticked].flatMap(
+    (key) => groups.find((group) => group.projectKey === key) ?? [],
+  );
   const away = workspace === null ? [] : unreachableProjects(workspace, projects, loadedMachines);
   const suggestedName = [
     ...tickedGroups.map((group) => group.displayName),
