@@ -309,4 +309,73 @@ describe("Spec: Queue and Holds", () => {
       Story.runs(t1, ["completed", "completed", "cancelled"]),
     );
   });
+
+  it.effect(
+    "a question the agent does not wait on holds nothing up and stays until answered",
+    () => {
+      const story = Story.make({ name: "queue-open-question" });
+      const t1 = Thread.ref("queue-open-question");
+      const card = (p: Parameters<Parameters<typeof Story.projection>[1]>[0]) => ({
+        request: p.runtimeRequests.find((request) => request.id === "ask")?.status,
+        item: p.turnItems.find((item) => item.id === "item:ask")?.status,
+        node: p.nodes.find((node) => node.runtimeRequestId === "ask")?.status,
+      });
+      const open = { request: "pending", item: "waiting", node: "waiting" } as const;
+      return story(
+        Story.runningTurn(t1, "first"),
+        Story.when(
+          Thread.askWithoutWaiting(t1, "ask", {
+            question: "Which database?",
+            options: [
+              { label: "SQLite", description: "One file" },
+              { label: "Postgres", description: "Postgres" },
+            ],
+          }),
+        ),
+        Story.when(Thread.queue(t1, "report from a subagent")),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, "report from a subagent"),
+        Story.projection(t1, (p) => assert.deepEqual(card(p), open)),
+
+        Story.when(Thread.stop(t1)),
+        Story.turnInterrupts(t1),
+        Story.runs(t1, ["completed", "interrupted"]),
+        Story.projection(t1, (p) => assert.deepEqual(card(p), open)),
+        Story.when(Thread.settle(t1)),
+        Story.rejected("OrchestratorDispatchError", /has an open question/),
+
+        Story.when(Thread.respond(t1, "ask", { answers: { "0": "Postgres" } })),
+        Story.turnStarts(
+          t1,
+          [
+            "Which database?",
+            "Options:",
+            "- SQLite: One file",
+            "- Postgres",
+            "Answer: Postgres",
+            "",
+            "(Answers the question in item item:ask of this thread.)",
+          ].join("\n"),
+        ),
+        Story.projection(t1, (p) =>
+          assert.deepEqual(card(p), { request: "resolved", item: "completed", node: "completed" }),
+        ),
+      );
+    },
+  );
+
+  it.effect("a question asked and answered in one turn reaches the running agent", () => {
+    const story = Story.make({ name: "queue-open-question-steer" });
+    const t1 = Thread.ref("queue-open-question-steer");
+    return story(
+      Story.runningTurn(t1, "first"),
+      Story.when(
+        Thread.askWithoutWaiting(t1, "ask-live", { question: "Which color?", options: [] }),
+      ),
+      Story.when(Thread.respond(t1, "ask-live", { answers: { "0": "Blue" } })),
+      Story.call(Provider.steerTurn, { threadId: t1, text: /Which color\?\nAnswer: Blue/ }),
+      Story.succeed(Provider.steerTurn),
+      Story.runs(t1, ["running"]),
+    );
+  });
 });

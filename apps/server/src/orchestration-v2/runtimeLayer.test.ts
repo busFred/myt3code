@@ -2472,7 +2472,10 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         });
       }
       assert.equal(answered.messages.length, 1);
-      assert.equal(answered.messages[0]?.text, "Which color?\nBlue\n\nWhich sizes?\nNone selected");
+      assert.equal(
+        answered.messages[0]?.text,
+        `Which color?\nAnswer: Blue\n\nWhich sizes?\nAnswer: None selected\n\n(Answers the question in item ${itemId} of this thread.)`,
+      );
       assert.equal(answered.messages[0]?.role, "user");
       assert.equal(answered.runs.length, 1);
       assert.deepEqual(
@@ -2563,7 +2566,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         branch: null,
         worktreePath: process.cwd(),
       });
-      const { requestId } = yield* seedPendingQuestion(threadId, null, { type: "message" });
+      const { requestId, itemId } = yield* seedPendingQuestion(threadId, null, { type: "message" });
       const screenshot = {
         type: "image" as const,
         id: createAttachmentId(threadId)!,
@@ -2590,12 +2593,15 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       const answered = yield* orchestrator.getThreadProjection(threadId);
       assert.deepEqual(answered.runs[0]?.modelSelection, selection);
       assert.equal(answered.messages.length, 1);
-      assert.equal(answered.messages[0]?.text, "Which color?\n\nWhich sizes?\nSmall");
+      assert.equal(
+        answered.messages[0]?.text,
+        `Which color?\n\nWhich sizes?\nAnswer: Small\n\n(Answers the question in item ${itemId} of this thread.)`,
+      );
       assert.deepEqual(answered.messages[0]?.attachments, [screenshot]);
     }).pipe(Effect.provide(Layer.fresh(layerTest))),
   );
 
-  it.effect("dismisses message-capable questions directly and while settling", () =>
+  it.effect("dismisses a message-capable question, and refuses to settle over an open one", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const eventSink = yield* EventSink.EventSinkV2;
@@ -2717,24 +2723,18 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       );
       assert.lengthOf(dismissedProjection.messages, 0);
 
-      const settled = yield* seedQuestion("runtime-settle-question");
-      yield* orchestrator.dispatch({
-        type: "thread.settle",
-        commandId: CommandId.make("runtime-settle-question-command"),
-        threadId: settled.threadId,
-      });
-      const settledProjection = yield* orchestrator.getThreadProjection(settled.threadId);
-      assert.equal(settledProjection.thread.settledOverride, "settled");
-      assert.equal(settledProjection.runtimeRequests[0]?.status, "resolved");
-      assert.equal(settledProjection.runtimeRequests[0]?.decision, "cancel");
-      assert.equal(
-        settledProjection.nodes.find((node) => node.id === settled.nodeId)?.status,
-        "cancelled",
-      );
-      assert.equal(
-        settledProjection.turnItems.find((item) => item.id === settled.itemId)?.status,
-        "cancelled",
-      );
+      const open = yield* seedQuestion("runtime-settle-question");
+      const settled = yield* orchestrator
+        .dispatch({
+          type: "thread.settle",
+          commandId: CommandId.make("runtime-settle-question-command"),
+          threadId: open.threadId,
+        })
+        .pipe(Effect.result);
+      assert.equal(settled._tag, "Failure");
+      const openProjection = yield* orchestrator.getThreadProjection(open.threadId);
+      assert.isNull(openProjection.thread.settledOverride);
+      assert.equal(openProjection.runtimeRequests[0]?.status, "pending");
     }),
   );
 });

@@ -5,6 +5,7 @@ import {
   type MessageId,
   type ModelSelection,
   type OrchestrationV2Command,
+  type OrchestrationV2ServerCommand,
   type OrchestrationV2LinkedSender,
   type OrchestrationV2Notification,
   type OrchestrationV2StoredEvent,
@@ -12,12 +13,14 @@ import {
   type ProjectId,
   type ProviderApprovalDecision,
   type ProviderInteractionMode,
+  type OrchestrationV2UserInputQuestion,
   type ProviderUserInputAnswers,
   type RunId,
   type ScheduledTaskId,
   type RuntimeMode,
   RuntimeRequestId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -34,7 +37,7 @@ export interface CommandContext {
   readonly nextMessageId: (prefix: string) => MessageId;
 }
 
-type Built = Effect.Effect<OrchestrationV2Command, StepFailed>;
+type Built = Effect.Effect<OrchestrationV2ServerCommand, StepFailed>;
 
 interface CommandBuilderBase {
   readonly _tag: "CommandBuilder";
@@ -562,6 +565,32 @@ export const Thread = {
         taskId,
       }),
     ),
+
+  /** What `ask_user` records: a question card the running agent does not wait on. */
+  askWithoutWaiting: (
+    threadId: ThreadId,
+    requestId: string,
+    question: Omit<OrchestrationV2UserInputQuestion, "id" | "header">,
+  ): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: `user_input_request.record (${requestId})`,
+    threadId,
+    build: Effect.fn("Story.Thread.askWithoutWaiting")(function* (ctx, tid) {
+      const runId = yield* orFail(
+        activeRunId(yield* projectionOf(ctx.orchestrator, tid)),
+        `Thread.askWithoutWaiting: ${tid} has no running run`,
+      );
+      return {
+        type: "user_input_request.record" as const,
+        commandId: ctx.nextCommandId("ask-user"),
+        threadId: tid,
+        runId,
+        requestId: RuntimeRequestId.make(requestId),
+        turnItemId: TurnItemId.make(`item:${requestId}`),
+        questions: [{ ...question, id: "0", header: "Question" }],
+      };
+    }),
+  }),
 
   respond: (
     threadId: ThreadId,

@@ -18,6 +18,7 @@ import {
   TurnItemId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadShell,
   type ScheduledTask,
 } from "@t3tools/contracts";
@@ -435,6 +436,80 @@ it.effect("captures send_to_user results for providers that drop MCP outputs", (
       ),
     ),
   ),
+);
+
+it.effect(
+  "open_side_chat asks the question in a fork of the calling thread, not of a subagent",
+  () => {
+    const subagentId = ThreadId.make("mcp-core-subagent");
+    const root = McpToolAccessTestkit.liveThreadShell(threadId);
+    const dispatched: Array<OrchestrationV2ServerCommand> = [];
+    return Effect.gen(function* () {
+      const server = yield* McpServer.McpServer;
+      const open = (caller: ThreadId) =>
+        server
+          .callTool({ name: "open_side_chat", arguments: { question: "Why three retries?" } })
+          .pipe(
+            Effect.provideService(McpInvocationContext.McpInvocationContext, {
+              ...scope,
+              thread: { ...scope.thread!, threadId: caller },
+            }),
+            Effect.provideService(McpSchema.McpServerClient, client),
+          );
+      expect(declaredFailure(yield* open(subagentId))).toMatchObject({ code: "invalid_request" });
+      expect(dispatched).toEqual([]);
+
+      const opened = yield* open(threadId);
+      const [fork, message] = dispatched;
+      expect(fork).toMatchObject({
+        type: "thread.fork",
+        sourceThreadId: threadId,
+        sideChat: true,
+        createdBy: "agent",
+      });
+      const sideChatId = fork?.type === "thread.fork" ? fork.targetThreadId : undefined;
+      // Stamped as the agent's: the side chat must not take it for something the user typed.
+      expect(message).toMatchObject({
+        type: "message.dispatch",
+        threadId: sideChatId,
+        text: "Why three retries?",
+        createdBy: "agent",
+        creationSource: "mcp",
+      });
+      expect(opened.structuredContent).toMatchObject({ threadId: sideChatId });
+    }).pipe(
+      Effect.provide(
+        McpHttpServer.layerMessageToolkit.pipe(
+          Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+          Layer.provideMerge(McpProviderSessions.layer),
+          Layer.provide(
+            layerCoreSupport({
+              seedThreads: [
+                root,
+                {
+                  ...root,
+                  id: subagentId,
+                  activeRunId: RunId.make("run:mcp-core-subagent"),
+                  lineage: {
+                    rootThreadId: threadId,
+                    parentThreadId: threadId,
+                    relationshipToParent: "subagent",
+                  },
+                },
+              ],
+              wrapThreads: () => ({
+                dispatch: (command) =>
+                  Effect.sync(() => {
+                    dispatched.push(command);
+                    return { sequence: dispatched.length, storedEvents: [] };
+                  }),
+              }),
+            }),
+          ),
+        ),
+      ),
+    );
+  },
 );
 
 const historyReads = (

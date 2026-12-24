@@ -11,6 +11,7 @@ import {
   resolveThreadListStatus,
   type ThreadListStatusInput,
   waitsOnlyOnUserAction,
+  worksBesideQuestion,
 } from "@t3tools/client-runtime/state/thread-status";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
@@ -1140,6 +1141,7 @@ export function resolveWindowTitleThreadStatus(
   thread: ThreadListStatusInput,
   resolve: MessageResolver = mSource,
 ): string | null {
+  if (worksBesideQuestion(thread)) return resolve(THREAD_STATUS_TEXT.working);
   // A guest waiting doesn't hide that the agent is still working.
   switch (resolveThreadListStatus({ ...thread, pendingGuestMessageCount: 0 })) {
     case "approval":
@@ -1276,6 +1278,16 @@ export function resolveThreadStatusPill(input: {
       colorClass: "text-amber-600 dark:text-amber-300/90",
       dotClass: "bg-amber-500 dark:bg-amber-300/90",
       pulse: false,
+    };
+  }
+
+  // Its own words, so an open question is easy to find without the thread looking stuck on it.
+  if (worksBesideQuestion(thread)) {
+    return {
+      label: msg("Working, question open"),
+      colorClass: "text-indigo-600 dark:text-indigo-300/90",
+      dotClass: "bg-indigo-500 dark:bg-indigo-300/90",
+      pulse: true,
     };
   }
 

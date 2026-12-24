@@ -113,6 +113,7 @@ import {
   resolveThreadListRowStatus,
   shouldRecedeThreadListRow,
   type ThreadListStatus,
+  worksBesideQuestion,
 } from "@t3tools/client-runtime/state/thread-status";
 import {
   animateSidebarLayoutChanges,
@@ -853,6 +854,10 @@ export function resolveSidebarThreadStatus(
           woke: isWoke,
           unread: isUnread,
         });
+  // The question mark says there is something to answer, the word that nothing waits for it.
+  if (status === "input" && topStatus !== null && worksBesideQuestion(thread)) {
+    return { status, topStatus: { ...topStatus, label: gt`Working` }, isWoke, isUnread };
+  }
   return { status, topStatus, isWoke, isUnread };
 }
 

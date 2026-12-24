@@ -33,6 +33,8 @@ function panel(onToggleOption: (questionId: string, optionValue: string) => bool
   return (
     <ComposerPendingUserInputPanel
       pendingUserInputs={[prompt]}
+      activeRequestId={prompt.requestId}
+      onToggle={() => {}}
       cwd={undefined}
       threadRef={threadRef}
       respondingRequestIds={[]}
@@ -215,6 +217,8 @@ it("shows the next question from the top after the previous one was scrolled", a
     <div style={{ height: 400 }}>
       <ComposerPendingUserInputPanel
         pendingUserInputs={[tallPrompt]}
+        activeRequestId={tallPrompt.requestId}
+        onToggle={() => {}}
         cwd={undefined}
         threadRef={threadRef}
         respondingRequestIds={[]}

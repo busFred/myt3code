@@ -109,6 +109,10 @@ Traps that have broken multiple adapters:
   session.
 - **Terminal settlement.** Every terminal path (completion, Stop, provider error, process exit) must
   settle open tool calls, subagents, and pending requests.
+- **Questions answered by message.** A question the agent does not wait on (response capability
+  `message`) outlives its turn, Stop and restarts. Code that asks whether a thread is held up uses
+  `isBlockingRuntimeRequest`, never `status === "pending"`, or a card the user forgot stops the
+  thread's other work.
 - **Usage limits.** Classify quota/rate-limit errors as `usage_limit` (with reset time when
   available) rather than generic failures.
 - **Symlinked workspaces.** Test symlinked paths (such as macOS `/tmp`); providers that compare

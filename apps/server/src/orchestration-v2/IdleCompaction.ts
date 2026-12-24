@@ -1,4 +1,8 @@
-import { isListedThreadLineage, type OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import {
+  isBlockingRuntimeRequest,
+  isListedThreadLineage,
+  type OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts";
 import { COMPACTION_SUGGESTION_MIN_TOKENS } from "@t3tools/shared/claudeCompaction";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
@@ -63,7 +67,7 @@ export function idleCompactionWindow(
   // Never compact a compaction, so one idle spell compacts at most once.
   if (message === undefined || message.text.trim().toLowerCase() === "/compact") return null;
   if (
-    runtimeRequests.some((request) => request.status === "pending") ||
+    runtimeRequests.some(isBlockingRuntimeRequest) ||
     // A pending merge-back belongs to the user's next message.
     contextTransfers.some(
       (transfer) =>
