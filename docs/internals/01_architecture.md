@@ -92,6 +92,20 @@ provider cannot roll back its conversation, reject the revert before touching th
 Thread settlement is server-owned. Clients render persisted settlement state rather than deriving it
 from local clocks or PR caches.
 
+## Checks of a settled thread
+
+Settling writes nothing to a thread's repeating scheduled tasks. Each read of a task works out from the
+thread whether it is held back, and reports it as off with `pausedWhileSettled`
+([`ScheduledTaskService`](../../apps/server/src/scheduledTasks/ScheduledTaskService.ts)). So every way
+to settle or reopen counts, in any order and past a restart, and going back to a version without this
+runs the tasks as before. Traps:
+
+- Write back the stored task, never the reported one, or a held-back check is turned off for good.
+- `kept_on_settled_at` names the settling during which someone turned the check on. The next settling
+  has another time, so it pauses the check again.
+- Two settles pause nothing, marked by `settledKeepingChecks`. A check that finds nothing settles its own
+  thread, so it would stop after one run; the inactivity rule would end a weekly check unseen.
+
 ## Wakes that share a turn
 
 A turn that starts from the queue takes the subagent results, finished commands and other threads'

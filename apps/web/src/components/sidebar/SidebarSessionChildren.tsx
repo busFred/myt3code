@@ -956,7 +956,14 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                 task.blockedByPolicy !== undefined ? (
                   <RowState icon={BanIcon} label={task.blockedByPolicy} />
                 ) : !task.enabled ? (
-                  <RowState icon={PauseIcon} label={gt({ context: "automation state" })`paused`} />
+                  <RowState
+                    icon={PauseIcon}
+                    label={
+                      task.pausedWhileSettled === true
+                        ? gt({ context: "automation state" })`paused while the thread is settled`
+                        : gt({ context: "automation state" })`paused`
+                    }
+                  />
                 ) : task.nextRunAt ? (
                   <ScheduledRelativeLabel value={task.nextRunAt} />
                 ) : null

@@ -703,6 +703,60 @@ it.effect("snoozes a thread indefinitely when an agent gives no wake time", () =
   );
 });
 
+it.effect("tells an agent which checks its settle paused", () => {
+  const task = (title: string, fields: Partial<ScheduledTask> = {}): ScheduledTask => ({
+    id: ScheduledTaskId.make(`task:${title}`),
+    title,
+    prompt: title,
+    enabled: true,
+    schedule: { type: "interval", everyMs: 3_600_000 },
+    projectId: McpToolAccessTestkit.liveThreadShell(threadId).projectId,
+    threadId,
+    sendMode: "queue",
+    workspaceStrategy: { type: "root" },
+    modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    createdBy: "user",
+    creationSource: "web",
+    createdAt: "2026-07-01T09:00:00.000Z",
+    updatedAt: "2026-07-01T09:00:00.000Z",
+    nextRunAt: null,
+    lastRunAt: null,
+    lastRunStatus: "never",
+    lastRunError: null,
+    runCount: 0,
+    ...fields,
+  });
+  const tasks = [
+    task("CI"),
+    task("Off already", { enabled: false }),
+    task("Once", { schedule: { type: "once", runAt: "2026-07-02T09:00:00.000Z" } }),
+    task("Elsewhere", { threadId: fullAccessThreadId }),
+  ];
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const organize = (action: string) =>
+      server
+        .callTool({ name: "t3_thread_organize", arguments: { action } })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+    expect((yield* organize("settle")).structuredContent).toMatchObject({
+      pausedScheduledTasks: [{ scheduledTaskId: "task:CI", title: "CI" }],
+    });
+    expect((yield* organize("pin")).structuredContent).not.toHaveProperty("pausedScheduledTasks");
+  }).pipe(
+    Effect.provide(
+      layerThreadServer({
+        seedThreads: [McpToolAccessTestkit.liveThreadShell(threadId)],
+        wrapScheduledTasks: () => ({ list: () => Effect.succeed({ tasks }) }),
+      }),
+    ),
+  );
+});
+
 it.effect("moves a thread between sections with one label, and refuses what cannot be one", () => {
   const changes: Array<unknown> = [];
   return Effect.gen(function* () {

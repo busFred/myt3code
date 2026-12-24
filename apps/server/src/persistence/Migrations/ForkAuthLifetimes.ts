@@ -13,6 +13,7 @@ const missingParts = Effect.gen(function* () {
     readonly sessionWindow: number;
     readonly appInvites: number;
     readonly optOuts: number;
+    readonly keptOnTasks: number;
   }>`
     SELECT
       (SELECT COUNT(*) FROM pragma_table_info('auth_pairing_links')
@@ -22,20 +23,27 @@ const missingParts = Effect.gen(function* () {
       (SELECT COUNT(*) FROM sqlite_master
         WHERE type = 'table' AND name = 'auth_app_invites') AS "appInvites",
       (SELECT COUNT(*) FROM sqlite_master
-        WHERE type = 'table' AND name = 'peer_link_opt_outs') AS "optOuts"
+        WHERE type = 'table' AND name = 'peer_link_opt_outs') AS "optOuts",
+      (SELECT COUNT(*) FROM pragma_table_info('scheduled_tasks')
+        WHERE name = 'kept_on_settled_at') AS "keptOnTasks"
   `;
   return {
     pairingLifetime: row?.pairingLifetime === 0,
     sessionWindow: row?.sessionWindow === 0,
     appInvites: row?.appInvites === 0,
     optOuts: row?.optOuts === 0,
+    keptOnTasks: row?.keptOnTasks === 0,
   };
 });
 
 export const forkSchemaPending = missingParts.pipe(
   Effect.map(
     (missing) =>
-      missing.pairingLifetime || missing.sessionWindow || missing.appInvites || missing.optOuts,
+      missing.pairingLifetime ||
+      missing.sessionWindow ||
+      missing.appInvites ||
+      missing.optOuts ||
+      missing.keptOnTasks,
   ),
 );
 
@@ -51,6 +59,10 @@ export const applyForkSchema = Effect.gen(function* () {
   // A sliding session's window (renewing device or peer link); NULL keeps the server default.
   if (missing.sessionWindow) {
     yield* sql`ALTER TABLE auth_sessions ADD COLUMN renewal_window_json TEXT`;
+  }
+  // The settling or archiving during which someone turned the task on again.
+  if (missing.keptOnTasks) {
+    yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN kept_on_settled_at TEXT`;
   }
   // The invite's pairing code lives in the secret store under `secret_name`.
   if (missing.appInvites) {

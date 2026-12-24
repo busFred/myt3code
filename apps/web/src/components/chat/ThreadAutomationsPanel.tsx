@@ -66,6 +66,11 @@ function taskScheduleLine(
         </>
       ) : task.enabled ? (
         ""
+      ) : task.pausedWhileSettled === true ? (
+        <>
+          {" · "}
+          <T context="automation state">paused while the thread is settled</T>
+        </>
       ) : (
         <>
           {" · "}
