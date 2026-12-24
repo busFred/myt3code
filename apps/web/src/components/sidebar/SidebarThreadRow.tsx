@@ -2163,6 +2163,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       sectionRevealKey={props.sectionRevealKey ?? null}
       familyMounted={props.isActive}
       place={rowPlace}
+      // Needs you stays short, and opens only what holds the thread that asks.
+      startsOpen={needsYou === undefined || props.sectionNeedsUser === true}
       buttonAtEnd={needsYou !== undefined}
       providerEntries={props.sessionProviderEntries ?? NO_PROVIDER_ENTRIES}
       onNavigate={props.onThreadClick}

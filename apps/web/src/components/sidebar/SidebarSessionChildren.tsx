@@ -252,6 +252,8 @@ export type SidebarSessionControlsProps = Omit<
   serverEnvironmentId: EnvironmentId | null;
   /** Set on the open session's row, whose detail the chat already loaded. */
   tasksLoaded: boolean;
+  /** Whether a session with threads in sections starts open. */
+  startsOpen: boolean;
   /** The row's start holds something else, so the button that opens the items sits at its end. */
   buttonAtEnd: boolean;
 };
@@ -277,7 +279,7 @@ export function SidebarSessionControls(props: SidebarSessionControlsProps) {
   // Nested chats open only from the chevron; opening the session itself leaves them as they were.
   // Threads in sections are listed nowhere else, so a session that has some starts open.
   const [expandedChoice, setChatsExpanded] = useState<boolean | null>(null);
-  const chatsExpanded = expandedChoice ?? props.sectionThreadCount > 0;
+  const chatsExpanded = expandedChoice ?? (props.startsOpen && props.sectionThreadCount > 0);
   const [collapsedChildGroups, setCollapsedChildGroups] = useState<ReadonlySet<string>>(
     new Set(["side-chats", "subagents", "browser", "servers", "tasks", "automations"]),
   );
