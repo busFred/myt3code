@@ -188,7 +188,7 @@ function startDocumentTitle(router: AppRouter): void {
     // The taskbar shows what the title bar does. A browser tab still names its thread.
     const { layoutMode, screenReaderWindowTitle } = getClientSettings();
     if (isElectron && layoutMode === "vscode" && !screenReaderWindowTitle) {
-      if (document.title !== APP_DISPLAY_NAME) document.title = APP_DISPLAY_NAME;
+      if (document.title !== APP_BASE_NAME) document.title = APP_BASE_NAME;
       return;
     }
     const m = await getMessages();
