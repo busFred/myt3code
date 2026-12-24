@@ -992,6 +992,16 @@ describe("Spec: Messages held for later", () => {
     },
   );
 
+  it.effect("starts an ordinary message at once in a thread that never had a turn", () => {
+    const t1 = Thread.ref("ordinary-new-thread");
+    return Story.make({ name: "ordinary-new-thread" })(
+      Story.when(Thread.create(t1)),
+      Story.when(Thread.later(t1, "ORDINARY", { keepOnSettle: true })),
+      Story.turnStarts(t1, /ORDINARY$/),
+      Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
   it.effect("holds a message for a thread that never ran", () => {
     const t1 = Thread.ref("later-new-thread");
     return Story.make({ name: "later-new-thread", settings: { laterMessageHoldMinutes: 1 } })(

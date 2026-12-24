@@ -10603,6 +10603,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       dispatchMode.type === "queue_after_active";
     const heldForLater =
       command.holdWhenIdle === true &&
+      // An ordinary message that opens a thread is its task.
+      (command.keepOnSettle !== true || projection.runs.some((run) => run.status !== "queued")) &&
       queueBehindRun === undefined &&
       // A queued run cannot take a merge that waits for the next turn, so that turn starts now.
       pendingMergeBackTransfers.length === 0 &&
