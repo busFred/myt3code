@@ -2140,6 +2140,10 @@ it("shows one thread in the main window and in a workspace, each with its own li
   expect(shownGroups()).toEqual(before);
   const again = await openWindow();
   await vi.waitFor(() => expect(shownGroups(again.document)).toEqual([`*[Thread ${shared.id}]`]));
+  const sharedKey = scopedThreadKey(threadRef);
+  await act(() => editWorkspace(id, { kind: "hideThread", threadKey: sharedKey }));
+  await vi.waitFor(() => expect(shownGroups(again.document).join()).not.toContain(shared.id));
+  expect(shownGroups()).toEqual(before);
   await act(() => deleteWorkspace(id));
   await vi.waitFor(() => expect(useThreadPopoutStore.getState().popouts).toEqual([]));
   expect(shownGroups()).toEqual(before);
