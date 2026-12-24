@@ -34,8 +34,10 @@ export function SelectControl<Value extends string>({
   placeholder,
   label,
   disabled,
+  variant,
   className,
 }: ControlProps & {
+  readonly variant?: "default" | "ghost";
   /** Null shows `placeholder`. */
   readonly value: Value | null;
   readonly options: readonly SelectOption<Value>[];
@@ -54,6 +56,7 @@ export function SelectControl<Value extends string>({
     >
       <SelectTrigger
         size="sm"
+        {...(variant === undefined ? {} : { variant })}
         className={cn("w-auto max-w-52.5 min-w-0", className)}
         {...labelProps}
       >
@@ -103,6 +106,7 @@ export function SwitchControl({
 export function NumberControl({
   value,
   onCommit,
+  onClear,
   unit,
   min,
   max,
@@ -114,6 +118,8 @@ export function NumberControl({
   /** Null shows an empty field with `placeholder`. */
   readonly value: number | null;
   readonly onCommit: (value: number) => void;
+  /** Emptying the field; without this, an empty field goes back to its value. */
+  readonly onClear?: (() => void) | undefined;
   readonly unit?: ReactNode;
   readonly min?: number;
   readonly max?: number;
@@ -134,6 +140,7 @@ export function NumberControl({
         placeholder={placeholder}
         disabled={disabled}
         onCommit={(draft) => {
+          if (draft.trim() === "" && value !== null) onClear?.();
           const parsed = draft.trim() === "" ? Number.NaN : Number(draft);
           const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, parsed));
           if (Number.isFinite(next) && next !== value) onCommit(next);

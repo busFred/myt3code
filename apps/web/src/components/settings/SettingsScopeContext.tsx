@@ -19,13 +19,14 @@ import {
 import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope";
 import { selectSingleEnvironmentScope } from "./settingsScopeAxis";
 
-type ProjectFileMember = readonly [
+export type ProjectFileMember = readonly [
   environmentId: EnvironmentId,
   workspaceRoot: string,
   physicalProjectKey: string,
 ];
 
-const memberProjectFilesAtom = Atom.family((membersKey: string) => {
+/** Each project's t3.json by its last field; `membersKey` is the JSON of `ProjectFileMember`s. */
+export const memberProjectFilesAtom = Atom.family((membersKey: string) => {
   const members = JSON.parse(membersKey) as ReadonlyArray<ProjectFileMember>;
   return Atom.make((get) => {
     const files = new Map<string, T3ProjectFile | null>();

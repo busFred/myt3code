@@ -4,6 +4,8 @@ import {
   type EnvironmentId,
   EverywhereEntry,
   type EverywhereSettings,
+  type ProjectId,
+  type ServerSettingsPatch,
   ReadableEverywhereSettings,
 } from "@t3tools/contracts";
 import {
@@ -20,6 +22,7 @@ import {
   keepOwnValues,
   mergeEverywhere,
   newerEntries,
+  projectOverridePatch,
   serverSettingPatch,
   setEverywhereEntry,
   valueOnMachine,
@@ -44,12 +47,12 @@ import {
   setClientSettingsPatchListener,
   shareableLocalSettings,
   startSharedDeviceSettingsAdoption,
+  subscribeClientSettings,
 } from "~/hooks/useSettings";
 import { subscribeTheme } from "~/hooks/useTheme";
 import { ensureLocalApi } from "~/localApi";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { type EnvironmentPresentation, readEnvironments } from "~/state/environments";
-import { environmentSummaries } from "~/state/presentation";
+import { environmentPresentations, environmentSummaries } from "~/state/presentation";
 import { hostEnvironmentIdAtom, primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { serverEnvironment } from "~/state/server";
 import { isOwnMachine } from "~/state/ownMachines";
@@ -110,9 +113,11 @@ let isNew = false;
 let started = false;
 
 /** Which machine this app counts as. Null in a browser that may run on any computer. */
-export function thisMachineId(): string | null {
-  const primary = appAtomRegistry.get(primaryEnvironmentIdAtom);
-  if (isElectron) return primary ?? appAtomRegistry.get(hostEnvironmentIdAtom);
+export function thisMachineId(
+  get: <A>(atom: Atom.Atom<A>) => A = (atom) => appAtomRegistry.get(atom),
+): string | null {
+  const primary = get(primaryEnvironmentIdAtom);
+  if (isElectron) return primary ?? get(hostEnvironmentIdAtom);
   return isLoopbackHostname(window.location.hostname) ? primary : null;
 }
 
@@ -301,16 +306,17 @@ export function adoptAsOf<A>(setAt: string, adopt: () => A): A {
 }
 
 /** The user's machines, also ones that are off; a connected machine of someone else is left out. */
-export const everywhereMachines = (
-  environments: ReadonlyArray<EnvironmentPresentation>,
-): ReadonlyArray<EverywhereMachine> =>
-  environments.flatMap(({ environmentId, label, connection, serverConfig }) => {
+export const everywhereMachinesAtom = Atom.make((get): ReadonlyArray<EverywhereMachine> => {
+  const presentations = get(environmentPresentations.presentationsAtom);
+  const hereId = thisMachineId(get);
+  return [...presentations].flatMap(([environmentId, { entry, connection, serverConfig }]) => {
     const connected = connection.phase === "connected" && serverConfig !== null;
-    if (connected && !isOwnMachine(environmentId)) return [];
+    if (connected && !isOwnMachine(environmentId, get)) return [];
     return [
       {
         id: environmentId,
-        label,
+        label: entry.target.label,
+        here: environmentId === hereId,
         settings: connected ? serverConfig.settings : null,
         // Unknown while it was never connected; then the entry waits until it can take it.
         keepsEverywhere:
@@ -319,10 +325,10 @@ export const everywhereMachines = (
       },
     ];
   });
+}).pipe(Atom.withLabel("web-everywhere-machines"));
 
 /** An older version keeps only its own values; it is set with an ordinary patch while connected. */
-function setOlderMachine(environmentId: EnvironmentId, setting: string, value: Json): void {
-  const patch = serverSettingPatch(setting, value);
+function setOlderMachine(environmentId: EnvironmentId, patch: ServerSettingsPatch | null): void {
   if (patch === null) return;
   void runAtomCommand(
     appAtomRegistry,
@@ -337,13 +343,34 @@ export function setEverywhere(setting: string, value: Json): void {
   setDifference(setting, EVERYWHERE, value);
 }
 
+/** A project's copies on machines with an older version, which take an ordinary patch. */
+export function setProjectOnOlderMachines(
+  copies: ReadonlyArray<{ readonly environmentId: EnvironmentId; readonly projectId: ProjectId }>,
+  setting: string,
+  value: Json | undefined,
+): void {
+  const machines = appAtomRegistry.get(everywhereMachinesAtom);
+  for (const { environmentId, projectId } of copies) {
+    const machine = machines.find(({ id }) => id === environmentId);
+    if (machine === undefined || machine.keepsEverywhere || machine.settings === null) continue;
+    const own: Record<string, unknown> = {
+      ...machine.settings.projectSettingsOverrides[projectId],
+    };
+    if (value === undefined) delete own[setting];
+    else Object.assign(own, projectOverridePatch(setting, value));
+    setOlderMachine(environmentId, {
+      projectSettingsOverrides: { [projectId]: Object.keys(own).length === 0 ? null : own },
+    });
+  }
+}
+
 /** Gives one machine or project its own value; `undefined` makes it the same as everywhere. */
 export function setDifference(
   setting: string,
   scope: EverywhereScope,
   value: Json | undefined,
 ): void {
-  const machines = everywhereMachines(readEnvironments());
+  const machines = appAtomRegistry.get(everywhereMachinesAtom);
   const now = Date.now();
   const copy = latestCopy();
   let { entries } = copy;
@@ -356,7 +383,7 @@ export function setDifference(
   const target = scope.kind === "machine" ? machines.find(({ id }) => id === scope.id) : undefined;
   if (target !== undefined && !target.keepsEverywhere && !isClientSetting(setting)) {
     const next = value === undefined ? before : value;
-    if (next !== undefined) setOlderMachine(target.id, setting, next);
+    if (next !== undefined) setOlderMachine(target.id, serverSettingPatch(setting, next));
     return;
   }
   if (scope.kind === "everywhere") {
@@ -381,9 +408,22 @@ export function setDifference(
     if (machine.keepsEverywhere || machine.settings === null) continue;
     const own = commonValue(setting, [machine], null);
     if (own !== undefined && canonicalizeJson(own) === canonicalizeJson(before)) {
-      setOlderMachine(machine.id, setting, value);
+      setOlderMachine(machine.id, serverSettingPatch(setting, value));
     }
   }
+}
+
+/** Follows an app setting, for its row. */
+export function subscribeClientSetting(listener: () => void): () => void {
+  const unsubscribes = [
+    subscribeClientSettings(listener),
+    subscribeTheme(listener),
+    subscribeLocalStorageKey(HIDDEN_NAVIGATION_ENTRIES_STORAGE_KEY, listener),
+    subscribeLocalStorageKey(TYPOGRAPHY_ADVANCED_STORAGE_KEY, listener),
+  ];
+  return () => {
+    for (const unsubscribe of unsubscribes) unsubscribe();
+  };
 }
 
 /** Runs for the life of the page. */
