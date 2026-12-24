@@ -27,7 +27,11 @@ function setup() {
   closeThreadFind();
   const navigate = vi.fn();
   const readPosition = vi.fn(() => ({ entryId: "entry-9", occurrence: 1 }));
-  return { navigate, readPosition, timeline: { threadKey, navigate, readPosition } };
+  return {
+    navigate,
+    readPosition,
+    timeline: { threadKey, view: globalThis.window, navigate, readPosition },
+  };
 }
 
 describe("thread find store", () => {
@@ -58,6 +62,7 @@ describe("thread find store", () => {
     const { navigate, readPosition, timeline } = setup();
     const sideChat = {
       threadKey: "env-1:side-chat",
+      view: globalThis.window,
       navigate: vi.fn(),
       readPosition: vi.fn(() => undefined),
     };
