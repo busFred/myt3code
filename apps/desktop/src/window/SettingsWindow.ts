@@ -11,6 +11,7 @@ import {
   SETTINGS_WINDOW_NAVIGATE_CHANNEL,
 } from "../ipc/channels.ts";
 import type { DesktopWindowBounds } from "../settings/DesktopAppSettings.ts";
+import { settledWindowBounds } from "./settledWindowBounds.ts";
 
 export const SETTINGS_WINDOW_SIZE = { width: 1000, height: 760 } as const;
 export const SETTINGS_WINDOW_MIN_SIZE = { width: 480, height: 400 } as const;
@@ -112,7 +113,7 @@ export function makeSettingsWindow<E, R>(input: SettingsWindowInput<E, R>) {
       if (bounds.x !== undefined && bounds.y !== undefined) {
         window.setBounds({ ...bounds, x: bounds.x, y: bounds.y });
       }
-      watch(window);
+      watch(window, bounds);
       window.once("ready-to-show", () => {
         if (!window.isDestroyed()) window.show();
       });
@@ -129,13 +130,15 @@ export function makeSettingsWindow<E, R>(input: SettingsWindowInput<E, R>) {
     );
   });
 
-  const watch = (window: Electron.BrowserWindow) => {
+  const watch = (window: Electron.BrowserWindow, opened: Partial<DesktopWindowBounds>) => {
     const save = (last: boolean) => {
       if (window.isDestroyed() || window.isMinimized()) return;
-      const { x, y, width, height } =
+      const { x, y, width, height } = settledWindowBounds(
         window.isMaximized() || window.isFullScreen()
           ? window.getNormalBounds()
-          : window.getBounds();
+          : window.getBounds(),
+        opened,
+      );
       input.saveBounds(
         {
           x: Math.round(x),

@@ -64,6 +64,7 @@ import { makeAltMenuTap } from "./AltMenuTap.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
+import { settledWindowBounds } from "./settledWindowBounds.ts";
 import {
   makeSettingsWindow,
   SETTINGS_WINDOW_MIN_SIZE,
@@ -318,26 +319,6 @@ function readDisplayWorkAreasOrEmpty(): readonly DisplayBounds[] {
   } catch {
     return [];
   }
-}
-
-/**
- * The bounds to save for a window. At a display scale like 125 % a window reads back up to 2 px
- * off what it was given, so saving that would change the window a little on every restart.
- */
-function settledWindowBounds(
-  actual: DisplayBounds,
-  requested: Partial<DisplayBounds>,
-): DisplayBounds {
-  const settle = (key: keyof DisplayBounds) => {
-    const given = requested[key];
-    return given !== undefined && Math.abs(actual[key] - given) <= 2 ? given : actual[key];
-  };
-  return {
-    x: settle("x"),
-    y: settle("y"),
-    width: settle("width"),
-    height: settle("height"),
-  };
 }
 
 function windowBoundsEqual(
