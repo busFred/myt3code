@@ -224,7 +224,7 @@ git grep -nE 'pingdotgg/t3code|t3\.codes/download' -- apps/web/src apps/desktop/
 ```
 
 **VS Code-like layout:** pin, snooze and settle only in the right-click menu of session rows; status
-only as a dot on the agent icon; no machine names in the list; tools as tabs, not a side panel;
+only as a dot at the start of the row, beside the line and never on it; the arrow of a session's items at the end; no agent icon and no machine names in the list; tools as tabs, not a side panel;
 separate windows with tabs; message columns; a tight chat header with the folder beside its branch and one ⋯
 button (no VS Code button); one shared menu for rows, tabs, ⋯ and side chats; Cite and Ask in side chat
 only in the right-click menu, never a floating bar. Expect `!props.sessionRow &&` under both constants, a
@@ -236,6 +236,24 @@ grep -nE -A1 'const (showPin|hoverControlRenders) =$' $F
 grep -nE 'props.sessionRow \? null : (outline|hostPressureIcon)|dot=\{' $F
 vp test run apps/web/src/chatPaneLayout.logic.test.ts apps/web/src/toolTabBridge.test.ts apps/web/src/components/chat/canvasStore.test.ts
 vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'opens tools as tabs beside the chat|gives a window its own tabs'
+```
+
+**"Needs you" is the first thing in the session list:** each session that waits for the owner is moved
+there, also a pinned one or one in a closed project: standing still in yellow, going on in blue, no
+state word, one flash when it arrives. Expect a passing test and the header, the rows and the flash:
+
+```bash
+vp test run apps/web/src/components/sidebar/needsYou.logic.test.ts
+grep -nE 'key="needs-you-header"|\.\.\.needsYou\.map\(\(\{ key, thread, kind|flashNeedsYou\(' apps/web/src/components/Sidebar.tsx
+```
+
+**Titles get the room in the session list:** no agent icon in any row (hover card and screen readers
+name it), an icon with a hint instead of a state word, and a line from each section's arrow to its last
+row. Expect no line from the first command and three `RowState` icons from the second:
+
+```bash
+git grep -nE 'SidebarAgentIcon' -- apps/web/src
+grep -nE 'icon=\{(tab.agent|server.terminal === null|PauseIcon)' apps/web/src/components/sidebar/SidebarSessionChildren.tsx
 ```
 
 **After a restart** every separate window is back, and the tab used last is in front, not a new
