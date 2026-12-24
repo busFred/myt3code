@@ -9305,6 +9305,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             model: original.modelSelection.model,
             limitTryOfRunId: null,
             unattendedQueueAt: null,
+            unattendedHeldAt: null,
             latestRunCompletedAt: sqlShell.latestRunCompletedAt,
             updatedAt: sqlShell.updatedAt,
             archivedAt: sqlShell.archivedAt,

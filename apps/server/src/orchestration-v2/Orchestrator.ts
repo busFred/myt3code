@@ -1508,6 +1508,36 @@ type ClaimLimitTry = (
   model: string,
 ) => Effect.Effect<DelegateLaunches.LimitTry | undefined>;
 
+/** The usage limit the provider's latest run stopped on, with the reset it stated if any. */
+function providerUsageLimit(
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "turnItems" | "providerSessions">,
+  providerInstanceId: ModelSelection["instanceId"],
+  now: DateTime.Utc,
+) {
+  let latestSession: OrchestrationV2ThreadProjection["providerSessions"][number] | undefined;
+  for (const session of projection.providerSessions) {
+    if (
+      session.providerInstanceId === providerInstanceId &&
+      (latestSession === undefined ||
+        DateTime.isGreaterThan(session.updatedAt, latestSession.updatedAt))
+    ) {
+      latestSession = session;
+    }
+  }
+  const run = usageLimitBlockedRun(
+    projection.runs.filter((candidate) => candidate.providerInstanceId === providerInstanceId),
+    projection.turnItems,
+    latestSession?.lastError ?? null,
+  );
+  if (run === null) return null;
+  const resetAt = latestRootProviderFailure(run, projection.turnItems)?.resetAt ?? null;
+  return {
+    run,
+    resetAt,
+    resetsLater: resetAt !== null && Date.parse(resetAt) > DateTime.toEpochMillis(now),
+  };
+}
+
 /**
  * The provider's latest run stopped on its usage limit and nothing ran after it.
  * A person can start the queue once the reported reset has passed. For automatic starts, a run on
@@ -1520,27 +1550,11 @@ function usageLimitHoldsQueue(
   now: DateTime.Utc,
   startedBy: "user" | "server",
 ): boolean {
-  let latestSession: OrchestrationV2ThreadProjection["providerSessions"][number] | undefined;
-  for (const session of projection.providerSessions) {
-    if (
-      session.providerInstanceId === providerInstanceId &&
-      (latestSession === undefined ||
-        DateTime.isGreaterThan(session.updatedAt, latestSession.updatedAt))
-    ) {
-      latestSession = session;
-    }
-  }
-  const limited = usageLimitBlockedRun(
-    projection.runs.filter((run) => run.providerInstanceId === providerInstanceId),
-    projection.turnItems,
-    latestSession?.lastError ?? null,
-  );
-  if (limited === null) return false;
-  const resetAt = latestRootProviderFailure(limited, projection.turnItems)?.resetAt;
-  const resetsLater = resetAt != null && Date.parse(resetAt) > DateTime.toEpochMillis(now);
-  if (latestExecutedRun(projection.runs)?.id === limited.id)
-    return startedBy === "server" || resetAt == null || resetsLater;
-  return startedBy === "server" && resetsLater;
+  const limit = providerUsageLimit(projection, providerInstanceId, now);
+  if (limit === null) return false;
+  if (latestExecutedRun(projection.runs)?.id === limit.run.id)
+    return startedBy === "server" || limit.resetAt === null || limit.resetsLater;
+  return startedBy === "server" && limit.resetsLater;
 }
 
 function pullRequestSnapshotEndsWatch(
@@ -3557,6 +3571,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       )
         storedQueuedRun = projection.runs.find((run) => run.id === firstHeld.id) ?? storedQueuedRun;
       const headMessageId = storedQueuedRun.userMessageId;
+      const storedHeldUntil = storedQueuedRun.heldUntil;
       const storedQueuedMessage = projection.messages.find(
         (candidate) => candidate.id === headMessageId,
       );
@@ -4282,6 +4297,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         status: "starting",
         queuePosition: null,
         startedAt: null,
+        // A limit without a reset can send it back to the queue, where its hold being over counts.
+        ...(storedHeldUntil === undefined ? {} : { heldUntil: storedHeldUntil }),
         contextHandoffId: activeHandoff?.id ?? null,
         ...wakeWorkStartedAt(
           projection,
@@ -10613,7 +10630,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       dispatchMode.type === "defer_start" ||
       dispatchMode.type === "start_immediately" ||
       dispatchMode.type === "queue_after_active";
+    // Behind a limit that names its reset, a result or an ordinary message waits in the queue, whose
+    // start after the limit nobody has to time.
+    const queuesBehindLimit =
+      activeRun === undefined &&
+      queueBehindRun === undefined &&
+      pendingMergeBackTransfers.length === 0 &&
+      (delegatedCompletion !== undefined ||
+        (command.keepOnSettle === true && dispatchMode.type === "start_immediately")) &&
+      providerUsageLimit(
+        projection,
+        projection.thread.modelSelection.instanceId,
+        yield* DateTime.now,
+      )?.resetsLater === true;
     const heldForLater =
+      !queuesBehindLimit &&
       command.holdWhenIdle === true &&
       // An ordinary message that opens a thread is its task.
       (command.keepOnSettle !== true || projection.runs.some((run) => run.status !== "queued")) &&
@@ -10629,6 +10660,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const holdSettings = yield* serverSettings.getSettings.pipe(Effect.orDie);
     const holdsResult =
       idle &&
+      !queuesBehindLimit &&
       delegatedCompletion !== undefined &&
       holdSettings.subagentResultHoldMinutes > 0 &&
       (yield* subagentStillWorks(command.threadId, delegatedCompletion.taskIds).pipe(
@@ -10654,6 +10686,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             ),
         ));
     const shouldQueue =
+      queuesBehindLimit ||
       heldForLater ||
       holdsResult ||
       joinsHeld ||
@@ -10949,6 +10982,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           )) ||
         (heldRunsToRelease.length === 0 &&
           queueIsHeld &&
+          !queuesBehindLimit &&
           !skipsInheritedHold &&
           queuedRunStop?.skipsHeldQueue !== true)
           ? { queueHeld: true }

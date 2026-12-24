@@ -269,6 +269,8 @@ type LimitRecoveryRow = ProjectionLimitRecoveryCandidate & {
   readonly limitTryOfRunId: RunId | null;
   /** When a queued message of an agent or a schedule may start, in epoch ms; 0 is now. */
   readonly unattendedQueueAt: number | null;
+  /** The end of the first hold among them, in epoch ms, also once it is over. */
+  readonly unattendedHeldAt: number | null;
 };
 
 export type ProjectionThreadPullRequests = Pick<
@@ -7579,25 +7581,8 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
 
     const getLimitRecoveryCandidates = Effect.fn("ProjectionStore.getLimitRecoveryCandidates")(
       function* (options: Parameters<ProjectionStoreV2Shape["getLimitRecoveryCandidates"]>[0]) {
-        const rows = yield* sql<{
-          readonly payload_json: string;
-          readonly updated_at: string;
-          readonly run_id: string;
-          readonly completed_at: string | null;
-          readonly requested_at: string;
-          readonly failure_payload_json: string;
-          readonly continuation_of_run_id: string | null;
-          readonly refusals: number;
-          readonly run_model: string;
-          readonly limit_try_of: string | null;
-          readonly queue_at: string | null;
-          readonly last_error: string | null;
-        }>`
-          SELECT t.payload_json, t.updated_at, r.run_id, r.completed_at, r.requested_at,
-            json_extract(r.payload_json, '$.modelSelection.model') AS run_model,
-            json_extract(r.payload_json, '$.limitTryOfRunId') AS limit_try_of,
-            (
-              SELECT MIN(COALESCE(json_extract(queued.payload_json, '$.heldUntil'), ''))
+        // What agents, schedules and the server queued, or hold, on the candidate thread.
+        const unattendedQueue = sql`
               FROM orchestration_v2_projection_runs queued
               CROSS JOIN orchestration_v2_projection_messages message
                 ON message.message_id = json_extract(queued.payload_json, '$.userMessageId')
@@ -7610,7 +7595,27 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                   json_extract(message.payload_json, '$.createdBy') <> 'user'
                   OR json_extract(message.payload_json, '$.scheduledTaskId') IS NOT NULL
                 )
-            ) AS queue_at,
+        `;
+        const rows = yield* sql<{
+          readonly payload_json: string;
+          readonly updated_at: string;
+          readonly run_id: string;
+          readonly completed_at: string | null;
+          readonly requested_at: string;
+          readonly failure_payload_json: string;
+          readonly continuation_of_run_id: string | null;
+          readonly refusals: number;
+          readonly run_model: string;
+          readonly limit_try_of: string | null;
+          readonly queue_at: string | null;
+          readonly held_at: string | null;
+          readonly last_error: string | null;
+        }>`
+          SELECT t.payload_json, t.updated_at, r.run_id, r.completed_at, r.requested_at,
+            json_extract(r.payload_json, '$.modelSelection.model') AS run_model,
+            json_extract(r.payload_json, '$.limitTryOfRunId') AS limit_try_of,
+            (SELECT MIN(COALESCE(json_extract(queued.payload_json, '$.heldUntil'), '')) ${unattendedQueue}) AS queue_at,
+            (SELECT MIN(json_extract(queued.payload_json, '$.heldUntil')) ${unattendedQueue}) AS held_at,
             item.payload_json AS failure_payload_json,
             json_extract(r.payload_json, '$.usageLimitContinuationOfRunId') AS continuation_of_run_id,
             CASE WHEN ${refusedContinuation}
@@ -7674,7 +7679,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               options.limitsAfter !== undefined
                 ? sql`(julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${DateTime.formatIso(options.limitsAfter)})
                   OR (json_extract(item.payload_json, '$.failure.resetAt') IS NULL
-                      AND julianday(r.completed_at) > julianday(${DateTime.formatIso(options.now)}, '-7 days')))`
+                      AND julianday(r.completed_at) > julianday(${DateTime.formatIso(options.now)}, '-7 days'))
+                  -- What arrived behind the limit has no other start, however old the limit is.
+                  OR EXISTS (SELECT 1 ${unattendedQueue}
+                    AND julianday(json_extract(queued.payload_json, '$.requestedAt')) >= julianday(r.completed_at)))`
                 : sql`(${laterReset} OR (${refusedContinuation} AND c3.run_id IS NULL))
             AND t.archived_at IS NULL
             AND json_extract(t.payload_json, '$.settledOverride') IS NOT 'settled'
@@ -7777,6 +7785,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             limitTryOfRunId: row.limit_try_of === null ? null : RunId.make(row.limit_try_of),
             unattendedQueueAt:
               row.queue_at === null ? null : row.queue_at === "" ? 0 : Date.parse(row.queue_at),
+            unattendedHeldAt: row.held_at === null ? null : Date.parse(row.held_at),
             latestRunCompletedAt:
               row.completed_at === null ? null : DateTime.makeUnsafe(row.completed_at),
             updatedAt: thread.updatedAt,

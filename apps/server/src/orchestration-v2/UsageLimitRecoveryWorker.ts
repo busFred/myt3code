@@ -29,6 +29,12 @@ const affectsLimitRecovery = (event: OrchestrationV2DomainEvent) =>
   event.type.startsWith("provider-session.") ||
   (event.type === "turn-item.updated" && event.payload.type === "error");
 
+/** How often a queue waiting for its next try behind a limit is looked at. */
+const RETRY_CHECK_MS = 5 * 60_000;
+
+const heldLater = (heldAt: number | null, nowMs: number) =>
+  heldAt !== null && heldAt > nowMs ? heldAt : Infinity;
+
 export const makeSweep = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const threads = yield* ThreadManagement.ThreadManagementService;
@@ -57,8 +63,12 @@ export const makeSweep = Effect.gen(function* () {
     const stated = Date.parse(thread.usageLimitResetAt ?? "");
     // As in limitRecoveryCommand, one that was past when the run failed says nothing.
     const resetAt = stated > failedAt ? stated : Infinity;
+    // Without a reset nothing says when to go on, so what an idle thread held is tried once its hold
+    // is over.
+    const holdOver =
+      resetAt === Infinity && thread.unattendedHeldAt !== null && thread.unattendedHeldAt <= nowMs;
     const claim = (instanceId: Limited["providerInstanceId"], model: string) =>
-      launches.claimTry(instanceId, model, failedAt, resetAt <= nowMs);
+      launches.claimTry(instanceId, model, failedAt, resetAt <= nowMs || holdOver);
     // At its reset an armed thread resumes as a candidate of the sweep.
     if (
       thread.limitRecovery?.autoResume === true &&
@@ -76,7 +86,10 @@ export const makeSweep = Effect.gen(function* () {
     if (thread.unattendedQueueAt === null) return Infinity;
     if (thread.unattendedQueueAt > nowMs) return thread.unattendedQueueAt;
     const started = yield* orchestrator.startQueueAfterLimit(thread.id, thread.latestRunId, claim);
-    return started || (resetAt > nowMs ? resetAt : Infinity);
+    if (started) return true;
+    // The claim spaces refused tries out; look again until it allows the next one.
+    if (resetAt <= nowMs || holdOver) return nowMs + RETRY_CHECK_MS;
+    return Math.min(resetAt, heldLater(thread.unattendedHeldAt, nowMs));
   });
   yield* forkParked(
     Stream.runForEach(orchestrator.streamReactorEvents("withTurnItems"), (event) =>
