@@ -22,6 +22,9 @@ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useLinkedThreadPullRequest } from "../ThreadStatusIndicators";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
+// Shared by every window that shows the thread, so a new link is written once.
+const relinkKeys = new Map<string, string>();
+
 /** Relink replaced closed/merged requests to the newer open request on the same branch, moving its panel. */
 export function useThreadLinkedPullRequest(input: {
   readonly serverThreadRef: ScopedThreadRef | null;
@@ -55,19 +58,18 @@ export function useThreadLinkedPullRequest(input: {
       ? null
       : { projectId, repository: projectRepository, number: detected.number, url: detected.url };
 
-  const relinkKeysRef = useRef(new Map<string, string>());
   const relinkWriteRef = useRef(Promise.resolve());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persists the detected PR to the server thread once per change and retargets the open right panel store
   useEffect(() => {
     if (serverThreadRef === null) return;
     const threadKey = scopedThreadKey(serverThreadRef);
     if (replacement === null) {
-      relinkKeysRef.current.delete(threadKey);
+      relinkKeys.delete(threadKey);
       return;
     }
     const relinkKey = `${replacement.projectId}:${replacement.repository}#${replacement.number}`;
-    if (relinkKeysRef.current.get(threadKey) === relinkKey) return;
-    relinkKeysRef.current.set(threadKey, relinkKey);
+    if (relinkKeys.get(threadKey) === relinkKey) return;
+    relinkKeys.set(threadKey, relinkKey);
     const openSurface = selectActiveRightPanelSurface(
       useRightPanelStore.getState().byThreadKey,
       serverThreadRef,
@@ -87,14 +89,14 @@ export function useThreadLinkedPullRequest(input: {
     }
 
     relinkWriteRef.current = relinkWriteRef.current.then(async () => {
-      if (relinkKeysRef.current.get(threadKey) !== relinkKey) return;
+      if (relinkKeys.get(threadKey) !== relinkKey) return;
       const result = await updateThreadMetadata({
         environmentId: serverThreadRef.environmentId,
         input: { threadId: serverThreadRef.threadId, linkedPullRequest: replacement },
       });
-      if (relinkKeysRef.current.get(threadKey) !== relinkKey) return;
+      if (relinkKeys.get(threadKey) !== relinkKey) return;
       if (result._tag !== "Failure") return;
-      relinkKeysRef.current.delete(threadKey);
+      relinkKeys.delete(threadKey);
       if (isAtomCommandInterrupted(result)) return;
       const error = squashAtomCommandFailure(result);
       toastManager.add(

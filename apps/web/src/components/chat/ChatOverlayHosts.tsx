@@ -27,17 +27,23 @@ import { useDeviceState } from "../../state/device";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentQuery } from "../../state/query";
 import { registerChatOverlay } from "./threadOverlayRetention";
+import { useOwnerWindow } from "../../lib/ownerWindow";
+import { actingChatWindow } from "../toolTab/threadToolHost";
 
 /**
- * Open state for overlays the chat view hosts. It lives in atoms rather than
- * ChatView state so opening or closing one renders only its host, not the
- * whole chat chrome. Each entry carries the thread it was opened for; a host
- * shows only its own thread's entry, and leaving that thread's route drops it.
+ * Open state for overlays the chat view hosts, in atoms so that opening one does not render the
+ * whole chat. A host shows only an entry of its own thread, and of its own window, as several can
+ * show the thread. Leaving the thread's route drops it.
  */
-type ThreadOverlayAtom<T> = Atom.Writable<{ readonly threadKey: string; readonly value: T } | null>;
+interface ThreadOverlay<T> {
+  readonly threadKey: string;
+  readonly view: Window | null;
+  readonly value: T;
+}
+type ThreadOverlayAtom<T> = Atom.Writable<ThreadOverlay<T> | null>;
 
 export function makeThreadOverlayAtom<T>(label: string): ThreadOverlayAtom<T> {
-  const atom = Atom.make<{ readonly threadKey: string; readonly value: T } | null>(null).pipe(
+  const atom = Atom.make<ThreadOverlay<T> | null>(null).pipe(
     Atom.keepAlive,
     Atom.withLabel(`chat:${label}`),
   );
@@ -46,6 +52,14 @@ export function makeThreadOverlayAtom<T>(label: string): ThreadOverlayAtom<T> {
     if (entry !== null && !shown(entry.threadKey)) closeThreadOverlay(atom);
   });
   return atom;
+}
+
+export function openThreadOverlay<T>(
+  atom: ThreadOverlayAtom<T>,
+  threadKey: string,
+  value: T,
+): void {
+  appAtomRegistry.set(atom, { threadKey, view: actingChatWindow(threadKey), value });
 }
 
 export function closeThreadOverlay<T>(atom: ThreadOverlayAtom<T>): void {
@@ -57,7 +71,10 @@ export function useThreadOverlay<T>(
   threadKey: string | null,
 ): T | null {
   const entry = useAtomValue(atom);
-  return threadKey !== null && entry?.threadKey === threadKey ? entry.value : null;
+  const view = useOwnerWindow();
+  return threadKey !== null && entry?.threadKey === threadKey && (entry.view ?? view) === view
+    ? entry.value
+    : null;
 }
 
 const pullRequestThreadDialogAtom = makeThreadOverlayAtom<{
@@ -66,9 +83,9 @@ const pullRequestThreadDialogAtom = makeThreadOverlayAtom<{
 }>("pull-request-thread-dialog");
 
 export function openPullRequestThreadDialog(threadKey: string, reference?: string): void {
-  appAtomRegistry.set(pullRequestThreadDialogAtom, {
-    threadKey,
-    value: { initialReference: reference ?? null, key: Date.now() },
+  openThreadOverlay(pullRequestThreadDialogAtom, threadKey, {
+    initialReference: reference ?? null,
+    key: Date.now(),
   });
 }
 
@@ -106,7 +123,7 @@ export function PullRequestThreadDialogHost(props: {
 const deviceSetupDialogAtom = makeThreadOverlayAtom<true>("device-setup-dialog");
 
 export function openDeviceSetupDialog(threadKey: string): void {
-  appAtomRegistry.set(deviceSetupDialogAtom, { threadKey, value: true });
+  openThreadOverlay(deviceSetupDialogAtom, threadKey, true);
 }
 
 function DeviceSetupDialogContent(props: { readonly threadRef: ScopedThreadRef }) {
@@ -146,7 +163,7 @@ export function DeviceSetupDialogHost(props: {
 const branchRestoreConfirmAtom = makeThreadOverlayAtom<true>("branch-restore-confirm");
 
 export function openBranchRestoreConfirm(threadKey: string): void {
-  appAtomRegistry.set(branchRestoreConfirmAtom, { threadKey, value: true });
+  openThreadOverlay(branchRestoreConfirmAtom, threadKey, true);
 }
 
 export function BranchRestoreConfirmHost(props: {
@@ -209,7 +226,7 @@ interface PendingRevert {
 const revertConfirmAtom = makeThreadOverlayAtom<PendingRevert>("revert-confirm");
 
 export function openRevertConfirm(threadKey: string, pending: PendingRevert): void {
-  appAtomRegistry.set(revertConfirmAtom, { threadKey, value: pending });
+  openThreadOverlay(revertConfirmAtom, threadKey, pending);
 }
 
 export function RevertConfirmHost(props: {

@@ -75,6 +75,8 @@ import {
   useThreadPopoutStore,
 } from "~/threadPopoutStore";
 import { moveTabToNewWindow } from "~/chatPaneActions";
+import { openBranchRestoreConfirm } from "~/components/chat/ChatOverlayHosts";
+import { dismissChatOverlays } from "~/components/chat/threadOverlayRetention";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
 import { createWorkspace, deleteWorkspace, editWorkspace, openWorkspaceWindow } from "~/workspaces";
 import { appAtomRegistry } from "~/rpc/atomRegistry";

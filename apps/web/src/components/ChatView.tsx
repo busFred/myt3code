@@ -3394,6 +3394,8 @@ export default function ChatView(props: ChatViewProps) {
   useOpenAgentSideChats(
     sideChatsOffered && isServerThread && !backgroundThread && takesFocus ? activeThreadRef : null,
     (threadRef) => {
+      // Another window shows this chat too, and opens it there.
+      if (!isActingChat(routeThreadKey, view)) return;
       const { document } = view;
       const typing =
         promptRef.current.trim() !== "" &&

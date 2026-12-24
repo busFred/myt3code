@@ -1,8 +1,8 @@
-import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
-import { contextMenuSourceOf } from "../contextMenuSource";
-import { ComposerContextLabel } from "./ComposerContextLabel";
-import { useRightPanelStore } from "../rightPanelStore";
-import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  scopeProjectRef,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
 import { resolveCheckoutBranch } from "@t3tools/client-runtime/checkout-branch";
 import {
   type AtomCommandResult,
@@ -53,6 +53,8 @@ import { threadEnvironment, useBranchPullRequestLinkedElsewhere } from "../state
 import { useAtomCommand } from "../state/use-atom-command";
 import { vcsEnvironment } from "../state/vcs";
 import { cn } from "../lib/utils";
+import { useOwnerWindow } from "../lib/ownerWindow";
+import { isActingChat } from "./toolTab/threadToolHost";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./chat/threadDetailsPanelStyles";
 import { ThreadDetailsThreadPrRows } from "./chat/ThreadDetailsPrRows";
 import { ThreadDetailsThreadIssueRows } from "./chat/ThreadDetailsIssueRows";
@@ -175,6 +177,7 @@ export function BranchToolbarBranchSelector({
     reportFailure: false,
   });
   const threadRef = scopeThreadRef(environmentId, threadId);
+  const view = useOwnerWindow();
   const serverThread = useQuietThreadShell(threadRef);
   const serverSession = serverThread?.runtime ?? null;
   const draftThread = useComposerDraftStore((store) =>
@@ -772,13 +775,17 @@ export function BranchToolbarBranchSelector({
     ) {
       return;
     }
+    // Another window can show the same new thread; one of them writes its branch.
+    if (!isActingChat(scopedThreadKey(threadRef), view)) return;
     setThreadBranch(worktreeBaseBranchCandidate, null, true);
   }, [
     activeThreadBranch,
     activeWorktreePath,
     effectiveEnvMode,
     setThreadBranch,
+    threadRef,
     threadStarted,
+    view,
     worktreeBaseBranchCandidate,
   ]);
 

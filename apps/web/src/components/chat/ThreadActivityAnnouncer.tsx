@@ -3,6 +3,7 @@ import { memo, useEffect, useRef } from "react";
 
 import { useLiveRegion } from "../../hooks/useLiveRegion";
 import { useMessages } from "gt-react";
+import { useIsActingChat } from "../toolTab/threadToolHost";
 
 import type { TimelineEntry } from "../../session-logic";
 
@@ -44,7 +45,7 @@ function asOneAnnouncement(texts: ReadonlyArray<string>) {
  * approval" landing a moment after a message doesn't replace it unheard.
  */
 export const ThreadActivityAnnouncer = memo(function ThreadActivityAnnouncer({
-  threadKey,
+  threadKey: shownThreadKey,
   status,
   requestId,
   runId,
@@ -66,6 +67,9 @@ export const ThreadActivityAnnouncer = memo(function ThreadActivityAnnouncer({
   readonly windowsHost?: boolean;
 }) {
   const m = useMessages();
+  // Several windows can show the thread; one speaks, or each message is read out in both.
+  const speaks = useIsActingChat(shownThreadKey ?? "");
+  const threadKey = speaks ? shownThreadKey : null;
   const { regionRef, announce, clear } = useLiveRegion();
   const {
     regionRef: detailRegionRef,
