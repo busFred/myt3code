@@ -309,6 +309,20 @@ export const NotificationMode = Schema.Literals([
 ]);
 export type NotificationMode = typeof NotificationMode.Type;
 
+/** "own" is a file the user picked, which each computer keeps for itself. */
+export const NotificationSound = Schema.Literals([
+  "bus-bell",
+  "meow",
+  "t3-attention",
+  "t3-done",
+  "own",
+  "none",
+]);
+export type NotificationSound = typeof NotificationSound.Type;
+
+const NotificationVolume = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }));
+const DEFAULT_NOTIFICATION_VOLUME = 70;
+
 export const QuitConfirmationMode = Schema.Literals(["direct", "hold", "double-click"]);
 export type QuitConfirmationMode = typeof QuitConfirmationMode.Type;
 const DEFAULT_QUIT_CONFIRMATION_MODE: QuitConfirmationMode = "hold";
@@ -516,6 +530,25 @@ export const ClientSettingsFields = Schema.Struct({
   hostRequestNotificationsEnabled: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(true)),
   ),
+  notifyNeedsYouAlert: Schema.NullOr(Schema.Boolean).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  notifyNeedsYouSound: Schema.NullOr(NotificationSound).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  notifyNeedsYouVolume: NotificationVolume.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_NOTIFICATION_VOLUME)),
+  ),
+  notifyFinishedAlert: Schema.NullOr(Schema.Boolean).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  notifyFinishedSound: Schema.NullOr(NotificationSound).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  notifyFinishedVolume: NotificationVolume.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_NOTIFICATION_VOLUME)),
+  ),
+  notifySoundsEvenLoudness: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   inAppNotificationsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   notificationsOnlyWhenNeeded: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
