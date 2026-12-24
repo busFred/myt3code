@@ -48,6 +48,15 @@ function environmentConfigLoaded(environmentId: EnvironmentThreadShell["environm
   return appAtomRegistry.get(environmentServerConfigsAtom).has(environmentId);
 }
 
+export function environmentSupportsSideChatPromotion(
+  environmentId: EnvironmentThreadShell["environmentId"],
+) {
+  return (
+    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.environment.capabilities
+      .sideChatPromotion === true
+  );
+}
+
 function environmentSupportsAutoSettleOptOut(
   environmentId: EnvironmentThreadShell["environmentId"],
 ) {
@@ -57,7 +66,7 @@ function environmentSupportsAutoSettleOptOut(
   );
 }
 
-type ThreadListAction = "archive" | "unarchive" | "delete" | "settle" | "unsettle";
+type ThreadListAction = "archive" | "unarchive" | "delete" | "settle" | "unsettle" | "promote";
 
 const ACTION_FAILURES: Record<ThreadListAction, string> = {
   archive: msg("The thread could not be archived."),
@@ -65,6 +74,7 @@ const ACTION_FAILURES: Record<ThreadListAction, string> = {
   delete: msg("The thread could not be deleted."),
   settle: msg("The thread could not be settled."),
   unsettle: msg("The thread could not be un-settled."),
+  promote: msg("The side chat could not be turned into a session."),
 };
 
 function actionFailureMessage(action: ThreadListAction, cause: Cause.Cause<unknown>, m: M): string {
@@ -84,6 +94,7 @@ function actionFailureTitle(m: M, action: ThreadListAction): string {
   if (action === "unarchive") return m(msg("Could not unarchive thread"));
   if (action === "settle") return m(msg("Could not settle thread"));
   if (action === "unsettle") return m(msg("Could not un-settle thread"));
+  if (action === "promote") return m(msg("Could not turn the side chat into a session"));
   return m(msg("Could not delete thread"));
 }
 
@@ -154,6 +165,9 @@ function useThreadActionExecutor(
   const deleteMutation = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
   const settleMutation = useAtomCommand(threadEnvironment.settle, { reportFailure: false });
   const unsettleMutation = useAtomCommand(threadEnvironment.unsettle, { reportFailure: false });
+  const promoteMutation = useAtomCommand(threadEnvironment.promoteSideChat, {
+    reportFailure: false,
+  });
   const latestPendingActions = useRef(new Map<string, { readonly action: ThreadListAction }>());
 
   const executeAction = async (
@@ -220,7 +234,9 @@ function useThreadActionExecutor(
                     ? archiveMutation
                     : action === "unarchive"
                       ? unarchiveMutation
-                      : deleteMutation
+                      : action === "promote"
+                        ? promoteMutation
+                        : deleteMutation
               )({
                 environmentId: thread.environmentId,
                 input: { threadId: thread.id },
@@ -275,6 +291,7 @@ export function useThreadListActions(): {
   readonly archiveThread: (thread: EnvironmentThreadShell) => Promise<boolean>;
   readonly confirmDeleteThread: (thread: EnvironmentThreadShell) => void;
   readonly settleThread: (thread: EnvironmentThreadShell) => Promise<boolean>;
+  readonly promoteSideChat: (thread: EnvironmentThreadShell) => Promise<boolean>;
   readonly snoozeThread: (thread: EnvironmentThreadShell, snoozedUntil: string) => Promise<boolean>;
   readonly unsnoozeThread: (thread: EnvironmentThreadShell) => Promise<boolean>;
   readonly unsettleThread: (thread: EnvironmentThreadShell) => Promise<boolean>;
@@ -1759,6 +1776,10 @@ export function useThreadListActions(): {
     ),
     unsnoozeThread: useStableCallback((thread: EnvironmentThreadShell) =>
       unsnoozeThread(liveThread(thread)),
+    ),
+    promoteSideChat: useStableCallback(
+      async (thread: EnvironmentThreadShell) =>
+        (await executeAction("promote", liveThread(thread))) === true,
     ),
     unsettleThread: useStableCallback((thread: EnvironmentThreadShell) =>
       unsettleThread(liveThread(thread)),

@@ -487,6 +487,13 @@ export function readEnvironmentSupportsAutoSettleOptOut(environmentId: Environme
   );
 }
 
+export function readEnvironmentSupportsSideChatPromotion(environmentId: EnvironmentId): boolean {
+  return (
+    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.environment.capabilities
+      .sideChatPromotion === true
+  );
+}
+
 /** Whether the environment's Labs → Thread groups setting is on. */
 export function readEnvironmentThreadGroupsEnabled(environmentId: EnvironmentId): boolean {
   return (

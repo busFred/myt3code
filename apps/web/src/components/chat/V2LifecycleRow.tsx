@@ -5,7 +5,7 @@ import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
 import { use, type ReactNode } from "react";
-import { useThreadShell, useProject } from "../../state/entities";
+import { useQuietThreadShellSelector, useThreadShell, useProject } from "../../state/entities";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
@@ -87,6 +87,29 @@ import { T3Wordmark } from "../T3Wordmark";
 
 export type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
 
+function ForkSourceDivider(props: {
+  readonly sourceRef: ScopedThreadRef;
+  readonly onOpenThread: (threadId: ThreadId) => void;
+}) {
+  const gt = useGT();
+  const title = useQuietThreadShellSelector(props.sourceRef, (shell) => shell?.title);
+  return (
+    <TimelineSystemDivider
+      label={
+        title === undefined
+          ? gt`Forked from conversation`
+          : gt({
+              context: "divider label; the source thread title follows as a link",
+            })`Forked from:`
+      }
+      detail={title}
+      icon={GitForkIcon}
+      actionLabel={gt`Open source conversation`}
+      onAction={() => props.onOpenThread(props.sourceRef.threadId)}
+    />
+  );
+}
+
 export function V2LifecycleRow(props: {
   readonly item: OrchestrationV2TurnItem;
   readonly environmentId: EnvironmentId;
@@ -138,13 +161,20 @@ export function V2LifecycleRow(props: {
     );
   }
   if (item.type === "fork") {
-    const relatedThreadId = item.source.type === "run" ? item.source.threadId : item.targetThreadId;
+    if (item.source.type === "run") {
+      return (
+        <ForkSourceDivider
+          sourceRef={scopeThreadRef(props.environmentId, item.source.threadId)}
+          onOpenThread={props.onOpenThread}
+        />
+      );
+    }
     return (
       <TimelineSystemDivider
-        label={item.source.type === "run" ? gt`Forked from conversation` : gt`Conversation fork`}
+        label={gt`Conversation fork`}
         icon={GitForkIcon}
-        actionLabel={item.source.type === "run" ? gt`Open source conversation` : gt`Open fork`}
-        onAction={() => props.onOpenThread(relatedThreadId)}
+        actionLabel={gt`Open fork`}
+        onAction={() => props.onOpenThread(item.targetThreadId)}
       />
     );
   }

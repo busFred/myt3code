@@ -2550,6 +2550,7 @@ export const OrchestrationV2DomainEvent = Schema.Union([
       "thread.model-selection-updated",
       "thread.provider-switched",
       "thread.guest-share-updated",
+      "thread.side-chat-promoted",
     ]),
     payload: OrchestrationV2AppThread,
   }),
@@ -3435,6 +3436,7 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
       "thread.model-selection-updated",
       "thread.provider-switched",
       "thread.guest-share-updated",
+      "thread.side-chat-promoted",
     ]),
     payload: OrchestrationV2AppThreadJson,
   }),
@@ -3680,6 +3682,12 @@ export const OrchestrationV2Command = Schema.Union([
     reason: Schema.Literal("user"),
     // Undo of a settle restores the Active anchor it cleared instead of moving the thread to the top.
     restoreUnsettledAt: Schema.optional(Schema.NullOr(IsoDateTime)),
+  }),
+  /** Turns a side chat into a listed fork of its parent. Rejected for any other thread. */
+  Schema.Struct({
+    type: Schema.Literal("thread.side-chat.promote"),
+    commandId: CommandId,
+    threadId: ThreadId,
   }),
   Schema.Struct({
     type: Schema.Literal("thread.snooze"),

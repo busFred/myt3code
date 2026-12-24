@@ -1,6 +1,10 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+} from "@t3tools/client-runtime/state/thread-status";
 import type { ContextMenuSource } from "@t3tools/contracts";
 import { ChevronDownIcon, PinIcon, PlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
@@ -18,6 +22,11 @@ import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import {
+  mostUrgentSidebarDot,
+  resolveSidebarStatusDot,
+  SidebarDottedIcon,
+} from "./SidebarStatusDot";
 
 const PROJECT_DRAG_TYPE = "application/x-t3-project-folder";
 
@@ -29,6 +38,7 @@ const FOLDER_DOT_CLASS_NAME = {
 } as const;
 
 const FOLDER_DOT_LABEL = {
+  waiting: msg({ context: "project folder status, read after its name" })`, waiting`,
   attention: msg({ context: "project folder status, read after its name" })`, needs you`,
   failed: msg({ context: "project folder status, read after its name" })`, failed`,
   unread: msg({ context: "project folder status, read after its name" })`, done`,
@@ -53,6 +63,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   group: SidebarProjectSnapshot;
   collapsed: boolean;
   hiddenThreads: readonly EnvironmentThreadShell[];
+  /** The rows on screen, for a heading whose dot stands for every thread in the folder. */
+  shownThreads?: readonly EnvironmentThreadShell[] | undefined;
   onDragProject: ((key: string | null) => void) | undefined;
   draggedProject: SidebarProjectSnapshot | undefined;
   onDropProject: (group: SidebarProjectSnapshot) => void;
@@ -78,22 +90,24 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
   if (dragOver && !canDrop) setDragOver(false);
   const rowId = sidebarFolderRowId(group.projectKey);
   const localLastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const hasHiddenThreads = hiddenThreads.length > 0;
-  const dot = hasHiddenThreads
-    ? resolveSidebarFolderDot(
-        hiddenThreads.map((thread) => ({
-          ...thread,
-          lastVisitedAt: resolveThreadLastVisitedAt(
-            thread.lastVisitedAt,
-            localLastVisitedAtById[
-              scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))
-            ],
-          ),
-        })),
+  const dottedThreads = [...(props.shownThreads ?? []), ...hiddenThreads].map((thread) => ({
+    ...thread,
+    lastVisitedAt: resolveThreadLastVisitedAt(
+      thread.lastVisitedAt,
+      localLastVisitedAtById[scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))],
+    ),
+  }));
+  const sessions = props.sessionCount !== undefined;
+  const dot = sessions ? null : resolveSidebarFolderDot(dottedThreads);
+  const iconDot = sessions
+    ? mostUrgentSidebarDot(
+        dottedThreads.map((thread) =>
+          resolveSidebarStatusDot(resolveThreadListRowStatus(thread), hasUnseenCompletion(thread)),
+        ),
       )
     : null;
   const count = props.sessionCount ?? (collapsed ? hiddenThreads.length : 0);
-  const hasCount = count > 0 || props.sessionCount !== undefined;
+  const hasCount = count > 0;
   const iconFallbacks = groupIconFallbacks(group.memberProjects, group);
   return (
     <li
@@ -159,7 +173,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         }}
         className={cn(
           "relative flex w-full cursor-pointer [&[draggable=true]]:cursor-grab items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70",
-          props.sessionCount === undefined ? "h-8" : "h-7 gap-1.5 px-1.5",
+          sessions ? "h-7 gap-1.5 ps-1.5 pe-7" : "h-8",
         )}
       >
         {props.sessionCount !== undefined ? (
@@ -171,11 +185,13 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             )}
           />
         ) : null}
-        <ProjectFavicon
-          project={group}
-          fallbackProjects={iconFallbacks}
-          className="pointer-events-none size-4 shrink-0"
-        />
+        <SidebarDottedIcon dot={iconDot}>
+          <ProjectFavicon
+            project={group}
+            fallbackProjects={iconFallbacks}
+            className="pointer-events-none size-4 shrink-0"
+          />
+        </SidebarDottedIcon>
         <SharedTooltipTrigger
           render={
             <span
@@ -186,7 +202,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
                 );
               }}
               className={cn(
-                "min-w-0 flex-1 truncate font-semibold text-sidebar-foreground text-sm",
+                "min-w-0 truncate font-semibold text-sidebar-foreground text-sm",
+                !sessions && "flex-1",
               )}
               dir={textDirection(group.displayName)}
             />
@@ -197,6 +214,12 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         >
           {group.displayName}
         </SharedTooltipTrigger>
+        {iconDot ? <span className="sr-only">{m(FOLDER_DOT_LABEL[iconDot])}</span> : null}
+        {sessions ? (
+          <span className="shrink-0 text-xs tabular-nums text-sidebar-muted-foreground">
+            {count}
+          </span>
+        ) : null}
         {group.pinned ? (
           <PinIcon
             aria-label={gt`Pinned`}
@@ -210,19 +233,21 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           </span>
         ) : null}
         {/* Widens to the new-thread button while it shows; empty, it also gives back its flex gap. */}
-        <span
-          className={cn(
-            "flex min-w-0 shrink-0 justify-end group-hover/project-folder:min-w-4 group-has-[[data-sidebar-action-for]:focus]/project-folder:min-w-4 pointer-coarse:min-w-4",
-            !hasCount &&
-              "-ml-2.5 group-hover/project-folder:ml-0 group-has-[[data-sidebar-action-for]:focus]/project-folder:ml-0 pointer-coarse:ml-0",
-          )}
-        >
-          {hasCount ? (
-            <span className="text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
-              {count}
-            </span>
-          ) : null}
-        </span>
+        {sessions ? null : (
+          <span
+            className={cn(
+              "flex min-w-0 shrink-0 justify-end group-hover/project-folder:min-w-4 group-has-[[data-sidebar-action-for]:focus]/project-folder:min-w-4 pointer-coarse:min-w-4",
+              !hasCount &&
+                "-ml-2.5 group-hover/project-folder:ml-0 group-has-[[data-sidebar-action-for]:focus]/project-folder:ml-0 pointer-coarse:ml-0",
+            )}
+          >
+            {hasCount ? (
+              <span className="text-xs tabular-nums text-sidebar-muted-foreground group-hover/project-folder:invisible group-has-[[data-sidebar-action-for]:focus]/project-folder:invisible pointer-coarse:invisible">
+                {count}
+              </span>
+            ) : null}
+          </span>
+        )}
         {props.sessionCount === undefined ? (
           <ChevronDownIcon
             aria-hidden
@@ -233,11 +258,13 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           />
         ) : null}
       </button>
-      {/* Sits over the count, which hides on hover or focus. */}
+      {/* In the native list it sits over the count, which hides on hover or focus. */}
       <span
         className={cn(
-          "absolute inset-y-0 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100",
-          props.sessionCount === undefined ? "right-6" : "right-1",
+          "absolute inset-y-0 flex items-center",
+          sessions
+            ? "right-1"
+            : "right-6 opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100",
         )}
       >
         <SharedTooltipTrigger

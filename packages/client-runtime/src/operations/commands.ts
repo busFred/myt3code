@@ -130,6 +130,7 @@ export interface PinThreadInput extends ThreadCommandInput {
   readonly orderKey?: string;
 }
 export type UnpinThreadInput = ThreadCommandInput;
+export type PromoteSideChatInput = ThreadCommandInput;
 
 export interface ReorderPinnedThreadInput extends ThreadCommandInput {
   readonly orderKey: string;
@@ -599,6 +600,7 @@ function simpleThreadCommand(
     | "thread.settle"
     | "thread.pin"
     | "thread.unpin"
+    | "thread.side-chat.promote"
     | "thread.guest-share.close",
   input: ThreadCommandInput,
 ) {
@@ -742,6 +744,12 @@ export const unsettleThread = Effect.fn("EnvironmentCommands.unsettleThread")(fu
       ? {}
       : { restoreUnsettledAt: input.restoreUnsettledAt }),
   });
+});
+
+export const promoteSideChat = Effect.fn("EnvironmentCommands.promoteSideChat")(function* (
+  input: PromoteSideChatInput,
+) {
+  return yield* simpleThreadCommand("thread.side-chat.promote", input);
 });
 
 export const snoozeThread = Effect.fn("EnvironmentCommands.snoozeThread")(function* (

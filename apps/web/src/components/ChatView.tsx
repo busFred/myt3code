@@ -1214,6 +1214,16 @@ export default function ChatView(props: ChatViewProps) {
       ? scopeThreadRef(activeThread.environmentId, activeThread.lineage.parentThreadId)
       : null;
   const sideChatParentTitle = useQuietThreadShellSelector(sideChatParentRef, selectShellTitle);
+  // A side chat opened during its parent's first turn has no run to fork from, so once it is a
+  // session no fork row in the timeline leads back.
+  const promotedParentRef =
+    activeThread?.lineage.relationshipToParent === "fork" &&
+    activeThread.lineage.sideChat !== true &&
+    activeThread.forkedFrom === null &&
+    activeThread.lineage.parentThreadId !== null
+      ? scopeThreadRef(activeThread.environmentId, activeThread.lineage.parentThreadId)
+      : null;
+  const promotedParentTitle = useQuietThreadShellSelector(promotedParentRef, selectShellTitle);
   const parentThreadLink = (() => {
     if (sideChatParentRef !== null) {
       const title = sideChatParentTitle ?? gt`Parent thread`;
@@ -1251,6 +1261,23 @@ export default function ChatView(props: ChatViewProps) {
                 view !== window,
               ),
             ),
+          });
+        },
+      };
+    }
+    if (promotedParentRef !== null) {
+      return {
+        title: promotedParentTitle ?? gt`Parent thread`,
+        relation: {
+          label: gt({
+            context: "divider label; the source thread title follows as a link",
+          })`Forked from:`,
+          actionLabel: gt`Open source conversation`,
+        },
+        open: (): void => {
+          void navigate({
+            to: "/$environmentId/$threadId",
+            params: buildThreadRouteParams(promotedParentRef),
           });
         },
       };

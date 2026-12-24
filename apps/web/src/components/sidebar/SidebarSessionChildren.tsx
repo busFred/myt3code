@@ -6,6 +6,10 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
+  resolveSettledThreadTimestamp,
+  resolveThreadActivityTimestamp,
+} from "@t3tools/client-runtime/state/thread-sort";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -19,7 +23,7 @@ import {
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Option from "effect/Option";
-import { T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   BotIcon,
@@ -29,7 +33,8 @@ import {
   CircleDotIcon,
   CircleIcon,
   GlobeIcon,
-  ListTreeIcon,
+  ListTodoIcon,
+  type LucideIcon,
   MessageSquareIcon,
   ServerIcon,
 } from "lucide-react";
@@ -38,6 +43,8 @@ import { environmentSummaries } from "~/state/presentation";
 import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
 import { useState, type MouseEvent, type ReactNode } from "react";
 
+import { openContextMenuFromKeyboard } from "~/contextMenuSource";
+import { useSideChatMenu } from "~/hooks/useThreadActionMenu";
 import { cn } from "~/lib/utils";
 import { rightPanelHostRef } from "~/rightPanelStore";
 import { activePreviewSessionsAtom } from "~/previewStateStore";
@@ -46,19 +53,30 @@ import { previewEnvironment } from "~/state/preview";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { environmentThreadDetails, environmentThreadShells, threadFamilies } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { textDirection } from "~/textDirection";
+import { useUiStateStore } from "~/uiStateStore";
 import { TASK_STEP_STATUS_LABEL } from "../chat/ThreadDetailsTasks";
 import { startSidebarChatDrag } from "../chat/threadContextDrag";
 import { threadRelationshipStatusLabel } from "../chat/ThreadRelationshipIcon";
-import { resolveThreadStatusPill } from "../Sidebar.logic";
+import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
+import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
 import { openDiscoveredPort } from "../preview/openDiscoveredPort";
 import { showPreviewTab } from "../preview/showPreviewPopup";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import type { SidebarProviderEntry } from "./SidebarThreadRow";
+import { resolveSidebarStatusDot } from "./SidebarStatusDot";
+import {
+  RelativeTimeLabel,
+  resolveSidebarThreadStatus,
+  SidebarAgentIcon,
+  type SidebarProviderEntry,
+  SidebarRowTime,
+} from "./SidebarThreadRow";
 import {
   deriveSessionBrowserTabs,
   deriveSessionServers,
   deriveSidebarSessionChildren,
+  groupSessionThreads,
   reuseUnchangedLists,
   sameItems,
   sameSessionBrowserTab,
@@ -207,6 +225,7 @@ export type SidebarSessionChildrenProps = {
   onNavigate: (event: MouseEvent, ref: ScopedThreadRef) => void;
   collapsedGroups: ReadonlySet<string>;
   onToggleGroup: (group: string) => void;
+  inProjectFolder: boolean;
 };
 
 export function SidebarSessionFamily({ sessionKey }: { sessionKey: string | null }) {
@@ -218,7 +237,6 @@ export type SidebarSessionControlsProps = Omit<
   SidebarSessionChildrenProps,
   "browserTabs" | "servers" | "taskSteps" | "collapsedGroups" | "onToggleGroup"
 > & {
-  inProjectFolder: boolean;
   /** The environment whose servers the sidebar follows: the open session's. */
   serverEnvironmentId: EnvironmentId | null;
   /** Set on the open session's row, whose detail the chat already loaded. */
@@ -300,16 +318,19 @@ export function SidebarSessionControls(props: SidebarSessionControlsProps) {
 
 const PAGE_SIZE = 50;
 
+const threadRowKey = (thread: EnvironmentThreadShell) =>
+  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+
 const CHILD_ROW_CLASS =
-  "flex h-5.5 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  "flex w-full cursor-pointer items-start gap-2 rounded-md py-1.25 ps-1 pe-2.5 text-start text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+const CHILD_TITLE_CLASS = "line-clamp-2 min-w-0 flex-1 break-words";
 
 type SessionItemRowProps = {
   rowKey: string;
   groupKey: string;
-  icon: ReactNode;
+  icon?: ReactNode;
   title: string;
   status: ReactNode;
-  statusClassName?: string | undefined;
   /** Why the row cannot act; it stays focusable so its tooltip can say so. */
   disabledReason?: string | undefined;
   onClick?: (event: MouseEvent) => void;
@@ -336,12 +357,18 @@ function SessionItemRow(props: SessionItemRowProps) {
   const content = (
     <>
       {props.icon}
-      <span className="min-w-0 flex-1 truncate">{props.title}</span>
-      <span className={cn("max-w-[40%] truncate", props.statusClassName)}>{props.status}</span>
+      <span className={CHILD_TITLE_CLASS} dir={textDirection(props.title)}>
+        {props.title}
+      </span>
+      {props.status ? (
+        <span className="max-w-[40%] shrink-0 truncate text-xs leading-4.5 text-secondary-label">
+          {props.status}
+        </span>
+      ) : null}
     </>
   );
   return (
-    <li>
+    <>
       {props.onClick ? (
         <SharedTooltipTrigger
           render={
@@ -373,19 +400,213 @@ function SessionItemRow(props: SessionItemRowProps) {
           {content}
         </div>
       )}
-    </li>
+    </>
   );
 }
 
 const TASK_STEP_ICON = {
-  completed: <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success" />,
-  running: <CircleDotIcon aria-hidden className="size-3.5 shrink-0 text-primary" />,
-  pending: <CircleIcon aria-hidden className="size-3.5 shrink-0 opacity-50" />,
+  completed: <CheckIcon aria-hidden className="size-3.5 text-success" />,
+  running: <CircleDotIcon aria-hidden className="size-3.5 text-primary" />,
+  pending: <CircleIcon aria-hidden className="size-3.5 opacity-50" />,
 } satisfies Record<SessionTaskStep["status"], ReactNode>;
 
-function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
-  const [limits, setLimits] = useState<Readonly<Record<string, number>>>({});
+/** A side chat or subagent: the same agent icon, title and time as a session's own row. */
+function SessionThreadRow(props: {
+  thread: EnvironmentThreadShell;
+  groupKey: string;
+  active: boolean;
+  provider: SidebarProviderEntry | null;
+  onNavigate: SidebarSessionChildrenProps["onNavigate"];
+  onContextMenu: ((ref: ScopedThreadRef, event: MouseEvent) => void) | undefined;
+}) {
+  const { thread, provider } = props;
+  const gt = useGT();
   const messages = useMessages();
+  const ref = scopeThreadRef(thread.environmentId, thread.id);
+  const key = scopedThreadKey(ref);
+  const localLastVisitedAt = useUiStateStore((state) => state.threadLastVisitedAtById[key]);
+  const { status, isUnread, topStatus } = resolveSidebarThreadStatus(
+    thread,
+    resolveThreadLastVisitedAt(thread.lastVisitedAt, localLastVisitedAt),
+    null,
+    gt,
+  );
+  const statusLabel =
+    topStatus?.label ??
+    threadRelationshipStatusLabel(
+      thread.source.activityRunStatus ?? thread.source.status ?? "idle",
+      messages,
+    );
+  const providerLabel =
+    provider?.displayName ?? thread.runtime?.providerName ?? thread.providerInstanceId;
+  return (
+    <ThreadHoverCardTrigger
+      card={
+        <ThreadHoverCard title={thread.title}>
+          <div>{statusLabel}</div>
+          <div>{providerLabel}</div>
+        </ThreadHoverCard>
+      }
+      render={
+        <button
+          type="button"
+          aria-label={[thread.title, statusLabel, providerLabel].join(", ")}
+          aria-current={props.active ? "page" : undefined}
+          data-sidebar-row={key}
+          data-sidebar-parent={props.groupKey}
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            startSidebarChatDrag(event.nativeEvent, ref, thread.title);
+          }}
+          onClick={(event) => props.onNavigate(event, ref)}
+          onDoubleClick={(event) => props.onNavigate(event, ref)}
+          onAuxClick={(event) => props.onNavigate(event, ref)}
+          onContextMenu={(event) => props.onContextMenu?.(ref, event)}
+          onKeyDown={props.onContextMenu ? openContextMenuFromKeyboard : undefined}
+          className={cn(CHILD_ROW_CLASS, props.active && "bg-sidebar-row-selected")}
+        />
+      }
+    >
+      <SidebarAgentIcon dot={resolveSidebarStatusDot(status, isUnread)} provider={provider} />
+      <span className={CHILD_TITLE_CLASS} dir={textDirection(thread.title)}>
+        {thread.title}
+      </span>
+      <SidebarRowTime>
+        <RelativeTimeLabel
+          timestamp={
+            thread.settledOverride === "settled"
+              ? resolveSettledThreadTimestamp(thread)
+              : resolveThreadActivityTimestamp(thread)
+          }
+        />
+      </SidebarRowTime>
+    </ThreadHoverCardTrigger>
+  );
+}
+
+/** Rows a page at a time, so a long list mounts only what the user asked to see. */
+function SessionSectionRows<A>(props: {
+  parentKey: string;
+  items: readonly A[];
+  itemKey: (item: A) => string;
+  renderItem: (item: A, parentKey: string) => ReactNode;
+}) {
+  const gt = useGT();
+  const { parentKey, items } = props;
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const more = Math.min(PAGE_SIZE, items.length - limit);
+  return (
+    <>
+      {items.slice(0, limit).map((item) => (
+        <li key={props.itemKey(item)} className={SECTION_ITEM_CLASS}>
+          {props.renderItem(item, parentKey)}
+        </li>
+      ))}
+      {more > 0 ? (
+        <li className={SECTION_ITEM_CLASS}>
+          <button
+            type="button"
+            data-sidebar-row={`${parentKey}:more`}
+            data-sidebar-parent={parentKey}
+            onPointerDown={(event) => event.stopPropagation()}
+            className={cn(CHILD_ROW_CLASS, "text-sidebar-muted-foreground")}
+            onClick={() => setLimit(limit + PAGE_SIZE)}
+          >{gt`Show ${{ count: more }} more`}</button>
+        </li>
+      ) : null}
+    </>
+  );
+}
+
+const SECTION_ITEM_CLASS = "ms-5.5 border-t border-sidebar-border";
+
+/** One heading under a session with its rows, and the settled ones folded into a last line. */
+function SessionSection<A>(props: {
+  sessionKey: string;
+  sectionKey: string;
+  icon: LucideIcon;
+  label: string;
+  items: readonly A[];
+  settledItems?: readonly A[];
+  badge?: string | undefined;
+  badgeClassName?: string | undefined;
+  expanded: boolean;
+  onToggle: () => void;
+  itemKey: (item: A) => string;
+  renderItem: (item: A, parentKey: string) => ReactNode;
+}) {
+  const { icon: Icon, sectionKey, items, settledItems = NO_ITEMS, expanded } = props;
+  const [settledOpen, setSettledOpen] = useState(false);
+  if (items.length + settledItems.length === 0) return null;
+  const settledKey = `${sectionKey}:settled`;
+  const count = props.badge ?? (items.length > 0 ? items.length : null);
+  return (
+    <li>
+      <button
+        type="button"
+        data-sidebar-row={sectionKey}
+        data-sidebar-parent={props.sessionKey}
+        aria-expanded={expanded}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={props.onToggle}
+        className="flex w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-start text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <ChevronRightIcon
+          aria-hidden
+          className={cn("size-3.5 shrink-0", expanded && "rotate-90")}
+        />
+        <Icon aria-hidden className="size-3.5 shrink-0" />
+        <span className="min-w-0 truncate">{props.label}</span>
+        {count === null ? null : (
+          <span className={cn("text-xs tabular-nums", props.badgeClassName)}>{count}</span>
+        )}
+      </button>
+      {expanded ? (
+        <ul>
+          <SessionSectionRows
+            parentKey={sectionKey}
+            items={items}
+            itemKey={props.itemKey}
+            renderItem={props.renderItem}
+          />
+          {settledItems.length > 0 ? (
+            <li className={SECTION_ITEM_CLASS}>
+              <button
+                type="button"
+                data-sidebar-row={settledKey}
+                data-sidebar-parent={sectionKey}
+                aria-expanded={settledOpen}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => setSettledOpen(!settledOpen)}
+                className={cn(CHILD_ROW_CLASS, "gap-1.5 text-sidebar-muted-foreground")}
+              >
+                <ChevronRightIcon
+                  aria-hidden
+                  className={cn("mt-0.5 size-3.5 shrink-0", settledOpen && "rotate-90")}
+                />
+                <T>
+                  Settled <Var>{settledItems.length}</Var>
+                </T>
+              </button>
+            </li>
+          ) : null}
+          {settledOpen ? (
+            <SessionSectionRows
+              parentKey={settledKey}
+              items={settledItems}
+              itemKey={props.itemKey}
+              renderItem={props.renderItem}
+            />
+          ) : null}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
+function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
+  const messages = useMessages();
+  const { openSideChatMenu } = useSideChatMenu();
   useSidebarSessionFamily(props.familyMounted ? null : props.sessionKey);
   const gt = useGT();
   const navigate = useNavigate();
@@ -444,96 +665,63 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
     }
   };
 
-  const threadRow = (thread: EnvironmentThreadShell, groupKey: string) => {
-    const ref = scopeThreadRef(thread.environmentId, thread.id);
-    const key = scopedThreadKey(ref);
-    const active = props.activeChildKey === key;
-    const Icon = thread.lineage.workflowStep
-      ? ListTreeIcon
-      : thread.lineage.sideChat
-        ? MessageSquareIcon
-        : BotIcon;
-    const provider =
-      props.providerEntries.get(thread.environmentId)?.get(thread.providerInstanceId)
-        ?.displayName ??
-      thread.runtime?.providerName ??
-      thread.providerInstanceId;
-    const pill = resolveThreadStatusPill({ thread });
-    const status = pill
-      ? messages(pill.label)
-      : threadRelationshipStatusLabel(
-          thread.source.activityRunStatus ?? thread.source.status ?? "idle",
-          messages,
-        );
-    return (
-      <li key={key}>
-        <button
-          type="button"
-          aria-current={active ? "page" : undefined}
-          data-sidebar-row={key}
-          data-sidebar-parent={groupKey}
-          onPointerDown={(event) => {
-            event.stopPropagation();
-            startSidebarChatDrag(event.nativeEvent, ref, thread.title);
-          }}
-          onClick={(event) => props.onNavigate(event, ref)}
-          onDoubleClick={(event) => props.onNavigate(event, ref)}
-          onAuxClick={(event) => props.onNavigate(event, ref)}
-          className={cn(
-            CHILD_ROW_CLASS,
-            active && "bg-sidebar-row-selected text-sidebar-foreground",
-          )}
-        >
-          <SharedTooltipTrigger render={<span className="shrink-0" />} label={provider}>
-            <Icon aria-hidden className="size-3.5" />
-            <span className="sr-only">{provider}</span>
-          </SharedTooltipTrigger>
-          <span className="min-w-0 flex-1 truncate">{thread.title}</span>
-          <span className={cn("max-w-[33%] truncate", pill?.colorClass)}>{status}</span>
-        </button>
-      </li>
-    );
-  };
-
-  const sideChats = props.threads.filter((thread) => thread.lineage.sideChat);
-  const subagents = props.threads.filter((thread) => !thread.lineage.sideChat);
+  const threadRow = (thread: EnvironmentThreadShell, groupKey: string) => (
+    <SessionThreadRow
+      thread={thread}
+      groupKey={groupKey}
+      active={props.activeChildKey === threadRowKey(thread)}
+      provider={
+        props.providerEntries.get(thread.environmentId)?.get(thread.providerInstanceId) ?? null
+      }
+      onNavigate={props.onNavigate}
+      onContextMenu={thread.lineage.sideChat ? openSideChatMenu : undefined}
+    />
+  );
+  const sectionProps = (id: string) => ({
+    sessionKey: props.sessionKey,
+    sectionKey: `${props.sessionKey}:group:${id}`,
+    expanded: !props.collapsedGroups.has(id),
+    onToggle: () => props.onToggleGroup(id),
+  });
+  const { sideChats, subagents } = groupSessionThreads(props.threads);
   const doneSteps = props.taskSteps.filter((step) => step.status === "completed").length;
-  const groups: {
-    id: string;
-    label: string;
-    count: number;
-    badge?: string | undefined;
-    badgeClassName?: string | undefined;
-    rows: (groupKey: string, limit: number) => ReactNode;
-  }[] = [
-    {
-      id: "side-chats",
-      label: gt`Side chats`,
-      count: sideChats.length,
-      rows: (groupKey, limit) =>
-        sideChats.slice(0, limit).map((thread) => threadRow(thread, groupKey)),
-    },
-    {
-      id: "subagents",
-      label: gt`Subagents`,
-      count: subagents.length,
-      rows: (groupKey, limit) =>
-        subagents.slice(0, limit).map((thread) => threadRow(thread, groupKey)),
-    },
-    {
-      id: "browser",
-      label: gt`Browser`,
-      count: props.browserTabs.length,
-      rows: (groupKey, limit) =>
-        session &&
-        props.browserTabs
-          .slice(0, limit)
-          .map((tab) => (
+  return (
+    <div
+      className={cn(
+        "mb-1 min-w-0 border-s border-sidebar-border text-sm leading-4.5 text-sidebar-foreground",
+        // Under the middle of the session's own chevron.
+        props.inProjectFolder ? "ms-4.5" : "ms-2.5",
+      )}
+    >
+      <ul>
+        <SessionSection
+          {...sectionProps("side-chats")}
+          icon={MessageSquareIcon}
+          label={gt`Side chats`}
+          items={sideChats.open}
+          settledItems={sideChats.settled}
+          itemKey={threadRowKey}
+          renderItem={threadRow}
+        />
+        <SessionSection
+          {...sectionProps("subagents")}
+          icon={BotIcon}
+          label={gt`Subagents`}
+          items={subagents.open}
+          settledItems={subagents.settled}
+          itemKey={threadRowKey}
+          renderItem={threadRow}
+        />
+        <SessionSection
+          {...sectionProps("browser")}
+          icon={GlobeIcon}
+          label={gt`Browser`}
+          items={props.browserTabs}
+          itemKey={(tab) => `${tab.ownerKey}:${tab.tabId}`}
+          renderItem={(tab, groupKey) => (
             <SessionItemRow
-              key={`${tab.ownerKey}:${tab.tabId}`}
               rowKey={`${groupKey}:${tab.ownerKey}:${tab.tabId}`}
               groupKey={groupKey}
-              icon={<GlobeIcon aria-hidden className="size-3.5 shrink-0" />}
               title={tab.title ?? gt`Browser`}
               status={[
                 tab.agent ? gt({ context: "an agent controls this browser tab" })`Agent` : null,
@@ -543,150 +731,100 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
                 .join(" · ")}
               onClick={(event) => openBrowserTab(event, tab)}
             />
-          )),
-    },
-    {
-      id: "servers",
-      label: gt({ context: "thread details section: running dev servers" })`Servers`,
-      count: props.servers.length,
-      rows: (groupKey, limit) =>
-        session &&
-        props.servers.slice(0, limit).map((entry) => {
-          const { server } = entry;
-          const name = server.processName ?? gt({ context: "a running dev server" })`Server`;
-          const ownerKey = scopedThreadKey(
-            scopeThreadRef(entry.environmentId, entry.ownerThreadId),
-          );
-          return (
-            <SessionServerRow
-              key={`${entry.environmentId}:${server.pid}:${server.port}`}
-              environmentId={entry.environmentId}
-              rowKey={`${groupKey}:${entry.environmentId}:${server.pid}:${server.port}`}
-              groupKey={groupKey}
-              icon={<ServerIcon aria-hidden className="size-3.5 shrink-0" />}
-              title={gt({
-                context: "a dev server's name and address",
-              })`${{ name }} · localhost:${{ port: server.port }}`}
-              status={[
-                server.terminal === null
-                  ? gt({ context: "who started a dev server" })`Agent`
-                  : gt({ context: "who started a dev server" })`Terminal`,
-                ownerTitle(ownerKey),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              onClick={(event) => void openServer(event, entry)}
-            />
-          );
-        }),
-    },
-    {
-      id: "tasks",
-      label: gt`Tasks`,
-      count: props.taskSteps.length,
-      badge: `${doneSteps}/${props.taskSteps.length}`,
-      badgeClassName: doneSteps === props.taskSteps.length ? "text-success-foreground" : undefined,
-      rows: (groupKey, limit) =>
-        props.taskSteps
-          .slice(0, limit)
-          .map((step) => (
+          )}
+        />
+        <SessionSection
+          {...sectionProps("servers")}
+          icon={ServerIcon}
+          label={gt({ context: "thread details section: running dev servers" })`Servers`}
+          items={props.servers}
+          itemKey={({ environmentId, server }) => `${environmentId}:${server.pid}:${server.port}`}
+          renderItem={(entry, groupKey) => {
+            const { server } = entry;
+            const name = server.processName ?? gt({ context: "a running dev server" })`Server`;
+            const ownerKey = scopedThreadKey(
+              scopeThreadRef(entry.environmentId, entry.ownerThreadId),
+            );
+            return (
+              <SessionServerRow
+                environmentId={entry.environmentId}
+                rowKey={`${groupKey}:${entry.environmentId}:${server.pid}:${server.port}`}
+                groupKey={groupKey}
+                title={gt({
+                  context: "a dev server's name and address",
+                })`${{ name }} · localhost:${{ port: server.port }}`}
+                status={[
+                  server.terminal === null
+                    ? gt({ context: "who started a dev server" })`Agent`
+                    : gt({ context: "who started a dev server" })`Terminal`,
+                  ownerTitle(ownerKey),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                onClick={(event) => void openServer(event, entry)}
+              />
+            );
+          }}
+        />
+        <SessionSection
+          {...sectionProps("tasks")}
+          icon={ListTodoIcon}
+          label={gt`Tasks`}
+          items={props.taskSteps}
+          badge={`${doneSteps}/${props.taskSteps.length}`}
+          badgeClassName={
+            doneSteps === props.taskSteps.length ? "text-success-foreground" : undefined
+          }
+          itemKey={(step) => step.id}
+          renderItem={(step, groupKey) => (
             <SessionItemRow
-              key={step.id}
               rowKey={`${groupKey}:${step.id}`}
               groupKey={groupKey}
-              icon={TASK_STEP_ICON[step.status]}
-              title={step.text}
-              status={messages(TASK_STEP_STATUS_LABEL[step.status])}
-              statusClassName={step.status === "running" ? "text-primary" : undefined}
-            />
-          )),
-    },
-    {
-      id: "automations",
-      label: gt`Automations`,
-      count: props.tasks.length,
-      rows: (groupKey, limit) =>
-        props.tasks.slice(0, limit).map((task) => (
-          <SessionItemRow
-            key={task.id}
-            rowKey={`${groupKey}:task:${task.id}`}
-            groupKey={groupKey}
-            icon={<CalendarClockIcon aria-hidden className="size-3.5 shrink-0" />}
-            title={task.title}
-            status={
-              task.blockedByPolicy ??
-              (task.enabled ? (
-                task.nextRunAt ? (
-                  <ScheduledRelativeLabel value={task.nextRunAt} />
-                ) : null
-              ) : (
-                <T context="automation state">paused</T>
-              ))
-            }
-            onClick={() =>
-              session &&
-              void navigate({
-                to: "/settings/scheduled-tasks",
-                search: { environmentId: session.environmentId, taskId: task.id },
-              })
-            }
-          />
-        )),
-    },
-  ];
-  return (
-    <div className="ms-4.5 min-w-0 border-s border-sidebar-border ps-1 text-xs text-sidebar-muted-foreground">
-      <ul>
-        {groups.map((group) => {
-          if (!group.count) return null;
-          const limit = limits[group.id] ?? PAGE_SIZE;
-          const more = Math.min(PAGE_SIZE, group.count - limit);
-          const groupKey = `${props.sessionKey}:group:${group.id}`;
-          const expanded = !props.collapsedGroups.has(group.id);
-          return (
-            <li key={group.id}>
-              <button
-                type="button"
-                data-sidebar-row={groupKey}
-                data-sidebar-parent={props.sessionKey}
-                aria-expanded={expanded}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => props.onToggleGroup(group.id)}
-                className="flex h-5 w-full cursor-pointer items-center gap-1 rounded-md px-1 text-start hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-              >
-                <ChevronRightIcon aria-hidden className={cn("size-3", expanded && "rotate-90")} />
-                <span>{group.label}</span>
-                <span
-                  className={cn(
-                    "text-2xs tabular-nums text-sidebar-muted-foreground/70",
-                    group.badgeClassName,
-                  )}
+              icon={
+                <SharedTooltipTrigger
+                  render={<span className="mt-0.5 inline-flex shrink-0" />}
+                  label={messages(TASK_STEP_STATUS_LABEL[step.status])}
                 >
-                  {group.badge ?? group.count}
-                </span>
-              </button>
-              {expanded ? (
-                <ul className="ms-2.5 border-s border-sidebar-border ps-1">
-                  {group.rows(groupKey, limit)}
-                  {more > 0 ? (
-                    <li>
-                      <button
-                        type="button"
-                        data-sidebar-row={`${groupKey}:more`}
-                        data-sidebar-parent={groupKey}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        className={CHILD_ROW_CLASS}
-                        onClick={() =>
-                          setLimits((previous) => ({ ...previous, [group.id]: limit + PAGE_SIZE }))
-                        }
-                      >{gt`Show ${{ count: more }} more`}</button>
-                    </li>
-                  ) : null}
-                </ul>
-              ) : null}
-            </li>
-          );
-        })}
+                  {TASK_STEP_ICON[step.status]}
+                  <span className="sr-only">{messages(TASK_STEP_STATUS_LABEL[step.status])}</span>
+                </SharedTooltipTrigger>
+              }
+              title={step.text}
+              status={null}
+            />
+          )}
+        />
+        <SessionSection
+          {...sectionProps("automations")}
+          icon={CalendarClockIcon}
+          label={gt`Automations`}
+          items={props.tasks}
+          itemKey={(task) => task.id}
+          renderItem={(task, groupKey) => (
+            <SessionItemRow
+              rowKey={`${groupKey}:task:${task.id}`}
+              groupKey={groupKey}
+              title={task.title}
+              status={
+                task.blockedByPolicy ??
+                (task.enabled ? (
+                  task.nextRunAt ? (
+                    <ScheduledRelativeLabel value={task.nextRunAt} />
+                  ) : null
+                ) : (
+                  <T context="automation state">paused</T>
+                ))
+              }
+              onClick={() =>
+                session &&
+                void navigate({
+                  to: "/settings/scheduled-tasks",
+                  search: { environmentId: session.environmentId, taskId: task.id },
+                })
+              }
+            />
+          )}
+        />
       </ul>
     </div>
   );
