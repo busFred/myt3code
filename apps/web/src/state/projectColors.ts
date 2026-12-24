@@ -14,7 +14,7 @@ const SavedColors = Schema.Record(Schema.String, ProjectIconColor);
 const NO_COLORS: ProjectColors = {};
 
 /** Kept on this computer, so a project's color stays when others come and go. */
-export const projectColorsAtom = Atom.make((get) => {
+const projectColorsAtom = Atom.make((get) => {
   const saved = readLocalStorageValue(STORAGE_KEY, NO_COLORS, SavedColors);
   const projects = get(environmentProjects.projectsAtom).filter(
     (project) => project.isScratch !== true,
