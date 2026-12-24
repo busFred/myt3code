@@ -1,4 +1,5 @@
 import { makeAssistantStreamingFilter } from "./assistantStreaming.ts";
+import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
@@ -806,6 +807,37 @@ export interface RunExecutionServiceV2Shape {
    * Pass the returned effect to `startRootRun`, which awaits it before prompting the provider.
    */
   readonly forkBaseline: (input: RunBaselineInput) => Effect.Effect<Effect.Effect<void>>;
+}
+
+const ANSWER_ITEM_TYPES: ReadonlySet<string> = new Set([
+  "command_execution",
+  "dynamic_tool",
+  "file_change",
+  "file_search",
+  "web_search",
+]);
+// A tool call can end a response the provider began streaming this long before it.
+const RESPONSE_LEAD_MS = 30_000;
+
+/**
+ * When the request that `event` shows an answer to was made at the earliest. Text alone does not
+ * count: Claude writes its limit notice as a reply. A slash command can end without the model.
+ */
+function answeredRequestTime(
+  event: ProviderAdapter.ProviderAdapterEvent,
+  { run, attempt, message }: RunExecutionServiceV2StartRootRunInput,
+): number | undefined {
+  const startedAt = attempt.startedAt ?? run.startedAt;
+  if (startedAt === null) return;
+  const turnAt = DateTime.toEpochMillis(startedAt);
+  if (event.type === "turn.terminal")
+    return event.status === "completed" && !isSlashCommand(message) ? turnAt : undefined;
+  if (event.type !== "turn_item.updated") return;
+  const item = event.turnItem;
+  if (item.runId !== run.id || item.parentItemId !== null || item.startedAt === null) return;
+  return ANSWER_ITEM_TYPES.has(item.type)
+    ? Math.max(turnAt, DateTime.toEpochMillis(item.startedAt) - RESPONSE_LEAD_MS)
+    : undefined;
 }
 
 export class RunExecutionServiceV2 extends Context.Service<
@@ -2200,6 +2232,14 @@ export const layer: Layer.Layer<
                 });
               }
             }
+          }
+          const requestedAt = answeredRequestTime(event, input);
+          if (requestedAt !== undefined) {
+            yield* launches.answered(input.run.providerInstanceId, {
+              model: input.run.modelSelection.model,
+              requestedAt,
+              isUsageLoginCurrent: input.session.isUsageLoginCurrent,
+            });
           }
           if (isRootProviderThreadUpdate && rootTerminalAlreadySeen && storedEvents.length === 0) {
             yield* Ref.set(providerThreadOwnerLost, true);

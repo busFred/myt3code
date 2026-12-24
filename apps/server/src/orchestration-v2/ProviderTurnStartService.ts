@@ -423,6 +423,15 @@ export const isProviderTurnStartRunStateMissingError = Schema.is(
 
 const RESUME_PROMPT = "Continue where you left off.";
 
+// The text goes to every client, so it names the server's time zone.
+const launchTimeFormat = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short",
+});
+
 const START_GAVE_UP_MESSAGE =
   "T3 Code could not start this turn. Send the message again; if it keeps failing, check the server logs.";
 
@@ -3810,6 +3819,145 @@ export const layer: Layer.Layer<
       });
     });
 
+    const withdrawRefusedTry = Effect.fn("ProviderTurnStartService.withdrawRefusedTry")(
+      function* (
+        input: Pick<
+          Parameters<typeof planRefusedTryWithdrawal>[0],
+          "run" | "rootNode" | "attempt" | "providerThread" | "restoredHandoffs" | "refusal"
+        >,
+      ) {
+        const { run, attempt } = input;
+        const own = yield* projectionStore.getThreadRecords(
+          run.threadId,
+          ["messages", "turnItems", "subagents", "providerSessions"],
+          {
+            messageRunIds: [run.id],
+            messageRoles: ["assistant"],
+            turnItemRunIds: [run.id],
+            subagentRunIds: [run.id],
+          },
+        );
+        const { runs, thread } = yield* projectionStore.getThreadRecords(run.threadId, ["runs"], {
+          runStatuses: ["queued"],
+        });
+        if (thread.archivedAt !== null || thread.deletedAt !== null) return false;
+        const plan = planRefusedTryWithdrawal({
+          ...input,
+          records: { ...own, runs },
+          promptItemId: idAllocator.derive.userTurnItem({ messageId: run.userMessageId }),
+          nextAttemptId: idAllocator.derive.runAttempt({
+            runId: run.id,
+            attemptOrdinal: attempt.attemptOrdinal + 1,
+          }),
+          now: yield* DateTime.now,
+        });
+        if (plan === undefined) return false;
+        const signal = (name: string) =>
+          idAllocator.derive.runSignalTurnItem({ runId: run.id, signal: name });
+        const { committed } = yield* eventSink.writeIfRunCurrent({
+          threadId: run.threadId,
+          runId: run.id,
+          activeAttemptId: attempt.id,
+          expectedStatus: "running",
+          // A Stop that came first stands.
+          unlessInterruptRequested: {
+            requestId: signal("interrupt-request"),
+            resultId: signal("interrupt-result"),
+          },
+          keepStoredContextUsage: true,
+          commandId: plan.commandId,
+          events: yield* Effect.forEach(plan.events, (event) =>
+            Effect.map(
+              idAllocator.allocate.event({ threadId: run.threadId }),
+              (id): OrchestrationV2DomainEvent => ({ ...event, id }) as OrchestrationV2DomainEvent,
+            ),
+          ),
+          effects: plan.effects,
+          // The queue takes over a steer that was not read yet.
+          cancelUnsettledEffects: {
+            effectTypes: ["provider-turn.steer"],
+            reason: `Run ${run.id} was refused by its usage limit.`,
+          },
+        });
+        return committed;
+      },
+      (effect, { run }) =>
+        effect.pipe(
+          Effect.catchCauseIf(
+            (cause) => !Cause.hasInterruptsOnly(cause),
+            (cause) =>
+              Effect.logWarning("Could not take back a turn its usage limit refused", {
+                runId: run.id,
+                cause,
+              }).pipe(Effect.as(false)),
+          ),
+          Effect.orDie,
+        ),
+    );
+
+    /** Shows in the thread that a usage limit keeps its run from starting. */
+    const recordLaunchWait = Effect.fn("ProviderTurnStartService.recordLaunchWait")(
+      function* (
+        run: OrchestrationV2Run,
+        attemptId: OrchestrationV2RunAttempt["id"],
+        wait: DelegateLaunches.LaunchWait | undefined,
+      ) {
+        const now = yield* DateTime.now;
+        yield* eventSink.writeIfRunCurrent({
+          threadId: run.threadId,
+          runId: run.id,
+          activeAttemptId: attemptId,
+          expectedStatus: "starting",
+          events: [
+            {
+              id: yield* idAllocator.allocate.event({ threadId: run.threadId }),
+              type: "turn-item.updated",
+              threadId: run.threadId,
+              runId: run.id,
+              ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
+              providerInstanceId: run.providerInstanceId,
+              occurredAt: now,
+              payload: {
+                id: idAllocator.derive.runSignalTurnItem({
+                  runId: run.id,
+                  signal: "launch-held",
+                }),
+                threadId: run.threadId,
+                runId: run.id,
+                nodeId: run.rootNodeId,
+                providerThreadId: null,
+                providerTurnId: null,
+                nativeItemRef: null,
+                parentItemId: null,
+                // EventSink allocates the real position, after the run's existing items.
+                ordinal: 0,
+                status: "completed",
+                title: "Usage limit",
+                startedAt: now,
+                completedAt: now,
+                updatedAt: now,
+                type: "system_notice",
+                level: "info",
+                message:
+                  wait === undefined
+                    ? "Started after a usage limit."
+                    : DelegateLaunches.launchWaitLabel(
+                        wait,
+                        launchTime(DateTime.toEpochMillis(now)),
+                      ),
+              },
+            },
+          ],
+        });
+      },
+      (effect, run) =>
+        effect.pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Could not record why a launch waits", { runId: run.id, cause }),
+          ),
+        ),
+    );
+
     const sharedCheckoutRoots = Effect.fn("ProviderTurnStartService.sharedCheckoutRoots")(
       function* (project: ProjectStore.ProjectRow, policyPaths: ReadonlyArray<string>) {
         const folders = yield* projectFolders(project).pipe(
@@ -3860,9 +4008,10 @@ export const layer: Layer.Layer<
               },
             );
             const run = runs[0];
+            const attemptId = run?.activeAttemptId;
             if (
               run?.status === "starting" &&
-              run.activeAttemptId !== null &&
+              attemptId != null &&
               messages.some(
                 (message) => message.id === run.userMessageId && message.createdBy === "agent",
               )
@@ -3870,10 +4019,11 @@ export const layer: Layer.Layer<
               admission = yield* launches.acquire(
                 run.providerInstanceId,
                 thread.delegatedFrom?.threadId ?? thread.lineage.parentThreadId ?? thread.id,
-                run.activeAttemptId,
+                attemptId,
                 input.launchSlot,
                 run.modelSelection.model,
                 thread.worktreePath === null ? undefined : path.resolve(thread.worktreePath),
+                (wait) => recordLaunchWait(run, attemptId, wait),
               );
             }
           }
