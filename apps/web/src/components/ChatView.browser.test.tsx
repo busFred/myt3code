@@ -53,7 +53,9 @@ import {
 } from "~/threadPopoutStore";
 import { moveTabToNewWindow } from "~/chatPaneActions";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
-import { createWorkspace, deleteWorkspace, openWorkspaceWindow } from "~/workspaces";
+import { createWorkspace, deleteWorkspace, editWorkspace, openWorkspaceWindow } from "~/workspaces";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { everywhereLoadedAtom } from "~/settingsWindow/everywhere/everywhereStore";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
@@ -2049,7 +2051,12 @@ it("shows one thread in the main window and in a workspace, each with its own li
   await using _app = app;
   using _windows = { [Symbol.dispose]: closeAllThreadPopouts };
   await vi.waitFor(() => expect(shownGroups()).toEqual([`*[Thread ${shared.id}]`]), FIRST_DRAW);
-  const id = createWorkspace({ name: "Tabs", projects: [] });
+  // The app reads its saved workspaces at start; a missing one closes no window before that.
+  appAtomRegistry.set(everywhereLoadedAtom, true);
+  const id = createWorkspace({
+    name: "Tabs",
+    projects: [{ key: `folder/${PROJECT_ID}`, name: "render", copies: [] }],
+  });
   const openWindow = async () => {
     await act(() => openWorkspaceWindow(id));
     return vi.waitFor(() => {
@@ -2113,6 +2120,18 @@ it("shows one thread in the main window and in a workspace, each with its own li
   );
   await vi.waitFor(() => expect(drawers()).toEqual([0, 1]), FIRST_DRAW);
   await act(() => useTerminalUiStateStore.getState().setTerminalOpen(threadRef, false));
+
+  // Hiding a thread there leaves the main window's list alone.
+  const lists = (thread: FakeThread) =>
+    [document, view.document].map((doc) =>
+      [...doc.querySelectorAll("[data-sidebar-row]")].some((row) =>
+        row.textContent.includes(thread.title),
+      ),
+    );
+  expect(lists(other)).toEqual([true, true]);
+  const threadKey = scopedThreadKey(scopeThreadRef(ENVIRONMENT_ID, other.id));
+  await act(() => editWorkspace(id, { kind: "hideThread", threadKey }));
+  await vi.waitFor(() => expect(lists(other)).toEqual([true, false]));
 
   // Closing it keeps its tabs for the next time and gives none to the main window.
   const before = shownGroups();
