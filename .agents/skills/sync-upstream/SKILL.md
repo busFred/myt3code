@@ -294,6 +294,17 @@ grep 'remindUnaskedQuestions: Schema.Boolean' packages/contracts/src/settings.ts
 vp test run apps/server/stories/QuestionReminders.story.ts packages/shared/src/unaskedQuestion.test.ts
 ```
 
+**A question card carries its own context,** so it makes sense the next morning without the chat: a
+part above the question that scrolls by itself, a large view with the same half-typed answer, and
+the answers to what the user asked meanwhile. Expect passing tests and one line for the text agents
+read:
+
+```bash
+vp test run apps/server/stories/QueueAndHolds.story.ts -t 'keeps its context|waits on shows'
+vp test run apps/server/src/mcp/toolkits/core.test.ts -t "stores a card's context"
+grep -n 'opens it the next morning and remembers nothing' apps/server/src/mcp/toolkits/message/tools.ts
+```
+
 **Dragging a tab, or a session from the list,** shows a "New window" spot at the bottom center, also in
 a maximized window. It wins over splitting the group below. Both can go to any window. Expect five
 lines or more, then two uses of the shared `tabDrag` for sessions:

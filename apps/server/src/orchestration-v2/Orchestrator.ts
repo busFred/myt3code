@@ -907,6 +907,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "secret_request.record":
     case "link_request.record":
     case "user_input_request.record":
+    case "user_input_request.context.replace":
     case "feedback_request.record":
     case "handoff_request.record":
       return command.threadId;
@@ -14209,6 +14210,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           requestId: command.requestId,
           questions: command.questions,
           responseMode: "message",
+          ...(command.context === undefined ? {} : { context: command.context }),
         },
       });
       yield* emitEvent({
@@ -14228,6 +14230,39 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     },
   );
+
+  const dispatchUserInputContextReplace = Effect.fn(
+    "orchestrationV2.dispatch.userInputContextReplace",
+  )(function* (
+    command: Extract<
+      OrchestrationV2InternalCommand,
+      { readonly type: "user_input_request.context.replace" }
+    >,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+  ) {
+    const item = yield* projectionStore
+      .getTurnItem({ threadId: command.threadId, itemId: command.turnItemId })
+      .pipe(mapDispatchError(command));
+    if (item?.type !== "user_input_request" || item.status !== "waiting") {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `Card ${command.turnItemId} is not open.`,
+      });
+    }
+    const now = yield* DateTime.now;
+    yield* emit(
+      events,
+      command,
+    )({
+      type: "turn-item.updated",
+      threadId: command.threadId,
+      ...(item.runId === null ? {} : { runId: item.runId }),
+      ...(item.nodeId === null ? {} : { nodeId: item.nodeId }),
+      occurredAt: now,
+      payload: { ...item, context: command.context, updatedAt: now },
+    });
+  });
 
   /**
    * Closes the link cards still waiting for the user. Their agent stopped
@@ -20205,6 +20240,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "user_input_request.record":
         yield* dispatchUserInputRequestRecord(command, events);
+        break;
+      case "user_input_request.context.replace":
+        yield* dispatchUserInputContextReplace(command, events);
         break;
       default:
         return yield* dispatchUnsupported(command);

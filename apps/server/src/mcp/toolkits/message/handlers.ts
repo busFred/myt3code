@@ -1,7 +1,7 @@
 import {
   CommandId,
+  isDelegatedAppThread,
   MessageId,
-  type OrchestrationV2AppThread,
   OrchestratorMcpFailure,
   RuntimeRequestId,
   ThreadId,
@@ -11,16 +11,42 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 
 import { firstLineTitle } from "../../firstLineTitle.ts";
+import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { dispatchFailure, newCommandId, readThread } from "../../threadAccess.ts";
+import { htmlRenderFailure, pageSource } from "../html/handlers.ts";
+import { splitQuestionContext } from "./questionContext.ts";
 import { MessageToolkit } from "./tools.ts";
 
 const SIDE_CHAT_TITLE_MAX = 80;
 
-/** Another agent started the thread and reads its result, on this machine or a linked one. */
-const isSubagentThread = (thread: OrchestrationV2AppThread) =>
-  thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom !== undefined;
+/** The card's first frame; the page's own height replaces it once it has loaded. */
+const PAGE_HEIGHT = 480;
+
+// Pages are stored now, so the card still shows them when their files are gone the next day.
+const storeContext = Effect.fn("MessageToolkit.storeContext")(function* (
+  threadId: ThreadId,
+  markdown: string,
+) {
+  const htmlRender = yield* HtmlRender.HtmlRender;
+  return yield* Effect.forEach(splitQuestionContext(markdown), (piece) =>
+    Effect.gen(function* () {
+      if (piece.type === "markdown") return piece;
+      const source = yield* pageSource({ path: piece.path });
+      const { heights, ...reference } = yield* htmlRender
+        .publish({ ...source, threadId, title: piece.title, height: PAGE_HEIGHT })
+        .pipe(Effect.mapError(htmlRenderFailure));
+      return {
+        type: "html" as const,
+        ...reference,
+        ...(heights === undefined
+          ? {}
+          : { heights: heights.map(([width, height]): [number, number] => [width, height]) }),
+      };
+    }),
+  );
+});
 
 const handlers = {
   send_to_user: McpToolAccess.actsAsCaller((input) =>
@@ -38,28 +64,78 @@ const handlers = {
         });
       }
       const { threads, projection } = yield* readThread();
-      if (isSubagentThread(projection.thread)) {
+      if (isDelegatedAppThread(projection.thread)) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:
             "A subagent does not ask the user. Go on with your assumption and name it in your result, or end your turn with the question: the agent that started you answers it.",
         });
       }
+      if (input.itemId !== undefined) {
+        if (input.context === undefined || input.questions !== undefined) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              "`itemId` replaces the context of a card that is still open: pass it with `context` alone. Leave it out to ask something new.",
+          });
+        }
+        const { turnItems } = (yield* readThread(undefined, ["turnItems"])).projection;
+        const card = turnItems.find((item) => item.id === input.itemId);
+        if (
+          card?.type !== "user_input_request" ||
+          card.responseMode !== "message" ||
+          card.status !== "waiting"
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message:
+              "This thread has no open card with that itemId. It may be answered or dismissed.",
+          });
+        }
+        yield* threads
+          .dispatch({
+            type: "user_input_request.context.replace",
+            commandId: yield* newCommandId(),
+            threadId: projection.thread.id,
+            turnItemId: card.id,
+            context: yield* storeContext(projection.thread.id, input.context),
+          })
+          .pipe(Effect.mapError(dispatchFailure));
+        return { itemId: card.id, message: "The card shows the new context." };
+      }
+      const { questions: asked, assumption } = input;
+      if (asked === undefined || assumption === undefined) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "A new card needs `questions` and `assumption`.",
+        });
+      }
       const random = yield* SecureRandom.SecureRandom;
       const key = yield* random.uuidV4();
       const itemId = TurnItemId.make(`turn-item:ask-user:${key}`);
-      const last = input.questions.length - 1;
-      const [first, ...rest] = input.questions.map((question, index) => ({
+      const context =
+        input.context === undefined
+          ? undefined
+          : yield* storeContext(projection.thread.id, input.context);
+      const questionContexts = yield* Effect.forEach(asked, (question) =>
+        question.context === undefined
+          ? Effect.undefined
+          : storeContext(projection.thread.id, question.context),
+      );
+      const last = asked.length - 1;
+      const [first, ...rest] = asked.map((question, index) => ({
         id: String(index),
         header: question.header ?? "Question",
         question:
           index === last
-            ? `${question.question}\n\nUntil you answer: ${input.assumption}`
+            ? `${question.question}\n\nUntil you answer: ${assumption}`
             : question.question,
-        options: (question.options ?? []).map(({ label, description }) => ({
+        options: (question.options ?? []).map(({ label, description, preview }) => ({
           label,
           description: description ?? label,
+          ...(preview === undefined ? {} : { preview }),
         })),
+        ...(questionContexts[index] === undefined ? {} : { context: questionContexts[index] }),
         ...(question.multiSelect === undefined ? {} : { multiSelect: question.multiSelect }),
       }));
       yield* threads
@@ -71,6 +147,7 @@ const handlers = {
           requestId: RuntimeRequestId.make(`ask-user:${key}`),
           turnItemId: itemId,
           questions: [first!, ...rest],
+          ...(context === undefined ? {} : { context }),
         })
         .pipe(Effect.mapError(dispatchFailure));
       return {
@@ -83,7 +160,7 @@ const handlers = {
     Effect.gen(function* () {
       const { threads, projection, scope } = yield* readThread();
       const { thread } = projection;
-      if (thread.lineage.sideChat === true || isSubagentThread(thread)) {
+      if (thread.lineage.sideChat === true || isDelegatedAppThread(thread)) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message:

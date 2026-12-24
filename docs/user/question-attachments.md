@@ -9,6 +9,8 @@ On web and desktop, close a card of the second kind with its arrow to write an o
 
 An agent that ends its reply with a question but shows no card is sent back once, so you hear of it. The thread shows a short note, and counts as finished only after that. Turn it off with **Settings → Sessions → Sending messages → Send agents back when they ask without a card**.
 
+A card can carry what you need to decide: tables, pictures, equations and pages, in a part of its own that scrolls while the question stays in view. The arrows in its header open it large, with your half-typed answer kept; `Esc` goes back. To ask something about the card first, close it with its arrow and write a message: when the agent has answered, your question and its answer are on the card too. On the phone, and in older versions of the app, the card shows without this part and can still be answered.
+
 ## Files in answers
 
 When an agent asks a question that accepts a custom answer, you can attach files or paste images alongside (or instead of) a typed response.

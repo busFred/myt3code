@@ -343,6 +343,11 @@ export interface ThreadUserInputQuestion extends Omit<
   readonly multiSelect: boolean;
 }
 
+type UserInputRequestItem = Extract<
+  OrchestrationV2ThreadProjection["turnItems"][number],
+  { readonly type: "user_input_request" }
+>;
+
 export interface ThreadPendingUserInput {
   readonly requestId: RuntimeRequestId;
   readonly createdAt: string;
@@ -350,6 +355,9 @@ export interface ThreadPendingUserInput {
   readonly responseCapability: OrchestrationV2RuntimeRequest["responseCapability"]["type"];
   readonly responseMode?: "message";
   readonly dismissible: boolean;
+  /** What the card shows above its question; each question can add its own. */
+  readonly context?: UserInputRequestItem["context"];
+  readonly replies?: UserInputRequestItem["replies"];
 }
 
 export function questionAnswerModel(
@@ -562,6 +570,8 @@ export function derivePendingThreadRequests(
         ...(item.responseMode === "message" || responseCapability === "message"
           ? { responseMode: "message" as const }
           : {}),
+        ...(item.context === undefined ? {} : { context: item.context }),
+        ...(item.replies === undefined ? {} : { replies: item.replies }),
       });
       continue;
     }

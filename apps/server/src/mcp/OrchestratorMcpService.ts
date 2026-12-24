@@ -1330,7 +1330,13 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
         .filter((line): line is string => line !== undefined)
         .join("\n");
     case "user_input_request": {
-      if (item.questionAnswer === undefined) return jsonText(item.questions);
+      if (item.questionAnswer === undefined) {
+        const context = [item, ...item.questions]
+          .flatMap((shown) => shown.context ?? [])
+          .map((part) => (part.type === "markdown" ? part.markdown : `[Page: ${part.title}]`));
+        const questions = item.questions.map(({ context: _shown, ...question }) => question);
+        return [...context, jsonText(questions)].join("\n\n");
+      }
       const attachmentsByQuestionId = Object.fromEntries(
         Object.entries(item.questionAnswer.attachmentsByQuestionId).flatMap(
           ([questionId, attachments]) =>
