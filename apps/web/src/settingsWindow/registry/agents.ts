@@ -13,6 +13,7 @@ export const AGENTS_GROUP = {
         {
           id: "accounts-agents",
           name: msg("Agents"),
+          list: true,
           settings: [{ id: "providers", name: msg("Add an account or agent") }],
         },
         {
@@ -65,6 +66,7 @@ export const AGENTS_GROUP = {
         {
           id: "skills-files",
           name: "",
+          list: true,
           settings: [
             {
               id: "skill-files",
@@ -112,6 +114,7 @@ export const AGENTS_GROUP = {
         {
           id: "instructions-files",
           name: "",
+          list: true,
           settings: [
             {
               id: "instruction-files",
@@ -130,6 +133,7 @@ export const AGENTS_GROUP = {
         {
           id: "tools-servers",
           name: msg("MCP servers"),
+          list: true,
           settings: [
             {
               id: "mcp-servers",
@@ -286,6 +290,7 @@ export const AGENTS_GROUP = {
         {
           id: "automations-scheduled",
           name: msg("Scheduled"),
+          list: true,
           settings: [
             {
               id: "scheduled-tasks",

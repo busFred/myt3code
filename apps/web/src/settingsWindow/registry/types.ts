@@ -32,6 +32,8 @@ export interface SettingsSectionDefinition {
   readonly onScreen?: Text;
   /** The sub-screen that shows its rows, when it opens without a pick. */
   readonly screen?: string;
+  /** Set when its page shows a list or files here, not a row, so search has only a link to show. */
+  readonly list?: true;
   readonly settings: readonly SettingDefinition[];
 }
 

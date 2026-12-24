@@ -35,7 +35,7 @@ export function searchShortcuts(query: string, m: Translate): readonly SettingsS
   });
 }
 
-/** The settings that match every word, best name matches first. */
+/** The settings that match every word: a page of that very name first, then the best names. */
 export function searchSettingPlaces(query: string, m: Translate): readonly SettingPlace[] {
   const wanted = normalizeSearchText(query);
   if (wanted === "") return [];
@@ -60,15 +60,17 @@ export function searchSettingPlaces(query: string, m: Translate): readonly Setti
     );
     if (!words.every((word) => text.includes(word))) return [];
     const rank =
-      name === wanted
-        ? 4
-        : name.startsWith(wanted)
-          ? 3
-          : name.includes(wanted)
-            ? 2
-            : words.every((word) => name.includes(word))
-              ? 1
-              : 0;
+      normalizeSearchText(m(place.page.name)) === wanted
+        ? 5
+        : name === wanted
+          ? 4
+          : name.startsWith(wanted)
+            ? 3
+            : name.includes(wanted)
+              ? 2
+              : words.every((word) => name.includes(word))
+                ? 1
+                : 0;
     return [{ place, index, rank }];
   })
     .toSorted((left, right) => right.rank - left.rank || left.index - right.index)

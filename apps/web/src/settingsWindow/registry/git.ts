@@ -175,6 +175,7 @@ export const GIT_GROUP = {
         {
           id: "issues-trackers",
           name: msg("Trackers"),
+          list: true,
           settings: [
             {
               id: "issue-trackers",
