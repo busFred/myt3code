@@ -259,11 +259,29 @@ vp test run apps/web/src/components/chat/ComposerPendingUserInputPanel.navigatio
 vp test run apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx -t 'after Choose'
 ```
 
-**Dragging a tab** shows a "New window" spot at the bottom center, also in a maximized window. It wins
-over splitting the group below. Expect five lines or more:
+**Dragging a tab, or a session from the list,** shows a "New window" spot at the bottom center, also in
+a maximized window. It wins over splitting the group below. Both can go to any window. Expect five
+lines or more, then two uses of the shared `tabDrag` for sessions:
 
 ```bash
 grep -n 'isOverNewWindowSpot\|newWindowSpot' apps/web/src/components/chat/threadContextDrag.ts
+grep -c 'tabDrag(window' apps/web/src/components/chat/threadContextDrag.ts
+```
+
+**No tab disappears:** when a split half has no room, its tabs stay in the strip of the shown half.
+**Lists, tabs and headers never select text**, and full screen leaves no room for window buttons.
+Expect two uses, one rule and one marker:
+
+```bash
+grep -c '<OtherPaneTabs' apps/web/src/components/ChatPaneHost.tsx
+grep -A5 '^\[data-app-sidebar\],' apps/web/src/index.css | grep -c 'user-select: none'
+grep -c 'data-window-fullscreen' apps/web/src/index.css
+```
+
+**`t3 update` asks one question** for the service and the desktop app together. Expect one line:
+
+```bash
+grep -n 'Restart the service and update the desktop app' apps/server/src/cli/update.ts
 ```
 
 **Project colors:** no two projects share a color until all 17 are used, and only the icon shows it
