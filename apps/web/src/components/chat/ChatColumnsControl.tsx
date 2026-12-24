@@ -103,7 +103,7 @@ export function ChatColumnsControl() {
             {count} × {chars}
           </span>
         </SharedTooltipTrigger>
-        <PopoverPopup {...menuProps} side="top" align="end" width="md" padding="compact">
+        <PopoverPopup {...menuProps} side="top" align="end" width="lg" padding="compact">
           <div className="flex flex-col gap-2 text-sm">
             <div className="flex items-center justify-between gap-2">
               <T>Columns</T>
