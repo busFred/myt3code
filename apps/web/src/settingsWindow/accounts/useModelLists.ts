@@ -16,7 +16,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import { useRef, useState } from "react";
 
-import { deriveProviderModelsForDisplay } from "../../components/settings/ProviderInstanceCard";
 import { toastManager } from "../../components/ui/toast";
 import {
   modelPreferencesFailure,
@@ -38,9 +37,10 @@ import {
   everywhereMachinesAtom,
   setDifferences,
 } from "../everywhere/everywhereStore";
-import { type AccountMachine, modelListChanges, resolveAccountLists } from "./accountLists";
-import { type ModelList, modelListPatch, modelsOnAnyMachine, readModelList } from "./modelLists";
-import { accountConfig, useAccountOnMachines } from "./useAccountOnMachines";
+import { modelListChanges, resolveAccountLists } from "./accountLists";
+import { accountMachines } from "./accountMachines";
+import { type ModelList, modelListPatch, modelsOnAnyMachine } from "./modelLists";
+import { useAccountOnMachines } from "./useAccountOnMachines";
 
 /** Null is "Everywhere": every machine without a list of its own. */
 export type ModelListScope = EnvironmentId | null;
@@ -56,8 +56,9 @@ const savedPreferences = (settings: ServerSettings) =>
   JSON.stringify([settings.favorites, settings.providerModelPreferences]);
 
 /**
- * One account's picker on every connected machine. Saved with the values for everywhere, which
- * also reach a machine that is off now; one with an older version is written to directly.
+ * One account's picker on every machine of the user, also those that are off. Saved with
+ * the values for everywhere, which reach a machine when it is back; one with an older version is
+ * written to directly.
  */
 export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDriverKind) {
   const gt = useGT();
@@ -79,46 +80,24 @@ export function useModelLists(instanceId: ProviderInstanceId, driver: ProviderDr
     setPending(latestPending.current);
   };
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
-  const { targets, editConfig } = useAccountOnMachines(instanceId, driver);
+  const { editConfig } = useAccountOnMachines(instanceId, driver);
 
-  const liveProvider = (environmentId: EnvironmentId) =>
-    providers
-      .get(environmentId)
-      ?.find((provider) => provider.instanceId === instanceId && provider.driver === driver);
   const settingsOf = (environmentId: EnvironmentId) =>
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
       ?.settings;
-  const machinesWith = (
-    waitingLists: ReadonlyMap<EnvironmentId, PendingList>,
-  ): ReadonlyArray<AccountMachine> =>
-    targets.flatMap((target): AccountMachine[] => {
-      const settings = settingsOf(target.environmentId);
-      if (!settings) return [];
-      const models = deriveProviderModelsForDisplay({
-        liveModels: liveProvider(target.environmentId)?.models,
-        customModels:
-          driver === "antigravity"
-            ? []
-            : readCustomModelEntries(accountConfig(target.instance).customModels),
-      });
-      const waiting = waitingLists.get(target.environmentId);
-      const isWaiting =
-        waiting !== undefined &&
-        (waiting.saves > 0 || waiting.savedAtReply === savedPreferences(settings));
-      return [
-        {
-          environmentId: target.environmentId,
-          label: target.label,
-          keepsEverywhere: everywhereMachines.some(
-            ({ id, keepsEverywhere }) => id === target.environmentId && keepsEverywhere,
-          ),
-          models,
-          list: isWaiting
-            ? waiting.list
-            : readModelList(resolveModelPreferences(settings, legacy), instanceId, models),
-        },
-      ];
-    });
+  const machinesWith = (waitingLists: ReadonlyMap<EnvironmentId, PendingList>) =>
+    accountMachines(
+      instanceId,
+      driver,
+      { environments, providers, everywhereMachines, legacy },
+      (environmentId, settings) => {
+        const waiting = waitingLists.get(environmentId);
+        return waiting !== undefined &&
+          (waiting.saves > 0 || waiting.savedAtReply === savedPreferences(settings))
+          ? waiting.list
+          : undefined;
+      },
+    );
   const { machines, everywhere, own } = resolveAccountLists(
     instanceId,
     machinesWith(pending),

@@ -107,6 +107,7 @@ export const SERVER_SETTING_TRAVEL = {
   environmentName: "here",
   requireConnectDeviceApproval: "here",
   enablePreviewTunnel: "here",
+  allowLinkedAgents: "here",
   guestSharingEnabled: "here",
   observability: "here",
   // Sign-ins, secrets and programs.

@@ -1,0 +1,615 @@
+import { linkableMachines, offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
+import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
+import {
+  type AuthAccessSnapshot,
+  AuthAccessReadScope,
+  AuthAccessWriteScope,
+  type AuthSessionId,
+  AuthSettingsWriteScope,
+  AuthStandardClientScopes,
+  CLOUD_CONNECT_SESSION_SUBJECT,
+  type EnvironmentId,
+  isNeverExpiring,
+  NON_RENEWABLE_SESSION_SUBJECTS,
+  resolveEnvironmentMachineKind,
+  type PeerLinkSummary,
+} from "@t3tools/contracts";
+import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
+import * as Predicate from "effect/Predicate";
+import { AsyncResult, Atom } from "effect/reactivity";
+
+import { environmentCatalog } from "~/connection/catalog";
+import { randomUUID } from "~/lib/utils";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { authEnvironment } from "~/state/auth";
+import {
+  forgetRemovedEnvironment,
+  readRemoved,
+  rememberRemovedEnvironment,
+} from "~/state/pairedMachineLinks";
+import { peerLinkEnvironment } from "~/state/peerLinks";
+import { setPeerLinkExpiry } from "~/state/peerLinkSessions";
+import { mintPairingCode } from "~/state/peerPairingCode";
+import { environmentPresentations } from "~/state/presentation";
+import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import { relayEnvironmentDiscovery } from "~/state/relay";
+import { serverEnvironment } from "~/state/server";
+import { environmentSession, sessionHasScope } from "~/state/session";
+import { waitForAtomValue } from "~/state/waitForAtomValue";
+
+import {
+  buildMachineList,
+  type ComputerRow,
+  isFullSession,
+  type MachineClient,
+  type MachineSource,
+} from "./machineList";
+import {
+  linkedOutcome,
+  type LinkMachine,
+  type LinkPair,
+  linkPairKey,
+  type LinkPairOutcome,
+  type LinkPairPlan,
+  planLinks,
+  runLinkPlan,
+} from "./machineLinks";
+import {
+  afterRemovalCheck,
+  isRemovalFinished,
+  type MachineRemoval,
+  type RemovalOps,
+  removalWaitsFor,
+  runRemovalOn,
+} from "./machineRemoval";
+import {
+  changeRemoval,
+  mineStore,
+  openLinksStore,
+  removalStore,
+  saidStore,
+  setLinkOpen,
+} from "./machinesStore";
+import { isBeingRemoved, removingAtom, sharedRemovalsAtom } from "./removing";
+import { SHARED_REMOVALS_KEY, sharedRemovalsToPublish } from "./sharedRemovals";
+
+const NEVER = { _tag: "never" } as const;
+const QUIET = { reportFailure: false, reportDefect: false } as const;
+const READ_TIMEOUT_MS = 12_000;
+
+const accessAtom = (environmentId: EnvironmentId) =>
+  authEnvironment.accessChanges({ environmentId, input: null });
+const linksAtom = (environmentId: EnvironmentId) =>
+  peerLinkEnvironment.list({ environmentId, input: {} });
+
+const accessSnapshotOf = (
+  result: Atom.Type<ReturnType<typeof accessAtom>>,
+): AuthAccessSnapshot | null => {
+  const event = AsyncResult.getOrElse(result, () => null);
+  return result._tag !== "Failure" && event?.type === "snapshot" ? event.payload : null;
+};
+const linksOf = (
+  result: Atom.Type<ReturnType<typeof linksAtom>>,
+): ReadonlyArray<PeerLinkSummary> | null => (result._tag === "Success" ? result.value.links : null);
+
+/** Every saved machine with its sign-ins and links, live while something reads it. */
+export const machineSourcesAtom = Atom.make((get): ReadonlyArray<MachineSource> => {
+  const local = window.desktopBridge === undefined ? null : get(localEnvironmentIdAtom);
+  const machines = [...get(environmentPresentations.presentationsAtom)].toSorted(
+    ([leftId, left], [rightId, right]) =>
+      Number(rightId === local) - Number(leftId === local) ||
+      left.entry.target.label.localeCompare(right.entry.target.label, undefined, { numeric: true }),
+  );
+  return machines.map(([environmentId, machine]) => {
+    const online = machine.connection.phase === "connected";
+    const readable =
+      online &&
+      sessionHasScope(get(environmentSession.sessionStateAtom(environmentId)), AuthAccessReadScope);
+    const holdsLinks = machine.serverConfig?.environment.capabilities.peerLinks === true;
+    return {
+      environmentId,
+      label: machine.entry.target.label,
+      kind: resolveEnvironmentMachineKind(machine.serverConfig),
+      online,
+      thisComputer: environmentId === local,
+      access: readable ? accessSnapshotOf(get(accessAtom(environmentId))) : null,
+      links: !readable ? null : holdsLinks ? linksOf(get(linksAtom(environmentId))) : [],
+    };
+  });
+}).pipe(Atom.withLabel("machines:sources"));
+
+export const machineListAtom = Atom.make((get) =>
+  buildMachineList({ sources: get(machineSourcesAtom), said: get(saidStore.atom) }),
+).pipe(Atom.withLabel("machines:list"));
+
+/** The same machines as places to link from and to. */
+export const linkMachinesAtom = Atom.make((get): ReadonlyArray<LinkMachine> => {
+  const presentations = get(environmentPresentations.presentationsAtom);
+  const addresses = new Map(
+    linkableMachines({
+      environments: [...presentations].map(([environmentId, machine]) => ({
+        ...machine,
+        environmentId,
+      })),
+      threadEnvironmentId: null,
+      links: [],
+      connect: get(relayEnvironmentDiscovery.stateValueAtom).environments,
+    }).map((machine) => [machine.environmentId, machine.urls]),
+  );
+  return get(machineSourcesAtom).map((source) => {
+    const config = presentations.get(source.environmentId)?.serverConfig;
+    const session = get(environmentSession.sessionStateAtom(source.environmentId));
+    return {
+      environmentId: source.environmentId,
+      label: source.label,
+      online: source.online,
+      full: AuthStandardClientScopes.every((scope) => sessionHasScope(session, scope)),
+      limited: AuthStandardClientScopes.some((scope) => sessionDeniesScope(session, scope)),
+      canLink:
+        offersLinkedEnvironments(config) &&
+        config?.environment.capabilities.peerLinkPairingCodes === true,
+      urls: (addresses.get(source.environmentId) ?? []).filter(carriesCredentialsSafely),
+      allUrls: addresses.get(source.environmentId) ?? [],
+      links: source.links,
+    };
+  });
+}).pipe(Atom.withLabel("machines:linkable"));
+
+/** One change at a time over every window of this app, where the browser can tell. */
+export async function exclusively(task: () => Promise<void>): Promise<void> {
+  if (typeof navigator === "undefined" || navigator.locks === undefined) return task();
+  await navigator.locks.request("t3code:machines", task);
+}
+
+/** Keeps the machines' lists live for as long as `task` runs. */
+async function withSources<A>(task: () => Promise<A>): Promise<A> {
+  const unsubscribe = appAtomRegistry.subscribe(linkMachinesAtom, () => {}, { immediate: true });
+  try {
+    return await task();
+  } finally {
+    unsubscribe();
+  }
+}
+
+const sourceOf = (environmentId: EnvironmentId) =>
+  appAtomRegistry.get(machineSourcesAtom).find((source) => source.environmentId === environmentId);
+
+/**
+ * Asks the machine for its lists again. What was known before a disconnect, or before a change
+ * this client just made, never counts as its answer.
+ */
+async function readAgain(environmentId: EnvironmentId): Promise<boolean> {
+  const access = accessAtom(environmentId);
+  const before = accessSnapshotOf(appAtomRegistry.get(access));
+  appAtomRegistry.refresh(access);
+  const fresh = await waitForAtomValue({
+    registry: appAtomRegistry,
+    atom: access,
+    predicate: (result) => {
+      const now = accessSnapshotOf(result);
+      return now !== null && now !== before;
+    },
+    timeoutMs: READ_TIMEOUT_MS,
+  });
+  if (!fresh) return false;
+  const links = linksAtom(environmentId);
+  appAtomRegistry.refresh(links);
+  return waitForAtomValue({
+    registry: appAtomRegistry,
+    atom: links,
+    predicate: (result) => result._tag !== "Initial" && !result.waiting,
+    timeoutMs: READ_TIMEOUT_MS,
+  });
+}
+
+const removalOps: RemovalOps = {
+  read: async (environmentId) => {
+    const fresh = await readAgain(environmentId);
+    const sources = appAtomRegistry.get(machineSourcesAtom);
+    return fresh ? sources : sources.filter((source) => source.environmentId !== environmentId);
+  },
+  cancelCodes: async (environmentId) => {
+    if (!(await readAgain(environmentId))) return;
+    for (const code of sourceOf(environmentId)?.access?.pairingLinks ?? []) {
+      // One waiting for approval is another device's, and gets in only when approved.
+      if (code.connectDeviceRequest !== undefined) continue;
+      await runAtomCommand(
+        appAtomRegistry,
+        authEnvironment.revokePairingLink,
+        { environmentId, input: { id: code.id } },
+        QUIET,
+      );
+    }
+  },
+  refuseAutoLink: async (environmentId, removed) => {
+    await runAtomCommand(
+      appAtomRegistry,
+      authEnvironment.setPeerLinkPreference,
+      { environmentId, input: { environmentId: removed, enabled: false } },
+      QUIET,
+    );
+  },
+  askBeforeConnect: async (environmentId) => {
+    await runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.updateSettings,
+      { environmentId, input: { patch: { requireConnectDeviceApproval: true } } },
+      QUIET,
+    );
+  },
+  unlink: async (environmentId, removed) => {
+    await runAtomCommand(
+      appAtomRegistry,
+      peerLinkEnvironment.unlink,
+      { environmentId, input: { environmentId: removed } },
+      QUIET,
+    );
+  },
+  revokeSession: async (environmentId, sessionId) => {
+    await runAtomCommand(
+      appAtomRegistry,
+      authEnvironment.revokeClient,
+      { environmentId, input: { sessionId } },
+      QUIET,
+    );
+  },
+  revokeConnectKey: async (environmentId, key) => {
+    await runAtomCommand(
+      appAtomRegistry,
+      authEnvironment.revokeConnectDevice,
+      { environmentId, input: { proofKeyThumbprint: key } },
+      QUIET,
+    );
+  },
+  revokeInvite: async (environmentId, id) => {
+    await runAtomCommand(
+      appAtomRegistry,
+      authEnvironment.revokeAppInvite,
+      { environmentId, input: { id } },
+      QUIET,
+    );
+  },
+};
+
+/** Tells the user's other devices what is still open. Failing only costs them the line. */
+async function publishRemovals(finished: ReadonlySet<string> = new Set()): Promise<void> {
+  const value = sharedRemovalsToPublish(
+    removalStore.read(),
+    appAtomRegistry.get(sharedRemovalsAtom),
+    finished,
+  );
+  const setAt = new Date().toISOString();
+  await Promise.all(
+    appAtomRegistry.get(machineSourcesAtom).map(async ({ environmentId, online }) => {
+      const session = appAtomRegistry.get(environmentSession.sessionStateAtom(environmentId));
+      if (!online || !sessionHasScope(session, AuthSettingsWriteScope)) return;
+      await runAtomCommand(
+        appAtomRegistry,
+        serverEnvironment.updateSettings,
+        {
+          environmentId,
+          input: { patch: { sharedDeviceSettings: { [SHARED_REMOVALS_KEY]: { value, setAt } } } },
+        },
+        QUIET,
+      );
+    }),
+  );
+}
+
+/** Connected machines on T3 Connect where any device of that account gets in unasked. */
+export const openToConnectAtom = Atom.make((get): ReadonlyArray<EnvironmentId> => {
+  const discovered = get(relayEnvironmentDiscovery.stateValueAtom).environments;
+  return get(machineSourcesAtom).flatMap(({ environmentId, access }) => {
+    const settings = get(serverEnvironment.configValueAtom(environmentId))?.settings;
+    const used =
+      discovered.has(environmentId) ||
+      (access?.connectDevices?.length ?? 0) > 0 ||
+      access?.clientSessions.some((session) => session.subject === CLOUD_CONNECT_SESSION_SUBJECT);
+    return used === true && settings?.requireConnectDeviceApproval === false ? [environmentId] : [];
+  });
+}).pipe(Atom.withLabel("machines:open-to-connect"));
+
+/** Whether this client's sign-in on a machine may sign others out there. */
+export const canFinishRemovalOn = (environmentId: EnvironmentId) =>
+  sourceOf(environmentId)?.online === true &&
+  sessionHasScope(
+    appAtomRegistry.get(environmentSession.sessionStateAtom(environmentId)),
+    AuthAccessWriteScope,
+  );
+
+async function closeFinishedRemovals() {
+  const finished = new Set(
+    removalStore.read().flatMap((removal) => (isRemovalFinished(removal) ? [removal.id] : [])),
+  );
+  if (finished.size > 0) {
+    removalStore.update((removals) => removals.filter(({ id }) => !finished.has(id)));
+  }
+  await publishRemovals(finished);
+}
+
+/** Goes over every machine that still waits and is connected, until no more can be done now. */
+export const finishRemovals = () =>
+  exclusively(() =>
+    withSources(async () => {
+      const failed = new Set<string>();
+      for (;;) {
+        const next = removalStore
+          .read()
+          .flatMap((removal) =>
+            removalWaitsFor(removal).map(({ environmentId }) => ({ removal, environmentId })),
+          )
+          .find(
+            ({ removal, environmentId }) =>
+              !failed.has(`${removal.id}>${environmentId}`) && canFinishRemovalOn(environmentId),
+          );
+        if (next === undefined) break;
+        const { removal, environmentId } = next;
+        const result = await runRemovalOn(removal, environmentId, removalOps).catch(() => ({
+          clean: false,
+          found: false,
+        }));
+        if (!result.clean) {
+          failed.add(`${removal.id}>${environmentId}`);
+          continue;
+        }
+        changeRemoval(removal.id, (current) =>
+          afterRemovalCheck(current, environmentId, result.found),
+        );
+        await closeFinishedRemovals();
+      }
+    }),
+  );
+
+/** Gives a removal up. What it signed out already stays signed out. */
+export function stopRemoval(id: string): void {
+  removalStore.update((removals) => removals.filter((removal) => removal.id !== id));
+  void publishRemovals(new Set([id]));
+}
+
+export interface RemovalChoice {
+  readonly name: string;
+  /** Set to remove a computer; null for a phone or another client. */
+  readonly computer: ComputerRow | null;
+  readonly clients: ReadonlyArray<MachineClient>;
+  /** Link sign-ins the user ticked by the name they carry. */
+  readonly linkNames: ReadonlyArray<string>;
+  readonly askConnect: boolean;
+}
+
+/** Starts a removal: recorded first, so nothing can link it again while it runs. */
+export function startRemoval(choice: RemovalChoice): void {
+  const sources = appAtomRegistry.get(machineSourcesAtom);
+  const computer = choice.computer?.environmentId ?? null;
+  // Only the removed computer knows for certain which link sign-ins are its own.
+  const ownLinks = sources.find((source) => source.environmentId === computer)?.links ?? [];
+  const removal: MachineRemoval = {
+    id: randomUUID(),
+    name: choice.name,
+    environmentId: computer,
+    keys: choice.clients.flatMap(({ key }) => (key === null ? [] : [key])),
+    linkNames: choice.linkNames,
+    askConnect: choice.askConnect,
+    startedAt: new Date().toISOString(),
+    machines: sources
+      .filter((source) => source.environmentId !== computer)
+      .map(({ environmentId, label }) => ({
+        environmentId,
+        label,
+        state: "waiting" as const,
+        sessionIds: [
+          ...ownLinks.flatMap((link) =>
+            link.environmentId === environmentId && link.peerSessionId !== undefined
+              ? [link.peerSessionId]
+              : [],
+          ),
+          ...choice.clients.flatMap((client) =>
+            client.key !== null
+              ? []
+              : client.places.flatMap((place): AuthSessionId[] =>
+                  place.environmentId === environmentId && place.session !== null
+                    ? [place.session.sessionId]
+                    : [],
+                ),
+          ),
+        ],
+      })),
+  };
+  removalStore.update((removals) => [
+    ...removals.filter((other) => computer === null || other.environmentId !== computer),
+    removal,
+  ]);
+  if (computer !== null) {
+    mineStore.update((mine) => mine?.filter((id) => id !== computer) ?? null);
+    openLinksStore.update((pairs) =>
+      pairs.filter(({ from, to }) => from !== computer && to !== computer),
+    );
+    void forgetRemovedMachines();
+  }
+  void publishRemovals();
+  void finishRemovals();
+}
+
+/** Drops removed computers from this window's own connections. */
+export async function forgetRemovedMachines(): Promise<void> {
+  const saved = appAtomRegistry.get(environmentPresentations.presentationsAtom);
+  for (const { environmentId } of removalStore.read()) {
+    if (environmentId === null || !saved.has(environmentId)) continue;
+    rememberRemovedEnvironment(environmentId);
+    await runAtomCommand(appAtomRegistry, environmentCatalog.remove, environmentId, QUIET);
+  }
+}
+
+/** Why the linking machine refused, in its own words. The request layer wraps its answer. */
+function failureDetail(error: unknown): string | null {
+  let current = error;
+  for (let depth = 0; depth < 5 && Predicate.isObject(current); depth += 1) {
+    if (Predicate.isTagged(current, "EnvironmentPeerLinkFailedError")) {
+      return Predicate.hasProperty(current, "detail") && typeof current.detail === "string"
+        ? current.detail
+        : null;
+    }
+    current = Predicate.hasProperty(current, "cause") ? current.cause : undefined;
+  }
+  return null;
+}
+
+/**
+ * Makes `pair.from` able to work on `pair.to`, with a code this client mints there itself.
+ * `automatic` respects a link the user once turned off on that machine; a click does not.
+ */
+async function linkPair(pair: LinkPair, automatic: boolean): Promise<LinkPairOutcome> {
+  const target = appAtomRegistry
+    .get(linkMachinesAtom)
+    .find((machine) => machine.environmentId === pair.to);
+  const [url, ...alternateUrls] = target?.urls ?? [];
+  if (target === undefined || url === undefined) {
+    return { kind: "blocked", reason: "no_address" };
+  }
+  const minted = await runAtomCommand(
+    appAtomRegistry,
+    mintPairingCode,
+    {
+      environmentId: pair.to,
+      input: { access: "full-access", lifetime: NEVER, automatic: true },
+    },
+    QUIET,
+  );
+  if (minted._tag !== "Success") return { kind: "failed", detail: null };
+  const linked = await runAtomCommand(
+    appAtomRegistry,
+    authEnvironment.linkUnlessLinked,
+    {
+      environmentId: pair.from,
+      input: {
+        url,
+        ...(alternateUrls.length === 0 ? {} : { alternateUrls }),
+        expectedEnvironmentId: pair.to,
+        expectedLabel: target.label,
+        pairingCode: minted.value.credential,
+        access: "full-access",
+        ...(automatic ? { automatic: true as const } : {}),
+      },
+    },
+    QUIET,
+  );
+  if (linked._tag !== "Success" || linked.value.alreadyLinked) {
+    await runAtomCommand(
+      appAtomRegistry,
+      authEnvironment.revokePairingLink,
+      { environmentId: pair.to, input: { id: minted.value.id } },
+      QUIET,
+    );
+  }
+  appAtomRegistry.refresh(linksAtom(pair.from));
+  appAtomRegistry.refresh(peerLinkEnvironment.names({ environmentId: pair.from, input: {} }));
+  // Its message names the machines only; any other failure may carry the code.
+  return linked._tag === "Success"
+    ? linkedOutcome(linked.value.link, Date.now())
+    : { kind: "failed", detail: failureDetail(squashAtomCommandFailure(linked)) };
+}
+
+async function keepLink(pair: LinkPair, link: PeerLinkSummary): Promise<LinkPairOutcome> {
+  const outcome = await setPeerLinkExpiry(pair.from, link, NEVER);
+  return outcome.kind === "done" ? { kind: "done" } : { kind: "failed", detail: null };
+}
+
+/** Runs `plan` and remembers what did not work, for `retryOpenLinks`. */
+export const runLinks = (
+  plan: ReadonlyArray<LinkPairPlan>,
+  onOutcome: (pair: LinkPair, outcome: LinkPairOutcome) => void,
+  automatic = false,
+) =>
+  exclusively(() =>
+    withSources(() =>
+      runLinkPlan({
+        plan,
+        link: (pair) => linkPair(pair, automatic),
+        keep: keepLink,
+        isRemoving: isBeingRemoved,
+        onOutcome: (pair, outcome) => {
+          setLinkOpen(
+            pair,
+            outcome.kind === "failed" ||
+              (outcome.kind === "blocked" && outcome.reason === "offline"),
+          );
+          onOutcome(pair, outcome);
+        },
+      }),
+    ),
+  );
+
+/** Tries the links left open again. Only machines that are connected now are asked. */
+export async function retryOpenLinks(automatic: boolean): Promise<void> {
+  const open = new Set(openLinksStore.read().map(linkPairKey));
+  if (open.size === 0) return;
+  await withSources(async () => {
+    const ids = openLinksStore.read().flatMap(({ from, to }) => [from, to]);
+    await listsLoaded(ids);
+    const plan = planLinks({
+      machines: appAtomRegistry.get(linkMachinesAtom),
+      chosen: new Set(ids),
+      removing: appAtomRegistry.get(removingAtom),
+    });
+    const planned = new Set(plan.map(linkPairKey));
+    // Made meanwhile by something else.
+    for (const pair of openLinksStore.read()) {
+      if (!planned.has(linkPairKey(pair))) setLinkOpen(pair, false);
+    }
+    await runLinks(
+      plan.filter(
+        (step) =>
+          open.has(linkPairKey(step)) && !(step.action === "none" && step.blocked === "offline"),
+      ),
+      () => {},
+      automatic,
+    );
+  });
+}
+
+/** Waits until each connected machine among `ids` has said what it links to. */
+export const listsLoaded = (ids: ReadonlyArray<EnvironmentId>) =>
+  waitForAtomValue({
+    registry: appAtomRegistry,
+    atom: machineSourcesAtom,
+    predicate: (sources) =>
+      sources.every(
+        (source) => !ids.includes(source.environmentId) || !source.online || source.links !== null,
+      ),
+    timeoutMs: READ_TIMEOUT_MS,
+  });
+
+/** Gives a client's sign-ins no end. Desktop and T3 Connect ones keep their own lifetimes. */
+export async function keepSignedIn(clients: ReadonlyArray<MachineClient>): Promise<void> {
+  for (const { places } of clients) {
+    for (const { environmentId, session } of places) {
+      if (
+        session === null ||
+        isNeverExpiring(session.expiresAt) ||
+        NON_RENEWABLE_SESSION_SUBJECTS.includes(session.subject) ||
+        !isFullSession(session)
+      ) {
+        continue;
+      }
+      await runAtomCommand(
+        appAtomRegistry,
+        authEnvironment.renewClient,
+        {
+          environmentId,
+          input: {
+            sessionId: session.sessionId,
+            lifetime: NEVER,
+            expectedSubject: session.subject,
+          },
+        },
+        QUIET,
+      );
+    }
+  }
+}
+
+/** The user added a computer on purpose, so an earlier removal here no longer counts. */
+export function confirmMine(ids: ReadonlyArray<EnvironmentId>): void {
+  for (const id of ids) if (readRemoved().includes(id)) forgetRemovedEnvironment(id);
+  mineStore.update((mine) => [...new Set([...(mine ?? []), ...ids])]);
+}

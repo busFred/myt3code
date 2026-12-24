@@ -65,6 +65,20 @@ model.
   the same environment replaces the pending one; creating, revoking and taking run one at a time.
   Invite changes reach the access stream as a fresh snapshot, because older clients cannot decode a
   new event type.
+- **"My machines" is a view, not a membership.** No server knows a list of trusted machines. The
+  settings window builds it from what each connected machine reports to a client with
+  `access:read`, and every change is that client using its own sessions on today's routes
+  ([`settingsWindow/machines`](../../apps/web/src/settingsWindow/machines)). `proofKeyThumbprint`
+  on a listed session groups one device's sign-ins across machines; it proves the same key, not
+  whose device it is. Which computer an unproven client is on is the user's word, kept on that
+  device, and only changes where the row is shown.
+- **A removal is finished by the client that started it.** It keeps the record on its own device
+  and counts a machine as done only after reading that machine's lists again. The copy in
+  `sharedDeviceSettings` can be written or erased by any machine, so other clients only show it
+  and stop linking that machine by themselves; acting on it takes a click. When a waiting machine
+  is done, the others are read once more, since the removed one could come back through it.
+  Without `requireConnectDeviceApproval` a removed T3 Connect device signs straight back in, so
+  the removal offers to turn it on.
 - **WebSocket tickets and per-RPC authorization.** Bearer and DPoP clients mint short-lived tickets
   over authenticated HTTP so long-lived tokens never appear in socket URLs. DPoP RPC tickets stay
   proof-key bound at upgrade. A successful handshake grants no extra authority: every RPC declares
