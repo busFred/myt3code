@@ -1195,6 +1195,18 @@ export interface DesktopBridge {
   onThreadPopoutBounds?: (
     listener: (name: string, bounds: ThreadPopoutBounds) => void,
   ) => () => void;
+  /**
+   * Opens the settings window at one of its places, such as `/settings-window/look-chat`, or
+   * brings it forward. Missing in versions whose settings are a page of the main window.
+   */
+  openSettingsWindow?: (path?: string) => Promise<void>;
+  /** In the settings window: hears where a link in another window wants it to go. */
+  onSettingsWindowNavigate?: (listener: (path: string) => void) => () => void;
+  /** In the settings window: whether closing it now would lose edits. */
+  setSettingsWindowUnsaved?: (unsaved: boolean) => Promise<void>;
+  /** In the settings window: closing it, or quitting, waits for `answerSettingsWindowClose`. */
+  onSettingsWindowClose?: (listener: () => void) => () => void;
+  answerSettingsWindowClose?: (proceed: boolean) => Promise<void>;
   /** Whether the app is quitting, so a window that closes was not closed by the user. */
   isQuitting?: () => boolean;
   /**

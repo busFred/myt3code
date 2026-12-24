@@ -281,6 +281,7 @@ function layerTest(input: {
     rememberServiceConnection: Effect.die("unexpected service connection change"),
     get: Effect.sync(() => desktopSettings),
     load: Effect.sync(() => desktopSettings),
+    setSettingsWindowBounds: () => Effect.die("unexpected settings window bounds update"),
     setMainWindowBounds: (bounds, isMaximized) =>
       Effect.gen(function* () {
         if (input.beforeMainWindowBoundsUpdate) {
@@ -337,6 +338,8 @@ function layerTest(input: {
         ? Ref.get(input.mainWindow)
         : Effect.succeedSome(input.focusedWindow),
     setMain: (window) => Ref.set(input.mainWindow, Option.some(window)),
+    settings: Effect.succeedNone,
+    setSettings: () => Effect.void,
     clearMain: () => Ref.set(input.mainWindow, Option.none()),
     prepareReveal: () => Effect.succeed(false),
     reveal: (window) => Effect.sync(() => input.onReveal?.(window)),

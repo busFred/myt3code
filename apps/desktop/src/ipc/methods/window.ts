@@ -622,16 +622,11 @@ export const revealWindow = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.REVEAL_WINDOW_CHANNEL,
   payload: Schema.Undefined,
   result: Schema.Void,
-  handler: Effect.fn("desktop.ipc.window.revealWindow")(function* (_input, event) {
+  // The settings window asks too, to show something in the main one.
+  handler: Effect.fn("desktop.ipc.window.revealWindow")(function* () {
     const electronWindow = yield* ElectronWindow.ElectronWindow;
     const window = yield* electronWindow.main;
-    if (
-      event === undefined ||
-      Option.isNone(window) ||
-      window.value.webContents.id !== event.sender.id
-    ) {
-      return;
-    }
+    if (Option.isNone(window)) return;
     yield* electronWindow.reveal(window.value);
   }),
 });
@@ -642,6 +637,42 @@ export const allowThreadPopout = DesktopIpc.makeIpcMethod({
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.window.allowThreadPopout")(function* ({ name, bounds }) {
     yield* (yield* DesktopWindow.DesktopWindow).allowThreadPopout(name, bounds);
+  }),
+});
+
+export const openSettingsWindow = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.OPEN_SETTINGS_WINDOW_CHANNEL,
+  payload: Schema.UndefinedOr(Schema.String),
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.openSettingsWindow")(function* (path) {
+    yield* (yield* DesktopWindow.DesktopWindow).openSettings(path);
+  }),
+});
+
+const sentBySettingsWindow = Effect.fnUntraced(function* (
+  event: DesktopIpc.DesktopIpcInvokeEvent | undefined,
+) {
+  const window = yield* (yield* ElectronWindow.ElectronWindow).settings;
+  return Option.isSome(window) && window.value.webContents.id === event?.sender.id;
+});
+
+export const setSettingsWindowUnsaved = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.SET_SETTINGS_WINDOW_UNSAVED_CHANNEL,
+  payload: Schema.Boolean,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.setSettingsWindowUnsaved")(function* (unsaved, event) {
+    if (!(yield* sentBySettingsWindow(event))) return;
+    yield* (yield* DesktopWindow.DesktopWindow).setSettingsUnsaved(unsaved);
+  }),
+});
+
+export const answerSettingsWindowClose = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.ANSWER_SETTINGS_WINDOW_CLOSE_CHANNEL,
+  payload: Schema.Boolean,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.answerSettingsWindowClose")(function* (proceed, event) {
+    if (!(yield* sentBySettingsWindow(event))) return;
+    yield* (yield* DesktopWindow.DesktopWindow).answerSettingsClose(proceed);
   }),
 });
 
