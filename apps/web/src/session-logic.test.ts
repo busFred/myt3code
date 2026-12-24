@@ -1074,6 +1074,13 @@ describe("native provider presentation in the v2 timeline", () => {
     const next = deriveTimelineEntriesFromVisibleTurnItemsWithState(nextInput, previous);
     expect(next.entries).toEqual(deriveTimelineEntriesFromVisibleTurnItems(nextInput));
     expect(next.entries).toHaveLength(1);
+    // The card doesn't say who answered, so an agent's answer keeps its own message.
+    expect(
+      deriveTimelineEntriesFromVisibleTurnItems({
+        ...input,
+        visibleTurnItems: [visible(question), visible({ ...reply, createdBy: "agent" })],
+      }).map((entry) => entry.kind),
+    ).toEqual(["work", "message"]);
     const replyFirst = { ...input, visibleTurnItems: [visible(reply)] };
     const replyProjection = deriveTimelineEntriesFromVisibleTurnItemsWithState(replyFirst);
     const questionAfterReply = {

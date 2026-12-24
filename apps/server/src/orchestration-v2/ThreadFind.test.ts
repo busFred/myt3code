@@ -373,6 +373,29 @@ describe("V2 thread find", () => {
       ]);
       for (const query of ["zorblatt", "quixmorn"])
         assert.equal((yield* projection.searchThread({ threadId, query })).totalMatches, 1, query);
+
+      // An agent's answer also shows as its own message.
+      const answer = item("async-answer:question-2", 5, "flarnish please", "user_message");
+      assert(answer.type === "user_message");
+      yield* putItems([
+        {
+          ...card,
+          ...item("question-2", 4, ""),
+          type: "user_input_request",
+          requestId: RuntimeRequestId.make("question-2"),
+          questions: [],
+          questionAnswer: {
+            requestId: "question-2",
+            answers: { q: "flarnish please" },
+            attachmentsByQuestionId: {},
+          },
+        },
+        { ...answer, createdBy: "agent" },
+      ]);
+      assert.equal(
+        (yield* projection.searchThread({ threadId, query: "flarnish" })).totalMatches,
+        2,
+      );
     }).pipe(Effect.provide(layerTest)),
   );
 

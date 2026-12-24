@@ -7090,6 +7090,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         shell === null ||
         shell.archivedAt !== null ||
         shell.settledOverride === "settled" ||
+        // Automatic settlement never closes a thread the user reopened.
+        (command.type === "thread.auto-settle" && shell.settledOverride === "active") ||
         threadShellNeedsUser(shell) ||
         [
           shell.createdAt,
@@ -14039,7 +14041,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             );
           if (
             Option.isSome(activeSession) &&
-            activeSession.value.providerSession.capabilities.turns.supportsActiveSteering
+            activeSession.value.providerSession.capabilities.turns.supportsActiveSteering &&
+            // An agent's steer is refused while the turn waits on a live question.
+            (command.creationSource !== "mcp" ||
+              liveQuestionRequestIds({
+                runtimeRequests: (yield* projectionStore
+                  .getThreadRecords(command.threadId, ["runtimeRequests"], {
+                    runtimeRequestStatuses: ["pending"],
+                  })
+                  .pipe(mapDispatchError(command))).runtimeRequests,
+                providerTurns: [activeProviderTurn],
+              }).length === 0)
           ) {
             dispatchMode = { type: "steer_active", targetRunId: activeRun.id };
           }

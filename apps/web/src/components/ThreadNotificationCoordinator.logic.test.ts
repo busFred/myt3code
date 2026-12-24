@@ -1,8 +1,9 @@
-import { EnvironmentId, RunId, RuntimeRequestId } from "@t3tools/contracts";
+import { EnvironmentId, RunId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { makeThreadFixture } from "../test-fixtures";
 import {
+  blockingSubagentRequest,
   createThreadNotificationGate,
   isSnoozedForNotification,
   RELEASED_COMPLETION_GRACE_MS,
@@ -68,6 +69,15 @@ describe("createThreadNotificationGate", () => {
     observe(working);
     observe(completed(1));
     expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("a finish wins over a card that arrives with it", () => {
+    const { notify, observe } = harness();
+    const card = { attention: "input:card", requestId: "card" };
+    observe(working);
+    observe({ ...completed(1), ...card });
+    observe({ ...completed(1), ...card });
+    expect(notify.mock.calls).toEqual([["thread", "completion"]]);
   });
 
   it("notifies each newer completion immediately", () => {
@@ -191,6 +201,7 @@ it("a question the agent doesn't wait on hides neither a finished nor a failed r
         },
       },
       null,
+      null,
     );
     return [shown, finished];
   };
@@ -198,4 +209,36 @@ it("a question the agent doesn't wait on hides neither a finished nor a failed r
   expect(statusOf("completed", false)).toEqual(["input", true]);
   expect(statusOf("failed", false)).toEqual(["failed", false]);
   expect(statusOf("completed", true)).toEqual(["input", false]);
+
+  // The same card in a side chat, which only reaches the parent as a request.
+  const base = makeThreadFixture().source;
+  const parent = {
+    ...base,
+    status: "completed" as const,
+    latestRunId: RunId.make("run"),
+    latestRunRequestedAt: base.createdAt,
+    latestRunCompletedAt: base.createdAt,
+  };
+  const environmentId = EnvironmentId.make("env");
+  for (const blocking of [false, true]) {
+    const sideChat = {
+      ...base,
+      id: ThreadId.make("side"),
+      lineage: {
+        rootThreadId: base.id,
+        parentThreadId: base.id,
+        relationshipToParent: "fork" as const,
+        sideChat: true,
+      },
+      pendingRuntimeRequest: {
+        id: RuntimeRequestId.make("side-card"),
+        kind: "user_input" as const,
+        createdAt: base.createdAt,
+        blocking,
+      },
+    };
+    const waitsFor = blockingSubagentRequest([parent, sideChat], parent.id, "user_input");
+    const shown = resolveNotificationStatus(environmentId, parent, "user_input", waitsFor);
+    expect([shown.status, shown.finished]).toEqual(["input", !blocking]);
+  }
 });

@@ -1,4 +1,5 @@
-import type { EnvironmentId, OrchestrationV2ThreadShell } from "@t3tools/contracts";
+import { pendingSubagentRequestsByThread } from "@t3tools/client-runtime/state/threads";
+import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import {
   type PendingSubagentRequest,
   presentThreadShell,
@@ -27,6 +28,30 @@ export interface ThreadNotificationObservation {
   readonly backgroundWake: boolean;
 }
 
+/** `request` without the side chats' and subagents' questions that hold nothing up. */
+export function blockingSubagentRequest(
+  threads: ReadonlyArray<OrchestrationV2ThreadShell>,
+  threadId: ThreadId,
+  request: PendingSubagentRequest | null,
+): PendingSubagentRequest | null {
+  const asksWithoutWaiting = (thread: OrchestrationV2ThreadShell) =>
+    thread.pendingRuntimeRequest?.blocking === false;
+  if (
+    request !== "user_input" ||
+    !threads.some(
+      (thread) => thread.lineage.parentThreadId === threadId && asksWithoutWaiting(thread),
+    )
+  ) {
+    return request;
+  }
+  const left = pendingSubagentRequestsByThread(
+    threads.map((thread) =>
+      asksWithoutWaiting(thread) ? { ...thread, pendingRuntimeRequest: null } : thread,
+    ),
+  );
+  return left.has(threadId) ? request : null;
+}
+
 /**
  * What a thread notifies about. A question the agent doesn't wait on stays open after the run ends,
  * so the run's own ending counts beside it: `finished` announces it, and a failure replaces it.
@@ -35,9 +60,11 @@ export function resolveNotificationStatus(
   environmentId: EnvironmentId,
   shell: OrchestrationV2ThreadShell,
   subagentRequest: PendingSubagentRequest | null,
+  /** What of `subagentRequest` holds work up, from `blockingSubagentRequest`. */
+  blockingRequest: PendingSubagentRequest | null,
 ) {
-  const statusOf = (raw: OrchestrationV2ThreadShell) => {
-    const thread = presentThreadShell(environmentId, raw, subagentRequest);
+  const statusOf = (raw: OrchestrationV2ThreadShell, request: PendingSubagentRequest | null) => {
+    const thread = presentThreadShell(environmentId, raw, request);
     const status = resolveThreadListStatus(thread);
     return {
       thread,
@@ -45,11 +72,13 @@ export function resolveNotificationStatus(
         status === "ready" && thread.latestRun?.status === "failed" ? ("failed" as const) : status,
     };
   };
-  const { thread, status } = statusOf(shell);
-  const outcome: ThreadListStatus =
+  const { thread, status } = statusOf(shell, subagentRequest);
+  const outcome: ThreadListStatus = statusOf(
     shell.pendingRuntimeRequest?.blocking === false
-      ? statusOf({ ...shell, pendingRuntimeRequest: null }).status
-      : status;
+      ? { ...shell, pendingRuntimeRequest: null }
+      : shell,
+    blockingRequest,
+  ).status;
   return {
     thread,
     status: outcome === "failed" || outcome === "limited" ? outcome : status,
@@ -137,12 +166,12 @@ export function createThreadNotificationGate<Key>(
       if (!prior || silenced) skip(key, next.completedAt);
       const fresh = attend(key, prior, next);
       if (!prior || options.archived) return;
-      if (fresh) {
-        notify(key, "input");
-        return;
-      }
       const at = next.completedAt;
-      if (!next.settled || at === null || at <= (handled.get(key) ?? -Infinity)) return;
+      const finished = next.settled && at !== null && at > (handled.get(key) ?? -Infinity);
+      // Only a card nothing waits on can come with a finish, which then says more. A wake's finish
+      // may not be the last word yet.
+      if (fresh && (!finished || next.backgroundWake)) notify(key, "input");
+      if (!finished) return;
       if (next.backgroundWake) {
         release(key, at);
         return;
