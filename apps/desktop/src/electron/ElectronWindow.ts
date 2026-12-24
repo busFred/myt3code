@@ -123,6 +123,9 @@ export class ElectronWindow extends Context.Service<
     readonly currentMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly focusedMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly setMain: (window: Electron.BrowserWindow) => Effect.Effect<void>;
+    /** The settings window: the app's own page in a window of its own, trusted like the main one. */
+    readonly settings: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
+    readonly setSettings: (window: Electron.BrowserWindow) => Effect.Effect<void>;
     readonly clearMain: (window: Option.Option<Electron.BrowserWindow>) => Effect.Effect<void>;
     readonly prepareReveal: (window: Electron.BrowserWindow) => Effect.Effect<boolean>;
     readonly reveal: (window: Electron.BrowserWindow) => Effect.Effect<void>;
@@ -152,6 +155,7 @@ export const make = Effect.gen(function* () {
   const captureRevealWindows = new Set<number>();
   yield* Effect.addFinalizer(() => Effect.sync(() => windowsForegroundFocus?.close()));
   const mainWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+  const settingsWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
   const auxiliaryWindows = new WeakSet<Electron.BrowserWindow>();
   const titleBarOverlayWindows = new WeakSet<Electron.BrowserWindow>();
 
@@ -273,6 +277,15 @@ export const make = Effect.gen(function* () {
     focusedMainOrFirst,
     setMain: Effect.fn("ElectronWindow.setMain")(function (window) {
       return Ref.set(mainWindowRef, Option.some(window));
+    }),
+    settings: Effect.gen(function* () {
+      const settings = yield* Ref.get(settingsWindowRef);
+      return Option.isSome(settings) && !(yield* isWindowDestroyed(settings.value))
+        ? settings
+        : Option.none<Electron.BrowserWindow>();
+    }),
+    setSettings: Effect.fn("ElectronWindow.setSettings")(function (window) {
+      return Ref.set(settingsWindowRef, Option.some(window));
     }),
     clearMain: Effect.fn("ElectronWindow.clearMain")(function (window) {
       return Ref.update(mainWindowRef, (current) => {

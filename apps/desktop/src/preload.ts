@@ -161,6 +161,21 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ...(bounds === undefined ? {} : { bounds }),
     }),
   revealThreadPopout: (name) => ipcRenderer.invoke(IpcChannels.REVEAL_THREAD_POPOUT_CHANNEL, name),
+  openSettingsWindow: (path) => ipcRenderer.invoke(IpcChannels.OPEN_SETTINGS_WINDOW_CHANNEL, path),
+  onSettingsWindowNavigate: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, path: string) => listener(path);
+    ipcRenderer.on(IpcChannels.SETTINGS_WINDOW_NAVIGATE_CHANNEL, handler);
+    return () => ipcRenderer.removeListener(IpcChannels.SETTINGS_WINDOW_NAVIGATE_CHANNEL, handler);
+  },
+  setSettingsWindowUnsaved: (unsaved) =>
+    ipcRenderer.invoke(IpcChannels.SET_SETTINGS_WINDOW_UNSAVED_CHANNEL, unsaved),
+  onSettingsWindowClose: (listener) => {
+    const handler = () => listener();
+    ipcRenderer.on(IpcChannels.SETTINGS_WINDOW_CLOSE_CHANNEL, handler);
+    return () => ipcRenderer.removeListener(IpcChannels.SETTINGS_WINDOW_CLOSE_CHANNEL, handler);
+  },
+  answerSettingsWindowClose: (proceed) =>
+    ipcRenderer.invoke(IpcChannels.ANSWER_SETTINGS_WINDOW_CLOSE_CHANNEL, proceed),
   onThreadPopoutBounds: (listener) => {
     const wrappedListener = (
       _event: Electron.IpcRendererEvent,

@@ -243,7 +243,10 @@ export const make = Effect.gen(function* () {
       runMenuEffect("reinstall-current-version", reinstallWithConfirmation());
     };
     const settingsClick = () => {
-      runMenuEffect("open-settings", dispatchMenuAction("open-settings"));
+      runMenuEffect(
+        "open-settings",
+        Effect.flatMap(DesktopWindow.DesktopWindow, (window) => window.openSettings()),
+      );
     };
     const pasteAsTextClick = (
       _item: Electron.MenuItem,

@@ -64,6 +64,11 @@ import { watchMacKeyHold } from "./MacKeyHold.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
+import {
+  makeSettingsWindow,
+  SETTINGS_WINDOW_MIN_SIZE,
+  SETTINGS_WINDOW_SIZE,
+} from "./SettingsWindow.ts";
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
 import { renderHtml } from "../DesktopHtml.ts";
@@ -177,6 +182,12 @@ export class DesktopWindow extends Context.Service<
     readonly revealThreadPopout: (name: string) => Effect.Effect<void>;
     /** The open thread pop-out window that was admitted under `name`. */
     readonly threadPopout: (name: string) => Effect.Effect<Option.Option<Electron.BrowserWindow>>;
+    /** Opens the settings window at a place in it, or brings it forward. */
+    readonly openSettings: (path?: string) => Effect.Effect<void, DesktopWindowError>;
+    readonly setSettingsUnsaved: (unsaved: boolean) => Effect.Effect<void>;
+    readonly answerSettingsClose: (proceed: boolean) => Effect.Effect<void>;
+    /** False when the user keeps the settings window, and so the app, open for unsaved edits. */
+    readonly confirmSettingsClose: Effect.Effect<boolean>;
     readonly runMainContentsCommand: (command: MainWindowContentsCommand) => Effect.Effect<void>;
     readonly syncAppearance: Effect.Effect<void>;
   }
@@ -700,6 +711,10 @@ export const make = Effect.gen(function* () {
   const threadPopouts = new Map<string, Electron.BrowserWindow>();
   // The theme as of the last sync, for the title bar of a pop-out opened after it.
   let shouldUseDarkColors = false;
+  let settingsWebContentsId: number | undefined;
+  // Links, context menu and quit shortcut of another window with the app's page, as the main
+  // window has them.
+  let dressAppWindow = (_window: Electron.BrowserWindow): void => {};
 
   const dismissConnectingSplash = Effect.gen(function* () {
     const splash = yield* Ref.getAndSet(splashWindowRef, Option.none());
@@ -1153,6 +1168,11 @@ export const make = Effect.gen(function* () {
         void runPromise(electronApp.quit);
       },
     });
+    dressAppWindow = (appWindow) => {
+      installContextMenu(appWindow, appWindow.webContents);
+      appWindow.webContents.setWindowOpenHandler(openWebLink);
+      appWindow.webContents.on("before-input-event", quitShortcutHandler);
+    };
     window.webContents.on("did-create-window", (popout, { frameName, options }) => {
       threadPopouts.set(frameName, popout);
       const { x, y, width = 0, height = 0 } = options;
@@ -1557,6 +1577,7 @@ export const make = Effect.gen(function* () {
       {
         desktopOrigin: getDesktopOrigin(environment.isDevelopment),
         mainWebContentsId: window.webContents.id,
+        settingsWebContentsId: () => settingsWebContentsId,
         clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
         devServerOrigin: Option.getOrUndefined(
           Option.map(environment.devServerUrl, (url) => url.origin),
@@ -1734,6 +1755,104 @@ export const make = Effect.gen(function* () {
     yield* dispatch;
   });
 
+  let pendingSettingsBoundsSave: Fiber.Fiber<void> | undefined;
+  const settingsWindow = makeSettingsWindow({
+    applicationUrl: getDesktopUrl(environment.isDevelopment),
+    initialBounds: Effect.gen(function* () {
+      const saved = (yield* desktopSettings.get).settingsWindowBounds;
+      const main = yield* electronWindow.main;
+      const displays = readDisplayBoundsOrEmpty();
+      if (saved !== null && displays.some((display) => windowFitsWithinDisplay(saved, display))) {
+        return saved;
+      }
+      const home = Option.isSome(main)
+        ? displayMatching(main.value.getBounds(), readDisplayWorkAreasOrEmpty())
+        : undefined;
+      const width = Math.min(SETTINGS_WINDOW_SIZE.width, home?.width ?? Infinity);
+      const height = Math.min(SETTINGS_WINDOW_SIZE.height, home?.height ?? Infinity);
+      return home === undefined
+        ? { width, height }
+        : {
+            x: Math.round(home.x + (home.width - width) / 2),
+            y: Math.round(home.y + (home.height - height) / 2),
+            width,
+            height,
+          };
+    }),
+    create: Effect.fnUntraced(function* (bounds) {
+      shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
+      const window = yield* electronWindow.create(
+        {
+          ...bounds,
+          minWidth: SETTINGS_WINDOW_MIN_SIZE.width,
+          minHeight: SETTINGS_WINDOW_MIN_SIZE.height,
+          show: false,
+          autoHideMenuBar: true,
+          backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
+          ...getIconOption(yield* assets.iconPaths, environment.platform),
+          title: m(msg("Settings")),
+          ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
+          webPreferences: {
+            preload: environment.preloadPath,
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+          },
+        },
+        { auxiliary: true },
+      );
+      // Desktop IPC answers this window from here on, so its page can start.
+      yield* electronWindow.setSettings(window);
+      settingsWebContentsId = window.webContents.id;
+      yield* rendererHistory.register(window.webContents, { surface: "settings" });
+      const applicationUrl = getDesktopUrl(environment.isDevelopment);
+      window.webContents.on("will-navigate", (event, url) => {
+        if (isSameOriginRendererNavigation({ applicationUrl, navigationUrl: url })) return;
+        event.preventDefault();
+        if (Option.isSome(ElectronShell.parseSafeExternalUrl(url))) {
+          void runPromise(electronShell.openExternal(url));
+        }
+      });
+      window.webContents.on("before-input-event", (_event, input) => {
+        // Cmd/Ctrl+W reaches the page, which closes the window.
+        window.webContents.setIgnoreMenuShortcuts(
+          (environment.platform === "darwin" ? input.meta : input.control) &&
+            !input.alt &&
+            !input.shift &&
+            input.key.toLowerCase() === "w",
+        );
+      });
+      window.webContents.on("zoom-changed", (_event, direction) => {
+        window.webContents.setZoomLevel(
+          window.webContents.getZoomLevel() + (direction === "in" ? 0.5 : -0.5),
+        );
+      });
+      dressAppWindow(window);
+      if (environment.platform === "darwin") syncMacosWindowButtons(window);
+      return window;
+    }),
+    saveBounds: (bounds, last) => {
+      const normalized = DesktopAppSettings.normalizeMainWindowBounds(bounds);
+      if (normalized === null) return;
+      if (pendingSettingsBoundsSave !== undefined) {
+        runFork(Fiber.interrupt(pendingSettingsBoundsSave));
+      }
+      pendingSettingsBoundsSave = runFork(
+        Effect.sleep(last ? 0 : MAIN_WINDOW_BOUNDS_PERSIST_DEBOUNCE_MS).pipe(
+          Effect.andThen(desktopSettings.setSettingsWindowBounds(normalized)),
+          Effect.asVoid,
+          Effect.catch((error) =>
+            logWindowWarning("failed to persist settings window bounds", {
+              message: error.message,
+            }),
+          ),
+        ),
+      );
+    },
+    reveal: (window) => electronWindow.reveal(window),
+    isQuitting: () => Effect.runSyncWith(context)(Ref.get(desktopState.quitting)),
+  });
+
   const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
   yield* powerMonitor.onSimpleEvent("resume", () => {
     runFork(dispatchRendererEvent(SYSTEM_RESUME_CHANNEL, undefined, { reveal: false }));
@@ -1820,6 +1939,15 @@ export const make = Effect.gen(function* () {
       const popout = yield* Effect.sync(() => threadPopouts.get(name));
       return Option.filter(Option.fromNullishOr(popout), (open) => !open.isDestroyed());
     }),
+    openSettings: Effect.fn("desktop.window.openSettings")(function* (path) {
+      if (yield* Ref.get(desktopState.quitting)) return;
+      // Its page signs in with the local server, like the main window's.
+      if (yield* waitingForBackend) return;
+      yield* settingsWindow.open(path);
+    }),
+    setSettingsUnsaved: settingsWindow.setUnsaved,
+    answerSettingsClose: settingsWindow.answerClose,
+    confirmSettingsClose: settingsWindow.confirmClose,
     runMainContentsCommand: Effect.fn("desktop.window.runMainContentsCommand")(function* (command) {
       yield* Effect.annotateCurrentSpan({ command });
       // A focused OAuth popup must not receive the app's Reload command.

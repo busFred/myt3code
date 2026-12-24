@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as DesktopUpdates from "../../updates/DesktopUpdates.ts";
 import * as DesktopUpstreamRelease from "../../updates/DesktopUpstreamRelease.ts";
 import { reinstallWithConfirmation } from "../../updates/reinstallWithConfirmation.ts";
+import * as DesktopWindow from "../../window/DesktopWindow.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 
@@ -55,6 +56,10 @@ export const installUpdate = DesktopIpc.makeIpcMethod({
   result: DesktopUpdateActionResultSchema,
   handler: Effect.fn("desktop.ipc.updates.install")(function* (expectedVersion) {
     const updates = yield* DesktopUpdates.DesktopUpdates;
+    // The install closes every window without asking them again.
+    if (!(yield* (yield* DesktopWindow.DesktopWindow).confirmSettingsClose)) {
+      return { accepted: false, completed: false, state: yield* updates.getState };
+    }
     if (expectedVersion === undefined) return yield* updates.install;
     const { accepted, completed, state } = yield* updates.installPrepared(expectedVersion);
     return { accepted, completed, state };
