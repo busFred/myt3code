@@ -45,7 +45,7 @@ export function ChatPaneTitleBar({
         settingsOpen && "[&>*]:hidden",
       )}
     >
-      <span className="pointer-events-none absolute inset-x-[calc(var(--workspace-controls-right)+10rem)] truncate text-center text-sm font-medium select-none">
+      <span className="pointer-events-none absolute inset-x-[max(var(--workspace-controls-left)+9rem,var(--workspace-controls-right)+5.5rem)] truncate text-center text-sm font-medium select-none">
         {title}
       </span>
       <div className="flex items-center pl-(--workspace-controls-left)">
