@@ -28,7 +28,6 @@ import { startGitHubStarPromptSync } from "./components/GitHubStarPrompt";
 import { startAgentOpenedPreviews } from "./components/preview/agentOpenedPreviews";
 import { startMainAppLocationTracking } from "./components/sidebar/mainAppLocation";
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
-import { readWorkspaces, subscribeWorkspaces } from "./workspaces/data";
 import { resolveServerBackedAppDisplayName, resolveWindowTitle } from "./branding.logic";
 import { isElectron } from "./env";
 import {
@@ -170,8 +169,9 @@ function startDocumentTitle(router: AppRouter): void {
       if (document.title !== APP_DISPLAY_NAME) document.title = APP_DISPLAY_NAME;
       return;
     }
-    // Beside workspaces' windows, which carry their names, it is the app's own.
-    if (readWorkspaces().length > 0 && !getClientSettings().screenReaderWindowTitle) {
+    // The taskbar shows what the title bar does. A browser tab still names its thread.
+    const { layoutMode, screenReaderWindowTitle } = getClientSettings();
+    if (isElectron && layoutMode === "vscode" && !screenReaderWindowTitle) {
       if (document.title !== APP_DISPLAY_NAME) document.title = APP_DISPLAY_NAME;
       return;
     }
@@ -240,7 +240,6 @@ function startDocumentTitle(router: AppRouter): void {
   watchOpenThread();
   appAtomRegistry.subscribe(primaryServerConfigAtom, write, { immediate: true });
   appAtomRegistry.subscribe(environmentProjects.projectsAtom, write);
-  subscribeWorkspaces(write);
   subscribeClientSettings(write);
   subscribeClientSettingsHydration(write);
   onLocaleChange(write);
