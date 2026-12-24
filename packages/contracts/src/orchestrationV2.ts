@@ -4299,6 +4299,8 @@ const OrchestrationV2InternalCommand = Schema.Union([
     threadId: ThreadId,
     projectId: ProjectId,
     worktreePath: Schema.NullOr(TrimmedNonEmptyString),
+    /** Omitted: a changed folder's branch is unknown until it is read. */
+    branch: Schema.optional(TrimmedNonEmptyString),
     expectedProjectId: ProjectId,
     expectedWorktreePath: Schema.NullOr(TrimmedNonEmptyString),
   }),

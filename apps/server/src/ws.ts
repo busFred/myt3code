@@ -3494,6 +3494,7 @@ const layerWsRpc = (
         const projectService = yield* ProjectService.ProjectService;
         const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
         const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+        const worktrees = yield* WorktreeMcpService.WorktreeMcpService;
         const threadSearch = yield* ThreadSearch.ThreadSearch;
 
         const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
@@ -4716,6 +4717,15 @@ const layerWsRpc = (
           [WS_METHODS.threadsMoveWorkspace]: (input) =>
             threadWorkspace
               .moveWorkspace(input)
+              .pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+                ),
+              ),
+          [WS_METHODS.threadsMoveToNewWorktree]: ({ threadId }) =>
+            worktrees
+              .moveToNewWorktree(threadId)
               .pipe(
                 Effect.mapError(
                   (cause) =>
