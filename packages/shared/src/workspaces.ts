@@ -1,7 +1,6 @@
 import {
   EnvironmentId,
   type EverywhereSettings,
-  isWorkspaceEntry,
   MAX_WORKSPACE_ENTRIES,
   parseWorkspaceEntryKey,
   ProjectId,
@@ -186,6 +185,12 @@ export function forgetThread(
   }, entries);
 }
 
-/** Whether one more thread can be kept without the oldest being forgotten. */
+/** The rest is kept for names and projects, which must always fit. */
+export const MAX_WORKSPACE_THREADS = (MAX_WORKSPACE_ENTRIES * 3) / 4;
+
+/** Whether one more thread can be added or hidden. */
 export const hasRoomForThread = (entries: EverywhereSettings) =>
-  Object.keys(entries).filter(isWorkspaceEntry).length < MAX_WORKSPACE_ENTRIES;
+  Object.keys(entries).filter((key) => {
+    const parsed = parseWorkspaceEntryKey(key);
+    return parsed !== null && "member" in parsed && parsed.member !== "project";
+  }).length < MAX_WORKSPACE_THREADS;
