@@ -134,6 +134,13 @@ export function useAgentFileTabs(page: AgentFilesPageId, environmentId: Environm
       };
     });
 
+  /** Closes what showed a deleted file or folder. */
+  const closeBelow = (path: string) => {
+    for (const { key: name } of registry.get(atom).tabs) {
+      if (name === path || name.startsWith(`${path}/`)) close(name);
+    }
+  };
+
   /** Whether it was saved. */
   const save = async (document: AgentDocument): Promise<boolean> => {
     const now = registry.get(atom);
@@ -177,6 +184,7 @@ export function useAgentFileTabs(page: AgentFilesPageId, environmentId: Environm
     ...state,
     open,
     close,
+    closeBelow,
     save,
     edit: (name: string, text: string) =>
       setDocument(name, (current) => current && withText(current, text)),
