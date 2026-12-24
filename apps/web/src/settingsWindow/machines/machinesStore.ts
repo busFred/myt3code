@@ -53,7 +53,14 @@ const EnvironmentIds = Schema.Array(EnvironmentId);
 export const ownListChangesStore = stored(
   "own-machine-lists-open",
   {} as OwnListChanges,
-  Schema.Record(EnvironmentId, Schema.Struct({ add: EnvironmentIds, drop: EnvironmentIds })),
+  Schema.Record(
+    EnvironmentId,
+    Schema.Struct({
+      add: EnvironmentIds,
+      drop: EnvironmentIds,
+      removed: Schema.optionalKey(EnvironmentIds),
+    }),
+  ),
 );
 
 /** Machines the user was asked about, so a list put off or left unticked is not offered again. */
