@@ -227,7 +227,12 @@ function Models({ open: { account, environmentId } }: { readonly open: OpenAccou
       />
       {driver === "antigravity" ? null : (
         <div className="mt-3">
-          <ButtonControl onClick={() => openModel(scope)}>
+          <ButtonControl
+            disabled={lists.machines.some(
+              (machine) => machine.environmentId === scope && !machine.connected,
+            )}
+            onClick={() => openModel(scope)}
+          >
             <T>Add a model by name</T>
           </ButtonControl>
         </div>

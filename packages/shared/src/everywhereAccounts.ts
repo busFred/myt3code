@@ -52,6 +52,7 @@ export const modelSet = (models: ReadonlyArray<string>): ReadonlyArray<string> =
 
 /** Claude and Codex have a first account before anything about it is saved. */
 const ALWAYS_THERE: ReadonlySet<string> = new Set(["claudeAgent", "codex"]);
+export const isAccountAlwaysThere = (accountId: ProviderInstanceId) => ALWAYS_THERE.has(accountId);
 
 const isSaved = (settings: ServerSettings, accountId: ProviderInstanceId) =>
   Object.hasOwn(settings.providerInstances, accountId);
@@ -61,7 +62,7 @@ export function readAccountSetting(
   settings: ServerSettings,
   { name, accountId }: AccountSetting,
 ): Json | undefined {
-  if (!isSaved(settings, accountId) && !ALWAYS_THERE.has(accountId)) return undefined;
+  if (!isSaved(settings, accountId) && !isAccountAlwaysThere(accountId)) return undefined;
   const models = settings.providerModelPreferences?.[accountId];
   switch (name) {
     case "accountHiddenModels":
