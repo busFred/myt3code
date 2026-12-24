@@ -1541,6 +1541,77 @@ it.layer(NodeServices.layer)("t3 update of an installed t3 command", (it) => {
     }),
   );
 
+  it.effect("inside the Windows service, updates the app between selecting and restarting", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { baseDir } = yield* fixture({ launcherVersion: version });
+      const runtime = pinnedRuntimePaths(yield* Path.Path, baseDir, version, "win32");
+      yield* fs.writeFileString(runtime.entryPath, "server");
+      yield* fs.writeFileString(`${runtime.versionDir}/BUILD`, "bbbbbbbbbbbb\n");
+      const executable = `${baseDir}/app/T3 Code (Beta).exe`;
+      yield* fs.makeDirectory(`${baseDir}/app/resources`, { recursive: true });
+      yield* fs.writeFileString(executable, "");
+      yield* fs.writeFile(
+        `${baseDir}/app/resources/app.asar`,
+        encodeAsar({
+          "package.json": JSON.stringify({ version, t3codeCommitHash: "aaaaaaaaaaaa" }),
+        }),
+      );
+      const shim = `${baseDir}/bin/t3.cmd`;
+      yield* fs.makeDirectory(`${baseDir}/bin`, { recursive: true });
+      yield* fs.writeFileString(
+        shim,
+        renderCliShim({
+          target: { kind: "windows", executable, entry: "bin.mjs" },
+          shimPath: shim,
+          t3Home: baseDir,
+        }),
+      );
+      const unitPath = `${baseDir}/t3code-task.xml`;
+      const appStarted: Array<string> = [];
+      const note = (step: string) =>
+        Effect.map(TestConsole.logLines, (lines) => {
+          appStarted.push(`${step} ${lines.includes("Updating the desktop app...")}`);
+        });
+      const run = (executablePath: string) =>
+        update(baseDir, {
+          platform: "win32",
+          build: "bbbbbbbbbbbb",
+          executablePath,
+          environment: { PATH: "", T3_BOOT_SERVICE_UNIT: "t3code-task.xml" },
+          appAsset: {
+            name: `T3-Code-${version}-x64.exe`,
+            bytes: new TextEncoder().encode("setup"),
+          },
+          service: {
+            supported: true,
+            installed: true,
+            current: false,
+            installedVersion: "0.0.1",
+            installedBaseDir: baseDir,
+            unitPath,
+            logPath: unitPath,
+          },
+          install: () =>
+            Effect.as(note("select"), {
+              baseDir,
+              unitPath,
+              logPath: unitPath,
+              program: [runtime.entryPath, "__service-launcher"],
+              handedOff: true,
+              restart: note("restart"),
+            }),
+        }).pipe(TestClock.withLive, Effect.exit);
+      yield* run(`${baseDir}/runtime/current/t3.exe`);
+      assert.deepEqual(appStarted, ["select false", "restart true"]);
+
+      // From the app's own executable, the restart would cut its installer short.
+      appStarted.length = 0;
+      yield* run(executable);
+      assert.deepEqual(appStarted, ["select false", "restart false"]);
+    }),
+  );
+
   it.effect("from the app's t3 launcher on Windows, hands the app installer off last", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

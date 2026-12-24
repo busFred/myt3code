@@ -20,8 +20,7 @@ export const SERVICE_STATE_FILE = "service-state.json";
 export const SERVICE_UNIT_ENV = "T3_BOOT_SERVICE_UNIT";
 /** Written before explicit stop to distinguish shutdown from update handoff. */
 export const SERVICE_STOP_MARKER_FILE = ".service-stopping";
-/** Marks a repointed unit whose service still runs the old version; launcher startup clears it. */
-export const SERVICE_RESTART_PENDING_FILE = ".restart-pending";
+export { SERVICE_RESTART_PENDING_FILE } from "@t3tools/shared/bootServiceUnitPath";
 /** Held by a Windows launcher while it runs: Task Scheduler tracks only the task's console host. */
 export const SERVICE_LAUNCHER_LOCK_FILE = "service-launcher.lock";
 /** Held by a launcher while it has, or is about to start, a server: an SSH launch waits for that

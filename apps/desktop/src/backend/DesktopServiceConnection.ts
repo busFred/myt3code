@@ -1,7 +1,11 @@
 import { bootstrapRemoteBearerSession } from "@t3tools/client-runtime/authorization";
-import { defaultBootServiceUnitPath } from "@t3tools/shared/bootServiceUnitPath";
+import {
+  defaultBootServiceUnitPath,
+  SERVICE_RESTART_PENDING_FILE,
+} from "@t3tools/shared/bootServiceUnitPath";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { DESKTOP_APP_INVOKED_ENV } from "@t3tools/shared/desktopCliShim";
+import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -248,6 +252,28 @@ export const coordinateServiceUpdate = Effect.fn(
   );
 });
 
+/** An older marker is from an update whose restart was declined or never came. */
+const PENDING_RESTART_MAX_AGE = Duration.minutes(3);
+
+/** Whether an update is about to restart the background service on `version`. */
+const serviceRestartPending = Effect.fn("DesktopServiceConnection.serviceRestartPending")(
+  function* (version: string) {
+    const environment = yield* DesktopEnvironment.DesktopEnvironment;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const file = environment.path.join(
+      environment.baseDir,
+      "runtime",
+      SERVICE_RESTART_PENDING_FILE,
+    );
+    if ((yield* fileSystem.readFileString(file)).trim() !== version) return false;
+    const writtenAt = Option.getOrUndefined((yield* fileSystem.stat(file)).mtime)?.getTime() ?? 0;
+    return (
+      (yield* Clock.currentTimeMillis) - writtenAt < Duration.toMillis(PENDING_RESTART_MAX_AGE)
+    );
+  },
+  Effect.orElseSucceed(() => false),
+);
+
 export const prepareLocalBackend = Effect.fn("DesktopServiceConnection.prepareLocalBackend")(
   function* () {
     const settingsService = yield* DesktopAppSettings.DesktopAppSettings;
@@ -287,6 +313,23 @@ export const prepareLocalBackend = Effect.fn("DesktopServiceConnection.prepareLo
       Effect.mapError((cause) => new DesktopServiceConnectionError({ operation: "status", cause })),
     );
     let owner = yield* readOwner;
+    const switched = (current: Option.Option<DesktopHomeOwner.HomeOwner>) =>
+      Option.isSome(current) &&
+      current.value.serviceManaged === true &&
+      current.value.serverVersion === environment.appVersion;
+    if (
+      status.installed &&
+      status.otherBaseDir === undefined &&
+      (Option.isNone(owner) || owner.value.serviceManaged === true) &&
+      !switched(owner) &&
+      (yield* serviceRestartPending(environment.appVersion))
+    ) {
+      yield* desktopWindow.showUpdatingServiceSplash;
+      yield* readOwner.pipe(
+        Effect.repeat({ until: switched, schedule: Schedule.spaced(Duration.millis(250)) }),
+        Effect.timeoutOption(Duration.minutes(2)),
+      );
+    }
     let locked = yield* DesktopHomeOwner.isHomeOwnershipLocked();
     // As upstream does, wait out a quitting owner and take the home back from a server another
     // machine launched here over SSH; a background service is attached to instead.
