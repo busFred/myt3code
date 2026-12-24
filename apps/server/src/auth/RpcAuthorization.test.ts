@@ -1,4 +1,5 @@
 import {
+  requiredScopesForServerSettingsPatch,
   AuthAccessReadScope,
   AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
@@ -655,6 +656,34 @@ describe("settings mutation authorization", () => {
         expect(handled).toBe(false);
       }),
   );
+
+  it("asks for access and the changed setting's own right for a value for everywhere", () => {
+    const scopesOf = (key: string) =>
+      requiredScopesForServerSettingsPatch({
+        everywhere: { [key]: { value: "never", setAt: "2026-12-24T12:00:00.000Z" } },
+      });
+    for (const key of [
+      "accountIdleCompaction.claudeAgent",
+      "accountIdleCompaction.claudeAgent@machine:box",
+      "autoUpdateProviders@machine:box",
+    ]) {
+      expect(scopesOf(key), key).toContain(AuthProvidersManageScope);
+    }
+    for (const key of ["defaultRuntimeMode", "wordWrap", "client.wordWrap@machine:box"]) {
+      expect([...scopesOf(key)].sort(), key).toContain(AuthAccessWriteScope);
+    }
+    expect(scopesOf("fromANewerVersion.x")).toEqual(
+      expect.arrayContaining([
+        AuthAccessWriteScope,
+        AuthOrchestrationOperateScope,
+        AuthProvidersManageScope,
+        AuthSettingsWriteScope,
+      ]),
+    );
+    expect(requiredScopesForServerSettingsPatch({ ownMachines: [] })).toEqual([
+      AuthAccessWriteScope,
+    ]);
+  });
 
   it.effect("saving project scripts needs task operation as well as the settings grant", () =>
     Effect.gen(function* () {

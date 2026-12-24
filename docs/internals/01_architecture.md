@@ -24,7 +24,7 @@ but its renderer follows the same boundary.
 
 A setting applies everywhere unless a machine or project has its own value. Each server keeps the
 dated values in `everywhere`; its other fields hold what applies there, so code and the phone apps
-read those. Apps and linked servers carry newer values to machines that were off.
+read those. Apps and the user's other servers carry newer values to machines that were off.
 [`everywhereSettings.ts`](../../packages/shared/src/everywhereSettings.ts) holds the rules:
 
 - The newest value wins. A project's beats a machine's, a machine's beats everywhere.
@@ -34,10 +34,18 @@ read those. Apps and linked servers carry newer values to machines that were off
   machine or project.
 - [`everywhereSettingLists.ts`](../../packages/shared/src/everywhereSettingLists.ts) sorts every
   setting on purpose. Sign-ins, secrets, network access, folders and hardware stay `here`. An entry
-  needs the same rights as an ordinary write of its setting.
+  needs the rights of an ordinary write of its setting and `access:write`, because it reaches other
+  machines. Without that right, an ordinary write of a value a project's copies share is refused.
+  Sessions without every standard client right see `everywhere` empty.
+- A full store never drops an entry for an incoming one: a machine's own difference may be all that
+  keeps an everywhere value from applying there. The last eighth is kept for choices made on that copy.
 - **Connecting gives an app power over a server, never a server over the app's other machines.** A
-  `power` setting leaves an app only if it was chosen there, and a link's answer never carries one.
-  Apps read and write settings only on machines that are the user's own (`isOwnMachine`).
+  `power` setting leaves an app only if it was chosen there. Apps read and write settings only on
+  machines that are the user's own (`isOwnMachine`).
+- **A server takes entries only by fetching them**, over its own link, from a machine on its
+  `ownMachines` list ([`EverywhereSync.ts`](../../apps/server/src/peer/EverywhereSync.ts)). A link's
+  session on the receiving side carries only a name the caller chose, so nothing a linking machine
+  sends is kept; it can only say that something changed.
 - Shortcuts are entries by operating system and command, `shortcut.linux.terminal.toggle`; null
   follows the preset. Only the server writes `keybindings.json`. `keybindings-everywhere.json` beside
   it holds what both had when they last agreed. Without it, a hand edit could not be told from an

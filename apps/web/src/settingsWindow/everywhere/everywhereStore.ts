@@ -55,7 +55,15 @@ import { serverEnvironment } from "~/state/server";
 import { isLeftOut, isOwnMachine } from "~/state/ownMachines";
 import { environmentThemeDefinitionsAtom } from "~/themePalette";
 
-import { type AppCopy, copyWithChange, EMPTY_COPY, entriesToSend } from "./appCopy";
+import {
+  type AppCopy,
+  copyWithChange,
+  EMPTY_COPY,
+  entriesToSend,
+  entriesToTrust,
+  filledIn,
+  valueToApply,
+} from "./appCopy";
 import { isLocalKey, LOCAL_KEYS, type LocalKey, localSetting } from "./localSettings";
 import { commonValue, type EverywhereMachine } from "./scopes";
 
@@ -176,8 +184,16 @@ function sendNewer(): void {
 let applying = false;
 const lastLocalValues = new Map<LocalKey, string>();
 
+/** The entries without those that give power and come from nobody the user trusts. */
+export const readTrustedEntries = (copy = readCopy()): EverywhereSettings =>
+  entriesToTrust(
+    copy,
+    appAtomRegistry.get(connectedPublicationsAtom).map(({ entries }) => entries),
+  );
+
 function applyHere(): void {
   const entries = readEntries();
+  const trusted = readTrustedEntries();
   const machineId = thisMachineId();
   const patch: Record<string, unknown> = {};
   applying = true;
@@ -185,7 +201,7 @@ function applyHere(): void {
     for (const setting of Object.keys(entries)) {
       if (!isClientSetting(setting) || setting.includes("@")) continue;
       const key = clientKey(setting);
-      const value = valueOnMachine(entries, setting, machineId);
+      const value = valueToApply(entries, trusted, setting, machineId);
       const current = readClientSetting(setting);
       if (value === undefined || current === undefined) continue;
       if (canonicalizeJson(value) === canonicalizeJson(current)) continue;
@@ -391,14 +407,27 @@ export function setDifference(
   setDifferences([{ setting, scope, value }]);
 }
 
+const withoutValue = (
+  entries: EverywhereSettings,
+  setting: string,
+  setAt: string,
+): EverywhereSettings => ({ ...entries, [setting]: { setAt } });
+
 /** Several changes at once, in order, saved and sent as one. */
 export function setDifferences(changes: ReadonlyArray<EverywhereChange>): void {
   const machines = appAtomRegistry.get(everywhereMachinesAtom);
   const now = Date.now();
   let copy = latestCopy();
+  const latest = copy.entries;
+  const trusted = readTrustedEntries(copy);
   const onOlderMachines: Array<() => void> = [];
   for (const { setting, scope, value, base } of changes) {
     let { entries } = copy;
+    const received = entries[setting];
+    if (received !== undefined && received === latest[setting] && trusted[setting] === undefined) {
+      // Nothing is built on it; only its date counts, so that this change is the newer one.
+      entries = withoutValue(entries, setting, received.setAt);
+    }
     const shared = entries[setting]?.value;
     const before =
       shared !== undefined
@@ -431,9 +460,10 @@ export function setDifferences(changes: ReadonlyArray<EverywhereChange>): void {
           { now },
         );
       }
-    } else if (entries[setting] === undefined && before !== undefined) {
-      // "The same" needs something to be the same as.
-      entries = setEverywhereEntry(entries, setting, EVERYWHERE, before, { now, base: before });
+    } else if (entries[setting]?.value === undefined && before !== undefined) {
+      // "The same" needs something to be the same as. The user did not choose that value.
+      copy = filledIn({ entries, madeHere: copy.madeHere }, setting, before, now);
+      entries = copy.entries;
     }
     copy = copyWithChange(
       copy,

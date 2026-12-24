@@ -65,13 +65,23 @@ model.
   the same environment replaces the pending one; creating, revoking and taking run one at a time.
   Invite changes reach the access stream as a fresh snapshot, because older clients cannot decode a
   new event type.
-- **"My machines" is a view, not a membership.** No server knows a list of trusted machines. The
+- **"My machines" is a view, not a membership.** Being on the list grants no access: a server's
+  `ownMachines`, which the app writes, only says with whom it exchanges settings. The
   settings window builds it from what each connected machine reports to a client with
   `access:read`, and every change is that client using its own sessions on today's routes
   ([`settingsWindow/machines`](../../apps/web/src/settingsWindow/machines)). `proofKeyThumbprint`
   on a listed session groups one device's sign-ins across machines; it proves the same key, not
   whose device it is. Which computer an unproven client is on is the user's word, kept on that
   device, and only changes where the row is shown.
+- **Full rights on a server never make it the user's own.** The server picks them. `isOwnMachine` is
+  the app's own machine and the ones the user confirmed on that device; nothing else gives settings
+  to the app or gets them from it.
+- **A connected machine is believed only about itself.** Any server can be hostile, so what one
+  reports never decides about another: the app's own key comes from its key store, a removal takes
+  the removed machine's word for its links and nobody else's, and only the app's own machine's
+  records tick a machine before the user confirmed one.
+  Links tick only on the first look through all machines, never beside one being added, and
+  nothing ticks by itself once Confirm can be pressed: rows arrive while the screen is open.
 - **A removal is finished by the client that started it.** It keeps the record on its own device
   and counts a machine as done only after reading that machine's lists again. The copy in
   `sharedDeviceSettings` can be written or erased by any machine, so other clients only show it

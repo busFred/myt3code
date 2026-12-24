@@ -16,7 +16,9 @@ import {
   forgetRemovedMachines,
   listsLoaded,
   machineSourcesAtom,
+  ownListsReadyAtom,
   retryOpenLinks,
+  writeOwnLists,
 } from "./machinesState";
 import { mineStore, openLinksStore, removalStore } from "./machinesStore";
 import { removingAtom } from "./removing";
@@ -35,8 +37,8 @@ const readyKeyAtom = Atom.make((get) =>
     .join("\n"),
 ).pipe(Atom.withLabel("machines:ready"));
 
-/** A removal that did not finish on a machine that is on is tried again this often. */
-const REMOVAL_RETRY_MS = 60_000;
+/** What did not work on a machine that is on is tried again this often. */
+const RETRY_MS = 60_000;
 
 /** Machines whose host said this client's sign-in ran out, not that it was signed out. */
 const expiredKeyAtom = Atom.make((get) =>
@@ -99,6 +101,15 @@ export function MachinesCoordinator() {
   const removals = useAtomValue(removalStore.atom);
   const hasOpenLinks = useAtomValue(openLinksStore.atom, (pairs) => pairs.length > 0);
   const expired = useAtomValue(expiredKeyAtom);
+  const ownLists = useAtomValue(ownListsReadyAtom);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- servers connect on their own, and the list may be confirmed in the settings window
+  useEffect(() => {
+    if (ownLists === "") return;
+    void writeOwnLists();
+    const timer = setInterval(() => void writeOwnLists(), RETRY_MS);
+    return () => clearInterval(timer);
+  }, [ownLists]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- machines connect on their own, and a removal may start in the settings window
   useEffect(() => {
@@ -106,7 +117,7 @@ export function MachinesCoordinator() {
     void forgetRemovedMachines();
     if (ready === "") return;
     void finishRemovals();
-    const timer = setInterval(() => void finishRemovals(), REMOVAL_RETRY_MS);
+    const timer = setInterval(() => void finishRemovals(), RETRY_MS);
     return () => clearInterval(timer);
     // Its own progress changes `removals`; only a new one or a new connection starts it again.
   }, [ready, removals.length]);
