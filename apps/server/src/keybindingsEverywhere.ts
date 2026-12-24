@@ -1,0 +1,136 @@
+import {
+  canonicalizeJson,
+  type EverywhereSettings,
+  type KeybindingCommand,
+  type KeybindingRule,
+  MAX_KEYBINDINGS_COUNT,
+} from "@t3tools/contracts";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
+import { newerEntries } from "@t3tools/shared/everywhereSettings";
+import {
+  shortcutEntries,
+  type ShortcutOs,
+  shortcutsInFile,
+  type SyncedShortcut,
+  syncShortcuts,
+} from "@t3tools/shared/everywhereShortcuts";
+import type { KeybindingBase, SavedKeybinding } from "@t3tools/shared/keybindingPresets";
+import { fromJsonStringPretty } from "@t3tools/shared/schemaJson";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
+
+export interface EverywhereShortcuts<E> {
+  readonly os: ShortcutOs;
+  readonly read: Effect.Effect<
+    {
+      /** Null until the server has its id. */
+      readonly machineId: string | null;
+      readonly entries: EverywhereSettings;
+      readonly isNew: boolean;
+    },
+    E
+  >;
+  readonly save: (entries: EverywhereSettings) => Effect.Effect<unknown, E>;
+}
+
+/** An entry of the keybindings file; `rule` is null for one this version cannot read. */
+export interface KeybindingsFileEntry {
+  readonly value: unknown;
+  readonly rule: KeybindingRule | null;
+  readonly own: boolean;
+}
+
+const Synced = Schema.Record(
+  Schema.String,
+  Schema.Struct({ inFile: Schema.String, value: Schema.Json }),
+);
+const SyncedJson = fromJsonStringPretty(Synced);
+const decodeSynced = Schema.decodeEffect(SyncedJson);
+const encodeSynced = Schema.encodeEffect(SyncedJson);
+
+const savedOf = (entries: ReadonlyArray<KeybindingsFileEntry>): ReadonlyArray<SavedKeybinding> =>
+  entries.flatMap(({ rule, own }) => (rule === null ? [] : [{ rule, own }]));
+
+/**
+ * Brings the keybindings file and the shortcuts for this operating system together. Entries of the
+ * file it cannot read stay. `migrated` takes the file as it is: an update of T3 Code changed it.
+ */
+export const syncKeybindingsFile = Effect.fn("keybindings.syncEverywhere")(function* <E, R>(input: {
+  readonly everywhere: EverywhereShortcuts<E>;
+  readonly syncedPath: string;
+  readonly base: KeybindingBase;
+  readonly load: Effect.Effect<ReadonlyArray<KeybindingsFileEntry>, E, R>;
+  readonly write: (entries: ReadonlyArray<unknown>) => Effect.Effect<void, E, R>;
+  readonly migrated: boolean;
+}) {
+  const { everywhere, syncedPath, base } = input;
+  const { machineId, entries: all, isNew } = yield* everywhere.read;
+  if (machineId === null) return;
+  const entries = shortcutEntries(all, everywhere.os, machineId);
+  if (Object.keys(entries).length === 0) return;
+
+  const fs = yield* FileSystem.FileSystem;
+  const stored: Readonly<Record<string, SyncedShortcut>> = yield* fs
+    .readFileString(syncedPath)
+    .pipe(
+      Effect.flatMap(decodeSynced),
+      Effect.orElseSucceed(() => ({})),
+    );
+  let file = yield* input.load;
+  const saved = savedOf(file);
+  const synced = input.migrated
+    ? Object.fromEntries(
+        Object.entries(stored).map(([command, entry]) => [
+          command,
+          { ...entry, inFile: shortcutsInFile(saved, command as KeybindingCommand) },
+        ]),
+      )
+    : stored;
+  const result = syncShortcuts({
+    entries,
+    synced,
+    saved,
+    base,
+    os: everywhere.os,
+    machineId,
+    isNew,
+    now: DateTime.toEpochMillis(yield* DateTime.now),
+  });
+
+  const own = newerEntries(result.entries, entries);
+  if (Object.keys(own).length > 0) yield* everywhere.save(own);
+
+  const waiting = new Set<KeybindingCommand>();
+  for (const command of result.toWrite) {
+    const kept = file.filter(({ rule }) => rule?.command !== command);
+    const shortcuts = result.values.get(command) ?? [];
+    if (kept.length + shortcuts.length > MAX_KEYBINDINGS_COUNT) {
+      waiting.add(command);
+      yield* Effect.logWarning("No room in the keybindings file for a shortcut set elsewhere", {
+        command,
+      });
+      continue;
+    }
+    file = [
+      ...kept,
+      ...shortcuts.map((shortcut) => {
+        const rule = { ...shortcut, command };
+        return { rule, own: true, value: { ...rule, own: true } };
+      }),
+    ];
+  }
+  if (result.toWrite.size > waiting.size) yield* input.write(file.map(({ value }) => value));
+
+  const now = savedOf(file);
+  const next: Record<string, SyncedShortcut> = { ...synced };
+  for (const [command, value] of result.values) {
+    if (!waiting.has(command)) next[command] = { inFile: shortcutsInFile(now, command), value };
+  }
+  if (canonicalizeJson(next) === canonicalizeJson(stored)) return;
+  yield* writeFileStringAtomically({
+    filePath: syncedPath,
+    contents: `${yield* encodeSynced(next)}\n`,
+  });
+});

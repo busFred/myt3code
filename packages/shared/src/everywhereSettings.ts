@@ -34,6 +34,7 @@ import {
 import { normalizeProjectPathForComparison } from "./path.ts";
 import { resolveWorktreeCleanup } from "./projectSettings.ts";
 import { applyServerSettingsPatch } from "./serverSettings.ts";
+import { parseShortcutSetting } from "./shortcutSettings.ts";
 
 type Json = Schema.Json;
 
@@ -163,8 +164,7 @@ export function setEverywhereEntry(
   );
   // Null is a value here too.
   const first = entries[setting]?.base;
-  const base =
-    scope.kind !== "everywhere" ? undefined : first === undefined ? options.base : first;
+  const base = scope.kind !== "everywhere" ? undefined : first === undefined ? options.base : first;
   return {
     ...entries,
     [key]: {
@@ -343,7 +343,9 @@ export function projectOverridePatch(
 const isKnownEntry = (key: string) => {
   const { setting, scope } = parseEverywhereKey(key);
   if (scope.kind === "project") return PROJECT_SETTINGS.has(setting);
-  return isClientSetting(setting) || isServerSetting(setting);
+  return (
+    isClientSetting(setting) || isServerSetting(setting) || parseShortcutSetting(setting) !== null
+  );
 };
 
 export interface EverywhereHost {
