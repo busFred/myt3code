@@ -34,7 +34,13 @@ import {
   readRemoved,
   rememberRemovedEnvironment,
 } from "~/state/pairedMachineLinks";
-import { isLeftOut, isOwnerSession, isRemoved, machineMarksAtom } from "~/state/ownMachines";
+import {
+  isLeftOut,
+  isOwnerSession,
+  isRemoved,
+  lookedAroundAtom,
+  machineMarksAtom,
+} from "~/state/ownMachines";
 import { peerLinkEnvironment } from "~/state/peerLinks";
 import { setPeerLinkExpiry } from "~/state/peerLinkSessions";
 import { mintPairingCode } from "~/state/peerPairingCode";
@@ -673,6 +679,8 @@ export const runLinks = (
 
 /** Tries the links left open again. Only machines that are connected now are asked. */
 export async function retryOpenLinks(automatic: boolean): Promise<void> {
+  // One of them may have been removed on another device meanwhile.
+  if (!appAtomRegistry.get(lookedAroundAtom)) return;
   // Links are only for machines still confirmed, whatever was meant when the pair was stored.
   const mine = (mineStore.read() ?? []).filter((id) => !isRemoved(id));
   if (openLinksOf(openLinksStore.read(), mine) !== openLinksStore.read()) {

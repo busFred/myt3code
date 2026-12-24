@@ -16,7 +16,7 @@ import {
 } from "../settingsWindow/everywhere/copyAtoms";
 import { ownListChangeFor, ownListsReadyAtom } from "../settingsWindow/machines/machinesState";
 import { mineStore, ownListChangesStore } from "../settingsWindow/machines/machinesStore";
-import { countsAsMine, isOwnMachine } from "./ownMachines";
+import { countsAsMine, isOwnMachine, lookAround } from "./ownMachines";
 import { environmentPresentations } from "./presentation";
 import { localEnvironmentIdAtom } from "./primaryEnvironment";
 import { serverEnvironment } from "./server";
@@ -120,6 +120,25 @@ it("shares nothing with others while a confirmed machine is still on its way at 
   // Not even in the list of saved machines yet.
   expect(isOwnMachine(x, app({ published: { local: {}, x: {} } }))).toBe(false);
   expect(isOwnMachine(x, app({ published: { local: {}, a: {}, x: {} } }))).toBe(true);
+});
+
+it("looks around until all have answered or had 10 seconds, and again after losing them all", () => {
+  const none = { isDone: false, ends: null };
+  // Its session is not known yet, so what it says of removals was not read either.
+  const first = lookAround(none, ["answered", "connected", "no"], now);
+  expect(first).toEqual({ isDone: false, ends: now + 10_000 });
+  expect(lookAround(first, ["answered", "answered", "no"], now + 1).isDone).toBe(true);
+  // Such as one that is offline, or connecting again after the computer slept.
+  expect(lookAround(first, ["answered", "onTheWay"], now + 9_999).isDone).toBe(false);
+  const done = lookAround(first, ["answered", "onTheWay"], now + 10_000);
+  expect(done.isDone).toBe(true);
+  expect(lookAround(done, ["answered", "connected"], now + 20_000)).toBe(done);
+  const lost = lookAround(done, ["onTheWay", "onTheWay"], now + 30_000);
+  expect(lost).toEqual(none);
+  expect(lookAround(lost, ["answered", "onTheWay"], now + 40_000)).toEqual({
+    isDone: false,
+    ends: now + 50_000,
+  });
 });
 
 it("writes a waiting list change while other machines are still on their way", () => {
