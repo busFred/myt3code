@@ -3,7 +3,7 @@ import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/pro
 import { presentThreadShell, scopeProject } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { AlarmClockIcon, ArchiveIcon, ChevronDownIcon, CheckIcon } from "lucide-react";
+import { AlarmClockIcon, ArchiveIcon, ChevronDownIcon, CheckIcon, EyeOffIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -24,17 +24,25 @@ import {
   type useSessionShelfPreferences,
 } from "./sessionShelves";
 
-type Preferences = ReturnType<typeof useSessionShelfPreferences>;
+export type SessionShelfPreferences = ReturnType<typeof useSessionShelfPreferences>;
+type Preferences = SessionShelfPreferences;
 type Folder = ReturnType<typeof sessionShelfFolders>[number];
 type ArchiveScope = {
   environmentIds: readonly EnvironmentId[];
   scopedProjectKeys: ReadonlySet<string> | null;
   environmentLabels: ReadonlyMap<EnvironmentId, string>;
 };
-const icons = { snoozed: AlarmClockIcon, settled: CheckIcon, archive: ArchiveIcon };
+const icons = {
+  hidden: EyeOffIcon,
+  snoozed: AlarmClockIcon,
+  settled: CheckIcon,
+  archive: ArchiveIcon,
+};
 
-function SessionShelfBar(props: {
-  shelf: SessionShelf;
+export function SessionShelfBar(props: {
+  /** `hidden` is a workspace's own, so it needs a `label`. */
+  shelf: SessionShelf | "hidden";
+  label?: string;
   preferences: Preferences;
   count: number | null;
   expanded: boolean;
@@ -55,7 +63,9 @@ function SessionShelfBar(props: {
         className="flex h-[calc(1.75rem-1px)] shrink-0 cursor-pointer items-center gap-1.5 px-1.5 text-xs text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <Icon aria-hidden className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-start">{preferences.labels[shelf]}</span>
+        <span className="min-w-0 flex-1 truncate text-start">
+          {props.label ?? (shelf === "hidden" ? null : preferences.labels[shelf])}
+        </span>
         {count === null ? null : (
           <span className="text-2xs tabular-nums text-sidebar-muted-foreground">{count}</span>
         )}
@@ -316,11 +326,14 @@ export function SidebarSessionShelves(props: {
   archive: ArchiveScope;
   renderFolder: (folder: Folder, section: "settled" | "snoozed") => ReactNode;
   moreSettled: ReactNode;
+  /** A shelf above the others, in a workspace. */
+  first?: ReactNode;
 }) {
   const { preferences } = props;
   if (!props.slot) return null;
   return createPortal(
     <>
+      {props.first}
       {(["snoozed", "settled"] as const).map((shelf) => {
         if (preferences.hidden.includes(shelf)) return null;
         const section = props[shelf];

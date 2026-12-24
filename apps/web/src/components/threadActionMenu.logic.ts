@@ -37,6 +37,7 @@ export type ThreadActionMenuId =
   | "copy-branch"
   | "copy-thread"
   | "copy-thread-id"
+  | `workspace:${string}`
   | "archive"
   | "delete";
 
@@ -169,6 +170,7 @@ export type SidebarThreadMenuState = Omit<
  * Hand off are only submenus; their children decide.
  */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
+  if (action.startsWith("workspace:")) return false;
   return ![
     "find",
     "open-to-side",
@@ -623,6 +625,8 @@ export function buildSidebarThreadMenuItems(
 }
 
 export type SharedThreadMenuState = ThreadActionMenuState & {
+  /** Adding it to a workspace, or hiding it in one. */
+  readonly workspaceItems?: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>>;
   /** Its thread lists it, so it has no place of its own to pin, group, move or archive. */
   readonly isSideChat: boolean;
   readonly canOpenToSide: boolean;
@@ -673,6 +677,7 @@ export function buildSharedThreadMenuItems(
         : state,
       resolve,
     ),
+    state.workspaceItems ?? [],
     [
       { id: "rename", label: resolve(msg("Rename…")), disabled: state.canRename === false },
       ...regenerateTitleItems(state, resolve),

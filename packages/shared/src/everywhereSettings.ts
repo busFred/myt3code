@@ -5,6 +5,7 @@ import {
   type EverywhereSettings,
   fitEverywhereSettings,
   isSharedDeviceSettingTimeAllowed,
+  isWorkspaceEntry,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   type ProjectId,
   type ProjectSettingsOverrides,
@@ -31,6 +32,7 @@ import {
   settingsThatTravel,
   type Travel,
 } from "./everywhereSettingLists.ts";
+import { withoutSpentWorkspaceEntries } from "./everywhereWorkspaceEntries.ts";
 import { normalizeProjectPathForComparison } from "./path.ts";
 import { resolveWorktreeCleanup } from "./projectSettings.ts";
 import { applyServerSettingsPatch } from "./serverSettings.ts";
@@ -46,7 +48,9 @@ const PROJECT_SETTINGS: ReadonlySet<string> = new Set(
 export type EverywhereScope =
   | { readonly kind: "everywhere" }
   | { readonly kind: "machine"; readonly id: string }
-  | { readonly kind: "project"; readonly key: string };
+  | { readonly kind: "project"; readonly key: string }
+  /** One member of a list, such as a project in a workspace. */
+  | { readonly kind: "item"; readonly key: string };
 
 export const EVERYWHERE: EverywhereScope = { kind: "everywhere" };
 
@@ -63,6 +67,9 @@ export function parseEverywhereKey(key: string): {
   if (at === -1) return { setting: key, scope: EVERYWHERE };
   const setting = key.slice(0, at);
   const scope = key.slice(at + 1);
+  if (scope.startsWith("item:")) {
+    return { setting, scope: { kind: "item", key: scope.slice("item:".length) } };
+  }
   return scope.startsWith("machine:")
     ? { setting, scope: { kind: "machine", id: scope.slice("machine:".length) } }
     : { setting, scope: { kind: "project", key: scope.slice("project:".length) } };
@@ -84,8 +91,8 @@ const travelOf = (setting: string): Travel | undefined => {
 
 /** Whether an entry of this key gives power; see `Travel`. */
 export const isPowerEntry = (key: string) =>
-  // One this version does not know may be.
-  travelOf(parseEverywhereKey(key).setting) !== "shared";
+  // One this version does not know may be. A workspace only says what a window shows.
+  !isWorkspaceEntry(key) && travelOf(parseEverywhereKey(key).setting) !== "shared";
 
 export const withoutPowerEntries = (entries: EverywhereSettings): EverywhereSettings =>
   Object.fromEntries(Object.entries(entries).filter(([key]) => !isPowerEntry(key)));
@@ -135,12 +142,17 @@ export function mergeEverywhere(
   incoming: EverywhereSettings,
   now: number,
 ): EverywhereSettings {
-  const newer = Object.entries(newerEntries(incoming, current)).filter(([, entry]) =>
-    isSharedDeviceSettingTimeAllowed(entry.setAt, now),
+  const newer = Object.fromEntries(
+    Object.entries(newerEntries(incoming, current)).filter(([, entry]) =>
+      isSharedDeviceSettingTimeAllowed(entry.setAt, now),
+    ),
   );
-  return newer.length === 0
-    ? current
-    : fitEverywhereSettings({ ...current, ...Object.fromEntries(newer) });
+  if (Object.keys(newer).length === 0) return current;
+  const merged = withoutSpentWorkspaceEntries({ ...current, ...newer }, now);
+  // A copy that has not dropped them yet keeps sending what is spent here.
+  return Object.keys(newer).some((key) => merged[key] !== undefined)
+    ? fitEverywhereSettings(merged)
+    : current;
 }
 
 /** One change on this copy, dated after everything it replaces even when this clock is behind. */
@@ -201,7 +213,7 @@ export function keepOwnValues(input: {
 }): EverywhereSettings {
   const kept: Record<string, EverywhereEntry> = {};
   for (const [setting, entry] of Object.entries(input.entries)) {
-    if (entry.value === undefined || setting.includes("@")) continue;
+    if (entry.value === undefined || setting.includes("@") || isWorkspaceEntry(setting)) continue;
     if (input.known[setting] !== undefined) continue;
     const key = everywhereKey(setting, { kind: "machine", id: input.machineId });
     if (input.entries[key] !== undefined) continue;
@@ -338,6 +350,7 @@ export function projectOverridePatch(
 
 /** Settings this version does not know are not kept: nobody checked who may write them. */
 const isKnownEntry = (key: string) => {
+  if (isWorkspaceEntry(key)) return true;
   const { setting, scope } = parseEverywhereKey(key);
   if (scope.kind === "project") return PROJECT_SETTINGS.has(setting);
   return isClientSetting(setting) || isServerSetting(setting);
