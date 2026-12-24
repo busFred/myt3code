@@ -404,9 +404,10 @@ export const make = Effect.gen(function* () {
     // Consume before any yield; a completion that arrives during this sweep queues a rerun.
     const completedRunId = threadId === undefined ? undefined : completedRunIds.get(threadId);
     if (threadId !== undefined) completedRunIds.delete(threadId);
+    const endedQuietly = (thread: ProjectionStore.ProjectionSettlementCandidate) =>
+      thread.latestRunQuiet === true && thread.latestRunId === completedRunId;
     const settlesWithoutTimer = (thread: ProjectionStore.ProjectionSettlementCandidate) =>
-      isDelegatedAppThread(thread) ||
-      (thread.latestRunQuiet === true && thread.latestRunId === completedRunId);
+      isDelegatedAppThread(thread) || endedQuietly(thread);
     // A thread that is not a candidate now (still running) must not keep a merged PR's quiet entry.
     if (mergedPullRequest !== null) yield* pauseQuietReads();
     const settings = yield* settingsService.getSettings;
@@ -440,6 +441,7 @@ export const make = Effect.gen(function* () {
             commandId: CommandId.make(`server:auto-settle:${thread.id}:${uuid}`),
             threadId: thread.id,
             snapshotAt: thread.updatedAt,
+            ...(endedQuietly(thread) ? { afterQuietRun: true as const } : {}),
           });
           return null;
         }

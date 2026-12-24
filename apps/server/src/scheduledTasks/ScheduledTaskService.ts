@@ -1,6 +1,7 @@
 import {
   CommandId,
   MessageId,
+  type OrchestrationV2DomainEvent,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type ProjectId,
   ScheduledTask,
@@ -54,6 +55,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
@@ -69,6 +71,7 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as DueHint from "../scheduling/DueHint.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
+import { forkParked } from "../serverActivation.ts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
 import {
@@ -272,6 +275,73 @@ interface ScheduledTaskRow {
   readonly gate_script: string | null;
   readonly webhook_token: string | null;
   readonly webhook_secret: string | null;
+  readonly kept_on_settled_at: string | null;
+  readonly thread_settling_json: string | null;
+}
+
+/**
+ * How the thread a task wakes stands. Read with the task, so whether settling pauses it follows
+ * from the thread in any order of events, and is never stored.
+ */
+const ThreadSettling = Schema.fromJsonString(
+  Schema.Struct({
+    /** Names the current settling or archiving, by its time; null while the thread is open. */
+    since: Schema.NullOr(Schema.String),
+    /** A check that found nothing settled the thread, which its checks outlive. */
+    quiet: Schema.NullOr(Schema.Int),
+    reopenedAt: Schema.NullOr(Schema.String),
+  }),
+);
+const decodeThreadSettling = Schema.decodeUnknownOption(ThreadSettling);
+
+const selectThreadSettling = (sql: SqlClient.SqlClient, threadId: Statement.Fragment) => sql`(
+  SELECT json_object(
+    'since', COALESCE(
+      'archived ' || thread.archived_at,
+      CASE WHEN json_extract(thread.payload_json, '$.settledOverride') = 'settled'
+        THEN COALESCE(json_extract(thread.payload_json, '$.settledAt'), 'settled') END
+    ),
+    'quiet', thread.archived_at IS NULL
+      AND json_extract(thread.payload_json, '$.settledAfterQuietRun') IS 1,
+    'reopenedAt', json_extract(thread.payload_json, '$.unsettledAt')
+  )
+  FROM orchestration_v2_projection_threads AS thread
+  WHERE thread.thread_id = ${threadId} AND json_valid(thread.payload_json)
+)`;
+
+/** Checks that come back by themselves and wake the thread they are bound to. */
+export const isRepeatingCheck = (
+  task: Pick<ScheduledTask, "schedule" | "threadId" | "threadMode">,
+) =>
+  task.threadId !== null &&
+  scheduledTaskThreadMode(task) !== "new_thread" &&
+  (task.schedule.type === "interval" || task.schedule.type === "fixed_time");
+
+function threadSettlingOf(row: ScheduledTaskRow) {
+  return Option.getOrNull(decodeThreadSettling(row.thread_settling_json));
+}
+
+/** Whether settling or archiving its thread holds this stored task back. */
+function pausedWhileSettled(row: ScheduledTaskRow, task: ScheduledTask): boolean {
+  if (!task.enabled || !isRepeatingCheck(task)) return false;
+  const settling = threadSettlingOf(row);
+  return (
+    settling?.since != null && settling.quiet !== 1 && settling.since !== row.kept_on_settled_at
+  );
+}
+
+/** A slot that came up while settling held the task back is skipped, also just after reopening. */
+function skipsSlot(row: ScheduledTaskRow, task: ScheduledTask): boolean {
+  if (pausedWhileSettled(row, task)) return true;
+  if (!isRepeatingCheck(task) || row.kept_on_settled_at !== null || task.nextRunAt === null)
+    return false;
+  const settling = threadSettlingOf(row);
+  // `quiet` outlives the reopening, so it still tells how the thread was settled.
+  return (
+    settling?.reopenedAt != null &&
+    settling.quiet !== 1 &&
+    Date.parse(task.nextRunAt) < Date.parse(settling.reopenedAt)
+  );
 }
 
 interface WebhookDeliveryRow {
@@ -352,6 +422,17 @@ function taskError(message: string, input?: { taskId?: ScheduledTaskId; cause?: 
 function iso(value: DateTime.DateTime): string {
   return DateTime.formatIso(DateTime.toUtc(value));
 }
+
+/** Events that can settle, archive or reopen a thread. */
+const MOVES_THREAD_SETTLING: ReadonlySet<OrchestrationV2DomainEvent["type"]> = new Set([
+  "thread.settled",
+  "thread.unsettled",
+  "thread.archived",
+  "thread.unarchived",
+  "thread.pinned",
+  "thread.guest-share-updated",
+  "thread.side-chat-promoted",
+]);
 
 const RUN_OUTCOME_WAIT_MS = 24 * 60 * 60 * 1_000;
 const HELD_OCCURRENCE_ERROR =
@@ -507,12 +588,14 @@ const decodeRow = Effect.fnUntraced(
     ),
 );
 
+/** Due tasks as stored; `pausedWhileSettled` marks one whose due slot is to be skipped. */
 export const listDueTasks = Effect.fn("ScheduledTaskService.listDueTasks")(function* (
   now: DateTime.DateTime,
 ) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<ScheduledTaskRow>`
-    SELECT * FROM scheduled_tasks
+    SELECT *, ${selectThreadSettling(sql, sql`scheduled_tasks.thread_id`)} AS thread_settling_json
+    FROM scheduled_tasks
     WHERE enabled = 1 AND next_run_at IS NOT NULL
       AND next_run_at <= ${iso(now)} AND last_run_status <> 'running'
     ORDER BY next_run_at ASC, task_id ASC
@@ -530,7 +613,7 @@ export const listDueTasks = Effect.fn("ScheduledTaskService.listDueTasks")(funct
         });
       } else if (DateTime.isLessThanOrEqualTo(dueAt.value, now)) {
         // Expanded years such as +010000 sort before ordinary ISO dates in SQLite.
-        tasks.push(task);
+        tasks.push(skipsSlot(row, task) ? { ...task, pausedWhileSettled: true } : task);
       }
     } else {
       yield* Effect.logWarning("Skipping undecodable schedule task row", {
@@ -583,6 +666,11 @@ export const layer = Layer.effect(
       webhookPolicyOrganization === undefined
         ? undefined
         : managedPolicyDeniedMessage(webhookPolicyOrganization, "webhook tasks");
+    /** What callers see: a check that settling holds back reads as paused. */
+    const withSettling = (row: ScheduledTaskRow, task: ScheduledTask): ScheduledTask =>
+      pausedWhileSettled(row, task)
+        ? { ...task, enabled: false, nextRunAt: null, pausedWhileSettled: true }
+        : task;
     const withPolicy = (task: ScheduledTask): ScheduledTask =>
       webhookPolicyBlock !== undefined && task.schedule.type === "webhook"
         ? { ...task, blockedByPolicy: webhookPolicyBlock }
@@ -643,7 +731,9 @@ export const layer = Layer.effect(
         run_count,
         gate_script,
         webhook_token,
-        webhook_secret
+        webhook_secret,
+        kept_on_settled_at,
+        ${selectThreadSettling(sql, sql`scheduled_tasks.thread_id`)} AS thread_settling_json
       FROM scheduled_tasks
       -- Not updated_at: toggles, runs and edits rewrite it, and clients render
       -- this order as-is, so rows would move under the pointer.
@@ -655,7 +745,8 @@ export const layer = Layer.effect(
       const origin = yield* readWebhookOrigin;
       return yield* Effect.forEach(
         rows,
-        (row) => decodeRow(row, origin).pipe(Effect.map(withPolicy)),
+        (row) =>
+          decodeRow(row, origin).pipe(Effect.map((task) => withPolicy(withSettling(row, task)))),
         { concurrency: 1 },
       );
     });
@@ -689,7 +780,9 @@ export const layer = Layer.effect(
         run_count,
         gate_script,
         webhook_token,
-        webhook_secret
+        webhook_secret,
+        kept_on_settled_at,
+        ${selectThreadSettling(sql, sql`scheduled_tasks.thread_id`)} AS thread_settling_json
       FROM scheduled_tasks
       WHERE task_id = ${id}
     `.pipe(NodeSqliteClient.readOnly);
@@ -704,8 +797,11 @@ export const layer = Layer.effect(
       );
       const row = rows[0];
       if (row === undefined) return null;
+      const stored = yield* decodeRow(row, yield* readWebhookOrigin);
       return {
-        task: withPolicy(yield* decodeRow(row, yield* readWebhookOrigin)),
+        task: withPolicy(withSettling(row, stored)),
+        /** As written, for what is written back: a paused reading must not turn the task off. */
+        stored: withPolicy(stored),
         pendingMessageId: row.pending_outcome_message_id,
       };
     });
@@ -766,6 +862,7 @@ export const layer = Layer.effect(
         readonly secret: string | null;
         readonly secretChanged: boolean;
       },
+      keptOnSettledAt: string | null,
     ) =>
       sql<{ task_id: string }>`
         INSERT INTO scheduled_tasks (
@@ -793,7 +890,8 @@ export const layer = Layer.effect(
           run_count,
           gate_script,
           webhook_token,
-          webhook_secret
+          webhook_secret,
+          kept_on_settled_at
         )
         SELECT
           ${task.id},
@@ -820,7 +918,8 @@ export const layer = Layer.effect(
           ${task.runCount},
           ${task.gateScript ?? null},
           ${webhook.token},
-          ${webhook.secret}
+          ${webhook.secret},
+          ${keptOnSettledAt}
         WHERE ${requireExisting ? 0 : 1} = 1
            OR EXISTS (SELECT 1 FROM scheduled_tasks WHERE task_id = ${task.id})
         ON CONFLICT (task_id)
@@ -844,6 +943,7 @@ export const layer = Layer.effect(
           runtime_mode = excluded.runtime_mode,
           interaction_mode = excluded.interaction_mode,
           gate_script = excluded.gate_script,
+          kept_on_settled_at = excluded.kept_on_settled_at,
           updated_at = excluded.updated_at,
           -- Keep a next_run_at that a finishing run moved during this save, unless
           -- another edit changed the schedule or enabled state meanwhile.
@@ -963,7 +1063,9 @@ export const layer = Layer.effect(
         pendingDeliveryId?: string,
       ) {
         const now = yield* localNow;
-        const reread = yield* Effect.result(findTask(task.id));
+        const reread = yield* Effect.result(
+          findTaskWithOutcome(task.id).pipe(Effect.map((found) => found?.stored ?? null)),
+        );
         if (Result.isSuccess(reread) && reread.success === null) return;
         const source = Result.isSuccess(reread) && reread.success !== null ? reread.success : task;
         yield* sql`
@@ -1341,6 +1443,12 @@ export const layer = Layer.effect(
       return result.success.code === 0 ? "passed" : "skipped";
     });
 
+    /** An edit or a pause of a task that was on; settling its thread pauses it without a write. */
+    const changedSince = (task: ScheduledTask) =>
+      findTask(task.id).pipe(
+        Effect.map((now) => now?.updatedAt !== task.updatedAt || now.enabled !== task.enabled),
+      );
+
     const runTask = Effect.fn("ScheduledTaskService.runTask")(function* (
       task: ScheduledTask,
       trigger: "scheduled" | "manual" | "webhook",
@@ -1428,7 +1536,7 @@ export const layer = Layer.effect(
               active.sendMode === "auto" &&
               !isSlashCommand(occurrence.message);
             // A pause or edit during the lookup wins over promoting the waiting copy.
-            if (promotes && (yield* findTask(active.id))?.updatedAt !== active.updatedAt) {
+            if (promotes && (yield* changedSince(active))) {
               return { task: active, threadId: null, dispatchFailed: false };
             }
             // A steering task sends the waiting copy now instead of adding a second one.
@@ -1481,7 +1589,7 @@ export const layer = Layer.effect(
         // A pause or edit while the checks above awaited wins; the next poll reads the saved task.
         if (
           (checksQueuedRun || (trigger === "scheduled" && active.gateScript !== undefined)) &&
-          (yield* findTask(active.id))?.updatedAt !== active.updatedAt
+          (yield* changedSince(active))
         ) {
           return { task: active, threadId: null, dispatchFailed: false };
         }
@@ -1779,6 +1887,24 @@ export const layer = Layer.effect(
       if (updated.length > 0) yield* notifyChanged;
     });
 
+    /** Moves a held-back check on to its next normal time, so reopening its thread catches up nothing. */
+    const skipSettledSlot = Effect.fn("ScheduledTaskService.skipSettledSlot")(function* (
+      task: ScheduledTask,
+      now: DateTime.DateTime,
+    ) {
+      yield* sql`
+        UPDATE scheduled_tasks SET next_run_at = ${nextRunAt(task, now, task.nextRunAt)}
+        WHERE task_id = ${task.id} AND next_run_at IS ${task.nextRunAt}
+          AND updated_at = ${task.updatedAt}
+      `.pipe(
+        Effect.mapError((cause) =>
+          taskError("Could not move a paused schedule task on.", { taskId: task.id, cause }),
+        ),
+      );
+      // Lists show no next time while it is paused.
+      if ((yield* findTask(task.id))?.enabled === true) yield* notifyChanged;
+    });
+
     const runDueTasks = Effect.fn("ScheduledTaskService.runDueTasks", { attributes: routineSpan })(
       function* () {
         const nowMs = yield* Clock.currentTimeMillis;
@@ -1814,6 +1940,7 @@ export const layer = Layer.effect(
           due,
           ({ task, dueAt }) =>
             Effect.suspend(() => {
+              if (task.pausedWhileSettled === true) return skipSettledSlot(task, now);
               // A missed slot does not skip a later one the server is back in time for.
               const slot = isMissedFixedTimeRun(task.schedule, dueAt, now)
                 ? currentFixedTimeSlot(task.schedule, now)
@@ -1992,6 +2119,21 @@ export const layer = Layer.effect(
 
     yield* scheduler.register("scheduled-tasks", runDueTasks());
 
+    // Settling and reopening write no task, so tell the lists that show it.
+    yield* forkParked(
+      threadManagement.streamDomainEvents.pipe(
+        Stream.filter((event) => MOVES_THREAD_SETTLING.has(event.type)),
+        Stream.runForEach((event) =>
+          sql`SELECT 1 FROM scheduled_tasks WHERE thread_id = ${event.threadId} LIMIT 1`.pipe(
+            Effect.flatMap((rows) => (rows.length > 0 ? notifyChanged : Effect.void)),
+          ),
+        ),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Could not follow settled threads for schedule tasks", { cause }),
+        ),
+      ),
+    );
+
     const list: ScheduledTaskService["Service"]["list"] = () =>
       listRows().pipe(
         Effect.map((tasks) => ({
@@ -2037,6 +2179,19 @@ export const layer = Layer.effect(
       },
     );
 
+    const threadSettledSince = Effect.fn("ScheduledTaskService.threadSettledSince")(function* (
+      threadId: ThreadId | null,
+    ) {
+      if (threadId === null) return null;
+      const [row] = yield* sql<{ settling: string | null }>`
+        SELECT ${selectThreadSettling(sql, sql`${threadId}`)} AS settling
+      `.pipe(
+        NodeSqliteClient.readOnly,
+        Effect.mapError((cause) => taskError("Could not read the destination thread.", { cause })),
+      );
+      return Option.getOrNull(decodeThreadSettling(row?.settling))?.since ?? null;
+    });
+
     const upsert: ScheduledTaskService["Service"]["upsert"] = Effect.fn(
       "ScheduledTaskService.upsert",
     )(function* (input) {
@@ -2066,7 +2221,8 @@ export const layer = Layer.effect(
       // Look up by the *resolved* id so idempotent creates (commandId replays)
       // keep their run history, and so real load failures propagate instead
       // of silently resetting an existing row.
-      const existingTask = yield* findTask(id);
+      const found = yield* findTaskWithOutcome(id);
+      const existingTask = found?.stored ?? null;
       const threadMode = resolveThreadMode(input, existingTask);
       const keptThreadId =
         input.threadId ?? (input.unbindThread === true ? null : (existingTask?.threadId ?? null));
@@ -2160,19 +2316,28 @@ export const layer = Layer.effect(
         input.projectId,
         input.workspaceStrategy,
       );
+      const bound = { schedule, threadId, threadMode };
+      // An edit that saves the paused reading back leaves the check on, waiting for its thread.
+      const enabled =
+        input.enabled ||
+        (found?.task.pausedWhileSettled === true &&
+          threadId === existingTask?.threadId &&
+          isRepeatingCheck(bound));
+      // Saved as on for a settled thread, it runs until the thread is settled the next time.
+      const keptOnSettledAt =
+        input.enabled && isRepeatingCheck(bound) ? yield* threadSettledSince(threadId) : null;
       const scheduleUnchanged =
         existingTask !== null &&
-        existingTask.enabled === input.enabled &&
+        existingTask.enabled === enabled &&
         isSameSchedule(existingTask.schedule, schedule);
-      if (!scheduleUnchanged)
-        yield* requireFutureOnce({ enabled: input.enabled, schedule }, now, id);
+      if (!scheduleUnchanged) yield* requireFutureOnce({ enabled, schedule }, now, id);
       const gateScript =
         input.gateScript === undefined ? existingTask?.gateScript : input.gateScript;
       const task: ScheduledTask = {
         id,
         title: input.title,
         prompt: input.prompt,
-        enabled: input.enabled,
+        enabled,
         schedule,
         projectId: input.projectId,
         threadId,
@@ -2189,7 +2354,7 @@ export const layer = Layer.effect(
         updatedAt: iso(now),
         nextRunAt: scheduleUnchanged
           ? existingTask.nextRunAt
-          : nextRunAt({ enabled: input.enabled, schedule }, now),
+          : nextRunAt({ enabled, schedule }, now),
         lastRunAt: existingTask?.lastRunAt ?? null,
         lastRunStatus: existingTask?.lastRunStatus ?? "never",
         lastRunError: existingTask?.lastRunError ?? null,
@@ -2205,6 +2370,7 @@ export const layer = Layer.effect(
         scheduleUnchanged ? existingTask.schedule : null,
         threadId === null && input.unbindThread === true ? (existingTask?.threadId ?? null) : null,
         webhook,
+        keptOnSettledAt,
       );
       yield* notifyChanged;
       return { task: (yield* findTask(id)) ?? task };
@@ -2213,8 +2379,11 @@ export const layer = Layer.effect(
     const setEnabled: ScheduledTaskService["Service"]["setEnabled"] = Effect.fn(
       "ScheduledTaskService.setEnabled",
     )(function* (input) {
-      const existing = yield* loadTask(input.id);
-      if (existing.enabled === input.enabled) return { task: existing };
+      const found = yield* findTaskWithOutcome(input.id);
+      if (found === null) return yield* taskError("Schedule task not found.", { taskId: input.id });
+      const { task: existing, stored } = found;
+      if (stored.enabled === input.enabled && existing.enabled === input.enabled)
+        return { task: existing };
       if (
         input.enabled &&
         existing.schedule.type === "webhook" &&
@@ -2236,12 +2405,18 @@ export const layer = Layer.effect(
         input.id,
       );
       const next = nextRunAt({ enabled: input.enabled, schedule: existing.schedule }, now);
+      // Turned on for a settled thread, it runs until the thread is settled the next time.
+      const keptOnSettledAt =
+        input.enabled && isRepeatingCheck(existing)
+          ? yield* threadSettledSince(existing.threadId)
+          : null;
       // RETURNING so a task deleted between the load and this UPDATE is a
       // visible not-found error, not a false success.
       const updated = yield* sql<{ task_id: string }>`
           UPDATE scheduled_tasks
           SET enabled = ${input.enabled ? 1 : 0},
               next_run_at = ${next},
+              kept_on_settled_at = ${keptOnSettledAt},
               updated_at = ${iso(now)}
           WHERE task_id = ${input.id}
           RETURNING task_id
@@ -2255,7 +2430,7 @@ export const layer = Layer.effect(
       }
       yield* notifyChanged;
       return {
-        task: { ...existing, enabled: input.enabled, nextRunAt: next, updatedAt: iso(now) },
+        task: { ...stored, enabled: input.enabled, nextRunAt: next, updatedAt: iso(now) },
       };
     });
 
