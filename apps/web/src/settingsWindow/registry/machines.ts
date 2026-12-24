@@ -13,6 +13,7 @@ export const MACHINES_GROUP = {
         {
           id: "machines-all",
           name: "",
+          list: true,
           settings: [
             {
               id: "remote-environments",
@@ -168,6 +169,7 @@ export const MACHINES_GROUP = {
         {
           id: "secrets-managers",
           name: msg("Password managers"),
+          list: true,
           settings: [
             {
               id: "secret-providers",

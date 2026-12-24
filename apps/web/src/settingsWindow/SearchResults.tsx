@@ -37,17 +37,12 @@ export function SearchResults({
     return () => setRowCount((count) => count - 1);
   });
   const places = searchSettingPlaces(query, m);
-  // Rows of a sub-screen are not on the page, so they show as a link to it.
-  const linked = new Map<SettingsPageId, SettingPlace[]>();
   const pages = new Map<SettingsPageId, SettingPlace[]>();
-  let linkedCount = 0;
   for (const place of places) {
     if (!isSettingsPageId(place.page.id)) continue;
-    const onScreen = place.section.onScreen !== undefined;
-    const groups = onScreen ? linked : pages;
-    if (onScreen) linkedCount += 1;
-    groups.set(place.page.id, [...(groups.get(place.page.id) ?? []), place]);
+    pages.set(place.page.id, [...(pages.get(place.page.id) ?? []), place]);
   }
+  const linkedCount = places.filter(hasNoRow).length;
   const shortcuts = searchShortcuts(query, m).slice(0, SHORTCUTS_AT_ONCE);
   const found = rowCount + linkedCount + shortcuts.length;
   const hiddenPages = Math.max(0, pages.size - shown.pages);
@@ -65,28 +60,6 @@ export function SearchResults({
           onLeave={onLeave}
           onOpen={onOpen}
         />
-      ))}
-      {[...linked].map(([page, matches]) => (
-        <ResultGroup key={page} place={matches[0]!} onOpen={() => onOpen({ page })}>
-          {matches.map((place) => (
-            <LinkedResult
-              key={place.setting.id}
-              name={m(place.setting.name)}
-              place={[place.section.onScreen ?? "", place.section.name]
-                .map((part) => m(part))
-                .filter(Boolean)
-                .join(" › ")}
-              onOpen={() => {
-                const { screen } = place.section;
-                onOpen({
-                  page,
-                  screens: screen === undefined ? [] : [{ name: screen }],
-                  setting: place.setting.id,
-                });
-              }}
-            />
-          ))}
-        </ResultGroup>
       ))}
       {shortcuts.length > 0 ? (
         <ResultGroup place={settingPlace("keybindings")!} onOpen={() => onOpen(ALL_SHORTCUTS)}>
@@ -114,7 +87,11 @@ export function SearchResults({
   );
 }
 
-/** A setting that is not on a page itself: where it is, and a way there. */
+/** Not on the page itself, or shown there as a list or files. */
+const hasNoRow = ({ section }: SettingPlace) =>
+  section.onScreen !== undefined || section.screen !== undefined || section.list === true;
+
+/** A setting without a row on its page: where it is, and a way there. */
 function LinkedResult({
   name,
   place,
@@ -152,20 +129,45 @@ function PageResults({
   readonly onLeave: () => void;
   readonly onOpen: (target: SettingsWindowTarget) => void;
 }) {
+  const m = useMessages();
   const PageComponent = SETTINGS_PAGE_COMPONENTS[page];
+  const rows = matches.filter((place) => !hasNoRow(place));
+  const linked = matches.filter(hasNoRow);
   const search = {
     page,
-    ids: new Set(matches.map(({ setting }) => setting.id)),
+    ids: new Set(rows.map(({ setting }) => setting.id)),
     leave: onLeave,
     countRow,
   };
   return (
-    <ResultGroup place={matches[0]!} onOpen={() => onOpen({ page })} ifRows>
-      <SettingsSearchContext value={search}>
-        <Suspense>
-          <PageComponent />
-        </Suspense>
-      </SettingsSearchContext>
+    <ResultGroup place={matches[0]!} onOpen={() => onOpen({ page })} ifRows={linked.length === 0}>
+      {linked.map(({ setting, section }) => (
+        <LinkedResult
+          key={setting.id}
+          name={m(setting.name)}
+          place={
+            [section.onScreen ?? "", section.name]
+              .map((part) => m(part))
+              .filter(Boolean)
+              .join(" › ") || (setting.help === undefined ? "" : m(setting.help))
+          }
+          onOpen={() => {
+            const { screen } = section;
+            onOpen({
+              page,
+              screens: screen === undefined ? [] : [{ name: screen }],
+              setting: setting.id,
+            });
+          }}
+        />
+      ))}
+      {rows.length === 0 ? null : (
+        <SettingsSearchContext value={search}>
+          <Suspense>
+            <PageComponent />
+          </Suspense>
+        </SettingsSearchContext>
+      )}
     </ResultGroup>
   );
 }
