@@ -32,10 +32,9 @@ export function ChatPaneTitleBar({
   title: string;
 }) {
   const gt = useGT();
-  const shortcutLabel = shortcutLabelForCommand(
-    useAtomValue(primaryServerKeybindingsAtom),
-    "commandPalette.toggle",
-  );
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const shortcutLabel = shortcutLabelForCommand(keybindings, "commandPalette.toggle");
+  const sidebarShortcut = shortcutLabelForCommand(keybindings, "sidebar.toggle");
 
   return (
     <header
@@ -49,7 +48,15 @@ export function ChatPaneTitleBar({
         {title}
       </span>
       <div className="flex items-center pl-(--workspace-controls-left)">
-        <SidebarTrigger variant="ghost" aria-label={gt`Toggle main sidebar`} />
+        <SharedTooltipTrigger
+          render={<SidebarTrigger variant="ghost" aria-label={gt`Toggle main sidebar`} />}
+          label={
+            sidebarShortcut
+              ? gt`Toggle main sidebar (${{ shortcut: sidebarShortcut }})`
+              : gt`Toggle main sidebar`
+          }
+          side="bottom"
+        />
         <div ref={shortcutsRef} className="flex [-webkit-app-region:no-drag]" />
       </div>
       <div className="flex h-full items-center gap-1 pr-(--workspace-controls-right)">
