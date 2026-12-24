@@ -1,4 +1,4 @@
-import { useSettingsEditor } from "./SettingsEditorContext";
+import { SettingsRowLook, useSettingsEditor } from "./SettingsEditorContext";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import {
@@ -15,7 +15,7 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { Trash2Icon } from "lucide-react";
 
 import { ensureLocalApi } from "../../localApi";
@@ -59,6 +59,8 @@ export function readAntigravityAuthMethod(config: unknown): AntigravityAuthMetho
 export function ProviderSetupSection(props: ProviderSetupSectionProps) {
   const gt = useGT();
   const compact = useSettingsEditor();
+  // The settings window names the machine at the top, and turns the account on at the bottom.
+  const inSettingsWindow = useContext(SettingsRowLook) !== null;
   const name = props.displayName;
   return (
     <section
@@ -69,36 +71,38 @@ export function ProviderSetupSection(props: ProviderSetupSectionProps) {
           : "@container/setup divide-y divide-border/50 text-xs [&_[data-slot=settings-row]]:rounded-none"
       }
     >
-      <SettingsRow
-        className={
-          compact
-            ? undefined
-            : "@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
-        }
-        title={gt`Environment`}
-        description={gt`Device that runs this provider.`}
-        control={
-          <div
-            className={
-              compact
-                ? "flex min-w-0 items-center gap-2"
-                : "flex min-w-0 flex-col gap-2 sm:items-end"
-            }
-          >
-            <span
-              className="text-muted-foreground [overflow-wrap:anywhere]"
-              dir={textDirection(props.environmentLabel)}
+      {inSettingsWindow ? null : (
+        <SettingsRow
+          className={
+            compact
+              ? undefined
+              : "@max-lg/setup:[&>div:first-child]:flex @max-lg/setup:[&>div:first-child]:items-stretch @max-lg/setup:[&>div:first-child]:gap-3"
+          }
+          title={gt`Environment`}
+          description={gt`Device that runs this provider.`}
+          control={
+            <div
+              className={
+                compact
+                  ? "flex min-w-0 items-center gap-2"
+                  : "flex min-w-0 flex-col gap-2 sm:items-end"
+              }
             >
-              {props.environmentLabel}
-            </span>
-            {!props.enabled && !props.readOnly ? (
-              <Button size="sm" variant="outline" onClick={props.onEnable}>
-                {gt`Enable ${{ name }}`}
-              </Button>
-            ) : null}
-          </div>
-        }
-      />
+              <span
+                className="text-muted-foreground [overflow-wrap:anywhere]"
+                dir={textDirection(props.environmentLabel)}
+              >
+                {props.environmentLabel}
+              </span>
+              {!props.enabled && !props.readOnly ? (
+                <Button size="sm" variant="outline" onClick={props.onEnable}>
+                  {gt`Enable ${{ name }}`}
+                </Button>
+              ) : null}
+            </div>
+          }
+        />
+      )}
       {props.readOnly ? (
         <SettingsRow title={gt`Setup unavailable`} description={gt`Provider setup is read-only.`} />
       ) : props.provider?.setup === undefined ? (

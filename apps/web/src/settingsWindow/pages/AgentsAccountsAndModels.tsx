@@ -1,5 +1,5 @@
-import { Page } from "../ui/Page";
+import { AccountsScreen } from "../accounts/AccountsScreen";
 
 export default function AgentsAccountsAndModels() {
-  return <Page id="agents-accounts" />;
+  return <AccountsScreen />;
 }
