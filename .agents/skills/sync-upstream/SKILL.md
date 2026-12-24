@@ -47,10 +47,14 @@ Never rebase from a local `vX` tag. It can be a fork commit, and fork commits th
 
 - Upstream now has the fix or feature: drop the fork's version and use upstream's, UI included.
 - Otherwise keep the fork's behaviour inside upstream's new structure.
-- English only. Run `vp run i18n:generate` in the affected app, then `vp fmt` its catalogs. Never
-  translate by hand.
-- These must survive: `-rev.N` tags publish as stable, no macOS builds (`--skip-mac`), AppImage-only
-  Linux, telemetry off by default, no nightly channel.
+- Upstream changed a file the fork deleted (a web or desktop translation catalog, or the skills
+  `contribution-triage`, `launch-video` and `record-feature-clip`): delete it again.
+- `AGENTS.md`: ours is always the base, so keep ours on a conflict. Then read
+  `git diff OLD NEW -- AGENTS.md` and take over only what affects this fork: changed commands, new
+  safety rules, moved or renamed files. Write it in our file's short style. Skip phone apps,
+  translations, nightly, pull request rules and upstream's own text. Check that every document our
+  file points to still exists. The report lists what was taken and what was skipped.
+- Run every check in "Owner decisions a sync must never undo" below.
 - Report every dropped or merged fork commit with the reason, and every fork test lost because
   upstream deleted its file. Rewrite those tests in upstream's current style.
 
@@ -69,7 +73,7 @@ Never rebase from a local `vX` tag. It can be a fork commit, and fork commits th
 
 ## 5. Test like the release does
 
-1. `vp run check`, `vp run i18n:check`, `vp run knip:check`.
+1. `vp run check`, `vp run knip:check`.
 2. The test commands in `.github/workflows/release.yml`: every server shard, every web shard, and
    the rest. Spread the shards over machines that are not busy (`fleet` skill).
 3. Treat a failure as real until it passes on an idle machine, or fails the same way on plain
@@ -103,3 +107,84 @@ a mockup made from the real app and the owner's OK before it is built.
    you made, and save what this sync taught with `bd remember`.
 
 Install nothing on the owner's machines unless asked.
+
+## Owner decisions a sync must never undo
+
+Upstream brings these back. After the rebase, run each check from the repo root, fix what differs,
+and paste the output into the report. A renamed file or test means finding the new name and
+updating the check here, not skipping it.
+
+**English only:** no web or desktop catalogs, no catalog scripts, the line in `AGENTS.md`. Expect
+one line, from `AGENTS.md`:
+
+```bash
+git ls-files 'apps/web/src/i18n/translations' 'apps/desktop/src/i18n/translations' scripts/i18n-check.ts
+git grep -nE 'i18n:(check|generate|translate)' -- '*package.json' .github scripts
+grep -n '^- English only' AGENTS.md
+```
+
+**Stable releases only:** no nightly choice in a settings page or menu. Expect `= false` once, the
+two places that read it, and two `value="nightly"` options, both in `SettingsPanels.tsx` behind it:
+
+```bash
+git grep -nE 'OFFERS_UPDATE_TRACK( =|:| \?| &&)|value="nightly"' -- apps/web/src
+```
+
+**Versions:** `-rev.N` publishes as stable, and no fork version is above upstream's latest stable
+release. Expect one regex line, passing tests, and a fork version whose `X.Y.Z` is not above
+upstream's:
+
+```bash
+grep -nF '(-rev\.[0-9]+)?$' .github/workflows/release.yml
+vp test run packages/shared/src/semver.test.ts packages/shared/src/cliRelease.test.ts
+gh release view -R busFred/myt3code --json tagName -q .tagName
+gh release view -R pingdotgg/t3code --json tagName -q .tagName
+```
+
+**No macOS builds, AppImage-only Linux, telemetry off by default.** Expect two macOS jobs that need
+`pingdotgg/t3code`, one `--skip-mac`, two `target: AppImage`, two `target: [target]`, one
+`enabledByDefault = false`, and no `.deb` upload:
+
+```bash
+grep -nE -A3 '^  desktop_mac_' .github/workflows/release.yml | grep -oE "[a-z_0-9]+:$|repository == '[^']+'"
+grep -nE -o -e '--skip-mac|target: AppImage' .github/workflows/release.yml
+grep -nF 'target: [target],' scripts/build-desktop-artifact.ts
+grep -nF 'const enabledByDefault = false' apps/server/src/telemetry/AnalyticsService.ts
+grep -nE '\*\.deb' .github/workflows/release.yml .github/workflows/release-desktop.yml
+```
+
+**Links, downloads, updates and issue reports go to the fork.** Expect the fork in
+the download page, the release page, the boot error page (download and issue) and `cliRelease.ts`.
+Upstream may remain only as the accepted old update feed, the "upstream released" notice and two
+links to user docs. The triage agent (`apps/server/src/triage`) still works against upstream.
+
+```bash
+git grep -nE 'busFred/myt3code' -- apps/web/src packages/shared/src ':!*.test.*'
+git grep -nE 'pingdotgg/t3code|t3\.codes/download' -- apps/web/src apps/desktop/src packages/shared/src ':!*.test.*'
+```
+
+**VS Code-like layout:** pin, snooze and settle only in the right-click menu of session rows; status
+only as a dot on the agent icon; no machine names in the list; tools as tabs, not a side panel;
+separate windows with tabs; message columns. Expect `!props.sessionRow &&` under both constants, a
+`null` for session rows, passing tests, and the look confirmed in step 6:
+
+```bash
+F=apps/web/src/components/sidebar/SidebarThreadRow.tsx
+grep -nE -A1 'const (showPin|hoverControlRenders) =$' $F
+grep -nE 'props.sessionRow \? null : (outline|hostPressureIcon)|dot=\{' $F
+vp test run apps/web/src/chatPaneLayout.logic.test.ts apps/web/src/toolTabBridge.test.ts apps/web/src/components/chat/canvasStore.test.ts
+vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'opens tools as tabs beside the chat|gives a window its own tabs'
+```
+
+**Side chats** (settle, turn into a session), **sections by label, question cards that don't block,
+"send later", Choose… for updates.** Expect passing tests, none skipped by a changed name:
+
+```bash
+vp test run apps/web/src/components/sidebar/threadSections.logic.test.ts apps/web/src/components/sidebar/sidebarSessionChildren.logic.test.ts
+vp test run apps/server/stories/ThreadFork.story.ts -t 'settles idle side chats|turns a side chat into a listed fork'
+vp test run apps/server/stories/QueueAndHolds.story.ts -t 'Messages held for later|does not wait on'
+vp test run apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx -t 'set aside'
+vp test run apps/web/src/components/sidebar/SidebarUpdatePill.browser.test.tsx -t 'after Choose'
+```
+
+When the owner decides something new like this, add it here in the same commit.

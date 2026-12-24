@@ -1009,7 +1009,6 @@
   "7a06c344a44a1337": "Desmarcar tudo",
   "92be104537cb5f65": "Iniciando a thread…",
   "7787148f1b8bc2dd": "Aguarde a clonagem do projeto terminar.",
-  "60b3faccf8b21284": "Aguarde a busca dos submódulos terminar.",
   "ff8f9123d05a95f9": "Ainda lendo os branches do projeto.",
   "90f531e74be9f1ea": ["O que vamos construir em ", ["project"], "?"],
   "4cea84cc88f5c326": [
@@ -1041,36 +1040,10 @@
   "60bbf444f2350154": "Falha ao cancelar o clone",
   "2722434ea4c58f16": "Falha ao tentar clonar novamente",
   "ee5d3169444bf0f9": "Falha ao remover o projeto",
-  "3b1afa03de35396d": ["Buscando submódulos de ", ["name"]],
-  "bb4363cd25a0e8b5": "Falha ao buscar os submódulos",
   "68b22e747355ffc4": ["Clonando ", ["name"]],
   "870b48c4ace8376f": ["Clone de ", ["name"], " cancelado"],
   "0d56a11efaf66ce6": ["Falha ao clonar ", ["name"]],
   "006696ad3b4cd3fd": "Remover projeto",
-  "088b5f3792b5d6fe": ["Falha ao buscar os submódulos de ", ["name"]],
-  "6776b2623fb199db": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["name"], " tem ", ["count"], " submódulo"],
-        "other": [["name"], " tem ", ["count"], " submódulos"]
-      }
-    ]
-  ],
-  "1e787f11433b7e05": "Eles ainda não foram buscados. Escolha quais buscar.",
-  "e713386e51caeebe": [["selected"], " de ", ["total"]],
-  "4057aee95933a2e1": "Pular",
-  "390b45f0a6c849f6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Buscar ", ["count"], " submódulo"],
-        "other": ["Buscar ", ["count"], " submódulos"]
-      }
-    ]
-  ],
   "a788b88c997a29aa": "Git indisponível",
   "776aa8e1314f266d": "Este workspace não é um repositório git.",
   "9ca614fdc51fd59d": "Esta conexão não pode alterar o controle de versão.",
@@ -2471,9 +2444,6 @@
   "8a8ff278f0e01f14": "Atualizar ambientes na nuvem",
   "27c4ea0622dd8d08": "Nenhum ambiente conectado ainda.",
   "20fb17df3ae85930": "Toque em + para adicionar um.",
-  "d794ec1b0592d85a": "Este dispositivo",
-  "57fbbfc0863639e6": "Adicionar máquinas vinculadas a este dispositivo",
-  "2bae1ebadf01f1e5": "Show machines linked with Full access on this device, and remove them when that access ends.",
   "30744965b7824336": "Desativado",
   "a0027242afc82925": "Os agentes não enviam feedback para a equipe do T3.",
   "67b629d0f2dcabdb": "Quando eu pedir",
@@ -3231,6 +3201,7 @@
   "bd9f90b23eb90dc2": "Usar sua própria chave de API",
   "3d73d849ff490318": "Ativar ditado",
   "f524249a7d244eac": "Transcrever em",
+  "d794ec1b0592d85a": "Este dispositivo",
   "b9ae8ebd3b9b0fa2": "O áudio fica neste dispositivo e é transcrito aqui.",
   "c632156df451dfc8": "Ambiente selecionado anteriormente",
   "cf7b299d62d7e728": "Não está mais pareado",
@@ -4128,7 +4099,6 @@
   "552e139c0166cffe": "No ritmo",
   "e9a32d3bc6c4b17d": "Abaixo do ritmo",
   "b6ce3d3b43671157": "Conta",
-  "3e0463c7ca4866b9": "Waiting to refresh",
   "748868c96e771b99": "Selecione um ambiente para ver os limites.",
   "51aa0219340d940c": "Nenhum provedor nos ambientes selecionados informa limites de assinatura.",
   "0feee62454e0bc13": [
@@ -11385,10 +11355,7 @@
       }
     ]
   ],
-  "ab95754868c76804": "Never expires",
   "b76bd86598f18228": "Acessível",
-  "46825d7858411a48": [["label"], " não está acessível a partir deste dispositivo"],
-  "846a9a5f03b50873": "Entre em uma rede em que ela esteja, como a rede Tailscale dela, e tente de novo.",
   "4c6b2d924da2c94d": "Nenhum ambiente conectado ainda.",
   "28494052dfb4647a": [
     "Toque em ",
@@ -12392,9 +12359,6 @@
   "1c86fec6cd534e04": ["Mover ", ["item"], " para depois"],
   "7a9aecbb0df4bf6b": ["Mover ", ["item"], " para ", ["line"]],
   "2c1b72057929c0eb": ["Remover ", ["item"]],
-  "d3bcfa2153d13bf0": "Queue",
-  "0c297fd660112275": "Batch queued messages from other threads",
-  "ad30c80333e3b7f2": "Send waiting messages from other threads to the agent as one turn. Your own messages still get their own turn.",
   "c8c52fccfab3ed12": "Dias inativos",
   "bd1801b4c1402c9f": "Os padrões de conclusão automática diferem",
   "a39859173ceced06": "Agrupa as threads em andamento e em monitoramento em uma seção Trabalhando. Elas voltam ao topo da lista quando precisam de você. Enquanto isso estiver ativado, as threads ativas são ordenadas por tempo e não podem ser movidas.",
@@ -12659,6 +12623,7 @@
   ],
   "5d3da5cb08b16c80": ["Não foi possível carregar a saída: ", ["error"]],
   "e9f53146af220eef": "Conectar para interagir",
+  "46825d7858411a48": [["label"], " não está acessível a partir deste dispositivo"],
   "0014ce0aaf1bd68a": "Somente leitura",
   "048b8a737af895ac": "Ainda não há nada nesta thread.",
   "d148218513d9950a": "Entre em uma rede em que ele esteja, como a rede Tailscale dele, e tente novamente. Você pode continuar lendo aqui.",
