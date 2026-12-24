@@ -19,6 +19,7 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as SessionStore from "../auth/SessionStore.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpToolAccess from "../mcp/McpToolAccess.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -52,6 +53,14 @@ const machine = (descriptor: ExecutionEnvironmentDescriptor) =>
     const links = Context.get(linking, PeerLinks.PeerLinks);
     return {
       served,
+      /** Watches for links made to it, as the server does while it runs. */
+      watch: EverywhereSync.askWhenLinked.pipe(
+        Effect.provideService(SessionStore.SessionStore, served.sessionStore),
+        Effect.provideService(EverywhereSync.EverywhereChanges, changes),
+        Effect.forkScoped({ startImmediately: true }),
+      ),
+      /** Waits until it is to ask its other machines. */
+      asked: changes.next,
       links,
       auth,
       settings,
@@ -123,6 +132,24 @@ it.effect("shares between machines that list each other after one round, and wit
     yield* there.list();
     yield* hold(there, 30, 6);
     expect(yield* here.fetch(box)).toEqual([25, "auto"]);
+  }),
+);
+
+it.effect("asks once the links are made, also when the lists were there long before", () =>
+  Effect.gen(function* () {
+    const { here, there } = yield* two;
+    yield* here.list(box);
+    yield* there.list(laptop);
+    yield* here.watch;
+    yield* there.watch;
+    yield* link(there, here);
+    yield* here.asked;
+    yield* link(here, there);
+    yield* there.asked;
+    // Each says it does not know the other yet, which has the other ask in turn.
+    yield* there.fetch(laptop);
+    yield* here.asked;
+    expect(yield* here.fetch(box)).toEqual([20, "auto"]);
   }),
 );
 
