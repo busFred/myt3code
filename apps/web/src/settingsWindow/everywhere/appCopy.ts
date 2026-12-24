@@ -4,6 +4,7 @@ import {
   type EverywhereSettings,
   fitEverywhereSettings,
   isSharedDeviceSettingTimeAllowed,
+  parseMachineEntryKey,
 } from "@t3tools/contracts";
 import {
   EVERYWHERE,
@@ -14,6 +15,7 @@ import {
   sameValue,
   setEverywhereEntry,
 } from "@t3tools/shared/everywhereSettings";
+import * as DateTime from "effect/DateTime";
 import type * as Schema from "effect/Schema";
 
 /** A choice made in this app about a setting that gives power. */
@@ -97,6 +99,30 @@ export function copyWithChange(copy: AppCopy, entries: EverywhereSettings): AppC
     }
   }
   return { entries, madeHere };
+}
+
+/**
+ * Whether a server that took `sent` and now holds `held` left out what was said about a machine for
+ * its date alone: its clock and this device's are more than a day apart.
+ */
+export const leftOutForItsDate = (sent: EverywhereSettings, held: EverywhereSettings): boolean =>
+  Object.entries(newerEntries(sent, held)).some(
+    ([key, entry]) =>
+      parseMachineEntryKey(key) !== null &&
+      addEverywhereEntries(held, { [key]: entry })[key] === entry,
+  );
+
+/** Dates that were ahead by a wrong clock, now that it is right, would keep an entry from being sent. */
+export function withPossibleDates(entries: EverywhereSettings, now: number): EverywhereSettings {
+  const setAt = DateTime.formatIso(DateTime.makeUnsafe(now));
+  const all = Object.entries(entries);
+  const isAhead = ([key, entry]: (typeof all)[number]) =>
+    parseMachineEntryKey(key) !== null && !isSharedDeviceSettingTimeAllowed(entry.setAt, now);
+  return all.some(isAhead)
+    ? Object.fromEntries(
+        all.map((item) => (isAhead(item) ? [item[0], { ...item[1], setAt }] : item)),
+      )
+    : entries;
 }
 
 /** Why a change cannot be kept: other machines would leave it out without a word. */

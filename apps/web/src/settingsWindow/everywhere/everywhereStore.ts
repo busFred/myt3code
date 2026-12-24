@@ -72,8 +72,10 @@ import {
   entriesToSend,
   entriesToTrust,
   filledIn,
+  leftOutForItsDate,
   valueToApply,
   whyNotKept,
+  withPossibleDates,
 } from "./appCopy";
 import { copyAtom, everywhereLoadedAtom } from "./copyAtoms";
 import { isLocalKey, LOCAL_KEYS, type LocalKey, localSetting } from "./localSettings";
@@ -156,6 +158,7 @@ const connectedPublicationsAtom = Atom.make((get) =>
 const sent = new Map<EnvironmentId, EverywhereSettings>();
 /** Said once for each, until it takes something again. */
 const refusing = new Set<EnvironmentId>();
+const wrongClock = new Set<EnvironmentId>();
 
 function sendNewer(): void {
   const publications = appAtomRegistry.get(connectedPublicationsAtom);
@@ -183,6 +186,24 @@ function sendNewer(): void {
     ).then((result) => {
       if (result._tag === "Success") {
         refusing.delete(environmentId);
+        if (!leftOutForItsDate(newer, result.value.everywhere)) wrongClock.delete(environmentId);
+        else if (!wrongClock.has(environmentId)) {
+          wrongClock.add(environmentId);
+          const label = appAtomRegistry.get(
+            environmentPresentations.presentationAtom(environmentId),
+          )?.entry.target.label;
+          toastManager.add({
+            type: "error",
+            title: m(
+              msg`${{ machine: label ?? environmentId }} did not note that you removed or added a machine`,
+            ),
+            description: m(
+              msg(
+                "Its clock and the clock of this device are more than a day apart. Set the wrong one right, then open T3 Code here again.",
+              ),
+            ),
+          });
+        }
         return;
       }
       // Tried again with the next change or connection.
@@ -210,7 +231,7 @@ function commitChange(before: AppCopy, after: AppCopy, quiet = false): boolean {
   if (quiet) return false;
   toastManager.add({
     type: "error",
-    title: m(msg("Not saved for your machines")),
+    title: m(msg("Not saved")),
     description:
       reason === "tooLong"
         ? m(msg("This is too long. Shorten it to about 60,000 characters, then save it again."))
@@ -238,15 +259,23 @@ function applyHere(): void {
   const entries = readEntries();
   const trusted = readTrustedEntries();
   const machineId = thisMachineId();
+  putInPlace(
+    Object.keys(entries).flatMap((setting) => {
+      if (!isClientSetting(setting) || setting.includes("@")) return [];
+      const value = valueToApply(entries, trusted, setting, machineId);
+      return value === undefined ? [] : [[setting, value] as const];
+    }),
+  );
+}
+
+function putInPlace(values: ReadonlyArray<readonly [setting: string, value: Json]>): void {
   const patch: Record<string, unknown> = {};
   applying = true;
   try {
-    for (const setting of Object.keys(entries)) {
-      if (!isClientSetting(setting) || setting.includes("@")) continue;
+    for (const [setting, value] of values) {
       const key = clientKey(setting);
-      const value = valueToApply(entries, trusted, setting, machineId);
       const current = readClientSetting(setting);
-      if (value === undefined || current === undefined) continue;
+      if (current === undefined) continue;
       if (canonicalizeJson(value) === canonicalizeJson(current)) continue;
       if (isLocalKey(key)) {
         localSetting(key).apply(value);
@@ -319,7 +348,7 @@ function recordHere(key: string, value: Json, before: Json | undefined): void {
   const differs =
     machineId !== null &&
     entries[everywhereKey(setting, { kind: "machine", id: machineId })]?.value !== undefined;
-  commitChange(
+  const isKept = commitChange(
     copy,
     copyWithChange(
       copy,
@@ -332,6 +361,10 @@ function recordHere(key: string, value: Json, before: Json | undefined): void {
       ),
     ),
   );
+  if (isKept || before === undefined) return;
+  // Otherwise the next change from elsewhere would undo it, long after the message. The app is
+  // still saving the refused value, so this has to come after that.
+  queueMicrotask(() => putInPlace([[setting, before]]));
 }
 
 function recordLocalChange(key: LocalKey): void {
@@ -553,7 +586,10 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
   isNew = hasStored
     ? stored.isNew
     : (await ensureLocalApi().persistence.getClientSettings()) === null;
-  appAtomRegistry.set(copyAtom, { entries: stored.entries, madeHere: stored.madeHere });
+  appAtomRegistry.set(copyAtom, {
+    entries: withPossibleDates(stored.entries, Date.now()),
+    madeHere: stored.madeHere,
+  });
   if (!hasStored) {
     writeLocalStorageValue(STORAGE_KEY, { ...EMPTY_COPY, isNew }, NOTHING_STORED, Stored);
   }
