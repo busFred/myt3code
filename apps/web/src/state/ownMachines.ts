@@ -87,39 +87,62 @@ export const machineMarksAtom = Atom.make((get): EverywhereSettings => {
   return before !== null && canonicalizeJson(before) === canonicalizeJson(marks) ? before : marks;
 }).pipe(Atom.withLabel("machines:marks"));
 
-const FIRST_LOOK_MS = 10_000;
-let firstLookEnds: number | undefined;
+const LOOK_MS = 10_000;
+
+export interface Look {
+  readonly isDone: boolean;
+  /** When it ends at the latest. Unset while no other machine is connected. */
+  readonly ends: number | null;
+}
+const NOT_LOOKED: Look = { isDone: false, ends: null };
 
 /**
- * True once the confirmed machines that were on their way when the app started have answered, or
- * had their time. A device that was off learns of a removal from any of them, and must not send
- * to the removed one just because that one connected first.
+ * A device that was off or asleep learns of a removal from any of the user's other machines, and
+ * must not send to the removed one just because that one connected first. So a look around ends
+ * once all have answered, or had their time since the first connected, and it starts again
+ * whenever none was connected in between.
  */
-const lookedAroundAtom = Atom.make((get): boolean => {
-  if (Option.getOrElse(get.self<boolean>(), () => false)) return true;
-  if (!get(everywhereLoadedAtom)) return false;
-  const mine = get(mineStore.atom) ?? [];
+export function lookAround(
+  before: Look,
+  others: ReadonlyArray<"answered" | "connected" | "onTheWay" | "no">,
+  nowMillis: number,
+): Look {
+  if (!others.some((state) => state === "answered" || state === "connected")) return NOT_LOOKED;
+  if (before.isDone) return before;
+  const ends = before.ends ?? nowMillis + LOOK_MS;
+  const isWaiting = others.some((state) => state === "connected" || state === "onTheWay");
+  return { isDone: !isWaiting || nowMillis >= ends, ends };
+}
+
+const lookAtom = Atom.make((get): Look => {
+  if (!get(everywhereLoadedAtom)) return NOT_LOOKED;
+  const local = get(localEnvironmentIdAtom);
   const machines = get(environmentPresentations.presentationsAtom);
-  firstLookEnds ??= Date.now() + FIRST_LOOK_MS;
-  const left = firstLookEnds - Date.now();
-  const onTheWay = mine.some((environmentId) => {
-    const machine = machines.get(environmentId);
-    // Switched off in this app: it will not connect.
-    if (machine?.entry.enabled === false) return false;
-    const phase = machine?.connection.phase;
-    return (
+  const others = (get(mineStore.atom) ?? [])
+    .filter((environmentId) => environmentId !== local)
+    .map((environmentId) => {
+      const machine = machines.get(environmentId);
       // Saved machines show up one after the other, so one not there yet may still come.
-      phase === undefined ||
-      phase === "available" ||
-      phase === "connecting" ||
-      (phase === "connected" && machine?.serverConfig === null)
-    );
-  });
-  if (!onTheWay || left <= 0) return true;
-  const timer = setTimeout(() => get.setSelf(true), left);
-  get.addFinalizer(() => clearTimeout(timer));
-  return false;
-}).pipe(Atom.keepAlive, Atom.withLabel("machines:looked-around"));
+      if (machine === undefined) return "onTheWay";
+      const { phase } = machine.connection;
+      if (!machine.entry.enabled || phase === "error" || phase === "unsupported") return "no";
+      if (phase !== "connected") return "onTheWay";
+      const session = get(environmentSession.sessionStateAtom(environmentId));
+      return machine.serverConfig === null || session._tag === "Initial" ? "connected" : "answered";
+    });
+  const before = Option.getOrElse(get.self<Look>(), () => NOT_LOOKED);
+  const look = lookAround(before, others, Date.now());
+  if (!look.isDone && look.ends !== null) {
+    const timer = setTimeout(() => get.setSelf({ ...look, isDone: true }), look.ends - Date.now());
+    get.addFinalizer(() => clearTimeout(timer));
+  }
+  return look;
+}).pipe(Atom.keepAlive, Atom.withLabel("machines:look"));
+
+/** Whether this app has heard from the user's other machines since it last lost them all. */
+export const lookedAroundAtom = Atom.make((get) => get(lookAtom).isDone).pipe(
+  Atom.withLabel("machines:looked-around"),
+);
 
 /** Whether the user removed it on any of their devices and did not take it back. */
 export const isRemoved = (environmentId: EnvironmentId, get: Get = read): boolean =>
