@@ -733,6 +733,25 @@ function reportStaysInMainWindow() {
   });
 }
 
+/** The layouts after a drop; null when it asks for a new group and there is no room for one. */
+function layoutsAfterDrop(
+  layouts: PaneLayouts,
+  tab: PaneTab,
+  drop: ChatPaneDrop,
+): PaneLayouts | null {
+  const windowId = paneWindowId(drop.paneId);
+  const next = dropPaneTab(layouts, tab, drop, chatPaneGridSize(windowId));
+  if (next !== layouts || !drop.direction) return next;
+  const owner = findChatPane(windowPaneLayout(layouts, windowId), tab);
+  return owner?.id !== drop.paneId || owner.tabs.length > 1 ? null : next;
+}
+
+/** Whether a tab dropped there finds room, for the mark a drag shows. */
+export function hasRoomForDrop(target: PaneTab, drop: ChatPaneDrop): boolean {
+  const tab = isChatTab(target) ? resolvedChatTarget(target) : target;
+  return !drop.direction || layoutsAfterDrop(currentPaneLayouts(), tab, drop) !== null;
+}
+
 export function dropChatPaneTab(target: PaneTab, drop: ChatPaneDrop) {
   if (!mainRouter || getClientSettings().layoutMode !== "vscode") return;
   const layouts = currentPaneLayouts();
@@ -745,13 +764,10 @@ export function dropChatPaneTab(target: PaneTab, drop: ChatPaneDrop) {
     reportStaysInMainWindow();
     return;
   }
-  const next = dropPaneTab(layouts, resolved, drop, chatPaneGridSize(windowId));
-  if (next === layouts && drop.direction) {
-    const owner = findChatPane(windowPaneLayout(layouts, windowId), resolved);
-    if (owner?.id !== drop.paneId || owner.tabs.length > 1) {
-      reportSplitUnavailable();
-      return;
-    }
+  const next = layoutsAfterDrop(layouts, resolved, drop);
+  if (next === null) {
+    reportSplitUnavailable();
+    return;
   }
   updatePaneLayouts(() => next);
   if (from === MAIN_PANE_WINDOW && windowId !== from)

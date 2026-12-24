@@ -18,6 +18,7 @@ export {
   openThreadInChatPane,
   openThreadToSide,
   dropChatPaneTab,
+  hasRoomForDrop,
   keepChatPaneTab,
   jumpToChatTab,
   readTabToSide,
