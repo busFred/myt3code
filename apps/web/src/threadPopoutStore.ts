@@ -33,6 +33,8 @@ export interface PoppedOutPanes {
   }>;
   /** Whether the window has the thread's chat in a tab, or in a tab the user can see. */
   readonly holdsChat: (threadRef: ScopedThreadRef, shown?: boolean) => boolean;
+  /** A workspace's own window. Its chats are at home there, not moved out of another window. */
+  readonly isHome: boolean;
   /** Hears the native window close, however that came about. */
   readonly onClosed: () => void;
 }
@@ -88,14 +90,37 @@ function findThreadPopout(threadRef: ScopedThreadRef): ThreadPopout | undefined 
     );
 }
 
-/** The pop-out that has the thread's chat: its own window, or one with its tab. */
-function findChatPopout(threadRef: ScopedThreadRef, shown = false): WindowPopout | undefined {
-  return (
-    findThreadPopout(threadRef) ??
-    useThreadPopoutStore
-      .getState()
-      .popouts.find((popout) => popout.panes?.holdsChat(threadRef, shown) === true)
-  );
+/** Every pop-out that has the thread's chat: its own window, or those with its tab. */
+function chatPopouts(threadRef: ScopedThreadRef, shown = false): WindowPopout[] {
+  const own = findThreadPopout(threadRef);
+  if (own) return [own];
+  return useThreadPopoutStore
+    .getState()
+    .popouts.filter((popout) => popout.panes?.holdsChat(threadRef, shown) === true);
+}
+
+let mainHoldsChat: PoppedOutPanes["holdsChat"] = () => false;
+/** Tells what the main window's tabs hold, while its layout has tabs. Returns the stop. */
+export function setMainHoldsChat(holdsChat: PoppedOutPanes["holdsChat"]): () => void {
+  mainHoldsChat = holdsChat;
+  return () => {
+    if (mainHoldsChat === holdsChat) mainHoldsChat = () => false;
+  };
+}
+
+/**
+ * The pop-out to use for the thread's chat. A chat can be open in the main window and in several
+ * workspaces: the window in use comes first, then the main one, for which this is undefined, then
+ * the one used last.
+ */
+function findChatPopout(threadRef: ScopedThreadRef): WindowPopout | undefined {
+  const popouts = chatPopouts(threadRef);
+  const { workingKey } = useThreadPopoutStore.getState();
+  const inUse = popouts.find((popout) => popout.key === workingKey);
+  if (inUse || popouts.length === 0) return inUse;
+  if (mainHoldsChat(threadRef)) return undefined;
+  const rank = ({ key }: WindowPopout) => usedWindows.indexOf(key) + 1 || Infinity;
+  return popouts.toSorted((a, b) => rank(a) - rank(b))[0];
 }
 
 const PANE_WINDOW_KEY = "panes:";
@@ -112,6 +137,10 @@ export function findPanePopout(windowId: number): PanePopout | undefined {
 export function paneWindowView(windowId: number): Window | undefined {
   return windowId === 0 ? window : findPanePopout(windowId)?.window;
 }
+
+/** The pane window a native window shows; 0 is the main window. */
+export const paneWindowIdOf = (view: Window): number =>
+  useThreadPopoutStore.getState().popouts.find((popout) => popout.window === view)?.panes?.id ?? 0;
 
 /** The pane window the user last worked in; 0 is the main window. */
 export function paneWindowInUse(): number {
@@ -206,19 +235,32 @@ export function isThreadPoppedOut(threadRef: ScopedThreadRef): boolean {
   return findThreadPopout(threadRef) !== undefined;
 }
 
-/** The window that has the thread's chat, when that is not the main one. */
+/** The window to use for the thread's chat, when that is not the main one. */
 export function threadPopoutWindow(threadRef: ScopedThreadRef): Window | undefined {
   return findChatPopout(threadRef)?.window;
 }
 
-/** Whether a window with tab groups has the thread's chat, so the main one does not show it. */
+/** Whether any window beside the main one has the thread's chat. */
+export function isChatInAnyPopout(threadRef: ScopedThreadRef): boolean {
+  return chatPopouts(threadRef).length > 0;
+}
+
+/** Whether the thread's chat was moved out of its usual window, so its menu offers the way back. */
+export function isChatMovedOut(threadRef: ScopedThreadRef): boolean {
+  const popout = findChatPopout(threadRef);
+  return popout !== undefined && popout.panes?.isHome !== true;
+}
+
+/** Whether only windows beside the main one have the thread's chat, so that one does not show it. */
 export function isChatInOtherPaneWindow(threadRef: ScopedThreadRef): boolean {
-  return findChatPopout(threadRef)?.panes != null;
+  return (
+    !mainHoldsChat(threadRef) && chatPopouts(threadRef).some((popout) => popout.panes !== null)
+  );
 }
 
 /** Whether the user is looking at the thread outside the main window. */
 export function isThreadPopoutFocused(threadRef: ScopedThreadRef): boolean {
-  return findChatPopout(threadRef, true)?.window.document.hasFocus() ?? false;
+  return chatPopouts(threadRef, true).some((popout) => popout.window.document.hasFocus());
 }
 
 /** Shows a quote of the thread in its own window. */

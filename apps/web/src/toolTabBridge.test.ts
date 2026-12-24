@@ -317,6 +317,13 @@ it("keeps each tool in the window that has it, and opens new ones in their chat'
   // A tool that is open elsewhere shows there and is not opened twice.
   const diffAgain = change(withFile, ["diff", "file:p.ts"], ["diff", "file:p.ts"], "diff");
   expect(shown(diffAgain)).toEqual(shown(withFile));
+  // A workspace that shows the same chat takes the tool when it asks.
+  const workspace = {
+    ...withFile,
+    windows: withFile.windows.map((entry) => ({ ...entry, workspaceId: "w1", isHome: true })),
+  };
+  const moved = change(workspace, ["diff", "file:p.ts"], ["diff", "file:p.ts"], "diff");
+  expect(shown(moved)).toEqual([["1*: [b]"], ["1001: [a]", "1002*: ~file:p.ts [diff]"]]);
   // A page cannot leave the main window, whichever window asked.
   const withPage = change(withFile, ["diff", "file:p.ts"], ["diff", "browser:1"], "browser:1");
   expect(shown(withPage)[0]).toEqual(["1*: b diff [browser:1]"]);

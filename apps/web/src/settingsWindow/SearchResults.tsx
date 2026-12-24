@@ -1,19 +1,21 @@
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
-import { Suspense, useState } from "react";
+import { type ReactNode, Suspense, useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { cn } from "~/lib/utils";
 
 import type { SettingsWindowTarget } from "./link";
 import { SETTINGS_PAGE_COMPONENTS } from "./pages";
-import { isSettingsPageId, type SettingPlace, type SettingsPageId } from "./registry";
-import { searchSettingPlaces, searchShortcuts, settingPlaceLabel } from "./search";
+import { isSettingsPageId, settingPlace, type SettingPlace, type SettingsPageId } from "./registry";
+import { searchSettingPlaces, searchShortcuts } from "./search";
 import { SettingsSearchContext } from "./searchContext";
 import { ButtonControl } from "./ui/controls";
 
 /** Whole pages render for their matching rows, so only this many do at once. */
 const PAGES_AT_ONCE = 4;
 const SHORTCUTS_AT_ONCE = 8;
+const ALL_SHORTCUTS = { page: "keyboard", screens: [{ name: "keys" }] } as const;
 
 /** The matching settings themselves, each page's under a link to it. */
 export function SearchResults({
@@ -36,14 +38,18 @@ export function SearchResults({
   });
   const places = searchSettingPlaces(query, m);
   // Rows of a sub-screen are not on the page, so they show as a link to it.
-  const linked = places.filter(({ section }) => section.onScreen !== undefined);
+  const linked = new Map<SettingsPageId, SettingPlace[]>();
   const pages = new Map<SettingsPageId, SettingPlace[]>();
+  let linkedCount = 0;
   for (const place of places) {
-    if (place.section.onScreen !== undefined || !isSettingsPageId(place.page.id)) continue;
-    pages.set(place.page.id, [...(pages.get(place.page.id) ?? []), place]);
+    if (!isSettingsPageId(place.page.id)) continue;
+    const onScreen = place.section.onScreen !== undefined;
+    const groups = onScreen ? linked : pages;
+    if (onScreen) linkedCount += 1;
+    groups.set(place.page.id, [...(groups.get(place.page.id) ?? []), place]);
   }
   const shortcuts = searchShortcuts(query, m).slice(0, SHORTCUTS_AT_ONCE);
-  const found = rowCount + linked.length + shortcuts.length;
+  const found = rowCount + linkedCount + shortcuts.length;
   const hiddenPages = Math.max(0, pages.size - shown.pages);
   return (
     <>
@@ -60,32 +66,40 @@ export function SearchResults({
           onOpen={onOpen}
         />
       ))}
-      {linked.map((place) => (
-        <LinkedResult
-          key={place.setting.id}
-          name={m(place.setting.name)}
-          place={settingPlaceLabel(place, m)}
-          onOpen={() => {
-            if (!isSettingsPageId(place.page.id)) return;
-            const { screen } = place.section;
-            onOpen({
-              page: place.page.id,
-              screens: screen === undefined ? [] : [{ name: screen }],
-              setting: place.setting.id,
-            });
-          }}
-        />
+      {[...linked].map(([page, matches]) => (
+        <ResultGroup key={page} place={matches[0]!} onOpen={() => onOpen({ page })}>
+          {matches.map((place) => (
+            <LinkedResult
+              key={place.setting.id}
+              name={m(place.setting.name)}
+              place={[place.section.onScreen ?? "", place.section.name]
+                .map((part) => m(part))
+                .filter(Boolean)
+                .join(" › ")}
+              onOpen={() => {
+                const { screen } = place.section;
+                onOpen({
+                  page,
+                  screens: screen === undefined ? [] : [{ name: screen }],
+                  setting: place.setting.id,
+                });
+              }}
+            />
+          ))}
+        </ResultGroup>
       ))}
-      {shortcuts.map((shortcut) => (
-        <LinkedResult
-          key={shortcut.id}
-          name={m(shortcut.title)}
-          place={gt`Keyboard › All shortcuts`}
-          onOpen={() =>
-            onOpen({ page: "keyboard", screens: [{ name: "keys" }], setting: shortcut.id })
-          }
-        />
-      ))}
+      {shortcuts.length > 0 ? (
+        <ResultGroup place={settingPlace("keybindings")!} onOpen={() => onOpen(ALL_SHORTCUTS)}>
+          {shortcuts.map((shortcut) => (
+            <LinkedResult
+              key={shortcut.id}
+              name={m(shortcut.title)}
+              place={gt`All shortcuts`}
+              onOpen={() => onOpen({ ...ALL_SHORTCUTS, setting: shortcut.id })}
+            />
+          ))}
+        </ResultGroup>
+      ) : null}
       {hiddenPages > 0 ? (
         <Button
           size="sm"
@@ -119,6 +133,8 @@ function LinkedResult({
       <ButtonControl aria-label={name} onClick={onOpen}>
         <T>Go to</T>
       </ButtonControl>
+      {/* The narrow column rows keep for their ⋯ button. */}
+      <span className="w-6.5 shrink-0" />
     </div>
   );
 }
@@ -136,9 +152,7 @@ function PageResults({
   readonly onLeave: () => void;
   readonly onOpen: (target: SettingsWindowTarget) => void;
 }) {
-  const m = useMessages();
   const PageComponent = SETTINGS_PAGE_COMPONENTS[page];
-  const { group, page: definition } = matches[0]!;
   const search = {
     page,
     ids: new Set(matches.map(({ setting }) => setting.id)),
@@ -146,26 +160,46 @@ function PageResults({
     countRow,
   };
   return (
-    // A match whose row does not show now, such as one that depends on another, leaves no heading.
-    <div className="mt-5 hidden has-data-[slot=setting-row]:block">
-      <button
-        type="button"
-        className="flex max-w-full cursor-pointer items-center gap-1 rounded-sm text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:min-h-11"
-        onClick={() => onOpen({ page })}
-      >
-        {group.name === definition.name ? null : (
-          <>
-            <span className="truncate">{m(group.name)}</span>
-            <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 rtl:rotate-180" />
-          </>
-        )}
-        <span className="truncate">{m(definition.name)}</span>
-      </button>
+    <ResultGroup place={matches[0]!} onOpen={() => onOpen({ page })} ifRows>
       <SettingsSearchContext value={search}>
         <Suspense>
           <PageComponent />
         </Suspense>
       </SettingsSearchContext>
+    </ResultGroup>
+  );
+}
+
+/** Results of one page, under a link to it. */
+function ResultGroup({
+  place: { group, page },
+  onOpen,
+  ifRows = false,
+  children,
+}: {
+  readonly place: SettingPlace;
+  readonly onOpen: () => void;
+  /** A match whose row does not show now, such as one that depends on another, leaves no heading. */
+  readonly ifRows?: boolean;
+  readonly children: ReactNode;
+}) {
+  const m = useMessages();
+  return (
+    <div className={cn("mt-5", ifRows && "hidden has-data-[slot=setting-row]:block")}>
+      <button
+        type="button"
+        className="flex max-w-full cursor-pointer items-center gap-1 rounded-sm text-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:min-h-11"
+        onClick={onOpen}
+      >
+        {group.name === page.name ? null : (
+          <>
+            <span className="truncate">{m(group.name)}</span>
+            <ChevronRightIcon aria-hidden className="size-3.5 shrink-0 rtl:rotate-180" />
+          </>
+        )}
+        <span className="truncate">{m(page.name)}</span>
+      </button>
+      {children}
     </div>
   );
 }

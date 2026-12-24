@@ -116,7 +116,7 @@ let isNew = false;
 let started = false;
 
 /** Which machine this app counts as. Null in a browser that may run on any computer. */
-export function thisMachineId(
+function thisMachineId(
   get: <A>(atom: Atom.Atom<A>) => A = (atom) => appAtomRegistry.get(atom),
 ): string | null {
   const primary = get(primaryEnvironmentIdAtom);
@@ -505,6 +505,7 @@ export async function startEverywhereSettings(hostLookup: Promise<unknown>): Pro
     startValues.set(clientSetting(key), value);
   }
   started = true;
+  appAtomRegistry.set(everywhereLoadedAtom, true);
 
   setClientSettingsPatchListener((patch, previous) => {
     if (applying) return;
@@ -546,3 +547,9 @@ export function changeEverywhereEntries(
   const copy = latestCopy();
   commit(copyWithChange(copy, change(copy.entries, Date.now())));
 }
+
+/** False until this app has read the copy it saved, so what is missing may only be unread. */
+export const everywhereLoadedAtom = Atom.make(false).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("web-everywhere-loaded"),
+);

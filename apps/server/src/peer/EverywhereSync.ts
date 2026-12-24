@@ -120,7 +120,7 @@ const tell = Effect.fn("EverywhereSync.tell")(function* (environmentId: Environm
 });
 
 /** Keeps the settings service told which project here is which project everywhere. */
-export const refreshProjectKeys = Effect.gen(function* () {
+const refreshProjectKeys = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const projects = yield* ProjectStore.ProjectStoreV2;
   const identities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;

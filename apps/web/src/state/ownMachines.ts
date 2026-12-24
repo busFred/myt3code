@@ -18,7 +18,7 @@ export const isOwnerSession = (session: AsyncResult.AsyncResult<AuthSessionState
   AuthStandardClientScopes.every((scope) => sessionHasScope(session, scope));
 
 /** Whether the user's word leaves a machine in: it is on the list they confirmed, if they did. */
-export const inConfirmedList = (
+const inConfirmedList = (
   environmentId: EnvironmentId,
   mine: ReadonlyArray<EnvironmentId> | null,
 ): boolean => mine === null || mine.includes(environmentId);

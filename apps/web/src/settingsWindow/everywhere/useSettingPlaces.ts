@@ -49,14 +49,14 @@ interface ProjectCopy {
   readonly workspaceRoot: string;
 }
 
-export interface ProjectWithCopies {
+interface ProjectWithCopies {
   readonly key: string;
   readonly label: string;
   readonly copies: ReadonlyArray<ProjectCopy>;
 }
 
 /** The user's projects, one for all copies of the same repository folder. */
-export function useProjectsWithCopies(): ReadonlyArray<ProjectWithCopies> {
+function useProjectsWithCopies(): ReadonlyArray<ProjectWithCopies> {
   const projects = useProjects();
   const machines = useAtomValue(everywhereMachinesAtom);
   const own = new Set<string>(machines.map(({ id }) => id));

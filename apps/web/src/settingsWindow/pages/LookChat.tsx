@@ -1,14 +1,10 @@
-import {
-  HIGHEST_CHAT_MIN_LINE_WIDTH,
-  LOWEST_CHAT_MIN_LINE_WIDTH,
-  MAX_CHAT_LINE_WIDTH,
-  MIN_CHAT_LINE_WIDTH,
-} from "@t3tools/contracts/settings";
+import { MAX_CHAT_LINE_WIDTH, MIN_CHAT_LINE_WIDTH } from "@t3tools/contracts/settings";
 import { useGT } from "gt-react";
 
 import { useUpdateScopedSettings } from "~/components/settings/useScopedSettings";
 
-import { NumberRow, SelectRow, SwitchRow, useSettingValue } from "../rows";
+import { SelectRow, SwitchRow, useSettingValue } from "../rows";
+import { ColumnsButtonRow, ColumnsWhenNarrowRow, ShortestLineRow } from "../rows/ColumnsRows";
 import { NumberControl, SelectControl } from "../ui/controls";
 import { Page } from "../ui/Page";
 import { Row } from "../ui/Row";
@@ -21,13 +17,9 @@ export default function LookChat() {
       <Section id="chat-columns-section">
         <ColumnsRow />
         <LineWidthRow />
-        <NumberRow
-          id="chat-columns-min-width"
-          setting="chatMinLineWidth"
-          unit={gt`characters`}
-          min={LOWEST_CHAT_MIN_LINE_WIDTH}
-          max={HIGHEST_CHAT_MIN_LINE_WIDTH}
-        />
+        <ColumnsWhenNarrowRow />
+        <ShortestLineRow />
+        <ColumnsButtonRow />
       </Section>
       <Section id="chat-web-pages">
         <SelectRow
