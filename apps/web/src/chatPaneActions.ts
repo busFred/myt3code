@@ -51,7 +51,7 @@ import { type ClosedView, useClosedViewStore } from "./closedViewStore";
 import { openCommandPalette } from "./commandPaletteBus";
 import { agentControlledBrowserCloseConfirmation } from "./components/ChatView.logic";
 import { toastManager } from "./components/ui/toast";
-import { useComposerDraftStore } from "./composerDraftStore";
+import { type DraftId, useComposerDraftStore } from "./composerDraftStore";
 import { createNewThreadHandler } from "./hooks/useHandleNewThread";
 import { getClientSettings } from "./hooks/useSettings";
 import { confirmTerminalClose } from "./lib/terminalCloseConfirm";
@@ -269,6 +269,16 @@ export function showTabInOtherWindow(router: AnyRouter, tab: PaneTab): boolean {
   if (windowId === undefined || windowId === MAIN_PANE_WINDOW) return false;
   void showPaneTab(router, tab, { takeFocus: true });
   return true;
+}
+
+/** While another window shows the draft, the drafts the window in use has open; otherwise null. */
+export function draftsApartFrom(draftId: DraftId): DraftId[] | null {
+  const windowId = findPaneTabWindow(currentPaneLayouts(), { kind: "draft", draftId });
+  const inUse = paneWindowInUse();
+  if (windowId === undefined || windowId === inUse) return null;
+  return chatPanes(currentChatPaneLayout(inUse).root).flatMap((pane) =>
+    pane.tabs.flatMap((tab) => (tab.kind === "draft" ? [tab.draftId] : [])),
+  );
 }
 
 /** The window that has a chat open. */
