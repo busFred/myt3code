@@ -28,6 +28,7 @@ import {
   readRemoved,
   rememberRemovedEnvironment,
 } from "~/state/pairedMachineLinks";
+import { isListedMachine } from "~/state/ownMachines";
 import { peerLinkEnvironment } from "~/state/peerLinks";
 import { setPeerLinkExpiry } from "~/state/peerLinkSessions";
 import { mintPairingCode } from "~/state/peerPairingCode";
@@ -283,7 +284,13 @@ async function publishRemovals(finished: ReadonlySet<string> = new Set()): Promi
   await Promise.all(
     appAtomRegistry.get(machineSourcesAtom).map(async ({ environmentId, online }) => {
       const session = appAtomRegistry.get(environmentSession.sessionStateAtom(environmentId));
-      if (!online || !sessionHasScope(session, AuthSettingsWriteScope)) return;
+      if (
+        !online ||
+        !isListedMachine(environmentId) ||
+        !sessionHasScope(session, AuthSettingsWriteScope)
+      ) {
+        return;
+      }
       await runAtomCommand(
         appAtomRegistry,
         serverEnvironment.updateSettings,
@@ -608,8 +615,8 @@ export async function keepSignedIn(clients: ReadonlyArray<MachineClient>): Promi
   }
 }
 
-/** The user added a computer on purpose, so an earlier removal here no longer counts. */
+/** The user said which machines are theirs. One added on purpose is no longer a removed one. */
 export function confirmMine(ids: ReadonlyArray<EnvironmentId>): void {
   for (const id of ids) if (readRemoved().includes(id)) forgetRemovedEnvironment(id);
-  mineStore.update((mine) => [...new Set([...(mine ?? []), ...ids])]);
+  mineStore.update(() => ids);
 }

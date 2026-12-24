@@ -51,7 +51,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentPresentations, environmentSummaries } from "~/state/presentation";
 import { hostEnvironmentIdAtom, primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { serverEnvironment } from "~/state/server";
-import { isOwnMachine } from "~/state/ownMachines";
+import { isLeftOut, isOwnMachine } from "~/state/ownMachines";
 import { environmentThemeDefinitionsAtom } from "~/themePalette";
 
 import { type AppCopy, copyWithChange, EMPTY_COPY, entriesToSend } from "./appCopy";
@@ -308,7 +308,10 @@ export const everywhereMachinesAtom = Atom.make((get): ReadonlyArray<EverywhereM
   const hereId = thisMachineId(get);
   return [...presentations].flatMap(([environmentId, { entry, connection, serverConfig }]) => {
     const connected = connection.phase === "connected" && serverConfig !== null;
-    if (connected && !isOwnMachine(environmentId, get)) return [];
+    // Off, a machine can't say what this app may do there, but the user's list still counts.
+    if (isLeftOut(environmentId, get) || (connected && !isOwnMachine(environmentId, get))) {
+      return [];
+    }
     return [
       {
         id: environmentId,
