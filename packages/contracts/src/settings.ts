@@ -37,7 +37,7 @@ import {
   ThreadEnvMode,
   WorktreeSubmodules,
 } from "./environment.ts";
-import { KeybindingShortcut } from "./keybindings.ts";
+import { KeybindingPreset, KeybindingProfiles, KeybindingShortcut } from "./keybindings.ts";
 import {
   CustomModelSetting,
   DEFAULT_TEXT_GENERATION_MODEL,
@@ -307,6 +307,20 @@ export const NotificationMode = Schema.Literals([
 ]);
 export type NotificationMode = typeof NotificationMode.Type;
 
+/** "own" is a file the user picked, which each computer keeps for itself. */
+export const NotificationSound = Schema.Literals([
+  "bus-bell",
+  "meow",
+  "t3-attention",
+  "t3-done",
+  "own",
+  "none",
+]);
+export type NotificationSound = typeof NotificationSound.Type;
+
+const NotificationVolume = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }));
+const DEFAULT_NOTIFICATION_VOLUME = 70;
+
 export const QuitConfirmationMode = Schema.Literals(["direct", "hold", "double-click"]);
 export type QuitConfirmationMode = typeof QuitConfirmationMode.Type;
 const DEFAULT_QUIT_CONFIRMATION_MODE: QuitConfirmationMode = "hold";
@@ -382,6 +396,10 @@ export const DiffColorScheme = Schema.Literals(["red-green", "blue-orange"]);
 export const LayoutMode = Schema.Literals(["native", "vscode"]);
 export type LayoutMode = typeof LayoutMode.Type;
 
+/** Where a project's color shows: its icon, also its rows in the session list, or nowhere. */
+export const ProjectColorMode = Schema.Literals(["icon", "icon-and-row", "none"]);
+export type ProjectColorMode = typeof ProjectColorMode.Type;
+
 export const ChatWidth = Schema.Literals(["comfortable", "wide", "full"]);
 export type ChatWidth = typeof ChatWidth.Type;
 
@@ -403,6 +421,14 @@ export const ChatLineWidth = Schema.Int.check(
 export const ChatMinLineWidth = Schema.Int.check(
   Schema.isBetween({ minimum: LOWEST_CHAT_MIN_LINE_WIDTH, maximum: HIGHEST_CHAT_MIN_LINE_WIDTH }),
 );
+
+/** What a chat does when its columns do not fit: shorter lines, one column, or one fewer at a time. */
+export const ChatColumnsWhenNarrow = Schema.Literals(["keep", "one", "fewer"]);
+export type ChatColumnsWhenNarrow = typeof ChatColumnsWhenNarrow.Type;
+
+/** What the columns button in a chat changes unless the user switches it there. */
+export const ChatColumnsButtonScope = Schema.Literals(["tab", "every"]);
+export type ChatColumnsButtonScope = typeof ChatColumnsButtonScope.Type;
 
 /** How wide inline HTML previews grow: "chat" keeps them in the chat column. */
 export const HtmlPreviewWidth = Schema.Literals(["chat", "wide", "full"]);
@@ -468,9 +494,29 @@ export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination
 export const ClientSettingsFields = Schema.Struct({
   // Tracks the decode-time upgrades below; see upgradeAppearanceDefaults.
   appearanceDefaultsVersion: Schema.Int.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
+  /** Older versions' one setting. Now only the default for the choices below that are null. */
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
   ),
+  notifyNeedsYouAlert: Schema.NullOr(Schema.Boolean).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  notifyNeedsYouSound: Schema.NullOr(NotificationSound).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  notifyNeedsYouVolume: NotificationVolume.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_NOTIFICATION_VOLUME)),
+  ),
+  notifyFinishedAlert: Schema.NullOr(Schema.Boolean).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  notifyFinishedSound: Schema.NullOr(NotificationSound).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
+  notifyFinishedVolume: NotificationVolume.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_NOTIFICATION_VOLUME)),
+  ),
+  notifySoundsEvenLoudness: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   inAppNotificationsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   diffColorScheme: DiffColorScheme.pipe(
     Schema.withDecodingDefault(Effect.succeed("red-green" as const)),
@@ -484,7 +530,13 @@ export const ClientSettingsFields = Schema.Struct({
   chatLineWidth: Schema.NullOr(ChatLineWidth).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
-  /** Characters per line below which a chat shows fewer columns instead of shorter lines. */
+  chatColumnsWhenNarrow: ChatColumnsWhenNarrow.pipe(
+    Schema.withDecodingDefault(Effect.succeed("keep" as const)),
+  ),
+  chatColumnsButtonScope: ChatColumnsButtonScope.pipe(
+    Schema.withDecodingDefault(Effect.succeed("tab" as const)),
+  ),
+  /** Characters per line below which a chat that does not keep its columns has too little room. */
   chatMinLineWidth: ChatMinLineWidth.pipe(
     Schema.withDecodingDefault(Effect.succeed(MIN_CHAT_LINE_WIDTH)),
   ),
@@ -664,6 +716,9 @@ export const ClientSettingsFields = Schema.Struct({
   ).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   sidebarProjectSortOrder: SidebarProjectSortOrder.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_PROJECT_SORT_ORDER)),
+  ),
+  projectColorMode: ProjectColorMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed("icon" as const)),
   ),
   sidebarThreadSortOrder: SidebarThreadSortOrder.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_THREAD_SORT_ORDER)),
@@ -1635,6 +1690,11 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(Schema.decodeSync(StorageCleanupSettings)({}))),
   ),
 
+  keybindingPreset: KeybindingPreset.pipe(
+    Schema.withDecodingDefault(Effect.succeed("vscode" as const)),
+  ),
+  keybindingProfiles: KeybindingProfiles.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+
   worktreesDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   /** macOS only, Labs beta: clone new worktrees from a cached checkout instead of writing every file. */
   fastWorktreeCheckout: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
@@ -2422,6 +2482,8 @@ const ModelSelectionPatch = Schema.Struct({
 });
 
 export const ServerSettingsPatch = Schema.Struct({
+  keybindingPreset: Schema.optionalKey(KeybindingPreset),
+  keybindingProfiles: Schema.optionalKey(KeybindingProfiles),
   rememberCodexMcpToolApproval: Schema.optionalKey(CodexMcpToolApproval),
   revokeCodexMcpToolApprovals: Schema.optionalKey(Schema.Array(CodexMcpToolApproval)),
   setModelFavorites: Schema.optionalKey(

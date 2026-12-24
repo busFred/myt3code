@@ -7,6 +7,7 @@ import {
   ResolvedKeybindingRule,
   ResolvedKeybindingsConfig,
   type ServerRemoveKeybindingInput,
+  type ServerSettings as ServerSettingsValue,
   type ServerUpsertKeybindingInput,
   ServerConfigIssue,
 } from "@t3tools/contracts";
@@ -46,6 +47,17 @@ import {
   parseKeybindingShortcut,
   parseKeybindingWhenExpression,
 } from "@t3tools/shared/keybindings";
+import {
+  applyKeybindingPreset,
+  baseKeybindings,
+  changedKeybindingCommands,
+  type KeybindingBase,
+  sameKeybindingRules,
+  type SavedKeybinding,
+} from "@t3tools/shared/keybindingPresets";
+import { platformOs } from "./environment/ServerEnvironment.ts";
+import * as ServerSettings from "./serverSettings.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 
 export const ResolvedKeybindingFromConfig = KeybindingRule.pipe(
   Schema.decodeTo(
@@ -317,7 +329,14 @@ export class Keybindings extends Context.Service<
   }
 >()("t3/keybindings") {}
 
-const make = Effect.gen(function* () {
+const isMarkedOwn = (entry: unknown): boolean =>
+  Predicate.hasProperty(entry, "own") && entry.own === true;
+
+const make = Effect.fn("Keybindings.make")(function* (options: {
+  readonly base: Effect.Effect<KeybindingBase>;
+  /** Emits when `base` changed. */
+  readonly baseChanges: Stream.Stream<unknown>;
+}) {
   const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -395,13 +414,14 @@ const make = Effect.gen(function* () {
   const loadRuntimeCustomKeybindingsConfig = Effect.fn(function* (): Effect.fn.Return<
     {
       readonly keybindings: readonly KeybindingRule[];
+      readonly saved: ReadonlyArray<SavedKeybinding>;
       readonly issues: readonly ServerConfigIssue[];
       readonly entries: ReadonlyArray<unknown>;
     },
     KeybindingsConfigError
   > {
     if (!(yield* readConfigExists)) {
-      return { keybindings: [], issues: [], entries: [] };
+      return { keybindings: [], saved: [], issues: [], entries: [] };
     }
 
     const rawConfig = yield* readRawConfig;
@@ -410,12 +430,14 @@ const make = Effect.gen(function* () {
       const detail = `expected JSON array (${Cause.pretty(decodedEntries.cause)})`;
       return {
         keybindings: [],
+        saved: [],
         issues: [malformedConfigIssue(detail)],
         entries: [],
       };
     }
 
     const keybindings: KeybindingRule[] = [];
+    const saved: SavedKeybinding[] = [];
     const issues: ServerConfigIssue[] = [];
     for (const [index, entry] of decodedEntries.value.entries()) {
       const decodedRule = decodeKeybindingRuleExit(entry);
@@ -444,9 +466,10 @@ const make = Effect.gen(function* () {
         continue;
       }
       keybindings.push(decodedRule.value);
+      saved.push({ rule: decodedRule.value, own: isMarkedOwn(entry) });
     }
 
-    return { keybindings, issues, entries: decodedEntries.value };
+    return { keybindings, saved, issues, entries: decodedEntries.value };
   });
 
   const appliedMigrationsPath = path.join(
@@ -497,12 +520,14 @@ const make = Effect.gen(function* () {
     );
   };
 
-  const loadConfigStateFromDisk = loadRuntimeCustomKeybindingsConfig().pipe(
-    Effect.map(({ keybindings, issues }) => ({
-      keybindings: mergeWithDefaultKeybindings(compileResolvedKeybindingsConfig(keybindings)),
+  const loadConfigStateFromDisk = Effect.gen(function* () {
+    const { saved, issues } = yield* loadRuntimeCustomKeybindingsConfig();
+    const rules = applyKeybindingPreset(saved, yield* options.base);
+    return {
+      keybindings: mergeWithDefaultKeybindings(compileResolvedKeybindingsConfig(rules)),
       issues,
-    })),
-  );
+    };
+  });
 
   const resolvedConfigCache = yield* Cache.makeWith<
     typeof resolvedConfigCacheKey,
@@ -682,6 +707,10 @@ const make = Effect.gen(function* () {
     const keybindingsConfigFile = path.basename(keybindingsConfigPath);
     const keybindingsConfigPathResolved = path.resolve(keybindingsConfigPath);
 
+    yield* Stream.runForEach(options.baseChanges, () =>
+      revalidateAndEmit.pipe(Effect.ignoreCause({ log: true })),
+    ).pipe(Effect.ignoreCause({ log: true }), Effect.forkIn(watcherScope));
+
     yield* fs.makeDirectory(keybindingsConfigDir, { recursive: true }).pipe(
       Effect.mapError(
         (cause) =>
@@ -815,6 +844,39 @@ const make = Effect.gen(function* () {
     yield* Deferred.succeed(startedDeferred, undefined).pipe(Effect.orDie);
   });
 
+  /**
+   * Edits one command over a preset other than T3 Code's own, whose shortcuts are not in the file:
+   * the command's shown shortcuts become the user's. A command back at its preset leaves the file.
+   */
+  const editOverPreset = Effect.fn("Keybindings.editOverPreset")(function* (
+    base: KeybindingBase,
+    command: KeybindingRule["command"],
+    edit: (rules: ReadonlyArray<KeybindingRule>) => ReadonlyArray<KeybindingRule>,
+  ) {
+    const entries = yield* loadWritableCustomKeybindingsConfig();
+    const saved = entries.flatMap(({ rule, value }) =>
+      rule ? [{ rule, own: isMarkedOwn(value) }] : [],
+    );
+    const presetRules = baseKeybindings(base).filter((rule) => rule.command === command);
+    const shown = changedKeybindingCommands(saved).has(command)
+      ? saved.flatMap(({ rule }) => (rule.command === command ? [rule] : []))
+      : presetRules;
+    const next = edit(shown);
+    const kept = entries.filter(({ rule }) => rule?.command !== command);
+    const isPreset = next.length === 0 || sameKeybindingRules(next, presetRules);
+    if (!isPreset && kept.length + next.length > MAX_KEYBINDINGS_COUNT) {
+      return yield* new KeybindingsConfigError({
+        configPath: keybindingsConfigPath,
+        detail: "Not enough room to save this shortcut.",
+      });
+    }
+    yield* writeConfigAtomically([
+      ...kept.map(({ value }) => value),
+      ...(isPreset ? [] : next.map((rule) => ({ ...rule, own: true }))),
+    ]);
+    return yield* reloadAndEmit;
+  });
+
   return {
     start,
     ready: Deferred.await(startedDeferred),
@@ -831,9 +893,20 @@ const make = Effect.gen(function* () {
     upsertKeybindingRule: (input) =>
       upsertSemaphore.withPermits(1)(
         Effect.gen(function* () {
-          const customConfig = yield* loadWritableCustomKeybindingsConfig();
           const rule = keybindingRuleFromInput(input);
           const replaceTarget = replaceTargetFromUpsertInput(input);
+          const base = yield* options.base;
+          if (base.preset !== "t3") {
+            return yield* editOverPreset(base, rule.command, (rules) => [
+              ...rules.filter(
+                (entry) =>
+                  !isSameKeybindingRule(entry, rule) &&
+                  (!replaceTarget || !isSameKeybindingRule(entry, replaceTarget)),
+              ),
+              rule,
+            ]);
+          }
+          const customConfig = yield* loadWritableCustomKeybindingsConfig();
           // A saved rule overrides every inherited default for its command.
           let siblingDefaults: ReadonlyArray<KeybindingRule> = [];
           if (
@@ -894,8 +967,14 @@ const make = Effect.gen(function* () {
     removeKeybindingRule: (input) =>
       upsertSemaphore.withPermits(1)(
         Effect.gen(function* () {
-          const customConfig = yield* loadWritableCustomKeybindingsConfig();
           const target = keybindingRuleFromInput(input);
+          const base = yield* options.base;
+          if (base.preset !== "t3") {
+            return yield* editOverPreset(base, target.command, (rules) =>
+              rules.filter((entry) => !isSameKeybindingRule(entry, target)),
+            );
+          }
+          const customConfig = yield* loadWritableCustomKeybindingsConfig();
           const nextConfig = customConfig.filter(
             ({ rule }) => !rule || !isSameKeybindingRule(rule, target),
           );
@@ -906,4 +985,36 @@ const make = Effect.gen(function* () {
   } satisfies Keybindings["Service"];
 });
 
-export const layer = Layer.effect(Keybindings, make);
+/** Starts from T3 Code's own shortcuts, whatever the settings say. */
+export const layer = Layer.effect(
+  Keybindings,
+  make({
+    base: Effect.succeed({ preset: "t3", profile: undefined }),
+    baseChanges: Stream.never,
+  }),
+);
+
+/** Starts from the shortcuts chosen in the settings. */
+export const layerWithPresets = Layer.effect(
+  Keybindings,
+  Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const os = platformOs(yield* HostProcess.Platform);
+    const readBase = (current: ServerSettingsValue): KeybindingBase => ({
+      preset: current.keybindingPreset,
+      profile: current.keybindingProfiles[os],
+    });
+    return yield* make({
+      base: settings.getSettings.pipe(
+        Effect.map(readBase),
+        Effect.orElseSucceed(() => ({ preset: "t3" as const, profile: undefined })),
+      ),
+      baseChanges: settings.streamChanges.pipe(
+        Stream.map(readBase),
+        Stream.changesWith(
+          (left, right) => left.preset === right.preset && left.profile === right.profile,
+        ),
+      ),
+    });
+  }),
+);

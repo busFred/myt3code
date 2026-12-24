@@ -1,4 +1,8 @@
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+import { __setClientSettingsForTests } from "./hooks/useSettings";
+import { playNotificationSound, unlockNotificationAudio } from "./threadNotifications";
 
 const SOUND_SECONDS = 0.6;
 
@@ -14,7 +18,18 @@ class FakeAudioContext {
     return Promise.resolve();
   }
   decodeAudioData() {
-    return Promise.resolve({ duration: SOUND_SECONDS });
+    return Promise.resolve({
+      sampleRate: 1_000,
+      length: SOUND_SECONDS * 1_000,
+      numberOfChannels: 1,
+      getChannelData: () => new Float32Array(SOUND_SECONDS * 1_000).fill(0.1),
+    });
+  }
+  createGain() {
+    return {
+      gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {} },
+      connect() {},
+    };
   }
   createBufferSource() {
     return {
@@ -27,14 +42,8 @@ class FakeAudioContext {
   }
 }
 
-async function loadUnlocked() {
-  const notifications = await import("./threadNotifications");
-  notifications.unlockNotificationAudio();
-  return notifications;
-}
-
 beforeEach(() => {
-  vi.resetModules();
+  __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, notificationMode: "sound" });
   audio.currentTime = 0;
   audio.started = 0;
   vi.stubGlobal("AudioContext", FakeAudioContext);
@@ -50,11 +59,11 @@ afterEach(() => {
 
 describe("playNotificationSound", () => {
   it("preloads both sounds on unlock and reuses them for playback", async () => {
-    const { unlockNotificationAudio, playNotificationSound } = await loadUnlocked();
+    unlockNotificationAudio();
     expect(fetch).toHaveBeenCalledTimes(2);
     unlockNotificationAudio();
-    await playNotificationSound("completion", () => true);
-    await playNotificationSound("input", () => true);
+    await playNotificationSound("completion");
+    await playNotificationSound("input");
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(audio.started).toBe(2);
   });

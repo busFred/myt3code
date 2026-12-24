@@ -9,7 +9,6 @@ import type { AnyRouter } from "@tanstack/react-router";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
 import type { AtomRegistry } from "effect/reactivity";
 import {
@@ -25,13 +24,12 @@ import { environmentSummaries } from "../state/presentation";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import {
-  hasDesktopNotifications,
-  hasNotificationSound,
   playNotificationSound,
   setNotificationBadge,
   threadNotificationTag,
   unlockNotificationAudio,
 } from "../threadNotifications";
+import { notificationChoices } from "../notificationSettings";
 import { resolveBackgroundThreadRequest } from "./backgroundThreadAnnouncement";
 import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import {
@@ -192,7 +190,9 @@ export function startThreadNotifications(
         .has(threadKey({ environmentId, threadId: thread.id }))
     )
       return;
-    const { notificationMode: mode, inAppNotificationsEnabled } = getClientSettings();
+    const settings = getClientSettings();
+    const { inAppNotificationsEnabled } = settings;
+    const { alert: wantsAlert } = notificationChoices(settings)[kind];
     const active = activeThread();
     const title =
       kind === "completion"
@@ -206,11 +206,7 @@ export function startThreadNotifications(
               : status === "request"
                 ? m(msg("Guest request"))
                 : m(msg("Input needed"));
-    if (hasNotificationSound(mode)) {
-      void playNotificationSound(kind, () =>
-        hasNotificationSound(getClientSettings().notificationMode),
-      );
-    }
+    void playNotificationSound(kind);
     const threadRef = { environmentId, threadId: thread.id };
     // A thread watched in its own focused window needs no toast or OS notification.
     if (isThreadPopoutFocused(threadRef)) return;
@@ -260,7 +256,7 @@ export function startThreadNotifications(
       return;
     }
     if (
-      !hasDesktopNotifications(mode) ||
+      !wantsAlert ||
       (document.visibilityState === "visible" && document.hasFocus()) ||
       typeof Notification === "undefined" ||
       Notification.permission !== "granted"
@@ -445,9 +441,18 @@ export function startThreadNotifications(
     return entry;
   };
 
+  const wantedNotifications = () => {
+    const choices = Object.values(notificationChoices(getClientSettings()));
+    return {
+      alerts: choices.some(({ alert }) => alert),
+      sounds: choices.some(({ sound }) => sound !== "none"),
+    };
+  };
+
   const syncEnvironments = () => {
-    const { notificationMode, inAppNotificationsEnabled } = getClientSettings();
-    const enabled = notificationMode !== "off" || inAppNotificationsEnabled;
+    const { inAppNotificationsEnabled } = getClientSettings();
+    const { alerts, sounds } = wantedNotifications();
+    const enabled = alerts || sounds || inAppNotificationsEnabled;
     if (!enabled) closeToasts(() => true);
     const environmentIds = enabled ? registry.get(environmentSummaries.environmentIdsAtom) : [];
     const activeIds = new Set(environmentIds);
@@ -473,17 +478,17 @@ export function startThreadNotifications(
     if (count !== pending.size) setNotificationBadge(pending.size);
   };
 
-  // Listeners that only exist for some notification modes, rebuilt when the mode changes.
-  let appliedMode: ClientSettings["notificationMode"] | null = null;
+  // Listeners that only exist while there are alerts or sounds, rebuilt when that changes.
+  let applied: ReturnType<typeof wantedNotifications> | null = null;
   let stopModeListeners = () => {};
   const applyMode = () => {
-    const nextMode = getClientSettings().notificationMode;
-    if (nextMode === appliedMode) return;
-    appliedMode = nextMode;
+    const wanted = wantedNotifications();
+    if (applied?.alerts === wanted.alerts && applied.sounds === wanted.sounds) return;
+    applied = wanted;
     stopModeListeners();
     clearPending();
     const stops: Array<() => void> = [];
-    if (hasDesktopNotifications(nextMode)) {
+    if (wanted.alerts) {
       const unsubscribeBadgeClear = window.desktopBridge?.onNotificationBadgeClear(clearPending);
       window.addEventListener("focus", clearPending);
       stops.push(() => {
@@ -492,7 +497,7 @@ export function startThreadNotifications(
         clearPending();
       });
     }
-    if (hasNotificationSound(nextMode)) {
+    if (wanted.sounds) {
       // Electron's default autoplay policy needs no gesture, unlike browsers.
       if (window.desktopBridge) unlockNotificationAudio();
       document.addEventListener("pointerdown", unlockNotificationAudio);

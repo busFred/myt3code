@@ -1,3 +1,4 @@
+import type { ChatColumnsWhenNarrow } from "@t3tools/contracts/settings";
 import { resolveChatColumns } from "./chatColumns";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
@@ -182,8 +183,13 @@ describe("chat canvas model", () => {
 });
 
 it("drops a chat column rather than draw lines shorter than the fewest characters allowed", () => {
-  const columns = (available: number, minLineWidth: number, lineWidth = 80) => {
-    const request = { columns: 3, fit: false, lineWidth, minLineWidth };
+  const columns = (
+    available: number,
+    minLineWidth: number,
+    lineWidth = 80,
+    whenNarrow: ChatColumnsWhenNarrow = "fewer",
+  ) => {
+    const request = { columns: 3, fit: false, lineWidth, minLineWidth, whenNarrow };
     const { count, chars } = resolveChatColumns({
       request,
       available,
@@ -198,4 +204,10 @@ it("drops a chat column rather than draw lines shorter than the fewest character
   expect(columns(1000, 70)).toEqual([1, 80]);
   // Lines asked for that short are fine.
   expect(columns(1300, 70, 55)).toEqual([3, 55]);
+
+  expect(columns(1300, 70, 80, "one")).toEqual([1, 80]);
+  expect(columns(1300, 50, 80, "one")).toEqual([3, 55]);
+  // A chat that keeps its columns draws shorter lines, as long as they still hold words.
+  expect(columns(1000, 70, 80, "keep")).toEqual([3, 45]);
+  expect(columns(400, 70, 80, "keep")).toEqual([2, 25]);
 });
