@@ -6,7 +6,7 @@ import { isSettingsWindowPath, SETTINGS_WINDOW_PATH } from "./link";
 import { openInMainWindow } from "./mainWindow";
 
 const SETTINGS_TAB_NAME = "t3code-settings";
-export const SETTINGS_GO_EVENT = "t3code:settings-go";
+const SETTINGS_GO_EVENT = "t3code:settings-go";
 
 function loadedAtSettings(): boolean {
   if (typeof window === "undefined") return false;
@@ -98,7 +98,9 @@ export function installSettingsNavigation(router: AnyRouter): void {
       return openInMainWindow("/archive");
     }
     if (isOldSettingsPath(target.pathname) || isSettingsWindowPath(target.pathname)) {
-      if (!inSettings && openSettingsWindow(target.href)) return Promise.resolve();
+      // A page loaded at an old address is on its way there itself.
+      const arriving = isOldSettingsPath(router.latestLocation.pathname);
+      if (!inSettings && !arriving && openSettingsWindow(target.href)) return Promise.resolve();
       return isSettingsWindowPath(target.pathname)
         ? navigate(options as never)
         : navigate({ href: settingsWindowHref(target.href), replace: options.replace } as never);
