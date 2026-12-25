@@ -245,10 +245,22 @@ model.
   could answer for them and is refused. Plan mode is refused, and links below Full access never
   reach it. Changing the prompt, schedule or pause, and removing the script, need no such right. Traps:
   - After the person answered, the save starts over, and the approval counts only for the same task,
-    script, thread and folder. A save also fails if the script changed after it was checked.
+    script, thread, folder and named files. A save also fails if the script, its thread or its
+    place changed after it was checked.
+  - The approval covers the text, and only some of the files behind it. The digest of each file the
+    script names as a command, or hands to an interpreter, in its folder is stored with the place and
+    read again before every run ([`gateFiles`](../../apps/server/src/scheduledTasks/gateFiles.ts)); a
+    changed, new or missing one stops the gate. Not covered, and the question says so: what those
+    files run in turn, names the shell works out (`cd sub && ./x.sh`, `npm run x`), files outside the
+    folder or over 4 MB, files only read, and a file edited between that check and the run. A script
+    set in Full access has no digests: that agent may change those files anyway.
   - An agent's script is stored with its thread and folder (`gate_place_json`) and does not run
     anywhere else, since an agent below Full access can still move its own thread to a worktree. A
-    script a person saves in the form has none and follows the thread, as it always did.
+    script a person writes in the form has none and follows the thread, as it always did. The form
+    sends the script with every save, so saving an agent's unchanged keeps it held: to the thread,
+    folder and files of that moment, which is also how a person approves changed files.
+  - A linked machine is asked whether its `schedule_task` lists `gateScript` before the call goes:
+    versions before v0.1.10 take links and drop arguments they do not know.
   - The form is a one-line field, so an agent's script is one line without control characters.
   - A script can hold a token: only a caller that may edit the task reads it back.
 - **Peer-link routes: client pairing and secret copy.** Two `/api/peer-link/*` routes act for a
