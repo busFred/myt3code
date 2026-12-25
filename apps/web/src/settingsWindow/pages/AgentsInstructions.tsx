@@ -33,7 +33,9 @@ function Files({ environmentId }: { readonly environmentId: EnvironmentId }) {
           sections={instructionSections(files)}
           tabs={tabs}
           canWrite={canWrite}
-          onSaved={query.refresh}
+          onSaved={(isNew) => {
+            if (isNew) query.refresh();
+          }}
         />
       )}
     </Listed>
