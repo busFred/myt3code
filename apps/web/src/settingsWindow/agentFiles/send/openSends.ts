@@ -80,6 +80,27 @@ const withEarlier = (
 ];
 
 /**
+ * Not known to have arrived. It may have, so every machine is asked for its plugins, without a
+ * version to hold them to. That does no harm: updating only brings what was pushed.
+ */
+export function unclearSend(send: OpenSend, error: string): OpenSend {
+  const names = send.plugins.map(({ name }) => name);
+  return {
+    ...send,
+    phase: "refused",
+    error,
+    plugins: withEarlier(
+      send.owed ?? [],
+      names.map((name) => ({ name, version: null })),
+    ),
+    machines: send.machines.map((machine) => ({
+      ...machine,
+      plugins: [...new Set([...machine.plugins, ...names])],
+    })),
+  };
+}
+
+/**
  * A repository has one open send. What an earlier one still had to do on a machine goes into the
  * new one, since updating always brings the newest version.
  */
@@ -88,23 +109,16 @@ export function startedSend(
   next: Omit<OpenSend, "phase" | "error" | "machines" | "owed">,
   machines: ReadonlyArray<Pick<SendMachine, "environmentId" | "label">>,
 ): ReadonlyArray<OpenSend> {
-  const before = findSend(sends, next.marketplace);
-  // Nobody learned how that one ended. Asking for what it may have pushed does no harm.
-  const unknown = before?.phase === "sending" ? before.plugins.map(({ name }) => name) : [];
+  const last = findSend(sends, next.marketplace);
+  const before = last?.phase === "sending" ? unclearSend(last, "") : last;
   const unfinished = (before?.machines ?? []).map((machine) => ({
     ...machine,
-    plugins: [...new Set([...(machine.state === "done" ? [] : machine.plugins), ...unknown])],
+    plugins: machine.state === "done" ? [] : machine.plugins,
   }));
-  const owed =
-    before?.phase === "sending"
-      ? withEarlier(
-          before.owed ?? [],
-          before.plugins.map(({ name }) => ({ name, version: null })),
-        )
-      : (before?.plugins ?? []);
+  const owed = before?.plugins ?? [];
   const known = new Set(machines.map(({ environmentId }) => environmentId));
   return [
-    ...sends.filter((send) => send !== before),
+    ...sends.filter((send) => send !== last),
     {
       ...next,
       phase: "sending",

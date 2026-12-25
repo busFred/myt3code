@@ -36,6 +36,7 @@ import {
   pushedSend,
   refusedSend,
   startedSend,
+  unclearSend,
   waitingMachines,
   withoutMachines,
 } from "./openSends";
@@ -122,7 +123,12 @@ export function startSend(input: {
         changeSend(marketplace, (now) => pushedSend(now, result.value));
       } else if (!isAtomCommandOutcomeUnknown(result) && !isAtomCommandInterrupted(result)) {
         const error = atomCommandFailureMessage(result, await getMessages());
-        changeSend(marketplace, (now) => refusedSend(now, error));
+        const cause = squashAtomCommandFailure(result);
+        // A commit that stays may have reached the remote all the same.
+        const isUnclear = isSkillSendError(cause) && cause.failure === "commit_kept";
+        changeSend(marketplace, (now) =>
+          isUnclear ? unclearSend(now, error) : refusedSend(now, error),
+        );
       }
     }, PUSH_LOCK).then(finishSends);
   });
@@ -147,7 +153,7 @@ async function findOut(marketplace: string): Promise<void> {
   const m = await getMessages();
   changeSend(marketplace, (now) =>
     isStillUnsent(now, result.value)
-      ? refusedSend(
+      ? unclearSend(
           now,
           m(msg`T3 Code closed while it was sending. Your files are still there. Send again.`),
         )

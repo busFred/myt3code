@@ -20,6 +20,7 @@ import {
   refusedSend,
   shownPaths,
   startedSend,
+  unclearSend,
   waitingMachines,
   withoutMachines,
 } from "./openSends";
@@ -113,6 +114,19 @@ it("takes no answer to an earlier send for the one that began since", () => {
   // What a machine is still owed is measured by what was pushed, not by what was refused.
   const refused = refusedSend(sending, "No");
   expect(answeredSend(refused, refused, desk!, answer).machines[0]?.state).toBe("done");
+});
+
+it("still asks machines for a push that may have arrived before its file changed again", () => {
+  const alpha = [plugin("alpha", "1.10.0")];
+  const unclear = unclearSend(only(start([], alpha)), "Closed while sending");
+  const everyone = [desk, laptop, attic].map((machine) => [machine, ["alpha"]]);
+  expect(waiting(unclear)).toEqual(everyone);
+  expect(waiting(leftSend(unclear)!)).toEqual(everyone);
+  // It may not have arrived, so an older version is no failure.
+  const older = { plugins: [updated("alpha", { version: "1.9.0" })], detail: null };
+  expect(answeredSend(unclear, unclear, desk!, older).machines[0]?.state).toBe("done");
+  // A send that starts before the end of the last one is known asks for that one too.
+  expect(only(start([only(start([], alpha))], [])).machines[0]?.plugins).toEqual(["alpha"]);
 });
 
 it("reads sends that an older version stored", () => {
