@@ -213,6 +213,8 @@ export const SkillUnsent = Schema.Struct({
   editedElsewhere: Schema.Number,
   /** Commits that were not pushed. */
   commits: Schema.Number,
+  /** A send of it is running, so nothing was counted. */
+  isSending: Schema.Boolean,
 });
 export type SkillUnsent = typeof SkillUnsent.Type;
 
@@ -229,6 +231,12 @@ export const SkillSendFile = Schema.Struct({
   inPlugin: Schema.optionalKey(Schema.String),
   /** Holds the version of these plugins, so it goes along when one of them does. */
   versionOf: Schema.Array(Schema.String),
+  /** Git holds staged text that differs from the file. It would be lost, so it can't be sent. */
+  isPartlyStaged: Schema.Boolean,
+  /** What is new in a `pointer`. A file inside it can only be sent with it. */
+  newCommits: Schema.optionalKey(
+    Schema.Struct({ count: Schema.Number, files: Schema.Array(Schema.String) }),
+  ),
 });
 export type SkillSendFile = typeof SkillSendFile.Type;
 
@@ -249,7 +257,10 @@ export const SkillSendCheck = Schema.Struct({
   blocked: Schema.NullOr(Schema.String),
   files: Schema.Array(SkillSendFile),
   plugins: Schema.Array(SkillSendPlugin),
+  /** Commits that were not pushed. They go along whatever is ticked. */
   commits: Schema.Number,
+  /** The files those commits change. */
+  commitFiles: Schema.Array(Schema.String),
   /** What this answer is about; sending fails when it changed since. */
   state: Schema.String,
 });

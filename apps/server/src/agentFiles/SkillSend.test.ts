@@ -4,10 +4,12 @@ import type { SkillSendCheck } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import { ChildProcessSpawner } from "effect/process";
 
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -41,6 +43,7 @@ type Watch = (run: Run) => Run;
 const ALPHA = "plugins/alpha/skills/one/SKILL.md";
 const BETA = "plugins/beta/skills/two/SKILL.md";
 const INNER = "plugins/inner/skills/three/SKILL.md";
+const INNER_GIT = "repo/.git/modules/plugins/inner";
 const MARKETPLACE = `{
   "name": "tools",
   "plugins": [
@@ -81,9 +84,10 @@ const makeHome = Effect.fn(function* (template?: string) {
       .makeDirectory(path.dirname(at(file)), { recursive: true })
       .pipe(Effect.andThen(fs.writeFileString(at(file), contents)), Effect.orDie);
   const text = (file: string) => fs.readFileString(at(file)).pipe(Effect.orDie);
-  const hook = (name: string, script: string) =>
-    put(`repo/.git/hooks/${name}`, `#!/bin/sh\n${script}\n`).pipe(
-      Effect.andThen(fs.chmod(at(`repo/.git/hooks/${name}`), 0o755)),
+  const exists = (file: string) => fs.exists(at(file)).pipe(Effect.orDie);
+  const hook = (name: string, script: string, repository = "repo/.git") =>
+    put(`${repository}/hooks/${name}`, `#!/bin/sh\n${script}\n`).pipe(
+      Effect.andThen(fs.chmod(at(`${repository}/hooks/${name}`), 0o755)),
       Effect.orDie,
     );
 
@@ -158,7 +162,7 @@ const makeHome = Effect.fn(function* (template?: string) {
     yield* files.write({ path: at(`repo/${file}`), contents, previousContents });
   });
   yield* server(({ files }) => files.linkRepository({ folder: at("repo") }));
-  return { home, folder: at("repo"), git, put, text, hook, save, server };
+  return { home, folder: at("repo"), git, put, text, exists, hook, save, server };
 });
 
 const withHome = <A, E>(
@@ -199,6 +203,7 @@ it.live("sends what was ticked and nothing else, an inner repository first", () 
           editedHere: 2,
           editedElsewhere: 2,
           commits: 0,
+          isSending: false,
         });
         const check = yield* send.check({ folder });
         assert.deepStrictEqual(
@@ -322,6 +327,263 @@ it.live("stops when the list is out of date, and never writes over a file to cat
         );
       }),
     ),
+  ),
+);
+
+const tick = (check: SkillSendCheck, ...paths: ReadonlyArray<string>) => ({
+  state: check.state,
+  files: check.files
+    .filter(({ path }) => paths.includes(path))
+    .map(({ path, id }) => ({ path, id })),
+  message: "Say it better",
+});
+const onlyFor =
+  (command: string, change: (run: Effect.Effect<Ran, RunError>) => Effect.Effect<Ran, RunError>) =>
+  (run: Run): Run =>
+  (input) =>
+    input.args[0] === command ? change(run(input)) : run(input);
+type Ran = Effect.Success<ReturnType<Run>>;
+type RunError = Effect.Error<ReturnType<Run>>;
+
+it.live("leaves a file alone that Git ignores and the remote has now", () =>
+  withHome(({ folder, git, put, text, save, server }) =>
+    server(({ send, files }) =>
+      Effect.gen(function* () {
+        yield* git(".", "clone", "--quiet", "remote.git", "other");
+        yield* put("other/notes.local", "theirs\n");
+        yield* git("other", "add", ".");
+        yield* git("other", "commit", "--quiet", "--message=other");
+        yield* git("other", "push", "--quiet");
+        yield* put("repo/.git/info/exclude", "notes.local\n");
+        yield* put("repo/notes.local", "only here\n");
+        yield* save(files, ALPHA, "mine\n");
+        const error = yield* Effect.flip(
+          send.send({ folder, ...ticked(yield* send.check({ folder })) }),
+        );
+        assert.strictEqual(yield* text("repo/notes.local"), "only here\n");
+        assert.strictEqual(error.failure, "blocked");
+        assert.include(error.message, "notes.local");
+      }),
+    ),
+  ),
+);
+
+it.live("sends commits someone made in an inner repository only when they were ticked", () =>
+  withHome(({ folder, git, put, save, server }) =>
+    server(({ send, files }) =>
+      Effect.gen(function* () {
+        yield* put("repo/plugins/inner/skills/agent.md", "by an agent\n");
+        yield* git("repo/plugins/inner", "add", ".");
+        yield* git("repo/plugins/inner", "commit", "--quiet", "--message=agent");
+        yield* save(files, INNER, "three, better\n");
+        const check = yield* send.check({ folder });
+        assert.deepInclude(
+          check.files.find(({ path }) => path === "plugins/inner"),
+          {
+            editedHere: false,
+            newCommits: { count: 1, files: ["plugins/inner/skills/agent.md"] },
+          },
+        );
+        const before = yield* git("inner.git", "rev-parse", "main");
+        assert.strictEqual(
+          yield* failureOf(send.send({ folder, ...tick(check, INNER) })),
+          "blocked",
+        );
+        assert.strictEqual(yield* git("inner.git", "rev-parse", "main"), before);
+        yield* send.send({ folder, ...tick(check, INNER, "plugins/inner") });
+        assert.strictEqual(yield* git("inner.git", "show", "main:skills/agent.md"), "by an agent");
+      }),
+    ),
+  ),
+);
+
+it.live("sends no commit that was made while it was at work", () =>
+  withHome(({ folder, git, put, save, server }) =>
+    Effect.gen(function* () {
+      let when = "";
+      let seen = 0;
+      const commitNow = Effect.gen(function* () {
+        when = "";
+        yield* put("repo/agent.md", `${seen}\n`);
+        yield* git("repo", "add", "agent.md");
+        yield* git("repo", "commit", "--quiet", "--message=agent", "--", "agent.md");
+        seen += 1;
+      }).pipe(Effect.orDie);
+      yield* server(
+        ({ send, files }) =>
+          Effect.gen(function* () {
+            const before = yield* git("remote.git", "rev-parse", "main");
+            for (const [index, command] of ["fetch", "rev-parse 2", "commit"].entries()) {
+              yield* save(files, ALPHA, `one ${index}\n`);
+              const input = ticked(yield* send.check({ folder }));
+              when = command;
+              assert.strictEqual(
+                yield* failureOf(send.send({ folder, ...input })),
+                command === "commit" ? "commit_kept" : "changed",
+                command,
+              );
+              assert.strictEqual(seen, index + 1, command);
+              assert.strictEqual(yield* git("remote.git", "rev-parse", "main"), before);
+            }
+          }),
+        (run) => (input) => {
+          const isInspecting = input.args.includes("--show-cdup");
+          if (when === "rev-parse 2" && isInspecting) {
+            when = "rev-parse";
+            return run(input);
+          }
+          const isNow = when === "rev-parse" ? isInspecting : input.args[0] === when;
+          return isNow ? commitNow.pipe(Effect.andThen(run(input))) : run(input);
+        },
+      );
+    }),
+  ),
+);
+
+it.live("asks where it pushed to when the answer of a push is lost", () =>
+  withHome(({ folder, git, save, server }) =>
+    Effect.gen(function* () {
+      // Reads from one address into names of its own, and pushes to another one.
+      yield* git(".", "clone", "--quiet", "--mirror", "remote.git", "mirror.git");
+      const mirror = `${folder}/../mirror.git`;
+      yield* git("repo", "config", "remote.origin.pushurl", `${folder}/../remote.git`);
+      yield* git("repo", "config", "remote.origin.url", mirror);
+      yield* git("repo", "config", "remote.origin.fetch", "+refs/heads/*:refs/elsewhere/*");
+      yield* git("repo", "fetch", "--quiet");
+      const lost = onlyFor("push", (push) =>
+        push.pipe(
+          Effect.map((ran) => ({
+            ...ran,
+            code: ChildProcessSpawner.ExitCode(1),
+            stderr: "fatal: the remote end hung up unexpectedly",
+          })),
+        ),
+      );
+      yield* server(
+        ({ send, files }) =>
+          Effect.gen(function* () {
+            yield* save(files, ALPHA, "one, better\n");
+            yield* send.send({ folder, ...ticked(yield* send.check({ folder })) });
+          }),
+        lost,
+      );
+      assert.strictEqual(yield* git("remote.git", "show", `main:${ALPHA}`), "one, better");
+      assert.strictEqual(yield* git("repo", "status", "--porcelain"), "");
+
+      yield* git("mirror.git", "fetch", "--quiet");
+      yield* server(({ send, files }) =>
+        Effect.gen(function* () {
+          yield* save(files, ALPHA, "one, best\n");
+          const input = ticked(yield* send.check({ folder }));
+          yield* git("repo", "config", "remote.origin.pushurl", `${folder}/../gone.git`);
+          const error = yield* Effect.flip(send.send({ folder, ...input }));
+          assert.strictEqual(error.failure, "commit_kept");
+          assert.include(error.message, "not certain");
+        }),
+      );
+      assert.strictEqual(yield* git("repo", "show", `HEAD:${ALPHA}`), "one, best");
+    }),
+  ),
+);
+
+it.live("refuses a file whose staged text is not the one on the disk", () =>
+  withHome(({ folder, git, put, save, server }) =>
+    server(({ send, files }) =>
+      Effect.gen(function* () {
+        yield* put(`repo/${ALPHA}`, "staged by hand\n");
+        yield* git("repo", "add", ALPHA);
+        yield* save(files, ALPHA, "later\n");
+        const check = yield* send.check({ folder });
+        assert.isTrue(check.files.find(({ path }) => path === ALPHA)?.isPartlyStaged);
+        assert.strictEqual(yield* failureOf(send.send({ folder, ...ticked(check) })), "blocked");
+        assert.strictEqual(yield* git("repo", "show", `:${ALPHA}`), "staged by hand");
+      }),
+    ),
+  ),
+);
+
+it.live("keeps a commit reachable, and shows what it holds before it goes along", () =>
+  withHome(({ folder, git, text, hook, save, server }) =>
+    server(({ send, files }) =>
+      Effect.gen(function* () {
+        yield* hook("pre-commit", "echo x > extra.md; git add extra.md", INNER_GIT);
+        yield* save(files, INNER, "three, better\n");
+        const error = yield* Effect.flip(
+          send.send({ folder, ...ticked(yield* send.check({ folder })) }),
+        );
+        assert.strictEqual(error.failure, "commit_kept");
+        const branch = /t3-code\/unsent-[\da-f]+/.exec(error.message)?.[0] ?? "";
+        const kept = yield* git("repo/plugins/inner", "rev-parse", branch);
+        assert.strictEqual(kept, yield* git("repo/plugins/inner", "rev-parse", "HEAD"));
+        yield* hook("pre-commit", "exit 0", INNER_GIT);
+
+        yield* hook("pre-commit", "echo x > also.md; git add also.md");
+        yield* save(files, ALPHA, "one, better\n");
+        const second = yield* send.check({ folder });
+        assert.include(
+          second.files.find(({ path }) => path === "plugins/inner")?.newCommits?.files ?? [],
+          "plugins/inner/extra.md",
+        );
+        assert.strictEqual(
+          yield* failureOf(send.send({ folder, ...tick(second, ALPHA, "plugins/inner") })),
+          "commit_kept",
+        );
+        yield* hook("pre-commit", "exit 0");
+        const third = yield* send.check({ folder });
+        assert.strictEqual(third.commits, 1);
+        assert.includeMembers([...third.commitFiles], ["also.md", ALPHA]);
+        yield* send.send({ folder, ...ticked(third) });
+        assert.strictEqual(yield* git("remote.git", "show", "main:also.md"), "x");
+        assert.strictEqual(
+          yield* git("repo/plugins/inner", "for-each-ref", "refs/heads/t3-code"),
+          "",
+        );
+        assert.strictEqual(yield* text(`repo/${ALPHA}`), "one, better\n");
+      }),
+    ),
+  ),
+);
+
+it.live("starts no program of the repository to count, and answers while a send runs", () =>
+  withHome(({ home, folder, git, put, exists, save, server }) =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+      const goOn = yield* Deferred.make<void>();
+      yield* server(
+        ({ send, files }) =>
+          Effect.gen(function* () {
+            yield* save(files, ALPHA, "one, better\n");
+            yield* save(files, INNER, "three, better\n");
+            for (const place of ["repo", "repo/plugins/inner"]) {
+              yield* git(place, "config", "core.fsmonitor", `echo x >> ${home}/ran; echo`);
+              yield* git(place, "config", "filter.odd.clean", `echo x >> ${home}/ran; cat`);
+              yield* git(place, "config", "filter.odd.required", "true");
+            }
+            yield* put("repo/.git/info/attributes", "* filter=odd\n");
+            yield* put(`${INNER_GIT}/info/attributes`, "* filter=odd\n");
+            assert.deepInclude(yield* send.unsent({ folder }), { editedHere: 2, isSending: false });
+            assert.isFalse(yield* exists("ran"));
+
+            for (const place of ["repo", "repo/plugins/inner"]) {
+              yield* git(place, "config", "--unset", "core.fsmonitor");
+              yield* git(place, "config", "--remove-section", "filter.odd");
+            }
+            const input = ticked(yield* send.check({ folder }));
+            const sending = yield* Effect.forkChild(send.send({ folder, ...input }));
+            yield* Deferred.await(started);
+            assert.isTrue((yield* send.unsent({ folder })).isSending);
+            yield* Deferred.succeed(goOn, undefined);
+            yield* Fiber.join(sending);
+            assert.isFalse((yield* send.unsent({ folder })).isSending);
+          }),
+        onlyFor("push", (push) =>
+          Deferred.succeed(started, undefined).pipe(
+            Effect.andThen(Deferred.await(goOn)),
+            Effect.andThen(push),
+          ),
+        ),
+      );
+    }),
   ),
 );
 
