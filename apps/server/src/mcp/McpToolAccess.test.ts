@@ -623,6 +623,7 @@ const makeLinkedProbeServer = () => {
   const layerPeerClient = Layer.succeed(
     PeerMcpClient.PeerMcpClient,
     PeerMcpClient.PeerMcpClient.of({
+      toolArguments: () => Effect.die("unused"),
       call: (input) =>
         // oxlint-disable-next-line t3code/no-inline-schema-compile -- each tool call carries its own response schema
         Schema.decodeEffect(input.success)({

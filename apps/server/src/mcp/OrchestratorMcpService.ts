@@ -142,6 +142,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import { gateFile } from "../scheduledTasks/gateFile.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   clientModeCeiling,
@@ -150,6 +151,8 @@ import {
   requireThreadScope,
   threadLinkFor,
 } from "./McpInvocationContext.ts";
+import * as McpClientInput from "./McpClientInput.ts";
+import { fencingLinkOrigin } from "./linkOrigin.ts";
 import * as SpawnGroup from "./spawnGroup.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import * as HistoryReads from "../diagnostics/HistoryReads.ts";
@@ -174,6 +177,7 @@ import {
 } from "./threadAccess.ts";
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
+import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 
@@ -338,6 +342,39 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Ends a save whose gate script the caller may not set by itself; a person is asked, then it runs again. */
+class GateScriptUnapproved extends Schema.TaggedError<GateScriptUnapproved>()(
+  "GateScriptUnapproved",
+  {
+    /** What an answer is given for: this script, for this task, in this place. */
+    state: Schema.String,
+    message: Schema.String,
+  },
+) {}
+
+const isGateScriptUnapproved = Schema.is(GateScriptUnapproved);
+const quoted = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
+const GATE_SCRIPT_KEY = "gate-script";
+const GATE_SCRIPT_MAX_REQUESTS = 3;
+const GATE_SCRIPT_IN_SETTINGS =
+  "The user can add it on the machine the task runs on: Settings → Agents → Automations, field Gate script.";
+
+/** What an approval does not cover, in the question itself. */
+const gateFileNote = (watched: string | null) =>
+  watched === null
+    ? "The agent can later change files the script runs, without asking again."
+    : `T3 Code stops it if ${watched} changes. The agent can later change any other file it runs, without asking again.`;
+
+const gateScriptRefusals = {
+  declined: "The user declined this gate script. Nothing was saved. Do not ask again.",
+  unconfirmed:
+    "T3 Code has no approval from the user for this gate script. Nothing was saved. Call again to ask.",
+  unavailable: `Only an agent in Full access may set or move a gate script by itself, and T3 Code cannot ask the user for this caller. Nothing was saved. ${GATE_SCRIPT_IN_SETTINGS}`,
+  // Never read: the question is this call's answer.
+  asked: "Waiting for approval.",
+} as const;
+
 function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): OrchestratorMcpScheduledTask {
   return {
     scheduledTaskId: task.id,
@@ -350,6 +387,7 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
     // A fresh-session or new-thread task always queues; the stored mode returns with `continue`.
     sendMode: scheduledTaskEffectiveSendMode(task),
     schedule: task.schedule,
+    ...(task.gateScript === undefined ? {} : { gateScript: task.gateScript }),
     nextRunAt: task.nextRunAt,
     lastRunStatus:
       task.lastRunStatus === "succeeded" && (task.lastRunQueued || task.lastRunInProgress)
@@ -2795,86 +2833,282 @@ const make = Effect.gen(function* () {
     return task;
   });
 
-  return OrchestratorMcpService.of({
-    scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
-      const { parent, limits } = yield* loadCaller(scope, ["runs"]);
-      const projectId = yield* resolveProjectTarget(parent, input.projectId);
-      yield* assertLiveCallerForOtherProject(scope, parent, projectId);
-      const project = yield* requireProject(projectId);
-      const bindToCurrentThread =
-        input.bindToCurrentThread ??
-        (parent !== undefined && parent.thread.projectId === projectId);
-      if (bindToCurrentThread && (parent === undefined || parent.thread.projectId !== projectId)) {
+  /**
+   * A gate script runs on this computer outside the caller's sandbox and permission mode, and goes
+   * on after it. So its text and where it runs are the choice of a caller that runs any command
+   * unasked, or of a person who was shown both.
+   */
+  const saveAsAgent = Effect.fn("OrchestratorMcpService.saveAsAgent")(function* (
+    scope: McpInvocationScope,
+    { parent, limits }: Effect.Success<ReturnType<typeof loadCaller<"runs">>>,
+    input: ScheduledTaskUpsertInput,
+    approved: string | undefined,
+  ) {
+    const mayChange = limits.interactionMode === "default";
+    const fullAccess =
+      TaskFolders.projectCommandsForAgent(
+        parent?.thread.linkOrigin,
+        limits,
+        scope.runtimeModeCeiling,
+      ) === "permitted";
+    const gate = yield* scheduledTasks
+      .agentGate(input, mayChange && !fullAccess)
+      .pipe(Effect.mapError((error) => failure("invalid_request", error.message)));
+    if (gate.change !== null) {
+      if (parent !== undefined) yield* assertLiveCaller(scope, parent);
+      if (!mayChange) {
         return yield* failure(
-          "invalid_request",
-          parent === undefined
-            ? "bindToCurrentThread needs an agent running inside a T3 thread."
-            : "bindToCurrentThread binds to this thread, which belongs to a different project.",
+          "capability_denied",
+          `A caller in Plan mode cannot set or move a gate script. Nothing was saved. ${GATE_SCRIPT_IN_SETTINGS}`,
         );
       }
-      const modelSelection =
-        parent?.thread.modelSelection ?? (yield* projectDefaultModelSelection(project));
-      const derivedTitle = promptTitle(input.prompt);
-      const title =
-        firstLineTitle(input.title) ?? (derivedTitle.length > 0 ? derivedTitle : "Scheduled task");
-      // Scope the idempotency key by provider session so two callers
-      // reusing the same clientRequestId cannot collide on one task row.
-      const commandId =
-        input.clientRequestId === undefined
-          ? undefined
-          : stableCommandId({
-              scope,
-              requestKey: input.clientRequestId,
-              operation: "schedule-task",
-            });
-      const upsertInput: ScheduledTaskUpsertInput = {
-        title,
-        prompt: input.prompt,
-        enabled: input.enabled ?? true,
-        schedule: input.schedule,
-        projectId,
-        threadId: bindToCurrentThread && parent !== undefined ? parent.thread.id : null,
-        threadMode: input.freshSession
-          ? "fresh_session"
-          : bindToCurrentThread
-            ? "continue"
-            : "new_thread",
-        workspaceStrategy: yield* scheduledTaskWorkspaceStrategy(bindToCurrentThread, projectId),
-        modelSelection,
-        runtimeMode: limits.runtimeMode,
-        interactionMode: limits.interactionMode,
-        ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
-        createdBy: "agent",
-        creationSource: "mcp",
-        ...(commandId === undefined ? {} : { commandId }),
-      };
-      // A replayed key rewrites the task it created, which its user may since have raised or
-      // rebound: that is an edit of the task as it now stands.
-      if (commandId !== undefined) {
-        const replayedId = ScheduledTaskService.scheduledTaskIdForCommand(commandId);
-        const { tasks } = yield* scheduledTasks
-          .list()
-          .pipe(
-            Effect.mapError((error) =>
-              failure("orchestration_error", `Could not load scheduled task: ${error.message}`),
-            ),
-          );
-        const replayed = tasks.find((candidate) => candidate.id === replayedId);
-        if (replayed !== undefined) yield* requireScheduledTaskWithinLimits(replayed, limits);
+      const { script, place } = gate.change;
+      const state = quoted([
+        input.id ?? input.commandId ?? null,
+        input.title,
+        input.projectId,
+        place.threadId,
+        place.folder,
+        place.digest,
+        script,
+      ]);
+      if (!fullAccess && approved !== state) {
+        return yield* new GateScriptUnapproved({
+          state,
+          message: `Let the scheduled task ${quoted(input.title)} run this gate script before each timed run? It runs on this computer in ${quoted(place.folder)}, outside the agent's sandbox and without asking again. The run starts only if it exits 0. ${gateFileNote(place.digest == null ? null : gateFile(script))}\n\n${script}`,
+        });
       }
-      const { task } = yield* scheduledTasks
-        .upsert(upsertInput)
+      return yield* scheduledTasks.upsert({ ...input, gateScript: script }, gate);
+    }
+    return yield* scheduledTasks.upsert(input, gate);
+  });
+
+  /** Runs `save`, asking a person when it needs one; it then starts over, as things may have changed. */
+  const askingForGateScript = Effect.fn("OrchestratorMcpService.askingForGateScript")(function* <
+    A,
+    E,
+    R,
+  >(save: (approved: string | undefined) => Effect.Effect<A, E | GateScriptUnapproved, R>) {
+    const refuse = (answer: keyof typeof gateScriptRefusals) =>
+      failure("capability_denied", gateScriptRefusals[answer]);
+    const reply = yield* McpClientInput.answered(GATE_SCRIPT_KEY, { inAppOnly: true });
+    if (reply !== undefined && reply.answer !== "accepted") return yield* refuse(reply.answer);
+    let approved = reply?.state;
+    for (let requests = 0; ; requests++) {
+      const saved = yield* save(approved).pipe(
+        Effect.catchIf(isGateScriptUnapproved, (unapproved) => Effect.succeed(unapproved)),
+      );
+      if (!isGateScriptUnapproved(saved)) return saved;
+      if (requests >= GATE_SCRIPT_MAX_REQUESTS) {
+        return yield* failure(
+          "capability_denied",
+          "The task kept changing while the user was asked. Nothing was saved.",
+        );
+      }
+      const answer = yield* McpClientInput.askApproval({
+        key: GATE_SCRIPT_KEY,
+        state: saved.state,
+        message: saved.message,
+        inAppOnly: true,
+      });
+      if (answer !== "accepted") return yield* refuse(answer);
+      approved = saved.state;
+    }
+  });
+
+  /** A gate script can hold a token, so it is shown only to a caller that may edit the task. */
+  const withReadableGateScript = Effect.fn("OrchestratorMcpService.withReadableGateScript")(
+    function* (
+      scope: McpInvocationScope,
+      { parent, limits }: Effect.Success<ReturnType<typeof loadCaller<never>>>,
+      task: ScheduledTask,
+    ) {
+      if (task.gateScript === undefined) return task;
+      const modes = yield* scheduledTaskRunModes(task).pipe(Effect.option);
+      const readable =
+        scope.client?.access !== "read-only" &&
+        fencingLinkOrigin({ scope, caller: parent?.thread }) === undefined &&
+        Option.isSome(modes) &&
+        modes.value.every((mode) => withinLimits(limits, mode));
+      return readable ? task : { ...task, gateScript: WITHHELD };
+    },
+  );
+
+  const scheduleTask = Effect.fn("OrchestratorMcpService.scheduleTask")(function* (
+    scope: McpInvocationScope,
+    input: OrchestratorMcpScheduleTaskInput,
+    approved: string | undefined,
+  ) {
+    const { parent, limits } = yield* loadCaller(scope, ["runs"]);
+    const projectId = yield* resolveProjectTarget(parent, input.projectId);
+    yield* assertLiveCallerForOtherProject(scope, parent, projectId);
+    const project = yield* requireProject(projectId);
+    const bindToCurrentThread =
+      input.bindToCurrentThread ?? (parent !== undefined && parent.thread.projectId === projectId);
+    if (bindToCurrentThread && (parent === undefined || parent.thread.projectId !== projectId)) {
+      return yield* failure(
+        "invalid_request",
+        parent === undefined
+          ? "bindToCurrentThread needs an agent running inside a T3 thread."
+          : "bindToCurrentThread binds to this thread, which belongs to a different project.",
+      );
+    }
+    const modelSelection =
+      parent?.thread.modelSelection ?? (yield* projectDefaultModelSelection(project));
+    const derivedTitle = promptTitle(input.prompt);
+    const title =
+      firstLineTitle(input.title) ?? (derivedTitle.length > 0 ? derivedTitle : "Scheduled task");
+    // Scope the idempotency key by provider session so two callers
+    // reusing the same clientRequestId cannot collide on one task row.
+    const commandId =
+      input.clientRequestId === undefined
+        ? undefined
+        : stableCommandId({
+            scope,
+            requestKey: input.clientRequestId,
+            operation: "schedule-task",
+          });
+    const upsertInput: ScheduledTaskUpsertInput = {
+      title,
+      prompt: input.prompt,
+      enabled: input.enabled ?? true,
+      schedule: input.schedule,
+      projectId,
+      threadId: bindToCurrentThread && parent !== undefined ? parent.thread.id : null,
+      threadMode: input.freshSession
+        ? "fresh_session"
+        : bindToCurrentThread
+          ? "continue"
+          : "new_thread",
+      workspaceStrategy: yield* scheduledTaskWorkspaceStrategy(bindToCurrentThread, projectId),
+      modelSelection,
+      runtimeMode: limits.runtimeMode,
+      interactionMode: limits.interactionMode,
+      ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
+      createdBy: "agent",
+      creationSource: "mcp",
+      ...(commandId === undefined ? {} : { commandId }),
+      ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript?.trim() || null }),
+    };
+    // A replayed key rewrites the task it created, which its user may since have raised or
+    // rebound: that is an edit of the task as it now stands.
+    if (commandId !== undefined) {
+      const replayedId = ScheduledTaskService.scheduledTaskIdForCommand(commandId);
+      const { tasks } = yield* scheduledTasks
+        .list()
         .pipe(
           Effect.mapError((error) =>
-            failure("orchestration_error", `Could not schedule task: ${error.message}`),
+            failure("orchestration_error", `Could not load scheduled task: ${error.message}`),
           ),
         );
-      return yield* summarizeScheduledTask(scope, { parent, limits }, task);
+      const replayed = tasks.find((candidate) => candidate.id === replayedId);
+      if (replayed !== undefined) yield* requireScheduledTaskWithinLimits(replayed, limits);
+    }
+    const { task } = yield* saveAsAgent(scope, { parent, limits }, upsertInput, approved).pipe(
+      Effect.catchTags({
+        ScheduledTaskError: (error) =>
+          failure("orchestration_error", `Could not schedule task: ${error.message}`),
+      }),
+    );
+    return yield* summarizeScheduledTask(scope, { parent, limits }, task);
+  });
+
+  const updateScheduledTask = Effect.fn("OrchestratorMcpService.updateScheduledTask")(function* (
+    scope: McpInvocationScope,
+    input: OrchestratorMcpUpdateScheduledTaskInput,
+    approved: string | undefined,
+  ) {
+    const { parent, limits } = yield* loadCaller(scope, ["runs"]);
+    const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
+    yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
+    if (
+      input.bindToCurrentThread === true &&
+      (parent === undefined || parent.thread.projectId !== existing.projectId)
+    ) {
+      return yield* failure(
+        "invalid_request",
+        parent === undefined
+          ? "bindToCurrentThread needs an agent running inside a T3 thread."
+          : "bindToCurrentThread binds to this thread, which belongs to a different project.",
+      );
+    }
+    // A save keeps a bound thread unless the task goes back to new threads, so this pair
+    // would leave runs in the old thread.
+    if (
+      input.bindToCurrentThread === false &&
+      input.freshSession === true &&
+      existing.threadId !== null
+    ) {
+      return yield* failure(
+        "invalid_request",
+        "To move this task to a new thread with fresh sessions, first unbind it with bindToCurrentThread: false, then set freshSession: true in a second call.",
+      );
+    }
+    const threadId =
+      input.bindToCurrentThread === undefined
+        ? existing.threadId
+        : input.bindToCurrentThread && parent !== undefined
+          ? parent.thread.id
+          : null;
+    // Reset the workspace only when the binding flips, so unbinding cannot leave runs in the shared checkout.
+    const workspaceStrategy =
+      (threadId === null) === (existing.threadId === null)
+        ? existing.workspaceStrategy
+        : yield* scheduledTaskWorkspaceStrategy(threadId !== null, existing.projectId);
+    const upsertInput: ScheduledTaskUpsertInput = {
+      id: existing.id,
+      requireExisting: true,
+      title: firstLineTitle(input.title) ?? existing.title,
+      prompt: input.prompt ?? existing.prompt,
+      enabled: input.enabled ?? existing.enabled,
+      schedule: input.schedule ?? existing.schedule,
+      projectId: existing.projectId,
+      threadId,
+      threadMode:
+        input.freshSession === undefined && input.bindToCurrentThread === undefined
+          ? scheduledTaskThreadMode(existing)
+          : (input.freshSession ??
+              (input.bindToCurrentThread !== false &&
+                scheduledTaskThreadMode(existing) === "fresh_session"))
+            ? "fresh_session"
+            : threadId === null &&
+                (input.bindToCurrentThread === false ||
+                  scheduledTaskThreadMode(existing) === "new_thread")
+              ? "new_thread"
+              : "continue",
+      workspaceStrategy,
+      // Omitted keeps the stored mode, which may be one only Settings offers.
+      ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
+      modelSelection: existing.modelSelection,
+      runtimeMode: existing.runtimeMode,
+      interactionMode: existing.interactionMode,
+      createdBy: existing.createdBy,
+      creationSource: existing.creationSource,
+      ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript?.trim() || null }),
+    };
+    const { task } = yield* Effect.gen(function* () {
+      const saved = yield* saveAsAgent(scope, { parent, limits }, upsertInput, approved);
+      // A save keeps a check that only settling paused; this caller asked to pause it for good.
+      return input.enabled === false && saved.task.pausedWhileSettled === true
+        ? yield* scheduledTasks.setEnabled({ id: existing.id, enabled: false })
+        : saved;
+    }).pipe(
+      Effect.catchTags({
+        ScheduledTaskError: (error) =>
+          failure("orchestration_error", `Could not update scheduled task: ${error.message}`),
+      }),
+    );
+    return scheduledTaskSummary(task, false);
+  });
+
+  return OrchestratorMcpService.of({
+    scheduleTask: Effect.fnUntraced(function* (scope, input) {
+      return yield* askingForGateScript((approved) => scheduleTask(scope, input, approved));
     }),
     listScheduledTasks: Effect.fn("OrchestratorMcpService.listScheduledTasks")(
       function* (scope, input) {
-        const { parent } = yield* loadCaller(scope, []);
-        const projectId = input.projectId ?? parent?.thread.projectId;
+        const caller = yield* loadCaller(scope, []);
+        const projectId = input.projectId ?? caller.parent?.thread.projectId;
         const { tasks } = yield* scheduledTasks
           .list()
           .pipe(
@@ -2882,105 +3116,32 @@ const make = Effect.gen(function* () {
               failure("orchestration_error", `Could not list scheduled tasks: ${error.message}`),
             ),
           );
-        return {
-          tasks: tasks
-            .filter(
-              (task) =>
-                (projectId === undefined || task.projectId === projectId) &&
-                (input.scheduledTaskId === undefined || task.id === input.scheduledTaskId),
-            )
-            .map((task) => {
-              const summary = scheduledTaskSummary(task, false);
-              if (input.scheduledTaskId !== undefined) return summary;
-              const { prompt: _prompt, ...row } = summary;
-              return row;
-            }),
-        };
-      },
-    ),
-    updateScheduledTask: Effect.fn("OrchestratorMcpService.updateScheduledTask")(
-      function* (scope, input) {
-        const { parent, limits } = yield* loadCaller(scope, ["runs"]);
-        const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
-        yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
-        if (
-          input.bindToCurrentThread === true &&
-          (parent === undefined || parent.thread.projectId !== existing.projectId)
-        ) {
-          return yield* failure(
-            "invalid_request",
-            parent === undefined
-              ? "bindToCurrentThread needs an agent running inside a T3 thread."
-              : "bindToCurrentThread binds to this thread, which belongs to a different project.",
-          );
-        }
-        // A save keeps a bound thread unless the task goes back to new threads, so this pair
-        // would leave runs in the old thread.
-        if (
-          input.bindToCurrentThread === false &&
-          input.freshSession === true &&
-          existing.threadId !== null
-        ) {
-          return yield* failure(
-            "invalid_request",
-            "To move this task to a new thread with fresh sessions, first unbind it with bindToCurrentThread: false, then set freshSession: true in a second call.",
-          );
-        }
-        const threadId =
-          input.bindToCurrentThread === undefined
-            ? existing.threadId
-            : input.bindToCurrentThread && parent !== undefined
-              ? parent.thread.id
-              : null;
-        // Reset the workspace only when the binding flips, so unbinding cannot leave runs in the shared checkout.
-        const workspaceStrategy =
-          (threadId === null) === (existing.threadId === null)
-            ? existing.workspaceStrategy
-            : yield* scheduledTaskWorkspaceStrategy(threadId !== null, existing.projectId);
-        const upsertInput: ScheduledTaskUpsertInput = {
-          id: existing.id,
-          requireExisting: true,
-          title: firstLineTitle(input.title) ?? existing.title,
-          prompt: input.prompt ?? existing.prompt,
-          enabled: input.enabled ?? existing.enabled,
-          schedule: input.schedule ?? existing.schedule,
-          projectId: existing.projectId,
-          threadId,
-          threadMode:
-            input.freshSession === undefined && input.bindToCurrentThread === undefined
-              ? scheduledTaskThreadMode(existing)
-              : (input.freshSession ??
-                  (input.bindToCurrentThread !== false &&
-                    scheduledTaskThreadMode(existing) === "fresh_session"))
-                ? "fresh_session"
-                : threadId === null &&
-                    (input.bindToCurrentThread === false ||
-                      scheduledTaskThreadMode(existing) === "new_thread")
-                  ? "new_thread"
-                  : "continue",
-          workspaceStrategy,
-          // Omitted keeps the stored mode, which may be one only Settings offers.
-          ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
-          modelSelection: existing.modelSelection,
-          runtimeMode: existing.runtimeMode,
-          interactionMode: existing.interactionMode,
-          createdBy: existing.createdBy,
-          creationSource: existing.creationSource,
-        };
-        const { task } = yield* Effect.gen(function* () {
-          const saved = yield* scheduledTasks.upsert(upsertInput);
-          // A save keeps a check that only settling paused; this caller asked to pause it for good.
-          return input.enabled === false && saved.task.pausedWhileSettled === true
-            ? yield* scheduledTasks.setEnabled({ id: existing.id, enabled: false })
-            : saved;
-        }).pipe(
-          Effect.mapError((error) =>
-            failure("orchestration_error", `Could not update scheduled task: ${error.message}`),
-          ),
+        const listed = tasks.filter(
+          (task) =>
+            (projectId === undefined || task.projectId === projectId) &&
+            (input.scheduledTaskId === undefined || task.id === input.scheduledTaskId),
         );
-        return scheduledTaskSummary(task, false);
+        if (input.scheduledTaskId !== undefined) {
+          const readable = yield* Effect.forEach(listed, (task) =>
+            withReadableGateScript(scope, caller, task),
+          );
+          return { tasks: readable.map((task) => scheduledTaskSummary(task, false)) };
+        }
+        return {
+          tasks: listed.map((task) => {
+            const {
+              prompt: _prompt,
+              gateScript: _gateScript,
+              ...row
+            } = scheduledTaskSummary(task, false);
+            return row;
+          }),
+        };
       },
     ),
+    updateScheduledTask: Effect.fnUntraced(function* (scope, input) {
+      return yield* askingForGateScript((approved) => updateScheduledTask(scope, input, approved));
+    }),
     deleteScheduledTask: Effect.fn("OrchestratorMcpService.deleteScheduledTask")(
       function* (scope, input) {
         const { parent, limits } = yield* loadCaller(scope, ["runs"]);

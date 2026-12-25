@@ -26,8 +26,9 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { McpSchema, McpServer } from "effect/ai";
+import { McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
@@ -36,6 +37,7 @@ import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as McpToolAccess from "../mcp/McpToolAccess.ts";
 import { idleThreadProjection, liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -1018,6 +1020,60 @@ it.effect("refuses what a linked environment cannot take before anything leaves"
         expect(failureOf(relayed), name).toMatchObject({ code: "capability_denied" });
       }
       expect(yield* Ref.get(b.bearers)).toEqual([]);
+    }),
+  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+const gatedTask = {
+  prompt: "Look",
+  projectId: boxProject,
+  schedule: { type: "interval", everyMs: 3_600_000 },
+  gateScript: "true",
+};
+
+it.effect(
+  "a gate script goes to a linked machine that takes one, whose own rules then decide",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { a } = yield* setupLinked("auto");
+        const refused = yield* a.call("thread:laptop-full", "schedule_task", {
+          ...gatedTask,
+          environmentId: box.environmentId,
+        });
+        expect(failureOf(refused)).toMatchObject({ code: "capability_denied" });
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("a linked machine that would drop a gate script is sent no task at all", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      // As before v0.1.10: the tool is there, without the field.
+      const saved = yield* Ref.make(0);
+      const oldTools = Toolkit.make(
+        Tool.make("schedule_task", {
+          description: "Schedules a task.",
+          parameters: Schema.Struct({ prompt: Schema.String }),
+          success: Schema.Struct({}),
+        }),
+      );
+      const handlers = McpToolAccess.toLayer(oldTools, {
+        schedule_task: McpToolAccess.reads(() =>
+          Ref.update(saved, (count) => count + 1).pipe(Effect.as({})),
+        ),
+      });
+      const b = yield* servePeer(box, McpHttpServer.toolkitRegistration(oldTools, handlers));
+      const a = yield* makeLaptop;
+      yield* linkTo(a.links, b, "full-access");
+      const refused = yield* a.call("thread:laptop-full", "schedule_task", {
+        ...gatedTask,
+        environmentId: box.environmentId,
+      });
+      expect(failureOf(refused).message).toContain(
+        "Nothing was saved: that environment runs an older",
+      );
+      expect(yield* Ref.get(saved)).toBe(0);
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
