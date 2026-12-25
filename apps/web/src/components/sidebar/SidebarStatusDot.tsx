@@ -53,22 +53,32 @@ export function mostUrgentSidebarDot(
   return MOST_URGENT_FIRST.find((dot) => dots.includes(dot)) ?? null;
 }
 
-const DOT_SHAPE_CLASS_NAME = "absolute z-40 size-2.25 rounded-full border border-black/80";
+const DOT_SHAPE_CLASS_NAME = "size-2.25 rounded-full border border-black/80";
 
-/** The status dot in the margin of a row without an icon, level with the title's first line. */
-export function SidebarRowDot(props: { dot: SidebarStatusDot | null; className: string }) {
-  return props.dot ? (
-    <span
-      aria-hidden
-      data-status-dot={props.dot}
-      className={cn(
-        DOT_SHAPE_CLASS_NAME,
-        "pointer-events-none top-2.25",
-        DOT_CLASS_NAME[props.dot],
-        props.className,
+/**
+ * The end of a row without an icon: its status dot, level with the title's first line, then its
+ * time. The dot's place stays while there is no dot, or the title would wrap anew as one comes.
+ * An undefined dot is one the row shows on an icon, and takes no place.
+ */
+export function SidebarRowEnd(props: {
+  dot: SidebarStatusDot | null | undefined;
+  children?: ReactNode;
+}) {
+  return (
+    <span className="ms-auto flex shrink-0 items-start gap-1.25">
+      {props.dot === undefined ? null : (
+        <span
+          aria-hidden
+          data-status-dot={props.dot ?? undefined}
+          className={cn(
+            "mt-1 size-2.25 shrink-0",
+            props.dot && cn(DOT_SHAPE_CLASS_NAME, DOT_CLASS_NAME[props.dot]),
+          )}
+        />
       )}
-    />
-  ) : null;
+      {props.children}
+    </span>
+  );
 }
 
 /** An icon with a status dot on its corner. The dot is a picture only: the row says the status. */
@@ -89,7 +99,11 @@ export function SidebarDottedIcon(props: {
         <span
           aria-hidden
           data-status-dot={props.dot}
-          className={cn(DOT_SHAPE_CLASS_NAME, "-end-1 -bottom-1", DOT_CLASS_NAME[props.dot])}
+          className={cn(
+            DOT_SHAPE_CLASS_NAME,
+            "absolute -end-1 -bottom-1 z-40",
+            DOT_CLASS_NAME[props.dot],
+          )}
         />
       ) : null}
     </span>

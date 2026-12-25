@@ -167,7 +167,12 @@ import { MiddleTruncate } from "../ui/middle-truncate";
 import { SESSION_ROW_START } from "./sessionRowStart";
 import { SECTION_SEPARATOR_CLASS_NAME, SidebarSectionLine } from "./SidebarSectionLine";
 import type { NeedsYouKind } from "./needsYou.logic";
-import { resolveSidebarStatusDot, SidebarDottedIcon, SidebarRowDot } from "./SidebarStatusDot";
+import {
+  resolveSidebarStatusDot,
+  SidebarDottedIcon,
+  SidebarRowEnd,
+  type SidebarStatusDot,
+} from "./SidebarStatusDot";
 import {
   resolveSidebarRowLines,
   sidebarRowItemFlexClassName,
@@ -334,11 +339,16 @@ export function SidebarProviderStack(props: {
   );
 }
 
-export function SidebarRowTime(props: { children: ReactNode }) {
+export function SidebarRowTime(props: {
+  dot: SidebarStatusDot | null | undefined;
+  children: ReactNode;
+}) {
   return (
-    <span className="ml-auto shrink-0 text-xs leading-4.5 font-normal tabular-nums text-secondary-label">
-      {props.children}
-    </span>
+    <SidebarRowEnd dot={props.dot}>
+      <span className="text-xs leading-4.5 font-normal tabular-nums text-secondary-label">
+        {props.children}
+      </span>
+    </SidebarRowEnd>
   );
 }
 
@@ -1138,7 +1148,7 @@ function PinGrip({
           data-sidebar-action-for={threadKey}
           aria-label={label}
           aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-          className="absolute start-0.5 top-5 flex size-4 touch-none cursor-grab items-center justify-center rounded-sm text-secondary-label group-focus-within/thread-item:opacity-100 group-hover/thread-item:opacity-100 [@media(hover:hover)]:opacity-0 hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:cursor-grabbing"
+          className="absolute start-0.5 top-5 z-10 flex size-4 touch-none cursor-grab items-center justify-center rounded-sm text-secondary-label group-focus-within/thread-item:opacity-100 group-hover/thread-item:opacity-100 [@media(hover:hover)]:opacity-0 hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:cursor-grabbing"
           onKeyDown={(event) => {
             if (event.key === "Escape" && pointer.current !== null) {
               event.currentTarget.releasePointerCapture(pointer.current);
@@ -2084,6 +2094,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       : pendingSync
         ? "waiting"
         : resolveSidebarStatusDot(status, isUnread);
+  // In Needs you the dot is on the project's icon.
+  const endDot = needsYou ? undefined : sessionDot;
   const NeedsYouIcon = needsYou ? NEEDS_YOU_ICONS[needsYou] : null;
   const sessionIcon =
     props.sessionRow && NeedsYouIcon ? (
@@ -2092,11 +2104,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           aria-hidden
           className={cn(
             "mt-0.5 size-3.5 shrink-0",
+            projectFavicon && "-me-1.25",
             needsYou === "beside" ? "text-info-foreground" : "text-attention-foreground",
           )}
         />
         {projectFavicon ? (
-          <SidebarDottedIcon dot={sessionDot} className="mt-px">
+          <SidebarDottedIcon dot={sessionDot} className="-me-0.5 mt-px">
             {projectFavicon}
           </SidebarDottedIcon>
         ) : null}
@@ -2152,7 +2165,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
   const inProjectFolder = props.sessionRow && props.navigationParent?.startsWith("folder:");
   const inSection = props.sessionRow && props.navigationParent?.includes(":group:section:");
-  const rowPlace = variant === "outline" ? "group" : "list";
+  const rowPlace = needsYou ? "needsYou" : variant === "outline" ? "group" : "list";
   const nestedChats = props.SessionControls ? (
     <props.SessionControls
       sessionKey={threadKey}
@@ -2253,9 +2266,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         ) : inSection ? (
           <SidebarSectionLine />
         ) : null}
-        {props.sessionRow && !needsYou ? (
-          <SidebarRowDot dot={sessionDot} className={SESSION_ROW_START[rowPlace].dot} />
-        ) : null}
         {outline && props.dragInGroup !== false ? (
           // One opacity group: the rail and the branch share pixels where they meet, and two
           // translucent lines add up there. It ends at the row surface.
@@ -2270,6 +2280,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           >
             {props.lastInGroup && !props.sessionRow ? null : (
               <span className="absolute inset-y-0 start-0 border-s border-current" />
+            )}
+            {/* Meets the middle of the title line at any interface font size. A session row keeps that place for its arrow. */}
+            {props.sessionRow ? null : (
+              <span className="absolute start-0 top-0 h-[calc(--spacing(4.5)+1px)] w-full rounded-es border-s border-b border-current" />
             )}
           </span>
         ) : null}
@@ -2303,13 +2317,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     )
                   : cn("flex items-center gap-2.5 px-2.5", props.sessionRow ? "h-7" : "h-9"),
                 // Lines titles up with the folder name, past its chevron and icon.
-                needsYou
-                  ? cn("ps-2", nestedChats !== null && "pe-6")
-                  : props.sessionRow
-                    ? cn(SESSION_ROW_START[rowPlace].title, nestedChats !== null && "pe-6")
-                    : outline
-                      ? "ps-3"
-                      : inFolder && "ps-9",
+                props.sessionRow
+                  ? SESSION_ROW_START[rowPlace].title
+                  : outline
+                    ? "ps-3"
+                    : inFolder && "ps-9",
               )}
               onClick={handleClick}
               onAuxClick={props.sessionRow ? handleClick : undefined}
@@ -2370,16 +2382,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 <T>Regenerating title</T>
               </span>
             ) : null}
-            {sortable?.isDragging ? (
+            {props.sessionRow && (sortable?.isDragging || jumpHintLabel) ? (
+              <SidebarRowEnd dot={endDot}>
+                {sortable?.isDragging ? (
+                  dragDestination
+                ) : jumpHintLabel ? (
+                  <JumpHintBadge label={jumpHintLabel} />
+                ) : null}
+              </SidebarRowEnd>
+            ) : sortable?.isDragging ? (
               dragDestination
             ) : props.sessionRow ? (
-              jumpHintLabel ? (
-                <span className="ml-auto flex shrink-0 items-center">
-                  <JumpHintBadge label={jumpHintLabel} />
-                </span>
-              ) : (
-                <SidebarRowTime>{sessionTime}</SidebarRowTime>
-              )
+              <SidebarRowTime dot={endDot}>{sessionTime}</SidebarRowTime>
             ) : (
               <span
                 className={cn(

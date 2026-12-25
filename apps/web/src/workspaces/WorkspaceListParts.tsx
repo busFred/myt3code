@@ -5,7 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
 
-import { resolveSidebarStatusDot, SidebarRowDot } from "../components/sidebar/SidebarStatusDot";
+import { resolveSidebarStatusDot, SidebarRowEnd } from "../components/sidebar/SidebarStatusDot";
 import {
   type SessionShelfPreferences,
   SessionShelfBar,
@@ -49,13 +49,12 @@ export function HiddenShelf({
               SESSION_ROW_START.list.title,
             )}
           >
-            <SidebarRowDot
-              dot={resolveSidebarStatusDot(resolveThreadListRowStatus(thread), false)}
-              className={SESSION_ROW_START.list.dot}
-            />
             <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere" dir="auto">
               {thread.title}
             </span>
+            <SidebarRowEnd
+              dot={resolveSidebarStatusDot(resolveThreadListRowStatus(thread), false)}
+            />
             <button
               type="button"
               aria-label={gt`Show ${{ title: thread.title }} in this workspace again`}
