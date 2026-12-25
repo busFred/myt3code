@@ -419,13 +419,21 @@ git grep -l 'findPaneTabWindow(' -- apps/web/src ':!*.test.*' ':!*.logic.ts'
 vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'in the main window and in a workspace'
 ```
 
-**Workspaces are only a view of whole projects:** they own no threads and never copy one, and new
-threads of their projects show up by themselves. The main window keeps listing everything. Hiding a
-thread in a workspace does not settle or archive it. A project whose machine is away stays, in gray,
-and saving the dialog never removes it. Expect passing tests:
+**Workspaces are only a view:** they own no threads and never copy one, and new threads of their
+projects show up by themselves. The main window keeps listing everything. Hiding a thread in a
+workspace does not settle or archive it. A project or session whose machine is away stays, in gray,
+and saving the dialog never removes it.
+
+**A project is picked once for all machines; any session can be added to a workspace.** The dialog has
+one row per project and no machine names, except for a project on a machine that is not connected.
+Ticking it covers all its copies, also one whose folder is gone and ones added later. Two different
+repositories of one name stay apart, told by their owner; where a name could mean two projects,
+nothing is guessed. The session list keeps its own grouping. Single sessions, with or without a
+project, are added in the dialog or with **Add to workspace** in the menu of one or several sessions.
+Expect passing tests:
 
 ```bash
-vp test run apps/web/src/workspaces/members.test.ts
+vp test run apps/web/src/workspaces/members.test.ts apps/web/src/workspaces/projectRows.test.ts apps/web/src/workspaces/threadMenu.logic.test.ts
 ```
 
 **Workspaces are the same on all the owner's computers**, and the newest change of each name, project
