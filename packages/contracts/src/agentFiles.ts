@@ -225,6 +225,8 @@ export const SkillSendFile = Schema.Struct({
   change: Schema.Literals(["added", "changed", "deleted", "pointer"]),
   editedHere: Schema.Boolean,
   plugin: Schema.optionalKey(Schema.String),
+  /** The same file below its plugin; empty for the plugin's own `pointer`. */
+  inPlugin: Schema.optionalKey(Schema.String),
   /** Holds the version of these plugins, so it goes along when one of them does. */
   versionOf: Schema.Array(Schema.String),
 });
