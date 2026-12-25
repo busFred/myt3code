@@ -87,7 +87,7 @@ export function AgentFilesBrowser({
     <div onKeyDown={onKeyDown} className="sm:flex sm:flex-1 sm:flex-col">
       <div
         ref={list.measure}
-        className="relative mt-2.5 grid grid-cols-1 overflow-hidden rounded-lg border border-border sm:min-h-80 sm:flex-[1_1_0px] sm:grid-cols-[var(--resizable-width)_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]"
+        className="relative mt-2.5 grid grid-cols-1 overflow-hidden rounded-lg border border-border sm:min-h-72 sm:flex-[1_1_0px] sm:grid-cols-[var(--resizable-width)_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]"
         style={{ [RESIZABLE_WIDTH_PROPERTY]: `${list.width}px` } as CSSProperties}
       >
         <nav
