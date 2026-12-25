@@ -1,5 +1,5 @@
 import {
-  AuthAccessWriteScope,
+  AuthStandardClientScopes,
   DEFAULT_SERVER_SETTINGS,
   type EverywhereSettings,
   requiredScopesForServerSettingsPatch,
@@ -29,9 +29,10 @@ it("keeps that a machine was removed on a server until the user adds it again", 
   const back = setRemovedMachine(removed, "lost", false, START);
   expect(isRemovedMachine(mergeEverywhere(back, removed, START), "lost")).toBe(false);
   expect(isRemovedMachine(mergeEverywhere(removed, back, START), "lost")).toBe(false);
-  expect(requiredScopesForServerSettingsPatch({ everywhere: removed })).toEqual([
-    AuthAccessWriteScope,
-  ]);
+  // It decides whose machines the user's apps trust, as `ownMachines` does.
+  expect([...requiredScopesForServerSettingsPatch({ everywhere: removed })].sort()).toEqual(
+    [...AuthStandardClientScopes].sort(),
+  );
 });
 
 it("does not hear what a machine says about itself", () => {
