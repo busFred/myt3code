@@ -38,5 +38,10 @@ export function listenInAppWindows(
   };
 }
 
+export const appDocuments = (): ReadonlyArray<Document> => [
+  document,
+  ...Array.from(views, (view) => view.document),
+];
+
 export const appHasFocus = () =>
   document.hasFocus() || [...views].some((view) => view.document.hasFocus());

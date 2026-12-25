@@ -6,6 +6,7 @@ import { msg, T, useGT, useMessages, plural, part, Var } from "gt-react";
 import { Fragment, type RefObject, useRef } from "react";
 
 import { APP_VERSION } from "~/branding";
+import { isRunningThread } from "~/hostedServers";
 import { cn } from "~/lib/utils";
 import { environmentThreadShells } from "~/state/threads";
 import {
@@ -29,9 +30,6 @@ import {
   type UpdateEverythingRow,
 } from "./updateEverything.logic";
 
-const isRunning = (status: string) =>
-  status === "preparing" || status === "starting" || status === "running";
-
 const runningThreadCountAtom = Atom.family((environmentIds: string) =>
   Atom.make((get) =>
     environmentIds
@@ -41,7 +39,7 @@ const runningThreadCountAtom = Atom.family((environmentIds: string) =>
         (count, id) =>
           count +
           get(environmentThreadShells.environmentThreadsAtom(EnvironmentId.make(id))).filter(
-            (thread) => isRunning(thread.status),
+            isRunningThread,
           ).length,
         0,
       ),
