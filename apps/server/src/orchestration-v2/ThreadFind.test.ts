@@ -467,6 +467,7 @@ describe("V2 thread find", () => {
       const card: OrchestrationV2TurnItem = {
         ...item("question", 1, ""),
         type: "user_input_request",
+        context: [],
         requestId: RuntimeRequestId.make("question"),
         questions: [
           {
@@ -499,6 +500,7 @@ describe("V2 thread find", () => {
           ...card,
           ...item("question-2", 4, ""),
           type: "user_input_request",
+          context: [],
           requestId: RuntimeRequestId.make("question-2"),
           questions: [],
           questionAnswer: {
@@ -598,6 +600,7 @@ describe("V2 thread find", () => {
       const prompt: OrchestrationV2TurnItem = {
         ...item("resume", 1, ""),
         type: "user_input_request",
+        context: [],
         requestId: RuntimeRequestId.make("resume"),
         questions: [{ id: "q", header: "Compact", question, options: [] }],
         questionAnswer: {

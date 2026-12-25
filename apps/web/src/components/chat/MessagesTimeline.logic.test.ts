@@ -77,6 +77,7 @@ describe("deriveMessagesTimelineRows", () => {
           ...common,
           id: TurnItemId.make("input"),
           type: "user_input_request",
+          context: [],
           requestId: RuntimeRequestId.make("input-request"),
           questions: [],
         },
