@@ -180,9 +180,10 @@ it("keeps the title readable in a narrow group and everything else in one menu",
   await screen.getByRole("heading", { name: title }).hover();
 
   await screen.rerender(at(280));
-  await expect.element(more).toBeVisible();
   const row = screen.container.querySelector("[data-toolbar-overflow]")!.parentElement!;
-  expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+  // The menu button was there before, and the row takes its new width a frame later.
+  await vi.waitFor(() => expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth));
+  await expect.element(more).toBeVisible();
   expect(
     screen.getByRole("heading", { name: title }).element().getBoundingClientRect().width,
   ).toBeGreaterThan(84);
