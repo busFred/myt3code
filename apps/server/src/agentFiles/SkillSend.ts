@@ -115,7 +115,7 @@ const isBelow = (path: string, folder: string) =>
 const pluginOf = (plugins: ReadonlyArray<ListedPlugin>, path: string) =>
   plugins
     .filter(({ folder }) => isBelow(path, folder))
-    .toSorted((left, right) => right.folder.length - left.folder.length)[0]?.name;
+    .toSorted((left, right) => right.folder.length - left.folder.length)[0];
 
 /** The host of a remote's address, for people. Never the address, which can hold a password. */
 function hostOf(address: string): string {
@@ -523,7 +523,9 @@ const make = Effect.gen(function* () {
         ...plugin,
         versionPlace,
         version,
-        goesAlong: alongPaths.some((file) => pluginOf(marketplace.plugins, file) === plugin.name),
+        goesAlong: alongPaths.some(
+          (file) => pluginOf(marketplace.plugins, file)?.name === plugin.name,
+        ),
       });
     }
 
@@ -539,7 +541,12 @@ const make = Effect.gen(function* () {
         id,
         change: pointer === undefined ? change : "pointer",
         editedHere: pointer?.isSavedHere ?? savedHere.get(target) === id,
-        ...(plugin === undefined ? {} : { plugin }),
+        ...(plugin === undefined
+          ? {}
+          : {
+              plugin: plugin.name,
+              inPlugin: below.slice(plugin.folder.length).replace(/^\//, ""),
+            }),
         versionOf: versionFiles.get(below) ?? [],
       });
     }
