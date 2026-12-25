@@ -107,6 +107,8 @@ const APP_LABELS = {
   "this-app": msg("This app"),
   server: msg("Server"),
   "desktop-app": msg("Desktop app"),
+  "server-and-app": msg("Server and app"),
+  app: msg("App"),
 } as const;
 
 /** The button that opened the choice is gone by then. */
@@ -296,6 +298,13 @@ function UpdateEverythingDialogContent({
                       {row.app === null && row.skipped !== null ? (
                         <span className="text-muted-foreground">
                           <T>Skipped</T>
+                        </span>
+                      ) : null}
+                      {row.appNote ? (
+                        <span className="block max-w-44 whitespace-normal text-muted-foreground text-xs">
+                          <T>
+                            its app <Var>{row.appNote}</Var>
+                          </T>
                         </span>
                       ) : null}
                       {row.app === "this-app" ? (

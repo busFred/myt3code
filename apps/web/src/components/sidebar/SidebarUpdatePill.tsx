@@ -63,6 +63,7 @@ import {
 import { SidebarProviderUpdateButton, useProviderUpdates } from "./SidebarProviderUpdates";
 import { SidebarUpdateReleaseNotes } from "./SidebarUpdateReleaseNotes";
 import { SidebarUpdateCapsule } from "./SidebarUpdateCapsule";
+import { refreshMachineAppReports } from "./machineApps";
 import { onUpdateChoiceRequested } from "./updateChoiceRequest";
 import { UpdateEverythingDialog } from "./UpdateEverythingDialog";
 import type {
@@ -416,6 +417,7 @@ function SidebarUpdateControl() {
       // A screen reader's press can move focus to the dialog without Base UI closing the popover.
       setReleaseNotesOpen(false);
       setIsConfirmingEverything(true);
+      refreshMachineAppReports(everything.machines);
       // Machines that still cache an older latest version add their rows while the dialog is open.
       setProviderCheck("dialog");
       // With no app update on offer, a newer build found now adds this app's row too.
@@ -532,7 +534,7 @@ function SidebarUpdateControl() {
       open={isConfirmingEverything}
       onOpenChange={setIsConfirmingEverything}
       version={everything.version}
-      serversOnly={!everything.updatesApp}
+      serversOnly={!everything.updatesApp && everything.updatesServers}
       providerCount={everything.providerCount}
       rows={everything.rows}
       notes={

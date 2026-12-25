@@ -1,6 +1,7 @@
 import { getMessages, useMessages } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionErrorText } from "@t3tools/client-runtime/connection";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { cliReleaseChannelOf, desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -34,12 +35,15 @@ import {
   type UpdateChoice,
   type UpdateRunMachine,
 } from "./updateEverything.logic";
+import { machineAppReportsAtom } from "./machineApps";
 import {
   clearSavedUpdateEverythingResult,
+  type MachineAppOutcome,
   saveUpdateEverythingResult,
   setUpdateEverythingRun,
   settleUpdateRunMachine,
   showUpdateEverythingResult,
+  updateMachineAppInRun,
   waitForServerUpdateHandoff,
   waitForUpdateRestart,
 } from "./updateEverythingRun";
@@ -78,6 +82,7 @@ export function useUpdateEverything(
   const environmentIds = environmentIdsKey(environments.map(({ environmentId }) => environmentId));
   const sessionStates = useAtomValue(environmentSessionStatesAtom(environmentIds));
   const updateStates = useAtomValue(environmentUpdateStatesAtom(environmentIds));
+  const appReports = useAtomValue(machineAppReportsAtom(environmentIds));
   const machines = environments.map((environment, index) => ({
     environmentId: environment.environmentId,
     label: environment.label,
@@ -88,6 +93,7 @@ export function useUpdateEverything(
     hostedByThisApp: isHostedByThisApp(environment),
     canMaintain: canUpdateServer(sessionStates[index]!),
     updateState: updateStates[index]!,
+    ...(appReports[index] === undefined ? {} : { desktopApp: appReports[index] }),
   }));
   // Servers follow the registry only when this app has an update too, so only a user who leaves
   // the app out moves them ahead of it. Preview builds have no registry track. A managed fleet can
@@ -111,6 +117,7 @@ export function useUpdateEverything(
     // Track-only hosts save a setting and restart nothing, so they are neither listed nor counted.
     const moving = servers.filter((server) => server.trackOnly !== true);
     const plan = {
+      apps: [],
       localVersion: localUpdateVersion,
       localMachines: machines.filter((machine) => machine.hostedByThisApp),
       servers: moving,
@@ -127,7 +134,7 @@ export function useUpdateEverything(
       hasUpdates: servers.length > 0,
     };
   };
-  const { servers, providerMachines, localVersion, ...view } = channelSwitch
+  const { servers, apps, providerMachines, localVersion, ...view } = channelSwitch
     ? planChannelSwitch(channelSwitch)
     : planUpdateEverything(
         {
@@ -148,6 +155,7 @@ export function useUpdateEverything(
     ...view,
     /** Whether this app itself updates in the run. */
     updatesApp: localVersion !== null,
+    updatesServers: servers.length > 0,
     run: async ({
       downloadLocal: downloadApp,
       resolveInstallVersion,
@@ -164,6 +172,9 @@ export function useUpdateEverything(
       const reportLocalError: ReportLocalUpdateError = (title, description) => {
         localFailures.push(`${title}: ${description}`);
       };
+      // A server from before rev.7 says nothing about its app, so every updated one is asked after.
+      const followsApp = (server: (typeof servers)[number]) =>
+        channelSwitch === undefined && server.selfUpdate === "boot-service";
       const startedAt = Date.now();
       const machinesById = new Map<UpdateRunMachine["environmentId"], UpdateRunMachine>();
       for (const machine of providerMachines) {
@@ -191,6 +202,26 @@ export function useUpdateEverything(
           result: null,
           failure: null,
           providerFailure: null,
+          ...(followsApp(server)
+            ? { app: { version: server.targetVersion, state: "wanted" as const } }
+            : {}),
+        });
+      }
+      const appsOnly = apps.filter(({ environmentId }) =>
+        servers.every((server) => server.environmentId !== environmentId),
+      );
+      for (const { environmentId, label, version } of appsOnly) {
+        machinesById.set(environmentId, {
+          environmentId,
+          label,
+          updatesProviders: machinesById.get(environmentId)?.updatesProviders ?? false,
+          server: null,
+          handedOffVersion: null,
+          startedAt,
+          result: null,
+          failure: null,
+          providerFailure: null,
+          app: { version, state: "wanted" },
         });
       }
       const installingVersion = installLocal ? localVersion : null;
@@ -214,6 +245,26 @@ export function useUpdateEverything(
         { outcomes: ProviderUpdateRunOutcome[]; failure: string | null }
       >();
       const finishedServers: Array<{ label: string; outcome: ServerUpdateOutcome }> = [];
+      const appOutcomes: MachineAppOutcome[] = [];
+      const acceptedApps = new Map(
+        appsOnly.map(({ environmentId }) => [environmentId, Promise.withResolvers<void>()]),
+      );
+      const updateApp = async (
+        app: { environmentId: EnvironmentId; label: string; version: string },
+        serverUpdated: boolean,
+      ) => {
+        appOutcomes.push(
+          await updateMachineAppInRun(
+            app,
+            {
+              serverUpdated,
+              providerFailure: providerResults.get(app.environmentId)?.failure ?? null,
+              onAccepted: () => acceptedApps.get(app.environmentId)?.resolve(),
+            },
+            resolve,
+          ),
+        );
+      };
       try {
         const outcome = await runUpdateEverything({
           prepareLocal: () =>
@@ -259,47 +310,80 @@ export function useUpdateEverything(
                   ),
               }
             : {}),
-          servers,
-          updateServer: async (server) => {
+          servers: [
+            ...servers.map((server) => ({
+              environmentId: server.environmentId,
+              server,
+              app: followsApp(server)
+                ? {
+                    environmentId: server.environmentId,
+                    label: server.serverLabel,
+                    version: server.targetVersion,
+                  }
+                : null,
+            })),
+            ...appsOnly.map((app) => ({
+              environmentId: app.environmentId,
+              server: null,
+              app,
+            })),
+          ],
+          updateServer: async ({ environmentId, server, app }) => {
             const serverStartedAt = Date.now();
             setUpdateEverythingRun(
               (run) =>
                 run && {
                   ...run,
                   machines: run.machines.map((machine) =>
-                    machine.environmentId === server.environmentId
+                    machine.environmentId === environmentId
                       ? { ...machine, startedAt: serverStartedAt }
                       : machine,
                   ),
                 },
             );
+            if (server === null) return updateApp(app, false);
             const serverOutcome = await updateServer(server, { quiet: true });
-            const providerFailure = providerResults.get(server.environmentId)?.failure ?? null;
-            settleUpdateRunMachine(
-              server.environmentId,
-              serverOutcome.status === "failed" ? serverOutcome.message : providerFailure,
-              {
-                serverUpdated: serverOutcome.status !== "failed",
-                providerFailure,
-              },
-            );
-            const finished = { label: server.serverLabel, outcome: serverOutcome };
-            finishedServers.push(finished);
-            return finished;
+            const providerFailure = providerResults.get(environmentId)?.failure ?? null;
+            if (serverOutcome.status === "updated" && app !== null) {
+              await updateApp(app, true);
+            } else {
+              settleUpdateRunMachine(
+                environmentId,
+                serverOutcome.status === "failed" ? serverOutcome.message : providerFailure,
+                {
+                  serverUpdated: serverOutcome.status !== "failed",
+                  providerFailure,
+                },
+              );
+            }
+            finishedServers.push({ label: server.serverLabel, outcome: serverOutcome });
           },
-          waitForServerHandoff: (server, finished) =>
-            waitForServerUpdateHandoff(server.environmentId, finished),
+          // Once its server works on an app, a restart of this one does not disturb it.
+          waitForServerHandoff: ({ environmentId, server }, finished) =>
+            server === null
+              ? Promise.race([acceptedApps.get(environmentId)?.promise, finished])
+              : waitForServerUpdateHandoff(environmentId, finished),
         });
-        const result = (finished: ReadonlyArray<{ label: string; outcome: ServerUpdateOutcome }>) =>
-          collectUpdateEverythingResult(
+        const result = () => {
+          const collected = collectUpdateEverythingResult(
             {
               localVersion: null,
               localFailures,
-              servers: finished,
+              servers: finishedServers,
               providers: outcome.providers,
             },
             resolve,
           );
+          return {
+            ...collected,
+            updatedApps: appOutcomes.filter(({ updated }) => updated).length,
+            notes: appOutcomes.flatMap(({ note }) => note ?? []),
+            failures: [
+              ...collected.failures,
+              ...appOutcomes.flatMap(({ failure }) => failure ?? []),
+            ],
+          };
+        };
         if (
           outcome.localVersion !== null &&
           installLocal &&
@@ -310,7 +394,7 @@ export function useUpdateEverything(
             ? await resolveInstallVersion(reportLocalError)
             : outcome.localVersion;
           if (version !== null) {
-            saveUpdateEverythingResult({ ...result(finishedServers), localVersion: version });
+            saveUpdateEverythingResult({ ...result(), localVersion: version });
             if (await installLocal(reportLocalError, version)) return;
             clearSavedUpdateEverythingResult();
           }
@@ -325,7 +409,8 @@ export function useUpdateEverything(
               localVersion: null,
             }),
         );
-        showUpdateEverythingResult(result(await Promise.all(outcome.servers)), await getMessages());
+        await Promise.all(outcome.servers);
+        showUpdateEverythingResult(result(), await getMessages());
       } catch (error) {
         setUpdateEverythingRun(() => null);
         throw error;

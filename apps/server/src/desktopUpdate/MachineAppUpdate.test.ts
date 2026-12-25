@@ -228,7 +228,7 @@ it.layer(NodeServices.layer)("machine app update", (it) => {
       report: {
         version: null,
         open: false,
-        byHand: "needs your password there one last time. Run `t3 update` in a terminal there",
+        byHand: "needs your password there one last time. Run t3 update in a terminal there",
       },
     },
     {

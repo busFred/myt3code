@@ -227,6 +227,9 @@ export function SidebarUpdateCapsule({
                   <ServerUpdateErrorText message={machine.failure} />
                 </span>
               ) : null}
+              {machine.note ? (
+                <span className="break-words text-muted-foreground">{machine.note}</span>
+              ) : null}
             </div>
           ))}
           {view.action !== null ? (

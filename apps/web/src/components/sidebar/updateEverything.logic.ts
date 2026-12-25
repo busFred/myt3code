@@ -25,6 +25,7 @@ import {
   type ProviderUpdateRunOutcome,
 } from "@t3tools/client-runtime/provider-update-all";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
+import { type MachineAppUpdate, type MachineAppByHand, planMachineApps } from "./machineApps.logic";
 
 export interface UpdateEverythingMachine {
   readonly environmentId: EnvironmentId;
@@ -42,6 +43,8 @@ export interface UpdateEverythingMachine {
   readonly hostedByThisApp: boolean;
   readonly canMaintain: boolean;
   readonly updateState: ServerUpdateState;
+  /** The desktop app installed beside its background service; absent while nobody asked yet. */
+  readonly desktopApp?: DesktopAppReport | null;
 }
 
 export interface RestartingMachine {
@@ -564,6 +567,8 @@ export type UpdateRunMachineStatus =
   | "waiting"
   | "downloading"
   | "restarting"
+  | "updating-app"
+  | "restarting-app"
   | "done"
   | "failed";
 
@@ -577,6 +582,13 @@ export interface UpdateRunMachine {
   readonly result: "done" | "failed" | null;
   readonly failure: string | null;
   readonly providerFailure: string | null;
+  /** Its desktop app, asked for once the server runs `version`. */
+  readonly app?: {
+    readonly version: string;
+    readonly state: "wanted" | DesktopAppUpdateStage | "failed";
+  };
+  /** What is left to do on that machine, though the update itself is done. */
+  readonly note?: string;
 }
 
 export interface UpdateEverythingRun {
@@ -603,7 +615,7 @@ export function finishMachineProviders(
   machine: UpdateRunMachine,
   failure: string | null,
 ): UpdateRunMachine {
-  if (machine.server !== null) {
+  if (machine.server !== null || machine.app !== undefined) {
     return { ...machine, updatesProviders: false, providerFailure: failure };
   }
   return {
@@ -619,6 +631,8 @@ export function resolveUpdateRunMachineStatus(
   serverState: ServerUpdateState,
 ): UpdateRunMachineStatus {
   if (machine.result !== null) return machine.result;
+  if (machine.app?.state === "updating") return "updating-app";
+  if (machine.app?.state === "restarting") return "restarting-app";
   if (machine.handedOffVersion !== null) return "restarting";
   if (machine.updatesProviders) return "providers";
   if (machine.server !== null && serverState.status === "running") {
@@ -761,7 +775,8 @@ export function describeUpdateCapsule(
       action:
         !run.trackSwitch &&
         failed.some(
-          ({ machine, restoredRetry }) => machine.server !== null || restoredRetry !== null,
+          ({ machine, restoredRetry }) =>
+            machine.server !== null || restoredRetry !== null || machine.app?.state === "failed",
         )
           ? "retry"
           : "dismiss",
@@ -780,6 +795,8 @@ export const RUN_STATUS_LABELS: Record<UpdateRunMachineStatus, string> = {
   waiting: msg("waiting"),
   downloading: msg("downloading"),
   restarting: msg("restarting"),
+  "updating-app": msg("updating app"),
+  "restarting-app": msg("restarting app"),
   done: msg("done"),
   failed: msg("failed"),
 };
@@ -788,8 +805,11 @@ export interface UpdateEverythingResult {
   readonly localVersion: string | null;
   readonly updatedServers: number;
   readonly updatedProviders: number;
+  readonly updatedApps?: number;
   readonly failures: ReadonlyArray<string>;
   readonly restarting: ReadonlyArray<string>;
+  /** What is left to do by hand, one line per machine. */
+  readonly notes?: ReadonlyArray<string>;
 }
 
 export function collectUpdateEverythingResult(
@@ -834,9 +854,11 @@ export function getUpdateEverythingToastView(
       app: result.localVersion !== null && result.localVersion === appVersion,
       servers: result.updatedServers,
       providers: result.updatedProviders,
+      apps: result.updatedApps ?? 0,
     },
     m,
   );
+  const notes = result.notes ?? [];
   const machines = formatConjunctionList(result.restarting, getLocale(), m);
   const restarting =
     result.restarting.length === 0
@@ -853,17 +875,19 @@ export function getUpdateEverythingToastView(
           ),
         ];
   if (result.failures.length === 0) {
-    if (updated === null) return null;
+    if (updated === null && notes.length === 0) return null;
     return {
       type: "success",
-      title: updated,
-      ...(restarting.length === 0 ? {} : { description: restarting.join("\n") }),
+      title: updated ?? m(msg("Nothing left to update from here")),
+      ...(restarting.length + notes.length === 0
+        ? {}
+        : { description: [...notes, ...restarting].join("\n") }),
     };
   }
   return {
     type: "error",
     title: updated === null ? m(msg("Update failed")) : updated,
-    description: [...result.failures, ...restarting].join("\n"),
+    description: [...result.failures, ...notes, ...restarting].join("\n"),
   };
 }
 
@@ -886,27 +910,53 @@ export interface UpdateEverythingPlan {
     }>;
   }>;
   readonly skipped: ReadonlyArray<SkippedMachine>;
+  readonly apps?: ReadonlyArray<MachineAppUpdate>;
+  readonly appsByHand?: ReadonlyArray<MachineAppByHand>;
 }
 
 export interface UpdateEverythingRow {
   readonly environmentId: EnvironmentId | null;
   readonly label: string;
-  readonly app: "this-app" | "server" | "desktop-app" | null;
+  readonly app: "this-app" | "server" | "desktop-app" | "server-and-app" | "app" | null;
+  /** Why its desktop app stays behind while the rest of the row updates. */
+  readonly appNote?: string;
   readonly skipped: string | null;
   readonly providers: ReadonlyArray<string>;
   /** The user left this machine out; the row shows what it could update. */
   readonly leftOut?: boolean;
 }
 
-/** "Update this app, 2 servers, and 3 providers" as one sentence per combination; null when nothing. */
+interface UpdateCounts {
+  readonly app: boolean;
+  readonly servers: number;
+  readonly providers: number;
+  readonly providerMachines?: number;
+}
+
+/** The sentence below, then the desktop apps of other machines. */
 function updateTargetsSentence(
   verb: "update" | "updated",
-  targets: {
-    readonly app: boolean;
-    readonly servers: number;
-    readonly providers: number;
-    readonly providerMachines?: number;
-  },
+  targets: UpdateCounts & { readonly apps: number },
+  resolve: MessageResolver,
+): string | null {
+  const others = updateServersSentence(verb, targets, resolve);
+  const { apps } = targets;
+  if (apps === 0) return others;
+  const machines = plural(
+    { apps },
+    {
+      one: part`the app on ${{ apps }} machine`,
+      other: part`the app on ${{ apps }} machines`,
+    },
+  );
+  if (others !== null) return `${others}, ${resolve(msg`plus ${machines}`)}`;
+  return verb === "update" ? resolve(msg`Update ${machines}`) : resolve(msg`Updated ${machines}`);
+}
+
+/** "Update this app, 2 servers, and 3 providers" as one sentence per combination; null when nothing. */
+function updateServersSentence(
+  verb: "update" | "updated",
+  targets: UpdateCounts,
   resolve: MessageResolver,
 ): string | null {
   const { app, servers, providers } = targets;
@@ -1145,7 +1195,13 @@ export function planUpdateEverything<
             ),
             resolve,
           );
+    const apps =
+      kinds?.has(T3_CODE_UPDATE) === false
+        ? { updates: [], byHand: [] }
+        : planMachineApps(machines, servers.targets);
     const plan = {
+      apps: apps.updates.filter((app) => keeps(app.environmentId)),
+      appsByHand: apps.byHand.filter((app) => keeps(app.environmentId)),
       localVersion: kinds?.has(T3_CODE_UPDATE) === false ? null : localVersion,
       localMachines,
       servers: servers.targets.filter((server) => keeps(server.environmentId)),
@@ -1164,7 +1220,11 @@ export function planUpdateEverything<
 
   const everything = planFor(localUpdateVersion, () => true, undefined);
   const kinds = new Map<string, string>();
-  if (everything.localVersion !== null || everything.servers.length > 0)
+  if (
+    everything.localVersion !== null ||
+    everything.servers.length > 0 ||
+    everything.apps.length > 0
+  )
     kinds.set(T3_CODE_UPDATE, "T3 Code");
   for (const { candidates } of providerMachines)
     for (const candidate of candidates)
@@ -1192,7 +1252,9 @@ export function planUpdateEverything<
     rows,
     restarts: collectRestartingMachines(machines, chosen.servers, chosen.localVersion !== null),
     kinds: Array.from(kinds, ([id, label]) => ({ id, label })),
-    hasUpdates: everything.servers.length > 0 || providerMachines.length > 0,
+    // An app that can only be updated by hand is named, but never keeps the button on.
+    hasUpdates:
+      everything.servers.length > 0 || everything.apps.length > 0 || providerMachines.length > 0,
     summary: everything.summary,
   };
 }
@@ -1235,6 +1297,11 @@ export function describeUpdateEverything(
       app: server.selfUpdate === "desktop-managed" ? "desktop-app" : "server",
     });
   }
+  for (const app of plan.apps ?? []) {
+    update(app.environmentId, app.label, {
+      app: rows.get(app.environmentId)?.app === "server" ? "server-and-app" : "app",
+    });
+  }
   // Registry agents share one driver, so they are counted by name.
   const drivers = new Set<string>();
   for (const machine of plan.providerMachines) {
@@ -1247,6 +1314,15 @@ export function describeUpdateEverything(
   for (const machine of plan.skipped) {
     update(machine.environmentId, machine.label, { skipped: machine.reason });
   }
+  for (const { environmentId, label, reason } of plan.appsByHand ?? []) {
+    if (rows.get(environmentId)?.app === "server")
+      update(environmentId, label, { appNote: reason });
+    else if (
+      rows.get(environmentId)?.skipped === undefined ||
+      rows.get(environmentId)?.skipped === null
+    )
+      update(environmentId, label, { skipped: resolve(msg`its app ${{ reason }}`) });
+  }
 
   const providerCount = drivers.size;
   const summary =
@@ -1257,6 +1333,7 @@ export function describeUpdateEverything(
         servers: plan.servers.length,
         providers: providerCount,
         providerMachines: plan.providerMachines.length,
+        apps: plan.apps?.length ?? 0,
       },
       resolve,
     ) ?? resolve(msg`Update ${{ items: "" }}`);
@@ -1266,6 +1343,7 @@ export function describeUpdateEverything(
     version:
       plan.localVersion ??
       plan.servers.find((server) => server.selfUpdate !== "desktop-managed")?.targetVersion ??
+      plan.apps?.[0]?.version ??
       null,
     providerCount,
     rows: Array.from(rows.values()),

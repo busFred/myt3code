@@ -54,6 +54,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
+import { type MachineAppUpdateTarget, updateMachineApp } from "./machineAppUpdate.ts";
 import {
   createAtomCommandScheduler,
   createEnvironmentRpcCommand,
@@ -2017,6 +2018,17 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.serverUpdateProvider,
     }),
     updateServer,
+    /** The desktop app on a background service's machine. Ask only where `machineAppUpdate` is set. */
+    desktopApp: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:desktop-app",
+      tag: WS_METHODS.serverGetDesktopApp,
+      staleTimeMs: 60_000,
+      refreshIntervalMs: 10 * 60_000,
+    }),
+    updateMachineApp: createRuntimeCommand(runtime, {
+      label: "environment-data:server:update-desktop-app",
+      execute: (target: MachineAppUpdateTarget) => updateMachineApp(target),
+    }),
     stageServerUpdate: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:stage-update",
       tag: WS_METHODS.serverUpdateServer,

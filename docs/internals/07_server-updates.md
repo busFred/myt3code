@@ -52,6 +52,31 @@ stops the service may therefore die at that moment, and must have arranged the r
   restarts after it. The installer reopens the app, which must find the restart pending: it then
   waits up to two minutes instead of offering the same update.
 
+## The desktop app beside a service
+
+The update window brings the desktop app on another machine along
+([MachineAppUpdate](../../apps/server/src/desktopUpdate/MachineAppUpdate.ts)). The new server does it,
+after its own update, so a fix to this path applies at once.
+
+- **Always the server's own version.** The request names none, so a client can never pick an older
+  release. Both calls need the same right as a server update, and no agent tool offers them.
+- **An open app updates itself.** The server asks over the control socket `t3 app` uses
+  ([DesktopServiceAppUpdate](../../apps/desktop/src/updates/DesktopServiceAppUpdate.ts)). The app
+  trusts nothing it is told: release, track and direction come from its own feed. It refuses rather
+  than opens a dialog, since nobody may sit there. An app from before 0.1.17-rev.7 answers
+  "invalid request", which is how the server tells "open" from "closed".
+- **Quitting destroys windows without `beforeunload`.** Before this restart every window saves and
+  answers ([DesktopSaveWork](../../apps/desktop/src/window/DesktopSaveWork.ts)); one that stays silent
+  stops the update. Something new that holds typed text must save on `beforeunload` or register with
+  [`addWorkSaver`](../../apps/web/src/saveWork.ts).
+- **The Windows installer closes every process in the app's folder.** So a Windows app is installed
+  over only when it is surely closed: no socket, and no process from its executable. If Windows does
+  not say, the app counts as open. An AppImage's file can be replaced while it runs.
+- **Never ask for a password.** A Debian package is left to `t3 update` on that machine.
+- **"Done" is what was read back**: the new version answering on the socket, or the installed file
+  matching the release. An app that can only be updated by hand is named in the window, but must not
+  keep the update button on.
+
 ## Version order
 
 This fork publishes `X.Y.Z-rev.N` builds after upstream's `X.Y.Z`, so plain semver ranks them

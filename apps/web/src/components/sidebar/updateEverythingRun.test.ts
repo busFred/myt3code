@@ -7,7 +7,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { serverEnvironment } from "~/state/server";
 import { toastManager } from "../ui/toast";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
-import type { UpdateEverythingRun } from "./updateEverything.logic";
+import type { UpdateEverythingRun, UpdateRunMachine } from "./updateEverything.logic";
 import {
   retryFailedUpdateRunServers,
   setUpdateEverythingRun,
@@ -187,5 +187,111 @@ describe("retryFailedUpdateRunServers", () => {
       { environmentId: "already-updated", result: "done", retryable: false },
       { environmentId: "behind", result: null, retryable: true },
     ]);
+  });
+});
+
+describe("desktop apps of other machines", () => {
+  const environmentId = EnvironmentId.make("machine-with-app");
+  const targetVersion = "9.9.9";
+  const runsTarget = () =>
+    vi.spyOn(serverEnvironment, "configValueAtom").mockReturnValue(
+      Atom.make({
+        environment: { serverVersion: targetVersion, capabilities: { machineAppUpdate: true } },
+      } as unknown as ServerConfig),
+    );
+  const answers = (result: MachineAppUpdateResult) =>
+    vi.spyOn(serverEnvironment.updateMachineApp, "run").mockReturnValue(Effect.succeed(result));
+  const failedApp: UpdateRunMachine = {
+    environmentId,
+    label: "Laptop",
+    updatesProviders: false,
+    server: null,
+    handedOffVersion: null,
+    startedAt: 0,
+    result: "failed",
+    failure: "Server updated, app not: Settings there has unsaved changes.",
+    providerFailure: null,
+    app: { version: targetVersion, state: "failed" },
+  };
+  const readRun = () => {
+    let run: UpdateEverythingRun | null = null;
+    setUpdateEverythingRun((current) => (run = current));
+    return run as UpdateEverythingRun | null;
+  };
+
+  afterEach(() => {
+    setUpdateEverythingRun(() => null);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("retries only the app when its server is updated already", async () => {
+    using _config = runsTarget();
+    using ask = answers({ status: "failed", reason: "Settings there has unsaved changes." });
+    setUpdateEverythingRun(() => ({
+      localVersion: null,
+      phase: "updating",
+      restartAt: null,
+      machines: [failedApp],
+    }));
+    const updateServer = vi.fn();
+    retryFailedUpdateRunServers(updateServer);
+    await vi.waitFor(() => expect(readRun()?.machines[0]?.result).toBe("failed"));
+    expect(updateServer).not.toHaveBeenCalled();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(readRun()?.machines[0]).toMatchObject({
+      failure: "App not updated: Settings there has unsaved changes.",
+      app: { state: "failed" },
+    });
+
+    ask.mockReturnValue(Effect.succeed({ status: "updated" }));
+    retryFailedUpdateRunServers(updateServer);
+    // Everything is done, so the run closes.
+    await vi.waitFor(() => expect(readRun()).toBeNull());
+  });
+
+  it("goes on with an app after this one restarted, and says what is left to do", async () => {
+    const now = 1_800_000_000_000;
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    using _config = runsTarget();
+    using ask = answers({ status: "updated", note: "quit and reopen T3 Code there" });
+    using addToast = vi.spyOn(toastManager, "add");
+    const store = new Map([
+      [
+        "t3code:update-everything-result:v1",
+        JSON.stringify({
+          savedAt: now,
+          localVersion: null,
+          updatedServers: 0,
+          updatedProviders: 0,
+          failures: [],
+          handedOff: [{ environmentId, label: "Laptop", targetVersion, startedAt: now, app: true }],
+        }),
+      ],
+    ]);
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        removeItem: (key: string) => store.delete(key),
+      },
+    });
+    const stop = startDesktopUpdateLaunchNotice();
+    try {
+      await vi.waitFor(() =>
+        expect(addToast).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            title: "Updated 1 server, plus the app on 1 machine",
+            description: expect.objectContaining({
+              props: expect.objectContaining({
+                children: "Laptop: App updated: quit and reopen T3 Code there.",
+              }),
+            }),
+          }),
+        ),
+      );
+      expect(ask).toHaveBeenCalledOnce();
+    } finally {
+      stop();
+    }
   });
 });

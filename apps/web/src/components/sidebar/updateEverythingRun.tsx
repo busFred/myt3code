@@ -30,6 +30,7 @@ import {
   type ServerUpdateTarget,
 } from "../ServerUpdateAction";
 import { stackedThreadToast, toastManager } from "../ui/toast";
+import { updateAppOnMachine } from "./machineApps";
 import {
   closeFinishedUpdateRun,
   getUpdateEverythingToastView,
@@ -82,6 +83,64 @@ export function settleUpdateRunMachine(
   );
 }
 
+export interface MachineAppOutcome {
+  readonly updated: boolean;
+  readonly failure: string | null;
+  readonly note: string | null;
+}
+
+/**
+ * The last step of a machine: its desktop app follows the server, which runs `version` by now.
+ * `onAccepted` tells once that machine works on it by itself.
+ */
+export async function updateMachineAppInRun(
+  {
+    environmentId,
+    label,
+    version,
+  }: { environmentId: EnvironmentId; label: string; version: string },
+  options: {
+    readonly serverUpdated: boolean;
+    readonly providerFailure: string | null;
+    readonly onAccepted?: () => void;
+  },
+  m: M,
+): Promise<MachineAppOutcome> {
+  const setApp = (state: NonNullable<UpdateRunMachine["app"]>["state"], note?: string) =>
+    updateRunMachines((machine) =>
+      machine.environmentId === environmentId
+        ? { ...machine, app: { version, state }, ...(note === undefined ? {} : { note }) }
+        : machine,
+    );
+  const result = await updateAppOnMachine(environmentId, version, (stage) => {
+    setApp(stage);
+    options.onAccepted?.();
+  });
+  const failure =
+    result.status !== "failed"
+      ? null
+      : options.serverUpdated
+        ? m(msg`Server updated, app not: ${{ reason: result.reason }}`)
+        : m(msg`App not updated: ${{ reason: result.reason }}`);
+  const note =
+    result.status === "by-hand"
+      ? m(msg`Its app ${{ reason: result.reason }}.`)
+      : result.status === "updated" && result.note !== undefined
+        ? m(msg`App updated: ${{ note: result.note }}.`)
+        : null;
+  if (failure !== null) setApp("failed");
+  else if (note !== null) setApp("wanted", note);
+  settleUpdateRunMachine(environmentId, failure ?? options.providerFailure, {
+    serverUpdated: true,
+    providerFailure: options.providerFailure,
+  });
+  return {
+    updated: result.status === "updated",
+    failure: failure === null ? null : m(msg`${{ machine: label }}: ${{ failure }}`),
+    note: note === null ? null : m(msg`${{ machine: label }}: ${{ note }}`),
+  };
+}
+
 function runsVersion(config: ServerConfig | null, targetVersion: string): boolean {
   return (
     config !== null &&
@@ -97,22 +156,43 @@ export function retryFailedUpdateRunServers(
   restored: ReadonlyMap<EnvironmentId, RestoredRetry> = new Map(),
   m: M = mSource,
 ): void {
-  const failed = (appAtomRegistry.get(updateEverythingRunAtom)?.machines ?? []).flatMap(
-    (machine) => {
-      const target = machine.server ?? restored.get(machine.environmentId);
-      const targetVersion = target === "current" ? machine.handedOffVersion : target?.targetVersion;
-      return machine.result === "failed" && target !== undefined && targetVersion
-        ? [
-            {
-              environmentId: machine.environmentId,
-              target,
-              targetVersion,
-              providerFailure: machine.providerFailure,
-            },
-          ]
-        : [];
-    },
-  );
+  const machines = appAtomRegistry.get(updateEverythingRunAtom)?.machines ?? [];
+  for (const { environmentId, label, app, result, providerFailure } of machines) {
+    if (result !== "failed" || app?.state !== "failed") continue;
+    updateRunMachines((machine) =>
+      machine.environmentId === environmentId
+        ? {
+            ...machine,
+            app: { ...app, state: "updating" },
+            result: null,
+            failure: null,
+            startedAt: Date.now(),
+          }
+        : machine,
+    );
+    void updateMachineAppInRun(
+      { environmentId, label, version: app.version },
+      { serverUpdated: false, providerFailure },
+      m,
+    );
+  }
+  const failed = machines.flatMap((machine) => {
+    const target = machine.server ?? restored.get(machine.environmentId);
+    const targetVersion = target === "current" ? machine.handedOffVersion : target?.targetVersion;
+    return machine.result === "failed" &&
+      machine.app?.state !== "failed" &&
+      target !== undefined &&
+      targetVersion
+      ? [
+          {
+            environmentId: machine.environmentId,
+            target,
+            targetVersion,
+            providerFailure: machine.providerFailure,
+          },
+        ]
+      : [];
+  });
   const pending: Array<{ target: ServerUpdateTarget; providerFailure: string | null }> = [];
   for (const { environmentId, target, targetVersion, providerFailure } of failed) {
     // The host rejects a same-version update; a server that came back on the target is done.
@@ -223,6 +303,10 @@ const HandedOffServer = Schema.Struct({
   targetVersion: Schema.String,
   startedAt: Schema.Number,
   updateId: Schema.optionalKey(Schema.String),
+  /** Its desktop app follows once the server is there. */
+  app: Schema.optionalKey(Schema.Boolean),
+  /** Only its desktop app updates; the server ran `targetVersion` before. */
+  appOnly: Schema.optionalKey(Schema.Boolean),
 });
 type HandedOffServer = typeof HandedOffServer.Type;
 
@@ -231,6 +315,8 @@ const SavedResult = Schema.Struct({
   localVersion: Schema.NullOr(Schema.String),
   updatedServers: Schema.Number,
   updatedProviders: Schema.Number,
+  updatedApps: Schema.optionalKey(Schema.Number),
+  notes: Schema.optionalKey(Schema.Array(Schema.String)),
   failures: Schema.Array(Schema.String),
   handedOff: Schema.optional(Schema.Array(HandedOffServer)),
   // Restored track switches retry through their planner, not the capsule.
@@ -246,7 +332,8 @@ export function saveUpdateEverythingResult(result: UpdateEverythingResult): void
     // Only the desktop-managed server's update state knows its own feed version.
     const targetVersion =
       machine.handedOffVersion ??
-      (state.status === "running" ? state.targetVersion : machine.server?.targetVersion);
+      (state.status === "running" ? state.targetVersion : machine.server?.targetVersion) ??
+      machine.app?.version;
     if (targetVersion === undefined) return [];
     const updateId = state.status === "running" ? state.updateId : undefined;
     return [
@@ -256,6 +343,11 @@ export function saveUpdateEverythingResult(result: UpdateEverythingResult): void
         targetVersion,
         startedAt: machine.startedAt,
         ...(updateId === undefined ? {} : { updateId }),
+        ...(machine.app === undefined
+          ? {}
+          : machine.server === null
+            ? { appOnly: true }
+            : { app: true }),
       },
     ];
   });
@@ -267,6 +359,8 @@ export function saveUpdateEverythingResult(result: UpdateEverythingResult): void
         localVersion: result.localVersion,
         updatedServers: result.updatedServers,
         updatedProviders: result.updatedProviders,
+        ...(result.updatedApps === undefined ? {} : { updatedApps: result.updatedApps }),
+        ...(result.notes === undefined ? {} : { notes: result.notes }),
         failures: result.failures,
         handedOff,
         ...(run?.trackSwitch ? { trackSwitch: true } : {}),
@@ -357,7 +451,9 @@ function followHandedOffServers(
   }));
   let remaining = servers.length;
   let updatedServers = 0;
+  let updatedApps = 0;
   const failures: string[] = [];
+  const notes: string[] = [];
   for (const server of servers) {
     // Update state is in memory, so restore it or the relaunched app offers this server's update again.
     const stateAtom = serverUpdateStateAtom(server.environmentId);
@@ -384,9 +480,29 @@ function followHandedOffServers(
       });
       appAtomRegistry.set(stateAtom, { status: "idle" });
       releaseState();
+      if (failure === null && server.appOnly !== true) updatedServers += 1;
+      if (failure === null && (server.app === true || server.appOnly === true)) {
+        void updateMachineAppInRun(
+          {
+            environmentId: server.environmentId,
+            label: server.label,
+            version: server.targetVersion,
+          },
+          { serverUpdated: server.appOnly !== true, providerFailure: null },
+          m,
+        ).then((app) => {
+          if (app.updated) updatedApps += 1;
+          if (app.failure !== null) failures.push(app.failure);
+          if (app.note !== null) notes.push(app.note);
+          finish();
+        });
+        return;
+      }
       settleUpdateRunMachine(server.environmentId, failure);
-      if (failure === null) updatedServers += 1;
-      else failures.push(m(msg`${{ machine: server.label }}: ${{ failure }}`));
+      if (failure !== null) failures.push(m(msg`${{ machine: server.label }}: ${{ failure }}`));
+      finish();
+    };
+    const finish = () => {
       remaining -= 1;
       if (remaining === 0) {
         showUpdateEverythingResult(
@@ -394,7 +510,9 @@ function followHandedOffServers(
             localVersion: null,
             updatedServers,
             updatedProviders: 0,
+            updatedApps,
             failures,
+            notes,
             restarting: [],
           },
           m,
