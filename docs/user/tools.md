@@ -118,7 +118,8 @@ If you keep your skills in a plugin repository of your own, link it once with **
 shows **1 file not sent yet** and **Send to agents**.
 
 1. **Send to agents** looks for changes, here and on the remote. Files you saved here are ticked.
-   Files something else changed are listed but not ticked.
+   Files something else changed are listed but not ticked. Commits that were not pushed yet go along
+   and are listed with their files.
 2. Say what changed and press **Send**. T3 Code raises the version of each changed plugin, commits
    the ticked files and pushes them.
 3. Each of your computers then updates Claude's plugin, and Codex's copy in `~/.agents/skills` if it
@@ -131,6 +132,7 @@ Good to know:
 - If the push fails, no computer is updated and your saved text stays. The page says why. A sign-in
   or a passphrase that Git asks for can only be given in a terminal.
 - The repository must have a `.claude-plugin/marketplace.json` and be on its main branch.
+- A file with staged text in Git that differs from the file can't be sent. Commit or unstage it first.
 - A Codex copy that was changed by hand, or that T3 Code can't recognize, is left alone.
 - No thread is notified or started. Threads use the new version the next time they load the skill
   after a short pause.
