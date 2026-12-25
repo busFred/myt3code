@@ -20,6 +20,13 @@ import {
   SkillFileRemoveInput,
   SkillImportInput,
   SkillRepositoryInput,
+  PluginUpdateInput,
+  PluginUpdateResult,
+  SkillSendCheck,
+  SkillSendError,
+  SkillSendInput,
+  SkillSendResult,
+  SkillUnsent,
 } from "./agentFiles.ts";
 import {
   AgentMcpServers,
@@ -680,6 +687,10 @@ export const WS_METHODS = {
   agentFilesRemove: "agentFiles.remove",
   agentFilesLinkRepository: "agentFiles.linkRepository",
   agentFilesUnlinkRepository: "agentFiles.unlinkRepository",
+  agentFilesUnsent: "agentFiles.unsent",
+  agentFilesCheckSend: "agentFiles.checkSend",
+  agentFilesSend: "agentFiles.send",
+  agentFilesUpdatePlugins: "agentFiles.updatePlugins",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -1126,6 +1137,30 @@ const WsAgentFilesLinkRepositoryRpc = Rpc.make(WS_METHODS.agentFilesLinkReposito
 const WsAgentFilesUnlinkRepositoryRpc = Rpc.make(WS_METHODS.agentFilesUnlinkRepository, {
   payload: SkillRepositoryInput,
   success: Schema.Void,
+  error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesUnsentRpc = Rpc.make(WS_METHODS.agentFilesUnsent, {
+  payload: SkillRepositoryInput,
+  success: SkillUnsent,
+  error: Schema.Union([SkillSendError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesCheckSendRpc = Rpc.make(WS_METHODS.agentFilesCheckSend, {
+  payload: SkillRepositoryInput,
+  success: SkillSendCheck,
+  error: Schema.Union([SkillSendError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesSendRpc = Rpc.make(WS_METHODS.agentFilesSend, {
+  payload: SkillSendInput,
+  success: SkillSendResult,
+  error: Schema.Union([SkillSendError, EnvironmentAuthorizationError]),
+});
+
+const WsAgentFilesUpdatePluginsRpc = Rpc.make(WS_METHODS.agentFilesUpdatePlugins, {
+  payload: PluginUpdateInput,
+  success: PluginUpdateResult,
   error: Schema.Union([AgentFilesError, EnvironmentAuthorizationError]),
 });
 
@@ -2929,6 +2964,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsAgentFilesRemoveRpc,
   WsAgentFilesLinkRepositoryRpc,
   WsAgentFilesUnlinkRepositoryRpc,
+  WsAgentFilesUnsentRpc,
+  WsAgentFilesCheckSendRpc,
+  WsAgentFilesSendRpc,
+  WsAgentFilesUpdatePluginsRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,

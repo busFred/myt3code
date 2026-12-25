@@ -110,6 +110,11 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.agentFilesRemove]: AuthTerminalOperateScope,
   [WS_METHODS.agentFilesLinkRepository]: AuthTerminalOperateScope,
   [WS_METHODS.agentFilesUnlinkRepository]: AuthTerminalOperateScope,
+  // Commits and pushes as the user, whose Git then runs the repository's hooks.
+  [WS_METHODS.agentFilesCheckSend]: AuthTerminalOperateScope,
+  [WS_METHODS.agentFilesSend]: AuthTerminalOperateScope,
+  // Replaces the skills agents run with here.
+  [WS_METHODS.agentFilesUpdatePlugins]: AuthTerminalOperateScope,
   // The server runs this file: saving it is running code there, as a terminal does.
   [WS_METHODS.workflowsSaveDefinition]: AuthTerminalOperateScope,
   [WS_METHODS.workflowsDeleteDefinition]: AuthTerminalOperateScope,
