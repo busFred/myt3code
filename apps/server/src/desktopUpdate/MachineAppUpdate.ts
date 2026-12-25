@@ -222,6 +222,11 @@ export const make = Effect.fn("desktopUpdate.machineAppUpdate.make")(function* (
     enter: (stage: DesktopAppUpdateStage) => Effect.Effect<void>,
   ) {
     const publishedBuild = yield* fetchReleaseBuild(serverVersion, releaseBaseUrl);
+    if (publishedBuild === undefined) {
+      return yield* fail(
+        `Could not read the release ${serverVersion} from there. Try again later.`,
+      );
+    }
     const plan = yield* planDesktopAppUpdate({
       baseDir: config.baseDir,
       targetVersion: serverVersion,
