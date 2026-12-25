@@ -191,14 +191,22 @@ it.live("puts a Codex copy back that was moved out when the server ended", () =>
       yield* put(`${COPIES}/alpha/skills/one/SKILL.md`, "alpha, edited\n");
       yield* move(`${COPIES}/alpha`, `${holder}/5`);
       yield* put(`${holder}/new/skills/one/SKILL.md`, "half");
+      yield* put(`${holder}/swapping`, "5");
       assert.deepStrictEqual(yield* update("alpha"), { alpha: "updated edited" });
       assert.strictEqual(yield* text(`${COPIES}/alpha/skills/one/SKILL.md`), "alpha, edited\n");
 
       // The one before stays until the next update has worked.
       yield* put(`${COPIES}/alpha/skills/one/SKILL.md`, "alpha 1.0.0\n");
       yield* update("alpha");
-      const [kept] = (yield* names(holder)).filter((name) => name !== "new");
+      const left = yield* names(holder);
+      assert.notInclude(left, "swapping");
+      const [kept] = left.filter((name) => name !== "new");
       assert.strictEqual(yield* text(`${holder}/${kept}/skills/one/SKILL.md`), "alpha 1.0.0\n");
+
+      // One the user deleted since then is not such a case.
+      yield* move(`${COPIES}/alpha`, "trash/alpha");
+      assert.deepStrictEqual(yield* update("alpha"), { alpha: "current missing" });
+      assert.deepStrictEqual(yield* names(COPIES), []);
     }),
   ),
 );
@@ -229,15 +237,27 @@ it("takes no name that is more than a name", () => {
 });
 
 it("shows what a program said without passwords", () => {
-  const shown = shownOutput(
-    [
-      "hint: something",
-      "\u001b[31mfatal: unable to access 'https://me:s3cret@example.com/x.git?key=s3cret': 403\u001b[0m",
-      "remote: token ghp_s3cret expired",
-      "fatal: Authorization: s3cret",
-    ].join("\n"),
-  );
-  assert.include(shown, "https://example.com/x.git");
-  assert.notInclude(shown, "s3cret");
-  assert.notInclude(shown, "\u001b");
+  for (const line of [
+    "fatal: unable to access 'https://me:s3cret@example.com/x.git?key=s3cret': 403",
+    "fatal: unable to access 'https://me:p@s3cret@example.com/x.git'",
+    "remote: token ghp_s3cret expired",
+    "error: Authorization: Bearer s3cret",
+    "error: Authorization: Basic s3cret",
+    'error: header "Authorization": "token s3cret"',
+    "error: GITHUB_TOKEN=s3cret",
+    "error: access_token=s3cret",
+    "error: AWS_SECRET_ACCESS_KEY=s3cret",
+    'error: {"token":"s3cret"}',
+    'error: {"client_secret" : "s3cret two"}',
+    "error: password: s3cret",
+    "error: sent s3cret0123456789abcdefghijklmnopqrstuvwxyz",
+  ]) {
+    const shown = shownOutput(`hint: something\n\u001b[31m${line}\u001b[0m`);
+    assert.notInclude(shown, "s3cret", line);
+    assert.notInclude(shown, "\u001b");
+    assert.notInclude(shown, "hint");
+  }
+  const commit = "4da47dd66dc5cf626904e763cc3e13822c950c1a";
+  const plain = `error: ${commit} is not on https://example.com/x.git`;
+  assert.strictEqual(shownOutput(plain), plain);
 });

@@ -12,6 +12,8 @@ const MAX_FILES = 5_000;
 const MAX_BYTES = 200 * 1024 * 1024;
 const HOLDER = ".t3-code-skill-copies";
 const NEW_FOLDER = "new";
+/** Names the moved-out folder for as long as nothing is in its place yet. */
+const SWAPPING = "swapping";
 
 // What programs leave in a folder by using it.
 const LEFT_BY_USE = new Set(["__pycache__", ".DS_Store"]);
@@ -130,11 +132,19 @@ const oldFolders = async (holder: string) =>
     .filter((name) => /^\d+$/.test(name))
     .toSorted((left, right) => Number(right) - Number(left));
 
-/** Puts a copy back that was moved out when the server ended before the new one was in place. */
+/**
+ * Puts a copy back that was moved out when the server ended before the new one was in place. Without
+ * the note the user deleted the copy, and an old one that is kept stays where it is.
+ */
 async function putBackInterrupted({ copy, holder }: Places) {
-  if ((await lstatOrNull(copy)) !== null) return;
-  const [latest] = await oldFolders(holder);
-  if (latest !== undefined) await move(NodePath.join(holder, latest), copy);
+  const note = NodePath.join(holder, SWAPPING);
+  const old = await NodeFSP.readFile(note, "utf8").catch(() => null);
+  if (old === null) return;
+  const isMissing = (await lstatOrNull(copy)) === null;
+  if (isMissing && (await oldFolders(holder)).includes(old)) {
+    await move(NodePath.join(holder, old), copy);
+  }
+  await NodeFSP.rm(note, { force: true });
 }
 
 /** Codex's copy of a plugin; null when it has none, or a link instead of a copy. */
@@ -174,10 +184,14 @@ export async function replaceCodexCopy(
   if ((await digestOrNull(incoming, "codex")) !== wanted) return "failed";
 
   const kept = await oldFolders(copy.holder);
-  const old = NodePath.join(copy.holder, String(Math.max(nowMillis, Number(kept[0] ?? 0) + 1)));
+  const oldName = String(Math.max(nowMillis, Number(kept[0] ?? 0) + 1));
+  const old = NodePath.join(copy.holder, oldName);
+  const note = NodePath.join(copy.holder, SWAPPING);
+  await NodeFSP.writeFile(note, oldName);
   try {
     await move(copy.copy, old);
   } catch (cause) {
+    await NodeFSP.rm(note, { force: true });
     if (LOCKED.has(errorCode(cause) ?? "")) return "busy";
     throw cause;
   }
@@ -187,6 +201,7 @@ export async function replaceCodexCopy(
     if ((await digestOrNull(old, "codex")) === before) {
       await move(incoming, copy.copy);
       isInPlace = true;
+      await NodeFSP.rm(note, { force: true });
       if ((await digestOrNull(copy.copy, "codex")) === wanted) {
         for (const name of kept)
           await removeFolder(NodePath.join(copy.holder, name)).catch(() => {});
@@ -198,5 +213,6 @@ export async function replaceCodexCopy(
   }
   if (isInPlace) await move(copy.copy, incoming);
   await move(old, copy.copy);
+  await NodeFSP.rm(note, { force: true });
   return isInPlace ? "failed" : "edited";
 }
