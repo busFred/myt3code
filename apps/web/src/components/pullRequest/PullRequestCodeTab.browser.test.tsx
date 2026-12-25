@@ -9,6 +9,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
+import { holdsUnsentText } from "~/workSavers";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 
@@ -406,7 +407,9 @@ it("keeps an unfinished inline comment when a background refresh changes another
   const root = header.element().getRootNode() as ShadowRoot;
   await userEvent.click(root.querySelector<HTMLElement>('[data-column-number="1"]')!);
   const input = () => screen.getByRole("textbox", { name: "Comment on lines early-0.ts:1" });
+  expect(holdsUnsentText()).toBe(false);
   await input().fill("Unsent review note");
+  expect(holdsUnsentText()).toBe(true);
 
   mocks.refreshed = true;
   await screen.rerender(reviewTab(1));

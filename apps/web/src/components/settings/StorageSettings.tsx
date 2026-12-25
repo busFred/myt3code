@@ -88,6 +88,7 @@ export function WorktreesDirectoryRow() {
       control={
         <Input
           key={`${scopeKey}:${mixed}:${settings.worktreesDirectory}`}
+          data-saves-when-left
           aria-label={gt`Worktree location`}
           autoCapitalize="none"
           spellCheck={false}
@@ -246,6 +247,7 @@ function RetentionControl({
                 node.focus();
                 node.select();
               }}
+              data-saves-when-left
               aria-label={gt`${{ label }} in days`}
               autoFocus={value === null}
               size={5}

@@ -409,6 +409,7 @@ function WorkflowSkippedRunsRow() {
           >
             <NumberFieldGroup>
               <NumberFieldInput
+                data-saves-when-left
                 aria-label={gt`Skipped runs kept`}
                 placeholder={mixed ? gt`Mixed` : undefined}
                 onKeyDown={commitNumberFieldOnEnter}

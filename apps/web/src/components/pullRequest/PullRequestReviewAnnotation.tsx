@@ -21,6 +21,7 @@ import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 
 import { RelativeTime } from "~/components/RelativeTime";
+import { addUnsentText } from "~/workSavers";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection } from "~/textDirection";
 import {
@@ -53,12 +54,17 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 interface UnsentReply {
   readonly text: string;
   readonly open: boolean;
-  readonly edit?: { readonly id: string; readonly text: string } | null;
+  readonly edit?: { readonly id: string; readonly text: string; readonly sent: string } | null;
 }
 const NO_REPLY: UnsentReply = { text: "", open: false };
 // The diff viewer remounts a file's conversations when a push re-keys it, so drafts live outside.
 // A send that finishes after such a remount clears the reply the new card shows.
 const unsentReplies = new Map<string, UnsentReply>();
+addUnsentText(() =>
+  Array.from(unsentReplies.values()).some(
+    ({ text, open, edit }) => (open && text.trim() !== "") || (edit && edit.text !== edit.sent),
+  ),
+);
 const unsentReplyListeners = new Set<() => void>();
 const subscribeUnsentReplies = (listener: () => void) => {
   unsentReplyListeners.add(listener);
@@ -295,7 +301,7 @@ export function ReviewThreadCard({
   const setReply = (text: string) => keepUnsentReply(replyKey, { text });
   const setReplying = (open: boolean) => keepUnsentReply(replyKey, { open });
   const editingId = edit?.id ?? null;
-  const setEdit = (next: { id: string; text: string } | null) =>
+  const setEdit = (next: NonNullable<UnsentReply["edit"]> | null) =>
     keepUnsentReply(replyKey, { edit: next });
   const [savingEdit, setSavingEdit] = useState(false);
   const sendingRef = useRef(false);
@@ -467,7 +473,7 @@ export function ReviewThreadCard({
                   <PullRequestMarkdownEditor
                     className="mt-1"
                     value={edit?.text ?? comment.body}
-                    onDraftChange={(text) => setEdit({ id: comment.id, text })}
+                    onDraftChange={(text) => setEdit({ id: comment.id, text, sent: comment.body })}
                     cwd={workspaceRoot}
                     environmentId={environmentId}
                     completionScope={completionScope}
@@ -487,7 +493,9 @@ export function ReviewThreadCard({
                     {canEditComment(comment) ? (
                       <PullRequestEditButton
                         aria-label={gt`Edit comment`}
-                        onClick={() => setEdit({ id: comment.id, text: comment.body })}
+                        onClick={() =>
+                          setEdit({ id: comment.id, text: comment.body, sent: comment.body })
+                        }
                       />
                     ) : null}
                   </div>

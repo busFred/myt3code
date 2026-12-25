@@ -53,6 +53,7 @@ function OwnText({
   const [draft, setDraft] = useState<string | null>(null);
   return lines ? (
     <div
+      data-saves-when-left
       className="w-full min-w-70"
       onBlur={() => {
         if (draft !== null && draft.trim() !== text) onChange(draft.trim());

@@ -459,7 +459,7 @@ export function AddProviderInstanceDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <WizardPopup size="wide">
+      <WizardPopup size="wide" data-saves-by-button>
         <WizardHeader
           title={gt`Add provider`}
           description={

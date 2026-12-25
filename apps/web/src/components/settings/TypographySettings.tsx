@@ -497,6 +497,7 @@ function FontFamilySettingsRow({
     ) : (
       <Input
         size="sm"
+        data-saves-when-left
         aria-label={gt`${{ title }} family`}
         aria-invalid={draftPending || undefined}
         autoCapitalize="off"

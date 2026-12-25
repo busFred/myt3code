@@ -71,6 +71,7 @@ function ComboboxInput({
           className,
         )}
         data-slot="combobox-input"
+        data-passing-text
         render={
           <Input
             className={cn(

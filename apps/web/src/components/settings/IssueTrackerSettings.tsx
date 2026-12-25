@@ -447,6 +447,9 @@ function CredentialFieldRows({
             spellCheck={false}
             placeholder={field.placeholder ?? undefined}
             value={values[field.key] ?? ""}
+            data-text-saved={
+              (values[field.key] ?? "").trim() === (tracker.fields?.[field.key] ?? "")
+            }
             onChange={(event) => onChange({ ...values, [field.key]: event.target.value })}
           />
         </div>

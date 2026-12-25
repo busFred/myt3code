@@ -865,6 +865,7 @@ function ProviderSettingsFieldRow({
       ) : field.control === "textarea" ? (
         <Textarea
           id={inputId}
+          data-text-saved
           aria-describedby={descriptionId}
           className="w-full max-w-full @min-[32rem]/settings-row:w-[min(24rem,50cqw)]"
           value={mixed ? "" : readProviderConfigString(value, field.key)}

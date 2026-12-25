@@ -68,7 +68,11 @@ export function IntervalSecondsField({
     >
       <NumberFieldGroup>
         <NumberFieldDecrement aria-label={labels.decrease} />
-        <NumberFieldInput aria-label={labels.input} onKeyDown={commitNumberFieldOnEnter} />
+        <NumberFieldInput
+          data-saves-when-left
+          aria-label={labels.input}
+          onKeyDown={commitNumberFieldOnEnter}
+        />
         <NumberFieldIncrement aria-label={labels.increase} />
       </NumberFieldGroup>
     </NumberField>

@@ -1037,6 +1037,7 @@ export function ThemeEditorPanel({
       <div className="flex min-w-0 items-start gap-3">
         {isAdvanced ? (
           <Input
+            data-passing-text
             aria-label={gt`Filter colors`}
             className="min-w-0 flex-1"
             onChange={(event) => setRoleQuery(event.currentTarget.value)}

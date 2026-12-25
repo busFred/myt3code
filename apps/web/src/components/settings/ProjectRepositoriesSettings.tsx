@@ -333,6 +333,7 @@ function AddTrackedFolderDialog(props: {
                 font="mono"
                 autoComplete="off"
                 spellCheck={false}
+                data-passing-text
                 placeholder="/path/to/repository"
                 value={query}
                 onChange={(event) => setQuery(event.currentTarget.value)}

@@ -6,6 +6,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 
+import { useUnsentText } from "~/hooks/useUnsentText";
 import { cn } from "~/lib/utils";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 
@@ -56,6 +57,8 @@ export function PullRequestMarkdownEditor({
     setDraft(value);
   }
   const empty = draft.trim().length === 0;
+  // The preview takes the field off the page.
+  useUnsentText(() => !empty && draft !== value);
   const saveDisabled = !canWriteSourceControl || saving || (empty && !allowEmpty);
 
   return (

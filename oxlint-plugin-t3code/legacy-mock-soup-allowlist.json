@@ -372,6 +372,7 @@
   "apps/web/src/lib/terminalCloseConfirm.test.ts",
   "apps/web/src/main.test.ts",
   "apps/web/src/questionAttachments.test.ts",
+  "apps/web/src/saveWork.pages.browser.test.tsx",
   "apps/web/src/shortcuts/chatRouteCommands.browser.test.ts",
   "apps/web/src/speech/browserVoiceInput.browser.test.ts",
   "apps/web/src/speech/readAloudMath.browser.test.ts",

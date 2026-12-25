@@ -57,6 +57,8 @@ export interface UpdatesHarnessOptions {
   readonly savedChannel?: DesktopAppSettings.DesktopSettings["updateChannel"];
   /** Adds a WSL backend beside the primary, as on a Windows host with WSL enabled. */
   readonly wslBackend?: boolean;
+  /** How often that one was restarted without ever being ready. */
+  readonly wslRestartAttempt?: number;
   /** Whether `runtime/launchers` exists, as after the standalone installer ran. */
   readonly launchersRecorded?: boolean;
 }
@@ -257,6 +259,10 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
               ...stubBackendInstance,
               id: DesktopBackendPool.BackendInstanceId("wsl:Ubuntu"),
               label: Effect.succeed("Ubuntu"),
+              snapshot: Effect.map(stubBackendInstance.snapshot, (snapshot) => ({
+                ...snapshot,
+                restartAttempt: options.wslRestartAttempt ?? 0,
+              })),
             },
           ]
         : [stubBackendInstance]),
