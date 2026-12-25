@@ -3,13 +3,15 @@ import { expect, it, vi } from "vite-plus/test";
 
 import { stubGlobal } from "../test/render";
 
-// A page is the settings window from its first module on, so this file loads the app's own late.
+// A page is the settings window from its first module on, so this file loads the app's own late,
+// and before the test, whose time limit is not meant for loading them.
+const before = location.href;
+history.replaceState(null, "", "/settings-window");
+const { setUnsavedEdits } = await import("./settingsWindow/unsavedEdits");
+const { startSaveWork } = await import("./saveWork");
+history.replaceState(null, "", before);
+
 it("the desktop settings window says that it has unsaved edits", async () => {
-  const before = location.href;
-  history.replaceState(null, "", "/settings-window");
-  const { setUnsavedEdits } = await import("./settingsWindow/unsavedEdits");
-  const { startSaveWork } = await import("./saveWork");
-  history.replaceState(null, "", before);
   const told = vi.fn(async (_unsaved: boolean) => {});
   let ask: (() => Promise<DesktopSaveWorkResult>) | undefined;
   using _bridge = stubGlobal("desktopBridge", {
