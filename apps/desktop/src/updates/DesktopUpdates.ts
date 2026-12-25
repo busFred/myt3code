@@ -241,6 +241,8 @@ export class DesktopUpdates extends Context.Service<
       never,
       Scope.Scope
     >;
+    /** The archive the next install takes, while there is one. */
+    readonly downloadedFile: Effect.Effect<Option.Option<string>>;
     readonly emitState: Effect.Effect<void>;
     readonly disabledReason: Effect.Effect<Option.Option<string>>;
     readonly configure: Effect.Effect<void, never, Scope.Scope>;
@@ -1687,6 +1689,7 @@ export const make = Effect.gen(function* () {
         return { latest, changes: Stream.fromSubscription(subscription) };
       }),
     ),
+    downloadedFile: Ref.get(downloadedFileRef),
     emitState,
     disabledReason: Ref.get(updateStateRef).pipe(
       Effect.flatMap((state) => resolveStateDisabledReason(state.channel)),

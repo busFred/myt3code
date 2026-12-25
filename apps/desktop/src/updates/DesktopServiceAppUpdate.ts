@@ -1,8 +1,12 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Effect's file system does not tell how much room a disk has.
+import * as NodeFSP from "node:fs/promises";
+
 import type { DesktopAppControlRequest } from "@t3tools/contracts";
 import { cliReleaseChannelOf } from "@t3tools/shared/cliRelease";
 import { compareT3Versions } from "@t3tools/shared/semver";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -10,9 +14,11 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as DesktopAppActivation from "../app/DesktopAppActivation.ts";
+import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
+import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopSaveWork from "../window/DesktopSaveWork.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import { nextRemoteDesktopUpdateStep } from "./remoteUpdateFlow.ts";
@@ -24,6 +30,16 @@ const BUSY_RETRY_DELAY = Duration.millis(250);
 const PREPARE_TIMEOUT = Duration.minutes(19);
 
 class Refused extends Schema.TaggedError<Refused>()("Refused", { reason: Schema.String }) {}
+
+const MEBIBYTE = 1024 * 1024;
+
+const freeBytes = (directory: string) =>
+  Effect.promise(() =>
+    NodeFSP.statfs(directory).then(
+      ({ bavail, bsize }) => bavail * bsize,
+      () => undefined,
+    ),
+  );
 
 const refuse = (reason: string) => new Refused({ reason });
 
@@ -57,23 +73,85 @@ export function refusedRelease(input: {
  * Answers the background service on this machine: which version this app is, and "update yourself".
  * Nobody may be sitting there, so this never opens a dialog; it refuses and says why instead.
  */
-export const makeAnswer = Effect.gen(function* () {
+export const makeAnswer = Effect.fn("desktop.serviceAppUpdate.makeAnswer")(function* (
+  readFreeBytes: (directory: string) => Effect.Effect<number | undefined> = freeBytes,
+) {
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const state = yield* DesktopState.DesktopState;
   const updates = yield* DesktopUpdates.DesktopUpdates;
   const saveWork = yield* DesktopSaveWork.DesktopSaveWork;
+  const backends = yield* DesktopBackendPool.DesktopBackendPool;
+  const config = yield* DesktopConfig.DesktopConfig;
+  const fs = yield* FileSystem.FileSystem;
   const { appVersion } = environment;
 
-  const checkRelease = Effect.fnUntraced(function* (offered: string) {
+  const serviceVersion = Effect.gen(function* () {
     const attachment = yield* Ref.get(state.localBackendAttachment);
     const owner = Option.isSome(attachment) ? yield* attachment.value.readOwner : Option.none();
+    return Option.isSome(owner) && owner.value.serviceManaged === true
+      ? owner.value.serverVersion
+      : undefined;
+  });
+
+  /** What would end every request the same way, so that nobody keeps offering this update. */
+  const alwaysRefuses = Effect.gen(function* () {
+    const disabledReason = yield* updates.disabledReason;
+    if (Option.isSome(disabledReason)) return disabledReason.value;
+    const current = yield* updates.getState;
+    if (!current.enabled) return "Automatic updates are off there";
+    const failed = current.notAppliedVersion;
+    if (failed === undefined) return undefined;
+    // A newer release than the failed one gets its own try.
+    const wanted = (yield* serviceVersion) ?? failed;
+    return compareT3Versions(wanted, failed) <= 0
+      ? `Update ${failed} did not apply there. Retry it in T3 Code there`
+      : undefined;
+  });
+
+  /** Servers that end with the app: those in WSL, never the service, which goes on without it. */
+  const hostsServers = backends.list.pipe(
+    Effect.flatMap(
+      Effect.filter((instance) =>
+        instance.id === DesktopBackendPool.PRIMARY_INSTANCE_ID
+          ? Effect.succeed(false)
+          : Effect.map(instance.snapshot, (snapshot) => snapshot.desiredRunning),
+      ),
+    ),
+    Effect.map((hosted) => hosted.length > 0),
+  );
+
+  /**
+   * electron-updater deletes the AppImage before it moves the new one there, so without room for
+   * both there could be no app left at all.
+   */
+  const checkRoom = Effect.fnUntraced(function* () {
+    if (Option.isNone(config.appImagePath)) return;
+    const downloaded = yield* updates.downloadedFile;
+    const size = Option.isNone(downloaded)
+      ? undefined
+      : yield* fs.stat(downloaded.value).pipe(
+          Effect.map((info) => Number(info.size)),
+          Effect.orElseSucceed(() => undefined),
+        );
+    const folder = environment.path.dirname(config.appImagePath.value);
+    const free = yield* readFreeBytes(folder);
+    if (size === undefined || free === undefined) {
+      return yield* refuse(
+        "T3 Code there could not check that the new version fits on the disk. Update it there.",
+      );
+    }
+    if (free < size) {
+      return yield* refuse(
+        `The disk there has no room for the new version: it needs ${Math.ceil(size / MEBIBYTE)} MB, ${Math.floor(free / MEBIBYTE)} MB are free.`,
+      );
+    }
+  });
+
+  const checkRelease = Effect.fnUntraced(function* (offered: string) {
     const reason = refusedRelease({
       appVersion,
       offered,
-      serviceVersion:
-        Option.isSome(owner) && owner.value.serviceManaged === true
-          ? owner.value.serverVersion
-          : undefined,
+      serviceVersion: yield* serviceVersion,
     });
     if (reason !== null) return yield* refuse(reason);
   });
@@ -144,15 +222,21 @@ export const makeAnswer = Effect.gen(function* () {
     yield* checkRelease(version);
     // The service stopped or gave up meanwhile. The download stays for the next try.
     if (session.closed()) return yield* refuse("The background service hung up.");
+    yield* checkRoom();
     const saved = yield* saveWork.saveAll;
     if (saved === "unsaved") {
       return yield* refuse(
-        "T3 Code there has unsaved changes or a half-written answer. Finish that there, then try again.",
+        "T3 Code there has something typed or spoken that is not saved or sent yet. Finish that there, then try again.",
       );
     }
     if (saved === "failed") {
       return yield* refuse(
         "T3 Code there could not save what was typed, so it did not restart. Restart it there to update.",
+      );
+    }
+    if (saved === "working" && (yield* hostsServers)) {
+      return yield* refuse(
+        "T3 Code there also runs a server in WSL that still works on a thread, or can't be asked. Let it finish, then try again.",
       );
     }
     yield* logInfo("installing because the background service asked", { version });
@@ -182,7 +266,13 @@ export const makeAnswer = Effect.gen(function* () {
     session: DesktopAppActivation.DesktopAppControlSession,
   ) =>
     request.type === "app-status"
-      ? Effect.sync(() => session.send({ type: "app-status", appVersion }))
+      ? Effect.map(alwaysRefuses, (refuses) =>
+          session.send({
+            type: "app-status",
+            appVersion,
+            ...(refuses === undefined ? {} : { refuses }),
+          }),
+        )
       : Effect.sync(() => session.send({ type: "update-started" })).pipe(
           Effect.andThen(oneAtATime.withPermits(1)(update(session))),
           Effect.catchTags({ Refused: ({ reason }) => Effect.succeed(reason) }),
@@ -200,5 +290,5 @@ export const makeAnswer = Effect.gen(function* () {
 
 export const listen = Effect.gen(function* () {
   const activation = yield* DesktopAppActivation.DesktopAppActivation;
-  yield* activation.answerControl(yield* makeAnswer);
+  yield* activation.answerControl(yield* makeAnswer());
 });

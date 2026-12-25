@@ -60,6 +60,8 @@ export const DesktopAppControlMessage = Schema.Union([
     ...controlMessage,
     type: Schema.Literal("app-status"),
     appVersion: TrimmedNonEmptyString,
+    /** Why this app would refuse an update whenever it is asked, until someone there acts. */
+    refuses: Schema.optionalKey(TrimmedNonEmptyString),
   }),
   Schema.Struct({ ...controlMessage, type: Schema.Literal("update-started") }),
   /** Sent right before the app quits to install; a refusal can still follow. */
@@ -73,8 +75,14 @@ export const DesktopAppControlMessage = Schema.Union([
 export type DesktopAppControlMessage = typeof DesktopAppControlMessage.Type;
 
 /**
- * What a window says before the app restarts on its own: everything typed is saved, something in
- * it only the user can save or give up, or saving failed.
+ * What a window says before the app restarts on its own: everything typed is saved; the same, but a
+ * server that ends with the app may work on a thread; something in it only the user can save or
+ * give up; or saving failed.
  */
-export const DesktopSaveWorkResultSchema = Schema.Literals(["saved", "unsaved", "failed"]);
+export const DesktopSaveWorkResultSchema = Schema.Literals([
+  "saved",
+  "working",
+  "unsaved",
+  "failed",
+]);
 export type DesktopSaveWorkResult = typeof DesktopSaveWorkResultSchema.Type;

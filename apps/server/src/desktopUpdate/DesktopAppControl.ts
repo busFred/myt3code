@@ -37,7 +37,12 @@ const decodeMessage = Schema.decodeUnknownOption(Schema.fromJsonString(DesktopAp
 
 export type DesktopAppPresence =
   | { readonly _tag: "closed" }
-  | { readonly _tag: "open"; readonly version: string }
+  | {
+      readonly _tag: "open";
+      readonly version: string;
+      /** Why it would refuse an update until someone there acts. */
+      readonly refuses?: string;
+    }
   /** Something listens there that does not know these requests: an older app, or one that hangs. */
   | { readonly _tag: "silent" };
 
@@ -139,7 +144,11 @@ const make = Effect.gen(function* () {
       Effect.map((answer): DesktopAppPresence => {
         const message = Option.getOrUndefined(Option.flatten(answer));
         return message?.type === "app-status"
-          ? { _tag: "open", version: message.appVersion }
+          ? {
+              _tag: "open",
+              version: message.appVersion,
+              ...(message.refuses === undefined ? {} : { refuses: message.refuses }),
+            }
           : { _tag: "silent" };
       }),
       Effect.catchTags({ NotConnected: () => Effect.succeed({ _tag: "closed" } as const) }),

@@ -36,7 +36,11 @@ type AskedWindow = Pick<Electron.BrowserWindow, "isDestroyed"> & {
 };
 
 /** @public */
-export const make = (windows: Effect.Effect<ReadonlyArray<AskedWindow>>) => {
+export const make = (input: {
+  /** Tab and workspace windows are drawn by the main window's page, so it answers for them. */
+  readonly main: Effect.Effect<Option.Option<AskedWindow>>;
+  readonly others: Effect.Effect<ReadonlyArray<AskedWindow>>;
+}) => {
   const waiting = new Map<string, Deferred.Deferred<DesktopSaveWorkResult>>();
   let lastId = 0;
 
@@ -44,7 +48,9 @@ export const make = (windows: Effect.Effect<ReadonlyArray<AskedWindow>>) => {
     saveAll: Effect.gen(function* () {
       const id = ++lastId;
       // A crashed page has nothing left to save.
-      const asked = (yield* windows).filter((window) => !window.webContents.isCrashed());
+      const isAlive = (window: AskedWindow) => !window.webContents.isCrashed();
+      const main = Option.filter(yield* input.main, isAlive);
+      const asked = [...Option.toArray(main), ...(yield* input.others).filter(isAlive)];
       const results = yield* Effect.forEach(
         asked,
         Effect.fnUntraced(function* (window) {
@@ -69,7 +75,8 @@ export const make = (windows: Effect.Effect<ReadonlyArray<AskedWindow>>) => {
           if (!window.isDestroyed()) window.webContents.session.flushStorageData();
         }
       });
-      return "saved";
+      // Only the main window's page knows what the servers do that end with the app.
+      return Option.isNone(main) || results.includes("working") ? "working" : "saved";
     }).pipe(Effect.withSpan("desktop.saveWork.saveAll")),
     answer: Effect.fn("desktop.saveWork.answer")(function* (webContentsId, id, result) {
       const answered = waiting.get(`${webContentsId}:${id}`);
@@ -81,9 +88,9 @@ export const make = (windows: Effect.Effect<ReadonlyArray<AskedWindow>>) => {
 export const layer = Layer.effect(
   DesktopSaveWork,
   Effect.map(ElectronWindow.ElectronWindow, ({ main, settings, limits }) =>
-    // Tab and workspace windows are drawn by the main window's page, so it answers for them.
-    make(
-      Effect.map(Effect.all([main, settings, limits]), (found) => found.flatMap(Option.toArray)),
-    ),
+    make({
+      main,
+      others: Effect.map(Effect.all([settings, limits]), (found) => found.flatMap(Option.toArray)),
+    }),
   ),
 );

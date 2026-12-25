@@ -92,6 +92,7 @@ const layerDesktopUpdates = ({ checkResult, reinstall }: MenuServices) =>
     isActionActive: Effect.succeed(false),
     isInstallActive: Effect.succeed(false),
     subscribe: Effect.die("unexpected subscribe"),
+    downloadedFile: Effect.succeedNone,
     emitState: Effect.void,
     disabledReason: Effect.succeedNone,
     configure: Effect.void,

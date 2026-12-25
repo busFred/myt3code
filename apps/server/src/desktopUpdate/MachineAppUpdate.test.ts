@@ -46,7 +46,10 @@ interface Options {
   readonly process?: "running" | "none" | "unknown";
   readonly checksum?: "right" | "wrong" | "missing";
   /** Runs while the installer downloads. */
-  readonly onDownload?: (presence: Ref.Ref<Presence>) => Effect.Effect<void>;
+  readonly onDownload?: (
+    presence: Ref.Ref<Presence>,
+    image: { readonly fs: FileSystem.FileSystem; readonly path: string },
+  ) => Effect.Effect<void>;
   readonly onAsked?: (presence: Ref.Ref<Presence>) => Effect.Effect<void>;
   readonly refusal?: string;
   readonly installs?: string;
@@ -137,7 +140,7 @@ const makeHarness = Effect.fn("test.make_machine_app_harness")(function* (option
             : `${sum}  T3-Code-x86_64.AppImage\n${sum}  T3-Code-${NEW}-x64.exe\n`,
         );
       }
-      if (options.onDownload) yield* options.onDownload(presence);
+      if (options.onDownload) yield* options.onDownload(presence, { fs, path: appImage });
       return answer(installer);
     }),
   );
@@ -221,6 +224,11 @@ it.layer(NodeServices.layer)("machine app update", (it) => {
       name: "an AppImage too old to be asked",
       options: { presence: silent },
       report: { version: OLD, open: true },
+    },
+    {
+      name: "an open app that refuses every time",
+      options: { presence: { _tag: "open", version: OLD, refuses: "Updates are off." } },
+      report: { version: OLD, open: true, byHand: "can't update itself: Updates are off" },
     },
     {
       name: "a Debian package",
@@ -366,6 +374,30 @@ it.layer(NodeServices.layer)("machine app update", (it) => {
     }),
   );
 
+  it.effect("an app that moved on during the download is left as it is", () =>
+    Effect.gen(function* () {
+      const updatedThere = yield* makeHarness({
+        onDownload: (presence) => Ref.set(presence, open(NEW)),
+        refusal: "asked though it is done",
+      });
+      expect((yield* update(updatedThere)).at(-1)).toEqual({ type: "complete", version: NEW });
+      expect(yield* Ref.get(updatedThere.asked)).toBe(0);
+
+      const newer = manifest("1.3.0", "cccccccccccc");
+      const ahead = yield* makeHarness({
+        onDownload: (_, image) => image.fs.writeFileString(image.path, newer).pipe(Effect.orDie),
+      });
+      expect((yield* update(ahead)).at(-1)).toEqual({ type: "complete", version: "1.3.0" });
+      expect(yield* ahead.fs.readFileString(ahead.appImage)).toBe(newer);
+
+      const removed = yield* makeHarness({
+        onDownload: (_, image) => image.fs.remove(image.path).pipe(Effect.orDie),
+      });
+      expect(yield* failure(removed)).toBe("The desktop app there was removed meanwhile.");
+      expect(yield* removed.fs.exists(removed.appImage)).toBe(false);
+    }),
+  );
+
   it.effect("an open app is done only when the new version answers", () =>
     Effect.gen(function* () {
       const restarting = yield* Deferred.make<Ref.Ref<Presence>>();
@@ -453,7 +485,7 @@ it.layer(NodeServices.layer)("machine app update", (it) => {
       const second = yield* update(harness).pipe(Effect.forkChild({ startImmediately: true }));
       expect(
         (yield* harness.selfUpdate.update({ targetVersion: "9.9.9" }).pipe(Effect.flip)).reason,
-      ).toMatch(/already in progress/);
+      ).toMatch(/desktop app on this machine is being updated first/);
       // The one who asked first leaves; the update goes on for the other.
       yield* Fiber.interrupt(first);
       yield* Deferred.succeed(go, undefined);

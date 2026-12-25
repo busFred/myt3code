@@ -1,7 +1,13 @@
 import type { DesktopSaveWorkResult } from "@t3tools/contracts";
 
 import { flushComposerDrafts, useComposerDraftStore } from "./composerDraftStore";
+import { hostedServerMayWork } from "./hostedServers";
+import { appDocuments } from "./lib/appWindows";
+import { isOwnWindowPage } from "./ownWindowPage";
 import { hasTypedQuestionAnswer } from "./questionAttachments";
+import { hasUnsavedEdits } from "./settingsWindow/unsavedEdits";
+import { hasActiveVoiceInputMatching } from "./speech/voiceInputSession";
+import { hasTypedText, startTypedTextWatch } from "./typedText";
 
 /** Writes one kind of text the user typed; false when it could not. */
 type WorkSaver = () => boolean | Promise<boolean>;
@@ -37,15 +43,25 @@ function keepSaving() {
 export async function saveWork(): Promise<DesktopSaveWorkResult> {
   const leaving = new Event("beforeunload", { cancelable: true });
   window.dispatchEvent(leaving);
-  if (leaving.defaultPrevented || hasTypedQuestionAnswer()) return "unsaved";
+  if (
+    leaving.defaultPrevented ||
+    hasUnsavedEdits() ||
+    hasTypedQuestionAnswer() ||
+    hasActiveVoiceInputMatching(() => true) ||
+    hasTypedText(appDocuments())
+  ) {
+    return "unsaved";
+  }
   const saved = await Promise.all(Array.from(savers, (save) => save()));
   if (!saved.every(Boolean)) return "failed";
   // Again, for what was typed while the slower ones were saving.
   if (!flushComposerDrafts()) return "failed";
   keepSaving();
-  return "saved";
+  return !isOwnWindowPage() && hostedServerMayWork() ? "working" : "saved";
 }
 
 export function startSaveWork(): void {
-  window.desktopBridge?.onSaveWork?.(saveWork);
+  if (window.desktopBridge?.onSaveWork === undefined) return;
+  startTypedTextWatch();
+  window.desktopBridge.onSaveWork(saveWork);
 }

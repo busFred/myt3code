@@ -21,6 +21,9 @@ export function setUnsavedEdits(key: string, saveAll: SaveAll | null): void {
   else window.removeEventListener("beforeunload", holdUnload);
 }
 
+/** In the desktop settings window no `beforeunload` listener says so; the app hears it instead. */
+export const hasUnsavedEdits = (): boolean => unsaved.size > 0;
+
 export async function saveUnsavedEdits(): Promise<boolean> {
   const results = await Promise.all([...unsaved.values()].map((saveAll) => saveAll()));
   return results.every(Boolean);
