@@ -98,7 +98,7 @@ export function addMentionedProject(
         type: "info",
         title: isMissing
           ? m(msg`${{ name }} is not in the new copy of ${{ project: project.title }}`)
-          : m(msg`${{ name }} was not added to a message`),
+          : m(msg`${{ name }} was not added to your message`),
         description: isMissing
           ? m(msg("It may never have been pushed. Your message is as you left it."))
           : metadata._tag === "Success"
