@@ -2012,7 +2012,10 @@ function ScheduledTaskEditorForm({
         clampManagedRuntimeMode(environment?.serverConfig?.managedPolicy, draft.runtimeMode) ??
         draft.runtimeMode,
       interactionMode: draft.interactionMode,
-      ...(offersGateScripts ? { gateScript: draft.gateScript.trim() || null } : {}),
+      // Nor does it bring back a script that an agent has removed or replaced since.
+      ...(offersGateScripts && draft.gateScript !== (task?.gateScript ?? "")
+        ? { gateScript: draft.gateScript.trim() || null }
+        : {}),
       creationSource: "web",
     };
     // Lock before React renders, and keep successful creates locked until the form closes.

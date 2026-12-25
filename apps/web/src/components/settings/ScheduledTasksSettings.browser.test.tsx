@@ -117,7 +117,12 @@ function environment() {
     entry: { target: { _tag: "PrimaryConnectionTarget" } },
     connection: { phase: state.pendingPhase ?? (state.connected ? "connected" : "disconnected") },
     serverConfig: state.connected
-      ? { environment: { platform: "linux", capabilities: { oneTimeSchedules: true } } }
+      ? {
+          environment: {
+            platform: "linux",
+            capabilities: { oneTimeSchedules: true, scheduledTaskGateScripts: true },
+          },
+        }
       : null,
   };
 }
@@ -309,6 +314,23 @@ describe("ScheduledTasksSettings", () => {
       );
     },
   );
+
+  it("sends a gate script only when the person edited it", async () => {
+    setupEffortTask();
+    state.tasks = [{ ...state.tasks[0]!, gateScript: "./check.sh" }];
+    await using screen = await render(<ScheduledTasksSettings taskId={task.id} />);
+    await fillTitleAndPrompt();
+    await page.getByRole("button", { name: "Save task" }).click();
+    await vi.waitFor(() => expect(state.upsert).toHaveBeenCalledTimes(1));
+    expect(state.upsert.mock.lastCall?.[1].input).not.toHaveProperty("gateScript");
+
+    await screen.rerender(<ScheduledTasksSettings />);
+    await screen.rerender(<ScheduledTasksSettings taskId={task.id} />);
+    await userEvent.clear(page.getByRole("textbox", { name: /Gate script/ }));
+    await page.getByRole("button", { name: "Save task" }).click();
+    await vi.waitFor(() => expect(state.upsert).toHaveBeenCalledTimes(2));
+    expect(state.upsert.mock.lastCall?.[1].input).toHaveProperty("gateScript", null);
+  });
 
   it("saves a changed effort and drops options when switching models", async () => {
     const selection = setupEffortTask();
