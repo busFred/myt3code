@@ -14,7 +14,9 @@ import { environmentSession, sessionHasScope } from "~/state/session";
 import {
   exclusively,
   finishRemovals,
+  followList,
   forgetRemovedMachines,
+  listToFollowAtom,
   listsLoaded,
   machineSourcesAtom,
   ownListsReadyAtom,
@@ -42,6 +44,8 @@ const readyKeyAtom = Atom.make((get) =>
 
 /** What did not work on a machine that is on is tried again this often. */
 const RETRY_MS = 60_000;
+/** A confirmation from here reaches this window and its computer in steps; none is a new list. */
+const FOLLOW_AFTER_MS = 2_000;
 
 /** Machines whose host said this client's sign-in ran out, not that it was signed out. */
 const expiredKeyAtom = Atom.make((get) =>
@@ -107,6 +111,14 @@ export function MachinesCoordinator() {
   const ownLists = useAtomValue(ownListsReadyAtom);
   const toDrop = useAtomValue(toDropAtom);
   const lookedAround = useAtomValue(lookedAroundAtom);
+  const listToFollow = useAtomValue(listToFollowAtom);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the user confirms their machines on another device, and this one learns of it from its own computer
+  useEffect(() => {
+    if (listToFollow === "") return;
+    const timer = setTimeout(followList, FOLLOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [listToFollow]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- another device removes a machine, and this one learns of it from a server
   useEffect(() => {

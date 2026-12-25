@@ -51,6 +51,7 @@ import { serverEnvironment } from "~/state/server";
 import { environmentSession, sessionHasScope } from "~/state/session";
 import { waitForAtomValue } from "~/state/waitForAtomValue";
 
+import { everywhereLoadedAtom } from "../everywhere/copyAtoms";
 import { changeEverywhereEntries } from "../everywhere/everywhereStore";
 import {
   buildMachineList,
@@ -91,6 +92,7 @@ import {
 import {
   changedOwnList,
   changesForConfirmed,
+  followedList,
   type OwnListChange,
   withOwnListChanges,
   withoutMachines,
@@ -339,8 +341,10 @@ export function takeBack(ids: ReadonlyArray<EnvironmentId>): void {
 }
 
 /** Machines this device still keeps somewhere though they were removed. */
-export const toDropAtom = Atom.make((get) =>
-  [
+export const toDropAtom = Atom.make((get) => {
+  // Before, the removals could not be kept in this app's own copy.
+  if (!get(everywhereLoadedAtom)) return "";
+  return [
     ...new Set([
       ...(get(mineStore.atom) ?? []),
       ...get(openLinksStore.atom).flatMap(({ from, to }) => [from, to]),
@@ -351,11 +355,17 @@ export const toDropAtom = Atom.make((get) =>
     ]),
   ]
     .filter((id) => isRemoved(id, get))
-    .join("\n"),
-).pipe(Atom.withLabel("machines:to-drop"));
+    .join("\n");
+}).pipe(Atom.withLabel("machines:to-drop"));
 
-/** Drops removed machines from everything this device keeps, for good. */
+/**
+ * Drops removed machines from everything this device keeps, for good. It first keeps what the others
+ * say of removals: the only machine that told of one may be off a moment later.
+ */
 export function dropRemovedMachines(): void {
+  if (!appAtomRegistry.get(everywhereLoadedAtom)) return;
+  const known = marks();
+  changeEverywhereEntries((entries, now) => mergeEverywhere(entries, known, now), { quiet: true });
   const isGone = (id: EnvironmentId) => isRemoved(id);
   if (mineStore.read()?.some(isGone)) {
     mineStore.update((mine) => mine?.filter((id) => !isGone(id)) ?? null);
@@ -760,6 +770,7 @@ export function confirmMine(
   const changes = changesForConfirmed({ mine, unticked, before: mineStore.read() ?? [] });
   mineStore.update(() => mine);
   openLinksStore.update((pairs) => openLinksOf(pairs, mine));
+  // Last: another window writes it at once, and must already know these machines as the user's.
   ownListChangesStore.update((waiting) => withOwnListChanges(waiting, changes));
 }
 
@@ -791,6 +802,33 @@ export const ownListChangeFor = (
   drop: [...change.drop, ...(change.removed ?? []).filter((id) => isRemoved(id, get))],
 });
 
+/**
+ * What this device's list should become, as the user confirmed it on another device. Only the
+ * desktop app follows, and only its own computer: a page comes from a server that may be someone
+ * else's. While a change from here still waits for that computer, this device's word counts.
+ */
+export const listToFollowAtom = Atom.make((get): string => {
+  const local = get(localEnvironmentIdAtom);
+  if (window.desktopBridge === undefined || local === null) return "";
+  if (get(ownListChangesStore.atom)[local] !== undefined) return "";
+  const own = get(environmentPresentations.presentationsAtom).get(local);
+  if (own?.connection.phase !== "connected") return "";
+  if (!isOwnerSession(get(environmentSession.sessionStateAtom(local)))) return "";
+  const held = get(serverEnvironment.configValueAtom(local))?.settings.ownMachines ?? [];
+  const next = followedList({
+    mine: get(mineStore.atom),
+    local,
+    held: held.filter((id) => !isRemoved(id, get)),
+    saved: new Set(get(environmentPresentations.presentationsAtom).keys()),
+  });
+  return next === null ? "" : next.toSorted().join("\n");
+}).pipe(Atom.withLabel("machines:list-to-follow"));
+
+export function followList(): void {
+  const next = appAtomRegistry.get(listToFollowAtom);
+  if (next !== "") mineStore.update(() => next.split("\n") as EnvironmentId[]);
+}
+
 /** Tells the servers that can be reached with whom to exchange settings. */
 export const writeOwnLists = () =>
   exclusively(async () => {
@@ -813,6 +851,8 @@ export const writeOwnLists = () =>
           continue;
         }
       }
+      // It does not count as the user's here yet, so what was left out is still to be said.
+      if (now.add.length < change.add.length) continue;
       ownListChangesStore.update((waiting) => {
         const { [environmentId]: done, ...others } = waiting;
         // Changed again meanwhile: the next run writes that.
