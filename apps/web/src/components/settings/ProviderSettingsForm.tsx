@@ -394,6 +394,7 @@ function ProviderSettingsFieldRow({
       <div className={`flex items-center gap-2 ${WIDE_SETTINGS_CONTROL_CLASSNAME}`}>
         <SecretInput
           id={inputId}
+          data-text-saved
           aria-describedby={descriptionId}
           size="sm"
           className="min-w-0 flex-1"

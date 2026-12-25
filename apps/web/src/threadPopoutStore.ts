@@ -7,6 +7,7 @@ import { create } from "zustand";
 
 import { isElectron } from "./env";
 import { readAppliedThemeCss, subscribeThemeCss } from "./themeCss";
+import { forgetTypedText } from "./typedText";
 import { addAppWindow, removeAppWindow } from "./lib/appWindows";
 import { trackPenPresses } from "./lib/pressPointer";
 
@@ -579,6 +580,7 @@ export function closePopout(popout: WindowPopout | undefined): void {
   });
   usedWindows = usedWindows.filter((key) => key !== popout.key);
   removeAppWindow(popout.window);
+  forgetTypedText(popout.window.document);
   popout.stopMirroringStyles();
   popout.window.close();
 }

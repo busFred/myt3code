@@ -473,6 +473,7 @@ export function DictionaryEditor(props: {
                   autoFocus
                   value={aliasDraft.value}
                   maxLength={50}
+                  data-saves-when-left
                   aria-label={gt`Alias for ${{ term }}`}
                   placeholder={gt`Misspelling`}
                   className="ms-auto w-32"
@@ -2089,6 +2090,7 @@ export function VoiceSettingsPanel() {
                   <div className="mt-3 pb-2">
                     <DeviceEditorLock>
                       <Textarea
+                        data-text-saved
                         aria-label={gt`Custom cleanup instructions`}
                         maxLength={10_000}
                         value={settings.speechPostProcessingPrompt.customInstructions}
@@ -2117,6 +2119,7 @@ export function VoiceSettingsPanel() {
                     defaultValue={settings.speechCorrectionWord}
                     maxLength={50}
                     placeholder={gt({ context: "example voice correction cue" })`sorry`}
+                    data-saves-when-left
                     aria-label={gt`Correction cue`}
                     className="@min-[32rem]/settings-row:w-40"
                     onBlur={(event) => {

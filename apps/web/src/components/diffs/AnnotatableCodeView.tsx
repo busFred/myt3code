@@ -15,6 +15,7 @@ import { useEffect, useState, type ReactNode, type Ref } from "react";
 
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { useUnsentText } from "~/hooks/useUnsentText";
 import { fnv1a32, resolveFileDiffPath, resolveFileDiffPreviousPath } from "~/lib/diffRendering";
 import {
   buildDiffReviewComment,
@@ -236,6 +237,7 @@ export function AnnotatableCodeView({
     comment: ReviewCommentContext;
   } | null>(null);
   const [draftTextStore] = useState(createDraftTextStore);
+  useUnsentText(() => draft !== null && draftTextStore.get(draft.comment.id).trim() !== "");
 
   const filesByKey = new Map(files.map((file) => [file.fileKey, file]));
   const selectedFileDiff = selectedLines ? filesByKey.get(selectedLines.id)?.fileDiff : undefined;

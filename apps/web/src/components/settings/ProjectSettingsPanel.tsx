@@ -541,6 +541,7 @@ function ProjectDetail({
                 key={`${group.projectKey}:${group.displayName}`}
                 size="sm"
                 className="w-full sm:w-64"
+                data-saves-when-left
                 aria-label={gt`Project name`}
                 disabled={!canEditGroup}
                 defaultValue={group.displayName}

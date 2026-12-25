@@ -245,6 +245,7 @@ function TelemetryExportForm() {
                   title={gt`Enter an HTTP or HTTPS endpoint, or leave empty to disable export.`}
                   placeholder={`http://localhost:4318/v1/${signal}`}
                   value={values[key]}
+                  data-text-saved={values[key].trim() === saved[key]}
                   disabled={saving || !canEdit}
                   onChange={(event) => {
                     const value = event.target.value;

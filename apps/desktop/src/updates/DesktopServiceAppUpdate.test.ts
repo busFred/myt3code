@@ -23,9 +23,11 @@ const run = (input: {
   readonly serviceVersion?: string;
   readonly saved?: DesktopSaveWorkResult;
   readonly hungUp?: boolean;
+  /** The app runs its own server instead of using the service. */
+  readonly ownServer?: boolean;
   readonly harness?: UpdatesHarnessOptions;
   /** An AppImage whose new version is this large, on a disk with this much room. */
-  readonly disk?: { readonly size: number; readonly free: number };
+  readonly disk?: { readonly size: number; readonly free: number | "no answer" };
   readonly afterInstall?: (harness: ReturnType<typeof makeHarness>) => void;
 }) =>
   Effect.gen(function* () {
@@ -65,16 +67,18 @@ const run = (input: {
         };
         yield* Ref.set(
           state.localBackendAttachment,
-          Option.some({
-            owner,
-            readOwner: Effect.succeedSome(owner),
-            getBearerToken: Effect.succeed("bearer"),
-            confirmQuit: () => Effect.die("an update must not ask about the service"),
-          }),
+          input.ownServer
+            ? Option.none()
+            : Option.some({
+                owner,
+                readOwner: Effect.succeedSome(owner),
+                getBearerToken: Effect.succeed("bearer"),
+                confirmQuit: () => Effect.die("an update must not ask about the service"),
+              }),
         );
         yield* (yield* DesktopUpdates.DesktopUpdates).configure;
         const answer = yield* DesktopServiceAppUpdate.makeAnswer(() =>
-          Effect.succeed(input.disk?.free),
+          input.disk?.free === "no answer" ? Effect.never : Effect.succeed(input.disk?.free),
         );
         const ask = (type: DesktopAppControlRequest["type"]) =>
           answer(
@@ -86,6 +90,9 @@ const run = (input: {
         yield* TestClock.adjust("5 seconds");
         input.afterInstall?.(harness);
         yield* TestClock.adjust("5 seconds");
+        if (input.disk?.free === "no answer") yield* TestClock.adjust("1 minute");
+        // The size of the download is read from a real file, which the test clock does not wait for.
+        yield* TestClock.withLive(Fiber.join(updating).pipe(Effect.timeoutOption("300 millis")));
         yield* Fiber.interrupt(updating);
       }),
     ).pipe(
@@ -123,7 +130,17 @@ it.effect.each<{ name: string; input: Parameters<typeof run>[0]; reason: RegExp 
   {
     name: "a WSL server at work",
     input: { offered: "1.2.4", saved: "working", harness: { wslBackend: true } },
-    reason: /server in WSL that still works on a thread/,
+    reason: /such as one in WSL\. It still works on a thread/,
+  },
+  {
+    name: "work on the app's own server, such as one in WSL only",
+    input: { offered: "1.2.4", saved: "working", ownServer: true },
+    reason: /such as one in WSL\. It still works on a thread/,
+  },
+  {
+    name: "a disk that does not answer",
+    input: { offered: "1.2.4", disk: { size: 10, free: "no answer" } },
+    reason: /could not check that the new version fits/,
   },
   {
     name: "no room for the new AppImage beside the old one",
@@ -224,6 +241,16 @@ it.effect.each<{ name: string; input: Parameters<typeof run>[0]; refuses: string
     name: "an update that did not apply",
     input: { offered: "1.2.4", harness: { installRecord: failedInstall } },
     refuses: "Update 1.2.4 did not apply there. Retry it in T3 Code there",
+  },
+  {
+    name: "a WSL server that never starts",
+    input: { offered: "1.2.4", harness: { wslBackend: true, wslRestartAttempt: 3 } },
+    refuses: "A server there, such as the one in WSL, does not start",
+  },
+  {
+    name: "a WSL server that is still starting",
+    input: { offered: "1.2.4", harness: { wslBackend: true, wslRestartAttempt: 1 } },
+    refuses: undefined,
   },
   {
     name: "a newer release than the one that did not apply",

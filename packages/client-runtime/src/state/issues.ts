@@ -113,6 +113,9 @@ export function clearIssueCommentDraftsEnvironment(
   if (remaining.size !== drafts.size) registry.set(commentDrafts, remaining);
 }
 
+export const holdsIssueCommentDraft = (registry: AtomRegistry.AtomRegistry) =>
+  Array.from(registry.get(commentDrafts).values()).some(({ body }) => body.trim() !== "");
+
 type IssueCommentDraftAtom = ReturnType<typeof issueCommentDraftAtom>;
 
 export function editIssueCommentDraft(

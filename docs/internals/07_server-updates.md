@@ -68,12 +68,19 @@ after its own update, so a fix to this path applies at once.
 - **Quitting destroys windows without `beforeunload`.** Before this restart every window saves and
   answers ([DesktopSaveWork](../../apps/desktop/src/window/DesktopSaveWork.ts)); one that stays silent
   stops the update. [saveWork](../../apps/web/src/saveWork.ts) needs no list of forms: a text field
-  changed by typing, or a visible multi-line field with text, counts as unsaved, also when it is
-  saved already. A field whose text only passes by, such as an address, says so with
-  `data-passing-text`. Rich editors are not watched: they must save on `beforeunload`, register with
-  `addWorkSaver` or call `setUnsavedEdits`.
-- **A WSL server ends with the app**, so the app refuses while one works on a thread or cannot be
-  asked. The service goes on without the app and does not count.
+  whose text the user changed counts as unsaved until it is empty, back to its first text, or gone.
+  A field that says nothing else can refuse for as long as it is open, so it says:
+  - `data-passing-text`: a search, a filter or an address, never worth keeping.
+  - `data-saves-when-left`: saves on blur or Enter. `DraftInput` has it. On a screen with a button
+    that saves, put `data-saves-by-button` around the fields, which switches it off.
+  - `data-text-saved`: `true` while the shown text is the saved one.
+- **Text that no field shows is lost silently.** A store or component that keeps typed text only in
+  memory registers it with `addUnsentText` or `useUnsentText`; dictation calls `noteTypedText`. Rich
+  editors are not watched: they save on `beforeunload`, register with `addWorkSaver` or call
+  `setUnsavedEdits`.
+- **A server in WSL ends with the app**, and so does the app's own server when it uses no service.
+  The app refuses while one works on a thread or cannot be asked. One that never starts would refuse
+  every time, so the app says so up front and counts as updated by hand.
 - **electron-updater deletes the AppImage before the new one is in place**, so the app first checks
   that the disk has room for both.
 - **The Windows installer closes every process in the app's folder.** So a Windows app is installed

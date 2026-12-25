@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import * as Effect from "effect/Effect";
@@ -25,6 +25,8 @@ import {
   pendingCloudAudioChoice,
 } from "./voiceConsent";
 import { writeBrowserClientSettings } from "../clientPersistenceStorage";
+import { hasTypedText, startTypedTextWatch } from "../typedText";
+import { SpeechTextField, type TextFieldSpeech } from "./useTextFieldSpeech";
 
 const mocks = vi.hoisted(() => ({
   voice: undefined as unknown as ReturnType<typeof useEnvironmentSpeechInput>,
@@ -77,6 +79,10 @@ vi.mock("../state/session", () => ({
     return Option.some(prepared);
   },
 }));
+vi.mock("../state/server", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return { primaryServerKeybindingsAtom: Atom.make([]) };
+});
 vi.mock("../state/clientHostEnvironment", () => ({ useIsClientHostEnvironment: () => false }));
 vi.mock("../state/environments", () => ({
   usePrimaryEnvironmentId: () => mocks.primaryEnvironmentId,
@@ -813,4 +819,41 @@ it("keeps a raw recording in its thread draft while a question prompt takes the 
   } finally {
     localStorage.removeItem(key);
   }
+});
+
+it("counts words spoken into a text field as typed until they are sent", async () => {
+  setup({ destination: "env-a" });
+  using _watch = { [Symbol.dispose]: startTypedTextWatch() };
+  const spoken = vi.fn<(speech: TextFieldSpeech) => void>();
+  function Comment() {
+    const [text, setText] = useState("");
+    const textareaRef = useRef<HTMLTextAreaElement>(null);
+    return (
+      <SpeechTextField
+        environmentId={EnvironmentId.make(THREAD_ENV)}
+        ownerKey="comment"
+        text={text}
+        textareaRef={textareaRef}
+        onTextChange={setText}
+      >
+        {(speech) => {
+          spoken(speech);
+          return (
+            <>
+              <textarea ref={textareaRef} value={text} onChange={() => {}} />
+              <button onClick={() => setText("")}>Send</button>
+            </>
+          );
+        }}
+      </SpeechTextField>
+    );
+  }
+  await using screen = await render(<Comment />);
+  await act(() => spoken.mock.lastCall![0].start());
+  expect(hasTypedText()).toBe(false);
+  await act(() => spoken.mock.lastCall![0].stop());
+  await expect.element(screen.getByRole("textbox")).toHaveValue("dictated");
+  expect(hasTypedText()).toBe(true);
+  await screen.getByRole("button", { name: "Send" }).click();
+  expect(hasTypedText()).toBe(false);
 });

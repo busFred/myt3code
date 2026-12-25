@@ -451,6 +451,7 @@ function BrowserViewportSetting({ disabled }: { readonly disabled: boolean }) {
               >
                 <NumberFieldGroup>
                   <NumberFieldInput
+                    data-saves-when-left
                     aria-label={gt`Default viewport width`}
                     onKeyDown={commitNumberFieldOnEnter}
                   />
@@ -469,6 +470,7 @@ function BrowserViewportSetting({ disabled }: { readonly disabled: boolean }) {
               >
                 <NumberFieldGroup>
                   <NumberFieldInput
+                    data-saves-when-left
                     aria-label={gt`Default viewport height`}
                     onKeyDown={commitNumberFieldOnEnter}
                   />

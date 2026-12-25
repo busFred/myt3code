@@ -128,6 +128,7 @@ export function PullRequestCommentForm({
       <TextFieldDictationCover speech={speech}>
         <PullRequestMarkdownTextarea
           ref={textareaRef}
+          data-text-saved
           completionScope={pullRequestCompletionScope(detail, environmentId, reference)}
           // Lock while posting because success clears the draft.
           disabled={locked}

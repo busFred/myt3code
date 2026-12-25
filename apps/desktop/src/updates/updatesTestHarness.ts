@@ -263,6 +263,10 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
               ...stubBackendInstance,
               id: DesktopBackendPool.BackendInstanceId("wsl:Ubuntu"),
               label: Effect.succeed("Ubuntu"),
+              snapshot: Effect.map(stubBackendInstance.snapshot, (snapshot) => ({
+                ...snapshot,
+                restartAttempt: options.wslRestartAttempt ?? 0,
+              })),
             },
           ]
         : [stubBackendInstance]),

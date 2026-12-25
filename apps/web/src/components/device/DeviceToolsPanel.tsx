@@ -444,6 +444,7 @@ function SubmitRow(props: {
       }}
     >
       <Input
+        data-passing-text
         size="compact"
         font="mono"
         className="min-w-0 flex-1"
@@ -484,6 +485,7 @@ function LocationSection(props: {
     <Section title={gt`Location`}>
       <div className="flex gap-1.5">
         <Input
+          data-passing-text
           size="compact"
           font="mono"
           className="min-w-0 flex-1"
@@ -494,6 +496,7 @@ function LocationSection(props: {
           onChange={(event) => setLatitude(event.target.value)}
         />
         <Input
+          data-passing-text
           size="compact"
           font="mono"
           className="min-w-0 flex-1"
@@ -579,6 +582,7 @@ function PermissionsSection(props: {
   return (
     <Section title={gt`Permissions`}>
       <Input
+        data-passing-text
         size="compact"
         font="mono"
         placeholder={props.defaultAppId || gt`App ID`}

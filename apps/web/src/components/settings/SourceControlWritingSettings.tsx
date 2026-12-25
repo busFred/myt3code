@@ -327,6 +327,7 @@ export function SourceControlWritingSettingsSection() {
               }}
               rows={4}
               placeholder={gt`Keep commit subjects under 60 characters. Keep pull request descriptions short and plain.`}
+              data-saves-when-left
               aria-label={gt`Custom commit and pull request instructions`}
             />
           </div>
@@ -482,6 +483,7 @@ export function SourceControlWritingSettingsSection() {
             <div className="mt-3 max-w-2xl pb-3.5">
               <Textarea
                 key={`${scopeKey}:${mixedReviewGuideInstructions}:${settings.reviewGuideInstructions}`}
+                data-saves-when-left
                 aria-label={gt`Review guide instructions`}
                 onChange={() => {
                   reviewGuideInstructionsEdited.current = true;

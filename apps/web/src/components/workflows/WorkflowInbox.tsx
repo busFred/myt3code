@@ -49,6 +49,8 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useEnvironmentQuery } from "../../state/query";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { addUnsentText } from "../../workSavers";
 import { textDirection } from "../../textDirection";
 import ChatMarkdown from "../ChatMarkdown";
 import { threadShortcutContext } from "../Sidebar.logic";
@@ -92,10 +94,18 @@ import {
 
 const isWorkflowRequestError = Schema.is(WorkflowRequestError);
 
+/** Questions with a reason that closed elsewhere: it can no longer be sent or cleared. */
+const closedQuestions = new Set<string>();
 // Unsent reasons outlive the inbox, which unmounts while its environment reconnects.
-const workflowReasonsAtom = Atom.family((_environmentId: EnvironmentId) =>
-  Atom.make<ReadonlyMap<string, string>>(new Map()).pipe(Atom.keepAlive),
-);
+const workflowReasonsAtom = Atom.family((_environmentId: EnvironmentId) => {
+  const atom = Atom.make<ReadonlyMap<string, string>>(new Map()).pipe(Atom.keepAlive);
+  addUnsentText(() =>
+    Array.from(appAtomRegistry.get(atom)).some(
+      ([key, reason]) => !closedQuestions.has(key) && reason.trim() !== "",
+    ),
+  );
+  return atom;
+});
 
 const EVERY_KIND = "*";
 const EVERY_WORKFLOW = "";
@@ -322,6 +332,19 @@ export function WorkflowInbox({
   const allRuns = scope === "all";
   const open = snapshot === undefined ? [] : workflowInboxRows(snapshot);
   const openKeys = new Set(open.map((row) => row.key));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the server closes questions, and the check before a restart runs outside React
+  useEffect(() => {
+    if (snapshot === undefined) return;
+    for (const key of registry.get(workflowReasonsAtom(environmentId)).keys()) {
+      // A run that is not in this snapshot says nothing about its questions.
+      const listed = snapshot.runs.some(({ runId }) =>
+        key.startsWith(`[${JSON.stringify(runId)},`),
+      );
+      const isOpen = snapshot.questions.some((question) => workflowQuestionKey(question) === key);
+      if (isOpen) closedQuestions.delete(key);
+      else if (listed) closedQuestions.add(key);
+    }
+  }, [snapshot, registry, environmentId]);
   /** A question still to decide here: open on the server and not answered in this session. */
   const askOpen = (ask: WorkflowInboxAsk | null): ask is WorkflowInboxAsk =>
     ask !== null && openKeys.has(ask.key) && !answered.has(ask.key);

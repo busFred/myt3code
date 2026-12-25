@@ -426,6 +426,7 @@ function SnoozePresetFields(props: {
             size="sm"
             timestampFormat={props.timestampFormat}
             className="w-32"
+            data-saves-when-left
             aria-label={gt({ context: "time of day" })`Time`}
             value={preset.time}
             onValueChange={(time) => {
@@ -477,7 +478,11 @@ function DurationFields(props: { minutes: number; onChange: (minutes: number) =>
       >
         <NumberFieldGroup>
           <NumberFieldDecrement aria-label={gt`Decrease`} />
-          <NumberFieldInput aria-label={gt`Amount`} onKeyDown={commitNumberFieldOnEnter} />
+          <NumberFieldInput
+            data-saves-when-left
+            aria-label={gt`Amount`}
+            onKeyDown={commitNumberFieldOnEnter}
+          />
           <NumberFieldIncrement aria-label={gt`Increase`} />
         </NumberFieldGroup>
       </NumberField>

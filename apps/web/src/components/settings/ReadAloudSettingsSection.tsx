@@ -953,6 +953,7 @@ export function ReadAloudSettingsSection() {
                     />
                   ) : (
                     <Input
+                      data-text-saved
                       aria-label={gt`Read-aloud voice`}
                       placeholder={gt`Default voice`}
                       value={settings.voice}

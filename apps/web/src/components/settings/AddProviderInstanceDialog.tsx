@@ -536,6 +536,7 @@ export function AddProviderInstanceDialog({
       <WizardPopup
         ref={popupRef}
         size="wide"
+        data-saves-by-button
         initialFocus={(openType) =>
           openType === "touch"
             ? popupRef.current
