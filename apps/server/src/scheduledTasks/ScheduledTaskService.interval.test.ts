@@ -10,6 +10,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -20,6 +21,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { afterEach, vi } from "vite-plus/test";
 
 import * as EventSink from "../orchestration-v2/EventSink.ts";
+import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { ServerActivation } from "../serverActivation.ts";
 import {
@@ -459,5 +461,178 @@ it.effect("a gate that fails after the clock steps back does not reopen its slot
         DateTime.formatIso(DateTime.toUtc(DateTime.add(slot, { days: 1 }))),
       );
     }).pipe(Effect.provide(gatedLayer));
+  }),
+);
+
+/** A task every minute whose gate answers from a script of results; drives one due slot at a time. */
+const gatedWorld = Effect.fnUntraced(function* (
+  policy?: Parameters<typeof ManagedPolicy.layerTest>[0],
+) {
+  yield* TestClock.setTime(Date.parse("2026-11-01T08:00:00.000Z"));
+  const gate = yield* Ref.make<
+    Effect.Effect<ProcessRunner.ProcessRunOutput, ProcessRunner.ProcessSpawnError>
+  >(Effect.succeed(processRunOutput(1)));
+  const gateCwds = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
+  const prompts = yield* Ref.make<ReadonlyArray<string>>([]);
+  const runDueWork = yield* Ref.make<Effect.Effect<void>>(Effect.void);
+  const layer = makeScheduledTaskServiceLayer({
+    ...(policy === undefined ? {} : { policy }),
+    decorateLaunch: (real) => ({
+      ...real,
+      launch: (request) =>
+        Ref.update(prompts, (all) => [...all, request.initialMessage?.text ?? ""]).pipe(
+          Effect.andThen(Effect.die("synthetic")),
+        ),
+      isNonGitProject: () => Effect.succeed(false),
+    }),
+    scheduler: {
+      register: (name, work) =>
+        name !== "scheduled-tasks"
+          ? Effect.void
+          : Effect.context<Effect.Services<typeof work>>().pipe(
+              Effect.flatMap((context) =>
+                Ref.set(runDueWork, work.pipe(Effect.provideContext(context), Effect.ignore)),
+              ),
+            ),
+    },
+    processRunner: {
+      run: ({ cwd }) =>
+        Ref.update(gateCwds, (all) => [...all, cwd]).pipe(
+          Effect.andThen(Ref.get(gate)),
+          Effect.flatten,
+        ),
+    },
+  });
+  let slot = 0;
+  /** Lets the next slot come due and returns the task once it has moved on. */
+  const nextSlot = Effect.gen(function* () {
+    const service = yield* ScheduledTaskService.ScheduledTaskService;
+    const before = (yield* service.list()).tasks[0]!;
+    slot += 1;
+    yield* TestClock.setTime(Date.parse("2026-11-01T08:00:01.000Z") + slot * 60_000);
+    yield* Effect.flatten(Ref.get(runDueWork));
+    return yield* service.subscribeList().pipe(
+      Stream.map(({ tasks }) => tasks[0]!),
+      Stream.filter(
+        (task) => task.nextRunAt !== before.nextRunAt && task.lastRunStatus !== "running",
+      ),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+    );
+  });
+  return { layer, gate, gateCwds, prompts, nextSlot };
+});
+const gatedInput = {
+  ...input,
+  gateScript: "./check.sh",
+  workspaceStrategy: { type: "existing_worktree", worktreePath: "/repo" },
+  schedule: { type: "interval", everyMs: 60_000 },
+};
+const timedOut = { ...processRunOutput(1), code: null, timedOut: true };
+
+it.effect("a gate that cannot run skips three runs, then lets one start and says why", () =>
+  Effect.gen(function* () {
+    const { layer, gate, prompts, nextSlot } = yield* gatedWorld();
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      yield* service.upsert(yield* decodeInput(gatedInput));
+
+      yield* Ref.set(gate, Effect.succeed(processRunOutput(127)));
+      expect(yield* nextSlot).toMatchObject({
+        lastRunStatus: "failed",
+        lastRunError: "Gate script could not run: a command in it was not found (exit code 127).",
+      });
+      yield* nextSlot;
+      // A gate that answers, even with no, starts the count again.
+      yield* Ref.set(gate, Effect.succeed(processRunOutput(1)));
+      yield* nextSlot;
+
+      yield* Ref.set(gate, Effect.succeed(timedOut));
+      for (let skipped = 0; skipped < 3; skipped++) yield* nextSlot;
+      expect(yield* Ref.get(prompts)).toEqual([]);
+      yield* nextSlot;
+      const note =
+        "T3 Code: this task's gate script failed 4 times in a row, so this run started without it. Last error: Gate script timed out after 60 seconds.";
+      expect(yield* Ref.get(prompts)).toEqual([`${input.prompt}\n\n${note}`]);
+
+      // Once: the next three are skipped again.
+      for (let skipped = 0; skipped < 3; skipped++) yield* nextSlot;
+      expect(yield* Ref.get(prompts)).toHaveLength(1);
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("a gate an agent set runs in the folder it was set for and nowhere else", () =>
+  Effect.gen(function* () {
+    const { layer, gateCwds, nextSlot } = yield* gatedWorld();
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const original = yield* decodeInput(gatedInput);
+      const checked = yield* service.agentGate(original);
+      expect(checked.change?.place).toEqual({ threadId: null, folder: "/repo" });
+      const { task } = yield* service.upsert(original, checked);
+      yield* nextSlot;
+      expect(yield* Ref.get(gateCwds)).toEqual(["/repo"]);
+
+      // An app that does not know gate scripts moves the task and says nothing about the script.
+      const { gateScript: _, ...withoutGate } = original;
+      const moved = {
+        ...withoutGate,
+        id: task.id,
+        workspaceStrategy: { type: "existing_worktree", worktreePath: "/elsewhere" } as const,
+      };
+      yield* service.upsert(moved);
+      expect((yield* nextSlot).lastRunError).toContain("was set for /repo");
+      expect(yield* Ref.get(gateCwds)).toEqual(["/repo"]);
+
+      // A person who saves the script there makes it theirs.
+      yield* service.upsert({ ...moved, gateScript: "./check.sh" });
+      yield* nextSlot;
+      expect(yield* Ref.get(gateCwds)).toEqual(["/repo", "/elsewhere"]);
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("an agent's save does not carry a script that changed after it was checked", () =>
+  Effect.gen(function* () {
+    const { layer } = yield* gatedWorld();
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const { gateScript: _, ...original } = yield* decodeInput(gatedInput);
+      const { task } = yield* service.upsert(original);
+      const checked = yield* service.agentGate({ ...original, id: task.id });
+      yield* service.upsert({ ...original, id: task.id, gateScript: "./person.sh" });
+      const error = yield* service
+        .upsert({ ...original, id: task.id, prompt: "Agent's" }, checked)
+        .pipe(Effect.flip);
+      expect(error.message).toContain("gate script changed meanwhile");
+      expect((yield* service.list()).tasks[0]).toMatchObject({
+        prompt: input.prompt,
+        gateScript: "./person.sh",
+      });
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("an administrator who turns project commands off turns agents' gates off too", () =>
+  Effect.gen(function* () {
+    const { layer, gateCwds, nextSlot } = yield* gatedWorld({
+      schemaVersion: 1,
+      organization: "Example Corp",
+      limits: { worktreeLayoutCommands: false },
+    });
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const original = yield* decodeInput(gatedInput);
+      const refused = yield* service.agentGate(original).pipe(Effect.flip);
+      expect(refused.message).toContain("Example Corp");
+      // One set before the policy came stops too.
+      yield* service.upsert(original, {
+        was: null,
+        change: { script: "./check.sh", place: { threadId: null, folder: "/repo" } },
+      });
+      expect((yield* nextSlot).lastRunError).toContain("Example Corp");
+      expect(yield* Ref.get(gateCwds)).toEqual([]);
+    }).pipe(Effect.provide(layer));
   }),
 );
