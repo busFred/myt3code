@@ -231,7 +231,7 @@ export const resolveMirrorVersion = Effect.fn("cli.update.resolve_mirror")(funct
 });
 
 /** The commit release `version` was built from, from its BUILD asset; undefined for older releases. */
-const fetchReleaseBuild = Effect.fn("cli.update.fetch_release_build")(function* (
+export const fetchReleaseBuild = Effect.fn("cli.update.fetch_release_build")(function* (
   version: string,
   releaseBaseUrl: string | undefined,
 ) {

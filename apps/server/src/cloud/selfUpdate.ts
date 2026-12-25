@@ -76,6 +76,10 @@ export class ServerSelfUpdate extends Context.Service<
       requestId: string,
       onHandoffAccepted?: () => Effect.Effect<void>,
     ) => Effect.Effect<never, ServerSelfUpdateError>;
+    /** Runs `effect` while no server update can start; fails at once while one is running. */
+    readonly exclusive: <A, E, R>(
+      effect: Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E | ServerSelfUpdateError, R>;
   }
 >()("t3/cloud/selfUpdate/ServerSelfUpdate") {}
 
@@ -357,6 +361,17 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
 
   return ServerSelfUpdate.of({
     update,
+    exclusive: Effect.fn("ServerSelfUpdate.exclusive")((effect) =>
+      Effect.acquireUseRelease(
+        Ref.getAndSet(installing, true).pipe(
+          Effect.flatMap((busy) =>
+            busy ? failWith("An update is already in progress on this machine.") : Effect.void,
+          ),
+        ),
+        () => effect,
+        () => Ref.set(installing, false),
+      ),
+    ),
     commitDesktopUpdate: Effect.fn("ServerSelfUpdate.commitDesktopUpdate")(
       function (requestId, onHandoffAccepted) {
         return desktopAppUpdate.commit(requestId, onHandoffAccepted);
