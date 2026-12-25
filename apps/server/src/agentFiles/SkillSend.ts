@@ -94,6 +94,8 @@ interface VersionPlace {
   readonly file: string;
   /** The marketplace file's entry; null for a plugin's own file. */
   readonly entry: string | null;
+  /** False for a link, or a file behind one: writing to it could change something else. */
+  readonly isOwnFile: boolean;
 }
 interface FoundPlugin extends ListedPlugin {
   readonly versionPlace: VersionPlace | null;
@@ -109,6 +111,7 @@ interface Found {
   readonly plugins: ReadonlyArray<FoundPlugin>;
   readonly commits: number;
   readonly commitFiles: ReadonlyArray<string>;
+  readonly moreCommitFiles: number;
   readonly state: string;
 }
 interface Pointer {
@@ -117,6 +120,7 @@ interface Pointer {
   readonly isSavedHere: boolean;
   readonly count: number;
   readonly files: ReadonlyArray<string>;
+  readonly moreFiles: number;
 }
 
 const isBelow = (path: string, folder: string) =>
@@ -289,6 +293,10 @@ const make = Effect.gen(function* () {
       onlyLine(upstream).split("\0");
     return { head, headRef, upstreamRemote, upstreamRef, upstreamHere };
   });
+
+  /** Whether `target`, below a real folder, is a file there and nothing on the way is a link. */
+  const isOwnFile = (target: string) =>
+    Effect.promise(async () => (await orNull(NodeFSP.realpath(target))) === target);
 
   /** `inside` is the branch the outer repository names for it, if any. */
   const describe = Effect.fn("SkillSend.describe")(function* (
@@ -543,6 +551,7 @@ const make = Effect.gen(function* () {
           isSavedHere,
           count: yield* count(place, `${since}..${next}`),
           files: newFiles.slice(0, MAX_FILES).map((file) => `${below}/${file}`),
+          moreFiles: Math.max(0, newFiles.length - MAX_FILES),
         },
       });
     }
@@ -559,7 +568,7 @@ const make = Effect.gen(function* () {
       const holder = inner.find((repository) => isBelow(plugin.folder, repository.path));
       const ownFile = pluginFile(plugin.folder);
       const ownText = yield* textAt(at(folder, ownFile));
-      const versionPlace: VersionPlace | null =
+      const place: Omit<VersionPlace, "isOwnFile"> | null =
         ownText !== null && readVersion(ownText, null) !== undefined
           ? {
               inner: holder?.path ?? null,
@@ -569,6 +578,12 @@ const make = Effect.gen(function* () {
           : readVersion(manifestText ?? "", plugin.name) === undefined
             ? null
             : { inner: null, file: MARKETPLACE_FILE, entry: plugin.name };
+      const versionPlace: VersionPlace | null = place && {
+        ...place,
+        isOwnFile: yield* isOwnFile(
+          at(folder, place.inner === null ? place.file : `${place.inner}/${place.file}`),
+        ),
+      };
       let version: FoundPlugin["version"] = null;
       if (versionPlace !== null) {
         const repository = versionPlace.inner === null ? outer : (holder ?? outer);
@@ -625,7 +640,13 @@ const make = Effect.gen(function* () {
         isPartlyStaged,
         ...(pointer === undefined
           ? {}
-          : { newCommits: { count: pointer.count, files: pointer.files } }),
+          : {
+              newCommits: {
+                count: pointer.count,
+                files: pointer.files,
+                moreFiles: pointer.moreFiles,
+              },
+            }),
       });
     }
     return {
@@ -637,6 +658,7 @@ const make = Effect.gen(function* () {
       plugins,
       commits,
       commitFiles: commitFiles.slice(0, MAX_FILES),
+      moreCommitFiles: Math.max(0, commitFiles.length - MAX_FILES),
       state: stateOf([
         ...[outer, ...inner].flatMap(({ head, headRef, pushed }) => [head, headRef, pushed]),
         ...plugins.flatMap(({ name, version }) => [name, version?.now, version?.next]),
@@ -652,10 +674,15 @@ const make = Effect.gen(function* () {
     if (apart !== undefined) {
       return `The repo has ${apart.ahead} commits that ${found.host} doesn't have, and ${found.host} has ${apart.behind} that it doesn't have. Bring them together in a terminal first.`;
     }
-    const stuck = found.plugins.find(
-      ({ name, version, goesAlong }) =>
-        version?.next === null && (goesAlong || found.files.some((file) => file.plugin === name)),
+    const isGoing = ({ name, goesAlong }: FoundPlugin) =>
+      goesAlong || found.files.some((file) => file.plugin === name);
+    const linked = found.plugins.find(
+      (plugin) => plugin.versionPlace?.isOwnFile === false && isGoing(plugin),
     );
+    if (linked !== undefined) {
+      return `The version of ${linked.name} is in a file that is a link or behind one (${linked.versionPlace?.file}), so it can't be raised. Put a file of its own there first.`;
+    }
+    const stuck = found.plugins.find((plugin) => plugin.version?.next === null && isGoing(plugin));
     return stuck === undefined
       ? null
       : `The version of ${stuck.name}, ${stuck.version?.now}, doesn't end in a number. Give it a new one yourself first.`;
@@ -755,7 +782,9 @@ const make = Effect.gen(function* () {
       const text = (yield* textAt(target)) ?? "";
       if (readVersion(text, versionPlace.entry) === version.next) continue;
       const after =
-        version.next === null ? null : withVersion(text, versionPlace.entry, version.next);
+        version.next === null || !(yield* isOwnFile(target))
+          ? null
+          : withVersion(text, versionPlace.entry, version.next);
       if (after === null) {
         yield* lowerAgain([...raisedFiles.values()]);
         return yield* fail("not_sent", `The version of ${name} can't be raised. Nothing was sent.`);
@@ -1207,6 +1236,7 @@ const make = Effect.gen(function* () {
         })),
         commits: found.commits,
         commitFiles: found.commitFiles,
+        moreCommitFiles: found.moreCommitFiles,
         state: found.state,
       };
     }),

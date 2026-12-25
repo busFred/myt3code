@@ -84,6 +84,10 @@ const makeHome = Effect.fn(function* (template?: string) {
       .makeDirectory(path.dirname(at(file)), { recursive: true })
       .pipe(Effect.andThen(fs.writeFileString(at(file), contents)), Effect.orDie);
   const text = (file: string) => fs.readFileString(at(file)).pipe(Effect.orDie);
+  const link = (to: string, file: string) =>
+    fs
+      .makeDirectory(path.dirname(at(file)), { recursive: true })
+      .pipe(Effect.andThen(fs.symlink(at(to), at(file))), Effect.orDie);
   const exists = (file: string) => fs.exists(at(file)).pipe(Effect.orDie);
   const hook = (name: string, script: string, repository = "repo/.git") =>
     put(`${repository}/hooks/${name}`, `#!/bin/sh\n${script}\n`).pipe(
@@ -162,7 +166,7 @@ const makeHome = Effect.fn(function* (template?: string) {
     yield* files.write({ path: at(`repo/${file}`), contents, previousContents });
   });
   yield* server(({ files }) => files.linkRepository({ folder: at("repo") }));
-  return { home, folder: at("repo"), git, put, text, exists, hook, save, server };
+  return { home, folder: at("repo"), git, put, text, link, exists, hook, save, server };
 });
 
 const withHome = <A, E>(
@@ -381,7 +385,7 @@ it.live("sends commits someone made in an inner repository only when they were t
           check.files.find(({ path }) => path === "plugins/inner"),
           {
             editedHere: false,
-            newCommits: { count: 1, files: ["plugins/inner/skills/agent.md"] },
+            newCommits: { count: 1, files: ["plugins/inner/skills/agent.md"], moreFiles: 0 },
           },
         );
         const before = yield* git("inner.git", "rev-parse", "main");
@@ -539,6 +543,51 @@ it.live("keeps a commit reachable, and shows what it holds before it goes along"
           "",
         );
         assert.strictEqual(yield* text(`repo/${ALPHA}`), "one, better\n");
+      }),
+    ),
+  ),
+);
+
+it.live("writes no version through a link", () =>
+  withHome(({ folder, git, put, text, link, save, server }) =>
+    server(({ send, files }) =>
+      Effect.gen(function* () {
+        const place = "plugins/alpha/.claude-plugin/plugin.json";
+        yield* put("outside.json", PLUGIN);
+        yield* git("repo", "rm", "--quiet", place);
+        yield* link("outside.json", `repo/${place}`);
+        yield* git("repo", "add", place);
+        yield* git("repo", "commit", "--quiet", "--message=link");
+        yield* git("repo", "push", "--quiet");
+        yield* save(files, ALPHA, "one, better\n");
+        const check = yield* send.check({ folder });
+        assert.include(check.blocked, place);
+        assert.strictEqual(yield* failureOf(send.send({ folder, ...ticked(check) })), "blocked");
+        assert.strictEqual(yield* text("outside.json"), PLUGIN);
+      }),
+    ),
+  ),
+);
+
+it.live("says how many files of earlier commits it does not list", () =>
+  withHome(({ folder, git, put, server }) =>
+    server(({ send }) =>
+      Effect.gen(function* () {
+        for (const place of ["repo", "repo/plugins/inner"]) {
+          yield* Effect.forEach(
+            Array.from({ length: 503 }, (_, index) => index),
+            (index) => put(`${place}/many/${index}.md`, "x"),
+            { concurrency: 20 },
+          );
+          yield* git(place, "add", "many");
+          yield* git(place, "commit", "--quiet", "--message=many", "--", "many");
+        }
+        const check = yield* send.check({ folder });
+        assert.lengthOf(check.commitFiles, 500);
+        assert.strictEqual(check.moreCommitFiles, 3);
+        const inner = check.files.find(({ path }) => path === "plugins/inner")?.newCommits;
+        assert.lengthOf(inner?.files ?? [], 500);
+        assert.strictEqual(inner?.moreFiles, 3);
       }),
     ),
   ),

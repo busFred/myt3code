@@ -3,6 +3,8 @@ import {
   PluginName,
   PluginUpdated,
   type PluginUpdateResult,
+  type SkillSendCheck,
+  type SkillSendFile,
   type SkillSendResult,
 } from "@t3tools/contracts";
 import { compareSemverVersions } from "@t3tools/shared/semver";
@@ -32,6 +34,8 @@ export type SendMachine = typeof SendMachine.Type;
  * which finishes it: no machine is ever told by another one to run something.
  */
 export const OpenSend = Schema.Struct({
+  /** Tells an answer to an earlier send of the repository apart. Older versions stored none. */
+  id: Schema.optionalKey(Schema.String),
   marketplace: Schema.String,
   source: EnvironmentId,
   folder: Schema.String,
@@ -43,6 +47,8 @@ export const OpenSend = Schema.Struct({
   /** The ticked files, by which an answer that got lost is found out again. */
   files: Schema.Array(Schema.Struct({ path: Schema.String, id: Schema.String })),
   plugins: Schema.Array(SentPlugin),
+  /** Those an earlier send pushed that machines still wait for, with the versions it pushed. */
+  owed: Schema.optionalKey(Schema.Array(SentPlugin)),
   machines: Schema.Array(SendMachine),
 });
 export type OpenSend = typeof OpenSend.Type;
@@ -56,9 +62,11 @@ export const openSendsStore = stored(
 export const findSend = (sends: ReadonlyArray<OpenSend>, marketplace: string) =>
   sends.find((send) => send.marketplace === marketplace);
 
-/** Machines that get the update by themselves later. */
+/** Machines that get an update by themselves later; of a refused send, one an earlier send owes. */
 export const waitingMachines = (send: OpenSend) =>
-  send.phase === "pushed" ? send.machines.filter(({ state }) => state === "waiting") : [];
+  send.phase === "sending"
+    ? []
+    : send.machines.filter(({ state, plugins }) => state === "waiting" && plugins.length > 0);
 
 export const isOpen = (send: OpenSend) =>
   send.phase === "sending" || waitingMachines(send).length > 0;
@@ -77,11 +85,23 @@ const withEarlier = (
  */
 export function startedSend(
   sends: ReadonlyArray<OpenSend>,
-  next: Omit<OpenSend, "phase" | "error" | "machines">,
+  next: Omit<OpenSend, "phase" | "error" | "machines" | "owed">,
   machines: ReadonlyArray<Pick<SendMachine, "environmentId" | "label">>,
 ): ReadonlyArray<OpenSend> {
   const before = findSend(sends, next.marketplace);
-  const unfinished = before?.machines ?? [];
+  // Nobody learned how that one ended. Asking for what it may have pushed does no harm.
+  const unknown = before?.phase === "sending" ? before.plugins.map(({ name }) => name) : [];
+  const unfinished = (before?.machines ?? []).map((machine) => ({
+    ...machine,
+    plugins: [...new Set([...(machine.state === "done" ? [] : machine.plugins), ...unknown])],
+  }));
+  const owed =
+    before?.phase === "sending"
+      ? withEarlier(
+          before.owed ?? [],
+          before.plugins.map(({ name }) => ({ name, version: null })),
+        )
+      : (before?.plugins ?? []);
   const known = new Set(machines.map(({ environmentId }) => environmentId));
   return [
     ...sends.filter((send) => send !== before),
@@ -89,14 +109,15 @@ export function startedSend(
       ...next,
       phase: "sending",
       error: null,
-      plugins: withEarlier(next.plugins, before?.plugins ?? []),
+      plugins: withEarlier(next.plugins, owed),
+      owed,
       machines: machines
         .map(({ environmentId, label }): SendMachine => {
           const earlier = unfinished.find((machine) => machine.environmentId === environmentId);
           return {
             environmentId,
             label,
-            plugins: earlier === undefined || earlier.state === "done" ? [] : earlier.plugins,
+            plugins: earlier?.plugins ?? [],
             state: "waiting",
             updated: [],
             detail: null,
@@ -118,9 +139,13 @@ export function pushedSend(
   result: Pick<SkillSendResult, "host" | "plugins">,
 ): OpenSend {
   const names = result.plugins.map(({ name }) => name);
+  // Whatever a machine answered before, it has not updated since this push.
   const machines = send.machines.map((machine) => ({
     ...machine,
     plugins: [...new Set([...machine.plugins, ...names])],
+    state: "waiting" as const,
+    updated: [],
+    detail: null,
   }));
   const needed = new Set(machines.flatMap(({ plugins }) => plugins));
   return {
@@ -136,6 +161,25 @@ export function pushedSend(
   };
 }
 
+/** Nothing of it was pushed, so only what an earlier send pushed is still to be had. */
+export const refusedSend = (send: OpenSend, error: string): OpenSend => ({
+  ...send,
+  phase: "refused",
+  error,
+  plugins: send.owed ?? send.plugins,
+});
+
+/**
+ * Whether a push whose answer never came did not happen, by what the repository still has. A ticked
+ * file counts by its path: it can have changed again since.
+ */
+export const isStillUnsent = (
+  send: OpenSend,
+  check: Pick<SkillSendCheck, "commits"> & { readonly files: ReadonlyArray<{ path: string }> },
+) =>
+  check.commits > 0 ||
+  send.files.some(({ path }) => check.files.some((file) => file.path === path));
+
 /** The version sent, when this machine has an older one after its update. */
 export function olderThanSent(send: OpenSend, updated: PluginUpdated): string | null {
   const sent = send.plugins.find(({ name }) => name === updated.name)?.version ?? null;
@@ -147,11 +191,20 @@ export function olderThanSent(send: OpenSend, updated: PluginUpdated): string | 
   return order < 0 ? sent : null;
 }
 
+/**
+ * What a machine answered when it was asked for `asked`. A send that began since is still to be
+ * asked for. A text instead of an answer says why there is none.
+ */
 export function answeredSend(
   send: OpenSend,
+  asked: Pick<OpenSend, "id">,
   environmentId: EnvironmentId,
-  answer: PluginUpdateResult,
+  answer: PluginUpdateResult | string,
 ): OpenSend {
+  if (send.id !== asked.id) return send;
+  if (typeof answer === "string") {
+    return changedMachine(send, environmentId, { state: "failed", updated: [], detail: answer });
+  }
   const { plugins, detail } = answer;
   const isFailed = plugins.some(
     (plugin) =>
@@ -173,7 +226,9 @@ export function answeredSend(
  */
 export function leftSend(send: OpenSend): OpenSend | null {
   if (send.phase !== "refused") return isOpen(send) ? send : null;
-  const machines = send.machines.filter(({ plugins }) => plugins.length > 0);
+  const machines = send.machines.filter(
+    ({ state, plugins }) => state !== "done" && plugins.length > 0,
+  );
   return machines.length === 0 ? null : { ...send, phase: "pushed", error: null, machines };
 }
 
@@ -223,14 +278,49 @@ export function suggestedMessage(
   return resolve(msg`Update ${{ plugins: [...plugins].join(", ") }}`);
 }
 
+type PlacedFile = Pick<SkillSendFile, "path" | "plugin" | "inPlugin">;
+
 /** `orchestra / delegate / SKILL.md`: a plugin's skills folder says nothing. */
-export const shownPath = (file: {
-  readonly path: string;
-  readonly plugin?: string;
-  readonly inPlugin?: string;
-}) =>
-  file.plugin === undefined
-    ? file.path.split("/").join(" / ")
-    : [file.plugin, ...(file.inPlugin ?? "").replace(/^skills\//, "").split("/")]
-        .filter(Boolean)
-        .join(" / ");
+const shortPath = ({ path, plugin, inPlugin = "" }: PlacedFile) =>
+  plugin === undefined
+    ? path.split("/").join(" / ")
+    : [plugin, ...inPlugin.replace(/^skills\//, "").split("/")].filter(Boolean).join(" / ");
+
+/** How to show each file of a list, by its path. Those that would look the same show all of it. */
+export function shownPaths(files: ReadonlyArray<PlacedFile>): ReadonlyMap<string, string> {
+  const counts = new Map<string, number>();
+  for (const file of files) {
+    const short = shortPath(file);
+    counts.set(short, (counts.get(short) ?? 0) + 1);
+  }
+  return new Map(
+    files.map((file) => {
+      const short = shortPath(file);
+      return [file.path, counts.get(short) === 1 ? short : file.path];
+    }),
+  );
+}
+
+/** What there is to know about a file before it is sent, also when it goes along by itself. */
+export function fileNote(
+  file: SkillSendFile,
+  versionOf: string | undefined,
+  resolve: MessageResolver,
+): string {
+  const { change, newCommits, editedHere, isPartlyStaged } = file;
+  return [
+    ...(change === "deleted" ? [resolve(msg`deleted`)] : []),
+    ...(newCommits === undefined
+      ? []
+      : [
+          newCommits.count === 1
+            ? resolve(msg`1 new commit`)
+            : resolve(msg`${{ count: newCommits.count }} new commits`),
+        ]),
+    editedHere ? resolve(msg`edited here`) : resolve(msg`changed outside T3 Code`),
+    ...(isPartlyStaged ? [resolve(msg`partly staged in Git, so it can't be sent`)] : []),
+    ...(versionOf === undefined
+      ? []
+      : [resolve(msg`goes along: it holds the version of ${{ name: versionOf }}`)]),
+  ].join(", ");
+}
