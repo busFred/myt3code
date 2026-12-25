@@ -49,6 +49,7 @@ import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoo
 import { DesktopHostRequestNotice } from "../components/cloud/HostRequests";
 import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
 import { LinkedEnvironmentAutoAdd } from "../components/LinkedEnvironmentAutoAdd";
+import { SendCoordinator } from "../settingsWindow/agentFiles/send/SendCoordinator";
 import { MachinesCoordinator } from "../settingsWindow/machines/MachinesCoordinator";
 import { ChatGptWelcomeCoordinator } from "../components/settings/ChatGptWelcomeCoordinator";
 import { ThemeEditorHost } from "../components/settings/ThemeEditorHost";
@@ -220,6 +221,7 @@ function RootRouteBranch() {
         <WorktreeLayoutApprovalDialogHost />
         <CustomSnoozeDialogHost />
         <MachinesCoordinator />
+        <SendCoordinator />
         <Outlet />
         <ThemeEditorHost />
       </>
