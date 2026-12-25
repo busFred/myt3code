@@ -267,7 +267,7 @@ function UsageLimitsList({
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {provider.url ? <ManageUsage url={provider.url} /> : null}
-          <LimitsWindowButton size="icon-xs" />
+          <LimitsWindowButton />
         </div>
       </div>
       {provider.info ? (

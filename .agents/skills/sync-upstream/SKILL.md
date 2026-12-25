@@ -187,13 +187,15 @@ vp test run apps/web/src/settingsWindow/registry.test.ts apps/web/src/settingsWi
 grep -n 'beforeLoad: redirectSettingsEntry' apps/web/src/routes/_chat.settings.tsx
 ```
 
-**Usage limits have a small window of their own,** one line per account and nothing else: no chart, no
-pace, no pooled total. It shows the same numbers as Usage → Limits. Expect passing tests and five
-lines: three buttons, the palette and the shortcut:
+**Usage limits are one table,** one line per account: no chart, no pace, no pooled total. Usage → Limits
+and the small limits window show the same `LimitsTable`; upstream's pooled bars in
+`UsageLimitsPooled.tsx` stay out. New things upstream adds to those bars go into the table or are left
+out. The Usage page has no button for the window. Expect passing tests and five lines: two uses of the
+table, the button in the card over the usage icon, the palette and the shortcut:
 
 ```bash
 vp test run apps/web/src/limitsWindow/limitGroups.test.ts
-git grep -nE '<LimitsWindowButton|action:limits-window|"usage.openLimitsWindow": \(' -- apps/web/src
+git grep -nE '<LimitsTable$|<LimitsTable |<LimitsWindowButton|action:limits-window|"usage.openLimitsWindow": \(' -- apps/web/src
 ```
 
 **Messages name a setting, not its place:** upstream's texts say "Settings → Labs", which is wrong here

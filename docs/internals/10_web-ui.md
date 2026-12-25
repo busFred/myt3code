@@ -227,7 +227,7 @@ browser tab. It does not depend on the main window, which can reload, sleep or h
 ## The limits window
 
 Every account's usage limits, one line each, in a page of its own at `/limits-window`
-([`limitsWindow`](../../apps/web/src/limitsWindow)).
+([`limitsWindow`](../../apps/web/src/limitsWindow)). Usage → Limits shows the same table.
 
 - It is built like the settings window, not as a window the main page draws, so it keeps working while
   the main window sleeps or hides. Both use

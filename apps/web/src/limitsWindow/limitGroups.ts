@@ -230,7 +230,7 @@ function sourceGroups(
   const failed = new Map<string, LimitGroup>();
   for (const presentation of presentations.values()) {
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
-      if (!source.error || source.accounts.length > 0 || source.quotaAccounts?.length) continue;
+      if (source.accounts.length > 0 || source.quotaAccounts?.length) continue;
       const name = presentation.entry.target.label;
       const key = `${name}:${source.id}`;
       failed.set(key, {
@@ -238,7 +238,18 @@ function sourceGroups(
         label: source.label,
         heads: [],
         lines: [
-          { key, name, cells: [{ key: "", label: "", remaining: null, reason: source.error }] },
+          {
+            key,
+            name,
+            cells: [
+              {
+                key: "",
+                label: "",
+                remaining: null,
+                reason: source.error ?? m(msg("No accounts reported.")),
+              },
+            ],
+          },
         ],
       });
     }
