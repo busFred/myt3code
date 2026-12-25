@@ -116,7 +116,9 @@ updating the check here, not skipping it.
 
 **One machine list, driven by the owner's app:** no server decides who belongs to "My machines",
 and only the client that started a removal finishes it by itself. A machine is the owner's only
-once they confirmed it on that device, never because it gives the app every right. Expect both
+once they confirmed it, never because it gives the app every right. Once on one device is enough: the
+desktop app on another computer follows the list its own computer holds, and a browser never does.
+Computers are always listed; phones and other sign-ins are folded away. Expect both
 files, the rule, and no route or RPC in the server that names a machine list. While other machines are
 known and no list is confirmed, every settings page says that nothing is shared (`MineNotice`), also
 after "Not now", and ⋯ stays beside each setting. Expect a passing test:

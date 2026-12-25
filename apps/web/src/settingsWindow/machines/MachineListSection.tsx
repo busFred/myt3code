@@ -1,19 +1,19 @@
 import { useAtomValue } from "@effect/atom-react";
-import { mSource, msg, T, useGT, useMessages } from "gt-react";
+import { mSource, msg, part, plural, T, useGT, useMessages } from "gt-react";
 
 import { useEnvironments } from "~/state/environments";
 import { resolveServerConfigVersionMismatch } from "~/versionSkew";
 
 import { useSettingsWindowLocation } from "../location";
 import { ButtonControl } from "../ui/controls";
-import { ListRow } from "../ui/ListRow";
+import { FoldedRows, ListRow } from "../ui/ListRow";
 import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
-import { isStrayLink } from "./machineList";
+import { type ClientRow, isStrayLink } from "./machineList";
 import { type MachineRemoval, removalWaitsFor } from "./machineRemoval";
 import { machineListAtom } from "./machinesState";
 import { markAsked, mineStore, removalStore } from "./machinesStore";
-import { type NamedMachine, notAskedAtom } from "./otherMachines";
+import { type NamedMachine, notAskedAtom, notMineAtom } from "./otherMachines";
 import { removedMachinesAtom, removingAtom, sharedRemovalsAtom, takenBackAtom } from "./removing";
 import type { SharedRemoval } from "./sharedRemovals";
 
@@ -56,31 +56,33 @@ export function MachineListSection() {
     on: online,
     label: online ? gt`Online` : gt`Offline`,
   });
+  const clients = rows.flatMap((row) => (row.type === "client" ? [row] : []));
+  const isThisClient = (row: ClientRow) => row.device.thisClient;
+  const otherClients = clients.filter((row) => !isThisClient(row));
+  const clientRow = (row: ClientRow) => (
+    <ListRow
+      key={row.device.id}
+      name={row.device.name}
+      dot={status(row.online || row.device.thisClient)}
+      detail={
+        row.device.thisClient
+          ? row.device.phone
+            ? gt`This phone`
+            : gt`This browser`
+          : row.limited
+            ? gt`Limited`
+            : row.device.via !== null
+              ? gt`Came in through ${{ machine: row.device.via }}`
+              : undefined
+      }
+      onOpen={() => openScreen("client", row.device.id)}
+    />
+  );
   return (
     <>
       <div className="h-3" />
       {rows.map((row) => {
-        if (row.type === "client") {
-          return (
-            <ListRow
-              key={row.device.id}
-              name={row.device.name}
-              dot={status(row.online || row.device.thisClient)}
-              detail={
-                row.device.thisClient
-                  ? row.device.phone
-                    ? gt`This phone`
-                    : gt`This browser`
-                  : row.limited
-                    ? gt`Limited`
-                    : row.device.via !== null
-                      ? gt`Came in through ${{ machine: row.device.via }}`
-                      : undefined
-              }
-              onOpen={() => openScreen("client", row.device.id)}
-            />
-          );
-        }
+        if (row.type === "client") return null;
         if (removing.has(row.environmentId)) return null;
         const config = presentationById.get(row.environmentId)?.serverConfig;
         return (
@@ -94,7 +96,7 @@ export function MachineListSection() {
                 : removed.has(row.environmentId)
                   ? gt`Removed`
                   : mine !== null && row.saved && !mine.includes(row.environmentId)
-                    ? gt`Not one of yours`
+                    ? gt`Not marked as yours`
                     : !row.saved
                       ? gt`Not connected here`
                       : resolveServerConfigVersionMismatch(config, m) !== null
@@ -105,6 +107,7 @@ export function MachineListSection() {
           />
         );
       })}
+      {clients.filter(isThisClient).map(clientRow)}
       {strays.map((name) => (
         <ListRow
           key={`link:${name}`}
@@ -132,6 +135,9 @@ export function MachineListSection() {
         />
       ))}
       <ConfirmMineRow />
+      <FoldedRows label={<T>Phones and other sign-ins</T>} count={otherClients.length}>
+        {otherClients.map(clientRow)}
+      </FoldedRows>
     </>
   );
 }
@@ -184,7 +190,26 @@ function ConfirmMineRow() {
   const mine = useAtomValue(mineStore.atom);
   const open = useAtomValue(notAskedAtom);
   const isNew = useNewMachinesText(open);
-  if (open.length === 0) return null;
+  const others = useAtomValue(notMineAtom);
+  if (open.length === 0) {
+    return others.length === 0 ? null : (
+      <Row
+        name={gt`${plural(
+          { count: others.length },
+          {
+            one: part`${{ count: others.length }} machine is not marked as yours`,
+            other: part`${{ count: others.length }} machines are not marked as yours`,
+          },
+        )}`}
+        help={<T>They get none of your settings. Tick the ones that are yours.</T>}
+        control={
+          <ButtonControl onClick={() => openScreen("confirm")}>
+            <T>Look through</T>
+          </ButtonControl>
+        }
+      />
+    );
+  }
   return (
     <Row
       name={mine === null ? gt`These are my machines` : isNew.title}
