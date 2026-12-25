@@ -6,6 +6,7 @@ import { userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../test/render";
 
 const clone = vi.hoisted(() => vi.fn());
+const newThread = vi.hoisted(() => vi.fn());
 const snapshots = vi.hoisted(() => vi.fn<() => ReadonlyArray<ProjectCloneSnapshot>>());
 
 vi.mock(import("../lib/addProjectToMachine"), async (original) => ({
@@ -80,7 +81,7 @@ vi.mock(import("../state/projects"), async (original) => {
 });
 vi.mock(import("../hooks/useHandleNewThread"), async (original) => ({
   ...(await original()),
-  useNewThreadHandler: (() => () => undefined) as never,
+  useNewThreadHandler: (() => newThread) as never,
 }));
 vi.mock(import("../hooks/useAddProjectTargets"), async (original) => ({
   ...(await original()),
@@ -132,5 +133,41 @@ describe("AddProjectToMachineDialog", () => {
     await act(() => ready.resolve(projectId));
     await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
     expect(onReady).toHaveBeenCalledWith(scopeProjectRef(targetEnvironmentId, projectId));
+  });
+
+  it("frees the window while a mentioned project is cloned, and starts no chat", async () => {
+    project.setup(PROJECT);
+    newThread.mockClear();
+    const targetEnvironmentId = EnvironmentId.make("environment-2");
+    const open = (onEnd: () => void) =>
+      openAddProjectToMachine({
+        projectRef,
+        targetEnvironmentId,
+        inBackground: { reason: "Only on the other one.", onEnd },
+      });
+    await using screen = await render(<AddProjectToMachineDialogHost />);
+
+    const cancelled = vi.fn();
+    await act(() => open(cancelled));
+    await screen.getByRole("textbox", { name: /^Folder on/ }).fill("/checkout");
+    await userEvent.keyboard("{Escape}");
+    expect(cancelled.mock.calls).toEqual([[null]]);
+
+    const finished = Promise.withResolvers<ProjectId>();
+    clone.mockImplementationOnce((_input, options) => {
+      options.onStarted("/checkout");
+      return finished.promise;
+    });
+    const ended = vi.fn();
+    await act(() => open(ended));
+    await screen.getByRole("textbox", { name: /^Folder on/ }).fill("/checkout");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    expect(ended).not.toHaveBeenCalled();
+    await act(() => finished.resolve(ProjectId.make("cloned-project")));
+    await vi.waitFor(() =>
+      expect(ended.mock.calls).toEqual([[{ cwd: "/checkout", subdirectory: "" }]]),
+    );
+    expect(newThread).not.toHaveBeenCalled();
   });
 });
