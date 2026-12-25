@@ -51,13 +51,11 @@ import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Exit from "effect/Exit";
-import * as FileSystem from "effect/FileSystem";
 import * as FiberMap from "effect/FiberMap";
 import * as Duration from "effect/Duration";
 import * as Metric from "effect/Metric";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
@@ -113,7 +111,7 @@ import {
   decodePendingRequest,
   dedupeError,
 } from "./webhookDedupe.ts";
-import { changedGateFiles, readGateFiles } from "./gateFiles.ts";
+import { gateFile, readGateDigest } from "./gateFile.ts";
 import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookFilter.ts";
 import { constantTimeEquals, verifyWebhookSignature } from "./webhookVerification.ts";
 import { withLocalTracing } from "@t3tools/shared/relayTracing";
@@ -312,12 +310,26 @@ function taskDestination(
 const GatePlace = Schema.Struct({
   threadId: Schema.NullOr(ThreadId),
   folder: Schema.String,
-  /** The files the script names, as they were when a person approved it; absent in Full access. */
-  files: Schema.optionalKey(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
+  /** What `gateFile` held when a person approved the script; absent in Full access. */
+  digest: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 type GatePlace = typeof GatePlace.Type;
 const encodeGatePlace = Schema.encodeSync(Schema.fromJsonString(GatePlace));
 const decodeGatePlace = Schema.decodeUnknownOption(Schema.fromJsonString(GatePlace));
+
+/** A task that made its own thread keeps the folder its script was set for. */
+const madeOwnThread = (place: GatePlace, threadId: ThreadId | null) =>
+  place.threadId === null && threadId !== null;
+
+/**
+ * The scripts agents took off a task or replaced, with their places. A form opened before that
+ * sends the old text back, which must not make it the person's own.
+ */
+const RetiredGates = Schema.Array(Schema.Struct({ script: Schema.String, place: Schema.String }));
+type RetiredGates = typeof RetiredGates.Type;
+const encodeRetiredGates = Schema.encodeSync(Schema.fromJsonString(RetiredGates));
+const decodeRetiredGates = Schema.decodeUnknownOption(Schema.fromJsonString(RetiredGates));
+const RETIRED_GATES_KEPT = 20;
 
 const ownWorktree = (strategy: ScheduledTask["workspaceStrategy"]) =>
   strategy.type === "existing_worktree" ? strategy.worktreePath : null;
@@ -379,6 +391,7 @@ interface ScheduledTaskRow {
   readonly gate_script: string | null;
   readonly gate_place_json: string | null;
   readonly gate_failures: number;
+  readonly gates_retired_json: string | null;
   readonly webhook_token: string | null;
   readonly webhook_secret: string | null;
   readonly kept_on_settled_at: string | null;
@@ -485,10 +498,12 @@ export class ScheduledTaskService extends Context.Service<
     readonly subscribeList: () => Stream.Stream<ScheduledTaskListResult, ScheduledTaskError>;
     /**
      * What saving `input` for an agent would do to the task's gate script, for the caller to
-     * check the agent's rights before it passes the answer to `upsert`.
+     * check the agent's rights before it passes the answer to `upsert`. `watch` when a person
+     * will be asked: only then is the file the script runs read, and the script held to it.
      */
     readonly agentGate: (
       input: ScheduledTaskUpsertInput,
+      watch: boolean,
     ) => Effect.Effect<AgentGateSave, ScheduledTaskError>;
     /** Without `agent` a person saves, and a gate script they send is theirs. */
     readonly upsert: (
@@ -800,7 +815,6 @@ export const layer = Layer.effect(
       webhookPolicyBlock !== undefined && task.schedule.type === "webhook"
         ? { ...task, blockedByPolicy: webhookPolicyBlock }
         : task;
-    const fileServices = yield* Effect.context<FileSystem.FileSystem | Path.Path | Digest.Digest>();
     // The one policy that turns off commands T3 Code runs for a project covers an agent's too.
     const agentGatePolicyOrganization = ManagedPolicy.deniedBy(
       managedPolicy,
@@ -868,6 +882,7 @@ export const layer = Layer.effect(
         gate_script,
         gate_place_json,
         gate_failures,
+        gates_retired_json,
         webhook_token,
         webhook_secret,
         kept_on_settled_at,
@@ -920,6 +935,7 @@ export const layer = Layer.effect(
         gate_script,
         gate_place_json,
         gate_failures,
+        gates_retired_json,
         webhook_token,
         webhook_secret,
         kept_on_settled_at,
@@ -947,6 +963,10 @@ export const layer = Layer.effect(
         pendingMessageId: row.pending_outcome_message_id,
         gatePlaceJson: row.gate_place_json,
         gateFailures: row.gate_failures,
+        retiredGates: Option.getOrElse(
+          decodeRetiredGates(row.gates_retired_json),
+          (): RetiredGates => [],
+        ),
       };
     });
 
@@ -1007,7 +1027,11 @@ export const layer = Layer.effect(
         readonly secretChanged: boolean;
       },
       keptOnSettledAt: string | null,
-      gate: { readonly placeJson: string | null; readonly was?: AgentGateSave["was"] },
+      gate: {
+        readonly placeJson: string | null;
+        readonly retired: RetiredGates;
+        readonly was?: AgentGateSave["was"];
+      },
     ) =>
       sql<{ task_id: string }>`
         INSERT INTO scheduled_tasks (
@@ -1036,6 +1060,7 @@ export const layer = Layer.effect(
           run_count,
           gate_script,
           gate_place_json,
+          gates_retired_json,
           webhook_token,
           webhook_secret,
           kept_on_settled_at
@@ -1066,6 +1091,7 @@ export const layer = Layer.effect(
           ${task.runCount},
           ${task.gateScript ?? null},
           ${gate.placeJson},
+          ${encodeRetiredGates(gate.retired)},
           ${webhook.token},
           ${webhook.secret},
           ${keptOnSettledAt}
@@ -1109,6 +1135,7 @@ export const layer = Layer.effect(
             THEN scheduled_tasks.gate_failures ELSE 0
           END,
           gate_place_json = excluded.gate_place_json,
+          gates_retired_json = excluded.gates_retired_json,
           kept_on_settled_at = excluded.kept_on_settled_at,
           updated_at = excluded.updated_at,
           -- Keep a next_run_at that a finishing run moved during this save, unless
@@ -1701,9 +1728,6 @@ export const layer = Layer.effect(
       return { cwd, root, bound: thread !== null };
     });
 
-    const gateFiles = (folder: string, script: string) =>
-      readGateFiles(folder, script).pipe(Effect.provideContext(fileServices));
-
     // Passed: exit 0. Skipped: any other exit. An error: the command did not run or finish.
     const checkGate = Effect.fn("ScheduledTaskService.checkGate")(function* (
       task: ScheduledTask,
@@ -1722,21 +1746,16 @@ export const layer = Layer.effect(
       const current = yield* gateFolder(task);
       if (typeof current === "string") return { error: current };
       const { root } = current;
-      // A task that made its own thread keeps the folder its script was set for.
-      const madeOwnThread = place !== null && place.threadId === null && task.threadId !== null;
-      if (place !== null && !madeOwnThread && place.folder !== current.cwd) {
+      if (place !== null && !madeOwnThread(place, task.threadId) && place.folder !== current.cwd) {
         return {
           error: `The gate script was set for ${place.folder}, and the task now works in ${current.cwd}. ${GATE_SET_AGAIN}`,
         };
       }
       const cwd = place?.folder ?? current.cwd;
-      if (place?.files !== undefined) {
-        const changed = changedGateFiles(place.files, yield* gateFiles(cwd, script));
-        if (changed.length > 0) {
-          return {
-            error: `${changed.join(", ")} changed since this gate script was approved. ${GATE_SET_AGAIN}`,
-          };
-        }
+      if (place?.digest !== undefined && place.digest !== (yield* readGateDigest(cwd, script))) {
+        return {
+          error: `${gateFile(script)} changed since this gate script was approved. ${GATE_SET_AGAIN}`,
+        };
       }
       const shell = (yield* HostProcess.isWindows) ? "cmd.exe" : "/bin/sh";
       const runIn = (folder: string) =>
@@ -2636,7 +2655,7 @@ export const layer = Layer.effect(
 
     const agentGate: ScheduledTaskService["Service"]["agentGate"] = Effect.fn(
       "ScheduledTaskService.agentGate",
-    )(function* (input) {
+    )(function* (input, watch) {
       const id =
         input.id ??
         (input.commandId === undefined ? undefined : scheduledTaskIdForCommand(input.commandId));
@@ -2664,17 +2683,21 @@ export const layer = Layer.effect(
       }
       const current = yield* gateFolder(next);
       if (typeof current === "string") return yield* taskError(current);
-      const files = yield* gateFiles(current.cwd, script);
-      const place = Option.getOrNull(decodeGatePlace(placeJson));
-      const runsHere =
-        placeJson === null ||
-        (place !== null &&
-          (place.threadId !== threadId ||
-            (place.folder === current.cwd &&
-              (place.files === undefined || changedGateFiles(place.files, files).length === 0))));
-      if (stays && script === was.script && runsHere) return { was, change: null };
+      const digestIn = (folder: string) =>
+        watch ? readGateDigest(folder, script) : Effect.undefined;
+      if (stays && script === was.script) {
+        const place = Option.getOrNull(decodeGatePlace(placeJson));
+        const stillRuns =
+          place === null
+            ? placeJson === null
+            : (madeOwnThread(place, threadId) || place.folder === current.cwd) &&
+              (place.digest === undefined || place.digest === (yield* digestIn(place.folder)));
+        if (stillRuns) return { was, change: null };
+      }
       if (agentGateBlock !== undefined) return yield* taskError(agentGateBlock);
-      return { was, change: { script, place: { threadId, folder: current.cwd, files } } };
+      const digest = yield* digestIn(current.cwd);
+      const place = { threadId, folder: current.cwd, ...(digest === undefined ? {} : { digest }) };
+      return { was, change: { script, place } };
     });
 
     const upsert: ScheduledTaskService["Service"]["upsert"] = Effect.fn(
@@ -2937,6 +2960,7 @@ export const layer = Layer.effect(
         keptOnSettledAt,
         {
           placeJson,
+          retired: nextRetired,
           ...(agent === undefined ? {} : { was: agent.was }),
         },
       );

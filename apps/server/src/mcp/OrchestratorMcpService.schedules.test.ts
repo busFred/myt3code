@@ -1,3 +1,5 @@
+// oxlint-disable effecttsgo/node-builtin-import -- the expected digest is computed apart from the code under test
+import * as NodeCrypto from "node:crypto";
 import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
@@ -381,15 +383,15 @@ it.effect("an outside client's yes to the real question is no approval", () =>
   }).pipe(withTools()),
 );
 
-it.effect("an approval is for one task, in one folder, with its files as they were", () =>
+it.effect("an approval is for one task, thread and folder, with its file as it was", () =>
   Effect.gen(function* () {
-    yield* seed({ runtimeMode: "auto" });
-    const sessions = yield* McpProviderSessions.McpProviderSessions;
-    yield* sessions.showsApprovalRequests(codex);
     const fileSystem = yield* FileSystem.FileSystem;
     const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-gate-approval-" });
     const other = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-gate-approval-" });
     for (const each of [folder, other]) yield* fileSystem.writeFileString(`${each}/check.sh`, "a");
+    yield* seed({ runtimeMode: "auto", worktreePath: folder });
+    const sessions = yield* McpProviderSessions.McpProviderSessions;
+    yield* sessions.showsApprovalRequests(codex);
     const inFolder = (worktreePath: string) => ({
       gateScript: null,
       threadMode: "new_thread" as const,
@@ -400,7 +402,7 @@ it.effect("an approval is for one task, in one folder, with its files as they we
     const args = { scheduledTaskId: task.id, gateScript: "sh check.sh" };
     const approve = Effect.gen(function* () {
       const asked = yield* save(threadScope, args);
-      expect(asked.question).toContain("if one of these files changes: check.sh.");
+      expect(asked.question).toContain("T3 Code stops it if check.sh changes.");
       expect(asked.question).toContain("can later change any other file");
       yield* sessions.answerApprovalRequests(callerId, asked.question!, true);
       return { action: "accept", state: asked.state };
@@ -408,6 +410,15 @@ it.effect("an approval is for one task, in one folder, with its files as they we
 
     const forTwin = yield* save(threadScope, { ...args, scheduledTaskId: twin.id }, yield* approve);
     expect(forTwin.question).toBeDefined();
+    const unbound = yield* approve;
+    yield* personSaves({
+      id: task.id,
+      ...inFolder(folder),
+      threadMode: "continue",
+      threadId: callerId,
+    });
+    expect((yield* save(threadScope, args, unbound)).question).toContain(folder);
+    yield* personSaves({ id: task.id, ...inFolder(folder) });
     const beforeMove = yield* approve;
     yield* personSaves({ id: task.id, ...inFolder(other) });
     expect((yield* save(threadScope, args, beforeMove)).question).toContain(other);
@@ -417,7 +428,48 @@ it.effect("an approval is for one task, in one folder, with its files as they we
     expect((yield* storedGates).map((gate) => gate.script)).toEqual([null, null]);
 
     expect((yield* save(threadScope, args, yield* approve)).failed).toBe(false);
+    const digest = NodeCrypto.createHash("sha256").update("b").digest("hex");
+    const stored = (yield* storedGates).find((gate) => gate.script !== null);
+    expect(JSON.parse(stored!.place!)).toEqual({ threadId: null, folder: other, digest });
+
+    // The task has made its own thread since; its script still runs, and is compared, in `other`.
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`UPDATE scheduled_tasks SET thread_id = ${callerId}, thread_mode = 'continue'
+      WHERE task_id = ${task.id}`;
+    expect(yield* save(threadScope, args)).toMatchObject({ failed: false, question: undefined });
+    yield* fileSystem.writeFileString(`${other}/check.sh`, "c");
+    expect((yield* save(threadScope, args)).question).toBeDefined();
   }).pipe(Effect.scoped, withTools()),
+);
+
+it.effect.each([
+  [{ runtimeMode: "auto" }, true],
+  [{ runtimeMode: "full-access" }, false],
+  [{ runtimeMode: "auto", interactionMode: "plan" }, false],
+] as const)(
+  "for a caller in %o, reads the script's file only if a person is asked",
+  ([modes, read]) =>
+    Effect.gen(function* () {
+      yield* seed(modes);
+      const schedules = yield* Schedules.ScheduledTaskService;
+      const watched = yield* Ref.make<ReadonlyArray<boolean>>([]);
+      const recording = Schedules.ScheduledTaskService.of({
+        ...schedules,
+        agentGate: (input, watch) =>
+          Ref.update(watched, (all) => [...all, watch]).pipe(
+            Effect.andThen(schedules.agentGate(input, watch)),
+          ),
+      });
+      yield* Mcp.OrchestratorMcpService.pipe(
+        Effect.flatMap((mcp) =>
+          mcp.scheduleTask(threadScope, { prompt: "Look", schedule: interval, gateScript: SCRIPT }),
+        ),
+        Effect.provide(Layer.fresh(Mcp.layer)),
+        Effect.provideService(Schedules.ScheduledTaskService, recording),
+        Effect.result,
+      );
+      expect(yield* Ref.get(watched)).toEqual([read]);
+    }).pipe(withTools()),
 );
 
 it.effect.each(["approval-required", "auto-accept-edits", "auto"] as const)(

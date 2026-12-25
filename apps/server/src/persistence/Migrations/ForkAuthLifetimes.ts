@@ -69,9 +69,11 @@ export const applyForkSchema = Effect.gen(function* () {
   if (missing.keptOnTasks) {
     yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN kept_on_settled_at TEXT`;
   }
-  // The only place a gate script an agent set may run in, and how often a gate could not run.
+  // The only place a gate script an agent set may run in, how often a gate could not run, and
+  // the scripts agents set before.
   if (missing.gatePlaces) {
     yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN gate_failures INTEGER NOT NULL DEFAULT 0`;
+    yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN gates_retired_json TEXT`;
     yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN gate_place_json TEXT`;
   }
   // The invite's pairing code lives in the secret store under `secret_name`.

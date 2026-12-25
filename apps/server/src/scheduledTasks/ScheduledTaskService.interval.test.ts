@@ -602,45 +602,79 @@ it.effect("a gate an agent set runs in the folder it was set for and nowhere els
     const { layer, gateCwds, nextSlot } = yield* gatedWorld();
     yield* Effect.gen(function* () {
       const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const sql = yield* SqlClient.SqlClient;
       const original = yield* decodeInput(gatedInput);
-      const checked = yield* service.agentGate(original);
-      expect(checked.change?.place).toMatchObject({ threadId: null, folder: "/repo" });
+      const checked = yield* service.agentGate(original, false);
+      // Nobody is asked, so no file is read and none is watched.
+      expect(checked.change?.place).toEqual({ threadId: null, folder: "/repo" });
       const { task } = yield* service.upsert(original, checked);
       yield* nextSlot;
-      expect(yield* Ref.get(gateCwds)).toEqual(["/repo"]);
 
-      // An app that does not know gate scripts moves the task and says nothing about the script.
+      // A person who moves the task moves its script with it.
       const { gateScript: _, ...withoutGate } = original;
       const movedTo = (worktreePath: string) => ({
         ...withoutGate,
         id: task.id,
         workspaceStrategy: { type: "existing_worktree", worktreePath } as const,
       });
-      const moved = movedTo("/elsewhere");
-      yield* service.upsert(moved);
-      expect((yield* nextSlot).lastRunError).toContain("was set for /repo");
-      expect(yield* Ref.get(gateCwds)).toEqual(["/repo"]);
-
-      // The form sends the script with every save: only one that moves the task moves it, no further.
-      yield* service.upsert({ ...moved, gateScript: "./check.sh" });
-      expect((yield* nextSlot).lastRunError).toContain("was set for /repo");
-      yield* service.upsert({ ...original, id: task.id });
-      yield* service.upsert({ ...moved, gateScript: "./check.sh" });
+      yield* service.upsert(movedTo("/elsewhere"));
       yield* nextSlot;
       expect(yield* Ref.get(gateCwds)).toEqual(["/repo", "/elsewhere"]);
-      yield* service.upsert(movedTo("/third"));
+
+      // Any other move leaves the script behind, and saving the form there does not bring it.
+      yield* sql`UPDATE scheduled_tasks SET
+        workspace_strategy_json = '{"type":"existing_worktree","worktreePath":"/third"}'`;
+      expect((yield* nextSlot).lastRunError).toContain("was set for /elsewhere");
+      const third = { ...movedTo("/third"), gateScript: "./check.sh" };
+      yield* service.upsert({ ...third, title: "Renamed" });
       expect((yield* nextSlot).lastRunError).toContain("was set for /elsewhere");
       // An agent that sends the same script again is checked for the new folder.
-      const again = yield* service.agentGate({
-        ...movedTo("/third"),
-        gateScript: "./check.sh",
-      });
+      const again = yield* service.agentGate(third, false);
       expect(again.change?.place.folder).toBe("/third");
+      // Where the person's move leads nowhere, the script stays held to the place it had.
+      yield* service.upsert({ ...third, workspaceStrategy: { type: "root" } });
+      expect(yield* sql`SELECT gate_place_json AS place FROM scheduled_tasks`).toEqual([
+        { place: '{"threadId":null,"folder":"/elsewhere"}' },
+      ]);
 
-      const sql = yield* SqlClient.SqlClient;
+      yield* service.upsert(third);
       yield* sql`UPDATE scheduled_tasks SET gate_place_json = '{}'`;
       expect((yield* nextSlot).lastRunError).toContain("Could not read where");
       expect(yield* Ref.get(gateCwds)).toHaveLength(2);
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("a form from before an agent's change does not make the old script the person's", () =>
+  Effect.gen(function* () {
+    const { layer } = yield* gatedWorld();
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTaskService.ScheduledTaskService;
+      const sql = yield* SqlClient.SqlClient;
+      const original = yield* decodeInput(gatedInput);
+      const agentSaves = (input: ScheduledTaskUpsertInput) =>
+        Effect.flatMap(service.agentGate(input, true), (gate) => service.upsert(input, gate));
+      const { task } = yield* agentSaves(original);
+      const stale = { ...original, id: task.id, title: "Renamed" };
+      const place = Effect.map(
+        sql<{ place: string | null }>`SELECT gate_place_json AS place FROM scheduled_tasks`,
+        ([row]) => row!.place,
+      );
+      const held = yield* place;
+      expect(held).toContain('"folder":"/repo"');
+
+      yield* agentSaves({ ...stale, gateScript: null });
+      yield* service.upsert(stale);
+      expect(yield* place).toBe(held);
+      yield* agentSaves({ ...stale, gateScript: "./second.sh" });
+      yield* agentSaves({ ...stale, gateScript: "./third.sh" });
+      yield* service.upsert(stale);
+      expect(yield* place).toBe(held);
+
+      // Taken off and written again by the person, it is theirs.
+      yield* service.upsert({ ...stale, gateScript: null });
+      yield* service.upsert(stale);
+      expect(yield* place).toBeNull();
     }).pipe(Effect.provide(layer));
   }),
 );
@@ -652,7 +686,7 @@ it.effect("an agent's save does not carry a script that changed after it was che
       const service = yield* ScheduledTaskService.ScheduledTaskService;
       const { gateScript: _, ...original } = yield* decodeInput(gatedInput);
       const { task } = yield* service.upsert(original);
-      const checked = yield* service.agentGate({ ...original, id: task.id });
+      const checked = yield* service.agentGate({ ...original, id: task.id }, true);
       yield* service.upsert({ ...original, id: task.id, gateScript: "./person.sh" });
       const error = yield* service
         .upsert({ ...original, id: task.id, prompt: "Agent's" }, checked)
@@ -669,7 +703,7 @@ it.effect("an agent's save does not carry a script that changed after it was che
         sql`UPDATE scheduled_tasks SET thread_id = 'thread-elsewhere'`,
         sql`UPDATE scheduled_tasks SET gate_place_json = '{"threadId":null,"folder":"/repo"}'`,
       ]) {
-        const before = yield* service.agentGate({ ...original, id: task.id });
+        const before = yield* service.agentGate({ ...original, id: task.id }, true);
         yield* moved;
         const refused = yield* service
           .upsert({ ...original, id: task.id }, before)
@@ -690,21 +724,24 @@ it.effect("moving a task moves its script, which is a change, and a webhook task
         ...original,
         id: (yield* service.upsert(original)).task.id,
       };
-      expect((yield* service.agentGate(said)).change).toBeNull();
-      const moved = yield* service.agentGate({
-        ...said,
-        workspaceStrategy: { type: "existing_worktree", worktreePath: "/elsewhere" },
-      });
+      expect((yield* service.agentGate(said, true)).change).toBeNull();
+      const elsewhere = { type: "existing_worktree", worktreePath: "/elsewhere" } as const;
+      const moved = yield* service.agentGate({ ...said, workspaceStrategy: elsewhere }, true);
       expect(moved.change).toMatchObject({ script: "./check.sh", place: { folder: "/elsewhere" } });
+      const otherProject = { ...said, projectId: ProjectId.make("project:other") };
+      expect((yield* service.agentGate(otherProject, true)).change).not.toBeNull();
+      const otherThread = { ...said, threadId: ThreadId.make("thread:other") };
+      const unknown = yield* service.agentGate(otherThread, true).pipe(Effect.flip);
+      expect(unknown.message).toContain("Could not find the thread");
       const webhook = yield* service
-        .agentGate({ ...said, gateScript: "true", schedule: { type: "webhook" } })
+        .agentGate({ ...said, gateScript: "true", schedule: { type: "webhook" } }, true)
         .pipe(Effect.flip);
       expect(webhook.message).toContain("webhook task");
     }).pipe(Effect.provide(layer));
   }),
 );
 
-it.effect("a file the script names stops the gate once it differs from the approved one", () =>
+it.effect("the file the script runs stops the gate once it differs from the approved one", () =>
   Effect.gen(function* () {
     const { layer, gateCwds, nextSlot } = yield* gatedWorld();
     const fileSystem = yield* FileSystem.FileSystem;
@@ -717,7 +754,7 @@ it.effect("a file the script names stops the gate once it differs from the appro
         ...gatedInput,
         workspaceStrategy: { type: "existing_worktree", worktreePath: folder },
       });
-      const { task } = yield* service.upsert(original, yield* service.agentGate(original));
+      const { task } = yield* service.upsert(original, yield* service.agentGate(original, true));
       const same = { ...original, id: task.id };
       yield* nextSlot;
       expect(yield* Ref.get(gateCwds)).toHaveLength(1);
@@ -726,7 +763,7 @@ it.effect("a file the script names stops the gate once it differs from the appro
       expect((yield* nextSlot).lastRunError).toContain("./check.sh changed since");
       expect(yield* Ref.get(gateCwds)).toHaveLength(1);
       // For an agent the same words are now another script.
-      expect((yield* service.agentGate(same)).change).not.toBeNull();
+      expect((yield* service.agentGate(same, true)).change).not.toBeNull();
 
       // A person who only renames the task approves nothing by it.
       yield* service.upsert({ ...same, title: "Renamed" });
@@ -734,10 +771,22 @@ it.effect("a file the script names stops the gate once it differs from the appro
       expect(yield* Ref.get(gateCwds)).toHaveLength(1);
 
       // Asked again, for the file as it is now, and watched from there on.
-      yield* service.upsert(same, yield* service.agentGate(same));
+      yield* service.upsert(same, yield* service.agentGate(same, true));
       yield* nextSlot;
       expect(yield* Ref.get(gateCwds)).toHaveLength(2);
       yield* fileSystem.remove(check);
+      expect((yield* nextSlot).lastRunError).toContain("./check.sh changed since");
+
+      // Moved by the person, it is held to the file of that name there.
+      const other = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-gate-files-" });
+      yield* fileSystem.writeFileString(`${other}/check.sh`, "exit 1");
+      yield* service.upsert({
+        ...same,
+        workspaceStrategy: { type: "existing_worktree", worktreePath: other },
+      });
+      yield* nextSlot;
+      expect(yield* Ref.get(gateCwds)).toHaveLength(3);
+      yield* fileSystem.writeFileString(`${other}/check.sh`, "exit 0");
       expect((yield* nextSlot).lastRunError).toContain("./check.sh changed since");
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -753,7 +802,7 @@ it.effect("an administrator who turns project commands off turns agents' gates o
     yield* Effect.gen(function* () {
       const service = yield* ScheduledTaskService.ScheduledTaskService;
       const original = yield* decodeInput(gatedInput);
-      const refused = yield* service.agentGate(original).pipe(Effect.flip);
+      const refused = yield* service.agentGate(original, true).pipe(Effect.flip);
       expect(refused.message).toContain("Example Corp");
       // One set before the policy came stops too.
       yield* service.upsert(original, {
