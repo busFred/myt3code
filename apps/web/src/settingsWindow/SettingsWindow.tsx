@@ -15,6 +15,7 @@ import { CloseWindowDialog } from "./CloseWindowDialog";
 import { settingsWindowLink } from "./link";
 import { EverywhereScope } from "./everywhere/EverywhereScope";
 import { useSettingsWindowLocation } from "./location";
+import { MineNotice } from "./machines/MineNotice";
 import { resolveOldSettingsLink } from "./oldLinks";
 import { isSettingsWindowPage, onSettingsGo, settingsHaveOwnWindow } from "./openSettings";
 import { SETTINGS_PAGE_COMPONENTS } from "./pages";
@@ -95,9 +96,13 @@ function SettingsWindowContent() {
                 {searching ? (
                   <SearchResults query={searchedQuery} onLeave={() => setQuery("")} onOpen={go} />
                 ) : (
-                  <Suspense fallback={<Spinner className="mx-auto mt-8 size-4" />}>
-                    <PageComponent />
-                  </Suspense>
+                  <>
+                    {/* That page has a row of its own for it. */}
+                    {location.page === "machines-list" ? null : <MineNotice />}
+                    <Suspense fallback={<Spinner className="mx-auto mt-8 size-4" />}>
+                      <PageComponent />
+                    </Suspense>
+                  </>
                 )}
               </div>
             </main>
