@@ -95,6 +95,7 @@ export function useComposerMenuItems({
   showSkillsInSlashMenu,
   workspaceSkillsScanning,
   questionAttachmentTarget,
+  answersQuestion,
   modelMentions,
 }: {
   readonly composerTrigger: ComposerTrigger | null;
@@ -118,6 +119,7 @@ export function useComposerMenuItems({
   readonly showSkillsInSlashMenu: boolean;
   readonly workspaceSkillsScanning: boolean;
   readonly questionAttachmentTarget: DraftId | null;
+  readonly answersQuestion: boolean;
   readonly modelMentions: {
     readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
     readonly modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
@@ -161,6 +163,7 @@ export function useComposerMenuItems({
     query: isPathTrigger ? pathTriggerQuery : null,
     threads: environmentThreadShells,
     projects,
+    canAddProjects: !answersQuestion,
   });
   const workspaceEntries = useComposerPathSearch(
     {

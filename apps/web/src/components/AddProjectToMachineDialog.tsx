@@ -33,6 +33,7 @@ import {
   COPYABLE_FILE_MAX_BYTES,
   addProjectToMachine,
   isDefaultCopiedFile,
+  readProjectFileCopy,
 } from "../lib/addProjectToMachine";
 import { formatBytes } from "../lib/formatBytes";
 import { seedDraftModelSelection } from "../lib/seedDraftModelSelection";
@@ -43,6 +44,7 @@ import { holdProjectCloneToasts, silenceProjectCloneToasts } from "../state/proj
 import { projectEnvironment } from "../state/projects";
 import { useDebouncedValue } from "../state/queries";
 import { useEnvironmentQuery } from "../state/query";
+import { DialogWindow } from "./DialogWindow";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -59,6 +61,8 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "./ui/select";
+import { toastManager } from "./ui/toast";
+import { stackedThreadToast } from "./ui/toastHelpers";
 import { Toggle, ToggleGroup } from "./ui/toggle-group";
 import { textDirection } from "~/textDirection";
 
@@ -66,6 +70,19 @@ interface AddProjectToMachineRequest {
   readonly projectRef: ScopedProjectRef;
   readonly targetEnvironmentId: EnvironmentId | null;
   readonly onReady?: (target: ScopedProjectRef) => void;
+  /** Fixes the target too, but closes once the clone runs, so the user can go on meanwhile. */
+  readonly inBackground?: {
+    readonly reason: string;
+    /** Called once, with null when the user cancelled or the clone did not finish. */
+    readonly onEnd: (clone: FinishedClone | null) => void;
+  };
+}
+
+export interface FinishedClone {
+  /** The repository's folder on the target. */
+  readonly cwd: string;
+  /** Where the project sits below it, or "". */
+  readonly subdirectory: string;
 }
 
 const useRequest = create<{ request: AddProjectToMachineRequest | null; session: number }>(() => ({
@@ -77,12 +94,15 @@ let endRequestWithProject: (() => void) | null = null;
 
 /** Opens the dialog that clones a project onto another connected machine. */
 export function openAddProjectToMachine(request: AddProjectToMachineRequest) {
-  if (readProject(request.projectRef) === null) return;
-  endRequestWithProject?.();
+  if (readProject(request.projectRef) === null) {
+    request.inBackground?.onEnd(null);
+    return;
+  }
+  cancel();
   // The request ends when its project goes away, so a project that comes back
   // later cannot reopen a dialog nobody asked for.
   endRequestWithProject = subscribeProject(request.projectRef, (project) => {
-    if (project === null) close();
+    if (project === null) cancel();
   });
   useRequest.setState((state) => ({ request, session: state.session + 1 }));
 }
@@ -93,10 +113,20 @@ function close() {
   useRequest.setState({ request: null });
 }
 
+function cancel() {
+  const { request } = useRequest.getState();
+  close();
+  request?.inBackground?.onEnd(null);
+}
+
 export function AddProjectToMachineDialogHost() {
   const request = useRequest((state) => state.request);
   const session = useRequest((state) => state.session);
-  return request ? <AddProjectToMachineDialog key={session} request={request} /> : null;
+  return request ? (
+    <DialogWindow key={session} onWindowClosed={cancel}>
+      <AddProjectToMachineDialog request={request} />
+    </DialogWindow>
+  ) : null;
 }
 
 function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRequest }) {
@@ -109,9 +139,11 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
   const { environments } = useEnvironments();
   const logicalEnvironments = useLogicalProjectEnvironments(project, false);
   const availableTargets = useAddProjectTargets(project, logicalEnvironments);
-  const targets = request.onReady
-    ? availableTargets.filter((target) => target.environmentId === request.targetEnvironmentId)
-    : availableTargets;
+  const { inBackground } = request;
+  const targets =
+    request.onReady || inBackground
+      ? availableTargets.filter((target) => target.environmentId === request.targetEnvironmentId)
+      : availableTargets;
   const [targetId, setTargetId] = useState(request.targetEnvironmentId);
   const defaultTarget =
     targets.toSorted(
@@ -240,14 +272,22 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
     const releaseToastHold = holdProjectCloneToasts(
       scopeProjectRef(target.environmentId, requestedId),
     );
+    const subdirectory = projectSubdirectory(
+      project.repositoryIdentity?.rootPath,
+      project.workspaceRoot,
+    );
+    let backgroundCwd: string | null = null;
+    const onStarted = (cwd: string) => {
+      releaseToastHold();
+      if (useRequest.getState().request !== request) return;
+      backgroundCwd = cwd;
+      close();
+    };
     try {
       const projectId = await addProjectToMachine(
         {
           source: { environmentId: project.environmentId, cwd: project.workspaceRoot },
-          subdirectory: projectSubdirectory(
-            project.repositoryIdentity?.rootPath,
-            project.workspaceRoot,
-          ),
+          subdirectory,
           target: { environmentId: target.environmentId, label: target.label },
           projectId: requestedId,
           title: project.title,
@@ -258,8 +298,18 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
             capabilities?.base64FileTransfer === true &&
             targetEnvironment?.serverConfig?.environment.capabilities.base64FileTransfer === true,
         },
-        request.onReady ? { waitUntilReady: true } : undefined,
+        inBackground
+          ? { waitUntilReady: true, onStarted }
+          : request.onReady
+            ? { waitUntilReady: true }
+            : undefined,
       );
+      if (inBackground) {
+        if (backgroundCwd === null) return;
+        reportFilesNotCopied(scopeProjectRef(target.environmentId, projectId), m);
+        inBackground.onEnd({ cwd: backgroundCwd, subdirectory });
+        return;
+      }
       if (useRequest.getState().request === request) {
         const targetRef = scopeProjectRef(target.environmentId, projectId);
         close();
@@ -270,6 +320,11 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
         }
       }
     } catch (cause) {
+      // The clone's own toast says why, and offers to try again.
+      if (inBackground && backgroundCwd !== null) {
+        inBackground.onEnd(null);
+        return;
+      }
       setError(thrownErrorMessage(cause, m) ?? gt`Could not start the clone.`);
       setSubmitting(false);
     }
@@ -280,7 +335,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) close();
+        if (!open) cancel();
       }}
     >
       <DialogPopup className="sm:max-w-xl">
@@ -293,13 +348,19 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
         >
           <DialogHeader>
             <DialogTitle>
-              <T>Add to another machine</T>
+              {inBackground && project && target ? (
+                gt`Add ${{ project: project.title }} to ${{ machine: target.label }}`
+              ) : (
+                <T>Add to another machine</T>
+              )}
             </DialogTitle>
             <DialogDescription>
-              <T>
-                Clone <Var>{project?.repositoryIdentity?.displayName ?? project?.title}</Var> and
-                bring the local files git does not track.
-              </T>
+              {inBackground?.reason ?? (
+                <T>
+                  Clone <Var>{project?.repositoryIdentity?.displayName ?? project?.title}</Var> and
+                  bring the local files git does not track.
+                </T>
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
@@ -526,7 +587,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
             {error ? <p className="text-destructive-foreground text-sm">{error}</p> : null}
           </DialogPanel>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={close}>
+            <Button type="button" variant="outline" onClick={cancel}>
               <T>Cancel</T>
             </Button>
             <Button type="submit" disabled={unavailable || submitting}>
@@ -540,6 +601,19 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
         </form>
       </DialogPopup>
     </Dialog>
+  );
+}
+
+/** The project's own composer says it too, but the user is in another chat. */
+function reportFilesNotCopied(ref: ScopedProjectRef, m: ReturnType<typeof useMessages>) {
+  const copy = readProjectFileCopy(ref);
+  if (copy?.phase !== "failed") return;
+  toastManager.add(
+    stackedThreadToast({
+      type: "error",
+      title: m(copy.title),
+      description: copy.failures.join("\n"),
+    }),
   );
 }
 

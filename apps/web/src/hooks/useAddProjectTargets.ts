@@ -4,10 +4,19 @@ import { AuthSourceControlWriteScope } from "@t3tools/contracts/auth";
 import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 
 import type { EnvironmentOption } from "../components/BranchToolbar.logic";
-import { useEnvironments } from "../state/environments";
+import { type EnvironmentPresentation, useEnvironments } from "../state/environments";
 import { useEnvironmentsWithScope } from "../state/session";
 
 export type AddProjectTarget = Pick<EnvironmentOption, "environmentId" | "label" | "machine">;
+
+/** Whether a project can be cloned to a machine now. */
+export const canTakeProject = (
+  environment: Pick<EnvironmentPresentation, "connection" | "serverConfig">,
+  canClone: boolean,
+) =>
+  canClone &&
+  canCreateProjectInEnvironment(environment.connection.phase) &&
+  environment.serverConfig !== null;
 
 /**
  * Connected machines that do not have the project yet and can clone it.
@@ -29,9 +38,7 @@ export function useAddProjectTargets(
     .filter(
       (environment) =>
         !hasProject.has(environment.environmentId) &&
-        canClone.has(environment.environmentId) &&
-        canCreateProjectInEnvironment(environment.connection.phase) &&
-        environment.serverConfig !== null,
+        canTakeProject(environment, canClone.has(environment.environmentId)),
     )
     .map((environment) => ({
       environmentId: environment.environmentId,

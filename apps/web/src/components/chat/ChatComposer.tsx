@@ -175,6 +175,8 @@ import { ComposerStashBadge } from "./ComposerStashBadge";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerTriggerState } from "./useComposerTriggerState";
 import { useComposerMenuItems } from "./useComposerMenuItems";
+import { type MentionEdit, registerMentionComposer } from "~/workspaces/mentionPlace";
+import { followCaret } from "~/workspaces/mentionPlace.logic";
 import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
 import {
   type QueuedAttachmentContextBinding,
@@ -1628,6 +1630,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     showSkillsInSlashMenu: settings.showSkillsInSlashMenu,
     workspaceSkillsScanning,
     questionAttachmentTarget,
+    answersQuestion: activePendingProgress !== null,
     modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
   });
 
@@ -2378,6 +2381,30 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     return true;
   };
   const applyPromptReplacementStable = useStableCallback(applyPromptReplacement);
+  const applyMentionEdit = useStableCallback((edit: MentionEdit) => {
+    // One in another window can be a moment behind; it takes the edit from the draft.
+    if (activePendingProgress !== null || promptRef.current !== edit.text) return;
+    const selection = composerEditorRef.current?.readSelectionRange();
+    applyPromptReplacement(edit.start, edit.end, edit.replacement, {
+      focusEditorAfterReplace: false,
+      ...(selection && {
+        selectionAfterReplace: {
+          start: followCaret(selection.start, edit),
+          end: followCaret(selection.end, edit),
+        },
+      }),
+    });
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this composer for a mention that a finished clone fills in
+  useLayoutEffect(
+    () =>
+      registerMentionComposer(composerDraftTargetKey, {
+        settled: () =>
+          composerEditorRef.current?.waitForComposition(AbortSignal.timeout(10_000)) ?? undefined,
+        apply: applyMentionEdit,
+      }),
+    [applyMentionEdit, composerDraftTargetKey],
+  );
 
   const readComposerSnapshot = (): {
     value: string;
@@ -2723,6 +2750,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (!trigger) return;
     if (item.type === "path") {
       if (!isPathSuggestionCurrent(item.searchTarget, trigger, environmentId, gitCwd)) return;
+      if (item.elsewhere) {
+        item.elsewhere.add({
+          target: composerDraftTarget,
+          prompt: snapshot.value,
+          range: { start: trigger.rangeStart, end: trigger.rangeEnd },
+        });
+        return;
+      }
       const replacement = `${serializeComposerFileLink(item.path)} `;
       const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
         snapshot.value,
