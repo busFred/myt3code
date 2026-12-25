@@ -96,3 +96,25 @@ export function withoutMachines(
     }),
   );
 }
+
+/**
+ * This device's list after the one its own computer holds, which every confirmation on any device is
+ * written to. Null when nothing changes. Only saved machines come in, as others were forgotten here
+ * or are still being read; an empty list says nothing.
+ */
+export function followedList(input: {
+  readonly mine: ReadonlyArray<EnvironmentId> | null;
+  readonly local: EnvironmentId;
+  readonly held: ReadonlyArray<EnvironmentId>;
+  readonly saved: ReadonlySet<EnvironmentId>;
+}): ReadonlyArray<EnvironmentId> | null {
+  const { mine, local, held, saved } = input;
+  const come = held.filter((id) => saved.has(id));
+  if (held.length === 0 || (mine === null && come.length === 0)) return null;
+  const next = [
+    ...new Set([local, ...(mine ?? []).filter((id) => id === local || held.includes(id)), ...come]),
+  ];
+  return mine !== null && next.length === mine.length && next.every((id) => mine.includes(id))
+    ? null
+    : next;
+}

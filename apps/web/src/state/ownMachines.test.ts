@@ -15,7 +15,11 @@ import {
   everywhereLoadedAtom,
 } from "../settingsWindow/everywhere/copyAtoms";
 import { everywhereMachinesAtom } from "../settingsWindow/everywhere/everywhereStore";
-import { ownListChangeFor, ownListsReadyAtom } from "../settingsWindow/machines/machinesState";
+import {
+  listToFollowAtom,
+  ownListChangeFor,
+  ownListsReadyAtom,
+} from "../settingsWindow/machines/machinesState";
 import {
   markAsked,
   mineStore,
@@ -70,6 +74,8 @@ function app(input: {
   readonly switchedOff?: ReadonlyArray<EnvironmentId>;
   readonly own?: EverywhereSettings;
   readonly scopes?: AuthSessionState["scopes"];
+  /** What the app's own computer holds as the user's machines. */
+  readonly held?: ReadonlyArray<EnvironmentId>;
 }) {
   const machine = (phase: string, enabled = true) => ({
     connection: { phase },
@@ -94,7 +100,7 @@ function app(input: {
     set(environmentSession.sessionStateAtom(environmentId), AsyncResult.success(session));
     set(serverEnvironment.configValueAtom(environmentId), {
       environment: { capabilities: { ownMachines: true } },
-      settings: { everywhere, ownMachines: [] },
+      settings: { everywhere, ownMachines: id === local ? (input.held ?? []) : [a] },
     });
   }
   const registry = AtomRegistry.make({ initialValues: values });
@@ -201,4 +207,19 @@ it("asks whose machines these are until a list is confirmed, then only about new
   expect(seen(local, x, a)).toEqual({ question: [a], stayHere: true, listed: [local] });
   mineStore.update(() => [local, a]);
   expect(seen(local, x, a)).toEqual({ question: null, stayHere: false, listed: [local, a] });
+});
+
+it("follows only the user's own computer, and not while a change from here waits for it", () => {
+  const published = { local: {}, a: {}, x: {} };
+  const follow = (input: Partial<Parameters<typeof app>[0]> = {}) =>
+    app({ published, held: [a, x], ...input })(listToFollowAtom);
+  mineStore.update(() => null);
+  // A browser: its page may come from someone else's server.
+  expect(follow()).toBe("");
+  vi.stubGlobal("window", Object.assign(window, { desktopBridge: {} }));
+  expect(follow()).toBe([a, local, x].join("\n"));
+  expect(follow({ held: [] })).toBe("");
+  expect(follow({ own: removed("x") })).toBe([a, local].join("\n"));
+  ownListChangesStore.update(() => ({ [local]: { add: [], drop: [x] } }));
+  expect(follow()).toBe("");
 });

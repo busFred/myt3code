@@ -128,6 +128,13 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
   const chosen = new Set(
     ticked.flatMap((machine) => (notOffered(machine) ? [] : [machine.environmentId])),
   );
+  // One the user removed is only taken back by a tick of its own.
+  const tickable = offered.filter(
+    (machine) => !notOffered(machine) && !removed.has(machine.environmentId),
+  );
+  const isAlone = (ids: Iterable<EnvironmentId>) => [...ids].every((id) => id === local);
+  // This machine alone is shared with nobody, and all others would read as not the user's.
+  const saysNothing = tickable.length > 1 && isAlone(confirmed) && isAlone(mine ?? []);
   const nextPlan = planLinks({ machines, chosen, removing });
   const computers = rows.filter((row): row is ComputerRow => row.type === "computer");
   const clients = rows.flatMap((row) => (row.type === "client" ? [row] : []));
@@ -293,7 +300,7 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
         <>
           <Button
             size="sm"
-            disabled={start === null || confirmed.size === 0}
+            disabled={start === null || confirmed.size === 0 || saysNothing}
             onClick={() => void confirm()}
           >
             <T>Confirm</T>
@@ -310,13 +317,35 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
             <p role="status" className="self-center text-sm text-muted-foreground">
               <T>Reading your machines. This takes a few seconds.</T>
             </p>
+          ) : saysNothing ? (
+            <p role="status" className="self-center text-sm text-muted-foreground">
+              <T>Tick your other machines too.</T>
+            </p>
           ) : null}
         </>
       }
     >
-      <p className="mt-3 text-sm">
-        <T>Tick the ones that are yours.</T>
-      </p>
+      <div className="mt-3 flex items-center gap-3">
+        <p className="text-sm">
+          <T>Tick the ones that are yours.</T>
+        </p>
+        {tickable.every(({ environmentId }) => confirmed.has(environmentId)) ? null : (
+          <ButtonControl
+            disabled={start === null}
+            onClick={() =>
+              setPicked(
+                (current) =>
+                  new Map([
+                    ...current,
+                    ...tickable.map(({ environmentId }) => [environmentId, true] as const),
+                  ]),
+              )
+            }
+          >
+            <T>Tick all</T>
+          </ButtonControl>
+        )}
+      </div>
       <Section title={<T>Computers</T>}>
         {offered.map((machine) => {
           const blocked = notOffered(machine);

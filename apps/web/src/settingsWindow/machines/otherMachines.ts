@@ -6,6 +6,7 @@ import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 
 import { everywhereMachinesAtom } from "../everywhere/everywhereStore";
 import { askedStore, mineStore } from "./machinesStore";
+import { removedMachinesAtom } from "./removing";
 
 export interface NamedMachine {
   readonly environmentId: EnvironmentId;
@@ -30,6 +31,17 @@ export const notAskedAtom = Atom.make((get) => {
     ({ environmentId }) => !asked.includes(environmentId) && mine?.includes(environmentId) !== true,
   );
 }).pipe(Atom.withLabel("machines:not-asked"));
+
+/** Those the user did not count as theirs, once they confirmed a list. */
+export const notMineAtom = Atom.make((get): ReadonlyArray<NamedMachine> => {
+  const mine = get(mineStore.atom);
+  const removed = get(removedMachinesAtom);
+  return mine === null
+    ? []
+    : get(otherMachinesAtom).filter(
+        ({ environmentId }) => !mine.includes(environmentId) && !removed.has(environmentId),
+      );
+}).pipe(Atom.withLabel("machines:not-mine"));
 
 /**
  * What every page asks: `first` until the user confirmed a list, also after "Not now", as nothing

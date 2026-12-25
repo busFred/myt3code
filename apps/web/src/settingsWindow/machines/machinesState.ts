@@ -91,6 +91,7 @@ import {
 import {
   changedOwnList,
   changesForConfirmed,
+  followedList,
   type OwnListChange,
   withOwnListChanges,
   withoutMachines,
@@ -790,6 +791,31 @@ export const ownListChangeFor = (
   add: isLeftOut(environmentId, get) ? [] : change.add,
   drop: [...change.drop, ...(change.removed ?? []).filter((id) => isRemoved(id, get))],
 });
+
+/**
+ * What this device's list should become, as the user confirmed it on another device. Only the
+ * desktop app follows, and only its own computer: a page comes from a server that may be someone
+ * else's. While a change from here still waits for that computer, this device's word counts.
+ */
+export const listToFollowAtom = Atom.make((get): string => {
+  const local = get(localEnvironmentIdAtom);
+  if (window.desktopBridge === undefined || local === null) return "";
+  if (get(ownListChangesStore.atom)[local] !== undefined) return "";
+  if (!isOwnerSession(get(environmentSession.sessionStateAtom(local)))) return "";
+  const held = get(serverEnvironment.configValueAtom(local))?.settings.ownMachines ?? [];
+  const next = followedList({
+    mine: get(mineStore.atom),
+    local,
+    held: held.filter((id) => !isRemoved(id, get)),
+    saved: new Set(get(environmentPresentations.presentationsAtom).keys()),
+  });
+  return next === null ? "" : next.toSorted().join("\n");
+}).pipe(Atom.withLabel("machines:list-to-follow"));
+
+export function followList(): void {
+  const next = appAtomRegistry.get(listToFollowAtom);
+  if (next !== "") mineStore.update(() => next.split("\n") as EnvironmentId[]);
+}
 
 /** Tells the servers that can be reached with whom to exchange settings. */
 export const writeOwnLists = () =>

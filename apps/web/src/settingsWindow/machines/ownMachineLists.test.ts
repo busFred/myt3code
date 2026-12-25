@@ -4,6 +4,7 @@ import { env } from "./fixtures.testkit";
 import {
   changedOwnList,
   changesForConfirmed,
+  followedList,
   type OwnListChanges,
   withOwnListChanges,
   withoutMachines,
@@ -54,4 +55,19 @@ it("never brings a removed machine back through a change that still waited", () 
     changesForConfirmed({ mine: [a, b, c], unticked: [], before: [a, b] }),
   );
   expect(again[a]).toEqual({ add: [b, c], drop: [], removed: [] });
+});
+
+it("follows the list confirmed on another device, without what this one forgot", () => {
+  const follow = (mine: ReadonlyArray<typeof a> | null, held: ReadonlyArray<typeof a>) =>
+    followedList({ mine, local: a, held, saved: new Set([a, b, c]) });
+  expect(follow(null, [b, c])).toEqual([a, b, c]);
+  expect(follow([a], [b, c])).toEqual([a, b, c]);
+  // Unticked on another device.
+  expect(follow([a, b, c], [b])).toEqual([a, b]);
+  expect(follow([a, b], [b, elsewhere])).toBeNull();
+  // Saved machines are read one after the other: one that is not there yet is no reason to drop it.
+  expect(follow([a, elsewhere], [b, elsewhere])).toEqual([a, elsewhere, b]);
+  // Never confirmed anywhere, or nothing this app knows yet.
+  expect(follow([a, b], [])).toBeNull();
+  expect(follow(null, [elsewhere])).toBeNull();
 });

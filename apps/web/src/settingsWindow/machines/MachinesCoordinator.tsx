@@ -14,7 +14,9 @@ import { environmentSession, sessionHasScope } from "~/state/session";
 import {
   exclusively,
   finishRemovals,
+  followList,
   forgetRemovedMachines,
+  listToFollowAtom,
   listsLoaded,
   machineSourcesAtom,
   ownListsReadyAtom,
@@ -107,6 +109,12 @@ export function MachinesCoordinator() {
   const ownLists = useAtomValue(ownListsReadyAtom);
   const toDrop = useAtomValue(toDropAtom);
   const lookedAround = useAtomValue(lookedAroundAtom);
+  const listToFollow = useAtomValue(listToFollowAtom);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the user confirms their machines on another device, and this one learns of it from its own computer
+  useEffect(() => {
+    if (listToFollow !== "") followList();
+  }, [listToFollow]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- another device removes a machine, and this one learns of it from a server
   useEffect(() => {
