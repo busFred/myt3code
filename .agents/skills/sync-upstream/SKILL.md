@@ -128,6 +128,17 @@ git grep -nE 'my-machines|myMachines|machineRemoval' -- apps/server/src packages
 vp test run apps/web/src/state/ownMachines.test.ts
 ```
 
+**Sending skills to all machines:** only a person can press it, and the app that sent it finishes
+machines that were off; no machine makes another one run something. Codex's copies that nobody edited
+are replaced and don't show under "My own skills". Expect no line from the first command, the method
+set from the second, and passing tests:
+
+```bash
+git grep -nE 'agentFiles(Send|CheckSend|UpdatePlugins)|SkillSend|PluginUpdate' -- apps/server/src/mcp apps/server/src/cli apps/server/src/peer
+git grep -n 'PERSON_ONLY_METHODS' -- apps/server/src/auth/RpcAuthorization.ts
+vp test run apps/server/src/agentFiles apps/server/src/auth/RpcAuthorization.test.ts apps/web/src/settingsWindow/agentFiles/send/openSends.test.ts
+```
+
 **English only:** no web or desktop catalogs, no catalog scripts, the line in `AGENTS.md`. Expect
 one line, from `AGENTS.md`:
 

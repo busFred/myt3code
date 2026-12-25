@@ -143,3 +143,28 @@ A server with a command or URL is added to the project, replacing an environment
 name. One with only `"enabled"` switches an environment server off or on for the project. Under
 `disabledSkills`, `true` hides a skill in the project and `false` brings back one the environment
 hides.
+
+## Send edited skills to every computer
+
+If you keep your skills in a plugin repository of your own, link it once with **Link repo** in
+**Settings → Agents → Skills**, on the computer that has it. After you save a file there, the page
+shows **1 file not sent yet** and **Send to agents**.
+
+1. **Send to agents** looks for changes, here and on the remote. Files you saved here are ticked.
+   Files something else changed are listed but not ticked.
+2. Say what changed and press **Send**. T3 Code raises the version of each changed plugin, commits
+   the ticked files and pushes them.
+3. Each of your computers then updates Claude's plugin, and Codex's copy in `~/.agents/skills` if it
+   has one. You get one line per computer.
+
+Good to know:
+
+- Only the computers under **Settings → Machines → My machines** are updated. One that is off gets
+  the update when it is back and this app is running. **Stop waiting** ends that.
+- If the push fails, no computer is updated and your saved text stays. The page says why. A sign-in
+  or a passphrase that Git asks for can only be given in a terminal.
+- The repository must have a `.claude-plugin/marketplace.json` and be on its main branch.
+- A Codex copy that was changed by hand, or that T3 Code can't recognize, is left alone.
+- No thread is notified or started. Threads use the new version the next time they load the skill
+  after a short pause.
+- Only a person can send. Agents have no tool for it.
