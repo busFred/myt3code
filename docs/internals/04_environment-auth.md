@@ -106,7 +106,7 @@ model.
   on worktree creation and on settle, so saving one needs `orchestration:operate` on top of
   `settings:write`, whether it arrives in a settings patch or a project update. A scheduled
   task's gate script is the same kind of host command and rides on the task's
-  `orchestration:operate` save; agents cannot set one because MCP `schedule_task` omits it.
+  `orchestration:operate` save. Agents set one under the rule below.
 - **Backward-compatible scope evolution.** Token exchange intersects requested scopes with the
   pairing grant, dropping retired/unknown names and failing before consuming a link if none remain.
   Stored grants are never expanded when scopes split. Auth responses preserve legacy `scopes`
@@ -197,6 +197,24 @@ model.
   there is and is taken as the person's answer.
   What those files go on to run, such as a package script or a file they source, is not part of
   the digest, so an approval is for the named files and not for everything the push executes.
+- **An agent's gate script is the choice of a caller in Full access or of a person.** A scheduled
+  task's gate script runs as the server's OS user, outside every sandbox, again and again and after
+  the agent that set it is gone. So `schedule_task` checks the caller whenever a save changes the
+  script's text or the thread or folder it runs in, even if the call does not mention the script
+  (binding the task to the caller's thread, or repeating a creation): `./check.sh` in the agent's
+  own worktree is the agent's file. By the rule above, Full access sets it, for an outside client or a
+  link too, whose limits are the narrower of the grant and the calling agent's modes. Below it a
+  person is asked, as for push hooks, but only their answer in the app counts
+  (`McpClientInput`, `inAppOnly`): an outside client, or a provider that cannot show the request,
+  could answer for them and is refused. Plan mode is refused, and links below Full access never
+  reach it. Changing the prompt, schedule or pause, and removing the script, need no such right. Traps:
+  - After the person answered, the save starts over, and the approval counts only for the same task,
+    script, thread and folder. A save also fails if the script changed after it was checked.
+  - An agent's script is stored with its thread and folder (`gate_place_json`) and does not run
+    anywhere else, since an agent below Full access can still move its own thread to a worktree. A
+    script a person saves in the form has none and follows the thread, as it always did.
+  - The form is a one-line field, so an agent's script is one line without control characters.
+  - A script can hold a token: only a caller that may edit the task reads it back.
 - **Peer-link routes: client pairing and secret copy.** Two `/api/peer-link/*` routes act for a
   client of the linking environment, and only for a full-access link with no administrator ceiling
   below full access on the linked side: such a link's agents already run as that machine's user and

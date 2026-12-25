@@ -154,6 +154,15 @@ tasks wake every settled thread. Expect passing tests:
 vp test run apps/server/src/scheduledTasks/ScheduledTaskService.settling.test.ts apps/server/src/orchestration-v2/ThreadSettlementService.test.ts
 ```
 
+**Agents may set a scheduled task's gate script:** upstream leaves `gateScript` out of `schedule_task`.
+Here it is in, behind the check in `saveAsAgent`; no other path may save one for an agent. A gate that
+cannot run lets a run start after three skips. If upstream adds the field itself, keep our check.
+Expect passing tests:
+
+```bash
+vp test run apps/server/src/mcp/OrchestratorMcpService.schedules.test.ts apps/server/src/scheduledTasks/ScheduledTaskService.interval.test.ts
+```
+
 **Settings are a window of their own, one set of pages:** the desktop app opens a separate window,
 a browser a separate tab, and upstream's `/settings/*` pages only lead there. The test fails for each
 setting upstream added: give it a row in `settingsWindow/registry/`, or a reason in
