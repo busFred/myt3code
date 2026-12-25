@@ -412,4 +412,13 @@ git grep -nE 'closedWorkspaces|workspaceWindow' -- packages/contracts/src packag
 git grep -nE 'orkspaceEntry|@t3tools/shared/workspaces' -- apps/server/src
 ```
 
+**`@` in a workspace offers to add a project that is only on another machine:** it never copies a file
+at sending or lets an agent read the other machine, and the main window's `@` menu has no such rows.
+The path goes only where the `@` text still stands, never into another draft, and no chat opens.
+Expect passing tests:
+
+```bash
+vp test run apps/web/src/workspaces/mentionPlace.test.ts apps/web/src/workspaces/projectsElsewhere.logic.test.ts
+```
+
 When the owner decides something new like this, add it here in the same commit.
