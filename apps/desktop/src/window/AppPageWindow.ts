@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 
 import type * as Electron from "electron";
 
+import { WINDOW_FULLSCREEN_STATE_CHANNEL } from "../ipc/channels.ts";
 import type { DesktopWindowBounds } from "../settings/DesktopAppSettings.ts";
 import { settledWindowBounds } from "./settledWindowBounds.ts";
 
@@ -20,6 +21,14 @@ export interface AppPageWindowInput<E, R> {
   /** `last` when the window closes, so there is nothing to wait for. */
   readonly saveBounds: (bounds: DesktopWindowBounds, last: boolean) => void;
   readonly reveal: (window: Electron.BrowserWindow) => Effect.Effect<void>;
+}
+
+export function onFullscreenChange(
+  window: Electron.BrowserWindow,
+  listener: (fullscreen: boolean) => void,
+) {
+  window.on("enter-full-screen", () => listener(true));
+  window.on("leave-full-screen", () => listener(false));
 }
 
 /**
@@ -58,6 +67,9 @@ export function makeAppPageWindow<E, R>(
         last,
       );
     };
+    onFullscreenChange(window, (fullscreen) => {
+      window.webContents.send(WINDOW_FULLSCREEN_STATE_CHANNEL, fullscreen);
+    });
     window.on("move", () => save(false));
     window.on("resize", () => save(false));
     window.on("close", () => save(true));
