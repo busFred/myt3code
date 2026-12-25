@@ -24,6 +24,8 @@ import type { SettingsGroupDefinition } from "./registry/types";
 
 const NO_SCOPE = {};
 const keepScope = () => undefined;
+/** Pages whose file box takes the whole window, not the reading width of the others. */
+const FILL_PAGES: ReadonlySet<string> = new Set(["agents-skills", "agents-instructions"]);
 
 /** The settings window: groups and pages on the left, the open page or a search on the right. */
 export function SettingsWindow() {
@@ -44,6 +46,8 @@ function SettingsWindowContent() {
   const searching = query.trim() !== "" && searchedQuery.trim() !== "";
   const PageComponent = SETTINGS_PAGE_COMPONENTS[location.page];
   const place = `${location.page}/${location.screens.map(({ name, item }) => `${name}:${item ?? ""}`).join("/")}`;
+  // Their sub screens are ordinary forms.
+  const fills = !searching && location.screens.length === 0 && FILL_PAGES.has(location.page);
   const go = (target: Parameters<typeof location.go>[0]) => {
     setQuery("");
     location.go(target);
@@ -87,7 +91,7 @@ function SettingsWindowContent() {
               data-settings-page-scroll
               className="min-h-0 min-w-0 flex-1 overflow-y-auto scrollbar-gutter-both px-5.5 pt-4.5 pb-8 max-sm:px-4"
             >
-              <div className="mx-auto max-w-225">
+              <div className={fills ? "sm:flex sm:min-h-full sm:flex-col" : "mx-auto max-w-225"}>
                 {searching ? (
                   <SearchResults query={searchedQuery} onLeave={() => setQuery("")} onOpen={go} />
                 ) : (
