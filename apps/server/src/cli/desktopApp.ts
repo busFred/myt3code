@@ -90,6 +90,15 @@ export const readAsarRootFile = Effect.fn("cli.desktop_app.read_asar_root_file")
 
 const UNKNOWN_BUILD: DesktopAppBuild = { version: undefined, build: undefined };
 
+const parseAppManifest = (text: string | undefined): DesktopAppBuild =>
+  Option.match(decodeAppPackageJson(text), {
+    onNone: () => UNKNOWN_BUILD,
+    onSome: (manifest) => ({
+      version: manifest.version,
+      build: parseReleaseBuild(manifest.t3codeCommitHash ?? ""),
+    }),
+  });
+
 const readAsarBuild = Effect.fn("cli.desktop_app.read_asar_build")(
   function* (asar: string) {
     const fs = yield* FileSystem.FileSystem;
@@ -101,12 +110,7 @@ const readAsarBuild = Effect.fn("cli.desktop_app.read_asar_build")(
           .pipe(Effect.map(Option.getOrElse(() => new Uint8Array()))),
       "package.json",
     );
-    const manifest = decodeAppPackageJson(text);
-    if (Option.isNone(manifest)) return UNKNOWN_BUILD;
-    return {
-      version: manifest.value.version,
-      build: parseReleaseBuild(manifest.value.t3codeCommitHash ?? ""),
-    } satisfies DesktopAppBuild;
+    return parseAppManifest(text);
   },
   Effect.scoped,
   Effect.orElseSucceed(() => UNKNOWN_BUILD),
@@ -149,6 +153,33 @@ const readAppImageBuild = Effect.fn("cli.desktop_app.read_appimage_build")(funct
   } satisfies DesktopAppBuild;
 });
 
+const APPIMAGE_MANIFEST_SCRIPT =
+  "process.stdout.write(require('node:fs').readFileSync(process.resourcesPath + '/app.asar/package.json', 'utf8'))";
+
+/** Reads the installed app's own manifest. An AppImage runs as plain Node for it: no window opens. */
+export const readInstalledAppBuild = Effect.fn("cli.desktop_app.read_installed_build")(function* (
+  app: DesktopAppInstall,
+) {
+  const path = yield* Path.Path;
+  if (app.kind !== "appimage") {
+    return yield* readAsarBuild(
+      app.kind === "other" ? app.asar : path.join(app.installDir, "resources", "app.asar"),
+    );
+  }
+  const runner = yield* ProcessRunner.ProcessRunner;
+  return yield* runner
+    .run({
+      command: app.appImage,
+      args: ["-e", APPIMAGE_MANIFEST_SCRIPT],
+      env: { ELECTRON_RUN_AS_NODE: "1", NODE_OPTIONS: undefined },
+      timeout: Duration.seconds(30),
+    })
+    .pipe(
+      Effect.map((result) => (result.code === 0 ? parseAppManifest(result.stdout) : UNKNOWN_BUILD)),
+      Effect.orElseSucceed(() => UNKNOWN_BUILD),
+    );
+});
+
 /** Which release the installed app is, read the same way before and after an install. */
 export const readDesktopAppBuild = Effect.fn("cli.desktop_app.read_build")(function* (
   app: DesktopAppInstall,
@@ -186,7 +217,7 @@ const found = (install: DesktopAppInstall) => install;
  * The app rewrites `<T3 home>/bin/t3` with its own path on every launch; an app that was never
  * opened is found where its installer puts it.
  */
-const locateDesktopApp = Effect.fn("cli.desktop_app.locate")(function* (baseDir: string) {
+export const locateDesktopApp = Effect.fn("cli.desktop_app.locate")(function* (baseDir: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
@@ -395,8 +426,11 @@ export const planDesktopAppUpdate = Effect.fn("cli.desktop_app.plan")(function* 
   } satisfies DesktopAppPlan;
 });
 
-/** Whether a desktop app process from this executable is running, so its installer reopens it. */
-export const isWindowsAppRunning = Effect.fn("cli.desktop_app.is_running")(function* (
+/**
+ * Whether a desktop app process from this executable is running; undefined when Windows does not
+ * say. Its `t3` launcher runs the same executable, so that counts too.
+ */
+export const findWindowsApp = Effect.fn("cli.desktop_app.find_running")(function* (
   executable: string,
 ) {
   const runner = yield* ProcessRunner.ProcessRunner;
@@ -428,10 +462,18 @@ export const isWindowsAppRunning = Effect.fn("cli.desktop_app.is_running")(funct
       timeout: Duration.seconds(10),
     })
     .pipe(
-      Effect.map((result) => result.stdout.toLowerCase().includes(`"${name.toLowerCase()}"`)),
-      Effect.orElseSucceed(() => false),
+      Effect.map((result) =>
+        result.code === 0
+          ? result.stdout.toLowerCase().includes(`"${name.toLowerCase()}"`)
+          : undefined,
+      ),
+      Effect.orElseSucceed(() => undefined),
     );
 });
+
+/** Whether the installer should reopen the app. */
+export const isWindowsAppRunning = (executable: string) =>
+  findWindowsApp(executable).pipe(Effect.map((running) => running ?? false));
 
 const HANDOFF_PREFIX = "handoff-";
 const INSTALL_PREFIX = "install-";

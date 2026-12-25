@@ -124,6 +124,11 @@ import {
   AcpRegistrySetProviderInput,
   AcpRegistrySetProviderResult,
 } from "./acpRegistry.ts";
+import {
+  DesktopAppReport,
+  DesktopAppUpdateEvent,
+  DesktopAppUpdateFailedError,
+} from "./desktopAppUpdate.ts";
 import { ExternalLauncherError, LaunchEditorInput } from "./editor.ts";
 import {
   AuthAccessStreamError,
@@ -696,6 +701,8 @@ export const WS_METHODS = {
   serverUpdateServer: "server.updateServer",
   serverUpdateServerWithProgress: "server.updateServerWithProgress",
   serverCommitDesktopUpdate: "server.commitDesktopUpdate",
+  serverGetDesktopApp: "server.getDesktopApp",
+  serverUpdateDesktopApp: "server.updateDesktopApp",
   serverUpsertKeybinding: "server.upsertKeybinding",
   serverRemoveKeybinding: "server.removeKeybinding",
   serverRunStorageCleanup: "server.runStorageCleanup",
@@ -1065,6 +1072,19 @@ const WsServerCommitDesktopUpdateRpc = Rpc.make(WS_METHODS.serverCommitDesktopUp
   payload: DesktopUpdateCommitInput,
   success: ServerSelfUpdateResult,
   error: Schema.Union([ServerSelfUpdateError, EnvironmentAuthorizationError]),
+});
+
+const WsServerGetDesktopAppRpc = Rpc.make(WS_METHODS.serverGetDesktopApp, {
+  payload: Schema.Struct({}),
+  success: Schema.NullOr(DesktopAppReport),
+  error: EnvironmentAuthorizationError,
+});
+
+const WsServerUpdateDesktopAppRpc = Rpc.make(WS_METHODS.serverUpdateDesktopApp, {
+  payload: Schema.Struct({}),
+  success: DesktopAppUpdateEvent,
+  error: Schema.Union([DesktopAppUpdateFailedError, EnvironmentAuthorizationError]),
+  stream: true,
 });
 
 const WsToolsListRpc = Rpc.make(WS_METHODS.toolsList, {
@@ -2988,6 +3008,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetNpmReleaseRpc,
   WsServerUpdateServerWithProgressRpc,
   WsServerCommitDesktopUpdateRpc,
+  WsServerGetDesktopAppRpc,
+  WsServerUpdateDesktopAppRpc,
   WsServerUpsertKeybindingRpc,
   WsServerRemoveKeybindingRpc,
   WsServerRunStorageCleanupRpc,
