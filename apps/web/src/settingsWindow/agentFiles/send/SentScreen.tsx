@@ -61,7 +61,7 @@ export function SentScreen({ marketplace }: { readonly marketplace: string }) {
   );
 }
 
-export function SentView({
+function SentView({
   send,
   reachOf: reachOfMachine,
   isUpdating,
