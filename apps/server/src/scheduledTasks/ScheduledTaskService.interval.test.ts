@@ -663,6 +663,11 @@ it.effect("a form from before an agent's change does not make the old script the
       const held = yield* place;
       expect(held).toContain('"folder":"/repo"');
 
+      // Replaced by the person, then by an agent, or taken off by one.
+      yield* service.upsert({ ...stale, gateScript: "./person.sh" });
+      expect(yield* place).toBeNull();
+      yield* service.upsert(stale);
+      expect(yield* place).toBe(held);
       yield* agentSaves({ ...stale, gateScript: null });
       yield* service.upsert(stale);
       expect(yield* place).toBe(held);
@@ -767,6 +772,13 @@ it.effect("the file the script runs stops the gate once it differs from the appr
 
       // A person who only renames the task approves nothing by it.
       yield* service.upsert({ ...same, title: "Renamed" });
+      expect((yield* nextSlot).lastRunError).toContain("./check.sh changed since");
+      expect(yield* Ref.get(gateCwds)).toHaveLength(1);
+
+      // Nor when their form still shows the task without the thread it has made meanwhile.
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`UPDATE scheduled_tasks SET thread_id = 'thread:made'`;
+      yield* service.upsert({ ...same, threadMode: "new_thread" });
       expect((yield* nextSlot).lastRunError).toContain("./check.sh changed since");
       expect(yield* Ref.get(gateCwds)).toHaveLength(1);
 

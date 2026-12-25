@@ -322,8 +322,8 @@ const madeOwnThread = (place: GatePlace, threadId: ThreadId | null) =>
   place.threadId === null && threadId !== null;
 
 /**
- * The scripts agents took off a task or replaced, with their places. A form opened before that
- * sends the old text back, which must not make it the person's own.
+ * The agents' scripts that were taken off a task or replaced, with their places. A form opened
+ * before that sends the old text back, which must not make it the person's own.
  */
 const RetiredGates = Schema.Array(Schema.Struct({ script: Schema.String, place: Schema.String }));
 type RetiredGates = typeof RetiredGates.Type;

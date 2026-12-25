@@ -14,7 +14,8 @@ const READ_TIMEOUT = "3 seconds";
 const PLAIN_WORD = /^[\w.@/:=,+-]+$/;
 /** A path below the folder the script runs in, as written. */
 const PATH = /^(?:\.\/)?(?!\.\.?(?:\/|$))[\w.][\w.@,+-]*(?:\/(?!\.\.?(?:\/|$))[\w.@,+-]+)*$/;
-const INTERPRETER = /^(?:(?:ba|da|z|k)?sh|node|deno|bun|tsx|python[\d.]*|ruby|perl|php)$/;
+/** Those that run the file they are given and no other (`bun` and `tsx` may pick another). */
+const INTERPRETER = /^(?:(?:ba|da|z|k)?sh|node|python[\d.]*|ruby|perl)$/;
 
 /**
  * The one file `script` runs, when the script is a single plain call of it: `./check.sh --all`,
