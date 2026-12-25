@@ -355,8 +355,13 @@ export const toDropAtom = Atom.make((get) =>
     .join("\n"),
 ).pipe(Atom.withLabel("machines:to-drop"));
 
-/** Drops removed machines from everything this device keeps, for good. */
+/**
+ * Drops removed machines from everything this device keeps, for good. It first keeps what the others
+ * say of removals: the only machine that told of one may be off a moment later.
+ */
 export function dropRemovedMachines(): void {
+  const known = marks();
+  changeEverywhereEntries((entries, now) => mergeEverywhere(entries, known, now), { quiet: true });
   const isGone = (id: EnvironmentId) => isRemoved(id);
   if (mineStore.read()?.some(isGone)) {
     mineStore.update((mine) => mine?.filter((id) => !isGone(id)) ?? null);
@@ -759,9 +764,10 @@ export function confirmMine(
   const mine = ids.filter((id) => !isRemoved(id));
   for (const id of mine) if (readRemoved().includes(id)) forgetRemovedEnvironment(id);
   const changes = changesForConfirmed({ mine, unticked, before: mineStore.read() ?? [] });
+  // First, so that no window follows the old list of this computer meanwhile.
+  ownListChangesStore.update((waiting) => withOwnListChanges(waiting, changes));
   mineStore.update(() => mine);
   openLinksStore.update((pairs) => openLinksOf(pairs, mine));
-  ownListChangesStore.update((waiting) => withOwnListChanges(waiting, changes));
 }
 
 /** Servers whose list of own machines waits for a change and can take it now. */
@@ -801,6 +807,8 @@ export const listToFollowAtom = Atom.make((get): string => {
   const local = get(localEnvironmentIdAtom);
   if (window.desktopBridge === undefined || local === null) return "";
   if (get(ownListChangesStore.atom)[local] !== undefined) return "";
+  const own = get(environmentPresentations.presentationsAtom).get(local);
+  if (own?.connection.phase !== "connected") return "";
   if (!isOwnerSession(get(environmentSession.sessionStateAtom(local)))) return "";
   const held = get(serverEnvironment.configValueAtom(local))?.settings.ownMachines ?? [];
   const next = followedList({

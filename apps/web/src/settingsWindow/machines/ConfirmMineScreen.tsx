@@ -332,15 +332,18 @@ export function ConfirmMineScreen({ added }: { readonly added?: EnvironmentId | 
         {tickable.every(({ environmentId }) => confirmed.has(environmentId)) ? null : (
           <ButtonControl
             disabled={start === null}
-            onClick={() =>
+            onClick={() => {
+              const all = tickable.map(({ environmentId }) => environmentId);
+              // No tick of its own, which would take back a removal heard of later.
+              setStart((current) =>
+                current === null
+                  ? null
+                  : { ...current, first: new Set([...current.first, ...all]) },
+              );
               setPicked(
-                (current) =>
-                  new Map([
-                    ...current,
-                    ...tickable.map(({ environmentId }) => [environmentId, true] as const),
-                  ]),
-              )
-            }
+                (current) => new Map([...current].filter(([key]) => !all.some((id) => id === key))),
+              );
+            }}
           >
             <T>Tick all</T>
           </ButtonControl>
