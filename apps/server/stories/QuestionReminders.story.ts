@@ -13,10 +13,12 @@ const endsWith = (thread: Ref, reply: string) => [
   Story.emit(Provider.turnCompleted(thread)),
 ];
 
+const REMINDS = { settings: { remindUnaskedQuestions: true } };
+
 describe("Spec: A question needs a card", () => {
   it.effect("sends the agent back once, in the write that ends the turn", () => {
     const thread = Thread.ref("remind-once");
-    return Story.make({ name: "remind-once" })(
+    return Story.make({ ...REMINDS, name: "remind-once" })(
       Story.runningTurn(thread, "check it"),
       ...endsWith(thread, ASKS),
       Story.shell(thread, (shell) => assert.equal(shell.status, "running")),
@@ -52,7 +54,7 @@ describe("Spec: A question needs a card", () => {
     "leaves a question with a card alone: %s",
     (card) => {
       const thread = Thread.ref(`remind-card-${card}`);
-      return Story.make({ name: `remind-card-${card}` })(
+      return Story.make({ ...REMINDS, name: `remind-card-${card}` })(
         Story.runningTurn(thread, "check it"),
         Story.emit(Provider.userInputRequest(thread, { id: "ask", responseMode: "message" })),
         ...(card === "open"
@@ -71,7 +73,7 @@ describe("Spec: A question needs a card", () => {
   it.effect("never sends back a subagent", () => {
     const parent = Thread.ref("remind-parent");
     const child = Thread.ref("remind-child");
-    return Story.make({ name: "remind-child" })(
+    return Story.make({ ...REMINDS, name: "remind-child" })(
       Story.runningTurn(parent, "delegate"),
       Story.when(Thread.delegate(parent, "job", { as: child })),
       Story.turnStarts(child),
@@ -111,7 +113,7 @@ describe("Spec: A question needs a card", () => {
 
   it.effect("lets the user's waiting message answer instead", () => {
     const thread = Thread.ref("remind-user");
-    return Story.make({ name: "remind-user" })(
+    return Story.make({ ...REMINDS, name: "remind-user" })(
       Story.runningTurn(thread, "check it"),
       Story.when(Thread.queue(thread, "merge it when green")),
       ...endsWith(thread, ASKS),
@@ -125,6 +127,7 @@ describe("Spec: A question needs a card", () => {
     const parent = Thread.ref("remind-joined");
     const child = Thread.ref("remind-joined-child");
     return Story.make({
+      ...REMINDS,
       name: "remind-joined",
       providers: { codex: { capabilities: { turns: { supportsActiveSteering: false } } } },
     })(
@@ -146,6 +149,7 @@ describe("Spec: A question needs a card", () => {
     const thread = Thread.ref("remind-stopped");
     let stopping = true;
     return Story.make({
+      ...REMINDS,
       name: "remind-stopped",
       wrapProjectionStore: (store) => ({
         ...store,
@@ -174,6 +178,7 @@ describe("Spec: A question needs a card", () => {
     const thread = Thread.ref("remind-late-user");
     let busy = true;
     return Story.make({
+      ...REMINDS,
       name: "remind-late-user",
       wrapProjectionStore: (store) => ({
         ...store,
@@ -196,7 +201,7 @@ describe("Spec: A question needs a card", () => {
 
   it.effect("sends a reminder again that a restart cut at its start", () => {
     const thread = Thread.ref("remind-cut");
-    return Story.make({ name: "remind-cut", continueThreadsAfterServerUpdate: true })(
+    return Story.make({ ...REMINDS, name: "remind-cut", continueThreadsAfterServerUpdate: true })(
       Story.runningTurn(thread, "check it"),
       ...endsWith(thread, ASKS),
       Story.call(Provider.startTurn, { threadId: thread }),
@@ -209,7 +214,11 @@ describe("Spec: A question needs a card", () => {
 
   it.effect("reminds once across a restart", () => {
     const thread = Thread.ref("remind-restart");
-    return Story.make({ name: "remind-restart", continueThreadsAfterServerUpdate: true })(
+    return Story.make({
+      ...REMINDS,
+      name: "remind-restart",
+      continueThreadsAfterServerUpdate: true,
+    })(
       Story.runningTurn(thread, "check it"),
       ...endsWith(thread, ASKS),
       Story.turnStarts(thread, REMINDER),
