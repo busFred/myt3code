@@ -314,8 +314,9 @@ export function layerWithRegistry<Error>(
     Effect.map(ManagedPolicy.fromDocument("/test/policy.json", options.managedPolicy), (policy) =>
       ServerSettings.layerTest(
         {
-          // Replays were recorded without prompt suggestions, which ask the provider for more.
+          // Replays were recorded without these, which ask the provider for more.
           promptSuggestionsEnabled: false,
+          remindUnaskedQuestions: false,
           responseStreamingMode: options.responseStreamingMode ?? "turn",
           ...(options.continueThreadsAfterServerUpdate === undefined
             ? {}
