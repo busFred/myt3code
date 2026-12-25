@@ -127,6 +127,9 @@ export function useProjectFileCopy(ref: ScopedProjectRef | null): ProjectFileCop
   return useFileCopies((state) => (ref ? (state.copies[scopedProjectKey(ref)] ?? null) : null));
 }
 
+export const readProjectFileCopy = (ref: ScopedProjectRef): ProjectFileCopy | null =>
+  useFileCopies.getState().copies[scopedProjectKey(ref)] ?? null;
+
 export function dismissProjectFileCopy(ref: ScopedProjectRef) {
   setFileCopy(scopedProjectKey(ref), null);
 }
@@ -137,7 +140,14 @@ export function dismissProjectFileCopy(ref: ScopedProjectRef) {
  */
 export async function addProjectToMachine(
   input: AddProjectToMachineInput,
-  options?: { readonly waitUntilReady: true },
+  options?: {
+    readonly waitUntilReady: true;
+    /**
+     * Called with the repository's folder once the clone runs. Files that could not be copied do
+     * not fail such a clone; `readProjectFileCopy` tells.
+     */
+    readonly onStarted?: (cwd: string) => void;
+  },
 ): Promise<ProjectId> {
   // Read first, so the copy reflects the files as they were when the user asked.
   const reads = await Promise.all(
@@ -199,6 +209,7 @@ export async function addProjectToMachine(
   }
   void suggestAppAccessForRemote(input.target.environmentId, input.remoteUrl);
   if (reads.length === 0 && !options) return projectId;
+  options?.onStarted?.(started.value.cwd);
 
   const finish = async () => {
     const clone = await waitForClone(
@@ -253,7 +264,7 @@ export async function addProjectToMachine(
             failures: failed,
           },
     );
-    if (options && failed.length > 0) throw new Error(failed.join("\n"));
+    if (options && !options.onStarted && failed.length > 0) throw new Error(failed.join("\n"));
   };
   if (options) await finish();
   else void finish();

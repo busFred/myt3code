@@ -52,6 +52,7 @@ A workspace has a window of its own, with a session list and tabs. A session can
 - The terminal at the bottom is in one of the windows. **Show here** brings it over.
 - A tab you drag out of the workspace belongs to it and returns to it.
 - Closing the window keeps its tabs for the next time. They do not go to the main window.
+- `@` also lists files of the workspace's projects that are only on another of your machines, marked **on** and the machine's name. Pick one to add the project to the machine the chat runs on. When the clone is done, the file's path there takes the place of your `@` text; you can go on typing meanwhile. If you sent, changed or removed that text, or the file was never pushed, your message stays as it is and a notice says so. Projects that can't be cloned there, for example without a Git remote, are not listed.
 
 ### Keyboard
 

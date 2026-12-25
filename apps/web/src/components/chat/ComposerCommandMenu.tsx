@@ -31,6 +31,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
+import type { DraftMention } from "~/workspaces/addMentionedProject";
 import { Badge } from "../ui/badge";
 import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -49,6 +50,12 @@ export type ComposerCommandItem =
       searchTarget: ComposerPathSearchTarget;
       label: string;
       description: string;
+      /** Its project is only on another machine. Picking it offers to add the project here. */
+      elsewhere?: {
+        machine: EnvironmentMachineKind;
+        label: string;
+        add: (mention: DraftMention) => void;
+      };
     }
   | {
       id: string;
@@ -420,6 +427,16 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
             kind={skillSourceKind}
             showSkillSuffix={props.triggerKind === "skill"}
           />
+        ) : null}
+        {props.item.type === "path" && props.item.elsewhere ? (
+          <span className="flex max-w-[40%] shrink-0 items-center gap-1.5 text-secondary-label text-xs">
+            <EnvironmentMachineIcon
+              kind={props.item.elsewhere.machine}
+              aria-hidden="true"
+              className="size-3.5 shrink-0"
+            />
+            <span className="truncate">{props.item.elsewhere.label}</span>
+          </span>
         ) : null}
       </span>
     </CommandItem>

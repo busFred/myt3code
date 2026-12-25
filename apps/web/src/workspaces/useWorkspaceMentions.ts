@@ -15,7 +15,9 @@ import { basenameOfPath } from "../pierre-icons";
 import { projectEnvironment } from "../state/projects";
 import { useDebouncedValue } from "../state/queries";
 import { useWorkspace } from "./data";
+import { joinedPath } from "./joinedPath";
 import { workspaceHasProject, workspaceThreads } from "./members";
+import { useMentionsElsewhere } from "./useMentionsElsewhere";
 import { useWorkspaceWindow } from "./windows";
 
 const FILES_PER_PROJECT = 5;
@@ -64,11 +66,6 @@ const NO_FILES_ATOM = Atom.make({
   }>,
 });
 
-const joined = (folder: string, path: string) => {
-  const separator = folder.includes("\\") && !folder.includes("/") ? "\\" : "/";
-  return `${folder.replace(/[\\/]$/, "")}${separator}${path.replaceAll("/", separator)}`;
-};
-
 /**
  * What the @ menu offers in a workspace's window: threads and files of its projects, each with
  * its project's name, until the user searches all projects. The main window's menu is unchanged.
@@ -80,6 +77,8 @@ export function useWorkspaceMentions(input: {
   readonly query: string | null;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly projects: ReadonlyArray<EnvironmentProject>;
+  /** Not while the text answers a question: a clone may end long after the question. */
+  readonly canAddProjects: boolean;
 }) {
   const gt = useGT();
   const { environmentId, gitCwd, threads, projects } = input;
@@ -113,6 +112,14 @@ export function useWorkspaceMentions(input: {
         )
       : NO_FILES_ATOM,
   );
+  // Never waited for: what other machines have only adds rows below the files here.
+  const elsewhere = useMentionsElsewhere({
+    environmentId,
+    gitCwd,
+    query: workspace !== null && input.canAddProjects ? query : "",
+    offered,
+    projects,
+  });
   if (workspace === null) {
     return {
       threads,
@@ -139,13 +146,14 @@ export function useWorkspaceMentions(input: {
     return {
       id: `path:${kind}:${cwd}:${path}`,
       type: "path",
-      path: joined(cwd, path),
+      path: joinedPath(cwd, path),
       pathKind: kind,
       searchTarget: { environmentId, cwd: gitCwd, query },
       label: basenameOfPath(path).normalize("NFC"),
       description: (folder === "" ? project : `${project}/${folder}`).normalize("NFC"),
     };
   });
+  items.push(...elsewhere);
   if (!searchesAll) {
     items.push({
       id: "search-all-projects",
