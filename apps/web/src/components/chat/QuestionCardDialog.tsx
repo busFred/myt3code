@@ -87,7 +87,8 @@ export function QuestionCardDialog({
         ref={popup}
         showCloseButton={false}
         initialFocus={popup}
-        className="h-[min(48rem,100%)] max-w-6xl"
+        // Wide and high enough to reach under the window's own buttons, so it starts below them.
+        className="h-[min(48rem,calc(100%-var(--below-title-bar,0px)))] max-w-6xl sm:mt-(--below-title-bar) sm:[--below-title-bar:max(0px,calc(var(--native-titlebar-height,0px)-0.5rem))]"
         dir={dir}
         onKeyDown={pickByDigit}
       >
