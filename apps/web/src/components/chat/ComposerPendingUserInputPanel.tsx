@@ -266,6 +266,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
 
   return (
     <Collapsible
+      // What a low window has left beside its bars, the card's top row and the composer.
+      className="[--card-room:calc(100dvh-20.5rem)]"
       dir={promptDirection}
       open={!isCollapsed}
       data-pending-user-input-options={shortcutOptionCount > 0 ? shortcutOptionCount : undefined}
@@ -372,7 +374,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           <div className="mx-2 mb-2 overflow-hidden rounded-lg border border-border bg-background/60">
             <ScrollArea
               key={activeQuestion.context === undefined ? "card" : activeQuestion.id}
-              className="h-auto max-h-[min(15rem,24dvh)]"
+              className="h-auto max-h-[min(15rem,24dvh,calc(var(--card-room)*0.4))]"
               scrollFade
               observeContent
             >
@@ -392,7 +394,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         {/* A new question starts at the top, not at the previous question's scroll offset. */}
         <ComposerBanner.Scroll
           key={activeQuestion.id}
-          className={showsContext ? "max-h-[min(20rem,34dvh)]" : undefined}
+          className={
+            showsContext ? "max-h-[min(20rem,34dvh,calc(var(--card-room)*0.6))]" : undefined
+          }
         >
           <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
             <div id={questionTextId}>
