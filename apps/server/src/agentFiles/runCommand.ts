@@ -4,6 +4,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
 import type * as ProcessRunner from "../processRunner.ts";
+import { gitConfigEnv } from "../vcs/VcsProcess.ts";
 
 // What the server got from its own launcher, an agent's session or a Git hook, not from the user.
 const OF_THIS_APP = /^(?:T3_|T3CODE_|VITE_|ELECTRON_)/i;
@@ -31,12 +32,21 @@ const onlyThese = (environment: NodeJS.ProcessEnv, server: NodeJS.ProcessEnv) =>
   return { ...result, ...WITHOUT_ASKING };
 };
 
-export const gitEnvironment = Effect.map(HostProcess.Environment, (server) =>
-  onlyThese(
+/** `config` holds for this one call only and changes no file. */
+export const gitEnvironment = Effect.fn("gitEnvironment")(function* (
+  config: ReadonlyArray<readonly [key: string, value: string]> = [],
+) {
+  const server = yield* HostProcess.Environment;
+  const platform = yield* HostProcess.Platform;
+  const environment = onlyThese(
     Object.fromEntries(Object.entries(server).filter(([name]) => !OF_AGENTS.test(name))),
     server,
-  ),
-);
+  );
+  for (const [key, value] of config) {
+    Object.assign(environment, gitConfigEnv(environment, key, value, platform));
+  }
+  return environment;
+});
 
 /** `environment` is what the account's own sessions run with. */
 export const claudeEnvironment = (environment: NodeJS.ProcessEnv) =>
@@ -44,15 +54,24 @@ export const claudeEnvironment = (environment: NodeJS.ProcessEnv) =>
 
 const MAX_SHOWN = 400;
 const HIDDEN = "…";
+/** `GITHUB_TOKEN=x`, `"access_token": "x"` and the like. */
+const SECRET_BY_NAME =
+  /((?:token|secret|passw|passphrase|credential|cookie|(?:api|access|private|secret)[-_]?key)[\w.-]*["']?\s*[:=]\s*)(?:"[^"]*"?|'[^']*'?|\S+)/gi;
+/** Known beginnings, and any long run of letters and digits that isn't a commit. */
+const SECRET_BY_LOOK =
+  /\b(?:gh[a-z]_|github_pat_|glpat-|sk-|npm_|xox[a-z]-|AKIA|eyJ)[\w.-]+|\b(?=[\w-]*\d)(?=[\w-]*[g-zG-Z])[\w-]{40,}\b/g;
 
 /** What a program said, short enough to show and without a password or token it repeated. */
 export const shownOutput = (output: string): string => {
   const lines = output
     .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|[\u0000-\u0009\u000b-\u001f\u007f]/g, " ")
-    .replace(/([a-z][a-z\d+.-]*:\/\/)[^\s/@'"]*@/gi, "$1")
+    // Up to the last `@`: a password can hold one too.
+    .replace(/([a-z][a-z\d+.-]*:\/\/)\S*@/gi, "$1")
     .replace(/(:\/\/[^\s?#'"]+)[?#][^\s'"]*/g, "$1")
-    .replace(/\b(?:gh[a-z]_|github_pat_|glpat-|sk-|xox[a-z]-)[\w-]+/g, HIDDEN)
-    .replace(/\b(authorization|bearer|token|password)([:=]\s*|\s+)\S+/gi, `$1$2${HIDDEN}`)
+    .replace(/(authorization["']?\s*[:=]).*/gi, `$1 ${HIDDEN}`)
+    .replace(SECRET_BY_NAME, `$1${HIDDEN}`)
+    .replace(/\b(bearer|basic)\s+\S+/gi, `$1 ${HIDDEN}`)
+    .replace(SECRET_BY_LOOK, HIDDEN)
     .split("\n")
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter((line) => line !== "" && !line.startsWith("hint:"));
