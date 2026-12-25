@@ -152,7 +152,7 @@ export const make = Effect.fn("desktopUpdate.machineAppUpdate.make")(function* (
     const refusal = managedUpdateRefusal(policy.document, channel);
     if (refusal !== undefined) return refusal;
     if (app.kind === "deb") {
-      return "needs your password there one last time. Run `t3 update` in a terminal there";
+      return "needs your password there one last time. Run t3 update in a terminal there";
     }
     if (app.kind === "other") return "can't be updated from here. Install the new version there";
     if (version === undefined) return "its version could not be read. Update it there";

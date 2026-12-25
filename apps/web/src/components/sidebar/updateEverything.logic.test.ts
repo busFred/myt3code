@@ -204,6 +204,83 @@ describe("planUpdateEverything", () => {
   });
 });
 
+describe("desktop apps of other machines", () => {
+  const app = (
+    id: string,
+    serverVersion: string,
+    desktopApp: UpdateEverythingMachine["desktopApp"],
+    overrides: Partial<UpdateEverythingMachine> = {},
+  ) => machine(id, serverVersion, "boot-service", { ...overrides, desktopApp: desktopApp ?? null });
+  const plan = (
+    machines: ReadonlyArray<UpdateEverythingMachine>,
+    choice: UpdateChoice | null = null,
+  ) =>
+    planUpdateEverything({
+      machines,
+      appVersion: "0.0.50",
+      localUpdateVersion: null,
+      registryVersion: null,
+      providerMachines: [],
+      choice,
+    });
+  const behind = { version: "0.0.49", open: false };
+  const byHand = { ...behind, byHand: "needs your password there" };
+
+  it("names what updates on each machine, and offers one whose server is current already", () => {
+    const { rows, hasUpdates, kinds, restarts, summary } = plan([
+      app("both", "0.0.49", behind),
+      app("app-only", "0.0.50", behind),
+      app("ahead-of-this-app", "0.0.51", { version: "0.0.50", open: true }),
+      app("server-only", "0.0.49", null),
+      app("current", "0.0.50", { version: "0.0.50", open: true }),
+      app("newer-app", "0.0.50", { version: "0.0.51", open: false }),
+      app("no-permission", "0.0.50", behind, { canMaintain: false }),
+      app("hosted-here", "0.0.50", behind, { hostedByThisApp: true }),
+    ]);
+    expect(rows.map((row) => [row.label, row.app])).toEqual([
+      ["both", "server-and-app"],
+      ["server-only", "server"],
+      ["app-only", "app"],
+      ["ahead-of-this-app", "app"],
+    ]);
+    expect(hasUpdates).toBe(true);
+    expect(kinds).toEqual([{ id: "t3-code", label: "T3 Code" }]);
+    expect(restarts.map(({ environmentId }) => environmentId)).toEqual(["both", "server-only"]);
+    expect(summary).toBe("Update 2 servers, plus the app on 3 machines");
+  });
+
+  it("offers an app that is behind when nothing else is", () => {
+    const only = plan([app("app-only", "0.0.50", behind)]);
+    expect(only).toMatchObject({ hasUpdates: true, version: "0.0.50" });
+    expect(only.summary).toBe("Update the app on 1 machine");
+  });
+
+  it("names an app only a user there can update, without offering it for good", () => {
+    const alone = plan([app("deb", "0.0.50", byHand)]);
+    expect(alone.hasUpdates).toBe(false);
+    expect(alone.rows).toMatchObject([
+      { label: "deb", app: null, skipped: "its app needs your password there" },
+    ]);
+    expect(plan([app("deb", "0.0.49", byHand)]).rows).toMatchObject([
+      { label: "deb", app: "server", appNote: "needs your password there", skipped: null },
+    ]);
+  });
+
+  it("leaves apps alone with their machine, and with T3 Code", () => {
+    const machines = [app("one", "0.0.50", behind), app("two", "0.0.50", behind)];
+    const leftOut = plan(machines, {
+      kinds: new Set(["t3-code"]),
+      leftOut: new Set([EnvironmentId.make("one")]),
+    });
+    expect(leftOut.apps.map(({ label }) => label)).toEqual(["two"]);
+    expect(leftOut.rows.map((row) => [row.label, row.leftOut === true])).toEqual([
+      ["one", true],
+      ["two", false],
+    ]);
+    expect(plan(machines, { kinds: new Set(), leftOut: new Set() }).apps).toEqual([]);
+  });
+});
+
 describe("collectChannelSwitchTargets", () => {
   const NIGHTLY = "0.1.4-nightly.20261027.3796";
   const OLD_NIGHTLY = "0.1.3-nightly.20261001.3500";
