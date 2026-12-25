@@ -257,7 +257,7 @@ export function useThreadActionMenu(input: {
             workspaceItems:
               isSideChat || !workspacesOffered
                 ? []
-                : workspaceMenuItems(threadRef, windowWorkspaceId, m),
+                : workspaceMenuItems([threadRef], windowWorkspaceId, m),
           },
           m,
         )
@@ -275,7 +275,7 @@ export function useThreadActionMenu(input: {
         ];
     const run = async (action: ThreadActionMenuId) => {
       if (isWorkspaceMenuItem(action)) {
-        runWorkspaceMenuItem(threadRef, action, m);
+        runWorkspaceMenuItem([threadRef], action, m);
         return;
       }
       if (action === "open-to-side") {
