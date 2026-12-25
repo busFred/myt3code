@@ -400,8 +400,9 @@ const requiredScopesForRpcCall = (
 };
 
 /**
- * Pushing a repository and replacing the skills agents run with is a person's click in the app.
- * No agent, link or outside client gets it, whatever rights its session was given.
+ * Pushing a repository and replacing the skills agents run with is a person's click in the app, so
+ * these take only the sessions of apps. That keeps out links, outside clients and `t3` commands. It
+ * can't stop an agent with a free shell, which can run Git itself or sign in with a pairing code.
  */
 const PERSON_ONLY_METHODS: ReadonlySet<string> = new Set([
   WS_METHODS.agentFilesUnsent,
@@ -409,15 +410,10 @@ const PERSON_ONLY_METHODS: ReadonlySet<string> = new Set([
   WS_METHODS.agentFilesSend,
   WS_METHODS.agentFilesUpdatePlugins,
 ]);
-// The last two are what `t3` commands and `t3 auth session issue` sign in with, which an agent can run.
-const NOT_A_PERSON_SUBJECTS: ReadonlySet<string> = new Set([
-  MCP_CLIENT_SESSION_SUBJECT,
-  "cli",
-  "cli-issued-session",
-]);
 
 const isPersonOnlyRefused = (method: string, subject: string | undefined) =>
-  PERSON_ONLY_METHODS.has(method) && (subject === undefined || NOT_A_PERSON_SUBJECTS.has(subject));
+  PERSON_ONLY_METHODS.has(method) &&
+  (subject === undefined || !APP_SESSION_SUBJECTS.includes(subject));
 
 /**
  * `onAuthorized` runs once after an authorized request succeeds; for a stream
