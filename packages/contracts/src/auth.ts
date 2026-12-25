@@ -377,7 +377,6 @@ export const DESKTOP_APP_SESSION_SUBJECTS: ReadonlyArray<string> = [
   DESKTOP_BOOTSTRAP_SESSION_SUBJECT,
   DESKTOP_SERVICE_SESSION_SUBJECT,
 ];
-/** Sessions that keep their own lifetimes, so renewing one is refused. */
 /** Subjects of the apps a person uses. No command may give one of these to a session it issues. */
 export const APP_SESSION_SUBJECTS: ReadonlyArray<string> = [
   ...DESKTOP_APP_SESSION_SUBJECTS,
@@ -391,6 +390,7 @@ export const APP_SESSION_SUBJECTS: ReadonlyArray<string> = [
   "reusable-dev-token-child",
 ];
 
+/** Sessions that keep their own lifetimes, so renewing one is refused. */
 export const NON_RENEWABLE_SESSION_SUBJECTS: ReadonlyArray<string> = [
   ...DESKTOP_APP_SESSION_SUBJECTS,
   CLOUD_CONNECT_SESSION_SUBJECT,
