@@ -28,6 +28,9 @@ and the newest `bd recall release-*` note first.
    (v0.1.14-rev.2's first run failed on `DesktopApplicationMenu.test.ts` slicing "This re").
    Desktop's `browser-secret-native.test.mjs` fails locally without the native helper; it
    passes in CI.
+   Always run the packages' own tests, which no app's suite covers (v0.1.17-rev.7's first run
+   failed in `packages/shared`): `vp run --parallel --concurrency-limit 3 --filter '!t3'
+   --filter '!@t3tools/monorepo' --filter '!@t3tools/web' --filter '!@t3tools/desktop' test`.
 3. The release workflow runs the full suite and publishes nothing if a test fails, so a full
    local server run (about an hour here) is optional; ask the owner.
 4. If the extension submodule moved, push its branch first so the gitlink resolves.
