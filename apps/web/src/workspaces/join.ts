@@ -4,9 +4,10 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { useEffect } from "react";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { readProjects } from "../state/entities";
 import { readEnvironment } from "../state/environments";
 import { editWorkspace, readWorkspace, workspacesHaveRoom } from "./data";
-import { workspaceHasProject, workspaceProjectsOf } from "./members";
+import { workspaceHasProject, workspaceMembership, workspaceProjectsOf } from "./members";
 import type { WorkspaceId } from "./types";
 import { useWorkspaceWindow } from "./windows";
 
@@ -31,17 +32,28 @@ export function addProjectToWorkspace(
   );
 }
 
-/** A thread without a project that is started in a workspace's window belongs to it. */
-export function useJoinWorkspaceOnSend(draftId: DraftId | null, isWithoutProject: boolean): void {
+/**
+ * A thread started in a workspace's window belongs to it, also without a project or in a project
+ * the workspace shows only for a single session.
+ */
+export function useJoinWorkspaceOnSend(
+  draftId: DraftId | null,
+  project: Pick<EnvironmentProject, "environmentId" | "id"> | null,
+): void {
   const workspaceId = useWorkspaceWindow();
+  const environmentId = project?.environmentId;
+  const projectId = project?.id;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the draft store alone knows when a draft became a thread; every way of sending ends there
   useEffect(() => {
-    if (workspaceId === null || draftId === null || !isWithoutProject) return;
+    if (workspaceId === null || draftId === null || projectId === undefined) return;
     return useComposerDraftStore.subscribe((state, before) => {
       const startedAs = state.draftThreadsByThreadKey[draftId]?.promotedTo;
       if (startedAs == null || before.draftThreadsByThreadKey[draftId]?.promotedTo != null) return;
-      if (!workspacesHaveRoom()) return;
+      const workspace = readWorkspace(workspaceId);
+      if (workspace === null || environmentId === undefined || !workspacesHaveRoom()) return;
+      const { has } = workspaceMembership(workspace, readProjects());
+      if (has({ environmentId, id: projectId })) return;
       editWorkspace(workspaceId, { kind: "addThread", threadKey: scopedThreadKey(startedAs) });
     });
-  }, [draftId, isWithoutProject, workspaceId]);
+  }, [draftId, environmentId, projectId, workspaceId]);
 }

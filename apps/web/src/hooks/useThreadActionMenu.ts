@@ -270,7 +270,7 @@ export function useThreadActionMenu(input: {
         ];
     const run = async (action: ThreadActionMenuId) => {
       if (isWorkspaceMenuItem(action)) {
-        runWorkspaceMenuItem(threadRef, action, m);
+        runWorkspaceMenuItem([threadRef], action, m);
         return;
       }
       if (action === "open-to-side") {
