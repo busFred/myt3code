@@ -245,21 +245,28 @@ model.
   could answer for them and is refused. Plan mode is refused, and links below Full access never
   reach it. Changing the prompt, schedule or pause, and removing the script, need no such right. Traps:
   - After the person answered, the save starts over, and the approval counts only for the same task,
-    script, thread, folder and named files. A save also fails if the script, its thread or its
+    script, thread, folder and watched file. A save also fails if the script, its thread or its
     place changed after it was checked.
-  - The approval covers the text, and only some of the files behind it. The digest of each file the
-    script names as a command, or hands to an interpreter, in its folder is stored with the place and
-    read again before every run ([`gateFiles`](../../apps/server/src/scheduledTasks/gateFiles.ts)); a
-    changed, new or missing one stops the gate. Not covered, and the question says so: what those
-    files run in turn, names the shell works out (`cd sub && ./x.sh`, `npm run x`), files outside the
-    folder or over 4 MB, files only read, and a file edited between that check and the run. A script
-    set in Full access has no digests: that agent may change those files anyway.
+  - The approval covers the text, and at most one file behind it. When the whole script is one plain
+    call of a file in its folder (`./check.sh --all`, `python3 check.py state.json`), that file's
+    digest is stored with the place and read again before every run
+    ([`gateFile`](../../apps/server/src/scheduledTasks/gateFile.ts)); a changed, new or missing one
+    stops the gate. Nothing is watched for any other script (`&&`, `|`, quotes, `$`, options before
+    the path, a name from the PATH), nor on Windows, since the text does not tell for sure which file
+    runs, and the question must not name a wrong one. Not covered either, and the question says so:
+    what the file runs or reads in turn, a file over 4 MB, and an edit between that check and the
+    run. A script set in Full access has no digest: that agent may change the file anyway.
+  - The file is read only when a person will be asked, so never for a caller in Plan mode or Full
+    access. It is an agent's file: a pipe, an endless `/proc` file or a slow folder must not hold the
+    server, so the read counts its bytes and has a time limit.
   - An agent's script is stored with its thread and folder (`gate_place_json`) and does not run
     anywhere else, since an agent below Full access can still move its own thread to a worktree. A
-    script a person writes in the form has none and follows the thread, as it always did. The form
-    sends the script with every save, so a save that leaves an agent's script and place alone
-    approves nothing: it stays held to what was approved. Moving the task there moves the script,
-    with the files of that moment.
+    script a person writes in the form has none and follows the thread, as it always did. A save
+    in the form that leaves an agent's script and place alone approves nothing: it stays held to
+    what was approved. Moving the task there moves the script, with the file of that moment.
+  - The phone apps send the script with every save, also one an agent has removed or replaced since
+    the form opened. `gates_retired_json` keeps those with their places, so the old text comes back
+    held as it was, not as the person's own. A person who removes the script clears it.
   - A linked machine is asked whether its `schedule_task` lists `gateScript` before the call goes:
     versions before v0.1.10 take links and drop arguments they do not know.
   - The form is a one-line field, so an agent's script is one line without control characters.
