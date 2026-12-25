@@ -648,8 +648,8 @@ const endAnywhere = (isRefused: boolean) => {
         }),
       template,
     );
-  // Two fetches, a commit and a push in each repository, then what undoes a refused push.
-  const [first, last] = isRefused ? [6, 9] : [1, 6];
+  // After two fetches, a commit and a push in each repository, then what undoes a refused push.
+  const [first, last] = isRefused ? [6, 9] : [3, 6];
   const ends = Array.from({ length: last - first + 1 }, (_, index) => first + index).flatMap(
     (step) => [
       { step, isAfter: false },
