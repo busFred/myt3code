@@ -3,6 +3,7 @@ import {
   beginIssueCommentPost,
   editIssueCommentDraft,
   finishIssueCommentPost,
+  holdsIssueCommentDraft,
   issueCommentDraftAtom,
 } from "@t3tools/client-runtime/state/issues";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -18,9 +19,11 @@ import {
   useTextFieldSpeech,
 } from "~/speech/useTextFieldSpeech";
 import { cn } from "~/lib/utils";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { issueEnvironment, refreshIssueLists } from "~/state/issues";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { markdownProseDirection } from "~/textDirection";
+import { addUnsentText } from "~/workSavers";
 
 import { ComposerSurface } from "../chat/ComposerSurface";
 import { readableFailure } from "../pullRequest/pullRequestDetail.logic";
@@ -28,6 +31,8 @@ import { Button } from "../ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
+
+addUnsentText(() => holdsIssueCommentDraft(appAtomRegistry));
 
 /** The thread composer's card, floating over the issue's timeline, with a comment as its message. */
 export function IssueCommentComposer({

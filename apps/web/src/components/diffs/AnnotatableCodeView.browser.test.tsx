@@ -7,6 +7,7 @@ import { act, render } from "../../../test/render";
 
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { buildFileDiffIdentityKey } from "~/lib/diffRendering";
+import { holdsUnsentText } from "~/workSavers";
 
 type ViewerProps = Omit<ComponentProps<typeof StyledDiffCodeView<unknown>>, "options"> & {
   options: {
@@ -162,10 +163,13 @@ describe("diff comment drafts", () => {
       ]),
     );
     expect(container.querySelector("textarea")).toBeNull();
+    // No field shows it, but a restart of the app would lose it.
+    expect(holdsUnsentText()).toBe(true);
     await screen.rerender(view([refreshed], "loaded"));
     expect(editor().value).toBe("Keep this draft");
     expect(container.querySelector("mark")?.textContent).toBe("Line 2");
     await click("Comment");
+    expect(holdsUnsentText()).toBe(false);
     expect(useComposerDraftStore.getState().getComposerDraft(target)?.reviewComments).toEqual([
       expect.objectContaining({
         filePath: "shared.ts",

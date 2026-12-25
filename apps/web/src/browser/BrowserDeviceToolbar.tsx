@@ -243,6 +243,7 @@ export function BrowserDeviceToolbar({
         }}
       >
         <Input
+          data-passing-text
           nativeInput
           type="number"
           inputMode="numeric"
@@ -259,6 +260,7 @@ export function BrowserDeviceToolbar({
         />
         <span className="text-xs text-muted-foreground">×</span>
         <Input
+          data-passing-text
           nativeInput
           type="number"
           inputMode="numeric"

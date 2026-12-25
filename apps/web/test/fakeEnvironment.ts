@@ -617,6 +617,8 @@ export function installFakeEnvironment(
     readonly serverBrowser?: boolean;
     /** Keeps settings that apply everywhere, as this version's server does. */
     readonly everywhereSettings?: boolean;
+    /** Serves skill folders and instruction files, for Settings. */
+    readonly agentFiles?: boolean;
   },
 ): Disposable {
   threads = fixtures;
@@ -634,6 +636,7 @@ export function installFakeEnvironment(
         ...config.environment.capabilities,
         ...(options?.serverBrowser ? { serverBrowser: true } : {}),
         ...(options?.everywhereSettings ? { everywhereSettings: true } : {}),
+        ...(options?.agentFiles ? { agentFiles: true } : {}),
       },
     },
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,

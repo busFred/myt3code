@@ -932,6 +932,7 @@ function AutoSettleDaysInput({
           setField(cancelAutoSettleDaysField(field));
         }
       }}
+      data-saves-when-left
       aria-label={gt`Days of inactivity before auto-settle`}
     />
   );

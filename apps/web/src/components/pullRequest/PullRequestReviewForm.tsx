@@ -173,6 +173,7 @@ export function PullRequestReviewForm({
       <TextFieldDictationCover speech={speech}>
         <PullRequestMarkdownTextarea
           ref={textareaRef}
+          data-text-saved
           completionScope={completionScope}
           rows={3}
           readOnly={speech.freezesEditor}

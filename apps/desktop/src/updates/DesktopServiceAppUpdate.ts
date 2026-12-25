@@ -18,6 +18,7 @@ import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
+import { STARTUP_FAILURE_RESTART_ATTEMPTS } from "../backend/DesktopBackendManager.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopSaveWork from "../window/DesktopSaveWork.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
@@ -28,6 +29,7 @@ const { logInfo, logWarning } = makeComponentLogger("desktop-service-app-update"
 const BUSY_RETRY_DELAY = Duration.millis(250);
 // The server gives up on the app after this long, too.
 const PREPARE_TIMEOUT = Duration.minutes(19);
+const DISK_TIMEOUT = Duration.seconds(30);
 
 class Refused extends Schema.TaggedError<Refused>()("Refused", { reason: Schema.String }) {}
 
@@ -93,12 +95,28 @@ export const makeAnswer = Effect.fn("desktop.serviceAppUpdate.makeAnswer")(funct
       : undefined;
   });
 
+  /** Servers that end with the app: those in WSL, and its own one when it uses no service. */
+  const hostedServers = Effect.gen(function* () {
+    const attached = Option.isSome(yield* Ref.get(state.localBackendAttachment));
+    const snapshots = yield* Effect.forEach(yield* backends.list, (instance) =>
+      attached && instance.id === DesktopBackendPool.PRIMARY_INSTANCE_ID
+        ? Effect.succeedNone
+        : Effect.asSome(instance.snapshot),
+    );
+    return snapshots.flatMap(Option.toArray).filter((snapshot) => snapshot.desiredRunning);
+  });
+
   /** What would end every request the same way, so that nobody keeps offering this update. */
   const alwaysRefuses = Effect.gen(function* () {
     const disabledReason = yield* updates.disabledReason;
     if (Option.isSome(disabledReason)) return disabledReason.value;
     const current = yield* updates.getState;
     if (!current.enabled) return "Automatic updates are off there";
+    // Whether it works on a thread cannot be asked, so each try would end there.
+    const neverStarts = (yield* hostedServers).some(
+      ({ ready, restartAttempt }) => !ready && restartAttempt >= STARTUP_FAILURE_RESTART_ATTEMPTS,
+    );
+    if (neverStarts) return "A server there, such as the one in WSL, does not start";
     const failed = current.notAppliedVersion;
     if (failed === undefined) return undefined;
     // A newer release than the failed one gets its own try.
@@ -108,18 +126,6 @@ export const makeAnswer = Effect.fn("desktop.serviceAppUpdate.makeAnswer")(funct
       : undefined;
   });
 
-  /** Servers that end with the app: those in WSL, never the service, which goes on without it. */
-  const hostsServers = backends.list.pipe(
-    Effect.flatMap(
-      Effect.filter((instance) =>
-        instance.id === DesktopBackendPool.PRIMARY_INSTANCE_ID
-          ? Effect.succeed(false)
-          : Effect.map(instance.snapshot, (snapshot) => snapshot.desiredRunning),
-      ),
-    ),
-    Effect.map((hosted) => hosted.length > 0),
-  );
-
   /**
    * electron-updater deletes the AppImage before it moves the new one there, so without room for
    * both there could be no app left at all.
@@ -127,14 +133,20 @@ export const makeAnswer = Effect.fn("desktop.serviceAppUpdate.makeAnswer")(funct
   const checkRoom = Effect.fnUntraced(function* () {
     if (Option.isNone(config.appImagePath)) return;
     const downloaded = yield* updates.downloadedFile;
-    const size = Option.isNone(downloaded)
-      ? undefined
-      : yield* fs.stat(downloaded.value).pipe(
+    const readSize = Option.isNone(downloaded)
+      ? Effect.undefined
+      : fs.stat(downloaded.value).pipe(
           Effect.map((info) => Number(info.size)),
           Effect.orElseSucceed(() => undefined),
         );
     const folder = environment.path.dirname(config.appImagePath.value);
-    const free = yield* readFreeBytes(folder);
+    // A disk on the network can leave a question without an answer.
+    const [size, free] = yield* Effect.all([readSize, readFreeBytes(folder)]).pipe(
+      Effect.timeoutOrElse({
+        duration: DISK_TIMEOUT,
+        orElse: () => Effect.succeed([undefined, undefined] as const),
+      }),
+    );
     if (size === undefined || free === undefined) {
       return yield* refuse(
         "T3 Code there could not check that the new version fits on the disk. Update it there.",
@@ -234,9 +246,9 @@ export const makeAnswer = Effect.fn("desktop.serviceAppUpdate.makeAnswer")(funct
         "T3 Code there could not save what was typed, so it did not restart. Restart it there to update.",
       );
     }
-    if (saved === "working" && (yield* hostsServers)) {
+    if (saved === "working" && (yield* hostedServers).length > 0) {
       return yield* refuse(
-        "T3 Code there also runs a server in WSL that still works on a thread, or can't be asked. Let it finish, then try again.",
+        "T3 Code there also runs a server that stops with it, such as one in WSL. It still works on a thread, or can't be asked. Let it finish, then try again.",
       );
     }
     yield* logInfo("installing because the background service asked", { version });

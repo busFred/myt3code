@@ -271,6 +271,7 @@ export function ModelsInPicker({
             value={query}
             spellCheck={false}
             placeholder={gt`Find a model`}
+            data-passing-text
             aria-label={gt`Find a model`}
             onChange={(event) => setQuery(event.currentTarget.value)}
           />

@@ -2,13 +2,12 @@ import type { DesktopSaveWorkResult } from "@t3tools/contracts";
 
 import { flushComposerDrafts, useComposerDraftStore } from "./composerDraftStore";
 import { hostedServerMayWork } from "./hostedServers";
-import { appDocuments } from "./lib/appWindows";
 import { isOwnWindowPage } from "./ownWindowPage";
 import { hasTypedQuestionAnswer } from "./questionAttachments";
 import { hasUnsavedEdits } from "./settingsWindow/unsavedEdits";
 import { hasActiveVoiceInputMatching } from "./speech/voiceInputSession";
 import { hasTypedText, startTypedTextWatch } from "./typedText";
-import { addWorkSaver, workSavers } from "./workSavers";
+import { addWorkSaver, holdsUnsentText, workSavers } from "./workSavers";
 
 addWorkSaver(flushComposerDrafts);
 
@@ -44,7 +43,8 @@ export async function saveWork(): Promise<DesktopSaveWorkResult> {
     hasUnsavedEdits() ||
     hasTypedQuestionAnswer() ||
     hasActiveVoiceInputMatching(() => true) ||
-    hasTypedText(appDocuments())
+    hasTypedText() ||
+    holdsUnsentText()
   ) {
     return "unsaved";
   }

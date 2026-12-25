@@ -50,6 +50,7 @@ import {
 
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useUnsentText } from "../../hooks/useUnsentText";
 import { cn } from "../../lib/utils";
 import { useQuietThreadShellSelector } from "../../state/entities";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
@@ -232,6 +233,8 @@ const queuedText = (beat: WorkflowBeat, resolve: MessageResolver) =>
 
 // The loading view and the timeline each draw a question's card, so a reason typed while the
 // steps load is kept here rather than in the card that is about to be replaced.
+const answerDraftKey = ({ runId, name, askedAt }: WorkflowQuestion) =>
+  `${runId}:${name}:${askedAt}`;
 const AnswerDrafts = createContext<{
   readonly get: (key: string) => string | null;
   readonly set: (key: string, reason: string | null) => void;
@@ -297,6 +300,9 @@ export function WorkflowRunFeed({
   const [busy, setBusy] = useState(false);
   const target = { environmentId, input: { runId: run.runId } };
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(() => new Map());
+  useUnsentText(() =>
+    node.questions.some((question) => !!drafts.get(answerDraftKey(question))?.trim()),
+  );
   const answerDrafts = {
     get: (key: string) => drafts.get(key) ?? null,
     set: (key: string, reason: string | null) =>
@@ -1997,7 +2003,7 @@ function WorkflowQuestionCard({
   const view = readWorkflowQuestion(question);
   const drafts = useContext(AnswerDrafts);
   const [ownReason, setOwnReason] = useState<string | null>(null);
-  const draftKey = `${question.runId}:${question.name}:${question.askedAt}`;
+  const draftKey = answerDraftKey(question);
   const reason = drafts === null ? ownReason : drafts.get(draftKey);
   const setReason = (next: string | null) =>
     drafts === null ? setOwnReason(next) : drafts.set(draftKey, next);

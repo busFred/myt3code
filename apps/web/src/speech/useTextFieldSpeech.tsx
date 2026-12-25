@@ -9,6 +9,7 @@ import {
 } from "~/components/chat/ComposerSpeechButton";
 import { VoiceInputSetup } from "~/components/chat/VoiceInputSetup";
 import { cn } from "~/lib/utils";
+import { noteTypedText } from "~/typedText";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { useDictationShortcut } from "./useDictationShortcut";
 import {
@@ -52,6 +53,8 @@ export function useTextFieldSpeech(input: {
       };
     },
     commitDraft: (text, selection) => {
+      const spokenInto = latest.current.textareaRef.current;
+      if (spokenInto) noteTypedText(spokenInto, spokenInto.value);
       latest.current.onTextChange(text);
       window.requestAnimationFrame(() => {
         const field = latest.current.textareaRef.current;

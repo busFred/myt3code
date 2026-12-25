@@ -104,6 +104,7 @@ export function BranchNamingSettings() {
           control={
             <Input
               key={`${scopeKey}:${prefixMixed}:${settings.branchNamePrefix}`}
+              data-saves-when-left
               aria-label={gt`Branch prefix`}
               autoCapitalize="none"
               spellCheck={false}
@@ -143,6 +144,7 @@ export function BranchNamingSettings() {
             <Textarea
               key={`${scopeKey}:${instructionsMixed}:${settings.branchNameInstructions}`}
               dir="auto"
+              data-saves-when-left
               aria-label={gt`Branch naming instructions`}
               onChange={() => {
                 instructionsEdited.current = true;

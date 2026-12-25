@@ -89,6 +89,7 @@ function ProviderCustomColorPanel(props: {
           }}
           onBlur={() => setHexDraft(null)}
           font="mono"
+          data-saves-when-left
           aria-label={gt`Custom hex accent color`}
           spellCheck={false}
         />

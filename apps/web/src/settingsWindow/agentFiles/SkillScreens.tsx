@@ -190,26 +190,28 @@ function CreateScreen({
         </Footer>
       }
     >
-      <Section title="">
-        <Row
-          name={<T>Name</T>}
-          help={<T>Lowercase, with dashes. For example: release-notes</T>}
-          control={
-            <TextControl
-              value={name}
-              onCommit={(value) => setName(value.trim())}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          }
-        />
-        <Row
-          name={<T>When to use it</T>}
-          help={<T>Agents read this to decide. You can change it later.</T>}
-          control={<TextControl value={description} onCommit={setDescription} />}
-        />
-        {row}
-      </Section>
+      <div data-saves-by-button>
+        <Section title="">
+          <Row
+            name={<T>Name</T>}
+            help={<T>Lowercase, with dashes. For example: release-notes</T>}
+            control={
+              <TextControl
+                value={name}
+                onCommit={(value) => setName(value.trim())}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            }
+          />
+          <Row
+            name={<T>When to use it</T>}
+            help={<T>Agents read this to decide. You can change it later.</T>}
+            control={<TextControl value={description} onCommit={setDescription} />}
+          />
+          {row}
+        </Section>
+      </div>
       <Failure>{error}</Failure>
     </SubScreen>
   );

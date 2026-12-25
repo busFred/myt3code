@@ -1,6 +1,7 @@
 import { act, render, type Screen } from "../../../test/render";
 import { AuthSourceControlWriteScope, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
+import { holdsUnsentText } from "~/workSavers";
 import { page, userEvent } from "vite-plus/test/browser";
 
 const permissions = vi.hoisted(() => ({
@@ -105,11 +106,17 @@ it("keeps an edited draft through revocation and saves it after access returns w
   await using screen = await openEditor();
   const textarea = screen.container.querySelector("textarea")!;
   await userEvent.clear(textarea);
+  expect(holdsUnsentText()).toBe(false);
   await userEvent.type(textarea, "Keep these unsaved edits");
+  // A restart of the app would lose them, also while the preview takes the field off the page.
+  await act(async () => button(screen, "Preview").click());
+  expect(screen.container.querySelector("textarea")).toBeNull();
+  expect(holdsUnsentText()).toBe(true);
+  await act(async () => button(screen, "Write").click());
 
   await grant(false);
   expect(button(screen, "Save").disabled).toBe(true);
-  expect(screen.container.querySelector("textarea")).toBe(textarea);
+  expect(screen.container.querySelector("textarea")?.value).toBe("Keep these unsaved edits");
 
   await grant(true);
   await clickSave(screen);

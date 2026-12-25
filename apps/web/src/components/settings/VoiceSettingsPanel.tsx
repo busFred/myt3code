@@ -471,6 +471,7 @@ export function DictionaryEditor(props: {
                   dir="auto"
                   value={aliasDraft.value}
                   maxLength={50}
+                  data-saves-when-left
                   aria-label={gt`Alias for ${{ term }}`}
                   placeholder={gt`Misspelling`}
                   className="ms-auto w-32"
@@ -2046,6 +2047,7 @@ export function VoiceSettingsPanel() {
                 {settings.speechPostProcessingPrompt.mode === "custom" ? (
                   <div className="mt-3 pb-2">
                     <Textarea
+                      data-text-saved
                       aria-label={gt`Custom cleanup instructions`}
                       dir="auto"
                       maxLength={10_000}
@@ -2073,6 +2075,7 @@ export function VoiceSettingsPanel() {
                     defaultValue={settings.speechCorrectionWord}
                     maxLength={50}
                     placeholder="sorry"
+                    data-saves-when-left
                     aria-label={gt`Correction cue`}
                     dir="auto"
                     className="@min-[32rem]/settings-row:w-40"

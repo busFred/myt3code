@@ -11,6 +11,8 @@ import { page as browserPage, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
+import { AppAtomRegistryProvider } from "../../rpc/atomRegistry";
+import { holdsUnsentText } from "../../workSavers";
 import { WorkflowInbox } from "./WorkflowInbox";
 
 const environmentId = EnvironmentId.make("laptop");
@@ -253,5 +255,41 @@ describe("WorkflowInbox", () => {
       { runId: "a", name: "triage", choice: "Bug" },
       { runId: "b", name: "triage", choice: "Intended" },
     ]);
+  });
+
+  it("tells the app of a reason that is not sent yet, until its question closed elsewhere", async () => {
+    setup();
+    await using _ = await desktop();
+    const runs = [run("reason", "#3 Crash")];
+    state.snapshot = { workflows: [], runs, questions: [question("reason", 1)] };
+    const inbox = () =>
+      render(
+        <AppAtomRegistryProvider>
+          <WorkflowInbox
+            environmentId={environmentId}
+            scope="needs-you"
+            selectedRunId={null}
+            runOpen={false}
+            onOpenRunDetail={vi.fn()}
+            onCloseRunDetail={vi.fn()}
+            onOpenRun={vi.fn()}
+            shownTab={null}
+            onOpenReference={vi.fn()}
+            onCloseLinked={vi.fn()}
+            onOpenThread={vi.fn()}
+            onOpenDefinitions={vi.fn()}
+          />
+        </AppAtomRegistryProvider>,
+      );
+    {
+      await using screen = await inbox();
+      expect(holdsUnsentText()).toBe(false);
+      await screen.getByRole("textbox", { name: /^Reason for/ }).fill("It worked yesterday");
+    }
+    expect(holdsUnsentText()).toBe(true);
+    state.snapshot = { workflows: [], runs, questions: [] };
+    await using screen = await inbox();
+    await expect.element(screen.getByText("reason: bug or intended?")).not.toBeInTheDocument();
+    expect(holdsUnsentText()).toBe(false);
   });
 });

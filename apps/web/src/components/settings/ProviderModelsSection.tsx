@@ -363,6 +363,7 @@ export function ProviderModelsSection({
               event.stopPropagation();
               setFilter("");
             }}
+            data-passing-text
             placeholder={gt`Filter models`}
             size="sm"
             className="w-56 max-w-full"
