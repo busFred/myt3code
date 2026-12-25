@@ -25,6 +25,8 @@ const PROTOCOL_VERSION = "2025-06-18";
 /** A title can be any length; the header carrying it stays well under HTTP header limits. */
 const SENDER_TITLE_MAX_LENGTH = 200;
 
+const TOOL_LIST_TIMEOUT = "15 seconds";
+
 /** The limits a call carries to the peer: the calling agent's modes here. */
 export interface PeerCallLimits {
   readonly runtimeMode: RuntimeMode;
@@ -402,9 +404,11 @@ const make = Effect.gen(function* () {
     "PeerMcpClient.toolArguments",
   )(function* (input) {
     const list = request(input, "tools/list", {}).pipe(
-      // Only a list was asked for, so a lost reply ran nothing there.
+      Effect.timeout(TOOL_LIST_TIMEOUT),
+      // Only a list was asked for, so a lost or late reply ran nothing there.
       Effect.catchTags({
         HttpClientError: (cause) => Effect.fail(new PeerSessionNotStarted({ cause })),
+        TimeoutError: (cause) => Effect.fail(new PeerSessionNotStarted({ cause })),
       }),
       Effect.flatMap((body) => decodeToolListResponse(body).pipe(Effect.mapError(unexpectedShape))),
     );

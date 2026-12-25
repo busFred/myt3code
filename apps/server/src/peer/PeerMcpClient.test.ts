@@ -87,8 +87,8 @@ const layerFixedPeerLink = (
     }),
   );
 
-/** One `probe` call to a linked peer at a remote address, answered by `http`. */
-const probeThrough = Effect.fn(function* (
+/** A linked peer at a remote address, answered by `http`. */
+const clientThrough = Effect.fn(function* (
   http: HttpClient.HttpClient,
   links: Partial<PeerLinks.PeerLinks["Service"]> = {},
 ) {
@@ -104,14 +104,20 @@ const probeThrough = Effect.fn(function* (
       ),
     ),
   );
-  return Context.get(context, PeerMcpClient.PeerMcpClient).call({
+  const client = Context.get(context, PeerMcpClient.PeerMcpClient);
+  const to = {
     environmentId: box.environmentId,
     tool: "probe",
-    arguments: {},
     limits: { runtimeMode: "approval-required", interactionMode: "plan" },
-    success: Result,
-  });
+  } as const;
+  return { client, to };
 });
+
+/** One `probe` call to it. */
+const probeThrough = (...args: Parameters<typeof clientThrough>) =>
+  Effect.map(clientThrough(...args), ({ client, to }) =>
+    client.call({ ...to, arguments: {}, success: Result }),
+  );
 
 const probeResult = JSON.stringify({
   result: { content: [{ type: "text", text: '{"modes":"approval-required/plan"}' }] },
@@ -330,6 +336,31 @@ it.effect("bounds the session handshake, not a tool call that waits longer", () 
     yield* TestClock.adjust(Duration.minutes(1));
     yield* Deferred.succeed(answer, undefined);
     expect(yield* Fiber.join(waiting)).toEqual({ modes: "approval-required/plan" });
+  }),
+);
+
+it.effect("does not wait for good on a peer that never lists its tools", () =>
+  Effect.gen(function* () {
+    const asked = yield* Deferred.make<void>();
+    let requests = 0;
+    const { client, to } = yield* clientThrough(
+      HttpClient.make((request) =>
+        requests++ < 2
+          ? Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response("", { headers: { "mcp-session-id": "session" } }),
+              ),
+            )
+          : Deferred.succeed(asked, undefined).pipe(Effect.andThen(Effect.never)),
+      ),
+    );
+    const listing = yield* client.toolArguments(to).pipe(Effect.flip, Effect.forkScoped);
+    yield* Deferred.await(asked);
+    yield* TestClock.adjust(Duration.seconds(15));
+    expect(yield* Fiber.join(listing)).toMatchObject({
+      message: PeerMcpClient.transportFailure.sessionNotStarted.message,
+    });
   }),
 );
 
