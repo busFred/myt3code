@@ -221,8 +221,9 @@ model.
   - An agent's script is stored with its thread and folder (`gate_place_json`) and does not run
     anywhere else, since an agent below Full access can still move its own thread to a worktree. A
     script a person writes in the form has none and follows the thread, as it always did. The form
-    sends the script with every save, so saving an agent's unchanged keeps it held: to the thread,
-    folder and files of that moment, which is also how a person approves changed files.
+    sends the script with every save, so a save that leaves an agent's script and place alone
+    approves nothing: it stays held to what was approved. Moving the task there moves the script,
+    with the files of that moment.
   - A linked machine is asked whether its `schedule_task` lists `gateScript` before the call goes:
     versions before v0.1.10 take links and drop arguments they do not know.
   - The form is a one-line field, so an agent's script is one line without control characters.

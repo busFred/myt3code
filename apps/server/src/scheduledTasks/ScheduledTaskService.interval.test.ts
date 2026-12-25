@@ -625,7 +625,10 @@ it.effect("a gate an agent set runs in the folder it was set for and nowhere els
       expect((yield* nextSlot).lastRunError).toContain("was set for /repo");
       expect(yield* Ref.get(gateCwds)).toEqual(["/repo"]);
 
-      // A person who saves it there, as the form does with every save, moves it there and no further.
+      // The form sends the script with every save: only one that moves the task moves it, no further.
+      yield* service.upsert({ ...moved, gateScript: "./check.sh" });
+      expect((yield* nextSlot).lastRunError).toContain("was set for /repo");
+      yield* service.upsert({ ...original, id: task.id });
       yield* service.upsert({ ...moved, gateScript: "./check.sh" });
       yield* nextSlot;
       expect(yield* Ref.get(gateCwds)).toEqual(["/repo", "/elsewhere"]);
@@ -729,8 +732,13 @@ it.effect("a file the script names stops the gate once it differs from the appro
       // For an agent the same words are now another script.
       expect((yield* service.agentGate(same)).change).not.toBeNull();
 
-      // Saved by a person as it is now, and watched from there on.
-      yield* service.upsert(same);
+      // A person who only renames the task approves nothing by it.
+      yield* service.upsert({ ...same, title: "Renamed" });
+      expect((yield* nextSlot).lastRunError).toContain("./check.sh changed since");
+      expect(yield* Ref.get(gateCwds)).toHaveLength(1);
+
+      // Asked again, for the file as it is now, and watched from there on.
+      yield* service.upsert(same, yield* service.agentGate(same));
       yield* nextSlot;
       expect(yield* Ref.get(gateCwds)).toHaveLength(2);
       yield* fileSystem.remove(check);
