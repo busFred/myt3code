@@ -3530,6 +3530,8 @@ const layerWsRpc = (
         const mcpSignIn = yield* McpSignIn.McpSignIn;
         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
         const agentFiles = yield* AgentFiles.AgentFiles;
+        const skillSend = yield* SkillSend.SkillSend;
+        const pluginUpdate = yield* PluginUpdate.PluginUpdate;
         const analytics = yield* AnalyticsService.AnalyticsService;
         const originProps = clientAnalyticsProps;
         const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
@@ -4472,6 +4474,10 @@ const layerWsRpc = (
           [WS_METHODS.agentFilesRemove]: (input) => agentFiles.remove(input),
           [WS_METHODS.agentFilesLinkRepository]: (input) => agentFiles.linkRepository(input),
           [WS_METHODS.agentFilesUnlinkRepository]: (input) => agentFiles.unlinkRepository(input),
+          [WS_METHODS.agentFilesUnsent]: (input) => skillSend.unsent(input),
+          [WS_METHODS.agentFilesCheckSend]: (input) => skillSend.check(input),
+          [WS_METHODS.agentFilesSend]: (input) => skillSend.send(input),
+          [WS_METHODS.agentFilesUpdatePlugins]: (input) => pluginUpdate.update(input),
           [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
             const thread =
               input.threadId === undefined
@@ -5314,21 +5320,25 @@ export const makeWsRoute = <E, R>(
         url.value.searchParams.get(SOCKET_ACK_WINDOW_QUERY_PARAM),
       );
       const middleware = Layer.merge(
-        RpcAuthorization.layer(session.scopes, (method, payload) => {
-          // Usage event with the feature and its enum variant,
-          // credited to the connecting client's surface only.
-          const usage = featureUsage(method, payload);
-          return usage === undefined
-            ? Effect.void
-            : analytics
-                .record("feature.used", {
-                  ...usage,
-                  ...(clientAnalyticsProps.surface === undefined
-                    ? {}
-                    : { surface: clientAnalyticsProps.surface }),
-                })
-                .pipe(Effect.ignore);
-        }),
+        RpcAuthorization.layer(
+          session.scopes,
+          (method, payload) => {
+            // Usage event with the feature and its enum variant,
+            // credited to the connecting client's surface only.
+            const usage = featureUsage(method, payload);
+            return usage === undefined
+              ? Effect.void
+              : analytics
+                  .record("feature.used", {
+                    ...usage,
+                    ...(clientAnalyticsProps.surface === undefined
+                      ? {}
+                      : { surface: clientAnalyticsProps.surface }),
+                  })
+                  .pipe(Effect.ignore);
+          },
+          session.subject,
+        ),
         RpcInstrumentation.makeRpcInstrumentationLayer({
           userAgent: request.headers["user-agent"],
           surface: clientAnalyticsProps.surface,

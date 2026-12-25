@@ -134,6 +134,8 @@ import * as McpClientOAuth from "./mcp/McpClientOAuth.ts";
 import * as CommandRelay from "./mcp/CommandRelay.ts";
 import * as McpGateway from "./mcp/McpGateway.ts";
 import * as AgentFiles from "./agentFiles/AgentFiles.ts";
+import * as PluginUpdate from "./agentFiles/PluginUpdate.ts";
+import * as SkillSend from "./agentFiles/SkillSend.ts";
 import * as AgentMcpServers from "./mcp/AgentMcpServers.ts";
 import * as McpServerIcons from "./mcp/McpServerIcons.ts";
 import * as McpSignInNotices from "./mcp/McpSignInNotices.ts";
@@ -1559,9 +1561,11 @@ export const layerApplication = Layer.unwrap(
       ),
       Layer.provideMerge(AgentMcpServers.layer.pipe(Layer.provide(layerServerSettings))),
       Layer.provideMerge(
-        AgentFiles.layer.pipe(
+        Layer.mergeAll(SkillSend.layer, PluginUpdate.layer).pipe(
+          Layer.provideMerge(AgentFiles.layer),
           Layer.provide(layerWorkspaceFileSystem),
           Layer.provide(layerServerSettings),
+          Layer.provide(ProcessRunner.layer),
         ),
       ),
       Layer.provideMerge(McpServerIcons.layer),
