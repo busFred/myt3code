@@ -328,7 +328,7 @@ it.effect.each([
   ({ worktreePath, place, expected }) =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.parse("2026-11-01T08:00:00.000Z"));
-      const gateCwds = yield* Queue.unbounded<string | undefined>();
+      const gateCwds = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
       const gatedLayer = makeScheduledTaskServiceLayer({
         decorateLaunch: (real) => ({
           ...real,
@@ -345,7 +345,7 @@ it.effect.each([
                     cause: "ENOENT",
                   }),
                 )
-              : Queue.offer(gateCwds, cwd).pipe(Effect.as(processRunOutput(1))),
+              : Ref.update(gateCwds, (all) => [...all, cwd]).pipe(Effect.as(processRunOutput(1))),
         },
       });
       yield* Effect.gen(function* () {
@@ -406,7 +406,7 @@ it.effect.each([
             place: { threadId: place[0] && ThreadId.make(place[0]), folder: place[1] },
           },
         };
-        yield* service.upsert(
+        const { task } = yield* service.upsert(
           yield* decodeInput({
             ...input,
             threadId: "thread-gated",
@@ -416,13 +416,13 @@ it.effect.each([
           setBy ?? undefined,
         );
         yield* TestClock.adjust("66 seconds");
-        if (expected !== null) return expect(yield* Queue.take(gateCwds)).toBe(expected);
-        const stopped = yield* service.subscribeList().pipe(
-          Stream.filter(({ tasks }) => tasks[0]?.lastRunError !== null),
+        const checked = yield* service.subscribeList().pipe(
+          Stream.filter(({ tasks }) => tasks[0]?.nextRunAt !== task.nextRunAt),
           Stream.runHead,
+          Effect.map(Option.getOrThrow),
         );
-        expect(Option.getOrThrow(stopped).tasks[0]?.lastRunError).toContain("could not run");
-        expect(yield* Queue.size(gateCwds)).toBe(0);
+        expect(yield* Ref.get(gateCwds)).toEqual(expected === null ? [] : [expected]);
+        expect(checked.tasks[0]?.lastRunStatus).toBe(expected === null ? "failed" : "never");
       }).pipe(Effect.provide(gatedLayer));
     }),
 );
