@@ -50,4 +50,21 @@ export const agentFilesEnvironment = {
     label: "environment-data:agent-files:unlink-repository",
     tag: WS_METHODS.agentFilesUnlinkRepository,
   }),
+  unsent: createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+    label: "environment-data:agent-files:unsent",
+    tag: WS_METHODS.agentFilesUnsent,
+    staleTimeMs: 0,
+  }),
+  checkSend: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:agent-files:check-send",
+    tag: WS_METHODS.agentFilesCheckSend,
+  }),
+  send: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:agent-files:send",
+    tag: WS_METHODS.agentFilesSend,
+  }),
+  updatePlugins: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: "environment-data:agent-files:update-plugins",
+    tag: WS_METHODS.agentFilesUpdatePlugins,
+  }),
 };
