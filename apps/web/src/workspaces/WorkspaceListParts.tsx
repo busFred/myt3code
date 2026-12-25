@@ -85,7 +85,7 @@ export function UnreachableProjects({
           {project.name}
         </span>
       </div>
-      <div className="ms-2 flex items-center gap-2 border-s-2 border-b border-s-sidebar-muted-foreground/60 border-b-sidebar-border py-1.25 ps-4 pe-2.5 text-xs text-sidebar-muted-foreground">
+      <div className="ms-2.75 flex items-center gap-2 border-s-2 border-b border-s-sidebar-muted-foreground/60 border-b-sidebar-border py-1.25 ps-4.25 pe-2.5 text-xs text-sidebar-muted-foreground">
         <span className="min-w-0 flex-1">
           {machine === null ? (
             <T>Not found any more</T>

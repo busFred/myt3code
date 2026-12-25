@@ -4685,6 +4685,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         <SidebarThreadGroup
                           key={outline.id}
                           outline={outline}
+                          sessionRow={vscodeLayout}
                           tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
                           canEdit={canOperateThreads(outline.members)}
                           canSettle={canOperateThreads(outline.members, true)}

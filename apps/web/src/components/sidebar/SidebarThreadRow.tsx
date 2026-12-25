@@ -2227,7 +2227,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
-          (props.dragInGroup ?? outline) && "ps-5",
+          (props.dragInGroup ?? outline) && (props.sessionRow ? "ps-5.5" : "ps-5"),
           (outline || props.sessionRow) && "relative",
           // Rows paint only inside their own box, so the list's 1px gap moves inside the row and
           // the project guide runs unbroken from row to row.
@@ -2253,7 +2253,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-hidden
             className={cn(
               // A border, as contrast themes drop backgrounds.
-              "pointer-events-none absolute inset-y-0 start-2 z-10 border-s-2",
+              "pointer-events-none absolute inset-y-0 start-2.75 z-10 border-s-2",
               props.projectColor
                 ? cn("border-current opacity-50", projectIconColorClassName(props.projectColor))
                 : "border-sidebar-border",
@@ -2269,7 +2269,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-hidden
             className={cn(
               "pointer-events-none absolute -top-px bottom-0 w-2",
-              props.sessionRow ? "start-5" : "start-3",
+              props.sessionRow ? "start-5.5" : "start-3",
               "text-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}
