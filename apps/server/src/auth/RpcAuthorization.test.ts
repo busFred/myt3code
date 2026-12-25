@@ -694,9 +694,10 @@ describe("settings mutation authorization", () => {
         AuthSettingsWriteScope,
       ]),
     );
-    expect(requiredScopesForServerSettingsPatch({ ownMachines: [] })).toEqual([
-      AuthAccessWriteScope,
-    ]);
+    // The user's apps follow this list, so managing access alone must not change it.
+    expect([...requiredScopesForServerSettingsPatch({ ownMachines: [] })].sort()).toEqual(
+      [...AuthStandardClientScopes].sort(),
+    );
   });
 
   it.effect("saving project scripts needs task operation as well as the settings grant", () =>

@@ -6,6 +6,7 @@ import {
   AuthSettingsWriteScope,
   AuthProvidersManageScope,
   type AuthEnvironmentScope,
+  AuthStandardClientScopes,
 } from "./auth.ts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -2902,6 +2903,7 @@ export function requiredScopesForServerSettingsPatch(
     patch.removeProjectMcpServer !== undefined || patch.setProjectMcpServer !== undefined;
   let changesSettings = false;
   let changesAccess = false;
+  let changesOwnMachines = false;
   const everywhereScopes = Object.entries(patch.everywhere ?? {}).flatMap(([key, { value }]) =>
     requiredScopesForEverywhereEntry(key, value ?? null),
   );
@@ -2910,10 +2912,11 @@ export function requiredScopesForServerSettingsPatch(
     if (
       key === "requireConnectDeviceApproval" ||
       key === "enablePreviewTunnel" ||
-      key === "allowLinkedAgents" ||
-      key === "ownMachines"
+      key === "allowLinkedAgents"
     ) {
       changesAccess = true;
+    } else if (key === "ownMachines") {
+      changesOwnMachines = true;
     } else if (
       key === "providers" ||
       key === "providerInstances" ||
@@ -2944,15 +2947,18 @@ export function requiredScopesForServerSettingsPatch(
     changesProviders = true;
   }
   const scopes = [
-    ...(changesSettings || (!changesProviders && !changesAccess && everywhereScopes.length === 0)
+    ...(changesSettings ||
+    (!changesProviders && !changesAccess && !changesOwnMachines && everywhereScopes.length === 0)
       ? [AuthSettingsWriteScope]
       : []),
     ...(changesProviders ? [AuthProvidersManageScope] : []),
     ...(changesAccess ? [AuthAccessWriteScope] : []),
+    // The user's apps follow it, so it takes what only their own clients hold, as reading it does.
+    ...(changesOwnMachines ? AuthStandardClientScopes : []),
     // Saving a script is choosing a command for the host to run, wherever the patch carries it.
     ...(carriesProjectScripts(patch) ? [AuthOrchestrationOperateScope] : []),
   ];
-  return everywhereScopes.length === 0 ? scopes : [...new Set([...scopes, ...everywhereScopes])];
+  return [...new Set([...scopes, ...everywhereScopes])];
 }
 
 /** Host-executed project scripts require settings-write authority in addition to orchestration:operate. */
