@@ -1,4 +1,5 @@
 import {
+  DesktopSaveWorkResultSchema,
   ContextMenuItemSchema,
   ContextMenuSource,
   DesktopAppBrandingSchema,
@@ -49,6 +50,7 @@ import * as ElectronMenu from "../../electron/ElectronMenu.ts";
 import * as ElectronShell from "../../electron/ElectronShell.ts";
 import * as ElectronTheme from "../../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
+import * as DesktopSaveWork from "../../window/DesktopSaveWork.ts";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
@@ -703,6 +705,16 @@ export const answerSettingsWindowClose = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.window.answerSettingsWindowClose")(function* (proceed, event) {
     if (!(yield* sentBySettingsWindow(event))) return;
     yield* (yield* DesktopWindow.DesktopWindow).answerSettingsClose(proceed);
+  }),
+});
+
+export const saveWorkDone = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.SAVE_WORK_DONE_CHANNEL,
+  payload: Schema.Struct({ id: Schema.Int, result: DesktopSaveWorkResultSchema }),
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.saveWorkDone")(function* ({ id, result }, event) {
+    if (event === undefined) return;
+    yield* (yield* DesktopSaveWork.DesktopSaveWork).answer(event.sender.id, id, result);
   }),
 });
 

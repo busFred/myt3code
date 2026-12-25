@@ -472,6 +472,10 @@
       "types": "./src/state/server.ts",
       "default": "./src/state/server.ts"
     },
+    "./state/machineAppUpdate": {
+      "types": "./src/state/machineAppUpdate.ts",
+      "default": "./src/state/machineAppUpdate.ts"
+    },
     "./state/outdatedServerUpdate": {
       "types": "./src/state/outdatedServerUpdate.ts",
       "default": "./src/state/outdatedServerUpdate.ts"

@@ -318,6 +318,14 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   });
 }
 
+/** Writes the drafts now. False when they could not be written, so what is typed last is not saved. */
+export function flushComposerDrafts(): boolean {
+  return (
+    composerDebouncedStorage.flush() &&
+    (composerDraftPendingWrite === null || composerDraftPendingWrite === composerDraftLastWrite)
+  );
+}
+
 export const PersistedComposerImageAttachment = Schema.Struct({
   id: Schema.String,
   name: Schema.String,

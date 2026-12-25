@@ -364,6 +364,17 @@ grep -cE 'group-hover/queued|<Kbd' apps/web/src/components/chat/QueuedRunsContro
 grep -n 'Restart the service and update the desktop app' apps/server/src/cli/update.ts
 ```
 
+**The update window updates the desktop apps of other machines too**, not only their servers, and
+never by force: no dialog, no password, no killed or started app there, and typed text survives.
+Expect passing tests, one line that asks each updated server for its app, and one that saves first:
+
+```bash
+vp test run apps/server/src/desktopUpdate apps/desktop/src/updates/DesktopServiceAppUpdate.test.ts apps/web/src/saveWork.browser.test.ts
+vp test run apps/web/src/components/sidebar/updateEverything.logic.test.ts -t 'desktop apps of other machines'
+grep -n 'await updateApp(app, true)' apps/web/src/components/sidebar/useUpdateEverything.ts
+grep -n 'yield\* saveWork.saveAll' apps/desktop/src/updates/DesktopServiceAppUpdate.ts
+```
+
 **Project colors:** no two projects share a color until all 17 are used, and only the icon shows it
 unless the user picks the rows too. Without that, project rows have a plain gray band, because colored
 neighbors clash. Expect passing tests, `"icon" as const` as the default and one line for the band:

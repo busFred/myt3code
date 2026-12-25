@@ -75,6 +75,7 @@ import {
   fitLimitsWindow,
   closeSettingsWindow,
   setSettingsWindowUnsaved,
+  saveWorkDone,
   answerSettingsWindowClose,
   pickFolder,
   toLocalBackendPath,
@@ -209,6 +210,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(closeSettingsWindow);
   yield* ipc.handle(setSettingsWindowUnsaved);
   yield* ipc.handle(answerSettingsWindowClose);
+  yield* ipc.handle(saveWorkDone);
   yield* ipc.handle(syncHtmlFullscreen);
   yield* ipc.handle(probeRemoteEditors);
   yield* ipc.handle(getUpdateState);

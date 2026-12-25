@@ -37,6 +37,7 @@ import {
   subscribeDraftThreadPromotion,
   useComposerDraftStore,
 } from "./composerDraftStore";
+import { startSaveWork } from "./saveWork";
 import { startEverywhereSettings } from "./settingsWindow/everywhere/everywhereStore";
 import { startDefaultThemeAdoption } from "./hooks/useDefaultTheme";
 import { startEnvironmentThemeRepaint } from "./hooks/useEnvironmentTheme";
@@ -333,6 +334,7 @@ export function startAppServices(): AppRouter {
     console.error("Settings that apply everywhere did not start.", safeErrorLogAttributes(error)),
   );
   startSshPasswordPromptQueue();
+  startSaveWork();
   // Alerts, drafts, previews and the rest run once, in the window that shows the app.
   if (!isOwnWindowPage()) startMainWindowServices(router);
 

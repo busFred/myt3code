@@ -179,6 +179,15 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   },
   answerSettingsWindowClose: (proceed) =>
     ipcRenderer.invoke(IpcChannels.ANSWER_SETTINGS_WINDOW_CLOSE_CHANNEL, proceed),
+  onSaveWork: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, id: number) => {
+      void listener()
+        .catch(() => "failed" as const)
+        .then((result) => ipcRenderer.invoke(IpcChannels.SAVE_WORK_DONE_CHANNEL, { id, result }));
+    };
+    ipcRenderer.on(IpcChannels.SAVE_WORK_CHANNEL, handler);
+    return () => ipcRenderer.removeListener(IpcChannels.SAVE_WORK_CHANNEL, handler);
+  },
   onThreadPopoutBounds: (listener) => {
     const wrappedListener = (
       _event: Electron.IpcRendererEvent,

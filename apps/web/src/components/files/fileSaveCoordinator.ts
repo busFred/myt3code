@@ -22,6 +22,7 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
   private saving = false;
   private disposed = false;
   private flushing = false;
+  private settleWaiters: Array<() => void> = [];
   /** Set when the editor flushes or closes during a write, so a failed write of the newest draft is retried once. */
   private retryFailedWrite = false;
 
@@ -49,6 +50,15 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
     this.flushing = true;
     this.retryFailedWrite = this.saving;
     void this.persistLatest();
+  }
+
+  /** Flushes and waits for it. False when the newest contents are still not written. */
+  async save(): Promise<boolean> {
+    if (this.unconfirmedContents === null) return true;
+    const settled = new Promise<void>((resolve) => this.settleWaiters.push(resolve));
+    this.flush();
+    await settled;
+    return this.unconfirmedContents === null;
   }
 
   /** Drops the unsaved draft, so nothing writes it any more. */
@@ -127,5 +137,6 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
     this.flushing = false;
     this.retryFailedWrite = false;
     this.options.onSettled?.();
+    for (const done of this.settleWaiters.splice(0)) done();
   }
 }
