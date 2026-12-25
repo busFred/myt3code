@@ -90,10 +90,11 @@ const changesAtom = Atom.make((get) => ({
 export const subscribeWorkspaces = (listener: () => void): (() => void) =>
   appAtomRegistry.subscribe(changesAtom, listener);
 
-export function createWorkspace(input: WorkspaceInput): WorkspaceId {
+export function createWorkspace({ threads = [], ...input }: WorkspaceInput): WorkspaceId {
   const id = randomUUID();
+  const items = new Set(threads.flatMap((threadKey) => threadItem(threadKey) ?? []));
   changeEverywhereEntries((entries, now) =>
-    writeWorkspace(entries, { ...input, id, threads: new Set(), hidden: new Set() }, now),
+    writeWorkspace(entries, { ...input, id, threads: items, hidden: new Set() }, now),
   );
   return id;
 }

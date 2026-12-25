@@ -1,21 +1,17 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type {
-  EnvironmentProject,
-  EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/models";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { everywhereProjectKey } from "@t3tools/shared/everywhereSettings";
 
+import {
+  entryId,
+  listedId,
+  projectKeyOf,
+  sameProjects,
+  type WorkspaceMemberProject as Project,
+} from "./sameProject";
 import type { Workspace, WorkspaceChange, WorkspaceProject } from "./types";
 
-type Project = Pick<
-  EnvironmentProject,
-  "environmentId" | "id" | "workspaceRoot" | "repositoryIdentity" | "isScratch"
->;
 type Thread = Pick<EnvironmentThreadShell, "environmentId" | "id" | "projectId" | "lineage">;
-
-const projectKeyOf = (project: Project) =>
-  everywhereProjectKey({ ...project, projectId: project.id });
 
 const isCopy = (entry: WorkspaceProject, project: Project) =>
   entry.copies.some(
@@ -40,6 +36,45 @@ export const entriesOfProjects = (
   projects: ReadonlyArray<Project>,
 ): ReadonlyArray<WorkspaceProject> =>
   workspace.projects.filter((entry) => projects.some((project) => isProject(entry, project)));
+
+export interface WorkspaceMembership {
+  /** Its projects among the listed ones, with the copies nobody ticked one by one. */
+  readonly has: (project: Pick<Project, "environmentId" | "id">) => boolean;
+  /** Which of the listed projects and of the entries nothing listed stands for are one project. */
+  readonly same: ReadonlyMap<string, string>;
+  /** Entries no listed project stands for, not even by its name. */
+  readonly away: ReadonlyArray<WorkspaceProject>;
+}
+
+/**
+ * What a workspace holds of the listed projects. A project is one project to the user, so an entry
+ * for one copy stands for all of them, also for one that is added later.
+ */
+export function workspaceMembership(
+  workspace: Pick<Workspace, "projects">,
+  projects: ReadonlyArray<Project>,
+): WorkspaceMembership {
+  const listed = projects.filter((project) => project.isScratch !== true);
+  const unmatched = workspace.projects.filter(
+    (entry) => !listed.some((project) => isProject(entry, project)),
+  );
+  const same = sameProjects(listed, unmatched);
+  const listedSame = new Set(listed.map((project) => same.get(listedId(project))));
+  const held = new Set([
+    ...listed
+      .filter((project) => workspaceHasProject(workspace, project))
+      .map((project) => same.get(listedId(project))),
+    ...unmatched.map((entry) => same.get(entryId(entry))),
+  ]);
+  return {
+    has: (project) => {
+      const id = same.get(listedId(project));
+      return id !== undefined && held.has(id);
+    },
+    same,
+    away: unmatched.filter((entry) => !listedSame.has(same.get(entryId(entry)))),
+  };
+}
 
 /** What to keep of a listed project: one entry per key, since a group can hold several folders. */
 export function workspaceProjectsOf(
@@ -76,11 +111,7 @@ export function workspaceThreads<T extends Thread>(
   threads: ReadonlyArray<T>,
   projects: ReadonlyArray<Project>,
 ): WorkspaceThreads<T> {
-  const projectKeys = new Set(
-    projects
-      .filter((project) => workspaceHasProject(workspace, project))
-      .map((project) => `${project.environmentId}:${project.id}`),
-  );
+  const { has } = workspaceMembership(workspace, projects);
   const byKey = new Map(threads.map((thread) => [threadKeyOf(thread), thread] as const));
   const isUnder = (thread: T, keys: ReadonlySet<string>): boolean => {
     if (keys.size === 0) return false;
@@ -102,7 +133,7 @@ export function workspaceThreads<T extends Thread>(
   const hidden: Array<T> = [];
   for (const thread of threads) {
     const isMember =
-      projectKeys.has(`${thread.environmentId}:${thread.projectId}`) ||
+      has({ environmentId: thread.environmentId, id: thread.projectId }) ||
       isUnder(thread, workspace.threads);
     if (!isMember) continue;
     if (!isUnder(thread, workspace.hidden)) shown.push(thread);
@@ -126,16 +157,17 @@ export function unreachableProjects(
   projects: ReadonlyArray<Project>,
   connected: ReadonlySet<EnvironmentId>,
 ): ReadonlyArray<UnreachableProject> {
-  return workspace.projects.flatMap((project) => {
-    if (projects.some((listed) => isProject(project, listed))) return [];
+  return workspaceMembership(workspace, projects).away.map((project) => {
     const away = project.copies.find(({ machine }) => !connected.has(machine));
-    return [{ project, machine: away ? { id: away.machine, label: away.label } : null }];
+    return { project, machine: away ? { id: away.machine, label: away.label } : null };
   });
 }
 
 export interface ListedProjectGroup {
   readonly name: string;
   readonly projects: ReadonlyArray<Project>;
+  /** Entries that are this project too, though nothing listed stands for them. */
+  readonly away?: ReadonlyArray<WorkspaceProject>;
 }
 
 /**
@@ -149,7 +181,9 @@ export function projectChanges(
 ): ReadonlyArray<WorkspaceChange> {
   return groups.flatMap((group): ReadonlyArray<WorkspaceChange> => {
     const held = entriesOfProjects(workspace, group.projects);
-    if (!group.ticked) return held.map(({ key }) => ({ kind: "removeProject", key }));
+    if (!group.ticked) {
+      return [...held, ...(group.away ?? [])].map(({ key }) => ({ kind: "removeProject", key }));
+    }
     const now = workspaceProjectsOf(group.name, group.projects, machineLabel);
     const outdated = held.filter(({ key }) => now.every((entry) => entry.key !== key));
     const written = now.flatMap((entry): ReadonlyArray<WorkspaceChange> => {
@@ -171,3 +205,13 @@ export function projectChanges(
     return [...written, ...outdated.map(({ key }) => ({ kind: "removeProject" as const, key }))];
   });
 }
+
+/** Adding a thread that was hidden there shows it again. */
+export const addThreadChanges = (
+  workspace: Pick<Workspace, "hidden">,
+  threadKeys: ReadonlyArray<string>,
+): ReadonlyArray<WorkspaceChange> =>
+  threadKeys.flatMap((threadKey) => [
+    { kind: "addThread" as const, threadKey },
+    ...(workspace.hidden.has(threadKey) ? [{ kind: "showThread" as const, threadKey }] : []),
+  ]);

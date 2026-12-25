@@ -16,7 +16,7 @@ import { projectEnvironment } from "../state/projects";
 import { useDebouncedValue } from "../state/queries";
 import { useWorkspace } from "./data";
 import { joinedPath } from "./joinedPath";
-import { workspaceHasProject, workspaceThreads } from "./members";
+import { workspaceMembership, workspaceThreads } from "./members";
 import { useMentionsElsewhere } from "./useMentionsElsewhere";
 import { useWorkspaceWindow } from "./windows";
 
@@ -91,7 +91,7 @@ export function useWorkspaceMentions(input: {
   const offered =
     workspace === null || searchesAll
       ? projects
-      : projects.filter((project) => workspaceHasProject(workspace, project));
+      : projects.filter(workspaceMembership(workspace, projects).has);
   // An agent reads files on its own machine only, and the thread's own folder is searched already.
   const others = offered.filter(
     (project) =>

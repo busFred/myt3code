@@ -325,7 +325,12 @@ import {
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
 import { useWorkspaceList } from "../workspaces/useWorkspaceList";
-import { hideThreadsInWorkspace, workspacesOffered } from "../workspaces/threadMenu";
+import {
+  isWorkspaceMenuItem,
+  runWorkspaceMenuItem,
+  workspaceMenuItems,
+  workspacesOffered,
+} from "../workspaces/threadMenu";
 import { WorkspaceDialog } from "../workspaces/WorkspaceDialog";
 import { HiddenShelf, UnreachableProjects } from "../workspaces/WorkspaceListParts";
 import { WorkspaceSection } from "../workspaces/WorkspaceSection";
@@ -3419,9 +3424,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   ]
                 : []),
             ],
-            workspaceId === null
-              ? []
-              : [{ id: "hide-in-workspace", label: gt`Hide in this workspace (${{ count }})` }],
+            vscodeLayout && workspacesOffered
+              ? workspaceMenuItems(
+                  selectedThreads.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
+                  workspaceId,
+                  messages,
+                )
+              : [],
             [
               ...(titleRegenerationMenuItem
                 ? [
@@ -3458,8 +3467,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ),
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
-      if (clicked.value === "hide-in-workspace") {
-        if (workspaceId !== null) hideThreadsInWorkspace(workspaceId, threadKeys, messages);
+      if (isWorkspaceMenuItem(clicked.value)) {
+        runWorkspaceMenuItem(
+          selectedThreads.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
+          clicked.value,
+          messages,
+        );
         clearSelection();
         return;
       }
