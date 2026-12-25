@@ -147,6 +147,8 @@ const GATE_NOT_STARTED: Readonly<Record<number, string>> = {
   9009: "a command in it was not found",
 };
 const GATE_NOTE_ERROR_CHARS = 300;
+const GATE_SET_AGAIN =
+  "Have the agent set it again, or remove the script in the task's form, save, and add it back.";
 const WEBHOOK_DELIVERY_RETENTION = 50;
 const WEBHOOK_DEDUPE_DELIVERY_RETENTION = 20;
 const WEBHOOK_FILTERED_DELIVERY_RETENTION = 20;
@@ -319,6 +321,15 @@ const decodeGatePlace = Schema.decodeUnknownOption(Schema.fromJsonString(GatePla
 
 const ownWorktree = (strategy: ScheduledTask["workspaceStrategy"]) =>
   strategy.type === "existing_worktree" ? strategy.worktreePath : null;
+
+/** Whether a save that leaves a task on `threadId` keeps it in the place it has. */
+const staysInPlace = (
+  existing: ScheduledTask,
+  next: Pick<ScheduledTask, "threadId" | "projectId" | "workspaceStrategy">,
+) =>
+  existing.threadId === next.threadId &&
+  existing.projectId === next.projectId &&
+  ownWorktree(existing.workspaceStrategy) === ownWorktree(next.workspaceStrategy);
 
 /** What an agent's save does to a gate script that would then run: new text, or a new place. */
 export interface AgentGateChange {
@@ -1705,7 +1716,7 @@ export const layer = Layer.effect(
       const place = Option.getOrNull(decodeGatePlace(placeJson));
       // An unreadable place must not free the script to run anywhere.
       if (placeJson !== null && place === null) {
-        return { error: "Could not read where the gate script may run. Save the script again." };
+        return { error: `Could not read where the gate script may run. ${GATE_SET_AGAIN}` };
       }
       if (place !== null && agentGateBlock !== undefined) return { error: agentGateBlock };
       const current = yield* gateFolder(task);
@@ -1715,7 +1726,7 @@ export const layer = Layer.effect(
       const madeOwnThread = place !== null && place.threadId === null && task.threadId !== null;
       if (place !== null && !madeOwnThread && place.folder !== current.cwd) {
         return {
-          error: `The gate script was set for ${place.folder}, and the task now works in ${current.cwd}. Save the script again to run it there.`,
+          error: `The gate script was set for ${place.folder}, and the task now works in ${current.cwd}. ${GATE_SET_AGAIN}`,
         };
       }
       const cwd = place?.folder ?? current.cwd;
@@ -1723,7 +1734,7 @@ export const layer = Layer.effect(
         const changed = changedGateFiles(place.files, yield* gateFiles(cwd, script));
         if (changed.length > 0) {
           return {
-            error: `${changed.join(", ")} changed since this gate script was approved. Save the script again to approve it as it is now.`,
+            error: `${changed.join(", ")} changed since this gate script was approved. ${GATE_SET_AGAIN}`,
           };
         }
       }
@@ -2641,11 +2652,7 @@ export const layer = Layer.effect(
       if (script === null) return { was, change: null };
       const { threadId } = taskDestination(input, existing);
       const next = { ...input, threadId };
-      const stays =
-        existing !== null &&
-        existing.threadId === threadId &&
-        existing.projectId === input.projectId &&
-        ownWorktree(existing.workspaceStrategy) === ownWorktree(input.workspaceStrategy);
+      const stays = existing !== null && staysInPlace(existing, next);
       if (stays && input.gateScript === undefined) return { was, change: null };
       if (script !== was.script && input.schedule.type === "webhook") {
         return yield* taskError("A webhook task runs for each request, without a gate script.");
