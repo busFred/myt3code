@@ -31,7 +31,6 @@ import { ensureLocalApi } from "../../localApi";
 import { environmentPresentations } from "../../state/presentation";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { providerClients } from "../settings/providerDriverMeta";
 import { Button } from "../ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
@@ -274,12 +273,7 @@ function UsageLimitsList({
         <p className="line-clamp-2 text-xs text-muted-foreground">{provider.info}</p>
       ) : null}
       {provider.email ? (
-        <RedactedSensitiveText
-          value={provider.email}
-          ariaLabel={gt`Toggle account email visibility`}
-          revealTooltip={gt`Click to reveal email`}
-          hideTooltip={gt`Click to hide email`}
-        />
+        <p className="truncate text-xs text-muted-foreground">{provider.email}</p>
       ) : null}
       {provider.notice ? <p className="text-xs text-muted-foreground">{provider.notice}</p> : null}
       {provider.windows.some((window) => (window.used ?? 0) >= 100) ? (

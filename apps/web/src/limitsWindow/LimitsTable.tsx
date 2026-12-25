@@ -5,7 +5,6 @@ import { useGT, useMessages } from "gt-react";
 import { type ReactNode, useLayoutEffect, useState } from "react";
 
 import { providerClients } from "~/components/settings/providerDriverMeta";
-import { RedactedSensitiveText } from "~/components/settings/RedactedSensitiveText";
 import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "~/components/ui/preview-card";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { barColor } from "~/components/usage/UsageLimits";
@@ -86,7 +85,7 @@ function Group({
   const scale = useClientSettings((settings) => settings.fontSizeInterface) / 16;
   const wide = width >= LINE_PADDING + (NAME_WIDTH + columns * CELL_WIDTH) * scale;
   const grid = wide
-    ? { gridTemplateColumns: `minmax(5.5rem, 0.75fr) repeat(${columns}, minmax(0, 1fr))` }
+    ? { gridTemplateColumns: `minmax(5.5rem, 1fr) repeat(${columns}, minmax(7.375rem, 1fr))` }
     : undefined;
   return (
     <section aria-label={group.label}>
@@ -147,11 +146,15 @@ function AccountName({
   readonly line: LimitLine;
   readonly now: number;
 }) {
-  const gt = useGT();
   const text = (
     <>
       {name === null ? null : <span className="truncate">{name}</span>}
-      {name === null && account?.email ? <AccountChip email={account.email} /> : null}
+      {name === null && account?.email ? (
+        <>
+          <AccountChip email={account.email} />
+          <span className="truncate text-xs">{account.email}</span>
+        </>
+      ) : null}
       {detail === undefined ? null : (
         <span className="truncate text-xs text-muted-foreground">{detail}</span>
       )}
@@ -176,15 +179,6 @@ function AccountName({
           <AccountCard account={account} />
         </PreviewCardPopup>
       </PreviewCard>
-      {name === null ? (
-        <RedactedSensitiveText
-          value={account.email}
-          ariaLabel={gt`Toggle account email visibility`}
-          revealTooltip={gt`Click to reveal email`}
-          hideTooltip={gt`Click to hide email`}
-          className="truncate"
-        />
-      ) : null}
       {account.redeem ? (
         <AccountResets account={account} redeemAt={account.redeem} now={now} />
       ) : null}
@@ -193,19 +187,13 @@ function AccountName({
 }
 
 function AccountCard({ account }: { readonly account: LimitAccount }) {
-  const gt = useGT();
   const machines = account.environments.map(({ label }) => label).join(", ");
   return (
     <div className="flex max-w-xs flex-col items-start gap-1 px-3 py-2 text-xs">
       <p className="text-sm font-medium">
         {account.displayName ?? providerClients.get(account.driver)?.label ?? account.driver}
       </p>
-      <RedactedSensitiveText
-        value={account.email}
-        ariaLabel={gt`Toggle account email visibility`}
-        revealTooltip={gt`Click to reveal email`}
-        hideTooltip={gt`Click to hide email`}
-      />
+      {account.email ? <p className="break-all">{account.email}</p> : null}
       {account.plan ? <p className="text-muted-foreground">{account.plan}</p> : null}
       <p className="text-muted-foreground empty:hidden">{machines || account.sourceLabel}</p>
     </div>
