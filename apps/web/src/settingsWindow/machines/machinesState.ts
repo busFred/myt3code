@@ -51,6 +51,7 @@ import { serverEnvironment } from "~/state/server";
 import { environmentSession, sessionHasScope } from "~/state/session";
 import { waitForAtomValue } from "~/state/waitForAtomValue";
 
+import { everywhereLoadedAtom } from "../everywhere/copyAtoms";
 import { changeEverywhereEntries } from "../everywhere/everywhereStore";
 import {
   buildMachineList,
@@ -340,8 +341,10 @@ export function takeBack(ids: ReadonlyArray<EnvironmentId>): void {
 }
 
 /** Machines this device still keeps somewhere though they were removed. */
-export const toDropAtom = Atom.make((get) =>
-  [
+export const toDropAtom = Atom.make((get) => {
+  // Before, the removals could not be kept in this app's own copy.
+  if (!get(everywhereLoadedAtom)) return "";
+  return [
     ...new Set([
       ...(get(mineStore.atom) ?? []),
       ...get(openLinksStore.atom).flatMap(({ from, to }) => [from, to]),
@@ -352,14 +355,15 @@ export const toDropAtom = Atom.make((get) =>
     ]),
   ]
     .filter((id) => isRemoved(id, get))
-    .join("\n"),
-).pipe(Atom.withLabel("machines:to-drop"));
+    .join("\n");
+}).pipe(Atom.withLabel("machines:to-drop"));
 
 /**
  * Drops removed machines from everything this device keeps, for good. It first keeps what the others
  * say of removals: the only machine that told of one may be off a moment later.
  */
 export function dropRemovedMachines(): void {
+  if (!appAtomRegistry.get(everywhereLoadedAtom)) return;
   const known = marks();
   changeEverywhereEntries((entries, now) => mergeEverywhere(entries, known, now), { quiet: true });
   const isGone = (id: EnvironmentId) => isRemoved(id);
@@ -764,10 +768,10 @@ export function confirmMine(
   const mine = ids.filter((id) => !isRemoved(id));
   for (const id of mine) if (readRemoved().includes(id)) forgetRemovedEnvironment(id);
   const changes = changesForConfirmed({ mine, unticked, before: mineStore.read() ?? [] });
-  // First, so that no window follows the old list of this computer meanwhile.
-  ownListChangesStore.update((waiting) => withOwnListChanges(waiting, changes));
   mineStore.update(() => mine);
   openLinksStore.update((pairs) => openLinksOf(pairs, mine));
+  // Last: another window writes it at once, and must already know these machines as the user's.
+  ownListChangesStore.update((waiting) => withOwnListChanges(waiting, changes));
 }
 
 /** Servers whose list of own machines waits for a change and can take it now. */
@@ -847,6 +851,8 @@ export const writeOwnLists = () =>
           continue;
         }
       }
+      // It does not count as the user's here yet, so what was left out is still to be said.
+      if (now.add.length < change.add.length) continue;
       ownListChangesStore.update((waiting) => {
         const { [environmentId]: done, ...others } = waiting;
         // Changed again meanwhile: the next run writes that.
