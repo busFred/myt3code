@@ -8,13 +8,9 @@ import { hasTypedQuestionAnswer } from "./questionAttachments";
 import { hasUnsavedEdits } from "./settingsWindow/unsavedEdits";
 import { hasActiveVoiceInputMatching } from "./speech/voiceInputSession";
 import { hasTypedText, startTypedTextWatch } from "./typedText";
+import { addWorkSaver, workSavers } from "./workSavers";
 
-/** Writes one kind of text the user typed; false when it could not. */
-type WorkSaver = () => boolean | Promise<boolean>;
-
-const savers = new Set<WorkSaver>([flushComposerDrafts]);
-
-export const addWorkSaver = (saver: WorkSaver) => void savers.add(saver);
+addWorkSaver(flushComposerDrafts);
 
 // Longer than the app takes from here until it destroys the windows.
 const KEEP_SAVING_MS = 60_000;
@@ -52,7 +48,7 @@ export async function saveWork(): Promise<DesktopSaveWorkResult> {
   ) {
     return "unsaved";
   }
-  const saved = await Promise.all(Array.from(savers, (save) => save()));
+  const saved = await Promise.all(Array.from(workSavers, (save) => save()));
   if (!saved.every(Boolean)) return "failed";
   // Again, for what was typed while the slower ones were saving.
   if (!flushComposerDrafts()) return "failed";

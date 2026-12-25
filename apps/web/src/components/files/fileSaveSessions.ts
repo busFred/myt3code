@@ -20,7 +20,7 @@ import { useEffect } from "react";
 import { toastManager } from "~/components/ui/toast";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { addWorkSaver } from "~/saveWork";
+import { addWorkSaver } from "~/workSavers";
 import { projectEnvironment } from "~/state/projects";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/state/session";
 
