@@ -53,13 +53,24 @@ const threadRequests = Effect.gen(function* () {
   return sessions === undefined || thread === undefined ? undefined : { sessions, thread };
 });
 
+/** Whether T3 Code itself shows this caller's requests to a person and keeps their answer. */
+const shownInApp = (requests: Effect.Success<typeof threadRequests>) =>
+  requests === undefined
+    ? Effect.succeed(false)
+    : requests.sessions.areApprovalRequestsShown(requests.thread.providerInstanceId);
+
 /**
  * Ends the request `id` and reads the client's "accept" for it. Where the thread's adapter shows
  * T3 Code's own requests, only the person's answer in the app, for this request and `state`, is
  * an approval, and a request that is gone has none. Any other client's reply is all there is.
  */
-const accepted = Effect.fnUntraced(function* (id: string | undefined, state?: string) {
+const accepted = Effect.fnUntraced(function* (
+  id: string | undefined,
+  state?: string,
+  inAppOnly = false,
+) {
   const requests = yield* threadRequests;
+  if (inAppOnly && !(yield* shownInApp(requests))) return "unconfirmed" as const;
   if (requests === undefined) return "accepted" as const;
   const { sessions, thread } = requests;
   const request =
@@ -76,14 +87,19 @@ const accepted = Effect.fnUntraced(function* (id: string | undefined, state?: st
  * The reply this call brings to `key`, with the `state` of the request it answers: what a
  * sessionless client sends when it calls again. A handler reads it before it does anything a
  * decline rules out, and it is read once: the request it answers is no longer waiting, so the
- * thread's session forgets it.
+ * thread's session forgets it. `inAppOnly` as for `askApproval`: a client can send any reply.
  */
-export const answered = Effect.fn("McpClientInput.answered")(function* (key: string) {
+export const answered = Effect.fn("McpClientInput.answered")(function* (
+  key: string,
+  options?: { readonly inAppOnly?: boolean },
+) {
   const context = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpRequestContext));
   const answer = context?.inputResponses?.[key];
   if (answer === undefined || context?.requestState === undefined) return undefined;
   const { state, id } = sentState(context.requestState);
-  if (answer.action === "accept") return { state, answer: yield* accepted(id, state) };
+  if (answer.action === "accept") {
+    return { state, answer: yield* accepted(id, state, options?.inAppOnly) };
+  }
   const requests = yield* threadRequests;
   if (requests !== undefined && id !== undefined) {
     yield* requests.sessions.forgetApprovalRequest(requests.thread.threadId, id);
@@ -101,6 +117,8 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
   readonly state: string;
   readonly message: string;
   readonly pushHooks?: ProviderApprovalPushHooks;
+  /** Take only an answer a person gave in T3 Code: a client that answers for them is not asked. */
+  readonly inAppOnly?: boolean;
 }): Effect.fn.Return<Approval> {
   const context = Option.getOrUndefined(yield* Effect.serviceOption(McpSchema.McpRequestContext));
   const elicitation = context?.clientCapabilities.elicitation;
@@ -115,6 +133,7 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
   const params = { mode: "form", message: input.message, requestedSchema: consentForm } as const;
   const pending = Option.getOrUndefined(yield* Effect.serviceOption(McpClientInput));
   const requests = yield* threadRequests;
+  if (input.inAppOnly === true && !(yield* shownInApp(requests))) return "unavailable";
   // A thread's client hands its adapter the message and a server name to show. The request is
   // left with the thread's MCP session too, so the adapter knows T3 Code asked it and what it
   // names, and has where to leave the person's answer.
@@ -136,7 +155,9 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
       Effect.flatMap((client) => client.elicit(request)),
       Effect.scoped,
       Effect.flatMap(({ action }) =>
-        action === "accept" ? accepted(recorded) : Effect.succeed("declined" as const),
+        action === "accept"
+          ? accepted(recorded, undefined, input.inAppOnly)
+          : Effect.succeed("declined" as const),
       ),
       // A request that ends without an answer is not an approval.
       Effect.catchCause(() => Effect.succeed("declined" as const)),
@@ -152,7 +173,9 @@ export const askApproval = Effect.fn("McpClientInput.askApproval")(function* (in
   const answer = context.inputResponses?.[input.key];
   const sent = context.requestState === undefined ? undefined : sentState(context.requestState);
   if (answer !== undefined && sent?.state === input.state) {
-    if (answer.action === "accept") return yield* accepted(sent.id, sent.state);
+    if (answer.action === "accept") {
+      return yield* accepted(sent.id, sent.state, input.inAppOnly);
+    }
     if (requests !== undefined && sent.id !== undefined) {
       yield* requests.sessions.forgetApprovalRequest(requests.thread.threadId, sent.id);
     }

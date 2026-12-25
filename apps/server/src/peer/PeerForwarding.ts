@@ -116,6 +116,18 @@ const modeUnknownThere = (mode: "later" | "urgent") =>
     message: `Nothing was sent: that environment runs an older T3 Code without mode \`${mode}\`. ${mode === "later" ? "Send it with mode `auto` or `queue`" : "Send it with mode `auto`, which starts an idle thread at once there"}, or update T3 Code there.`,
   });
 
+// Every version that takes links refuses an argument it does not know, before it runs the tool.
+const GATE_SCRIPT_REFUSAL =
+  /^Invalid parameters for tool 'schedule_task': Unknown arguments? (?:"[^"]+", )*"gateScript"/;
+/** Whether an older machine refused a task because it does not know the gate script it came with. */
+export const refusesGateScript = (tool: string, failure: { readonly message: string }) =>
+  tool === "schedule_task" && GATE_SCRIPT_REFUSAL.test(failure.message);
+const gateScriptUnknownThere = new OrchestratorMcpFailure({
+  code: "invalid_request",
+  message:
+    "Nothing was saved: that environment runs an older T3 Code whose agents cannot set `gateScript`. Update T3 Code there, or ask the user to add it there: Settings → Agents → Automations, field Gate script. Without the script, leave `gateScript` out.",
+});
+
 /** A newest-page read, retried as the peer always served it when the peer refuses the cursor. */
 const readNewestOrRetry = Effect.fn("PeerForwarding.readNewestOrRetry")(function* <A>(
   read: (args: unknown) => Effect.Effect<A, OrchestratorMcpFailure>,
@@ -296,6 +308,7 @@ const make = Effect.gen(function* () {
         args,
       ).pipe(
         Effect.mapError((failure) => {
+          if (refusesGateScript(tool.name, failure)) return gateScriptUnknownThere;
           if (tool.name !== "t3_thread_send") return failure;
           const { mode } = args as OrchestratorMcpThreadSendInput;
           return (mode === "later" || mode === "urgent") &&

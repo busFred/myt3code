@@ -1079,3 +1079,14 @@ it.effect("refuses what a linked environment cannot take before anything leaves"
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
+
+it("knows the words an older machine refuses a gate script with", () => {
+  const refusal = (args: string) => ({
+    message: `Invalid parameters for tool 'schedule_task': Unknown argument${args}. Accepted arguments: projectId, prompt, schedule.`,
+  });
+  expect(PeerForwarding.refusesGateScript("schedule_task", refusal(' "gateScript"'))).toBe(true);
+  expect(PeerForwarding.refusesGateScript("schedule_task", refusal('s "a", "gateScript"'))).toBe(
+    true,
+  );
+  expect(PeerForwarding.refusesGateScript("schedule_task", refusal(' "sendMode"'))).toBe(false);
+});
