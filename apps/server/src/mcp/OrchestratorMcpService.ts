@@ -359,6 +359,14 @@ const GATE_SCRIPT_MAX_REQUESTS = 3;
 const GATE_SCRIPT_IN_SETTINGS =
   "The user can add it on the machine the task runs on: Settings → Agents → Automations, field Gate script.";
 
+/** What an approval does not cover, in the question itself. */
+const gateFilesNote = (files: Readonly<Record<string, string | null>>) => {
+  const watched = Object.keys(files).filter((name) => files[name] !== null);
+  return watched.length === 0
+    ? "The agent can later change files the script runs, without asking again."
+    : `T3 Code stops it if one of these files changes: ${watched.join(", ")}. The agent can later change any other file the script runs, without asking again.`;
+};
+
 const gateScriptRefusals = {
   declined: "The user declined this gate script. Nothing was saved. Do not ask again.",
   unconfirmed:
@@ -2855,25 +2863,29 @@ const make = Effect.gen(function* () {
           scope.runtimeModeCeiling,
         ) === "permitted";
       const { script, place } = gate.change;
+      const { files = {}, ...unwatched } = place;
       const state = quoted([
         input.id ?? input.commandId ?? null,
         input.title,
         input.projectId,
         place.threadId,
         place.folder,
+        files,
         script,
       ]);
       if (!fullAccess && approved !== state) {
         return yield* new GateScriptUnapproved({
           state,
-          message: `Let the scheduled task ${quoted(input.title)} run this gate script before each timed run? It runs on this computer in ${quoted(place.folder)}, outside the agent's sandbox and without asking again. The run starts only if it exits 0.\n\n${script}`,
+          message: `Let the scheduled task ${quoted(input.title)} run this gate script before each timed run? It runs on this computer in ${quoted(place.folder)}, outside the agent's sandbox and without asking again. The run starts only if it exits 0. ${gateFilesNote(files)}\n\n${script}`,
         });
       }
+      return yield* scheduledTasks.upsert(
+        { ...input, gateScript: script },
+        // In Full access the agent changes these files as freely as it runs them.
+        fullAccess ? { ...gate, change: { script, place: unwatched } } : gate,
+      );
     }
-    return yield* scheduledTasks.upsert(
-      gate.change === null ? input : { ...input, gateScript: gate.change.script },
-      gate,
-    );
+    return yield* scheduledTasks.upsert(input, gate);
   });
 
   /** Runs `save`, asking a person when it needs one; it then starts over, as things may have changed. */
