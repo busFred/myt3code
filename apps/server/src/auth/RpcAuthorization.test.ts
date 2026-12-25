@@ -1162,6 +1162,7 @@ it.effect(
             plugins: [],
             commits: 0,
             commitFiles: [],
+            moreCommitFiles: 0,
             state: "",
           }),
         [WS_METHODS.agentFilesSend]: () =>

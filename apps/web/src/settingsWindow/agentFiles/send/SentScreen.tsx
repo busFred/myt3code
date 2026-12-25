@@ -107,7 +107,7 @@ function SentView({
           <ButtonControl onClick={onDone}>
             {phase === "sending" ? <T>Close</T> : <T>Done</T>}
           </ButtonControl>
-          {isOpen(send) && (phase === "pushed" || error !== null) ? (
+          {isOpen(send) && (phase !== "sending" || error !== null) ? (
             <ButtonControl onClick={onStop}>
               <T>Stop waiting</T>
             </ButtonControl>
@@ -146,29 +146,36 @@ function SentView({
         {send.machines.map((machine) => {
           const busy = isUpdating(machine);
           const { state } = machine;
-          const isFailed = phase === "pushed" && state === "failed" && !busy;
+          // Of a refused send, what an earlier one pushed and this machine did not have yet.
+          const isOwed = phase === "refused" && machine.plugins.length > 0;
+          const isAsked = phase === "pushed" || isOwed;
+          const isFailed = isAsked && state === "failed" && !busy;
+          const text = machineText(send, machine, reachOfMachine(machine), busy);
           return (
             <ListRow
               key={machine.environmentId}
               name={machine.label}
               dot={{
                 on:
-                  phase === "pushed" &&
+                  isAsked &&
                   state === "done" &&
                   machine.updated.some(({ claude }) => claude !== "missing"),
-                busy: phase === "pushed" && busy,
-                label: statusLabel(phase !== "pushed" ? "waiting" : busy ? "busy" : state),
+                busy: isAsked && busy,
+                label: statusLabel(!isAsked ? "waiting" : busy ? "busy" : state),
               }}
               detail={
                 <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-                  {phase === "refused" ? (
-                    gt`Not updated`
-                  ) : phase === "sending" ? (
-                    gt`Waiting`
+                  {isOwed ? gt`From an earlier send:` : null}{" "}
+                  {!isAsked ? (
+                    phase === "refused" ? (
+                      gt`Not updated`
+                    ) : (
+                      gt`Waiting`
+                    )
                   ) : isFailed ? (
-                    <Failure>{machineText(send, machine, reachOfMachine(machine), busy)}</Failure>
+                    <Failure>{text}</Failure>
                   ) : (
-                    machineText(send, machine, reachOfMachine(machine), busy)
+                    text
                   )}
                   {isFailed ? (
                     <Button size="xs" variant="outline" onClick={() => onTryAgain(machine)}>

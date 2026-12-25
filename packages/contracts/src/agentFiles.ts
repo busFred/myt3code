@@ -235,7 +235,12 @@ export const SkillSendFile = Schema.Struct({
   isPartlyStaged: Schema.Boolean,
   /** What is new in a `pointer`. A file inside it can only be sent with it. */
   newCommits: Schema.optionalKey(
-    Schema.Struct({ count: Schema.Number, files: Schema.Array(Schema.String) }),
+    Schema.Struct({
+      count: Schema.Number,
+      files: Schema.Array(Schema.String),
+      /** How many files are not listed. */
+      moreFiles: Schema.Number,
+    }),
   ),
 });
 export type SkillSendFile = typeof SkillSendFile.Type;
@@ -261,6 +266,8 @@ export const SkillSendCheck = Schema.Struct({
   commits: Schema.Number,
   /** The files those commits change. */
   commitFiles: Schema.Array(Schema.String),
+  /** How many of them are not listed. */
+  moreCommitFiles: Schema.Number,
   /** What this answer is about; sending fails when it changed since. */
   state: Schema.String,
 });

@@ -16,6 +16,7 @@ import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
 import { getMessages, msg } from "gt-react";
 
+import { randomUUID } from "~/lib/utils";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import type { EnvironmentPresentation as MachinePresentation } from "@t3tools/client-runtime/connection";
 import { agentFilesEnvironment } from "~/state/agentFiles";
@@ -27,11 +28,13 @@ import { exclusively } from "../../machines/machinesState";
 import {
   answeredSend,
   changedMachine,
+  isStillUnsent,
   findSend,
   leftSend,
   type OpenSend,
   openSendsStore,
   pushedSend,
+  refusedSend,
   startedSend,
   waitingMachines,
   withoutMachines,
@@ -98,7 +101,15 @@ export function startSend(input: {
         .get(everywhereMachinesAtom)
         .map(({ id, label }) => ({ environmentId: id, label }));
       const { folder, files } = send;
-      const next = { marketplace, source: environmentId, folder, host: check.host, files, plugins };
+      const next = {
+        id: randomUUID(),
+        marketplace,
+        source: environmentId,
+        folder,
+        host: check.host,
+        files,
+        plugins,
+      };
       openSendsStore.update((sends) => startedSend(sends, next, machines));
       onNoted();
       const result = await runAtomCommand(
@@ -111,7 +122,7 @@ export function startSend(input: {
         changeSend(marketplace, (now) => pushedSend(now, result.value));
       } else if (!isAtomCommandOutcomeUnknown(result) && !isAtomCommandInterrupted(result)) {
         const error = atomCommandFailureMessage(result, await getMessages());
-        changeSend(marketplace, (now) => ({ ...now, phase: "refused", error }));
+        changeSend(marketplace, (now) => refusedSend(now, error));
       }
     }, PUSH_LOCK).then(finishSends);
   });
@@ -133,18 +144,13 @@ async function findOut(marketplace: string): Promise<void> {
     changeSend(marketplace, (now) => ({ ...now, error }));
     return;
   }
-  const { files, commits } = result.value;
-  const isLeft =
-    commits > 0 ||
-    send.files.some(({ path, id }) => files.some((file) => file.path === path && file.id === id));
   const m = await getMessages();
   changeSend(marketplace, (now) =>
-    isLeft
-      ? {
-          ...now,
-          phase: "refused",
-          error: m(msg`T3 Code closed before it was sent. Your files are still there. Send again.`),
-        }
+    isStillUnsent(now, result.value)
+      ? refusedSend(
+          now,
+          m(msg`T3 Code closed while it was sending. Your files are still there. Send again.`),
+        )
       : pushedSend(now, { host: now.host, plugins: now.plugins }),
   );
 }
@@ -163,16 +169,14 @@ async function updateOn(send: OpenSend, environmentId: EnvironmentId): Promise<v
     QUIET,
   );
   if (result._tag === "Success") {
-    changeSend(marketplace, (now) => answeredSend(now, environmentId, result.value));
+    changeSend(marketplace, (now) => answeredSend(now, send, environmentId, result.value));
   } else if (
     !isAtomCommandOutcomeUnknown(result) &&
     !isAtomCommandInterrupted(result) &&
     reachNow(environmentId) === "ready"
   ) {
     const detail = atomCommandFailureMessage(result, await getMessages());
-    changeSend(marketplace, (now) =>
-      changedMachine(now, environmentId, { state: "failed", updated: [], detail }),
-    );
+    changeSend(marketplace, (now) => answeredSend(now, send, environmentId, detail));
   }
   setUpdating(key, false);
 }

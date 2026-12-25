@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { isOwnMachine } from "~/state/ownMachines";
 import { environmentPresentations } from "~/state/presentation";
 
-import { isOpen, openSendsStore } from "./openSends";
+import { isOpen, openSendsStore, waitingMachines } from "./openSends";
 import { finishSends, reachOf } from "./sendRunner";
 
 /** The machines an open send can go on with now, and which sends are open. */
@@ -15,16 +15,14 @@ const goesOnAtom = Atom.make((get) =>
     .flatMap((send) =>
       (send.phase === "sending"
         ? [send.source]
-        : send.machines
-            .filter(({ state }) => state === "waiting")
-            .map(({ environmentId }) => environmentId)
+        : waitingMachines(send).map(({ environmentId }) => environmentId)
       )
         .filter(
           (id) =>
             reachOf(get(environmentPresentations.presentationsAtom).get(id)) === "ready" &&
             isOwnMachine(id, get),
         )
-        .map((id) => `${send.marketplace}:${send.phase}:${id}`),
+        .map((id) => `${send.marketplace}:${send.id ?? ""}:${send.phase}:${id}`),
     )
     .join("\n"),
 ).pipe(Atom.withLabel("skill-sends:goes-on"));

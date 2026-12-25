@@ -27,7 +27,7 @@ import { Section } from "../../ui/Section";
 import { SubScreen } from "../../ui/SubScreen";
 import { isDirty } from "../agentFilesTree.logic";
 import { useAgentFileTabs } from "../useAgentFileTabs";
-import { shownPath, suggestedMessage } from "./openSends";
+import { fileNote, shownPaths, suggestedMessage } from "./openSends";
 import { SENT_SCREEN } from "./SendRow";
 import { startSend } from "./sendRunner";
 
@@ -186,6 +186,8 @@ function CheckSendView({
   const files = check.files.filter((file) => isPicked(file) || versionFor(file) !== undefined);
   const message = typed ?? suggestedMessage(files, m);
   const isNothing = files.length === 0 && check.commits === 0;
+  const names = shownPaths(check.files);
+  const nameOf = (file: SkillSendFile) => names.get(file.path) ?? file.path;
   const staged = files.find(({ isPartlyStaged }) => isPartlyStaged);
   // Its commits go along with any file in it, so the user has to say yes to them.
   const repositoryToTick = check.files.find(
@@ -229,6 +231,7 @@ function CheckSendView({
             <FileRow
               key={file.path}
               file={file}
+              name={nameOf(file)}
               checked={isPicked(file) || version !== undefined}
               versionOf={version}
               onChange={(next) => setPicked((now) => new Map(now).set(file.path, next))}
@@ -250,7 +253,7 @@ function CheckSendView({
           }
         >
           <div className="border-b border-border px-1 py-1.5">
-            <CommittedFiles files={check.commitFiles} />
+            <CommittedFiles files={check.commitFiles} more={check.moreCommitFiles} />
           </div>
         </Section>
       )}
@@ -270,13 +273,13 @@ function CheckSendView({
         <p role="alert" className="mt-3.5 text-sm text-destructive-foreground">
           {staged === undefined ? (
             <T>
-              Tick <Var>{shownPath(repositoryToTick!)}</Var> too. Its new commits go along with the
+              Tick <Var>{nameOf(repositoryToTick!)}</Var> too. Its new commits go along with the
               files in it.
             </T>
           ) : (
             <T>
-              <Var>{shownPath(staged)}</Var> has staged text in Git that differs from the file.
-              Commit or unstage it in a terminal first.
+              <Var>{nameOf(staged)}</Var> has staged text in Git that differs from the file. Commit
+              or unstage it in a terminal first.
             </T>
           )}
         </p>
@@ -361,7 +364,14 @@ function GoingText({
 }
 
 /** What was committed before, which the user can't untick. */
-function CommittedFiles({ files }: { readonly files: ReadonlyArray<string> }) {
+function CommittedFiles({
+  files,
+  more,
+}: {
+  readonly files: ReadonlyArray<string>;
+  /** How many are not listed. */
+  readonly more: number;
+}) {
   return files.length === 0 ? null : (
     <ul className="max-h-40 overflow-y-auto text-xs leading-4.25 text-muted-foreground">
       {files.map((file) => (
@@ -369,34 +379,34 @@ function CommittedFiles({ files }: { readonly files: ReadonlyArray<string> }) {
           {file}
         </li>
       ))}
+      {more === 0 ? null : (
+        <li>
+          <T>
+            and <Var>{more}</Var> more
+          </T>
+        </li>
+      )}
     </ul>
   );
 }
 
 function FileRow({
   file,
+  name,
   checked,
   versionOf,
   onChange,
 }: {
   readonly file: SkillSendFile;
+  readonly name: string;
   readonly checked: boolean;
   /** The plugin whose new version is written into it. */
   readonly versionOf: string | undefined;
   readonly onChange: (checked: boolean) => void;
 }) {
-  const gt = useGT();
+  const m = useMessages();
   const id = useId();
-  const by = file.editedHere ? gt`edited here` : gt`changed outside T3 Code`;
   const { newCommits } = file;
-  const what =
-    file.change === "deleted"
-      ? gt`deleted`
-      : newCommits === undefined
-        ? null
-        : newCommits.count === 1
-          ? gt`1 new commit`
-          : gt`${{ count: newCommits.count }} new commits`;
   return (
     <div className="flex min-h-8.75 items-center gap-2.25 border-b border-border px-1 py-1 text-sm pointer-coarse:min-h-11">
       <Checkbox
@@ -406,15 +416,13 @@ function FileRow({
         onCheckedChange={(next) => onChange(next)}
       />
       <label htmlFor={id} className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        {shownPath(file)}
-        {newCommits === undefined ? null : <CommittedFiles files={newCommits.files} />}
+        {name}
+        {newCommits === undefined ? null : (
+          <CommittedFiles files={newCommits.files} more={newCommits.moreFiles} />
+        )}
       </label>
       <span className="max-w-1/2 text-end text-xs text-muted-foreground">
-        {versionOf !== undefined
-          ? gt`goes along: it holds the version of ${{ name: versionOf }}`
-          : file.isPartlyStaged
-            ? gt`partly staged in Git, so it can't be sent`
-            : [what, by].filter((part) => part !== null).join(", ")}
+        {fileNote(file, versionOf, m)}
       </span>
     </div>
   );
