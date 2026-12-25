@@ -14,6 +14,7 @@ const missingParts = Effect.gen(function* () {
     readonly appInvites: number;
     readonly optOuts: number;
     readonly keptOnTasks: number;
+    readonly gatePlaces: number;
   }>`
     SELECT
       (SELECT COUNT(*) FROM pragma_table_info('auth_pairing_links')
@@ -25,7 +26,9 @@ const missingParts = Effect.gen(function* () {
       (SELECT COUNT(*) FROM sqlite_master
         WHERE type = 'table' AND name = 'peer_link_opt_outs') AS "optOuts",
       (SELECT COUNT(*) FROM pragma_table_info('scheduled_tasks')
-        WHERE name = 'kept_on_settled_at') AS "keptOnTasks"
+        WHERE name = 'kept_on_settled_at') AS "keptOnTasks",
+      (SELECT COUNT(*) FROM pragma_table_info('scheduled_tasks')
+        WHERE name = 'gate_place_json') AS "gatePlaces"
   `;
   return {
     pairingLifetime: row?.pairingLifetime === 0,
@@ -33,6 +36,7 @@ const missingParts = Effect.gen(function* () {
     appInvites: row?.appInvites === 0,
     optOuts: row?.optOuts === 0,
     keptOnTasks: row?.keptOnTasks === 0,
+    gatePlaces: row?.gatePlaces === 0,
   };
 });
 
@@ -43,7 +47,8 @@ export const forkSchemaPending = missingParts.pipe(
       missing.sessionWindow ||
       missing.appInvites ||
       missing.optOuts ||
-      missing.keptOnTasks,
+      missing.keptOnTasks ||
+      missing.gatePlaces,
   ),
 );
 
@@ -63,6 +68,11 @@ export const applyForkSchema = Effect.gen(function* () {
   // The settling or archiving during which someone turned the task on again.
   if (missing.keptOnTasks) {
     yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN kept_on_settled_at TEXT`;
+  }
+  // The only place a gate script an agent set may run in, and how often a gate could not run.
+  if (missing.gatePlaces) {
+    yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN gate_failures INTEGER NOT NULL DEFAULT 0`;
+    yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN gate_place_json TEXT`;
   }
   // The invite's pairing code lives in the secret store under `secret_name`.
   if (missing.appInvites) {
