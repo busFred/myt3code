@@ -10,6 +10,8 @@ import { useEffect, useState } from "react";
 
 function needsWorkerHighlight(workerPool: WorkerPoolManager | undefined, file: FileContents) {
   if (workerPool?.isWorkingPool() !== true) return false;
+  // Nothing to highlight, so no highlighted rows would ever render.
+  if (file.contents === "") return false;
   if ((file.lang ?? getFiletypeFromFileName(file.name)) === "text") return false;
   let lines = 1;
   for (
