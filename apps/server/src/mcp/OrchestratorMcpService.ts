@@ -142,6 +142,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import { gateFile } from "../scheduledTasks/gateFile.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   clientModeCeiling,
@@ -360,12 +361,10 @@ const GATE_SCRIPT_IN_SETTINGS =
   "The user can add it on the machine the task runs on: Settings → Agents → Automations, field Gate script.";
 
 /** What an approval does not cover, in the question itself. */
-const gateFilesNote = (files: Readonly<Record<string, string | null>>) => {
-  const watched = Object.keys(files).filter((name) => files[name] !== null);
-  return watched.length === 0
+const gateFileNote = (watched: string | null) =>
+  watched === null
     ? "The agent can later change files the script runs, without asking again."
-    : `T3 Code stops it if one of these files changes: ${watched.join(", ")}. The agent can later change any other file the script runs, without asking again.`;
-};
+    : `T3 Code stops it if ${watched} changes. The agent can later change any other file it runs, without asking again.`;
 
 const gateScriptRefusals = {
   declined: "The user declined this gate script. Nothing was saved. Do not ask again.",
@@ -2845,45 +2844,41 @@ const make = Effect.gen(function* () {
     input: ScheduledTaskUpsertInput,
     approved: string | undefined,
   ) {
+    const mayChange = limits.interactionMode === "default";
+    const fullAccess =
+      TaskFolders.projectCommandsForAgent(
+        parent?.thread.linkOrigin,
+        limits,
+        scope.runtimeModeCeiling,
+      ) === "permitted";
     const gate = yield* scheduledTasks
-      .agentGate(input)
+      .agentGate(input, mayChange && !fullAccess)
       .pipe(Effect.mapError((error) => failure("invalid_request", error.message)));
     if (gate.change !== null) {
       if (parent !== undefined) yield* assertLiveCaller(scope, parent);
-      if (limits.interactionMode !== "default") {
+      if (!mayChange) {
         return yield* failure(
           "capability_denied",
           `A caller in Plan mode cannot set or move a gate script. Nothing was saved. ${GATE_SCRIPT_IN_SETTINGS}`,
         );
       }
-      const fullAccess =
-        TaskFolders.projectCommandsForAgent(
-          parent?.thread.linkOrigin,
-          limits,
-          scope.runtimeModeCeiling,
-        ) === "permitted";
       const { script, place } = gate.change;
-      const { files = {}, ...unwatched } = place;
       const state = quoted([
         input.id ?? input.commandId ?? null,
         input.title,
         input.projectId,
         place.threadId,
         place.folder,
-        files,
+        place.digest,
         script,
       ]);
       if (!fullAccess && approved !== state) {
         return yield* new GateScriptUnapproved({
           state,
-          message: `Let the scheduled task ${quoted(input.title)} run this gate script before each timed run? It runs on this computer in ${quoted(place.folder)}, outside the agent's sandbox and without asking again. The run starts only if it exits 0. ${gateFilesNote(files)}\n\n${script}`,
+          message: `Let the scheduled task ${quoted(input.title)} run this gate script before each timed run? It runs on this computer in ${quoted(place.folder)}, outside the agent's sandbox and without asking again. The run starts only if it exits 0. ${gateFileNote(place.digest == null ? null : gateFile(script))}\n\n${script}`,
         });
       }
-      return yield* scheduledTasks.upsert(
-        { ...input, gateScript: script },
-        // In Full access the agent changes these files as freely as it runs them.
-        fullAccess ? { ...gate, change: { script, place: unwatched } } : gate,
-      );
+      return yield* scheduledTasks.upsert({ ...input, gateScript: script }, gate);
     }
     return yield* scheduledTasks.upsert(input, gate);
   });

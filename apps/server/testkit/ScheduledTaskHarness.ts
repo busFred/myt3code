@@ -394,7 +394,7 @@ function makeScheduledTaskDepsLayer(options: ScheduledTaskDepsOptions = {}) {
   ).pipe(
     Layer.provideMerge(layerOrchestrator),
     Layer.provideMerge(layerManagedPolicy),
-    Layer.provideMerge(layerNode),
+    Layer.provideMerge(NodeCrypto.layer),
   );
 
   return options.processRunner === undefined
