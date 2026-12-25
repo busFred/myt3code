@@ -1,12 +1,22 @@
 import { T, useGT, Var } from "gt-react";
 import { ChevronRightIcon, Trash2Icon, XIcon } from "lucide-react";
-import type { KeyboardEvent, MouseEvent, ReactElement, ReactNode } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  useState,
+} from "react";
 
+import { RightPanelResizeHandle } from "~/components/preview/RightPanelResizeHandle";
 import { requestConfirmDialog } from "~/confirmDialog";
 import { Button } from "~/components/ui/button";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Spinner } from "~/components/ui/spinner";
 import { isSaveChord } from "~/components/workflows/WorkflowDefinitionEditor.logic";
+import { RESIZABLE_WIDTH_PROPERTY, useResizableWidth } from "~/hooks/useResizableWidth";
+import { observeResize } from "~/lib/observeResize";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "~/localApi";
 
@@ -21,6 +31,11 @@ import {
   visibleRows,
 } from "./agentFilesTree.logic";
 import type { AgentFileTabs } from "./useAgentFileTabs";
+
+const LIST_WIDTH = 270;
+const LIST_MIN_WIDTH = 180;
+const LIST_MAX_WIDTH = 560;
+const EDITOR_MIN_WIDTH = 320;
 
 /** A machine's skill or instruction files: the tree on the left, open files in tabs on the right. */
 export function AgentFilesBrowser({
@@ -40,6 +55,7 @@ export function AgentFilesBrowser({
   readonly onSaved: () => void;
 }) {
   const gt = useGT();
+  const list = useListWidth();
   const current = tabs.tabs.find((tab) => tab.key === tabs.current);
   const opened = current === undefined ? undefined : tabs.documents[current.key];
   const saving = current !== undefined && tabs.saving.has(current.key);
@@ -68,8 +84,12 @@ export function AgentFilesBrowser({
     if (!event.repeat) void save();
   };
   return (
-    <div onKeyDown={onKeyDown}>
-      <div className="mt-2.5 grid h-115 grid-cols-[186px_minmax(0,1fr)] overflow-hidden rounded-lg border border-border max-sm:h-auto max-sm:grid-cols-1">
+    <div onKeyDown={onKeyDown} className="sm:flex sm:flex-1 sm:flex-col">
+      <div
+        ref={list.measure}
+        className="relative mt-2.5 grid grid-cols-1 overflow-hidden rounded-lg border border-border sm:min-h-72 sm:flex-[1_1_0px] sm:grid-cols-[var(--resizable-width)_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]"
+        style={{ [RESIZABLE_WIDTH_PROPERTY]: `${list.width}px` } as CSSProperties}
+      >
         <nav
           aria-label={gt`Files`}
           className="overflow-auto border-border p-1.5 text-sm leading-4.5 max-sm:max-h-50 max-sm:border-b sm:border-e"
@@ -84,7 +104,7 @@ export function AgentFilesBrowser({
             />
           ))}
         </nav>
-        <div className="flex min-w-0 flex-col max-sm:h-100">
+        <div className="flex min-h-0 min-w-0 flex-col max-sm:h-100">
           {tabs.tabs.length === 0 ? null : (
             <div className="flex shrink-0 overflow-x-auto border-b border-border bg-muted/50 text-sm">
               {tabs.tabs.map((tab) => {
@@ -119,28 +139,85 @@ export function AgentFilesBrowser({
             />
           )}
         </div>
+        <RightPanelResizeHandle
+          handlers={list.handlers}
+          label={gt`Resize file list`}
+          className="left-[calc(var(--resizable-width)-1px)] max-sm:hidden"
+          tabIndex={0}
+          aria-valuenow={list.width}
+          aria-valuemin={LIST_MIN_WIDTH}
+          aria-valuemax={list.maxWidth}
+          onDoubleClick={list.reset}
+          onKeyDown={list.onKeyDown}
+        />
       </div>
-      {editable ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!dirty || saving}
-            onClick={() => current && tabs.undo(current.key)}
-          >
-            <T>Undo changes</T>
-          </Button>
-          <Button
-            size="sm"
-            disabled={!dirty || saving || opened.changedTo !== undefined}
-            onClick={() => void save()}
-          >
-            <T context="verb, save the file">Save</T>
-          </Button>
+      {/* The row keeps its place so the box does not jump between files. */}
+      {canWrite ? (
+        <div className="mt-3 flex flex-wrap gap-2 max-sm:empty:hidden sm:min-h-7">
+          {editable ? (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!dirty || saving}
+                onClick={() => current && tabs.undo(current.key)}
+              >
+                <T>Undo changes</T>
+              </Button>
+              <Button
+                size="sm"
+                disabled={!dirty || saving || opened.changedTo !== undefined}
+                onClick={() => void save()}
+              >
+                <T context="verb, save the file">Save</T>
+              </Button>
+            </>
+          ) : null}
         </div>
       ) : null}
     </div>
   );
+}
+
+/** The width of the file list, remembered on this computer. */
+function useListWidth() {
+  const [maxWidth, setMaxWidth] = useState(LIST_MAX_WIDTH);
+  const { width, setWidth, handlers } = useResizableWidth({
+    storageKey: "t3code.settings.agentFilesListWidth",
+    defaultWidth: LIST_WIDTH,
+    minWidth: LIST_MIN_WIDTH,
+    maxWidth,
+    edge: "right",
+  });
+  const measure = (box: HTMLElement | null) => {
+    if (box === null) return;
+    const update = () =>
+      setMaxWidth(
+        Math.max(LIST_MIN_WIDTH, Math.min(LIST_MAX_WIDTH, box.clientWidth - EDITOR_MIN_WIDTH)),
+      );
+    update();
+    return observeResize(box, update);
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    let next: number;
+    if (event.key === "ArrowLeft") next = width - 16;
+    else if (event.key === "ArrowRight") next = width + 16;
+    else if (event.key === "Home") next = LIST_MIN_WIDTH;
+    else if (event.key === "End") next = maxWidth;
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+    setWidth(next);
+  };
+  return {
+    width,
+    maxWidth,
+    handlers,
+    measure,
+    onKeyDown,
+    reset: () => setWidth(LIST_WIDTH),
+  };
 }
 
 function TreeSectionRows({

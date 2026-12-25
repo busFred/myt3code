@@ -1135,15 +1135,15 @@ export function planUpdateEverything<
     keeps: (environmentId: EnvironmentId | null) => boolean,
     kinds: ReadonlySet<string> | undefined,
   ) => {
-    // Servers follow this app, so they stay on its version while it does not update.
+    // An app that is left out does not hold the servers back: they go where it could go.
     const servers =
       kinds?.has(T3_CODE_UPDATE) === false
         ? { targets: [], skipped: [] }
         : collectServerUpdateTargets(
             machines,
             resolveFleetTargetVersion(
-              localVersion ?? appVersion,
-              localVersion === null ? null : registryVersion,
+              localUpdateVersion ?? appVersion,
+              localUpdateVersion === null ? null : registryVersion,
             ),
             resolve,
           );

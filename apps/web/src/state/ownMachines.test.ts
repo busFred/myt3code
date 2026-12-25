@@ -14,8 +14,14 @@ import {
   everywhereEntriesAtom,
   everywhereLoadedAtom,
 } from "../settingsWindow/everywhere/copyAtoms";
+import { everywhereMachinesAtom } from "../settingsWindow/everywhere/everywhereStore";
 import { ownListChangeFor, ownListsReadyAtom } from "../settingsWindow/machines/machinesState";
-import { mineStore, ownListChangesStore } from "../settingsWindow/machines/machinesStore";
+import {
+  markAsked,
+  mineStore,
+  ownListChangesStore,
+} from "../settingsWindow/machines/machinesStore";
+import { mineQuestionAtom, settingsStayHereAtom } from "../settingsWindow/machines/otherMachines";
 import { countsAsMine, isOwnMachine, lookAround } from "./ownMachines";
 import { environmentPresentations } from "./presentation";
 import { localEnvironmentIdAtom } from "./primaryEnvironment";
@@ -32,7 +38,10 @@ const now = Date.parse("2026-12-24T12:00:00.000Z");
 beforeEach(() => {
   vi.stubGlobal(
     "window",
-    Object.assign(new EventTarget(), { localStorage: createMemoryStorage() }),
+    Object.assign(new EventTarget(), {
+      localStorage: createMemoryStorage(),
+      location: { hostname: "localhost" },
+    }),
   );
   mineStore.update(() => [local, a, x]);
   ownListChangesStore.update(() => ({ [a]: { add: [], drop: [x] } }));
@@ -64,8 +73,8 @@ function app(input: {
 }) {
   const machine = (phase: string, enabled = true) => ({
     connection: { phase },
-    entry: { enabled },
-    serverConfig: {},
+    entry: { enabled, target: { label: "name" } },
+    serverConfig: { environment: { capabilities: {} }, settings: {} },
   });
   const presentations = new Map([
     ...Object.keys(input.published).map((id) => [id, machine("connected")] as const),
@@ -165,4 +174,31 @@ it("keeps a list change waiting where the server would hide its list from this a
   const limited = AuthStandardClientScopes.filter((scope) => scope !== "terminal:operate");
   expect(app({ published: { a: {} }, scopes: limited })(ownListsReadyAtom)).toBe("");
   expect(app({ published: { a: {} } })(ownListsReadyAtom)).toBe("a");
+});
+
+it("asks whose machines these are until a list is confirmed, then only about new ones", () => {
+  const seen = (...ids: ReadonlyArray<EnvironmentId>) => {
+    const get = app({ published: Object.fromEntries(ids.map((id) => [id, {}])) });
+    const question = get(mineQuestionAtom);
+    return {
+      question: Array.isArray(question)
+        ? question.map((machine) => machine.environmentId)
+        : question,
+      stayHere: get(settingsStayHereAtom),
+      // What the ⋯ window lists.
+      listed: get(everywhereMachinesAtom).map(({ id }) => id),
+    };
+  };
+  mineStore.update(() => null);
+  expect(seen(local)).toEqual({ question: null, stayHere: false, listed: [local] });
+  expect(seen(local, x)).toEqual({ question: "first", stayHere: true, listed: [local] });
+  // "Not now" does not hide that nothing is shared.
+  markAsked([x]);
+  expect(seen(local, x).question).toBe("first");
+
+  mineStore.update(() => [local]);
+  expect(seen(local, x)).toEqual({ question: null, stayHere: true, listed: [local] });
+  expect(seen(local, x, a)).toEqual({ question: [a], stayHere: true, listed: [local] });
+  mineStore.update(() => [local, a]);
+  expect(seen(local, x, a)).toEqual({ question: null, stayHere: false, listed: [local, a] });
 });

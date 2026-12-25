@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { EVERYWHERE, type EverywhereScope, sameValue } from "@t3tools/shared/everywhereSettings";
 import type * as Schema from "effect/Schema";
 import { T, useGT, useMessages, Var } from "gt-react";
@@ -8,6 +9,8 @@ import { Button } from "~/components/ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "~/components/ui/dialog";
 import { cn } from "~/lib/utils";
 
+import { settingsStayHereAtom } from "../machines/otherMachines";
+import { SettingsStayHere } from "../machines/WhoseMachines";
 import { differentForText, type SettingPlaces } from "./scopes";
 import {
   DifferenceControl,
@@ -40,12 +43,14 @@ export function useDifferences({
   const gt = useGT();
   const m = useMessages();
   const [open, setOpen] = useState(false);
+  const stayHere = useAtomValue(settingsStayHereAtom);
   const { everywhere } = places;
   const different = differentForText(places.differentFor);
   const nowhere = places.machines.length < 2 && (of !== "project" || places.projects.length === 0);
   const changed =
     everywhere !== undefined && standard !== undefined && !sameValue(everywhere, standard);
-  if (everywhere === undefined || (nowhere && !changed && !open)) return { more: null, note: null };
+  if (everywhere === undefined || (nowhere && !changed && !open && !stayHere))
+    return { more: null, note: null };
   return {
     more: (
       <>
@@ -67,6 +72,7 @@ export function useDifferences({
               everywhere={everywhere}
               standard={changed ? standard : undefined}
               of={of}
+              stayHere={stayHere}
               onChange={onChange}
               onDone={() => setOpen(false)}
             />
@@ -94,6 +100,7 @@ function DifferencesList({
   everywhere,
   standard,
   of,
+  stayHere,
   onChange,
   onDone,
 }: {
@@ -105,6 +112,8 @@ function DifferencesList({
   readonly standard: Schema.Json | undefined;
   readonly of: "project" | "machine" | "computer";
   readonly onChange: (scope: EverywhereScope, value: Schema.Json | undefined) => void;
+  /** Other machines are known, but nothing is shared with them. */
+  readonly stayHere: boolean;
   readonly onDone: () => void;
 }) {
   const textOf = useSettingValueText(kind);
@@ -167,6 +176,7 @@ function DifferencesList({
           </>
         ) : null}
       </p>
+      {stayHere ? <SettingsStayHere className="mt-3" /> : null}
       {standard === undefined ? null : (
         <div className="mt-2">
           <Button

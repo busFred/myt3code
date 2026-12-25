@@ -188,11 +188,19 @@ describe("planUpdateEverything", () => {
     expect(serversOnly.hasUpdates).toBe(true);
   });
 
-  it("keeps servers on this app's version when its own update is left out", () => {
-    const { localVersion, servers, restarts } = choose(["t3-code", "codex"], [thisApp]);
+  it("still updates every other machine when this app is left out", () => {
+    const { localVersion, servers, restarts, rows } = choose(["t3-code"], [thisApp]);
     expect(localVersion).toBeNull();
-    expect(servers).toMatchObject([{ environmentId: box, targetVersion: "0.0.49" }]);
-    expect(restarts.map((restart) => restart.environmentId)).toEqual([box]);
+    expect(servers.map((server) => [server.serverLabel, server.targetVersion])).toEqual([
+      ["box", "0.0.50"],
+      ["current", "0.0.50"],
+    ]);
+    expect(restarts.map((restart) => restart.environmentId)).not.toContain(thisApp);
+    expect(rows.filter((row) => row.app !== null).map((row) => row.leftOut === true)).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 });
 

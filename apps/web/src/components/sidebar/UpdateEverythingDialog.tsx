@@ -5,6 +5,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, Var } from "gt-react";
 import { Fragment, type RefObject, useRef } from "react";
 
+import { APP_VERSION } from "~/branding";
 import { cn } from "~/lib/utils";
 import { environmentThreadShells } from "~/state/threads";
 import {
@@ -292,7 +293,13 @@ function UpdateEverythingDialogContent({
                       ) : null}
                       {row.app === "this-app" ? (
                         <span className="block text-muted-foreground text-xs">
-                          <T>restarts last</T>
+                          {row.leftOut ? (
+                            <T>
+                              stays on <Var>{APP_VERSION}</Var>
+                            </T>
+                          ) : (
+                            <T>restarts last</T>
+                          )}
                         </span>
                       ) : null}
                     </span>

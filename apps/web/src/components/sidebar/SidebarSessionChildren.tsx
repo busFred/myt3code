@@ -70,7 +70,7 @@ import { openDiscoveredPort } from "../preview/openDiscoveredPort";
 import { showPreviewTab } from "../preview/showPreviewPopup";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { resolveSidebarStatusDot, SidebarRowDot } from "./SidebarStatusDot";
+import { resolveSidebarStatusDot, SidebarRowEnd } from "./SidebarStatusDot";
 import { ThreadTitleInput } from "../ThreadTitleInput";
 import { ThreadSectionsContext } from "./threadSectionsContext";
 import {
@@ -310,14 +310,21 @@ export function SidebarSessionControls(props: SidebarSessionControlsProps) {
               event.stopPropagation();
               setChatsExpanded(!chatsExpanded);
             }}
-            className="absolute end-0 top-0 flex h-7 w-6 cursor-pointer items-center justify-center rounded-sm text-secondary-label outline-none hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className={cn(
+              "group/arrow absolute top-0 flex h-7 w-6 cursor-pointer items-center text-secondary-label outline-none hover:text-sidebar-foreground",
+              SESSION_ROW_START[props.place].arrow,
+            )}
           />
         }
         label={chatsLabel}
       >
         <ChevronRightIcon
           aria-hidden
-          className={cn("size-3.5 shrink-0 transition-transform", chatsExpanded && "rotate-90")}
+          className={cn(
+            // The hover and focus marks stay on the arrow: the click area reaches over the line.
+            "size-3.5 shrink-0 rounded-sm transition-transform group-hover/arrow:bg-sidebar-row-hover group-focus-visible/arrow:ring-2 group-focus-visible/arrow:ring-inset group-focus-visible/arrow:ring-ring",
+            chatsExpanded && "rotate-90",
+          )}
         />
       </SharedTooltipTrigger>
       {chatsExpanded ? (
@@ -490,7 +497,7 @@ function RowState(props: { icon: LucideIcon; label: string }) {
   );
 }
 
-/** A side chat or subagent: the same dot, title and time as a session's own row. */
+/** A side chat or subagent: the same title, dot and time as a session's own row. */
 function SessionThreadRow(props: {
   thread: EnvironmentThreadShell;
   groupKey: string;
@@ -522,17 +529,12 @@ function SessionThreadRow(props: {
   const providerLabel =
     provider?.displayName ?? thread.runtime?.providerName ?? thread.providerInstanceId;
   const [renaming, setRenaming] = useState(false);
-  const dot = (
-    <SidebarRowDot
-      dot={resolveSidebarStatusDot(status, isUnread)}
-      className={SESSION_ROW_START.list.dot}
-    />
-  );
+  const dot = resolveSidebarStatusDot(status, isUnread);
   if (renaming) {
     return (
       <div className={CHILD_ROW_CLASS} onPointerDown={stopPropagation}>
-        {dot}
         <ThreadTitleInput threadRef={ref} title={thread.title} onDone={() => setRenaming(false)} />
+        <SidebarRowEnd dot={dot} />
       </div>
     );
   }
@@ -566,11 +568,10 @@ function SessionThreadRow(props: {
         />
       }
     >
-      {dot}
       <span className={CHILD_TITLE_CLASS} dir={textDirection(thread.title)}>
         {thread.title}
       </span>
-      <SidebarRowTime>
+      <SidebarRowTime dot={dot}>
         <RelativeTimeLabel
           timestamp={
             thread.settledOverride === "settled"
@@ -815,7 +816,7 @@ function SidebarSessionChildren(props: SidebarSessionChildrenProps) {
     <div
       className={cn(
         "mb-1 min-w-0 border-s border-sidebar-border text-sm leading-4.5 text-sidebar-foreground",
-        // Under the middle of the session's own dot.
+        // Under the middle of the session's own arrow.
         SESSION_ROW_START[props.place].items,
       )}
     >

@@ -1,6 +1,6 @@
 # Settings and project overrides
 
-On web and desktop, Settings open in a window of their own, or in a browser tab of their own. A setting applies everywhere: on all your machines and in every project, until you make it different for some. Your machines share settings once you confirm them under [**These are my machines**](./remote-access.md#link-another-environment), one time on one of them. Type in **Search settings** to find one by name.
+On web and desktop, Settings open in a window of their own, or in a browser tab of their own. A setting applies everywhere: on all your machines and in every project, until you make it different for some. Your machines share settings once you confirm them under [**These are my machines**](./remote-access.md#link-another-environment), one time on one of them; until then settings are only saved on this machine, and a notice on top of the settings pages says so. Type in **Search settings** to find one by name.
 
 ## Scope and inheritance
 

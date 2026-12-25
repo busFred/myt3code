@@ -117,12 +117,15 @@ updating the check here, not skipping it.
 **One machine list, driven by the owner's app:** no server decides who belongs to "My machines",
 and only the client that started a removal finishes it by itself. A machine is the owner's only
 once they confirmed it on that device, never because it gives the app every right. Expect both
-files, the rule, and no route or RPC in the server that names a machine list:
+files, the rule, and no route or RPC in the server that names a machine list. While other machines are
+known and no list is confirmed, every settings page says that nothing is shared (`MineNotice`), also
+after "Not now", and ⋯ stays beside each setting. Expect a passing test:
 
 ```bash
 ls apps/web/src/settingsWindow/machines/{machineRemoval,sharedRemovals}.ts
 git grep -n 'export const countsAsMine' -- apps/web/src/state/ownMachines.ts
 git grep -nE 'my-machines|myMachines|machineRemoval' -- apps/server/src packages/contracts/src
+vp test run apps/web/src/state/ownMachines.test.ts
 ```
 
 **English only:** no web or desktop catalogs, no catalog scripts, the line in `AGENTS.md`. Expect
@@ -233,7 +236,7 @@ git grep -nE 'pingdotgg/t3code|t3\.codes/download' -- apps/web/src apps/desktop/
 ```
 
 **VS Code-like layout:** pin, snooze and settle only in the right-click menu of session rows; status
-only as a dot at the start of the row, beside the line and never on it; the arrow of a session's items at the end; no agent icon and no machine names in the list; tools as tabs, not a side panel;
+only as a dot at the end of the row, right before the time, or on the project's icon in "Needs you"; the arrow of a session's items on the left, before the title (before the icons in "Needs you"), like every other arrow of the list; no agent icon and no machine names in the list; tools as tabs, not a side panel;
 separate windows with tabs; message columns; a tight chat header with the folder beside its branch and one ⋯
 button (no VS Code button); one shared menu for rows, tabs, ⋯ and side chats; Cite and Ask in side chat
 only in the right-click menu, never a floating bar. Expect `!props.sessionRow &&` under both constants, a
