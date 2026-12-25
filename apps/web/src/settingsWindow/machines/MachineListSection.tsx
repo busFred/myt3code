@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
 
 import { useEnvironments } from "~/state/environments";
-import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { resolveServerConfigVersionMismatch } from "~/versionSkew";
 
 import { useSettingsWindowLocation } from "../location";
@@ -12,8 +11,9 @@ import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
 import { isStrayLink } from "./machineList";
 import { type MachineRemoval, removalWaitsFor } from "./machineRemoval";
-import { linkMachinesAtom, machineListAtom } from "./machinesState";
-import { askedStore, markAsked, mineStore, removalStore } from "./machinesStore";
+import { machineListAtom } from "./machinesState";
+import { markAsked, mineStore, removalStore } from "./machinesStore";
+import { type NamedMachine, notAskedAtom } from "./otherMachines";
 import { removedMachinesAtom, removingAtom, sharedRemovalsAtom, takenBackAtom } from "./removing";
 import type { SharedRemoval } from "./sharedRemovals";
 
@@ -163,39 +163,35 @@ function OpenRemovalRow({
   );
 }
 
+export function useNewMachinesText(machines: ReadonlyArray<NamedMachine>) {
+  const gt = useGT();
+  const m = useMessages();
+  return {
+    title: gt`New: ${{
+      machines: nameList(
+        machines.map(({ label }) => label),
+        m,
+      ),
+    }}`,
+    help: gt`Say whether it is yours. Until then it gets none of your settings.`,
+  };
+}
+
 /** Offered while the user was not asked about a computer yet: all of them at first, new ones later. */
 function ConfirmMineRow() {
   const gt = useGT();
-  const m = useMessages();
   const { openScreen } = useSettingsWindowLocation();
-  const machines = useAtomValue(linkMachinesAtom);
   const mine = useAtomValue(mineStore.atom);
-  const asked = useAtomValue(askedStore.atom);
-  const local = useAtomValue(localEnvironmentIdAtom);
-  // The app's own machine counts as the user's without asking.
-  const open = machines.filter(
-    ({ environmentId }) =>
-      environmentId !== local &&
-      !asked.includes(environmentId) &&
-      mine?.includes(environmentId) !== true,
-  );
+  const open = useAtomValue(notAskedAtom);
+  const isNew = useNewMachinesText(open);
   if (open.length === 0) return null;
   return (
     <Row
-      name={
-        mine === null
-          ? gt`These are my machines`
-          : gt`New: ${{
-              machines: nameList(
-                open.map(({ label }) => label),
-                m,
-              ),
-            }}`
-      }
+      name={mine === null ? gt`These are my machines` : isNew.title}
       help={
         mine === null
           ? gt`Links them with each other, both ways, with no end date. Until you say so, your settings are not shared with them.`
-          : gt`Say whether it is yours. Until then it gets none of your settings.`
+          : isNew.help
       }
       control={
         <>

@@ -15,6 +15,7 @@ import { CloseWindowDialog } from "./CloseWindowDialog";
 import { settingsWindowLink } from "./link";
 import { EverywhereScope } from "./everywhere/EverywhereScope";
 import { useSettingsWindowLocation } from "./location";
+import { MineNotice } from "./machines/MineNotice";
 import { resolveOldSettingsLink } from "./oldLinks";
 import { isSettingsWindowPage, onSettingsGo, settingsHaveOwnWindow } from "./openSettings";
 import { SETTINGS_PAGE_COMPONENTS } from "./pages";
