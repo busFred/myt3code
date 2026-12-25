@@ -7,14 +7,14 @@ import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
 import { openLimitsWindow } from "./openLimits";
 
-export function LimitsWindowButton({ size }: { readonly size: "icon-xs" | "icon-sm" }) {
+export function LimitsWindowButton() {
   const gt = useGT();
   const navigate = useNavigate();
   return (
     <SharedTooltipTrigger
       render={
         <Button
-          size={size}
+          size="icon-xs"
           variant="ghost"
           aria-label={gt`Open limits window`}
           onClick={() => openLimitsWindow(() => void navigate({ to: "/usage" }))}

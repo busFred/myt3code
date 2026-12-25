@@ -92,7 +92,6 @@ import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import type { UsageAccessPrompt } from "@t3tools/client-runtime/state/usage-access";
 import { UsageAccessQuestion } from "./UsageAccessDialog";
 import { UsageLimitsSection } from "./UsageLimits";
-import { LimitsWindowButton } from "../../limitsWindow/LimitsWindowButton";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
@@ -468,7 +467,6 @@ export function UsagePage() {
             </Toggle>
           ))}
         </ToggleGroup>
-        {showingLimits ? <LimitsWindowButton size="icon-sm" /> : null}
         <Button
           onClick={refreshWindow}
           aria-label={showingLimits ? gt`Refresh limits` : gt`Refresh usage`}
@@ -526,7 +524,6 @@ export function UsagePage() {
             ))}
           </SelectPopup>
         </Select>
-        {showingLimits ? <LimitsWindowButton size="icon-sm" /> : null}
         <Button
           onClick={refreshWindow}
           aria-label={showingLimits ? gt`Refresh limits` : gt`Refresh usage`}
