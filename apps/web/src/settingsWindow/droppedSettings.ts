@@ -14,35 +14,37 @@ export const DROPPED_SETTINGS: Readonly<Record<string, string>> = {
   "update-track": "This version has no nightly track.",
   archive: "Opens in the main window.",
   "control:pairing-link-choices":
-    "Rights, name, end date and address of a pairing link, and cancelling one: `t3 pair`. Left out, owner asked 2026-12-24.",
+    "Rights, name, end date and address of a pairing link, and cancelling one: `t3 pair`. Left out, the owner's decision 2026-12-24.",
   "control:sign-in-renewal":
-    "Renewing a sign-in, its rights, and ending it on one machine: `t3 auth session`. Left out, owner asked 2026-12-24.",
+    "Renewing a sign-in, its rights, and ending it on one machine: `t3 auth session`. Left out, the owner's decision 2026-12-24.",
   "control:machine-link-choices":
-    "Links between machines with less access or an end date, ending one, inviting the other app: `t3 environment`. Left out, owner asked 2026-12-24.",
+    "Links between machines with less access or an end date, ending one, inviting the other app: `t3 environment`. Left out, the owner's decision 2026-12-24.",
   "control:automatic-links":
-    "Switches for linking paired machines and for adding linked ones. Left out, owner asked 2026-12-24.",
+    "Switches for linking paired machines and for adding linked ones. Left out, the owner's decision 2026-12-24.",
   "control:machines-map":
-    "The map, a machine's connection type and rights, and pinning. Left out, owner asked 2026-12-24.",
+    "The map, a machine's connection type and rights, and pinning. Left out, the owner's decision 2026-12-24.",
   "control:power-check-interval":
-    "How often the power state is checked. Left out, owner asked 2026-12-24.",
+    "How often the power state is checked. Left out, the owner's decision 2026-12-24.",
   "control:captures-and-logs-apart":
-    "Separate times for old captures and old logs. Left out, owner asked 2026-12-24.",
+    "Separate times for old captures and old logs. Left out, the owner's decision 2026-12-24.",
   "control:free-numbers":
-    "Any number of days for worktrees, any tab size, any panel speed, and their previews. Left out, owner asked 2026-12-24.",
+    "Any number of days for worktrees, any tab size, any panel speed, and their previews. Left out, the owner's decision 2026-12-24.",
   "control:folder-grouping":
-    "How one folder of a project is grouped, beyond showing it as its own project. Left out, owner asked 2026-12-24.",
+    "How one folder of a project is grouped, beyond showing it as its own project. Left out, the owner's decision 2026-12-24.",
   "control:tailscale-port":
-    "The Tailscale port, and which address is offered first. Left out, owner asked 2026-12-24.",
-  "control:text-model-list": "The model list of a text model. Left out, owner asked 2026-12-24.",
+    "The Tailscale port, and which address is offered first. Left out, the owner's decision 2026-12-24.",
+  "control:text-model-list":
+    "The model list of a text model. Left out, the owner's decision 2026-12-24.",
   "control:account-everywhere":
-    "Saving one account on all machines, and choosing its id. Left out, owner asked 2026-12-24.",
-  "control:check-all-agents": "Checking all agents at once. Left out, owner asked 2026-12-24.",
+    "Saving one account on all machines, and choosing its id. Left out, the owner's decision 2026-12-24.",
+  "control:check-all-agents":
+    "Checking all agents at once. Left out, the owner's decision 2026-12-24.",
   "control:agent-links":
-    "Documentation and source links in the public agent list. Left out, owner asked 2026-12-24.",
+    "Documentation and source links in the public agent list. Left out, the owner's decision 2026-12-24.",
   "control:tunnel-count":
-    "How many T3 Connect places are used, on the Network page itself. Left out, owner asked 2026-12-24.",
+    "How many T3 Connect places are used, on the Network page itself. Left out, the owner's decision 2026-12-24.",
   "control:secret-uses":
-    "What reads from a password manager when it is removed. Left out, owner asked 2026-12-24.",
+    "What reads from a password manager when it is removed. Left out, the owner's decision 2026-12-24.",
   "control:labs-warning":
-    "The question before the first Labs feature. Left out, owner asked 2026-12-24.",
+    "The question before the first Labs feature. Left out, the owner's decision 2026-12-24.",
 };
