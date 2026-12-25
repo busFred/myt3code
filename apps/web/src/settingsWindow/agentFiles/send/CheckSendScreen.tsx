@@ -177,7 +177,8 @@ export function CheckSendView({
   }
 
   const { check } = state;
-  const isPicked = (file: SkillSendFile) => picked.get(file.path) ?? file.editedHere;
+  const isPicked = (file: SkillSendFile) =>
+    !file.isPartlyStaged && (picked.get(file.path) ?? file.editedHere);
   const picks = check.files.filter(isPicked);
   const going = new Set(goingPlugins(check, picks).map(({ name }) => String(name)));
   /** A version goes along with its plugin, and with it whatever else changed in its file. */
@@ -185,6 +186,14 @@ export function CheckSendView({
   const files = check.files.filter((file) => isPicked(file) || versionFor(file) !== undefined);
   const message = typed ?? suggestedMessage(files, m);
   const isNothing = files.length === 0 && check.commits === 0;
+  const staged = files.find(({ isPartlyStaged }) => isPartlyStaged);
+  // Its commits go along with any file in it, so the user has to say yes to them.
+  const repositoryToTick = check.files.find(
+    (file) =>
+      file.newCommits !== undefined &&
+      !files.includes(file) &&
+      files.some(({ path }) => path.startsWith(`${file.path}/`)),
+  );
   return (
     <SubScreen
       title={<T>Send to agents</T>}
@@ -192,7 +201,13 @@ export function CheckSendView({
         <>
           <Button
             size="sm"
-            disabled={!canSend || isNothing || message.trim() === ""}
+            disabled={
+              !canSend ||
+              isNothing ||
+              message.trim() === "" ||
+              staged !== undefined ||
+              repositoryToTick !== undefined
+            }
             onClick={() => onSend(check, files, message.trim())}
           >
             <T context="verb, send the changed skills">Send</T>
@@ -226,6 +241,19 @@ export function CheckSendView({
           </p>
         ) : null}
       </Section>
+      {check.commits === 0 ? null : (
+        <Section
+          title={
+            check.commits === 1
+              ? gt`1 earlier commit, goes along`
+              : gt`${{ count: check.commits }} earlier commits, go along`
+          }
+        >
+          <div className="border-b border-border px-1 py-1.5">
+            <CommittedFiles files={check.commitFiles} />
+          </div>
+        </Section>
+      )}
       {check.files.length === 0 && isNothing ? null : (
         <Section title={<label htmlFor={messageId}>{gt`What changed`}</label>}>
           <Input
@@ -237,6 +265,21 @@ export function CheckSendView({
             onChange={(event) => setTyped(event.currentTarget.value)}
           />
         </Section>
+      )}
+      {repositoryToTick === undefined && staged === undefined ? null : (
+        <p role="alert" className="mt-3.5 text-sm text-destructive-foreground">
+          {staged === undefined ? (
+            <T>
+              Tick <Var>{shownPath(repositoryToTick!)}</Var> too. Its new commits go along with the
+              files in it.
+            </T>
+          ) : (
+            <T>
+              <Var>{shownPath(staged)}</Var> has staged text in Git that differs from the file.
+              Commit or unstage it in a terminal first.
+            </T>
+          )}
+        </p>
       )}
       <p className="mt-3.5 text-sm text-muted-foreground">
         {files.length === 0 ? (
@@ -257,14 +300,6 @@ export function CheckSendView({
           </T>
         )}
         {isNothing ? null : <GoingText check={check} going={going} machines={machines} />}
-        {check.commits === 0 ? null : (
-          <>
-            {" "}
-            {check.commits === 1
-              ? gt`1 earlier commit goes along.`
-              : gt`${{ count: check.commits }} earlier commits go along.`}
-          </>
-        )}
         {hasUnsaved ? (
           <>
             {" "}
@@ -325,6 +360,19 @@ function GoingText({
   );
 }
 
+/** What was committed before, which the user can't untick. */
+function CommittedFiles({ files }: { readonly files: ReadonlyArray<string> }) {
+  return files.length === 0 ? null : (
+    <ul className="max-h-40 overflow-y-auto text-xs leading-4.25 text-muted-foreground">
+      {files.map((file) => (
+        <li key={file} className="[overflow-wrap:anywhere]">
+          {file}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function FileRow({
   file,
   checked,
@@ -340,23 +388,33 @@ function FileRow({
   const gt = useGT();
   const id = useId();
   const by = file.editedHere ? gt`edited here` : gt`changed outside T3 Code`;
+  const { newCommits } = file;
   const what =
-    file.change === "deleted" ? gt`deleted` : file.change === "pointer" ? gt`new commits` : null;
+    file.change === "deleted"
+      ? gt`deleted`
+      : newCommits === undefined
+        ? null
+        : newCommits.count === 1
+          ? gt`1 new commit`
+          : gt`${{ count: newCommits.count }} new commits`;
   return (
     <div className="flex min-h-8.75 items-center gap-2.25 border-b border-border px-1 py-1 text-sm pointer-coarse:min-h-11">
       <Checkbox
         id={id}
         checked={checked}
-        disabled={versionOf !== undefined}
+        disabled={versionOf !== undefined || file.isPartlyStaged}
         onCheckedChange={(next) => onChange(next)}
       />
       <label htmlFor={id} className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         {shownPath(file)}
+        {newCommits === undefined ? null : <CommittedFiles files={newCommits.files} />}
       </label>
       <span className="max-w-1/2 text-end text-xs text-muted-foreground">
-        {versionOf === undefined
-          ? [what, by].filter((part) => part !== null).join(", ")
-          : gt`goes along: it holds the version of ${{ name: versionOf }}`}
+        {versionOf !== undefined
+          ? gt`goes along: it holds the version of ${{ name: versionOf }}`
+          : file.isPartlyStaged
+            ? gt`partly staged in Git, so it can't be sent`
+            : [what, by].filter((part) => part !== null).join(", ")}
       </span>
     </div>
   );

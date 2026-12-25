@@ -81,10 +81,14 @@ export function SendRowView({
 }) {
   const m = useMessages();
   const text = useUnsentText(unsent);
-  if (text === null && send === undefined) return null;
+  if (text === null && send === undefined && unsent?.isSending !== true) return null;
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      {send === undefined ? null : (
+      {send === undefined ? (
+        unsent?.isSending ? (
+          <T>Sending…</T>
+        ) : null
+      ) : (
         <button
           type="button"
           className="min-w-0 cursor-pointer truncate rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:min-h-11"

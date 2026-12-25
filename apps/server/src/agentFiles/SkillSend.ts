@@ -82,6 +82,8 @@ interface InnerRepository extends Repository {
   readonly path: string;
   /** The commit the linked repository names for it; null before its first commit there. */
   readonly recorded: string | null;
+  /** The commit it is at once a file inside is sent; the row for it names that one. */
+  readonly next: string;
   /** That commit is not on its remote yet, so nobody could get it. */
   readonly mustPush: boolean;
 }
@@ -106,7 +108,15 @@ interface Found {
   readonly files: ReadonlyArray<SkillSendFile>;
   readonly plugins: ReadonlyArray<FoundPlugin>;
   readonly commits: number;
+  readonly commitFiles: ReadonlyArray<string>;
   readonly state: string;
+}
+interface Pointer {
+  readonly to: string;
+  /** Everything new in it was saved here. */
+  readonly isSavedHere: boolean;
+  readonly count: number;
+  readonly files: ReadonlyArray<string>;
 }
 
 const isBelow = (path: string, folder: string) =>
@@ -178,7 +188,20 @@ const NOTHING_UNSENT: SkillUnsent = {
   editedHere: 0,
   editedElsewhere: 0,
   commits: 0,
+  isSending: false,
 };
+
+/**
+ * Set while a page only looks at a repository, which anyone who may read files can make it do. Then
+ * Git starts none of the programs that the repository's own configuration names.
+ */
+const OnlyLooks = Context.Reference<boolean>("t3/agentFiles/SkillSend/OnlyLooks", {
+  defaultValue: () => false,
+});
+// Reading needs no watcher program, and the answer is the same without it.
+const NO_WATCHER = ["core.fsmonitor", "false"] as const;
+
+const KEPT_BRANCH = "refs/heads/t3-code/unsent-";
 
 const make = Effect.gen(function* () {
   const runner = yield* ProcessRunner.ProcessRunner;
@@ -189,34 +212,47 @@ const make = Effect.gen(function* () {
   const serverScope = yield* Effect.scope;
   // Sending from two repositories at once is not worth a lock for each.
   const oneAtATime = yield* Semaphore.make(1);
+  const sendingFolders = new Set<string>();
 
   const git = Effect.fn("SkillSend.git")(function* (
     folder: string,
     args: ReadonlyArray<string>,
-    options: { readonly stdin?: string; readonly timeout?: Duration.Input } = {},
+    options: {
+      readonly stdin?: string;
+      readonly timeout?: Duration.Input;
+      readonly config?: ReadonlyArray<readonly [string, string]>;
+    } = {},
   ) {
+    const { config, ...run } = options;
+    const env = yield* gitEnvironment(config);
     return yield* runCommand(runner, {
       command: "git",
       args,
       cwd: folder,
-      env: yield* gitEnvironment,
-      ...options,
+      // A partial clone would otherwise fetch what it lacks, with the user's sign-in.
+      env: (yield* OnlyLooks) ? { ...env, GIT_NO_LAZY_FETCH: "1" } : env,
+      ...run,
     });
-  });
-  /** The output of a read that can only fail when something is wrong with the repository. */
-  const read = Effect.fn("SkillSend.read")(function* (folder: string, args: ReadonlyArray<string>) {
-    const output = yield* git(folder, args);
-    if (output.code !== 0) return yield* blocked(explained(output, "the remote"));
-    return output.stdout;
   });
   /** Git's answer to a question; one it could not be asked must never pass for a no. */
   const answer = Effect.fn("SkillSend.answer")(function* (
     folder: string,
     args: ReadonlyArray<string>,
+    config: ReadonlyArray<readonly [string, string]> = [],
   ) {
-    const output = yield* git(folder, args);
+    const output = yield* git(folder, args, { config: [NO_WATCHER, ...config] });
     if (output.code === null) return yield* blocked(explained(output, "the remote"));
     return output;
+  });
+  /** The output of a read that can only fail when something is wrong with the repository. */
+  const read = Effect.fn("SkillSend.read")(function* (
+    folder: string,
+    args: ReadonlyArray<string>,
+    config?: ReadonlyArray<readonly [string, string]>,
+  ) {
+    const output = yield* answer(folder, args, config);
+    if (output.code !== 0) return yield* blocked(explained(output, "the remote"));
+    return output.stdout;
   });
   /** Null when the answer is no. */
   const ask = (folder: string, args: ReadonlyArray<string>) =>
@@ -237,11 +273,7 @@ const make = Effect.gen(function* () {
     });
   const textAt = (target: string) => Effect.promise(() => orNull(NodeFSP.readFile(target, "utf8")));
 
-  /** `inside` is the branch the outer repository names for it, if any. */
-  const describe = Effect.fn("SkillSend.describe")(function* (
-    folder: string,
-    options: { readonly ask: boolean; readonly inside: { readonly branch?: string } | null },
-  ): Effect.fn.Return<Repository | null, SkillSendError> {
+  const headOf = Effect.fn("SkillSend.headOf")(function* (folder: string) {
     const head = yield* ask(folder, ["rev-parse", "--quiet", "--verify", "HEAD^{commit}"]);
     if (head === null) return null;
     const headRef = yield* ask(folder, ["symbolic-ref", "--quiet", "HEAD"]);
@@ -255,14 +287,23 @@ const make = Effect.gen(function* () {
           ]);
     const [upstreamRemote = "", upstreamRef = "", upstreamHere = ""] =
       onlyLine(upstream).split("\0");
+    return { head, headRef, upstreamRemote, upstreamRef, upstreamHere };
+  });
+
+  /** `inside` is the branch the outer repository names for it, if any. */
+  const describe = Effect.fn("SkillSend.describe")(function* (
+    folder: string,
+    options: { readonly ask: boolean; readonly inside: { readonly branch?: string } | null },
+  ): Effect.fn.Return<Repository | null, SkillSendError> {
     const remotes = (yield* read(folder, ["remote"])).split("\n").filter(Boolean);
-    const remote =
+    const remoteFor = (upstreamRemote: string) =>
       [upstreamRemote, "origin", remotes.length === 1 ? remotes[0] : undefined].find(
         (name) => name !== undefined && remotes.includes(name),
       ) ?? null;
-    if (remote === null) return null;
-
     if (options.ask) {
+      const before = yield* headOf(folder);
+      const remote = before === null ? null : remoteFor(before.upstreamRemote);
+      if (remote === null) return null;
       const fetched = yield* git(folder, ["fetch", "--no-recurse-submodules", "--", remote], {
         timeout: NETWORK_TIMEOUT,
       });
@@ -271,6 +312,11 @@ const make = Effect.gen(function* () {
         return yield* blocked(explained(fetched, host));
       }
     }
+    // Read after the fetch, which can take minutes: a commit made meanwhile must be seen.
+    const now = yield* headOf(folder);
+    const remote = now === null ? null : remoteFor(now.upstreamRemote);
+    if (now === null || remote === null) return null;
+    const { head, headRef, upstreamRef, upstreamHere } = now;
     const known = yield* ask(folder, ["symbolic-ref", "--quiet", `refs/remotes/${remote}/HEAD`]);
     let main = known?.startsWith(`refs/remotes/${remote}/`)
       ? known.slice(`refs/remotes/${remote}/`.length)
@@ -326,16 +372,36 @@ const make = Effect.gen(function* () {
     };
   });
 
-  const status = Effect.fn("SkillSend.status")(function* (folder: string) {
-    const output = yield* read(folder, [
-      "--no-optional-locks",
-      "status",
-      "--porcelain=v2",
-      "-z",
-      "--no-renames",
-      "--untracked-files=all",
-      "--ignore-submodules=none",
+  /** Turns the filter programs off that Git would send changed files through to compare them. */
+  const withoutFilters = Effect.fn("SkillSend.withoutFilters")(function* (folder: string) {
+    const names = yield* answer(folder, [
+      "config",
+      "--null",
+      "--name-only",
+      "--get-regexp",
+      "^filter\\..*\\.(clean|process|required)$",
     ]);
+    return names.stdout
+      .split("\0")
+      .filter(Boolean)
+      .map((name) => [name, name.endsWith(".required") ? "false" : ""] as const);
+  });
+
+  const status = Effect.fn("SkillSend.status")(function* (folder: string) {
+    const output = yield* read(
+      folder,
+      [
+        "--no-optional-locks",
+        "status",
+        "--porcelain=v2",
+        "-z",
+        "--no-renames",
+        "--untracked-files=all",
+        // Each one inside is asked by itself: Git would ask it without what is turned off here.
+        "--ignore-submodules=all",
+      ],
+      (yield* OnlyLooks) ? yield* withoutFilters(folder) : [],
+    );
     return parseStatus(output);
   });
 
@@ -381,17 +447,18 @@ const make = Effect.gen(function* () {
   });
 
   const changedBetween = Effect.fn("SkillSend.changedBetween")(function* (
-    repository: Repository,
+    folder: string,
     older: string,
+    newer: string,
   ) {
-    const range = `${older}...${repository.head}`;
-    const output = yield* read(repository.folder, [
+    const output = yield* read(folder, [
       "diff",
       "--name-only",
       "--no-renames",
       "--no-ext-diff",
+      "--no-textconv",
       "-z",
-      range,
+      `${older}...${newer}`,
       "--",
     ]);
     return output.split("\0").filter(Boolean);
@@ -419,14 +486,13 @@ const make = Effect.gen(function* () {
     if (outerStatus === null) return yield* conflict;
 
     const inner: Array<InnerRepository> = [];
-    /** `pointer` is a version of an inner repository, saved here when all that is new in it was. */
-    const entries: Array<
-      StatusEntry & {
-        readonly pointer?: { readonly to: string; readonly isSavedHere: boolean };
-      }
-    > = outerStatus.filter((entry) => !entry.isRepository);
+    const entries: Array<StatusEntry & { readonly pointer?: Pointer }> = outerStatus.filter(
+      (entry) => !entry.isRepository,
+    );
     const savedHere = yield* edits.all;
-    const alongPaths = outer.ahead === 0 ? [] : [...(yield* changedBetween(outer, outer.pushed))];
+    const commitFiles =
+      outer.ahead === 0 ? [] : [...(yield* changedBetween(folder, outer.pushed, outer.head))];
+    let commits = outer.ahead;
     for (const { path: below, branch } of yield* innerFolders(folder)) {
       const place = at(folder, below);
       const repository = yield* describe(place, {
@@ -434,44 +500,51 @@ const make = Effect.gen(function* () {
         inside: branch === undefined ? {} : { branch },
       });
       if (repository === null) continue;
+      const { head, pushed, ahead, behind } = repository;
       const recorded =
         /^160000 commit ([\da-f]+)\t/.exec(
           yield* read(folder, ["ls-tree", outer.head, "--", below]),
         )?.[1] ?? null;
       const innerStatus = yield* status(place);
       if (innerStatus === null) return yield* conflict;
-      for (const entry of innerStatus) {
-        if (!entry.isRepository) entries.push({ ...entry, path: `${below}/${entry.path}` });
+      const changedInside = innerStatus.filter((entry) => !entry.isRepository);
+      for (const entry of changedInside) {
+        entries.push({ ...entry, path: `${below}/${entry.path}` });
       }
       const mustPush =
-        recorded !== null &&
-        repository.ahead > 0 &&
-        !(yield* isAncestor(place, recorded, repository.pushed));
-      inner.push({ ...repository, path: below, recorded, mustPush });
+        recorded !== null && ahead > 0 && !(yield* isAncestor(place, recorded, pushed));
       if (mustPush) {
-        alongPaths.push(
-          ...(yield* changedBetween(repository, repository.pushed)).map(
-            (file) => `${below}/${file}`,
-          ),
-        );
-      }
-      // One that is behind what is recorded was not changed, only not brought up to date.
-      if (
-        repository.head !== recorded &&
-        (recorded === null || (yield* isAncestor(place, recorded, repository.head)))
-      ) {
-        let isSavedHere = recorded !== null;
-        for (const file of recorded === null ? [] : yield* changedBetween(repository, recorded)) {
-          const target = at(place, file);
-          isSavedHere &&= savedHere.get(target) === (yield* idOf(target));
+        commits += yield* count(place, `${pushed}..${recorded}`);
+        for (const file of yield* changedBetween(place, pushed, recorded)) {
+          commitFiles.push(`${below}/${file}`);
         }
-        entries.push({
-          path: below,
-          change: "changed",
-          isRepository: true,
-          pointer: { to: repository.head, isSavedHere },
-        });
       }
+      // Sending a file inside first brings in what its remote has.
+      const next = changedInside.length > 0 && behind > 0 && ahead === 0 ? pushed : head;
+      inner.push({ ...repository, path: below, recorded, next, mustPush });
+      // One that is behind what is recorded was not changed, only not brought up to date.
+      const isNew =
+        next !== recorded && (recorded === null || (yield* isAncestor(place, recorded, next)));
+      if (!isNew) continue;
+      const since = recorded ?? pushed;
+      const newFiles = yield* changedBetween(place, since, next);
+      let isSavedHere = recorded !== null && next === head;
+      for (const file of newFiles) {
+        const target = at(place, file);
+        isSavedHere &&= savedHere.get(target) === (yield* idOf(target));
+      }
+      entries.push({
+        path: below,
+        change: "changed",
+        isRepository: true,
+        isPartlyStaged: false,
+        pointer: {
+          to: next,
+          isSavedHere,
+          count: yield* count(place, `${since}..${next}`),
+          files: newFiles.slice(0, MAX_FILES).map((file) => `${below}/${file}`),
+        },
+      });
     }
     if (entries.length > MAX_FILES) {
       return yield* blocked(
@@ -500,7 +573,8 @@ const make = Effect.gen(function* () {
       if (versionPlace !== null) {
         const repository = versionPlace.inner === null ? outer : (holder ?? outer);
         const shown = yield* ask(repository.folder, [
-          "show",
+          "cat-file",
+          "blob",
           `${repository.pushed}:${versionPlace.file}`,
         ]);
         const pushed = shown === null ? undefined : readVersion(shown, versionPlace.entry);
@@ -523,14 +597,14 @@ const make = Effect.gen(function* () {
         ...plugin,
         versionPlace,
         version,
-        goesAlong: alongPaths.some(
+        goesAlong: commitFiles.some(
           (file) => pluginOf(marketplace.plugins, file)?.name === plugin.name,
         ),
       });
     }
 
     const files: Array<SkillSendFile> = [];
-    for (const { path: below, change, pointer } of entries.toSorted((left, right) =>
+    for (const { path: below, change, pointer, isPartlyStaged } of entries.toSorted((left, right) =>
       left.path.localeCompare(right.path),
     )) {
       const target = at(folder, below);
@@ -548,6 +622,10 @@ const make = Effect.gen(function* () {
               inPlugin: below.slice(plugin.folder.length).replace(/^\//, ""),
             }),
         versionOf: versionFiles.get(below) ?? [],
+        isPartlyStaged,
+        ...(pointer === undefined
+          ? {}
+          : { newCommits: { count: pointer.count, files: pointer.files } }),
       });
     }
     return {
@@ -557,8 +635,8 @@ const make = Effect.gen(function* () {
       host: hostOf((yield* ask(folder, ["remote", "get-url", "--push", outer.remote])) ?? ""),
       files,
       plugins,
-      commits:
-        outer.ahead + inner.reduce((sum, { mustPush, ahead }) => sum + (mustPush ? ahead : 0), 0),
+      commits,
+      commitFiles: commitFiles.slice(0, MAX_FILES),
       state: stateOf([
         ...[outer, ...inner].flatMap(({ head, headRef, pushed }) => [head, headRef, pushed]),
         ...plugins.flatMap(({ name, version }) => [name, version?.now, version?.next]),
@@ -583,6 +661,32 @@ const make = Effect.gen(function* () {
       : `The version of ${stuck.name}, ${stuck.version?.now}, doesn't end in a number. Give it a new one yourself first.`;
   };
 
+  const isTickedInside = (
+    { path: repository }: InnerRepository,
+    ticked: ReadonlyMap<string, string>,
+  ) => [...ticked.keys()].some((below) => below !== repository && isBelow(below, repository));
+
+  /** Why what is ticked can't go, though something else could. */
+  const reasonAgainstTicked = (
+    found: Found,
+    ticked: ReadonlyMap<string, string>,
+  ): string | null => {
+    const staged = found.files.find((file) => file.isPartlyStaged && ticked.has(file.path));
+    if (staged !== undefined) {
+      return `${staged.path} has staged text in Git that differs from the file, and sending would lose it. Commit or unstage it in a terminal first.`;
+    }
+    // The commits it already has would go along, and nobody would have seen them.
+    const unticked = found.inner.find(
+      (repository) =>
+        (repository.mustPush || isTickedInside(repository, ticked)) &&
+        !ticked.has(repository.path) &&
+        found.files.some((file) => file.path === repository.path),
+    );
+    return unticked === undefined
+      ? null
+      : `${unticked.path} has new commits of its own, which go along with its files. Tick it too.`;
+  };
+
   /** Brings in what is new on the remote. Git refuses it over a changed file. */
   const catchUp = Effect.fn("SkillSend.catchUp")(function* (repository: Repository, host: string) {
     if (repository.behind === 0) return;
@@ -593,14 +697,22 @@ const make = Effect.gen(function* () {
     }
     const merged = yield* git(
       repository.folder,
-      ["merge", "--ff-only", "--no-autostash", "--quiet", repository.pushed],
+      [
+        "merge",
+        "--ff-only",
+        "--no-autostash",
+        // Without it Git writes over a file it was told to ignore.
+        "--no-overwrite-ignore",
+        "--quiet",
+        repository.pushed,
+      ],
       { timeout: COMMIT_TIMEOUT },
     );
     if (merged.code === 0) return;
-    const said = shownOutput(merged.stderr);
+    const inTheWay = [...merged.stderr.matchAll(/^\t(.+)$/gm)].map(([, file = ""]) => file.trim());
     return yield* blocked(
       /would be overwritten/i.test(merged.stderr)
-        ? `${host} has newer changes to files that are changed here too. Your files were left alone. Bring them together in a terminal. ${said}`
+        ? `${host} has newer versions of files that are changed or only kept here. Your files were left alone. Bring them together in a terminal: ${inTheWay.slice(0, 5).join(", ")}`
         : explained(merged, host),
     );
   });
@@ -677,6 +789,7 @@ const make = Effect.gen(function* () {
         "diff",
         "--quiet",
         "--no-ext-diff",
+        "--no-textconv",
         "--ignore-submodules=dirty",
         ...where,
         commit,
@@ -830,6 +943,46 @@ const make = Effect.gen(function* () {
     return { repository, before, commit: after, contents, raised: files };
   });
 
+  /**
+   * Whether a push arrived, asked where it went: the remote can be read from another address, and
+   * what this machine keeps of it can be set up in any way.
+   */
+  const arrival = Effect.fn("SkillSend.arrival")(function* (
+    { folder, remote, target }: Repository,
+    tip: string,
+  ): Effect.fn.Return<"arrived" | "missing" | "unknown", SkillSendError> {
+    const addresses = (yield* ask(folder, ["remote", "get-url", "--push", "--all", remote]))
+      ?.split("\n")
+      .filter(Boolean);
+    const found = new Set<"arrived" | "missing">();
+    for (const address of addresses ?? []) {
+      const timeout = { timeout: NETWORK_TIMEOUT };
+      const listed = yield* git(folder, ["ls-remote", "--refs", "--", address, target], timeout);
+      if (listed.code !== 0) return "unknown";
+      const there = listed.stdout
+        .split("\n")
+        .map((line) => line.split("\t"))
+        .find(([, name]) => name === target)?.[0];
+      if (there === undefined || there === tip) {
+        found.add(there === undefined ? "missing" : "arrived");
+        continue;
+      }
+      // Someone may have pushed on top of it since.
+      const fetched = yield* git(
+        folder,
+        ["fetch", "--no-recurse-submodules", "--no-tags", "--no-write-fetch-head", "--"].concat(
+          address,
+          target,
+        ),
+        timeout,
+      );
+      if (fetched.code !== 0) return "unknown";
+      found.add((yield* isAncestor(folder, tip, there)) ? "arrived" : "missing");
+    }
+    const [only] = found;
+    return only !== undefined && found.size === 1 ? only : "unknown";
+  });
+
   /** Fails unless `tip` is on the remote. `made` is the commit to take back then. */
   const push = Effect.fn("SkillSend.push")(function* (
     repository: Repository,
@@ -844,28 +997,60 @@ const make = Effect.gen(function* () {
     if (output.code === 0) return;
     const why = explained(output, host);
     // The remote may have taken it and only the answer got lost.
-    const fetched = yield* git(folder, ["fetch", "--no-recurse-submodules", "--", remote], {
-      timeout: NETWORK_TIMEOUT,
-    });
-    if (fetched.code === 0) {
-      const now = yield* ask(folder, [
-        "rev-parse",
-        "--quiet",
-        "--verify",
-        `refs/remotes/${remote}/${target.slice("refs/heads/".length)}^{commit}`,
-      ]).pipe(orKept);
-      if (now !== null && (yield* isAncestor(folder, tip, now).pipe(orKept))) return;
-      if (output.code !== null) {
-        if (made === null) return yield* fail("not_sent", `${why} Nothing was sent.`);
-        if (yield* takeBack(made)) {
-          return yield* fail("not_sent", `${why} Nothing was sent, and your files are as before.`);
-        }
-      }
+    const state = yield* arrival(repository, tip).pipe(
+      Effect.orElseSucceed(() => "unknown" as const),
+    );
+    if (state === "arrived") {
+      yield* git(folder, ["fetch", "--no-recurse-submodules", "--", remote], {
+        timeout: NETWORK_TIMEOUT,
+      });
+      return;
+    }
+    // One that was stopped may still be on its way.
+    const isKnown = state === "missing" && output.code !== null;
+    if (isKnown && made === null) return yield* fail("not_sent", `${why} Nothing was sent.`);
+    if (isKnown && made !== null && (yield* takeBack(made))) {
+      return yield* fail("not_sent", `${why} Nothing was sent, and your files are as before.`);
     }
     return yield* fail(
       "commit_kept",
-      `${why} ${output.code === null || fetched.code !== 0 ? `It is not certain whether it reached ${host}. ` : ""}${KEPT}`,
+      `${why} ${isKnown ? "" : `It is not certain whether it reached ${host}. `}${KEPT}`,
     );
+  });
+
+  /** A commit that stays on a detached head gets a branch, or a later checkout would lose it. */
+  const keepOnBranch = Effect.fn("SkillSend.keepOnBranch")(
+    function* (repository: InnerRepository, error: SkillSendError) {
+      const { folder, headRef } = repository;
+      const head = yield* ask(folder, ["rev-parse", "--verify", "HEAD"]);
+      if (error.failure !== "commit_kept" || headRef !== null || head === null) return error;
+      const branch = `${KEPT_BRANCH}${head.slice(0, 10)}`;
+      const named = yield* git(folder, ["update-ref", branch, head]);
+      return named.code === 0
+        ? fail(
+            "commit_kept",
+            `${error.message} In ${repository.path} it is on the branch ${branch.slice("refs/heads/".length)}.`,
+          )
+        : error;
+    },
+    (effect, _repository, error) => Effect.orElseSucceed(effect, () => error),
+  );
+  /** Those branches go once what they hold is on the remote. */
+  const dropKeptBranches = Effect.fn("SkillSend.dropKeptBranches")(function* (
+    folder: string,
+    sent: string,
+  ) {
+    const kept = yield* ask(folder, [
+      "for-each-ref",
+      "--format=%(objectname) %(refname)",
+      `${KEPT_BRANCH}*`,
+    ]);
+    for (const line of (kept ?? "").split("\n").filter(Boolean)) {
+      const [commit = "", ref = ""] = line.split(" ");
+      if (yield* isAncestor(folder, commit, sent)) {
+        yield* git(folder, ["update-ref", "-d", ref, commit]);
+      }
+    }
   });
 
   const titled = (plugins: ReadonlyArray<FoundPlugin>, message: string) => {
@@ -890,20 +1075,34 @@ const make = Effect.gen(function* () {
         found.files.some((file) => file.path === below && file.id === id),
       );
     if (shown.state !== input.state || !isAsTicked(shown)) return yield* changed();
+    const notSendable = reasonAgainstTicked(shown, ticked);
+    if (notSendable !== null) return yield* blocked(notSendable);
 
     const { host } = shown;
     yield* catchUp(shown.outer, host);
+    const heads = new Map([
+      [folder, shown.outer.behind > 0 ? shown.outer.pushed : shown.outer.head],
+      ...shown.inner.map((repository) => [repository.folder, repository.head] as const),
+    ]);
     for (const repository of shown.inner) {
-      const isTickedInside = [...ticked.keys()].some(
-        (below) => below !== repository.path && isBelow(below, repository.path),
-      );
-      if (isTickedInside) yield* catchUp(repository, host);
+      const isInvolved =
+        isTickedInside(repository, ticked) ||
+        ticked.get(repository.path) === pointerId(repository.next);
+      if (!isInvolved || repository.next === repository.head) continue;
+      yield* catchUp(repository, host);
+      heads.set(repository.folder, repository.next);
     }
     const found = yield* inspect(folder, false);
     if (found === null) return yield* cannot;
     const reasonNow = reasonAgainst(found);
     if (reasonNow !== null) return yield* blocked(reasonNow);
-    if (!isAsTicked(found)) return yield* changed();
+    // A commit someone else made since the list was shown would go along unseen.
+    const isAsShown = [found.outer, ...found.inner].every(
+      (repository) => heads.get(repository.folder) === repository.head,
+    );
+    if (!isAsShown || !isAsTicked(found)) return yield* changed();
+    const notSendableNow = reasonAgainstTicked(found, ticked);
+    if (notSendableNow !== null) return yield* blocked(notSendableNow);
 
     const going = found.plugins.filter(
       ({ name, goesAlong }) =>
@@ -931,7 +1130,7 @@ const make = Effect.gen(function* () {
       const isPointerTicked = ticked.has(repository.path);
       if (inside.size === 0 && !isPointerTicked && !repository.mustPush) continue;
       if (
-        inside.size > 0 &&
+        (inside.size > 0 || repository.mustPush) &&
         !(yield* isAncestor(
           repository.folder,
           repository.recorded ?? repository.head,
@@ -944,16 +1143,17 @@ const make = Effect.gen(function* () {
       }
       const versioned = going.filter(({ versionPlace }) => versionPlace?.inner === repository.path);
       const goingInside = going.filter(({ folder: below }) => isBelow(below, repository.path));
-      const made = yield* commit(repository, inside, versioned, titled(goingInside, message), host);
-      const tip =
-        made?.commit ??
-        (inside.size > 0 || isPointerTicked || repository.recorded === null
-          ? repository.head
-          : repository.recorded);
-      if (made !== null || repository.ahead > 0) {
-        yield* push(repository, tip, made, host);
-      }
-      if (made !== null || isPointerTicked) outerFiles.set(repository.path, pointerId(tip));
+      const title = titled(goingInside, message);
+      const tip = yield* Effect.gen(function* () {
+        const made = yield* commit(repository, inside, versioned, title, host);
+        const last = made?.commit ?? repository.head;
+        if (made !== null || repository.ahead > 0) yield* push(repository, last, made, host);
+        return last;
+      }).pipe(
+        Effect.catch((error) => Effect.flatMap(keepOnBranch(repository, error), Effect.fail)),
+      );
+      yield* dropKeptBranches(repository.folder, tip).pipe(Effect.ignore);
+      if (tip !== repository.recorded) outerFiles.set(repository.path, pointerId(tip));
     }
 
     const made = yield* commit(
@@ -979,7 +1179,8 @@ const make = Effect.gen(function* () {
 
   return SkillSend.of({
     unsent: Effect.fn("SkillSend.unsent")(function* ({ folder }) {
-      const found = yield* inspect(folder, false).pipe(oneAtATime.withPermits(1));
+      if (sendingFolders.has(folder)) return { ...NOTHING_UNSENT, canSend: true, isSending: true };
+      const found = yield* inspect(folder, false).pipe(Effect.provideService(OnlyLooks, true));
       if (found === null) return NOTHING_UNSENT;
       const editedHere = found.files.filter((file) => file.editedHere).length;
       return {
@@ -987,6 +1188,7 @@ const make = Effect.gen(function* () {
         editedHere,
         editedElsewhere: found.files.length - editedHere,
         commits: found.commits,
+        isSending: false,
       };
     }),
     check: Effect.fn("SkillSend.check")(function* ({ folder }) {
@@ -1004,12 +1206,15 @@ const make = Effect.gen(function* () {
           goesAlong,
         })),
         commits: found.commits,
+        commitFiles: found.commitFiles,
         state: found.state,
       };
     }),
     send: Effect.fn("SkillSend.send")(function* (input) {
       // The server finishes it when the app closes; only its own end stops it halfway.
-      const sending = yield* sendNow(input).pipe(
+      const sending = yield* Effect.sync(() => sendingFolders.add(input.folder)).pipe(
+        Effect.andThen(sendNow(input)),
+        Effect.ensuring(Effect.sync(() => sendingFolders.delete(input.folder))),
         oneAtATime.withPermits(1),
         Effect.forkIn(serverScope),
       );
