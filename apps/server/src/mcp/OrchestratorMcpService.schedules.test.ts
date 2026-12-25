@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -350,13 +351,73 @@ it.effect("refuses a script the task form would not show as it runs", () =>
   }).pipe(withTools()),
 );
 
-it.effect("names the setting where a person can add the script when it refuses", () =>
+it.effect.each([
+  [{ runtimeMode: "auto" }, "Only an agent in Full access"],
+  // Its own reason, before anyone could be asked: planning changes nothing.
+  [{ interactionMode: "plan" }, "A caller in Plan mode"],
+] as const)("a refusal of %o says why and names the setting", ([caller, reason]) =>
+  Effect.gen(function* () {
+    yield* seed(caller);
+    const { refusal } = yield* save(threadScope, create());
+    expect(refusal).toContain(reason);
+    expect(refusal).toContain("Settings → Agents → Automations, field Gate script");
+  }).pipe(withTools()),
+);
+
+it.effect("an outside client's yes to the real question is no approval", () =>
   Effect.gen(function* () {
     yield* seed({ runtimeMode: "auto" });
-    expect((yield* save(threadScope, create())).refusal).toContain(
-      "Settings → Agents → Automations, field Gate script",
-    );
+    const sessions = yield* McpProviderSessions.McpProviderSessions;
+    yield* sessions.showsApprovalRequests(codex);
+    // The same task asked for by a thread, so the client sends exactly what T3 Code would accept.
+    const asked = yield* save(threadScope, { ...create(), bindToCurrentThread: false });
+    const state = asked.state.replace(/ request=\S+$/, "");
+    expect(state).toContain(SCRIPT);
+    for (const caller of [{ access: "auto" }, { access: "auto-accept-edits" }] as const) {
+      const claimed = yield* save(clientScope(caller), create(), { action: "accept", state });
+      expect(claimed.refusal).toContain("no approval from the user");
+    }
+    expect(yield* tasks).toEqual([]);
   }).pipe(withTools()),
+);
+
+it.effect("an approval is for one task, in one folder, with its files as they were", () =>
+  Effect.gen(function* () {
+    yield* seed({ runtimeMode: "auto" });
+    const sessions = yield* McpProviderSessions.McpProviderSessions;
+    yield* sessions.showsApprovalRequests(codex);
+    const fileSystem = yield* FileSystem.FileSystem;
+    const folder = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-gate-approval-" });
+    const other = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-gate-approval-" });
+    for (const each of [folder, other]) yield* fileSystem.writeFileString(`${each}/check.sh`, "a");
+    const inFolder = (worktreePath: string) => ({
+      gateScript: null,
+      threadMode: "new_thread" as const,
+      workspaceStrategy: { type: "existing_worktree" as const, worktreePath },
+    });
+    const task = yield* personSaves(inFolder(folder));
+    const twin = yield* personSaves(inFolder(folder));
+    const args = { scheduledTaskId: task.id, gateScript: "sh check.sh" };
+    const approve = Effect.gen(function* () {
+      const asked = yield* save(threadScope, args);
+      expect(asked.question).toContain("if one of these files changes: check.sh.");
+      expect(asked.question).toContain("can later change any other file");
+      yield* sessions.answerApprovalRequests(callerId, asked.question!, true);
+      return { action: "accept", state: asked.state };
+    });
+
+    const forTwin = yield* save(threadScope, { ...args, scheduledTaskId: twin.id }, yield* approve);
+    expect(forTwin.question).toBeDefined();
+    const beforeMove = yield* approve;
+    yield* personSaves({ id: task.id, ...inFolder(other) });
+    expect((yield* save(threadScope, args, beforeMove)).question).toContain(other);
+    const beforeEdit = yield* approve;
+    yield* fileSystem.writeFileString(`${other}/check.sh`, "b");
+    expect((yield* save(threadScope, args, beforeEdit)).question).toBeDefined();
+    expect((yield* storedGates).map((gate) => gate.script)).toEqual([null, null]);
+
+    expect((yield* save(threadScope, args, yield* approve)).failed).toBe(false);
+  }).pipe(Effect.scoped, withTools()),
 );
 
 it.effect.each(["approval-required", "auto-accept-edits", "auto"] as const)(
@@ -369,6 +430,7 @@ it.effect.each(["approval-required", "auto-accept-edits", "auto"] as const)(
 
       const asked = yield* save(threadScope, create());
       expect(asked.question).toContain(WORKTREE);
+      expect(asked.question).toContain("can later change files the script runs, without asking");
       expect(asked.question?.endsWith(`\n\n${SCRIPT}`)).toBe(true);
       // The client says yes, the person said nothing.
       const claimed = yield* save(threadScope, create(), { action: "accept", state: asked.state });
