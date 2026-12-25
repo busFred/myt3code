@@ -7,7 +7,11 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { serverEnvironment } from "~/state/server";
 import { toastManager } from "../ui/toast";
 import type { ServerUpdateOutcome, ServerUpdateTarget } from "../ServerUpdateAction";
-import type { UpdateEverythingRun, UpdateRunMachine } from "./updateEverything.logic";
+import type {
+  RestoredRetry,
+  UpdateEverythingRun,
+  UpdateRunMachine,
+} from "./updateEverything.logic";
 import {
   retryFailedUpdateRunServers,
   setUpdateEverythingRun,
@@ -294,4 +298,70 @@ describe("desktop apps of other machines", () => {
       stop();
     }
   });
+
+  it.each([
+    { name: "came back late", version: targetVersion, updates: 0 },
+    { name: "is still behind", version: "9.9.8", updates: 1 },
+  ])(
+    "retries the app too when the server of a restored run $name",
+    async ({ version, updates }) => {
+      const now = 1_800_000_000_000;
+      vi.useFakeTimers({ now });
+      const config = Atom.make<ServerConfig | null>(null).pipe(Atom.keepAlive);
+      using _config = vi.spyOn(serverEnvironment, "configValueAtom").mockReturnValue(config);
+      using ask = answers({ status: "updated" });
+      using _toast = vi.spyOn(toastManager, "add");
+      const store = new Map([
+        [
+          "t3code:update-everything-result:v1",
+          JSON.stringify({
+            savedAt: now,
+            localVersion: null,
+            updatedServers: 0,
+            updatedProviders: 0,
+            failures: [],
+            handedOff: [
+              { environmentId, label: "Laptop", targetVersion, startedAt: now, app: true },
+            ],
+          }),
+        ],
+      ]);
+      vi.stubGlobal("window", {
+        localStorage: {
+          getItem: (key: string) => store.get(key) ?? null,
+          removeItem: (key: string) => store.delete(key),
+        },
+      });
+      const stop = startDesktopUpdateLaunchNotice();
+      const run = (serverVersion: string) =>
+        appAtomRegistry.set(config, {
+          environment: { serverVersion, capabilities: { machineAppUpdate: true } },
+        } as unknown as ServerConfig);
+      try {
+        await vi.advanceTimersByTimeAsync(33 * 60_000);
+        expect(readRun()?.machines[0]).toMatchObject({
+          result: "failed",
+          app: { version: targetVersion, state: "wanted" },
+        });
+        expect(ask).not.toHaveBeenCalled();
+
+        run(version);
+        const updateServer = vi.fn(async (): Promise<ServerUpdateOutcome> => {
+          run(targetVersion);
+          return { status: "updated" };
+        });
+        const target: RestoredRetry =
+          updates === 0
+            ? "current"
+            : { environmentId, serverLabel: "Laptop", selfUpdate: "boot-service", targetVersion };
+        retryFailedUpdateRunServers(updateServer, new Map([[environmentId, target]]));
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(updateServer).toHaveBeenCalledTimes(updates);
+        expect(ask).toHaveBeenCalledOnce();
+        expect(readRun()).toBeNull();
+      } finally {
+        stop();
+      }
+    },
+  );
 });

@@ -67,8 +67,15 @@ after its own update, so a fix to this path applies at once.
   "invalid request", which is how the server tells "open" from "closed".
 - **Quitting destroys windows without `beforeunload`.** Before this restart every window saves and
   answers ([DesktopSaveWork](../../apps/desktop/src/window/DesktopSaveWork.ts)); one that stays silent
-  stops the update. Something new that holds typed text must save on `beforeunload` or register with
-  [`addWorkSaver`](../../apps/web/src/saveWork.ts).
+  stops the update. [saveWork](../../apps/web/src/saveWork.ts) needs no list of forms: a text field
+  changed by typing, or a visible multi-line field with text, counts as unsaved, also when it is
+  saved already. A field whose text only passes by, such as an address, says so with
+  `data-passing-text`. Rich editors are not watched: they must save on `beforeunload`, register with
+  `addWorkSaver` or call `setUnsavedEdits`.
+- **A WSL server ends with the app**, so the app refuses while one works on a thread or cannot be
+  asked. The service goes on without the app and does not count.
+- **electron-updater deletes the AppImage before the new one is in place**, so the app first checks
+  that the disk has room for both.
 - **The Windows installer closes every process in the app's folder.** So a Windows app is installed
   over only when it is surely closed: no socket, and no process from its executable. If Windows does
   not say, the app counts as open. An AppImage's file can be replaced while it runs.

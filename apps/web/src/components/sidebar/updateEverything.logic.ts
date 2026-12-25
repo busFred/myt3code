@@ -586,6 +586,8 @@ export interface UpdateRunMachine {
   readonly app?: {
     readonly version: string;
     readonly state: "wanted" | DesktopAppUpdateStage | "failed";
+    /** Its server ran `version` before this run. */
+    readonly only?: true;
   };
   /** What is left to do on that machine, though the update itself is done. */
   readonly note?: string;

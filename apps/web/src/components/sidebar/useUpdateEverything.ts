@@ -221,7 +221,7 @@ export function useUpdateEverything(
           result: null,
           failure: null,
           providerFailure: null,
-          app: { version, state: "wanted" },
+          app: { version, state: "wanted", only: true },
         });
       }
       const installingVersion = installLocal ? localVersion : null;

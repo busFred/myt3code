@@ -1,7 +1,9 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import type { DesktopAppControlRequest, DesktopSaveWorkResult } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
@@ -22,9 +24,14 @@ const run = (input: {
   readonly saved?: DesktopSaveWorkResult;
   readonly hungUp?: boolean;
   readonly harness?: UpdatesHarnessOptions;
+  /** An AppImage whose new version is this large, on a disk with this much room. */
+  readonly disk?: { readonly size: number; readonly free: number };
   readonly afterInstall?: (harness: ReturnType<typeof makeHarness>) => void;
 }) =>
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const downloadedFile = `${yield* fs.makeTempDirectoryScoped()}/update`;
+    if (input.disk) yield* fs.writeFile(downloadedFile, new Uint8Array(input.disk.size));
     const harness: ReturnType<typeof makeHarness> = makeHarness({
       checkForUpdates: Effect.sync(() =>
         input.offered === null
@@ -32,8 +39,11 @@ const run = (input: {
           : harness.emit("update-available", { version: input.offered }),
       ),
       downloadUpdate: Effect.sync(() =>
-        harness.emit("update-downloaded", { version: input.offered }),
+        harness.emit("update-downloaded", { version: input.offered, downloadedFile }),
       ),
+      ...(input.disk
+        ? { platform: "linux" as const, env: { APPIMAGE: "/apps/T3-Code.AppImage" } }
+        : {}),
       ...input.harness,
     });
     const sent: Sent[] = [];
@@ -63,7 +73,9 @@ const run = (input: {
           }),
         );
         yield* (yield* DesktopUpdates.DesktopUpdates).configure;
-        const answer = yield* DesktopServiceAppUpdate.makeAnswer;
+        const answer = yield* DesktopServiceAppUpdate.makeAnswer(() =>
+          Effect.succeed(input.disk?.free),
+        );
         const ask = (type: DesktopAppControlRequest["type"]) =>
           answer(
             { version: 1, requestId: "ask-1", type },
@@ -81,7 +93,7 @@ const run = (input: {
       Effect.provide(Layer.merge(harness.layer, TestClock.layer())),
     );
     return { harness, sent };
-  });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 
 it.effect("saves every window, says it restarts, then installs", () =>
   Effect.gen(function* () {
@@ -101,12 +113,22 @@ it.effect.each<{ name: string; input: Parameters<typeof run>[0]; reason: RegExp 
   {
     name: "unsaved changes",
     input: { offered: "1.2.4", saved: "unsaved" },
-    reason: /has unsaved changes/,
+    reason: /typed or spoken that is not saved/,
   },
   {
     name: "a window that could not save",
     input: { offered: "1.2.4", saved: "failed" },
     reason: /could not save what was typed/,
+  },
+  {
+    name: "a WSL server at work",
+    input: { offered: "1.2.4", saved: "working", harness: { wslBackend: true } },
+    reason: /server in WSL that still works on a thread/,
+  },
+  {
+    name: "no room for the new AppImage beside the old one",
+    input: { offered: "1.2.4", disk: { size: 3 * 1024 * 1024, free: 2 * 1024 * 1024 } },
+    reason: /no room for the new version: it needs 3 MB, 2 MB are free/,
   },
   {
     name: "a release newer than the service",
@@ -165,6 +187,57 @@ it.effect.each<{ name: string; input: Parameters<typeof run>[0]; reason: RegExp 
     assert.match(last?.type === "update-refused" ? last.reason : "", reason);
     assert.deepEqual(harness.dialogs, []);
     if (input.afterInstall === undefined) assert.equal(harness.quitAndInstalls(), 0);
+  }),
+);
+
+it.effect.each<{ name: string; input: Parameters<typeof run>[0] }>([
+  {
+    name: "work on a server that goes on without the app",
+    input: { offered: "1.2.4", saved: "working" },
+  },
+  { name: "room for both AppImages", input: { offered: "1.2.4", disk: { size: 10, free: 10 } } },
+])("installs with $name", ({ input }) =>
+  Effect.gen(function* () {
+    const { harness } = yield* run(input);
+    assert.equal(harness.quitAndInstalls(), 1);
+  }),
+);
+
+const failedInstall = JSON.stringify({ fromVersion: "1.2.3", targetVersion: "1.2.4" });
+it.effect.each<{ name: string; input: Parameters<typeof run>[0]; refuses: string | undefined }>([
+  {
+    name: "updates turned off",
+    input: {
+      offered: "1.2.4",
+      harness: {
+        policy: {
+          mode: "off",
+          feedUrl: undefined,
+          allowNightly: false,
+          message: "Example says no.",
+        },
+      },
+    },
+    refuses: "Example says no.",
+  },
+  {
+    name: "an update that did not apply",
+    input: { offered: "1.2.4", harness: { installRecord: failedInstall } },
+    refuses: "Update 1.2.4 did not apply there. Retry it in T3 Code there",
+  },
+  {
+    name: "a newer release than the one that did not apply",
+    input: { offered: "1.2.5", serviceVersion: "1.2.5", harness: { installRecord: failedInstall } },
+    refuses: undefined,
+  },
+])("says in its status whether it always refuses: $name", ({ input, refuses }) =>
+  Effect.gen(function* () {
+    const { sent } = yield* run(input);
+    assert.deepEqual(sent[0], {
+      type: "app-status",
+      appVersion: "1.2.3",
+      ...(refuses === undefined ? {} : { refuses }),
+    });
   }),
 );
 

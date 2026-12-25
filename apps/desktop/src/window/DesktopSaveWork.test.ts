@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import type { DesktopSaveWorkResult } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -26,7 +27,9 @@ it.effect.each<{
     settings: "crashed",
     result: "saved",
   },
-  { name: "no window", main: undefined, result: "saved" },
+  { name: "a server at work", main: "working", settings: "saved", result: "working" },
+  { name: "no main window to say what servers do", main: undefined, result: "working" },
+  { name: "a crashed main window", main: "crashed", settings: "saved", result: "working" },
 ])("asks every window and takes the worst answer: $name", ({ main, settings, limits, result }) =>
   Effect.gen(function* () {
     const asked = yield* Queue.unbounded<{ id: number; request: number }>();
@@ -36,27 +39,28 @@ it.effect.each<{
       [3, limits],
     ]);
     const written: number[] = [];
-    const service = DesktopSaveWork.make(
-      Effect.sync(() =>
-        [...replies].flatMap(([id, reply]) =>
-          reply === undefined
-            ? []
-            : [
-                {
-                  isDestroyed: () => false,
-                  webContents: {
-                    id,
-                    isCrashed: () => reply === "crashed",
-                    session: { flushStorageData: () => void written.push(id) },
-                    send: (_channel: string, request: number) => {
-                      Queue.offerUnsafe(asked, { id, request });
-                    },
-                  },
+    const window = (id: number) => {
+      const reply = replies.get(id);
+      return reply === undefined
+        ? []
+        : [
+            {
+              isDestroyed: () => false,
+              webContents: {
+                id,
+                isCrashed: () => reply === "crashed",
+                session: { flushStorageData: () => void written.push(id) },
+                send: (_channel: string, request: number) => {
+                  Queue.offerUnsafe(asked, { id, request });
                 },
-              ],
-        ),
-      ),
-    );
+              },
+            },
+          ];
+    };
+    const service = DesktopSaveWork.make({
+      main: Effect.sync(() => Option.fromNullishOr(window(1)[0])),
+      others: Effect.sync(() => [...window(2), ...window(3)]),
+    });
     yield* Queue.take(asked).pipe(
       Effect.flatMap(({ id, request }) => {
         const reply = replies.get(id);
@@ -72,6 +76,8 @@ it.effect.each<{
     const saving = yield* service.saveAll.pipe(Effect.forkChild);
     if (limits === "silent") yield* TestClock.adjust("10 seconds");
     assert.equal(yield* Fiber.join(saving), result);
-    assert.equal(written.length > 0, result === "saved" && main !== undefined);
+    // Only what every window saved goes to the disk.
+    const alive = [...replies.values()].filter((reply) => reply && reply !== "crashed").length;
+    assert.equal(written.length, result === "saved" || result === "working" ? alive : 0);
   }),
 );

@@ -159,6 +159,9 @@ export const make = Effect.fn("desktopUpdate.machineAppUpdate.make")(function* (
     if (desktopUpdateChannelOf(version) !== desktopUpdateChannelOf(serverVersion)) {
       return "follows another update track. Change it there";
     }
+    if (presence._tag === "open" && presence.refuses !== undefined) {
+      return `can't update itself: ${presence.refuses.replace(/\.$/, "")}`;
+    }
     if (app.kind !== "nsis" || !isBehind(version)) return undefined;
     const program = yield* readServiceProgram;
     if (program !== undefined && launcherOwnsVersionsDir(path, app.installDir, program)) {
@@ -269,10 +272,17 @@ export const make = Effect.fn("desktopUpdate.machineAppUpdate.make")(function* (
         ),
       ),
     );
-    // The download takes long enough for someone to open the app.
+    // The download takes long enough for someone to open, update, move or remove the app.
     const now = yield* look();
-    if (now?.byHand !== undefined) return yield* fail(`The app ${now.byHand}.`);
-    if (now?.presence._tag === "open") return yield* askOpenApp(app, enter);
+    if (now === undefined) return yield* fail("The desktop app there was removed meanwhile.");
+    if (now.version !== undefined && !isBehind(now.version)) {
+      return { type: "complete", version: now.version } as const;
+    }
+    if (now.byHand !== undefined) return yield* fail(`The app ${now.byHand}.`);
+    if (now.presence._tag === "open") return yield* askOpenApp(now.app, enter);
+    if (now.app.kind !== app.kind || fileOf(now.app) !== fileOf(app)) {
+      return yield* fail("The desktop app there was moved meanwhile. Try again.");
+    }
     yield* installDesktopApp({
       install: plan.install,
       installer,
@@ -295,7 +305,7 @@ export const make = Effect.fn("desktopUpdate.machineAppUpdate.make")(function* (
       type: "complete",
       version: serverVersion,
       // Only an AppImage: its file can change while an older app that can't be asked runs from it.
-      ...(now?.presence._tag === "silent" ? { note: "quit and reopen T3 Code there" } : {}),
+      ...(now.presence._tag === "silent" ? { note: "quit and reopen T3 Code there" } : {}),
     } as const;
   });
 

@@ -109,6 +109,7 @@ export function FileLocationBar(props: {
           </SharedTooltipTrigger>
           <InputGroup variant="ghost" className="h-7 min-w-0 flex-1">
             <InputGroupInput
+              data-passing-text
               type="text"
               size="sm"
               name="file-browser-folder"

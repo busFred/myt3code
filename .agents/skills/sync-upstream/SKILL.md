@@ -370,7 +370,7 @@ never by force: no dialog, no password, no killed or started app there, and type
 Expect passing tests, one line that asks each updated server for its app, and one that saves first:
 
 ```bash
-vp test run apps/server/src/desktopUpdate apps/desktop/src/updates/DesktopServiceAppUpdate.test.ts apps/web/src/saveWork.browser.test.ts
+vp test run apps/server/src/desktopUpdate apps/desktop/src/updates/DesktopServiceAppUpdate.test.ts apps/web/src/saveWork
 vp test run apps/web/src/components/sidebar/updateEverything.logic.test.ts -t 'desktop apps of other machines'
 grep -n 'await updateApp(app, true)' apps/web/src/components/sidebar/useUpdateEverything.ts
 grep -n 'yield\* saveWork.saveAll' apps/desktop/src/updates/DesktopServiceAppUpdate.ts

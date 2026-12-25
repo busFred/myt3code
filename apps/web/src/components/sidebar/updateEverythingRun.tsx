@@ -109,7 +109,11 @@ export async function updateMachineAppInRun(
   const setApp = (state: NonNullable<UpdateRunMachine["app"]>["state"], note?: string) =>
     updateRunMachines((machine) =>
       machine.environmentId === environmentId
-        ? { ...machine, app: { version, state }, ...(note === undefined ? {} : { note }) }
+        ? {
+            ...machine,
+            app: { ...machine.app, version, state },
+            ...(note === undefined ? {} : { note }),
+          }
         : machine,
     );
   const result = await updateAppOnMachine(environmentId, version, (stage) => {
@@ -157,24 +161,29 @@ export function retryFailedUpdateRunServers(
   m: M = mSource,
 ): void {
   const machines = appAtomRegistry.get(updateEverythingRunAtom)?.machines ?? [];
-  for (const { environmentId, label, app, result, providerFailure } of machines) {
-    if (result !== "failed" || app?.state !== "failed") continue;
-    updateRunMachines((machine) =>
-      machine.environmentId === environmentId
+  const retryApp = (machine: UpdateRunMachine, app: NonNullable<UpdateRunMachine["app"]>) => {
+    const { environmentId, label, providerFailure } = machine;
+    updateRunMachines((current) =>
+      current.environmentId === environmentId
         ? {
-            ...machine,
+            ...current,
             app: { ...app, state: "updating" },
             result: null,
             failure: null,
             startedAt: Date.now(),
           }
-        : machine,
+        : current,
     );
     void updateMachineAppInRun(
       { environmentId, label, version: app.version },
       { serverUpdated: false, providerFailure },
       m,
     );
+  };
+  for (const machine of machines) {
+    if (machine.result === "failed" && machine.app?.state === "failed") {
+      retryApp(machine, machine.app);
+    }
   }
   const failed = machines.flatMap((machine) => {
     const target = machine.server ?? restored.get(machine.environmentId);
@@ -185,6 +194,7 @@ export function retryFailedUpdateRunServers(
       targetVersion
       ? [
           {
+            machine,
             environmentId: machine.environmentId,
             target,
             targetVersion,
@@ -193,8 +203,12 @@ export function retryFailedUpdateRunServers(
         ]
       : [];
   });
-  const pending: Array<{ target: ServerUpdateTarget; providerFailure: string | null }> = [];
-  for (const { environmentId, target, targetVersion, providerFailure } of failed) {
+  const pending: Array<{
+    machine: UpdateRunMachine;
+    target: ServerUpdateTarget;
+    providerFailure: string | null;
+  }> = [];
+  for (const { machine, environmentId, target, targetVersion, providerFailure } of failed) {
     // The host rejects a same-version update; a server that came back on the target is done.
     if (
       runsVersion(
@@ -202,9 +216,11 @@ export function retryFailedUpdateRunServers(
         targetVersion,
       )
     ) {
-      settleUpdateRunMachine(environmentId, providerFailure, { serverUpdated: true });
+      // Its app was still to come when the server was given up.
+      if (machine.app !== undefined) retryApp(machine, machine.app);
+      else settleUpdateRunMachine(environmentId, providerFailure, { serverUpdated: true });
     } else if (target !== "current") {
-      pending.push({ target, providerFailure });
+      pending.push({ machine, target, providerFailure });
     }
   }
   const retried = new Map(pending.map(({ target }) => [target.environmentId, target]));
@@ -222,8 +238,17 @@ export function retryFailedUpdateRunServers(
           startedAt,
         };
   });
-  for (const { target, providerFailure } of pending) {
-    void update(target, { quiet: true }).then((outcome) =>
+  for (const { machine, target, providerFailure } of pending) {
+    void update(target, { quiet: true }).then((outcome) => {
+      if (outcome.status === "updated" && machine.app !== undefined) {
+        const { environmentId, label } = machine;
+        void updateMachineAppInRun(
+          { environmentId, label, version: target.targetVersion },
+          { serverUpdated: true, providerFailure },
+          m,
+        );
+        return;
+      }
       settleUpdateRunMachine(
         target.environmentId,
         outcome.status === "updated"
@@ -232,8 +257,8 @@ export function retryFailedUpdateRunServers(
             ? outcome.message
             : m(msg("Could not start the update")),
         { serverUpdated: outcome.status === "updated" },
-      ),
-    );
+      );
+    });
   }
 }
 
@@ -345,7 +370,7 @@ export function saveUpdateEverythingResult(result: UpdateEverythingResult): void
         ...(updateId === undefined ? {} : { updateId }),
         ...(machine.app === undefined
           ? {}
-          : machine.server === null
+          : machine.app.only === true
             ? { appOnly: true }
             : { app: true }),
       },
@@ -447,6 +472,15 @@ function followHandedOffServers(
       result: null,
       failure: null,
       providerFailure: null,
+      ...(server.app === true || server.appOnly === true
+        ? {
+            app: {
+              version: server.targetVersion,
+              state: "wanted" as const,
+              ...(server.appOnly === true ? { only: true as const } : {}),
+            },
+          }
+        : {}),
     })),
   }));
   let remaining = servers.length;

@@ -167,7 +167,12 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
     mirror?.feedUrl ??
     Option.getOrUndefined(yield* Config.String(CLI_RELEASE_BASE_URL_ENV).pipe(Config.option));
   const secrets = yield* ServerSecretStore.ServerSecretStore;
-  const installing = yield* Ref.make(false);
+  const installing = yield* Ref.make<"server" | "app" | null>(null);
+  // An open app may take as long as its own download, quit and restart are given.
+  const busyReason = (busy: "server" | "app") =>
+    busy === "app"
+      ? "The desktop app on this machine is being updated first, which can take up to half an hour. Update the server once that is done."
+      : "A server update is already in progress.";
 
   yield* pruneRuntimes({ baseDir: serverConfig.baseDir, managed: launcher.managed }).pipe(
     Effect.forkScoped,
@@ -228,9 +233,11 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
     // The pinned runtime lock serializes preparation. A click can wait for staging, but only
     // one request may hand off to the launcher.
     const stageOnly = input.stageOnly === true;
-    if (yield* stageOnly ? Ref.get(installing) : Ref.getAndSet(installing, true)) {
-      return yield* failWith("A server update is already in progress.");
-    }
+    const busy = yield* Ref.modify(
+      installing,
+      (current) => [current, stageOnly ? current : (current ?? "server")] as const,
+    );
+    if (busy !== null) return yield* failWith(busyReason(busy));
 
     return yield* Effect.gen(function* () {
       yield* reportProgress("downloading");
@@ -308,7 +315,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
         runtimePath: paths.entryPath,
       });
       return { targetVersion, method: "boot-service" as const, updateId };
-    }).pipe(Effect.onError(() => (stageOnly ? Effect.void : Ref.set(installing, false))));
+    }).pipe(Effect.onError(() => (stageOnly ? Effect.void : Ref.set(installing, null))));
   });
 
   const channel = cliReleaseChannelOf(packageJson.version);
@@ -363,13 +370,11 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* () {
     update,
     exclusive: Effect.fn("ServerSelfUpdate.exclusive")((effect) =>
       Effect.acquireUseRelease(
-        Ref.getAndSet(installing, true).pipe(
-          Effect.flatMap((busy) =>
-            busy ? failWith("An update is already in progress on this machine.") : Effect.void,
-          ),
+        Ref.modify(installing, (current) => [current, current ?? ("app" as const)] as const).pipe(
+          Effect.flatMap((busy) => (busy === null ? Effect.void : failWith(busyReason(busy)))),
         ),
         () => effect,
-        () => Ref.set(installing, false),
+        () => Ref.set(installing, null),
       ),
     ),
     commitDesktopUpdate: Effect.fn("ServerSelfUpdate.commitDesktopUpdate")(
