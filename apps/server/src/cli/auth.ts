@@ -1,4 +1,5 @@
 import {
+  APP_SESSION_SUBJECTS,
   AuthAccessWriteScope,
   AuthRevokePairingLinkInput,
   AuthSessionId,
@@ -79,7 +80,17 @@ const labelFlag = Flag.String("label").pipe(
   Flag.optional,
 );
 
+// Some calls are only for a person's app, which the server tells by its subject.
 const subjectFlag = Flag.String("subject").pipe(
+  Flag.withSchema(
+    Schema.String.check(
+      Schema.makeFilter((subject) =>
+        APP_SESSION_SUBJECTS.includes(subject)
+          ? "This subject belongs to T3 Code's own apps. Choose another one."
+          : undefined,
+      ),
+    ),
+  ),
   Flag.withDescription("Optional session subject."),
   Flag.optional,
 );

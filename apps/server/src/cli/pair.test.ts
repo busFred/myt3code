@@ -6,7 +6,11 @@ import * as NodePath from "node:path";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { AuthStandardClientScopes, ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts";
+import {
+  APP_SESSION_SUBJECTS,
+  AuthStandardClientScopes,
+  ORCHESTRATION_PROTOCOL_VERSION,
+} from "@t3tools/contracts";
 import * as NetService from "@t3tools/shared/Net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { assert, describe, expect, it } from "@effect/vitest";
@@ -15,6 +19,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
@@ -73,6 +78,19 @@ const captureStdout = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       );
     }),
   );
+
+it.effect("issues no session that would pass for one of the user's apps", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-subject-" });
+    const issue = (subject: string) =>
+      provideCliTestLayers(
+        runCli(["auth", "session", "issue", "--base-dir", baseDir, "--subject", subject]),
+      ).pipe(Effect.exit, Effect.map(Exit.isSuccess));
+    for (const subject of APP_SESSION_SUBJECTS) assert.isFalse(yield* issue(subject), subject);
+    assert.isTrue(yield* issue("a-script"));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
 
 const testDescriptor = {
   environmentId: "pair-test-environment",

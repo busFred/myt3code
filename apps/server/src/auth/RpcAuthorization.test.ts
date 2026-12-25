@@ -1146,7 +1146,13 @@ it.effect(
         });
       const handlers = group.toLayer({
         [WS_METHODS.agentFilesUnsent]: () =>
-          handle("unsent", { canSend: true, editedHere: 0, editedElsewhere: 0, commits: 0 }),
+          handle("unsent", {
+            canSend: true,
+            editedHere: 0,
+            editedElsewhere: 0,
+            commits: 0,
+            isSending: false,
+          }),
         [WS_METHODS.agentFilesCheckSend]: () =>
           handle("check", {
             marketplace: "tools",
@@ -1155,6 +1161,7 @@ it.effect(
             files: [],
             plugins: [],
             commits: 0,
+            commitFiles: [],
             state: "",
           }),
         [WS_METHODS.agentFilesSend]: () =>
@@ -1193,7 +1200,13 @@ it.effect(
         "update",
       ]);
       // Agents' links and outside clients, `t3` commands, and a session nobody vouches for.
-      for (const subject of [MCP_CLIENT_SESSION_SUBJECT, "cli", "cli-issued-session", undefined]) {
+      for (const subject of [
+        MCP_CLIENT_SESSION_SUBJECT,
+        "cli",
+        "cli-issued-session",
+        "anything",
+        undefined,
+      ]) {
         expect(yield* callAll(everything, subject)).toEqual([]);
       }
       expect(yield* callAll([AuthFilesystemReadScope], "one-time-token")).toEqual(["unsent"]);
