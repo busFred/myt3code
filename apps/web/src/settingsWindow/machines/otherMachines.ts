@@ -13,7 +13,7 @@ export interface NamedMachine {
 }
 
 /** Every machine but the app's own, which counts as the user's without asking. */
-export const otherMachinesAtom = Atom.make((get): ReadonlyArray<NamedMachine> => {
+const otherMachinesAtom = Atom.make((get): ReadonlyArray<NamedMachine> => {
   const local = get(localEnvironmentIdAtom);
   return [...get(environmentPresentations.presentationsAtom)]
     .flatMap(([environmentId, { entry }]) =>
