@@ -295,17 +295,19 @@ export function WorkspaceDialog({
                 })}
               </ul>
             )}
-            <SessionPicker
-              threads={threads}
-              projectOf={projectOf}
-              isIn={(thread) =>
-                sessions.includes(threadKeyOf(thread)) ||
-                tickedProjects.has(
-                  listedId({ environmentId: thread.environmentId, id: thread.projectId }),
-                )
-              }
-              onPick={addSession}
-            />
+            <div className="flex">
+              <SessionPicker
+                threads={threads}
+                projectOf={projectOf}
+                isIn={(thread) =>
+                  sessions.includes(threadKeyOf(thread)) ||
+                  tickedProjects.has(
+                    listedId({ environmentId: thread.environmentId, id: thread.projectId }),
+                  )
+                }
+                onPick={addSession}
+              />
+            </div>
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
