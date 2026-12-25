@@ -356,7 +356,7 @@ const threadRowKey = (thread: EnvironmentThreadShell) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
 const CHILD_ROW_CLASS =
-  "relative flex w-full cursor-pointer items-start gap-2 rounded-md py-1.25 ps-6.25 pe-2.5 text-start text-sidebar-foreground outline-none select-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+  "relative flex w-full cursor-pointer items-start gap-2 rounded-md py-1.25 ps-7.5 pe-2.5 text-start text-sidebar-foreground outline-none select-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 const CHILD_TITLE_CLASS = "line-clamp-2 min-w-0 flex-1 break-words";
 
 type SessionItemRowProps = {
@@ -485,7 +485,7 @@ const TASK_STEP_ICON = {
   pending: <CircleIcon aria-hidden className="size-3.5 opacity-50" />,
 } satisfies Record<SessionTaskStep["status"], ReactNode>;
 
-const TASK_STEP_PLACE = <span className="absolute start-2.75 top-1.75 inline-flex" />;
+const TASK_STEP_PLACE = <span className="absolute start-4 top-1.75 inline-flex" />;
 
 /** A state at the end of a row: an icon, with its words in the hint and for screen readers. */
 function RowState(props: { icon: LucideIcon; label: string }) {
@@ -605,7 +605,10 @@ function SessionSectionRows<A>(props: {
   return (
     <>
       {items.slice(0, limit).map((item) => (
-        <li key={props.itemKey(item)} className={props.drawsOwnLine ? "ms-1" : SECTION_ITEM_CLASS}>
+        <li
+          key={props.itemKey(item)}
+          className={props.drawsOwnLine ? "-ms-px" : SECTION_ITEM_CLASS}
+        >
           {props.drawsOwnLine ? null : <SidebarSectionLine />}
           {props.renderItem(item, parentKey)}
         </li>
@@ -627,7 +630,8 @@ function SessionSectionRows<A>(props: {
   );
 }
 
-const SECTION_ITEM_CLASS = cn("ms-1", SECTION_SEPARATOR_CLASS_NAME);
+// Over the line beside it, so that a level is as far in as in the list itself.
+const SECTION_ITEM_CLASS = cn("-ms-px", SECTION_SEPARATOR_CLASS_NAME);
 
 /** One heading under a session with its rows, and the settled ones folded into a last line. */
 function SessionSection<A>(props: {
@@ -668,7 +672,7 @@ function SessionSection<A>(props: {
         aria-expanded={expanded}
         onPointerDown={(event) => event.stopPropagation()}
         onClick={props.onToggle}
-        className="flex w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-start text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex w-full cursor-pointer items-center gap-1.5 rounded-md ps-1 pe-1.5 py-1 text-start text-sidebar-muted-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <ChevronRightIcon
           aria-hidden
@@ -704,10 +708,7 @@ function SessionSection<A>(props: {
               >
                 <ChevronRightIcon
                   aria-hidden
-                  className={cn(
-                    "absolute start-2.75 top-1.75 size-3.5",
-                    settledOpen && "rotate-90",
-                  )}
+                  className={cn("absolute start-4 top-1.75 size-3.5", settledOpen && "rotate-90")}
                 />
                 <T>
                   Settled <Var>{settledItems.length}</Var>

@@ -2257,7 +2257,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-hidden
             className={cn(
               // A border, as contrast themes drop backgrounds.
-              "pointer-events-none absolute inset-y-0 start-2 z-10 border-s-2",
+              "pointer-events-none absolute inset-y-0 start-2.75 z-10 border-s-2",
               props.projectColor
                 ? cn("border-current opacity-50", projectIconColorClassName(props.projectColor))
                 : "border-sidebar-border",
@@ -2273,7 +2273,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-hidden
             className={cn(
               "pointer-events-none absolute -top-px bottom-0 w-2",
-              props.sessionRow ? "start-5" : "start-3",
+              props.sessionRow ? "start-5.5" : "start-3",
               "text-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}
