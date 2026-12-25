@@ -16,6 +16,7 @@ import {
 import { Sidebar, SidebarProvider, SidebarRail, useSidebar } from "../components/ui/sidebar";
 import { useClientSettings } from "../hooks/useSettings";
 import { WindowThreadContext } from "../hooks/useThreadRouteTarget";
+import { useViewportSize } from "../hooks/useViewportSize";
 import { useOwnerWindow } from "../lib/ownerWindow";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { registerCommands } from "../shortcuts/dispatcher";
@@ -59,7 +60,7 @@ export function WorkspaceFrame({
   readonly children: ReactNode;
 }) {
   const gt = useGT();
-  const view = useOwnerWindow();
+  const { width: viewWidth } = useViewportSize();
   const workspace = useWorkspace(workspaceId);
   const interfaceFontSize = useClientSettings((settings) => settings.fontSizeInterface);
   const [titleBarSlot, setTitleBarSlot] = useState<HTMLDivElement | null>(null);
@@ -70,7 +71,7 @@ export function WorkspaceFrame({
   }));
   const [width, setWidth] = useState(() => resolveInitialThreadSidebarWidth(null));
   const minWidth = resolveThreadSidebarMinimumWidth(0, interfaceFontSize);
-  const maxWidth = resolveThreadSidebarMaximumWidth(view.innerWidth, minWidth);
+  const maxWidth = resolveThreadSidebarMaximumWidth(viewWidth, minWidth);
   const title =
     workspace === null || !named ? APP_BASE_NAME : `${workspace.name} – ${APP_BASE_NAME}`;
   return (
