@@ -19,6 +19,7 @@ import { useEffect } from "react";
 import { toastManager } from "~/components/ui/toast";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { addWorkSaver } from "~/saveWork";
 import { projectEnvironment } from "~/state/projects";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/state/session";
 
@@ -345,6 +346,8 @@ const fileSaveSessions = createFileSaveSessions({
   readUnsaved: ({ environmentId, cwd, relativePath }) =>
     getUnsavedProjectFile(environmentId, cwd, relativePath)?.data.contents ?? null,
 });
+
+addWorkSaver(() => fileSaveSessions.saveAll());
 
 function reloadFile(target: FileSaveTarget): void {
   const { environmentId, cwd, relativePath } = target;

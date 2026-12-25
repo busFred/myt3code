@@ -17,6 +17,7 @@ import { type ClientSettings, type QuitConfirmationMode, SnapShotShortcut } from
 import type { EditorId } from "./editor.ts";
 import { KeybindingShortcut, type PreviewForwardedShortcut } from "./keybindings.ts";
 
+import type { DesktopSaveWorkResult } from "./desktopAppUpdate.ts";
 import type {
   DesktopAppActivationRequest,
   DesktopAppActivationResponse,
@@ -1234,6 +1235,8 @@ export interface DesktopBridge {
   /** In the settings window: closing it, or quitting, waits for `answerSettingsWindowClose`. */
   onSettingsWindowClose?: (listener: () => void) => () => void;
   answerSettingsWindowClose?: (proceed: boolean) => Promise<void>;
+  /** Hears that the app is about to restart on its own and answers once what was typed is saved. */
+  onSaveWork?: (listener: () => Promise<DesktopSaveWorkResult>) => () => void;
   /**
    * Whether the app is quitting, so a window that closes was not closed by the user. True as well
    * when the app cannot answer any more.

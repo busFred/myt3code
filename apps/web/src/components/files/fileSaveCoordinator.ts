@@ -23,6 +23,7 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
   private sentContents = "";
   private disposed = false;
   private flushing = false;
+  private settleWaiters: Array<() => void> = [];
   /** Set when the editor flushes or closes during a write, so a failed write of the newest draft is retried once. */
   private retryFailedWrite = false;
 
@@ -147,5 +148,6 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
     this.flushing = false;
     this.retryFailedWrite = false;
     this.options.onSettled?.();
+    for (const done of this.settleWaiters.splice(0)) done();
   }
 }

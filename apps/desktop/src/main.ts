@@ -191,7 +191,7 @@ const layerDesktopPreview = PreviewManager.layer.pipe(
   Layer.provideMerge(layerDesktopFoundation),
 );
 
-const layerDesktopWindow = DesktopWindow.layer.pipe(
+const layerDesktopWindow = Layer.merge(DesktopWindow.layer, DesktopSaveWork.layer).pipe(
   Layer.provideMerge(layerDesktopServerExposure),
   Layer.provideMerge(layerDesktopPreview),
 );

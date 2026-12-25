@@ -38,6 +38,17 @@ import { makeComponentLogger } from "./DesktopObservability.ts";
 const MAX_REQUEST_BYTES = 64 * 1024;
 const REQUEST_TIMEOUT_MS = 15_000;
 const isDesktopAppActivationRequest = Schema.is(DesktopAppActivationRequest);
+const isDesktopAppControlRequest = Schema.is(DesktopAppControlRequest);
+
+type WithoutEnvelope<Message> = Message extends unknown
+  ? Omit<Message, "version" | "requestId">
+  : never;
+
+export interface DesktopAppControlSession {
+  readonly send: (message: WithoutEnvelope<DesktopAppControlMessage>) => void;
+  /** Whether the background service that asked is gone. */
+  readonly closed: () => boolean;
+}
 
 export class DesktopAppActivationStartError extends Schema.TaggedError<DesktopAppActivationStartError>()(
   "DesktopAppActivationStartError",
@@ -116,6 +127,11 @@ export async function startDesktopAppControlServer(input: {
   readonly userId: number | undefined;
   readonly handle: (request: DesktopAppActivationRequest) => Promise<DesktopAppActivationResponse>;
   readonly cancel: (requestId: string) => void;
+  /** Answers the background service on this machine; the connection closes when it is done. */
+  readonly control?: (
+    request: DesktopAppControlRequest,
+    session: DesktopAppControlSession,
+  ) => Promise<void>;
   readonly onReclaimError: (error: unknown) => void;
 }): Promise<RunningControlServer> {
   const sockets = new Set<NodeNet.Socket>();
@@ -153,6 +169,19 @@ export async function startDesktopAppControlServer(input: {
         parsed = JSON.parse(line);
       } catch {
         finish(invalidResponse("invalid-request", "The desktop app request is not valid JSON."));
+        return;
+      }
+
+      if (input.control !== undefined && isDesktopAppControlRequest(parsed)) {
+        const { requestId } = parsed;
+        const session: DesktopAppControlSession = {
+          send: (message) => {
+            if (!socket.destroyed)
+              socket.write(`${JSON.stringify({ version: 1, requestId, ...message })}\n`);
+          },
+          closed: () => socket.destroyed,
+        };
+        void input.control(parsed, session).finally(() => socket.end());
         return;
       }
 
@@ -310,6 +339,13 @@ export class DesktopAppActivation extends Context.Service<
     readonly start: Effect.Effect<void, DesktopAppActivationStartError, Scope.Scope>;
     readonly setRendererReady: (ready: boolean) => Effect.Effect<void>;
     readonly complete: (response: DesktopAppActivationResponse) => Effect.Effect<void>;
+    /** Without one, the background service's requests are answered as an older app does. */
+    readonly answerControl: (
+      answer: (
+        request: DesktopAppControlRequest,
+        session: DesktopAppControlSession,
+      ) => Effect.Effect<void>,
+    ) => Effect.Effect<void>;
   }
 >()("@t3tools/desktop/app/DesktopAppActivation") {}
 
@@ -332,6 +368,7 @@ export const make = Effect.gen(function* () {
   });
   let registeredWebContents: Electron.WebContents | null = null;
   let detachRendererListeners: (() => void) | null = null;
+  let answerControl: Parameters<DesktopAppActivation["Service"]["answerControl"]>[0] | undefined;
 
   const broker = new DesktopAppActivationBroker({
     requestTimeoutMs: REQUEST_TIMEOUT_MS,
@@ -361,6 +398,10 @@ export const make = Effect.gen(function* () {
             userId,
             handle: (request) => broker.request(request),
             cancel: (requestId) => broker.cancel(requestId),
+            control: (request, session) =>
+              answerControl === undefined
+                ? Promise.resolve()
+                : runPromise(answerControl(request, session)),
             onReclaimError: (cause) =>
               void runPromise(
                 logWarning("failed to restore the desktop app control socket", { cause }),
@@ -413,6 +454,11 @@ export const make = Effect.gen(function* () {
     complete: Effect.fnUntraced(function* (response) {
       return yield* Effect.sync(() => broker.complete(response));
     }),
+    answerControl: Effect.fn("DesktopAppActivation.answerControl")((answer) =>
+      Effect.sync(() => {
+        answerControl = answer;
+      }),
+    ),
   });
 });
 

@@ -1,5 +1,6 @@
 import { EDITORS, EditorId, REMOTE_CAPABLE_EDITOR_IDS } from "@t3tools/contracts/editor";
 import {
+  DesktopSaveWorkResultSchema,
   ContextMenuItemSchema,
   ContextMenuSource,
   DesktopAppBrandingSchema,
@@ -711,6 +712,16 @@ export const answerSettingsWindowClose = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.window.answerSettingsWindowClose")(function* (proceed, event) {
     if (!(yield* sentBySettingsWindow(event))) return;
     yield* (yield* DesktopWindow.DesktopWindow).answerSettingsClose(proceed);
+  }),
+});
+
+export const saveWorkDone = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.SAVE_WORK_DONE_CHANNEL,
+  payload: Schema.Struct({ id: Schema.Int, result: DesktopSaveWorkResultSchema }),
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.saveWorkDone")(function* ({ id, result }, event) {
+    if (event === undefined) return;
+    yield* (yield* DesktopSaveWork.DesktopSaveWork).answer(event.sender.id, id, result);
   }),
 });
 

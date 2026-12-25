@@ -16,21 +16,22 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
-import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 
 const STATUS_TIMEOUT = Duration.seconds(5);
-// As long as the app's own server gives it for a download, then to save, quit and close the socket.
+// As long as the app's own server gives it for a download.
 const DOWNLOAD_TIMEOUT = Duration.minutes(20);
+const QUIT_TIMEOUT = Duration.minutes(3);
 const MAX_LINE_BYTES = 64 * 1024;
 const decodeMessage = Schema.decodeUnknownOption(Schema.fromJsonString(DesktopAppControlMessage));
 
@@ -161,11 +162,17 @@ const make = Effect.gen(function* () {
       const fail = (reason: string) => new DesktopAppUpdateFailedError({ reason });
       const found = yield* find();
       if (found === undefined) return yield* fail("T3 Code was closed there meanwhile. Try again.");
-      const restarting = yield* Ref.make(false);
+      const restarting = yield* Deferred.make<void>();
+      const stillOpen = Deferred.await(restarting).pipe(
+        Effect.andThen(Effect.sleep(QUIT_TIMEOUT)),
+        Effect.andThen(
+          Effect.fail(fail("T3 Code there did not close to update. Restart it there.")),
+        ),
+      );
       const refusal = yield* send(found.address, "update-app").pipe(
         Stream.tap((message) =>
           message.type === "update-restarting"
-            ? Ref.set(restarting, true).pipe(Effect.andThen(onRestarting))
+            ? Deferred.succeed(restarting, undefined).pipe(Effect.andThen(onRestarting))
             : Effect.void,
         ),
         Stream.filter((message) => message.type === "update-refused"),
@@ -175,9 +182,10 @@ const make = Effect.gen(function* () {
           duration: DOWNLOAD_TIMEOUT,
           orElse: () => Effect.fail(fail("T3 Code there did not finish the update in time.")),
         }),
+        Effect.raceFirst(stillOpen),
       );
       if (Option.isSome(refusal)) return yield* fail(refusal.value.reason);
-      if (!(yield* Ref.get(restarting))) {
+      if (!(yield* Deferred.isDone(restarting))) {
         return yield* fail("T3 Code there closed before it could update. Try again.");
       }
     }),
