@@ -131,7 +131,7 @@ function VisibleRow({
         indent && "ps-6",
       )}
     >
-      <div className="min-w-0 flex-1 basis-40">
+      <div className="min-w-0 flex-1 basis-40 @max-lg/settings-row:basis-28">
         <div className="flex flex-wrap items-center gap-x-2">
           <h3 id={nameId} className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
             {name ?? (setting === undefined ? null : m(setting.name))}
@@ -150,15 +150,26 @@ function VisibleRow({
         ) : null}
       </div>
       <RowLabelContext value={{ nameId, helpId: shownHelp ? helpId : undefined }}>
+        {/* In a narrow row the ⋯ wraps with the control, not away from it. */}
         <div
           className={cn(
-            "flex min-w-0 items-center gap-2",
-            wide ? "order-1 basis-full" : "max-w-[55%] justify-end max-sm:max-w-full",
+            "contents",
+            !wide &&
+              "@max-lg/settings-row:ms-auto @max-lg/settings-row:flex @max-lg/settings-row:max-w-full @max-lg/settings-row:min-w-0 @max-lg/settings-row:items-center @max-lg/settings-row:gap-x-4",
           )}
         >
-          {control}
+          <div
+            className={cn(
+              "flex min-w-0 items-center gap-2",
+              wide
+                ? "order-1 basis-full"
+                : "max-w-[55%] justify-end @max-lg/settings-row:max-w-full",
+            )}
+          >
+            {control}
+          </div>
+          <div className="flex w-6.5 shrink-0 justify-center">{more}</div>
         </div>
-        <div className="flex w-6.5 shrink-0 justify-center">{more}</div>
       </RowLabelContext>
       {note ? <div className="order-2 basis-full text-xs">{note}</div> : null}
       {children ? <div className="order-3 min-w-0 basis-full">{children}</div> : null}
