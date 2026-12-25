@@ -52,6 +52,8 @@ import * as ServerSettings from "../serverSettings.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import * as WorkspaceFileSystem from "../workspace/WorkspaceFileSystem.ts";
 import { addedInstructions as buildAddedInstructions } from "./addedInstructions.ts";
+import { digestOrNull } from "./codexCopies.ts";
+import * as SkillEdits from "./SkillEdits.ts";
 
 const MAX_FOLDER_ENTRIES = 1_500;
 const MAX_FOLDER_DEPTH = 10;
@@ -315,6 +317,8 @@ export class AgentFiles extends Context.Service<
      * leads to stays; nothing is deleted through one.
      */
     readonly remove: (input: SkillFileRemoveInput) => Effect.Effect<void, AgentFilesError>;
+    /** The working copies that are linked, by their real folders. */
+    readonly linkedFolders: Effect.Effect<ReadonlyArray<string>, AgentFilesError>;
     /** Lists a repository's working copy, so its skills can be edited. */
     readonly linkRepository: (input: SkillRepositoryInput) => Effect.Effect<void, AgentFilesError>;
     /** Forgets a linked working copy and leaves its files alone. */
@@ -330,6 +334,7 @@ const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+  const edits = yield* SkillEdits.SkillEdits;
   const linksPath = path.join(config.stateDir, "linked-skill-repositories.json");
   const changes = yield* Semaphore.make(1);
 
@@ -595,6 +600,43 @@ const make = Effect.gen(function* () {
     });
 
   const own = (found: Locations) => [...found.own.keys()];
+
+  /** A linked working copy stands in for the installed copy of the same repository. */
+  const listedRepositories = ({ linked, installed }: Locations): ReadonlyArray<Repository> => [
+    ...linked.map((repository) => ({
+      ...repository,
+      usedFromCopy: installed.some(({ name }) => name === repository.name),
+    })),
+    ...installed.filter(({ name }) => !linked.some((repository) => repository.name === name)),
+  ];
+
+  /**
+   * Codex's copies of the plugins of each listed repository, by the repository's path. Only one whose
+   * files equal the plugin's, as listed or as Claude has it: any other holds something of its own.
+   */
+  const codexCopies = async (found: Locations) => {
+    const copies = new Map<string, Array<string>>();
+    const skillsFolder = path.join(found.home, ".agents", "skills");
+    if (!(found.own.get(skillsFolder) ?? []).includes("Codex")) return copies;
+    for (const repository of listedRepositories(found)) {
+      if (repository.agent !== undefined) continue;
+      for (const { name, path: listed } of repository.folders) {
+        if (path.basename(name) !== name) continue;
+        const copy = path.join(skillsFolder, name);
+        if ((await orNull(NodeFSP.lstat(copy)))?.isDirectory() !== true) continue;
+        const digest = await digestOrNull(copy, "codex");
+        if (digest === null) continue;
+        const installed = found.installed
+          .find((other) => other.agent === undefined && other.name === repository.name)
+          ?.folders.find((folder) => folder.name === name)?.path;
+        const isCopy =
+          digest === (await digestOrNull(listed, "claude")) ||
+          (installed !== undefined && digest === (await digestOrNull(installed, "claude")));
+        if (isCopy) copies.set(repository.path, [...(copies.get(repository.path) ?? []), copy]);
+      }
+    }
+    return copies;
+  };
   const tilde = (home: string, target: string) =>
     isWithinRoot(path, target, home) ? path.join("~", path.relative(home, target)) : target;
 
@@ -610,20 +652,14 @@ const make = Effect.gen(function* () {
         agents: [],
         ...(await listFolder(path, roots, folder)),
       });
+      const copies = await codexCopies(found);
+      const hidden = new Set([...copies.values()].flat());
       const repositories: Array<SkillRepository> = [];
-      for (const repository of [
-        ...found.linked.map((linked) => ({
-          ...linked,
-          usedFromCopy: found.installed.some(({ name }) => name === linked.name),
-        })),
-        // A linked working copy stands in for the installed copy of the same repository.
-        ...found.installed.filter(
-          ({ name }) => !found.linked.some((linked) => linked.name === name),
-        ),
-      ]) {
+      for (const repository of listedRepositories(found)) {
         repositories.push({
           ...repository,
           location: show(repository.path),
+          ...(copies.has(repository.path) ? { codexCopies: true } : {}),
           folders: await Promise.all(
             repository.folders.map((folder) => folderOf(folder.name, folder.path)),
           ),
@@ -643,6 +679,7 @@ const make = Effect.gen(function* () {
           // Claude keeps skills it syncs from the user's account in `synced`.
           if (name.startsWith(".") || (name === "synced" && agents.includes("Claude"))) continue;
           const target = path.join(folder, name);
+          if (hidden.has(target)) continue;
           const isLink = entry.isSymbolicLink();
           const real = await orNull(NodeFSP.realpath(target));
           if (real === null ? !isLink : !(await isFolder(real))) continue;
@@ -795,16 +832,22 @@ const make = Effect.gen(function* () {
     };
   });
 
+  const noteEdit = Effect.fn("AgentFiles.noteEdit")(function* (file: string) {
+    const linked = yield* readLinks.pipe(Effect.orElseSucceed(() => []));
+    if (linked.some((folder) => isWithinRoot(path, file, folder))) yield* edits.saved(file);
+  });
+
   const write: AgentFiles["Service"]["write"] = Effect.fn("AgentFiles.write")(function* (input) {
     const file = yield* resolve(input.path);
     if (!file.editable) {
       return yield* fail("read_only", "A plugin manager keeps this copy, so it is read-only.");
     }
     if (input.previousContents === null) {
-      return yield* attempt("Could not create this file.", async () => {
+      yield* attempt("Could not create this file.", async () => {
         await NodeFSP.mkdir(path.dirname(file.real), { recursive: true });
         await NodeFSP.writeFile(file.real, input.contents, { flag: "wx" });
       });
+      return yield* noteEdit(file.real);
     }
     if (!file.exists) return yield* fail("changed_on_disk", "This file was deleted meanwhile.");
     yield* files
@@ -821,6 +864,7 @@ const make = Effect.gen(function* () {
             : fail("operation_failed", "Could not save this file.", cause),
         ),
       );
+    yield* noteEdit(file.real);
   });
 
   const ownLocation = Effect.fn("AgentFiles.ownLocation")(function* (requested: string) {
@@ -1032,9 +1076,10 @@ const make = Effect.gen(function* () {
     createSkill,
     importSkill,
     remove,
+    linkedFolders: readLinks,
     linkRepository,
     unlinkRepository,
   });
 });
 
-export const layer = Layer.effect(AgentFiles, make);
+export const layer = Layer.effect(AgentFiles, make).pipe(Layer.provide(SkillEdits.layer));
