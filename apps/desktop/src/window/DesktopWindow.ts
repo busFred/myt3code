@@ -65,7 +65,7 @@ import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
 import { settledWindowBounds } from "./settledWindowBounds.ts";
-import { makeAppPageWindow } from "./AppPageWindow.ts";
+import { makeAppPageWindow, onFullscreenChange } from "./AppPageWindow.ts";
 import { fittedLimitsBounds, LIMITS_WINDOW_PATH, LIMITS_WINDOW_SIZE } from "./LimitsWindow.ts";
 import {
   makeSettingsWindow,
@@ -327,14 +327,6 @@ function readDisplayWorkAreasOrEmpty(): readonly DisplayBounds[] {
   } catch {
     return [];
   }
-}
-
-function onFullscreenChange(
-  window: Electron.BrowserWindow,
-  listener: (fullscreen: boolean) => void,
-) {
-  window.on("enter-full-screen", () => listener(true));
-  window.on("leave-full-screen", () => listener(false));
 }
 
 function windowBoundsEqual(
