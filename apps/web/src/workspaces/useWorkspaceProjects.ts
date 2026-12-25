@@ -31,7 +31,10 @@ export function useSidebarWorkspaceProjects() {
     useEnvironmentIdentities().map(({ environmentId, label }) => [environmentId, label] as const),
   );
   return {
-    groups: pickableProjectGroups(groups).filter((group) => !group.isScratch),
+    // An archived copy still belongs to its project's row.
+    groups: [...pickableProjectGroups(groups), ...groups.filter((group) => group.archived)].filter(
+      (group) => !group.isScratch,
+    ),
     projects,
     loadedMachines: useLoadedMachines(),
     machineLabel: (machine: EnvironmentId) => labels.get(machine),

@@ -19,13 +19,16 @@ export interface Workspace {
   readonly id: WorkspaceId;
   readonly name: string;
   readonly projects: ReadonlyArray<WorkspaceProject>;
-  /** Threads without a project that belong to it, by scoped thread key. */
+  /** Single threads that belong to it, of any project or none, by scoped thread key. */
   readonly threads: ReadonlySet<string>;
   /** Threads left out of it, by scoped thread key. */
   readonly hidden: ReadonlySet<string>;
 }
 
-export type WorkspaceInput = Pick<Workspace, "name" | "projects">;
+export type WorkspaceInput = Pick<Workspace, "name" | "projects"> & {
+  /** Scoped thread keys. */
+  readonly threads?: ReadonlyArray<string>;
+};
 
 export type WorkspaceChange =
   | { readonly kind: "name"; readonly name: string }

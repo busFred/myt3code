@@ -14,6 +14,7 @@ const HERE = EnvironmentId.make("here");
 const PGX = EnvironmentId.make("pgx");
 const project = (id: string, options: { on?: EnvironmentId; repository?: string } = {}) => ({
   id: ProjectId.make(id),
+  title: id,
   environmentId: options.on ?? HERE,
   workspaceRoot: `/code/${id}`,
   ...(id === "scratch" ? { isScratch: true as const } : {}),
