@@ -2,6 +2,7 @@ import {
   type EnvironmentId,
   OrchestratorMcpFailure,
   type OrchestratorMcpEnvironmentLinksResult,
+  type OrchestratorMcpSaveScheduledTaskInput,
   OrchestratorMcpThreadInterruptInput,
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadReadInput,
@@ -116,12 +117,6 @@ const modeUnknownThere = (mode: "later" | "urgent") =>
     message: `Nothing was sent: that environment runs an older T3 Code without mode \`${mode}\`. ${mode === "later" ? "Send it with mode `auto` or `queue`" : "Send it with mode `auto`, which starts an idle thread at once there"}, or update T3 Code there.`,
   });
 
-// Every version that takes links refuses an argument it does not know, before it runs the tool.
-const GATE_SCRIPT_REFUSAL =
-  /^Invalid parameters for tool 'schedule_task': Unknown arguments? (?:"[^"]+", )*"gateScript"/;
-/** Whether an older machine refused a task because it does not know the gate script it came with. */
-export const refusesGateScript = (tool: string, failure: { readonly message: string }) =>
-  tool === "schedule_task" && GATE_SCRIPT_REFUSAL.test(failure.message);
 const gateScriptUnknownThere = new OrchestratorMcpFailure({
   code: "invalid_request",
   message:
@@ -295,6 +290,16 @@ const make = Effect.gen(function* () {
       : undefined;
   };
 
+  /** Machines before v0.1.10 take links and drop what they do not know, so they are asked first. */
+  const requireGateScriptThere = Effect.fn("PeerForwarding.requireGateScriptThere")(function* (
+    scope: Scope,
+    environmentId: EnvironmentId,
+  ) {
+    const { limits } = yield* forwardingCaller(scope);
+    const taken = yield* peers.toolArguments({ environmentId, tool: "schedule_task", limits });
+    if (!taken.has("gateScript")) return yield* gateScriptUnknownThere;
+  });
+
   const call: PeerForwarding["Service"]["call"] = (scope, tool, environmentId, params) => {
     const forwardTool = (
       args: unknown,
@@ -308,7 +313,6 @@ const make = Effect.gen(function* () {
         args,
       ).pipe(
         Effect.mapError((failure) => {
-          if (refusesGateScript(tool.name, failure)) return gateScriptUnknownThere;
           if (tool.name !== "t3_thread_send") return failure;
           const { mode } = args as OrchestratorMcpThreadSendInput;
           return (mode === "later" || mode === "urgent") &&
@@ -334,7 +338,14 @@ const make = Effect.gen(function* () {
       : newest === undefined
         ? forwardTool(params)
         : readNewestOrRetry(forwardTool, newest, params);
-    return Effect.andThen(requireEnabled, forwarded).pipe(
+    const supported =
+      tool.name === "schedule_task" &&
+      (params as OrchestratorMcpSaveScheduledTaskInput).gateScript !== undefined
+        ? requireGateScriptThere(scope, environmentId)
+        : Effect.void;
+    return requireEnabled.pipe(
+      Effect.andThen(supported),
+      Effect.andThen(forwarded),
       Effect.mapError((failure) =>
         failure.code === "invalid_request" && failure.message.startsWith(INVALID_PARAMETERS)
           ? new OrchestratorMcpFailure({
