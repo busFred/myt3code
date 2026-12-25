@@ -112,7 +112,7 @@ const goingPlugins = (check: SkillSendCheck, files: ReadonlyArray<SkillSendFile>
       isPluginName(name) ? [{ name, version: version?.next ?? null }] : [],
     );
 
-export function CheckSendView({
+function CheckSendView({
   state,
   canSend,
   hasUnsaved,

@@ -378,14 +378,12 @@ export const DESKTOP_APP_SESSION_SUBJECTS: ReadonlyArray<string> = [
   DESKTOP_SERVICE_SESSION_SUBJECT,
 ];
 /** Sessions that keep their own lifetimes, so renewing one is refused. */
-/** What `t3 auth pairing create`, the app's own pairing codes and app invites sign a client in as. */
-export const PAIRED_CLIENT_SESSION_SUBJECT = "one-time-token";
-
 /** Subjects of the apps a person uses. No command may give one of these to a session it issues. */
 export const APP_SESSION_SUBJECTS: ReadonlyArray<string> = [
   ...DESKTOP_APP_SESSION_SUBJECTS,
   CLOUD_CONNECT_SESSION_SUBJECT,
-  PAIRED_CLIENT_SESSION_SUBJECT,
+  // Every client signed in with a pairing code or an app invite, on this version and older ones.
+  "one-time-token",
   // The address a server prints at its start, opened in a browser.
   "administrative-bootstrap",
   // Browsers of a development server.

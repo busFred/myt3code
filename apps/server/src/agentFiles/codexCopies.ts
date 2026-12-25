@@ -39,7 +39,7 @@ const withPlainLines = (data: Buffer) =>
  * Names the files of a plugin folder, however they got there. Null when it holds something a copy
  * can't, such as a repository of its own, a link that leads out, or too much.
  */
-export async function pluginDigest(folder: string, keeper: Keeper): Promise<string | null> {
+async function pluginDigest(folder: string, keeper: Keeper): Promise<string | null> {
   const lines: Array<string> = [];
   let bytes = 0;
   const visit = async (directory: string, prefix: string): Promise<boolean> => {

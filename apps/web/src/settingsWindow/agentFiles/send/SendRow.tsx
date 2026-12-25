@@ -68,7 +68,7 @@ export function SendRow({
   );
 }
 
-export function SendRowView({
+function SendRowView({
   unsent,
   send,
   onSend,
