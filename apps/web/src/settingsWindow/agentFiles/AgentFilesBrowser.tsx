@@ -58,7 +58,7 @@ export function AgentFilesBrowser({
   readonly beside?: ReactNode;
 }) {
   const gt = useGT();
-  const list = useListWidth();
+  const { measure: measureBox, ...list } = useListWidth();
   const current = tabs.tabs.find((tab) => tab.key === tabs.current);
   const opened = current === undefined ? undefined : tabs.documents[current.key];
   const saving = current !== undefined && tabs.saving.has(current.key);
@@ -89,7 +89,7 @@ export function AgentFilesBrowser({
   return (
     <div onKeyDown={onKeyDown} className="sm:flex sm:flex-1 sm:flex-col">
       <div
-        ref={list.measure}
+        ref={measureBox}
         className="relative mt-2.5 grid grid-cols-1 overflow-hidden rounded-lg border border-border sm:min-h-72 sm:flex-[1_1_0px] sm:grid-cols-[var(--resizable-width)_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)]"
         style={{ [RESIZABLE_WIDTH_PROPERTY]: `${list.width}px` } as CSSProperties}
       >
