@@ -299,8 +299,8 @@ const madeOwnThread = (place: GatePlace, threadId: ThreadId | null) =>
   place.threadId === null && threadId !== null;
 
 /**
- * The scripts agents took off a task or replaced, with their places. A form opened before that
- * sends the old text back, which must not make it the person's own.
+ * The agents' scripts that were taken off a task or replaced, with their places. A form opened
+ * before that sends the old text back, which must not make it the person's own.
  */
 const RetiredGates = Schema.Array(Schema.Struct({ script: Schema.String, place: Schema.String }));
 type RetiredGates = typeof RetiredGates.Type;
@@ -2596,7 +2596,13 @@ export const layer = Layer.effect(
           folder: current.cwd,
           ...(place !== null && place.digest === undefined
             ? {}
-            : { digest: yield* readGateDigest(current.cwd, script) }),
+            : {
+                // The same folder again is no move, so its file is not approved anew.
+                digest:
+                  place?.digest !== undefined && place.folder === current.cwd
+                    ? place.digest
+                    : yield* readGateDigest(current.cwd, script),
+              }),
         });
       });
       const retired = found?.retiredGates ?? [];
@@ -2614,7 +2620,7 @@ export const layer = Layer.effect(
       const nextRetired =
         previous === undefined
           ? retired
-          : agent !== undefined && storedPlace !== null
+          : storedPlace !== null && (agent !== undefined || gateScript != null)
             ? [
                 ...retired.filter((gate) => gate.script !== previous),
                 { script: previous, place: storedPlace },
