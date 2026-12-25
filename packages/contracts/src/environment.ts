@@ -230,6 +230,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   hostFileWrites: Schema.optionalKey(Schema.Boolean),
   /** Serves `agentFiles.*`: skill folders and instruction files, for Settings. */
   agentFiles: Schema.optionalKey(Schema.Boolean),
+  /** Sends a linked skills repository and updates this machine's copies of its plugins. */
+  skillSend: Schema.optionalKey(Schema.Boolean),
   /** Server has the Thread groups beta and its `threadGroupsEnabled` setting. */
   threadGroups: Schema.optionalKey(Schema.Boolean),
   /** Server's `/mcp` narrows an OAuth client's modes from `T3-Mode-Limit`, so
