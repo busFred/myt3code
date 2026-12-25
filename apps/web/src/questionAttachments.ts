@@ -60,6 +60,14 @@ export function trackPendingUserInputRequest(
   trackedPendingUserInputRequests.add(userInputDraftKey(environmentId, threadId, requestId));
 }
 
+/** Whether an open question has an answer typed into it, which nothing saves until it is sent. */
+export const hasTypedQuestionAnswer = (): boolean =>
+  Object.entries(usePendingUserInputAnswers.getState()).some(
+    ([key, answers]) =>
+      trackedPendingUserInputRequests.has(key) &&
+      Object.values(answers).some(({ customAnswer }) => (customAnswer ?? "").trim() !== ""),
+  );
+
 function pruneResolvedTrackedPendingRequests(
   environmentId: EnvironmentId,
   threadId: ThreadId,

@@ -258,8 +258,10 @@ export class DesktopUpdates extends Context.Service<
     /** Downloads only while the offer is still `version`. */
     readonly downloadVersion: (version: string) => Effect.Effect<DesktopUpdateActionResult>;
     readonly install: Effect.Effect<DesktopUpdateActionResult>;
+    /** `unattended` refuses where a user there would be asked something. */
     readonly installPrepared: (
       expectedVersion: string,
+      options?: { readonly unattended?: boolean },
     ) => Effect.Effect<DesktopPreparedUpdateInstallResult>;
     /**
      * Reinstalls the running version: the installed `t3` command and background service when
@@ -1112,7 +1114,7 @@ export const make = Effect.gen(function* () {
   });
 
   let preparingInstall: { error: Option.Option<unknown> } | undefined;
-  const installDownloadedUpdate = (expectedVersion?: string) =>
+  const installDownloadedUpdate = (expectedVersion?: string, unattended = false) =>
     Effect.scoped(
       Effect.gen(function* () {
         const admission = yield* admitAfterCheck(
@@ -1153,6 +1155,10 @@ export const make = Effect.gen(function* () {
         yield* Ref.set(desktopState.quitting, true);
         yield* Ref.set(installRunningBackendsRef, []);
         return yield* Effect.gen(function* () {
+          if (isDebPackage && unattended) {
+            yield* cancelInstallAction;
+            return { accepted: false, completed: false, failed: false };
+          }
           if (isDebPackage) {
             const { response } = yield* dialog.showMessageBox(
               {
@@ -1181,6 +1187,7 @@ export const make = Effect.gen(function* () {
               version: downloadedVersion,
               owner: attachment.value.owner,
               readOwner: attachment.value.readOwner,
+              unattended,
             }).pipe(Effect.provide(serviceUpdateContext));
             if (decision === "cancel") {
               yield* cancelInstallAction;
@@ -1301,6 +1308,7 @@ export const make = Effect.gen(function* () {
 
   const installWithExpectedVersion = Effect.fn("desktop.updates.install")(function* (
     expectedVersion?: string,
+    unattended = false,
   ) {
     if (yield* Ref.get(desktopState.quitting)) {
       return {
@@ -1331,7 +1339,10 @@ export const make = Effect.gen(function* () {
         };
       }
     }
-    const result = yield* installDownloadedUpdate(expectedVersion ?? retainedVersion ?? undefined);
+    const result = yield* installDownloadedUpdate(
+      expectedVersion ?? retainedVersion ?? undefined,
+      unattended,
+    );
     return {
       accepted: result.accepted,
       completed: result.completed,
@@ -1897,9 +1908,11 @@ export const make = Effect.gen(function* () {
     install: installWithExpectedVersion().pipe(
       Effect.map(({ accepted, completed, state }) => ({ accepted, completed, state })),
     ),
-    installPrepared: Effect.fn("DesktopUpdates.installPrepared")(function (expectedVersion) {
-      return installWithExpectedVersion(expectedVersion);
-    }),
+    installPrepared: Effect.fn("DesktopUpdates.installPrepared")(
+      function (expectedVersion, options) {
+        return installWithExpectedVersion(expectedVersion, options?.unattended);
+      },
+    ),
     reinstallCurrent: reinstallCurrent(),
   });
 });

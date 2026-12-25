@@ -171,6 +171,8 @@ export const coordinateServiceUpdate = Effect.fn(
   readonly owner: DesktopHomeOwner.HomeOwner;
   readonly readOwner: Attachment["readOwner"];
   readonly showSplash?: Effect.Effect<void>;
+  /** Cancels instead of asking, when nobody may be there to answer. */
+  readonly unattended?: boolean;
 }) {
   const owner = Option.getOrElse(yield* input.readOwner, () => input.owner);
   if (
@@ -182,6 +184,7 @@ export const coordinateServiceUpdate = Effect.fn(
     }) === "skip"
   )
     return "continue" as const;
+  if (input.unattended === true) return "cancel" as const;
   const dialog = yield* ElectronDialog.ElectronDialog;
   const continueLabel =
     input.trigger === "install"

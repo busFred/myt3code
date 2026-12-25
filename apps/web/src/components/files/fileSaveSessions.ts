@@ -20,6 +20,7 @@ import { useEffect } from "react";
 import { toastManager } from "~/components/ui/toast";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { addWorkSaver } from "~/saveWork";
 import { projectEnvironment } from "~/state/projects";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/state/session";
 
@@ -176,6 +177,11 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       const session = sessions.get(fileSaveKey(target));
       if (session && session.leases > 0) session.coordinator.change(contents);
     },
+    /** Writes every open file's edits now. False when one of them is still unsaved after that. */
+    async saveAll(): Promise<boolean> {
+      const saves = Array.from(sessions.values(), ({ coordinator }) => coordinator.save());
+      return (await Promise.all(saves)).every(Boolean);
+    },
     /** Gives up the file's unsaved edits. */
     discard(target: FileSaveTarget): void {
       sessions.get(fileSaveKey(target))?.coordinator.discard();
@@ -301,6 +307,8 @@ const fileSaveSessions = createFileSaveSessions({
   readUnsaved: ({ environmentId, cwd, relativePath }) =>
     getUnsavedProjectFileQueryData(environmentId, cwd, relativePath)?.contents ?? null,
 });
+
+addWorkSaver(() => fileSaveSessions.saveAll());
 
 function reloadFile(target: FileSaveTarget): void {
   const { environmentId, cwd, relativePath } = target;

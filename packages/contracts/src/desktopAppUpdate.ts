@@ -71,3 +71,10 @@ export const DesktopAppControlMessage = Schema.Union([
   }),
 ]);
 export type DesktopAppControlMessage = typeof DesktopAppControlMessage.Type;
+
+/**
+ * What a window says before the app restarts on its own: everything typed is saved, something in
+ * it only the user can save or give up, or saving failed.
+ */
+export const DesktopSaveWorkResultSchema = Schema.Literals(["saved", "unsaved", "failed"]);
+export type DesktopSaveWorkResult = typeof DesktopSaveWorkResultSchema.Type;
