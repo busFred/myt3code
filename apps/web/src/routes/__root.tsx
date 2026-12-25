@@ -48,6 +48,7 @@ import { openSettingsWindow } from "../settingsWindow/openSettings";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
 import { LinkedEnvironmentAutoAdd } from "../components/LinkedEnvironmentAutoAdd";
+import { SendCoordinator } from "../settingsWindow/agentFiles/send/SendCoordinator";
 import { MachinesCoordinator } from "../settingsWindow/machines/MachinesCoordinator";
 import { ChatGptWelcomeCoordinator } from "../components/settings/ChatGptWelcomeCoordinator";
 import { ThemeEditorHost } from "../components/settings/ThemeEditorHost";
@@ -218,6 +219,7 @@ function RootRouteBranch() {
         <WorktreeLayoutApprovalDialogHost />
         <CustomSnoozeDialogHost />
         <MachinesCoordinator />
+        <SendCoordinator />
         <Outlet />
         <ThemeEditorHost />
       </>
@@ -255,6 +257,7 @@ function RootRouteBranch() {
       <ConnectDeviceApprovalCoordinator />
       <LinkedEnvironmentAutoAdd />
       <MachinesCoordinator />
+      <SendCoordinator />
       <AddProjectToMachineDialogHost />
       <UseInAnotherAppDialogHost />
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}

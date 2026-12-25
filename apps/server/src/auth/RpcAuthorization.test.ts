@@ -23,10 +23,13 @@ import {
   AuthStandardClientScopes,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
+  type AuthEnvironmentScope,
   CommandId,
+  MCP_CLIENT_SESSION_SUBJECT,
   mcpClientScopes,
   MessageId,
   ORCHESTRATION_V2_WS_METHODS,
+  PluginName,
   RunId,
   WS_METHODS,
   WsRpcGroup,
@@ -1116,5 +1119,96 @@ it.effect(
         outcome: "copied",
       });
       expect(handled).toBe(1);
+    }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "lets only a person's app send skills and update plugins, whatever rights others have",
+  () =>
+    Effect.gen(function* () {
+      const personOnly = [
+        WS_METHODS.agentFilesUnsent,
+        WS_METHODS.agentFilesCheckSend,
+        WS_METHODS.agentFilesSend,
+        WS_METHODS.agentFilesUpdatePlugins,
+      ] as const;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof personOnly)[number]> =>
+            !(personOnly as ReadonlyArray<string>).includes(tag),
+        ),
+      );
+      const handled: string[] = [];
+      const handle = <A>(name: string, answer: A) =>
+        Effect.sync(() => {
+          handled.push(name);
+          return answer;
+        });
+      const handlers = group.toLayer({
+        [WS_METHODS.agentFilesUnsent]: () =>
+          handle("unsent", {
+            canSend: true,
+            editedHere: 0,
+            editedElsewhere: 0,
+            commits: 0,
+            isSending: false,
+          }),
+        [WS_METHODS.agentFilesCheckSend]: () =>
+          handle("check", {
+            marketplace: "tools",
+            host: "GitHub",
+            blocked: null,
+            files: [],
+            plugins: [],
+            commits: 0,
+            commitFiles: [],
+            state: "",
+          }),
+        [WS_METHODS.agentFilesSend]: () =>
+          handle("send", { marketplace: PluginName.make("tools"), host: "GitHub", plugins: [] }),
+        [WS_METHODS.agentFilesUpdatePlugins]: () => handle("update", { plugins: [], detail: null }),
+      });
+      const callAll = Effect.fn(function* (
+        scopes: ReadonlyArray<AuthEnvironmentScope>,
+        subject?: string,
+      ) {
+        handled.length = 0;
+        const client = yield* RpcTest.makeClient(group).pipe(
+          Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes, undefined, subject))),
+        );
+        const folder = "/repo";
+        yield* client[WS_METHODS.agentFilesUnsent]({ folder }).pipe(Effect.ignore);
+        yield* client[WS_METHODS.agentFilesCheckSend]({ folder }).pipe(Effect.ignore);
+        yield* client[WS_METHODS.agentFilesSend]({
+          folder,
+          state: "",
+          files: [],
+          message: "Text",
+        }).pipe(Effect.ignore);
+        yield* client[WS_METHODS.agentFilesUpdatePlugins]({
+          marketplace: PluginName.make("tools"),
+          plugins: [PluginName.make("alpha")],
+        }).pipe(Effect.ignore);
+        return [...handled];
+      });
+
+      const everything = AuthStandardClientScopes;
+      expect(yield* callAll(everything, "one-time-token")).toEqual([
+        "unsent",
+        "check",
+        "send",
+        "update",
+      ]);
+      // Agents' links and outside clients, `t3` commands, and a session nobody vouches for.
+      for (const subject of [
+        MCP_CLIENT_SESSION_SUBJECT,
+        "cli",
+        "cli-issued-session",
+        "anything",
+        undefined,
+      ]) {
+        expect(yield* callAll(everything, subject)).toEqual([]);
+      }
+      expect(yield* callAll([AuthFilesystemReadScope], "one-time-token")).toEqual(["unsent"]);
     }).pipe(Effect.scoped),
 );

@@ -1,4 +1,5 @@
 import {
+  APP_SESSION_SUBJECTS,
   CLIENT_GUARDED_RPC_SCOPES,
   type DeviceListInput,
   clientRpcRequiredScopes,
@@ -110,6 +111,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.agentFilesInstructions]: AuthFilesystemReadScope,
   [WS_METHODS.agentFilesAddedInstructions]: AuthFilesystemReadScope,
   [WS_METHODS.agentFilesRead]: AuthFilesystemReadScope,
+  [WS_METHODS.agentFilesUnsent]: AuthFilesystemReadScope,
   [WS_METHODS.peerLinksList]: AuthAccessReadScope,
   // Names only, so a client that reads threads can open a linked environment's.
   [WS_METHODS.peerLinksNames]: AuthOrchestrationReadScope,
@@ -386,6 +388,22 @@ const requiredScopesForRpcCall = (
 };
 
 /**
+ * Pushing a repository and replacing the skills agents run with is a person's click in the app, so
+ * these take only the sessions of apps. That keeps out links, outside clients and `t3` commands. It
+ * can't stop an agent with a free shell, which can run Git itself or sign in with a pairing code.
+ */
+const PERSON_ONLY_METHODS: ReadonlySet<string> = new Set([
+  WS_METHODS.agentFilesUnsent,
+  WS_METHODS.agentFilesCheckSend,
+  WS_METHODS.agentFilesSend,
+  WS_METHODS.agentFilesUpdatePlugins,
+]);
+
+const isPersonOnlyRefused = (method: string, subject: string | undefined) =>
+  PERSON_ONLY_METHODS.has(method) &&
+  (subject === undefined || !APP_SESSION_SUBJECTS.includes(subject));
+
+/**
  * `onAuthorized` runs once after an authorized request succeeds; for a stream
  * RPC, that is when the stream completes. Every RPC passes through here, so it
  * is the one place to observe requests without wrapping each handler.
@@ -393,8 +411,18 @@ const requiredScopesForRpcCall = (
 export const layer = (
   scopes: ReadonlyArray<AuthEnvironmentScope>,
   onAuthorized?: (method: string, payload: unknown) => Effect.Effect<void>,
+  /** Whose session it is. Without it, what only a person may do is refused. */
+  subject?: string,
 ) =>
   Layer.succeed(RpcScopeAuthorization)((effect, { rpc, payload }) => {
+    if (isPersonOnlyRefused(rpc._tag, subject)) {
+      return Effect.fail(
+        new EnvironmentAuthorizationError({
+          message: "Only a person can do this, in the app.",
+          ...authScopeRequiredResponse(AuthTerminalOperateScope),
+        }),
+      );
+    }
     const requiredScopes = requiredScopesForRpcCall(rpc._tag, payload);
     const requiredScope = requiredScopes.find((scope) => !scopes.includes(scope));
     if (requiredScope !== undefined) return Effect.fail(rpcAuthorizationError(requiredScope));

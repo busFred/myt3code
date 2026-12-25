@@ -66,6 +66,14 @@ side lists and revokes it in Sharing & access like any other session, and owns i
   [`PeerThreadRelay`](../../apps/server/src/peer/PeerThreadRelay.ts) proxies the same stream format
   read-only so there is no second transcript schema to maintain.
 
+## Updating skills on every machine
+
+After a [send](../../apps/web/src/settingsWindow/agentFiles/send), the app that sent asks each of the
+user's machines itself and keeps the open ones on its own device, as a removal does. No machine makes
+another run something: a wanted version in the shared settings could be written by any of them. A
+request names a marketplace and plugins, never an address or a path, so a hostile machine can at most
+make others fetch what they already have from where they already get it.
+
 ## Hosted web is a client
 
 The hosted web app stores its connection catalog in the browser and connects directly to each

@@ -13,7 +13,7 @@ import { type MachineRemoval, MachineRemovals } from "./machineRemoval";
 import type { OwnListChanges } from "./ownMachineLists";
 
 /** One stored value, followed across windows: the settings window and the app share it. */
-function stored<T, E>(name: string, initial: T, schema: Schema.Codec<T, E>) {
+export function stored<T, E>(name: string, initial: T, schema: Schema.Codec<T, E>) {
   const key = `t3code:${name}`;
   const read = () => readLocalStorageValue(key, initial, schema);
   return {

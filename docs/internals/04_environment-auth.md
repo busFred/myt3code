@@ -94,6 +94,33 @@ model.
   is done, the others are read once more, since the removed one could come back through it.
   Without `requireConnectDeviceApproval` a removed T3 Connect device signs straight back in, so
   the removal offers to turn it on.
+- **Sending skills is a person's click.** `agentFiles.unsent`, `checkSend`, `send` and
+  `updatePlugins` need `terminal:operate` (the count needs `filesystem:read`), and
+  [`RpcAuthorization.ts`](../../apps/server/src/auth/RpcAuthorization.ts) takes only
+  the sessions of apps (`APP_SESSION_SUBJECTS`), so links, outside clients and `t3` commands get
+  none, whatever rights they hold, and `t3 auth session issue` gives out no such subject. This can't
+  stop an agent with a free shell: it can run Git itself or sign in with a pairing code. Never add an
+  MCP tool, a scheduled task or a CLI command for them. A send runs the user's own Git with their
+  hooks, signing and sign-in, but without T3 Code's and agents' variables and with prompts off; what
+  Git says is cleaned of passwords before it is shown. An administrator's limits on accounts hold:
+  only accounts that are switched on are updated. Traps:
+  - Nothing writes over a user's file except the version text. A commit is taken back only while
+    branch, index and files are as it left them, or saved text could be lost. Otherwise it stays and
+    the next send goes on from it.
+  - The version is raised against what was pushed last, so a send that ended halfway never raises
+    it twice.
+  - The person sees every commit that goes along: a repository inside with commits of its own has to
+    be ticked with its files, earlier commits are listed with theirs, and a commit made after the
+    list was shown stops the send.
+  - Whether a push arrived is asked at the push address. "Not certain" keeps the commit; only a clear
+    no may be called "nothing was sent".
+  - The count runs for anyone who may read files, so it starts none of the programs that the
+    repository's configuration names (`OnlyLooks`). Submodules are asked one by one, as Git asks
+    them without those settings.
+  - An old Codex copy is put back only when a note says that a swap was going on, or one the user
+    deleted would return.
+  - Codex's copies are plain folders without a mark. Only equal contents prove one, so the known
+    versions are read before Claude's update replaces them.
 - **WebSocket tickets and per-RPC authorization.** Bearer and DPoP clients mint short-lived tickets
   over authenticated HTTP so long-lived tokens never appear in socket URLs. DPoP RPC tickets stay
   proof-key bound at upgrade. A successful handshake grants no extra authority: every RPC declares

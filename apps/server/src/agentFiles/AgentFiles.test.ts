@@ -208,6 +208,42 @@ it.effect("keeps installed plugins read-only until their working copy is linked"
   ),
 );
 
+it.effect("hides a Codex copy only while its files are those of a listed plugin", () =>
+  withHome(({ home, agentFiles, put }) =>
+    Effect.gen(function* () {
+      const installed = ".claude/plugins/cache/tools/writer/1.0.0";
+      yield* put(`${installed}/skills/notes/SKILL.md`, SKILL);
+      yield* put(
+        ".claude/plugins/installed_plugins.json",
+        JSON.stringify({
+          plugins: { "writer@tools": [{ scope: "user", installPath: `${home}/${installed}` }] },
+        }),
+      );
+      yield* put(
+        "code/tools/.claude-plugin/marketplace.json",
+        JSON.stringify({ name: "tools", plugins: [{ name: "writer", source: "./writer" }] }),
+      );
+      yield* put("code/tools/writer/skills/notes/SKILL.md", SKILL);
+      yield* put(".agents/skills/writer/skills/notes/SKILL.md", SKILL);
+      yield* put(".agents/skills/other/SKILL.md", SKILL);
+      const shown = Effect.map(agentFiles.skills, ({ repositories, ownSkills }) => ({
+        copies: repositories.map(({ codexCopies }) => codexCopies === true),
+        own: ownSkills.map(({ name }) => name),
+      }));
+      assert.deepStrictEqual(yield* shown, { copies: [true], own: ["other"] });
+
+      // An edit that was not sent yet doesn't make the copy the user's own.
+      yield* agentFiles.linkRepository({ folder: "~/code/tools" });
+      const path = `${home}/code/tools/writer/skills/notes/SKILL.md`;
+      yield* agentFiles.write({ path, contents: "new", previousContents: SKILL });
+      assert.deepStrictEqual(yield* shown, { copies: [true], own: ["other"] });
+
+      yield* put(".agents/skills/writer/mine.md", "only here");
+      assert.deepStrictEqual(yield* shown, { copies: [false], own: ["other", "writer"] });
+    }),
+  ),
+);
+
 it.effect("creates and imports skills without replacing one or copying links", () =>
   withHome(({ home, agentFiles, put, link }) =>
     Effect.gen(function* () {

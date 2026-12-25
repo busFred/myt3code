@@ -45,14 +45,17 @@ export function AgentFilesBrowser({
   onUnlink,
   onRemove,
   onSaved,
+  beside,
 }: {
   readonly sections: ReadonlyArray<TreeSection>;
   readonly tabs: AgentFileTabs;
   readonly canWrite: boolean;
   readonly onUnlink?: (folder: string) => void;
   readonly onRemove?: (removal: Removal) => void;
-  /** A file that was missing exists now. */
-  readonly onSaved: () => void;
+  /** `isNew`: the file was missing before. */
+  readonly onSaved: (isNew: boolean) => void;
+  /** At the other end of the row with Save. */
+  readonly beside?: ReactNode;
 }) {
   const gt = useGT();
   const { measure: measureBox, ...list } = useListWidth();
@@ -63,8 +66,8 @@ export function AgentFilesBrowser({
   const dirty = opened !== undefined && isDirty(opened);
   const save = async () => {
     if (current === undefined || !editable) return;
-    const created = opened.saved === null;
-    if ((await tabs.save(current)) && created) onSaved();
+    const isNew = opened.saved === null;
+    if (await tabs.save(current)) onSaved(isNew);
   };
   const close = async (tab: AgentDocument) => {
     const document = tabs.documents[tab.key];
@@ -173,6 +176,7 @@ export function AgentFilesBrowser({
               </Button>
             </>
           ) : null}
+          {beside}
         </div>
       ) : null}
     </div>
@@ -267,7 +271,11 @@ function TreeSectionRows({
         ) : null}
       </h2>
       {repository === undefined ? null : repository.editable ? (
-        repository.usedFromCopy ? (
+        repository.codexCopies ? (
+          <SectionNote>
+            <T>Used by Claude and Codex</T>
+          </SectionNote>
+        ) : repository.usedFromCopy ? (
           <SectionNote>
             <T>Agents get your changes when the plugin updates.</T>
           </SectionNote>
