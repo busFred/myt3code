@@ -95,10 +95,10 @@ const LOCKED = new Set(["EBUSY", "EPERM", "EACCES"]);
 const LOCKED_TRIES = 20;
 
 /** Windows refuses to move a folder while a program has a file of it open. */
-async function move(from: string, to: string) {
+async function move(from: string, to: string, rename = NodeFSP.rename) {
   for (let tries = 1; ; tries += 1) {
     try {
-      return await NodeFSP.rename(from, to);
+      return await rename(from, to);
     } catch (cause) {
       if (tries >= LOCKED_TRIES || !LOCKED.has(errorCode(cause) ?? "")) throw cause;
       await NodeTimersPromises.setTimeout(100);
@@ -169,6 +169,8 @@ export async function replaceCodexCopy(
   source: string,
   known: ReadonlySet<string>,
   nowMillis: number,
+  /** A test ends the server in one. */
+  rename = NodeFSP.rename,
 ): Promise<CodexCopyOutcome> {
   if (!copy.isFolder) return "edited";
   const before = await digestOrNull(copy.copy, "codex");
@@ -189,7 +191,7 @@ export async function replaceCodexCopy(
   const note = NodePath.join(copy.holder, SWAPPING);
   await NodeFSP.writeFile(note, oldName);
   try {
-    await move(copy.copy, old);
+    await move(copy.copy, old, rename);
   } catch (cause) {
     await NodeFSP.rm(note, { force: true });
     if (LOCKED.has(errorCode(cause) ?? "")) return "busy";
@@ -199,10 +201,11 @@ export async function replaceCodexCopy(
   try {
     // An edit between the first look and the move would be lost with the old folder.
     if ((await digestOrNull(old, "codex")) === before) {
-      await move(incoming, copy.copy);
+      await move(incoming, copy.copy, rename);
       isInPlace = true;
-      await NodeFSP.rm(note, { force: true });
       if ((await digestOrNull(copy.copy, "codex")) === wanted) {
+        // Not before: until then the old one may have to go back, and nothing else would bring it.
+        await NodeFSP.rm(note, { force: true });
         for (const name of kept)
           await removeFolder(NodePath.join(copy.holder, name)).catch(() => {});
         return "updated";
@@ -211,8 +214,8 @@ export async function replaceCodexCopy(
   } catch {
     // Falls through to putting the old one back.
   }
-  if (isInPlace) await move(copy.copy, incoming);
-  await move(old, copy.copy);
+  if (isInPlace) await move(copy.copy, incoming, rename);
+  await move(old, copy.copy, rename);
   await NodeFSP.rm(note, { force: true });
   return isInPlace ? "failed" : "edited";
 }
