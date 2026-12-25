@@ -9,7 +9,7 @@ The desktop app and servers running as a T3 Code background service download upd
 Click the **Update** button at the bottom of the sidebar (web or desktop) to update outdated providers, behind servers, and the desktop app in one step. While agents update, the button shows the progress; point at it, or tap it, to see each one. A failed update stays on the button until you dismiss it.
 
 - Hover to preview what will update; click while running to view per-machine progress or retry failures.
-- **Update** in the dialog updates everything listed. **Choose…** lets you pick instead: untick **T3 Code** to update only providers, untick a provider to leave it as it is, or untick a machine to skip it. Updating only providers restarts no server.
+- **Update** in the dialog updates everything listed. **Choose…** lets you pick instead: untick **T3 Code** to update only providers, untick a provider to leave it as it is, or untick a machine to skip it. The computer you are on can be left out too; the others still get the new version. Updating only providers restarts no server.
 - Confirmation dialogs show which machines are skipped (offline or manual-only) and how many active threads will pause/resume.
 - Choose **Later** on the desktop restart countdown to restart when ready.
 
