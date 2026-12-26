@@ -93,6 +93,31 @@ describe("ThemeImportDialog JSONC imports", () => {
   });
 });
 
+it("keeps a theme's tab colors when a version without them shares it back", () => {
+  using _themes = isolateThemes();
+  const previous = getThemeSnapshot();
+  try {
+    const { workbench, ...theme } = {
+      version: THEME_FILE_VERSION,
+      id: "shared-theme",
+      name: "Shared theme",
+      appearance: "dark",
+      colors: { canvas: "#111111" },
+      workbench: { dark: { tabsBackground: "#222222" } },
+    };
+    installCustomTheme(parseThemeFile({ ...theme, workbench }));
+    expect(setTheme(theme.id)).toBe(true);
+    const shared = readSharedTheme();
+    applySharedTheme({ ...shared, customThemes: [theme] });
+    expect(getCustomThemes()[0]?.workbench).toEqual(workbench);
+    applySharedTheme({ ...shared, customThemes: [{ ...theme, workbench: {} }] });
+    expect(getCustomThemes()[0]).not.toHaveProperty("workbench");
+    expect(readSharedTheme().customThemes[0]).toHaveProperty("workbench", {});
+  } finally {
+    setTheme(previous.theme, previous.themeHalves ?? undefined);
+  }
+});
+
 it("omits CSS in both directions and repaints an active theme after sharing", () => {
   using _themes = isolateThemes();
   const previous = getThemeSnapshot();

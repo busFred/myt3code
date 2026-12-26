@@ -32,6 +32,7 @@ import {
   type ThemeAppearance,
   type ThemeHalves,
   type ThemePreferenceMode,
+  type ThemeDefinition,
 } from "../themePalette";
 
 type Theme = ThemePreference;
@@ -77,9 +78,22 @@ export function readSharedTheme() {
     customThemes: getCustomThemes()
       .filter((definition) => selected.has(definition.id))
       .map(
-        ({ css: _css, ...definition }) => JSON.parse(serializeThemeFile(definition)) as Schema.Json,
+        ({ css: _css, ...definition }) =>
+          // An empty one says there are none; versions before them leave the field out.
+          ({ workbench: {}, ...JSON.parse(serializeThemeFile(definition)) }) as Schema.Json,
       ),
   };
+}
+
+/** A version before the window's own colors dropped them: they stay as this app has them. */
+function withKnownWorkbench(definition: ThemeDefinition): ThemeDefinition {
+  const known = getCustomThemes().find(({ id }) => id === definition.id)?.workbench;
+  const workbench = Object.fromEntries(
+    Object.entries(known ?? {}).filter(
+      ([appearance]) => getThemeColorsForMode(definition, appearance as ThemeAppearance) !== null,
+    ),
+  );
+  return Object.keys(workbench).length === 0 ? definition : { ...definition, workbench };
 }
 
 function decodeSharedTheme(value: unknown) {
@@ -87,11 +101,11 @@ function decodeSharedTheme(value: unknown) {
   try {
     const { theme, halves } = value;
     const selected = new Set([theme, halves.light, halves.dark]);
-    const customThemes = value.customThemes.map((file) =>
-      parseThemeFile(
-        typeof file === "object" && file !== null ? { ...file, css: undefined } : file,
-      ),
-    );
+    const customThemes = value.customThemes.map((file) => {
+      if (typeof file !== "object" || file === null) return parseThemeFile(file);
+      const definition = parseThemeFile({ ...file, css: undefined });
+      return "workbench" in file ? definition : withKnownWorkbench(definition);
+    });
     if (
       customThemes.some((definition) => !selected.has(definition.id)) ||
       new Set(customThemes.map((definition) => definition.id)).size !== customThemes.length
