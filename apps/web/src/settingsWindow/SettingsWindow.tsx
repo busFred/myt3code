@@ -156,9 +156,12 @@ function useWindowKeysAndLinks() {
       else window.close();
     };
     window.addEventListener("keydown", onKeyDown);
+    let latest = 0;
     const stop = onSettingsGo(async (href) => {
+      const request = ++latest;
       const page = pageOfHref(href);
       if (page !== null) await preloadSettingsPage(page);
+      if (request !== latest) return;
       void router.navigate({ href }).then(() => {
         // Asked for the place it shows already, so no `PlaceShown` runs.
         if (router.state.location.href === shownHref) void window.desktopBridge?.ownPageReady?.();
