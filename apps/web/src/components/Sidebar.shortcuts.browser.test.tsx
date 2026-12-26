@@ -16,6 +16,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { AppRoot } from "~/AppRoot";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { MAIN_PANE_WINDOW } from "~/chatPaneLayout.logic";
 import { getRouter } from "~/router";
 
 // The socket is the only fake layer.
@@ -109,6 +110,7 @@ it("jumps in open tab order and closes only the selected chat in the VS Code lay
       threadRef: { environmentId: ENVIRONMENT_ID, threadId: first.id },
     },
     "pinned",
+    MAIN_PANE_WINDOW,
   );
   await vi.waitFor(() => expect(tabs()).toHaveLength(2));
   const press = (key: string) =>
