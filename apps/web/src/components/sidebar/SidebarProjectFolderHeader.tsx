@@ -27,6 +27,7 @@ import {
   resolveSidebarStatusDot,
   SidebarDottedIcon,
 } from "./SidebarStatusDot";
+import { SIDEBAR_BAND_CLASS_NAME, SIDEBAR_BAND_TINT_CLASS_NAME } from "./SidebarSectionLine";
 
 const PROJECT_DRAG_TYPE = "application/x-t3-project-folder";
 
@@ -166,24 +167,25 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
     <li
       data-testid="sidebar-project-folder"
       className={cn(
-        "group/project-folder relative list-none first:mt-0",
-        sessions ? "mt-px" : "mt-2",
+        "group/project-folder",
+        sessions ? SIDEBAR_BAND_CLASS_NAME : "relative mt-2 list-none first:mt-0",
       )}
     >
       <span
         aria-hidden
         className={cn(
-          "pointer-events-none absolute inset-0 rounded-(--control-radius)",
-          group.isScratch
+          "pointer-events-none absolute inset-0",
+          !sessions && "rounded-(--control-radius)",
+          group.isScratch && !sessions
             ? "border border-dashed border-sidebar-muted-foreground/50"
-            : rowColors
+            : rowColors && !group.isScratch
               ? cn(
                   "bg-current opacity-15",
                   projectIconColorClassName(
                     projectAccentColor([group, ...iconFallbacks], rowColors),
                   ),
                 )
-              : sessions && "bg-foreground/9 forced-colors:border",
+              : sessions && SIDEBAR_BAND_TINT_CLASS_NAME,
         )}
       />
       <SharedTooltipTrigger
@@ -242,8 +244,8 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
               );
             }}
             className={cn(
-              "relative flex w-full cursor-pointer [&[draggable=true]]:cursor-grab items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70",
-              sessions ? "h-7 gap-1.5 ps-1.5 pe-7" : "h-8",
+              "relative flex w-full cursor-pointer [&[draggable=true]]:cursor-grab items-center gap-2.5 px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-thread-move-over:bg-sidebar-row-hover data-thread-move-over:ring-1 data-thread-move-over:ring-inset data-thread-move-over:ring-primary/70",
+              sessions ? "h-7 gap-1.5 ps-1.5 pe-7" : "h-8 rounded-(--control-radius)",
             )}
           />
         }
@@ -328,7 +330,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
         className={cn(
           "absolute inset-y-0 flex items-center",
           sessions
-            ? "right-1"
+            ? "end-1"
             : "right-6 opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100",
         )}
       >

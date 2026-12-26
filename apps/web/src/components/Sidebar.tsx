@@ -103,6 +103,7 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+import type { ProjectIconColor } from "@t3tools/contracts/project";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 import { attachSidebarTree } from "../lib/sidebarTree";
 import {
@@ -351,6 +352,7 @@ import {
 } from "./sidebar/SidebarProjectsHeading";
 import { WorkspaceList } from "../workspaces/WorkspaceList";
 import { SidebarTaskList } from "./sidebar/SidebarTaskList";
+import { SidebarProjectLine, sidebarRowLineClassName } from "./sidebar/SidebarSectionLine";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -4584,6 +4586,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       // The tree row of the project folder this row sits in.
                       folderRow?: string,
                       needsYouKind?: NeedsYouKind,
+                      lastInProject?: boolean,
                     ) => {
                       const threadKey = scopedThreadKey(
                         scopeThreadRef(thread.environmentId, thread.id),
@@ -4626,6 +4629,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           lastInGroup={
                             outline?.collapsed === true || outline?.members.at(-1) === thread
                           }
+                          lastInProject={lastInProject}
                           followsGroupDrag={outline !== undefined && outline === draggedOutline}
                           dragInGroup={
                             dragState?.activeKey === threadKey && !isContextDrag
@@ -4822,7 +4826,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     ];
                     if (vscodeLayout && sidebarListItems.length === 0)
                       items.push(...projectsHeading);
-                    const renderGroupRow = (key: string) => {
+                    const rowsInProject = (rows: readonly SidebarListItem[]) => {
+                      const shown = rows.filter((row) => row.kind !== "thread" || !row.hidden);
+                      return shown.map((row, index) => ({ row, last: index === shown.length - 1 }));
+                    };
+                    const renderGroupRow = (
+                      key: string,
+                      inProject?: { color: ProjectIconColor | undefined; last: boolean },
+                    ) => {
                       const outline = groupOutlines.get(key);
                       if (!outline) return null;
                       const pinTargets = groupPinTargets(outline);
@@ -4831,6 +4842,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           key={outline.id}
                           outline={outline}
                           sessionRow={vscodeLayout}
+                          inProject={inProject}
                           tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
                           canEdit={canOperateThreads(outline.members)}
                           canSettle={canOperateThreads(outline.members, true)}
@@ -4957,12 +4969,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             />,
                           );
                           const rows = folderRows?.[index];
+                          const hasMoreRow = showMore || folder.canShowLess;
+                          const projectColor = folderColorByRow.get(folderRow);
                           if (rows) {
-                            for (const row of rows) {
-                              if (row.kind === "group") items.push(renderGroupRow(row.key));
-                              if (row.kind === "thread" && !row.hidden) {
+                            for (const { row, last: lastRow } of rowsInProject(rows)) {
+                              const last = lastRow && !hasMoreRow;
+                              if (row.kind === "group")
+                                items.push(renderGroupRow(row.key, { color: projectColor, last }));
+                              if (row.kind === "thread") {
                                 items.push(
-                                  renderThreadRow(threadByKey.get(row.key)!, "active", folderRow),
+                                  renderThreadRow(
+                                    threadByKey.get(row.key)!,
+                                    "active",
+                                    folderRow,
+                                    undefined,
+                                    last,
+                                  ),
                                 );
                               }
                             }
@@ -4971,12 +4993,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               items.push(renderThreadRow(thread, "active", folderRow));
                             }
                           }
-                          if (showMore || folder.canShowLess) {
+                          if (hasMoreRow) {
                             items.push(
                               <li
                                 key={`project-folder-more:${folder.group.projectKey}`}
-                                className="list-none"
+                                className={cn(
+                                  "list-none",
+                                  vscodeLayout && sidebarRowLineClassName("edge"),
+                                )}
                               >
+                                {vscodeLayout ? (
+                                  <SidebarProjectLine color={projectColor} last />
+                                ) : null}
                                 <button
                                   type="button"
                                   data-sidebar-row={`${folderRow}:more`}
@@ -4984,7 +5012,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                   onClick={() =>
                                     toggleProjectFolderShowAll(folder.group.projectKey)
                                   }
-                                  className={REVEAL_ROW_CLASS_NAME}
+                                  className={cn(
+                                    REVEAL_ROW_CLASS_NAME,
+                                    vscodeLayout && "h-7 rounded-none ps-7.5",
+                                  )}
                                 >
                                   <ChevronDownIcon
                                     aria-hidden
@@ -5219,15 +5250,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             )
                           }
                           renderFolder={(folder, section) =>
-                            rowsOf(folder.threads, section).map((row) => {
-                              if (row.kind === "group") return renderGroupRow(row.key);
-                              if (row.kind !== "thread" || row.hidden) return null;
-                              return renderThreadRow(
-                                threadByKey.get(row.key)!,
-                                section,
-                                folder.rowId,
-                              );
-                            })
+                            rowsInProject(rowsOf(folder.threads, section)).map(({ row, last }) =>
+                              row.kind === "group"
+                                ? renderGroupRow(row.key, { color: undefined, last })
+                                : row.kind === "thread"
+                                  ? renderThreadRow(
+                                      threadByKey.get(row.key)!,
+                                      section,
+                                      folder.rowId,
+                                      undefined,
+                                      last,
+                                    )
+                                  : null,
+                            )
                           }
                         />
                       </ThreadSectionsContext>

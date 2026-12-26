@@ -98,7 +98,7 @@ import {
 } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
-import { projectIconTintClassName, projectIconColorClassName } from "../../projectIconColors";
+import { projectIconTintClassName } from "../../projectIconColors";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import type { MessageResolver } from "../../i18n/messages";
@@ -175,7 +175,12 @@ import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 import { SESSION_ROW_START } from "./sessionRowStart";
-import { SECTION_SEPARATOR_CLASS_NAME, SidebarSectionLine } from "./SidebarSectionLine";
+import {
+  SECTION_SEPARATOR_CLASS_NAME,
+  SidebarSectionLine,
+  SidebarProjectLine,
+  sidebarRowLineClassName,
+} from "./SidebarSectionLine";
 import type { NeedsYouKind } from "./needsYou.logic";
 import {
   resolveSidebarStatusDot,
@@ -949,6 +954,8 @@ type SidebarThreadRowProps = {
   variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
   /** Outline rows: the last row ends the group's connector line. */
   lastInGroup?: boolean | undefined;
+  /** Nothing of its project follows it. Only a row in a project has this. */
+  lastInProject?: boolean | undefined;
   /** The heading of this row's group is being dragged, and the row moves with it. */
   followsGroupDrag?: boolean | undefined;
   /** While this row is dragged: whether the drop puts it in a group. Null when it is not dragged. */
@@ -2087,7 +2094,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
-  const inProjectFolder = props.sessionRow && props.navigationParent?.startsWith("folder:");
+  const inProjectFolder = props.sessionRow && props.lastInProject !== undefined;
   const inSection = props.sessionRow && props.navigationParent?.includes(":group:section:");
   const rowPlace = variant === "outline" ? "group" : rootRow ? "root" : "list";
   const nestedChats = props.SessionControls ? (
@@ -2165,27 +2172,33 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           props.sessionRow && "grid grid-cols-[minmax(0,1fr)]",
           inSection
             ? SECTION_SEPARATOR_CLASS_NAME
-            : props.sessionRow && "-mb-px border-b border-sidebar-border pb-px",
+            : props.sessionRow &&
+                sidebarRowLineClassName(
+                  outline && !props.lastInGroup
+                    ? "group"
+                    : inProjectFolder && !props.lastInProject
+                      ? "project"
+                      : "edge",
+                ),
           groupTint &&
             cn(
-              "isolate before:absolute before:inset-x-0 before:-top-px before:bottom-0 before:-z-10",
-              props.lastInGroup && "before:rounded-b-md",
+              "isolate before:absolute before:end-0 before:-z-10",
+              props.sessionRow
+                ? cn(
+                    "before:top-0 before:bottom-px",
+                    inProjectFolder ? "before:start-3.25" : "before:start-0",
+                  )
+                : cn(
+                    "before:start-0 before:-top-px before:bottom-0",
+                    props.lastInGroup && "before:rounded-b-md",
+                  ),
               projectIconTintClassName(groupTint),
             ),
           "data-[pin-lifted]:opacity-35",
         )}
       >
         {inProjectFolder ? (
-          <span
-            aria-hidden
-            className={cn(
-              // A border, as contrast themes drop backgrounds.
-              "pointer-events-none absolute inset-y-0 start-2.75 z-10 border-s-2",
-              props.projectColor
-                ? cn("border-current opacity-50", projectIconColorClassName(props.projectColor))
-                : "border-sidebar-border",
-            )}
-          />
+          <SidebarProjectLine color={props.projectColor} last={props.lastInProject === true} />
         ) : inSection ? (
           <SidebarSectionLine />
         ) : null}
@@ -2195,8 +2208,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute -top-px bottom-0 w-2",
-              props.sessionRow ? "start-5.5" : "start-3",
+              "pointer-events-none absolute w-2",
+              props.sessionRow
+                ? cn("start-5.5 top-0", props.lastInGroup ? "bottom-px" : "bottom-0")
+                : "start-3 -top-px bottom-0",
               "text-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}

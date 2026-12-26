@@ -344,6 +344,19 @@ grep -n '<WorkspacesDot />' apps/web/src/components/sidebar/SidebarProjectsHeadi
 grep -nE 'needs-you-header|"pinned-group"' apps/web/src/components/Sidebar.tsx
 ```
 
+**The headings in the list are bands without gaps:** Workspaces, projects and thread groups go from edge
+to edge, right under each other, with one line of 1 px between them and between a band and its rows, also
+in workspace windows. "No project" is a band like the others, without a dashed frame. Inside a project
+the lines between rows start at its vertical line, and in a thread group at the group's; the strip left of
+it stays plain. The line after a project's last row goes the whole width. Expect one line each:
+
+```bash
+grep -n 'SIDEBAR_BAND_CLASS_NAME =' apps/web/src/components/sidebar/SidebarSectionLine.tsx
+grep -n 'sessions ? SIDEBAR_BAND_CLASS_NAME' apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
+grep -n 'group.isScratch && !sessions' apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
+grep -n ': inProjectFolder && !props.lastInProject' apps/web/src/components/sidebar/SidebarThreadRow.tsx
+```
+
 **Pinned and waiting sessions** show the title over the full width, up to two lines, and below it one
 line with the project's icon and name, the dot and the time. Arrow or state icon and title stand in the
 columns of a project's row. No grip: the row itself is dragged, on touch after a hold. Over the list a

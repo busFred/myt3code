@@ -21,12 +21,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
 import { useLayoutEffect, useState } from "react";
-import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
-import { useUiStateStore } from "../../uiStateStore";
-import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
-import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectIconColor } from "@t3tools/contracts/project";
@@ -46,6 +41,11 @@ import {
 } from "lucide-react";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { useDeadlinePassed } from "../../hooks/useDeadline";
+import { useUiStateStore } from "../../uiStateStore";
+import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
+import { requestCustomSnooze } from "../customSnoozeDialogStore";
 import { ThreadGroupIcon } from "../ProjectFavicon";
 import { projectIconTintClassName } from "../../projectIconColors";
 import {
@@ -75,6 +75,7 @@ import {
   MenuSubPopup,
   MenuItemDetail,
 } from "../ui/menu";
+import { SidebarProjectLine, sidebarRowLineClassName } from "./SidebarSectionLine";
 
 type Thread = EnvironmentThreadShell;
 interface Outline {
@@ -269,10 +270,13 @@ export function SidebarThreadGroup(props: {
   newThreadDestinations: () => readonly ThreadGroupDestination[];
   onNewThread: (projectRef: ScopedProjectRef) => void;
   sessionRow: boolean;
+  /** The project it stands in, in a session list: the color of its line, and whether anything follows. */
+  inProject?: { color: ProjectIconColor | undefined; last: boolean } | undefined;
   tint: ProjectIconColor | undefined;
 }) {
   const gt = useGT();
   const { group, active, collapsed, members, id, section } = props.outline;
+  const { inProject } = props;
   const settled = section === "settled";
   const snoozed = section === "snoozed";
   const m = useMessages();
@@ -356,13 +360,23 @@ export function SidebarThreadGroup(props: {
       ref={setNodeRef}
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
-        "group/thread-group relative flex h-9 shrink-0 list-none items-center pt-1",
-        props.tint &&
-          cn(
-            "isolate before:absolute before:inset-x-0 before:top-1 before:bottom-0 before:-z-10 before:rounded-t-md",
-            collapsed && "before:rounded-b-md",
-            projectIconTintClassName(props.tint),
-          ),
+        "group/thread-group flex shrink-0 list-none items-center",
+        props.sessionRow
+          ? cn(
+              "isolate h-7.5 before:absolute before:end-0 before:top-0 before:bottom-px before:-z-10",
+              sidebarRowLineClassName(inProject && !inProject.last ? "project" : "edge"),
+              inProject ? "before:start-3.25" : "before:start-0",
+              props.tint ? projectIconTintClassName(props.tint) : "before:bg-foreground/9",
+            )
+          : cn(
+              "relative h-9 pt-1",
+              props.tint &&
+                cn(
+                  "isolate before:absolute before:inset-x-0 before:top-1 before:bottom-0 before:-z-10 before:rounded-t-md",
+                  collapsed && "before:rounded-b-md",
+                  projectIconTintClassName(props.tint),
+                ),
+            ),
         dragging && "z-20 rounded-md bg-sidebar shadow-lg",
       )}
       style={{
@@ -388,6 +402,7 @@ export function SidebarThreadGroup(props: {
         setMenuOpen(true);
       }}
     >
+      {inProject ? <SidebarProjectLine color={inProject.color} last={inProject.last} /> : null}
       <button
         type="button"
         data-sidebar-row={id}
@@ -399,9 +414,9 @@ export function SidebarThreadGroup(props: {
         onClick={props.onToggle}
         className={cn(
           // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
-          "flex h-full min-w-0 flex-1 cursor-pointer select-none items-center gap-2 rounded-md pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "flex h-full min-w-0 flex-1 cursor-pointer select-none items-center gap-2 pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           // Its arrow stands where those of the sessions beside it do.
-          props.sessionRow ? "ps-4.25" : "ps-1.5",
+          props.sessionRow ? "ps-4.25" : "rounded-md ps-1.5",
           active
             ? "text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
@@ -478,7 +493,8 @@ export function SidebarThreadGroup(props: {
         {/* Sits over the count, which hides while this shows. The open menu takes the hover. */}
         <span
           className={cn(
-            "absolute top-1 right-0.5 bottom-0 flex items-center opacity-0 group-any-hover/thread-group:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1",
+            "absolute right-0.5 bottom-0 flex items-center opacity-0 group-any-hover/thread-group:opacity-100 has-[:focus-visible]:opacity-100 any-pointer-coarse:opacity-100 sm:right-1",
+            props.sessionRow ? "top-0" : "top-1",
             menuOpen && "opacity-100",
           )}
         >

@@ -10,6 +10,7 @@ import {
   type SessionShelfPreferences,
   SessionShelfBar,
 } from "../components/sidebar/SidebarSessionShelves";
+import { SIDEBAR_BAND_CLASS_NAME } from "../components/sidebar/SidebarSectionLine";
 import { SESSION_ROW_START } from "../components/sidebar/sessionRowStart";
 import { cn } from "~/lib/utils";
 import { editWorkspace } from "./data";
@@ -78,14 +79,14 @@ export function UnreachableProjects({
 }) {
   const navigate = useNavigate();
   return projects.map(({ project, machine }) => (
-    <li key={`workspace-away:${project.key}`} className="mt-px list-none">
-      <div className="flex h-7 items-center gap-1.5 rounded-(--control-radius) bg-sidebar-muted-foreground/12 ps-6 pe-1.5 text-sm font-semibold text-sidebar-muted-foreground">
+    <li key={`workspace-away:${project.key}`} className={SIDEBAR_BAND_CLASS_NAME}>
+      <div className="flex h-7.25 items-center gap-1.5 border-b border-sidebar-border bg-sidebar-muted-foreground/12 ps-6 pe-1.5 text-sm font-semibold text-sidebar-muted-foreground">
         <AwayProjectIcon name={project.name} />
         <span className="min-w-0 flex-1 truncate" dir="auto">
           {project.name}
         </span>
       </div>
-      <div className="ms-2.75 flex items-center gap-2 border-s-2 border-b border-s-sidebar-muted-foreground/60 border-b-sidebar-border py-1.25 ps-4.25 pe-2.5 text-xs text-sidebar-muted-foreground">
+      <div className="ms-2.75 flex items-center gap-2 border-s-2 border-sidebar-muted-foreground/60 py-1.25 ps-4.25 pe-2.5 text-xs text-sidebar-muted-foreground">
         <span className="min-w-0 flex-1">
           {machine === null ? (
             <T>Not found any more</T>
