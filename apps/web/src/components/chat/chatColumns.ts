@@ -1,5 +1,6 @@
 import {
   CHAT_LINE_WIDTH_STEP,
+  LOWEST_CHAT_MIN_LINE_WIDTH,
   MAX_CHAT_COLUMNS,
   MAX_CHAT_LINE_WIDTH,
   MIN_CHAT_LINE_WIDTH,
@@ -7,17 +8,14 @@ import {
 } from "@t3tools/contracts/settings";
 
 export const CHAT_COLUMN_GAP = 24;
-/** Shorter lines hold two or three words, so even a chat that keeps its columns drops one here. */
-const SHORTEST_KEPT_LINE_WIDTH = 20;
-
 export interface ChatColumnsRequest {
   readonly columns: number;
   readonly fit: boolean;
   /** Null follows the chat width setting. */
   readonly lineWidth: number | null;
   /**
-   * Characters per line below which columns do not fit, unless the chat keeps them. A narrower line
-   * width asked for wins.
+   * Characters per line below which columns do not fit. A chat that keeps its columns goes down to
+   * the lowest value of this setting instead. A narrower line width asked for wins.
    */
   readonly minLineWidth: number;
   readonly whenNarrow: ChatColumnsWhenNarrow;
@@ -75,7 +73,7 @@ export function resolveChatColumns({
     );
   const lineWidth = requestedLineWidth(request, charWidth, presetWidth);
   const shortest = Math.min(
-    request.whenNarrow === "keep" ? SHORTEST_KEPT_LINE_WIDTH : request.minLineWidth,
+    request.whenNarrow === "keep" ? LOWEST_CHAT_MIN_LINE_WIDTH : request.minLineWidth,
     lineWidth,
   );
   const maxCount = fitting(shortest);

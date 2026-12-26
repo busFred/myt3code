@@ -209,5 +209,9 @@ it("drops a chat column rather than draw lines shorter than the fewest character
   expect(columns(1300, 50, 80, "one")).toEqual([3, 55]);
   // A chat that keeps its columns draws shorter lines, as long as they still hold words.
   expect(columns(1000, 70, 80, "keep")).toEqual([3, 45]);
-  expect(columns(400, 70, 80, "keep")).toEqual([2, 25]);
+  // Three columns of 40 characters take 888 pixels here, two take 584. Dragging a border passes
+  // each limit once, both ways.
+  const kept = (available: number) => columns(available, 70, 80, "keep")[0];
+  expect([888, 887, 584, 583].map(kept)).toEqual([3, 2, 2, 1]);
+  expect([583, 584, 887, 888].map(kept)).toEqual([1, 2, 2, 3]);
 });

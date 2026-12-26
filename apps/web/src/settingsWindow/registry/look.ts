@@ -213,7 +213,9 @@ export const LOOK_GROUP = {
             {
               id: "chat-columns-narrow",
               name: msg("When there isn't enough room"),
-              help: msg("For example when you make the window smaller."),
+              help: msg(
+                "For example when you make the window smaller. With several columns, a line is never shorter than 40 characters.",
+              ),
               differs: "computer",
             },
             {

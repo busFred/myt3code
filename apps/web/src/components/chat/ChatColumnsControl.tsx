@@ -4,7 +4,7 @@ import {
   MIN_CHAT_LINE_WIDTH,
   type ChatColumnsButtonScope,
 } from "@t3tools/contracts/settings";
-import { T, useGT } from "gt-react";
+import { part, plural, T, useGT } from "gt-react";
 import { Columns2Icon, MinusIcon, PlusIcon } from "lucide-react";
 import { type CSSProperties, type ReactNode, useState } from "react";
 
@@ -55,7 +55,7 @@ export function ChatColumnsControl() {
   if (!columns || chatKey === "") return null;
   const { count, maxCount, chars, maxChars, request } = columns;
   // A pane with room for one narrow column, such as a phone's, leaves nothing to choose.
-  if (maxCount === 1 && maxChars <= MIN_CHAT_LINE_WIDTH) return null;
+  if (maxCount === 1 && maxChars <= MIN_CHAT_LINE_WIDTH && !(request.columns > 1)) return null;
 
   const scope = pickedScope ?? defaultScope;
   const change = (next: { readonly columns?: number; readonly lineWidth?: number }) => {
@@ -79,6 +79,12 @@ export function ChatColumnsControl() {
     (MAX_CHAT_LINE_WIDTH - MIN_CHAT_LINE_WIDTH);
   const missing = !request.fit && request.columns > count;
   const label = gt`Columns and line width`;
+  const hint = missing
+    ? gt`${{ asked: request.columns }} columns, ${plural(
+        { count },
+        { one: part`${{ count }} fits here`, other: part`${{ count }} fit here` },
+      )}`
+    : label;
 
   return (
     <div className="ms-auto flex shrink-0 items-center" data-composer-context-control>
@@ -91,15 +97,15 @@ export function ChatColumnsControl() {
                   type="button"
                   size="xs"
                   variant="ghost-muted"
-                  aria-label={`${label}: ${count} × ${chars}`}
+                  aria-label={`${hint}: ${count} × ${chars}`}
                 />
               }
             />
           }
-          label={label}
+          label={hint}
         >
           <Columns2Icon aria-hidden />
-          <span className="tabular-nums">
+          <span className="tabular-nums group-data-[compact]/composer-context:@max-[15rem]/composer-surface:hidden">
             {count} × {chars}
           </span>
         </SharedTooltipTrigger>

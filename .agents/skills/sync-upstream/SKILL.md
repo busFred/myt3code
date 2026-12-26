@@ -492,6 +492,8 @@ vp test run apps/web/src/projectIdentity.test.ts
 ```
 
 **Message columns** stay when a chat gets narrow, and the columns button changes only its own tab.
+A column has at least 40 characters (`LOWEST_CHAT_MIN_LINE_WIDTH`): below that a chat shows one column
+fewer at a time, and they come back by themselves. The number the owner asked for is never overwritten.
 Expect `"keep"` and `"tab"` as the defaults, and passing tests:
 
 ```bash
