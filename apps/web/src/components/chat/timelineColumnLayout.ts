@@ -10,7 +10,7 @@ export const LINE_LEADING_PX = 3;
 const MAX_LINE_REST_PX = SEAM_OVERLAP_PX - LINE_LEADING_PX;
 /** Of a column: how high a block may be beside other columns, and how high a gap it may leave. */
 export const MAX_BLOCK_SHARE = 0.5;
-export const MAX_GAP_SHARE = MAX_BLOCK_SHARE / 2;
+const MAX_GAP_SHARE = MAX_BLOCK_SHARE / 2;
 /** How far past its middle a block goes before it changes its column. */
 const BLOCK_SLACK_PX = 24;
 

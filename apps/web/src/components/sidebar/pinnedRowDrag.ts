@@ -12,7 +12,7 @@ const SCROLL_EDGE_PX = 32;
 const SCROLL_STEP_PX = 10;
 
 /** The pinned row whose place a drag to `y` takes, and where the line shows. Null: no change. */
-export function pinnedDropAt(
+function pinnedDropAt(
   rows: ReadonlyArray<{ readonly key: string; readonly top: number; readonly bottom: number }>,
   key: string,
   y: number,

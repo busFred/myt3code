@@ -468,7 +468,7 @@ on. Expect passing tests and three lines:
 
 ```bash
 vp test run apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts apps/server/src/orchestration-v2/ThreadMessageIntake.test.ts
-grep -n 'onPasteOutside(event.clipboardData)' apps/web/src/components/chat/QuestionCardDialog.tsx
+grep -n 'onPasteOutside(event.clipboardData' apps/web/src/components/chat/QuestionCardDialog.tsx
 grep -n 'createPortal(composerSurface, answerSlot)' apps/web/src/components/chat/ChatComposer.tsx
 grep -n 'ref={onAnswerSlot}' apps/web/src/components/chat/QuestionCardDialog.tsx
 ```
@@ -584,7 +584,7 @@ size, fades or moves the chat, and nothing opens on touch or over a page, whose 
 is always visible. Expect every file that shows such a picture:
 
 ```bash
-rg -l 'hoverPreviewProps|setHoverPreviewSource' apps/web/src/components/chat
+git grep -lE 'hoverPreviewProps|setHoverPreviewSource' -- apps/web/src/components/chat
 ```
 
 **The message box stays in order in a narrow group,** measured by its own width, not the window's.

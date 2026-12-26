@@ -69,7 +69,7 @@ interface ColumnWindow {
  * The column that runs a page at `top` to `bottom`: the one that shows most of it, or `current`
  * until another shows clearly more. The first window is the list's, then column 0 and on.
  */
-export function columnShowingMost(
+function columnShowingMost(
   { top, bottom }: ColumnWindow,
   windows: ReadonlyArray<ColumnWindow>,
   current = LIST_COLUMN,
