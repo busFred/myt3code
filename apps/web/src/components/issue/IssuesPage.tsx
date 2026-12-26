@@ -47,7 +47,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { IssueDetailPanel } from "~/components/issue/IssueDetailPanel";
 import { IssueRow, type IssueRowTarget } from "~/components/issue/IssueRow";
@@ -70,13 +69,8 @@ import {
   PullRequestSearchInput,
   type PullRequestFilterOption,
 } from "~/components/pullRequest/PullRequestListFilters";
-import { type MessageResolver, type Unresolved } from "~/i18n/messages";
-import { resolveFilterOptions } from "../pullRequest/pullRequestListOptions";
-import { IssueFiltersMenu } from "./IssueListFilterPickers";
-import { issueFilterProjects, issueListTargets, issueProjectKeys } from "./issuesSearch.logic";
-import { ISSUE_SAVED_VIEWS } from "./issueSavedViews";
+import type { MessageResolver, Unresolved } from "~/i18n/messages";
 import { SavedViewsMenu } from "~/components/SavedViewsMenu";
-import { PullRequestCompactFilterMenu } from "../pullRequest/PullRequestCompactFilterMenu";
 import { PullRequestsUnavailableState } from "~/components/pullRequest/PullRequestsUnavailableState";
 import { RightPanelTabs, type RightPanelTabsHandle } from "~/components/RightPanelTabs";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
@@ -118,13 +112,19 @@ import {
 import { useAtomCommand } from "~/state/use-atom-command";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useProjects } from "~/state/entities";
-import { useEnvironments, useIssuesSupported } from "~/state/environments";
+import { useEnvironments, useIssuesSupported, usePrimaryEnvironmentId } from "~/state/environments";
 import { issueEnvironment, useIssueList } from "~/state/issues";
 import { readPagePanelRef } from "~/state/pagePanel";
 import { environmentSummaries } from "~/state/presentation";
 import { useDebouncedValue } from "~/state/queries";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "~/components/chat/composerFocusRedirect";
+import { filterChoices } from "~/workspaces/projectRows";
+import { resolveFilterOptions } from "../pullRequest/pullRequestListOptions";
+import { IssueFiltersMenu } from "./IssueListFilterPickers";
+import { issueFilterProjects, issueListTargets, issueProjectKeys } from "./issuesSearch.logic";
+import { ISSUE_SAVED_VIEWS } from "./issueSavedViews";
+import { PullRequestCompactFilterMenu } from "../pullRequest/PullRequestCompactFilterMenu";
 
 export interface IssuesSearch extends IssueListPreferences {
   readonly selectedEnvironmentId?: EnvironmentId | undefined;
@@ -222,6 +222,7 @@ export function IssuesPage() {
   const search = useSearch({ from: "/_chat/issues" });
   const { environments } = useEnvironments();
   const projects = useProjects();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const issuesSupported = useIssuesSupported();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
 
@@ -229,13 +230,16 @@ export function IssuesPage() {
     (environment) => environment.serverConfig?.environment.capabilities.issues === true,
   );
   const environmentLabels = new Map(environments.map((e) => [e.environmentId, e.label] as const));
-  const filterProjects = issueFilterProjects(
-    projects.filter((project) =>
-      capableEnvironments.some((e) => e.environmentId === project.environmentId),
-    ),
-    environmentLabels,
+  const issueProjects = projects.filter((project) =>
+    capableEnvironments.some((e) => e.environmentId === project.environmentId),
   );
+  const filterProjects = issueFilterProjects(issueProjects, environmentLabels);
   const hiddenProjects = issueProjectKeys(search.hideProjects);
+  const projectChoices = filterChoices(issueProjects, (project) =>
+    project.environmentId === primaryEnvironmentId ? 0 : 1,
+  );
+  const isHidden = ({ copies }: (typeof projectChoices)[number]) =>
+    copies.every((copy) => hiddenProjects.has(pullRequestProjectKey(copy)));
 
   const debouncedQuery = useDebouncedValue(search.q ?? "", 300);
   const listInput: IssueListInput = {
@@ -857,9 +861,27 @@ export function IssuesPage() {
                   onLabels={(label) => updateSearch({ label })}
                   assignee={search.assignee}
                   onAssignee={(assignee) => updateSearch({ assignee })}
-                  projects={filterProjects}
-                  hiddenProjects={hiddenProjects}
-                  onHiddenProjects={(hideProjects) => updateSearch({ hideProjects })}
+                  projects={issueFilterProjects(
+                    projectChoices.map(({ project }) => project),
+                    environmentLabels,
+                  )}
+                  hiddenProjects={
+                    new Set(
+                      projectChoices
+                        .filter(isHidden)
+                        .map(({ project }) => pullRequestProjectKey(project)),
+                    )
+                  }
+                  onHiddenProjects={(hidden) => {
+                    const keys = issueProjectKeys(hidden);
+                    updateSearch({
+                      hideProjects: projectChoices
+                        .filter(({ project }) => keys.has(pullRequestProjectKey(project)))
+                        .flatMap(({ copies }) =>
+                          copies.map((copy) => [copy.environmentId, copy.id] as const),
+                        ),
+                    });
+                  }}
                 />
                 <SavedViewsMenu
                   kind={ISSUE_SAVED_VIEWS}

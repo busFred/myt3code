@@ -1,10 +1,9 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
-
 import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
 import { projectChanges, workspaceMembership, workspaceProjectsOf } from "./members";
-import { awayRows, projectRows } from "./projectRows";
+import { awayRows, projectRows, filterChoices, onePerProject } from "./projectRows";
 import type { WorkspaceProject } from "./types";
 
 const HERE = EnvironmentId.make("here");
@@ -136,4 +135,35 @@ it("covers a copy that is added later, but not another project of that name", ()
   const other = project("app", LAPTOP, "github.com/them/app");
   const { has } = workspaceMembership({ projects: entryOf(app) }, [app, other, goneApp]);
   expect([app, other, goneApp].map(has)).toEqual([true, false, false]);
+});
+
+it("offers a project once in a picker, with every copy behind it", () => {
+  const other = project("app", SERVER, "github.com/else/app", "else-app");
+  const all = [goneApp, app, appOnLaptop, other];
+  const groups = buildSidebarProjectSnapshots({
+    projects: all,
+    settings: { sidebarProjectGroupingMode: "separate", sidebarProjectGroupingOverrides: {} },
+    primaryEnvironmentId: HERE,
+    resolveEnvironmentLabel: label,
+  });
+  const picked = onePerProject(groups, all).map(({ displayName, memberProjects }) => [
+    displayName,
+    memberProjects.map(({ id }) => id).toSorted(),
+  ]);
+  // The copy without a repository could be either project, so it is neither.
+  expect(picked).toHaveLength(3);
+  expect(picked).toContainEqual(["app · me", [app.id, appOnLaptop.id].toSorted()]);
+  expect(picked).toContainEqual(["app · else", [other.id]]);
+});
+
+it("filters by one copy of a project, but keeps two folders on one machine apart", () => {
+  const choices = (projects: ReadonlyArray<EnvironmentProject>) =>
+    filterChoices(projects, ({ environmentId }) => (environmentId === LAPTOP ? 0 : 1)).map(
+      ({ project, copies }) => [project.id, copies.length],
+    );
+  expect(choices([app, appOnLaptop])).toEqual([[appOnLaptop.id, 2]]);
+  expect(choices([app, project("app", HERE, APP, "second")])).toEqual([
+    [app.id, 1],
+    ["second", 1],
+  ]);
 });

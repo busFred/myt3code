@@ -1,18 +1,15 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { DraftId } from "~/composerDraftStore";
-import { useComposerDraftStore } from "~/composerDraftStore";
+import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { EnvironmentMachineKind, ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
-import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import { T, useGT, Var } from "gt-react";
-import { FolderPlusIcon, ListTreeIcon } from "lucide-react";
+import { T, useGT, Var, useMessages } from "gt-react";
+import { FolderPlusIcon, ListTreeIcon, ChevronRightIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
-
 import { openCommandPalette } from "~/commandPaletteBus";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { primaryServerKeybindingsAtom } from "~/state/server";
@@ -34,13 +31,13 @@ import {
 } from "@t3tools/client-runtime/state/project-grouping";
 import {
   buildSidebarProjectPickerEntries,
-  projectGroupsSpanEnvironments,
   type SidebarProjectPickerEntry,
   type SidebarProjectSnapshot,
 } from "~/sidebarProjectGrouping";
 import { useProjects } from "~/state/entities";
-import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
-import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
+import { useEnvironments } from "~/state/environments";
+import { onePerProject } from "~/workspaces/projectRows";
+import { type ProjectMachine, useProjectMachines } from "~/workspaces/useProjectMachines";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
 import { useSortedProjectGroups } from "../CommandPaletteLookups";
@@ -59,6 +56,7 @@ import { InlineButton } from "../ui/button";
 import { DraftProjectName } from "./DraftProjectName";
 import { DraftHeroProjectHeading } from "./DraftHeroProjectHeading";
 import { TriageDraftHero } from "./TriageDraftHero";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 
 const ADD_PROJECT_VALUE = "add-project";
 
@@ -81,10 +79,10 @@ export function DraftHeroHeadline({
   activeProjectTitle,
 }: DraftHeroHeadlineProps) {
   const gt = useGT();
+  const messages = useMessages();
   const projects = useProjects();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const { environments } = useEnvironments();
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
   // A boolean, so typing in a draft does not re-render the hero.
   const isTriageDraftPrompt = useComposerDraftStore((store) =>
     draftId ? isTriagePrompt(store.getComposerDraft(draftId)?.prompt ?? "") : false,
@@ -105,21 +103,11 @@ export function DraftHeroHeadline({
     environments.map((environment) => [environment.environmentId, environment.label] as const),
   );
   const projectGroups = useSortedProjectGroups(environmentLabelById);
-  const pickableGroups = pickableProjectGroups(projectGroups);
-  const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
-  const environmentMachineById = new Map(
-    environments.map(
-      (environment) =>
-        [
-          environment.environmentId,
-          resolveEnvironmentMachineKind(environment.serverConfig),
-        ] as const,
-    ),
-  );
+  const pickableGroups = onePerProject(pickableProjectGroups(projectGroups), projects, messages);
   const activeProjectGroup =
     activeProjectRef === null
       ? null
-      : (projectGroups.find((group) =>
+      : (pickableGroups.find((group) =>
           group.memberProjectRefs.some(
             (projectRef) => scopedProjectKey(projectRef) === scopedProjectKey(activeProjectRef),
           ),
@@ -158,16 +146,28 @@ export function DraftHeroHeadline({
       ? `${session.environmentId}:${session.projectId}:${session.logicalProjectKey}`
       : null;
   };
-  const selectProject = (project: (typeof projects)[number]) => {
+  const selectProject = (project: (typeof projects)[number], onThisMachine = false) => {
     if (!draftId) {
       return;
     }
+    // The user named the machine, so load balancing must not send the thread to another one.
+    const pinMachine = (id: DraftId) => {
+      if (!onThisMachine) return;
+      useComposerDraftStore.getState().setDraftThreadContext(id, {
+        environmentSelection: "manual",
+        loadBalancedEnvironmentId: null,
+      });
+    };
     pendingScratchRef.current = null;
     if (!moveDraftToProject(draftId, project)) {
       const projectRef = scopeProjectRef(project.environmentId, project.id);
       const group = useComposerDraftStore.getState().getDraftSession(draftId)?.group;
-      return group ? openProjectDraft(projectRef, { group }) : openProjectDraft(projectRef);
+      return openProjectDraft(projectRef, group ? { group } : undefined).then((opened) => {
+        if (opened) pinMachine(opened.draftId);
+        return opened;
+      });
     }
+    pinMachine(draftId);
   };
   const startScratch = async (): Promise<boolean> => {
     if (scratchTargetEnvironmentId === null || isScratchDraft) {
@@ -192,9 +192,6 @@ export function DraftHeroHeadline({
       activeProjectKey={activeProjectKey}
       resolvedProjectTitle={resolvedProjectTitle}
       isScratchDraft={isScratchDraft}
-      showProjectEnvironments={showProjectEnvironments}
-      primaryEnvironmentId={primaryEnvironmentId}
-      environmentMachineById={environmentMachineById}
       keybindings={keybindings}
       scratchWorkspaceRootFor={scratchWorkspaceRootFor}
       onSelectProject={selectProject}
@@ -289,9 +286,6 @@ function DraftHeroProjectPicker({
   activeProjectKey,
   resolvedProjectTitle,
   isScratchDraft,
-  showProjectEnvironments,
-  primaryEnvironmentId,
-  environmentMachineById,
   keybindings,
   scratchWorkspaceRootFor,
   onSelectProject,
@@ -302,12 +296,9 @@ function DraftHeroProjectPicker({
   readonly activeProjectKey: string;
   readonly resolvedProjectTitle: string | null;
   readonly isScratchDraft: boolean;
-  readonly showProjectEnvironments: boolean;
-  readonly primaryEnvironmentId: EnvironmentId | null;
-  readonly environmentMachineById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
   readonly keybindings: ResolvedKeybindingsConfig;
   readonly scratchWorkspaceRootFor: (environmentId: EnvironmentId) => string | null;
-  readonly onSelectProject: (project: EnvironmentProject) => void;
+  readonly onSelectProject: (project: EnvironmentProject, onThisMachine: boolean) => void;
   readonly onOpenAddProject: () => void;
 }) {
   const gt = useGT();
@@ -318,6 +309,9 @@ function DraftHeroProjectPicker({
   const [popupMounted, setPopupMounted] = useState(false);
   const hasPopupContent = pickerOpen || popupMounted;
   const [pickerQuery, setPickerQuery] = useState("");
+  const listProjectMachines = useProjectMachines();
+  // The project whose machines the list asks for, after a project on several was picked.
+  const [askingKey, setAskingKey] = useState<string | null>(null);
   const baseFilter = ComboboxPrimitive.useFilter();
   const combobox = useVirtualizedCombobox();
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
@@ -346,7 +340,23 @@ function DraftHeroProjectPicker({
       : EMPTY_STRING_LIST;
 
   // Pinning from a row keeps rows in place while the picker is open.
-  const orderedKeys = useOrderWhileOpen(baseKeys, identityKey, hasPopupContent);
+  const orderedProjectKeys = useOrderWhileOpen(baseKeys, identityKey, hasPopupContent);
+  const machinesFor = (key: string | null) => {
+    const group = key === null ? undefined : projectEntryByKey.get(key)?.group;
+    return group === undefined
+      ? []
+      : listProjectMachines(group, activeProjectRef?.environmentId ?? null);
+  };
+  const isOnSeveral = (key: string) =>
+    new Set(machinesFor(key).map(({ project }) => project.environmentId)).size > 1;
+  const machineByKey: ReadonlyMap<string, ProjectMachine> = new Map(
+    machinesFor(askingKey).map((machine) => [
+      `${machine.project.environmentId}:${machine.project.id}`,
+      machine,
+    ]),
+  );
+  const isAsking = machineByKey.size > 0;
+  const orderedKeys = isAsking ? [...machineByKey.keys()] : orderedProjectKeys;
 
   const pickerSearch = hasPopupContent ? pickerQuery.trim().normalize("NFC") : "";
   const filteredKeys =
@@ -354,16 +364,20 @@ function DraftHeroProjectPicker({
       ? orderedKeys
       : orderedKeys.filter((key) => {
           if (key === ADD_PROJECT_VALUE) return false;
-          const entry = projectEntryByKey.get(key);
-          return (
-            entry !== undefined &&
-            baseFilter.contains(entry.group.displayName.normalize("NFC"), pickerSearch)
-          );
+          const machine = machineByKey.get(key);
+          const names =
+            machine === undefined
+              ? [
+                  projectEntryByKey.get(key)?.group.displayName ?? "",
+                  ...machinesFor(key).map(({ label }) => label),
+                ]
+              : [machine.label, machine.folder];
+          return names.some((name) => baseFilter.contains(name.normalize("NFC"), pickerSearch));
         });
   const labelForKey = (key: string) =>
     key === ADD_PROJECT_VALUE
       ? gt`Add project`
-      : (projectEntryByKey.get(key)?.group.displayName ?? key);
+      : (machineByKey.get(key)?.label ?? projectEntryByKey.get(key)?.group.displayName ?? key);
   const selectedKey =
     activeProjectKey.length > 0 && orderedKeys.includes(activeProjectKey) ? activeProjectKey : null;
   const initialSelectedIndex =
@@ -373,6 +387,9 @@ function DraftHeroProjectPicker({
     : null;
 
   const commitSelection = (key: string) => {
+    // The list stays open for its machines; see onOpenChange.
+    if (!isAsking && isOnSeveral(key)) return;
+    const machine = machineByKey.get(key);
     setPickerOpen(false);
     setPickerQuery("");
     combobox.clearHighlight();
@@ -380,17 +397,19 @@ function DraftHeroProjectPicker({
       onOpenAddProject();
       return;
     }
+    if (machine !== undefined) {
+      onSelectProject(machine.project, true);
+      return;
+    }
     const entry = projectEntryByKey.get(key);
     if (!entry || key === activeProjectKey) {
       return;
     }
-    onSelectProject(readNewThreadProject(entry.targetProject));
+    onSelectProject(readNewThreadProject(entry.targetProject), false);
   };
 
   const listExtraData = {
-    showProjectEnvironments,
-    primaryEnvironmentId,
-    environmentMachineById,
+    askingKey,
     pinShortcutLabel,
     pickableGroups,
   };
@@ -406,14 +425,24 @@ function DraftHeroProjectPicker({
       onItemHighlighted={(key, eventDetails) => {
         combobox.onItemHighlighted(pickerOpen, key, eventDetails);
       }}
-      onOpenChange={(open) => {
+      onOpenChange={(open, details) => {
+        // Picking the project the draft already has changes no value, so the press decides.
+        const pressed = details.reason === "item-press" ? combobox.getHighlightedKey() : null;
+        if (!open && !isAsking && pressed != null && isOnSeveral(pressed)) {
+          details.cancel();
+          setAskingKey(pressed);
+          setPickerQuery("");
+          return;
+        }
         setPickerOpen(open);
         if (open) setPopupMounted(true);
         setPickerQuery("");
         if (!open) combobox.clearHighlight();
       }}
       onOpenChangeComplete={(open) => {
-        if (!open) setPopupMounted(false);
+        if (open) return;
+        setPopupMounted(false);
+        setAskingKey(null);
       }}
       value={selectedKey}
       onValueChange={(key) => {
@@ -447,12 +476,17 @@ function DraftHeroProjectPicker({
         render={<TooltipScrollDismissArea holdPositionOnExit />}
       >
         <ComboboxSearchInput
-          aria-label={gt`Search projects`}
-          placeholder={gt`Search projects...`}
+          aria-label={isAsking ? gt`Search machines` : gt`Search projects`}
+          placeholder={isAsking ? gt`On which machine?` : gt`Search projects...`}
           value={pickerQuery}
           onChange={(event) => setPickerQuery(event.target.value)}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (isAsking && event.key === "Backspace" && pickerQuery === "") {
+              event.preventDefault();
+              setAskingKey(null);
+              return;
+            }
             const highlighted = combobox.getHighlightedKey();
             const group = highlighted ? projectEntryByKey.get(highlighted)?.group : undefined;
             if (group && canPinProjectGroup(group) && isProjectPinShortcut(event, keybindings)) {
@@ -473,9 +507,11 @@ function DraftHeroProjectPicker({
           searchQuery={pickerQuery}
           renderItem={(key, index) => {
             const label = labelForKey(key);
-            const entry = projectEntryByKey.get(key);
+            const entry = isAsking ? undefined : projectEntryByKey.get(key);
+            const machine = machineByKey.get(key);
             return (
               <ComboboxItem
+                disabled={machine?.connected === false}
                 key={key}
                 index={index}
                 aria-posinset={index + 1}
@@ -485,6 +521,12 @@ function DraftHeroProjectPicker({
               >
                 {key === ADD_PROJECT_VALUE ? (
                   <FolderPlusIcon className="size-4 shrink-0" />
+                ) : machine ? (
+                  <EnvironmentMachineIcon
+                    aria-hidden
+                    kind={machine.kind}
+                    className="size-4 shrink-0"
+                  />
                 ) : entry ? (
                   <ProjectFavicon
                     project={entry.group}
@@ -507,12 +549,16 @@ function DraftHeroProjectPicker({
                     onToggle={() => toggleProjectGroupPin(entry.group)}
                   />
                 ) : null}
-                {entry && showProjectEnvironments ? (
-                  <ProjectEnvironmentBadge
-                    group={entry.group}
-                    primaryEnvironmentId={primaryEnvironmentId}
-                    machineByEnvironmentId={environmentMachineById}
+                {entry && isOnSeveral(key) ? (
+                  <ChevronRightIcon
+                    aria-hidden
+                    className="size-3.5 shrink-0 text-muted-foreground"
                   />
+                ) : null}
+                {machine ? (
+                  <span className="max-w-1/2 shrink-0 truncate text-xs text-muted-foreground">
+                    {machine.connected ? machine.folder : gt`not connected`}
+                  </span>
                 ) : null}
               </ComboboxItem>
             );

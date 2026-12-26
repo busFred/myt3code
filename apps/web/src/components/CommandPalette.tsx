@@ -86,6 +86,7 @@ import {
   UserPlusIcon,
   WorkflowIcon,
   ArchiveIcon,
+  PlusIcon,
 } from "lucide-react";
 import {
   useDeferredValue,
@@ -268,6 +269,7 @@ import {
 import {
   buildNewThreadInProjectItems,
   buildProjectSearchItems,
+  buildProjectMachineItems,
 } from "./CommandPaletteProjectItems";
 import {
   CommandPaletteSubmitButton,
@@ -316,6 +318,9 @@ import { useCommandPaletteProjectScriptItem } from "./CommandPaletteProjectScrip
 import { OwnerWindowContext, useOwnerWindow } from "../lib/ownerWindow";
 import { PortalContainerContext } from "./ui/portal-container";
 import { addProjectToWorkspace } from "../workspaces/join";
+import { onePerProject } from "../workspaces/projectRows";
+import { type ProjectMachine, useProjectMachines } from "../workspaces/useProjectMachines";
+import { openAddProjectToMachine } from "./AddProjectToMachineDialog";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
@@ -855,7 +860,7 @@ function OpenCommandPaletteDialog(props: {
     ),
   );
   const projectPickerEntries = buildSidebarProjectPickerEntries({
-    groups: pickableProjectGroups(projectGroups),
+    groups: onePerProject(pickableProjectGroups(projectGroups), projects, messages),
     preferredProjectRef: contextualProjectRef,
     hasReadyProvider: ({ environmentId, id }) => {
       const providers = providersByEnvironment.get(environmentId);
@@ -877,6 +882,7 @@ function OpenCommandPaletteDialog(props: {
       group,
     ]),
   );
+  const listProjectMachines = useProjectMachines();
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
   // A row's target record can change when another machine's copy loads, so the kept
   // order follows the project group instead.
@@ -1175,6 +1181,85 @@ function OpenCommandPaletteDialog(props: {
     await handleNewThread(scopeProjectRef(project.environmentId, project.id));
   };
 
+  const machinesOf = (project: CommandPaletteProject) =>
+    listProjectMachines(
+      projectGroupByTargetKey.get(`${project.environmentId}:${project.id}`) ?? {
+        memberProjects: [],
+      },
+      contextualProjectRef?.environmentId ?? null,
+    );
+  // The user named the machine, so load balancing must not send the thread to another one.
+  const startThreadOn = async (projectRef: ScopedProjectRef) => {
+    const opened = await handleNewThread(projectRef);
+    if (opened) {
+      useComposerDraftStore.getState().setDraftThreadContext(opened.draftId, {
+        environmentSelection: "manual",
+        loadBalancedEnvironmentId: null,
+      });
+    }
+  };
+  const projectMachinesView = (
+    project: CommandPaletteProject,
+    machines: ReadonlyArray<ProjectMachine>,
+  ): CommandPaletteView => {
+    const source = machines.find(
+      (machine) => machine.connected && machine.project.repositoryIdentity != null,
+    )?.project;
+    return {
+      addonIcon: <SquarePenIcon className={ADDON_ICON_CLASS} />,
+      groups: [
+        {
+          value: "new-thread-on",
+          label: gt`${{ project: project.displayName }}: on which machine?`,
+          items: [
+            ...buildProjectMachineItems({
+              machines,
+              notConnected: gt`not connected`,
+              run: (copy) => startThreadOn(scopeProjectRef(copy.environmentId, copy.id)),
+            }),
+            ...(source === undefined
+              ? []
+              : [
+                  {
+                    kind: "action" as const,
+                    value: "action:add-project-to-machine",
+                    searchTerms: ["add", "clone", "another machine"],
+                    title: gt`Add it to another machine…`,
+                    icon: <PlusIcon className={ITEM_ICON_CLASS} />,
+                    run: async () =>
+                      openAddProjectToMachine({
+                        projectRef: scopeProjectRef(source.environmentId, source.id),
+                        targetEnvironmentId: null,
+                        onReady: (target) => void startThreadOn(target),
+                      }),
+                  },
+                ]),
+          ],
+        },
+      ],
+    };
+  };
+
+  const pushPaletteView = useStableCallback((view: CommandPaletteView): void => {
+    viewGeneration.current += 1;
+    browseNavigation.invalidate();
+    setPendingBrowseItemValue(null);
+    dispatchSearch({ type: "push", view });
+    highlightClearedRef.current = true;
+    setHighlightedItemValue(null);
+  });
+
+  // The machine at hand is highlighted, so Enter twice starts the thread there.
+  const askForMachine = useStableCallback(
+    (project: CommandPaletteProject, machines: ReadonlyArray<ProjectMachine>) => {
+      pushPaletteView(projectMachinesView(project, machines));
+      const first = machines.find((machine) => machine.connected)?.project;
+      if (first === undefined) return;
+      highlightClearedRef.current = false;
+      setHighlightedItemValue(`new-thread-on:${first.environmentId}:${first.id}`);
+    },
+  );
+
   // Pinning from a row keeps rows in place while the palette is open.
   const projectSearchItems = useOrderWhileOpen(
     buildProjectSearchItems(
@@ -1195,19 +1280,19 @@ function OpenCommandPaletteDialog(props: {
     (() => {
       const isScratch = (project: CommandPaletteProject) =>
         isScratchProject(project, scratchWorkspaceRootFor(project.environmentId));
-      const currentEntry =
-        currentProjectId === null
-          ? undefined
-          : projectPickerEntries.find((entry) => entry.isPreferred);
       const projectItems = buildNewThreadInProjectItems({
         projects: pickerProjects.filter((project) => !isScratch(project)),
-        currentProjectKey: currentEntry
-          ? `${currentEntry.targetProject.environmentId}:${currentEntry.targetProject.id}`
-          : null,
+        machineCountOf: (project) =>
+          new Set(machinesOf(project).map((machine) => machine.project.environmentId)).size,
         projectGroupByTargetKey,
         locationByEnvironmentId: projectEnvironmentLocationById,
         pin: projectPin,
         runProject: async (project) => {
+          const machines = machinesOf(project);
+          if (new Set(machines.map((machine) => machine.project.environmentId)).size > 1) {
+            askForMachine(project, machines);
+            return;
+          }
           await handleNewThread(scopeProjectRef(project.environmentId, project.id));
         },
       });
@@ -1276,15 +1361,6 @@ function OpenCommandPaletteDialog(props: {
         (left.threadSearch ? threadRecentUse(left.threadSearch) : 0),
     )
     .slice(0, RECENT_THREAD_LIMIT);
-
-  const pushPaletteView = useStableCallback((view: CommandPaletteView): void => {
-    viewGeneration.current += 1;
-    browseNavigation.invalidate();
-    setPendingBrowseItemValue(null);
-    dispatchSearch({ type: "push", view });
-    highlightClearedRef.current = true;
-    setHighlightedItemValue(null);
-  });
 
   const popView = useStableCallback((): void => {
     viewGeneration.current += 1;

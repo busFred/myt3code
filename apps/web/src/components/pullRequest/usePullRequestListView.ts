@@ -20,9 +20,10 @@ import type {
   PullRequestListState,
 } from "@t3tools/contracts/pullRequest";
 import { useEffect, useState } from "react";
-
 import { useAllEnvironmentShellsBootstrapped, useProjects } from "~/state/entities";
-import { useEnvironments } from "~/state/environments";
+import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
+import { pullRequestFilterProjects } from "@t3tools/client-runtime/pull-request-project-filter";
+import { filterChoices } from "~/workspaces/projectRows";
 import {
   applyPullRequestOverrides,
   findProjectForRepository,
@@ -44,7 +45,6 @@ import {
 } from "./pullRequestList.logic";
 import type { PullRequestExpectedHost } from "./PullRequestListFilters";
 import type { PullRequestListPreferences, PullRequestListSort } from "./pullRequestListPreferences";
-import { pullRequestFilterProjects } from "@t3tools/client-runtime/pull-request-project-filter";
 import { pullRequestListEntryId } from "./pullRequestListGroups.logic";
 
 export interface PullRequestsSearch extends PullRequestListPreferences {
@@ -73,6 +73,7 @@ export function usePullRequestScope(
   hostAvailability: PullRequestHostAvailability,
 ) {
   const { environments } = useEnvironments();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const allProjects = useProjects();
   const projectsKnown = useAllEnvironmentShellsBootstrapped();
   const capableEnvironments = environments
@@ -99,7 +100,24 @@ export function usePullRequestScope(
   );
   const scopedProjectId = resolveProjectScope(search.projectId, projects, projectsKnown);
   const scopedProject = findScopedProject(projects, scopedEnvironmentId, scopedProjectId);
-  const scopedProjects = pullRequestFilterProjects(projects, environmentLabels, scopedProject);
+  const scopedProjects = pullRequestFilterProjects(
+    // Pull requests are the same whichever machine reads them, so one copy stands for the project.
+    filterChoices(projects, (project) =>
+      project === scopedProject
+        ? 0
+        : project.environmentId === primaryEnvironmentId
+          ? 1
+          : environments.some(
+                (environment) =>
+                  environment.environmentId === project.environmentId &&
+                  environment.connection.phase === "connected",
+              )
+            ? 2
+            : 3,
+    ).map(({ project }) => project),
+    environmentLabels,
+    scopedProject,
+  );
 
   const selectedHost = search.selectedHost ?? search.host;
   // A named server still connecting is kept named rather than falling back: falling back while it

@@ -564,6 +564,19 @@ vp test run packages/client-runtime/src/state/projectGrouping.test.ts -t 'copy w
 vp test run apps/web/src/workspaces/members.test.ts apps/web/src/workspaces/projectRows.test.ts apps/web/src/workspaces/threadMenu.logic.test.ts
 ```
 
+**Where a person picks a project, it is one row for all machines,** and the machine is asked for next:
+"New thread in…", the palette's search, the project button of a new chat, and the project filters of
+issues and pull requests. No path and no machine name in the first list; two repositories of one name
+show their owner. In the second step the machine at hand is first and highlighted, one that is off is
+gray, and the picked machine is kept, whatever load balancing says. Places that are about one machine,
+such as a scheduled task's project or "Move to project", list that machine's projects. Expect passing
+tests and four lines:
+
+```bash
+vp test run apps/web/src/workspaces/projectRows.test.ts
+git grep -nE '(onePerProject|filterChoices)\(' -- apps/web/src/components
+```
+
 **Workspaces are the same on all the owner's computers**, and the newest change of each name, project
 or thread wins, so two edits at once both stay. Open tabs and window positions stay per computer.
 Agents are not restricted by a workspace. Expect passing tests, and nothing from the other two lines:

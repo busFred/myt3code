@@ -19,9 +19,6 @@ import {
   insertLead,
   threadSearchSubject,
 } from "@t3tools/client-runtime/state/thread-search";
-import type { CommandPaletteLinkedThreads } from "../commandPaletteBus";
-import type { DraftId } from "../composerDraftStore";
-import type { ShortcutMatchContext } from "../keybindings";
 import {
   addProjectRemoteSourceLabel,
   addProjectRemoteSourcePathHint,
@@ -41,10 +38,13 @@ import type {
   SourceControlRepositoryInfo,
 } from "@t3tools/contracts/sourceControl";
 import { filterFilesystemBrowseEntries } from "@t3tools/client-runtime/state/filesystem";
-import { type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { mSource, msg } from "gt-react";
-import type { MessageResolver } from "../i18n/messages";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import type { CommandPaletteLinkedThreads } from "../commandPaletteBus";
+import type { DraftId } from "../composerDraftStore";
+import type { ShortcutMatchContext } from "../keybindings";
+import type { MessageResolver } from "../i18n/messages";
 import type { Project, SidebarThreadSummary, Thread } from "../types";
 
 export const RECENT_THREAD_LIMIT = 12;
@@ -450,7 +450,9 @@ export function buildProjectActionItems(input: {
         ...(input.searchTerms?.(project) ?? []),
       ],
       title: project.displayName,
-      description: input.renderDescription?.(project) ?? project.workspaceRoot,
+      description: input.renderDescription
+        ? input.renderDescription(project)
+        : project.workspaceRoot,
       descriptionBelow: true,
       icon: input.icon(project),
       ...(input.shortcutCommand !== undefined ? { shortcutCommand: input.shortcutCommand } : {}),

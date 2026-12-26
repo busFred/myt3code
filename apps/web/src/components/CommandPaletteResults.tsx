@@ -1,4 +1,3 @@
-import { startPaletteThreadDrag } from "./CommandPalette.drag";
 import { useLegendListRef } from "~/hooks/useLegendListRef";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
@@ -9,12 +8,13 @@ import { T } from "gt-react";
 import { createStore, useStore } from "zustand";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
+import { startPaletteThreadDrag } from "./CommandPalette.drag";
 import { shortcutLabelForCommand } from "../keybindings";
-import {
-  type CommandPaletteActionItem,
-  type CommandPaletteGroup,
-  type CommandPaletteRow,
-  type CommandPaletteSubmenuItem,
+import type {
+  CommandPaletteActionItem,
+  CommandPaletteGroup,
+  CommandPaletteRow,
+  CommandPaletteSubmenuItem,
 } from "./CommandPalette.logic";
 import {
   CommandCollection,
@@ -320,7 +320,10 @@ function DisabledCommandPaletteResultRow(props: {
   return (
     <div className="flex min-h-8 select-none items-center gap-2 rounded-sm px-2 py-1.5 text-base opacity-64 sm:min-h-7 sm:text-sm">
       {/* A disabled row's description says why; keep all of it. */}
-      <CommandPaletteResultContent item={props.item} descriptionBelow />
+      <CommandPaletteResultContent
+        item={props.item}
+        descriptionBelow={props.item.descriptionBelow ?? true}
+      />
       {props.item.titleTrailingContent}
     </div>
   );

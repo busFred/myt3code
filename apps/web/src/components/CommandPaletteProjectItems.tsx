@@ -2,9 +2,10 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import { projectSearchPathTerm } from "@t3tools/shared/paletteSearch";
-import { mSource, T, useGT } from "gt-react";
+import { mSource, useGT } from "gt-react";
 import { Fragment } from "react";
-
+import { textDirection } from "~/textDirection";
+import { ChevronRightIcon } from "lucide-react";
 import type { MessageResolver } from "../i18n/messages";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
 import {
@@ -13,11 +14,13 @@ import {
   type CommandPaletteItemPin,
   type CommandPaletteProject,
   ITEM_ICON_CLASS,
+  type CommandPaletteActionItem,
+  enumerateCommandPaletteItems,
 } from "./CommandPalette.logic";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { COMMAND_PALETTE_META_ICON_CLASS, CommandPaletteMetaDot } from "./ThreadCommandSubtitle";
-import { textDirection } from "~/textDirection";
+import type { ProjectMachine } from "../workspaces/useProjectMachines";
 
 export interface CommandPaletteProjectLocation {
   readonly kind: "local" | "remote";
@@ -99,41 +102,87 @@ export function buildProjectSearchItems(
   });
 }
 
-/** Projects as targets of the "New thread in..." submenu. */
+/** Projects as targets of the "New thread in..." submenu: the machine is asked for next. */
 export function buildNewThreadInProjectItems(
-  input: ProjectItemsInput & { readonly currentProjectKey: string | null },
+  input: ProjectItemsInput & {
+    readonly machineCountOf: (project: CommandPaletteProject) => number;
+  },
 ) {
   return buildProjectActionItems({
     projects: input.projects,
     valuePrefix: "new-thread-in",
     searchTerms: (project) => {
       const group = input.projectGroupByTargetKey.get(`${project.environmentId}:${project.id}`);
-      const location = input.locationByEnvironmentId.get(project.environmentId);
-      return [
-        ...(group?.memberProjects.flatMap((member) => {
-          const pathTerm = projectSearchPathTerm(member.workspaceRoot);
-          return pathTerm ? [member.title, pathTerm] : [member.title];
-        }) ?? []),
-        ...(location ? [location.label] : []),
-      ];
+      return (group?.memberProjects ?? [project]).flatMap((member) => {
+        const pathTerm = projectSearchPathTerm(member.workspaceRoot);
+        const label = input.locationByEnvironmentId.get(member.environmentId)?.label;
+        return [member.title, ...(pathTerm ? [pathTerm] : []), ...(label ? [label] : [])];
+      });
     },
-    renderDescription: (project) => (
-      <ProjectLocationDescription
-        location={input.locationByEnvironmentId.get(project.environmentId)}
-        workspaceRoot={project.workspaceRoot}
-        current={input.currentProjectKey === `${project.environmentId}:${project.id}`}
-      />
-    ),
+    renderDescription: () => null,
     icon: projectFaviconIcon(input),
     runProject: input.runProject,
     ...(input.pin ? { pin: input.pin } : {}),
+  }).map((item, index) => {
+    const count = input.machineCountOf(input.projects[index]!);
+    return count < 2
+      ? item
+      : {
+          ...item,
+          keepOpen: true,
+          titleTrailingContent: <MachineCount count={count} />,
+        };
   });
+}
+
+function MachineCount({ count }: { readonly count: number }) {
+  const gt = useGT();
+  return (
+    <span className="flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground">
+      {gt`${{ count }} machines`}
+      <ChevronRightIcon aria-hidden className="size-3.5" />
+    </span>
+  );
+}
+
+/** The second step of "New thread in...": where the project's thread should run. */
+export function buildProjectMachineItems(input: {
+  readonly machines: ReadonlyArray<ProjectMachine>;
+  readonly notConnected: string;
+  readonly run: (project: ProjectMachine["project"]) => Promise<void>;
+}): CommandPaletteActionItem[] {
+  const items = input.machines.map(
+    ({ project, label, kind, folder, connected }): CommandPaletteActionItem => ({
+      kind: "action",
+      value: `new-thread-on:${project.environmentId}:${project.id}`,
+      searchTerms: [label, folder],
+      title: label,
+      description: folder,
+      descriptionBelow: false,
+      icon: <EnvironmentMachineIcon aria-hidden kind={kind} className={ITEM_ICON_CLASS} />,
+      ...(connected
+        ? {}
+        : {
+            disabled: true,
+            titleTrailingContent: (
+              <span className="shrink-0 text-xs text-muted-foreground">{input.notConnected}</span>
+            ),
+          }),
+      run: () => input.run(project),
+    }),
+  );
+  const numbered = new Map(
+    enumerateCommandPaletteItems(items.filter((item) => !item.disabled)).map((item) => [
+      item.value,
+      item,
+    ]),
+  );
+  return items.map((item) => numbered.get(item.value) ?? item);
 }
 
 function ProjectLocationDescription(props: {
   readonly location: CommandPaletteProjectLocation | undefined;
   readonly workspaceRoot: string;
-  readonly current?: boolean;
 }) {
   const gt = useGT();
   const location: CommandPaletteProjectLocation = props.location ?? {
@@ -143,14 +192,6 @@ function ProjectLocationDescription(props: {
   };
   return (
     <span className="flex min-w-0 items-center gap-1">
-      {props.current ? (
-        <>
-          <span className="shrink-0">
-            <T context="this project is the current one">Current</T>
-          </span>
-          <CommandPaletteMetaDot />
-        </>
-      ) : null}
       <span className="inline-flex min-w-0 items-center gap-1">
         {location.kind === "remote" ? (
           <EnvironmentMachineIcon

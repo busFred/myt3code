@@ -4,7 +4,7 @@ import {
 } from "@t3tools/contracts/environment";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
-
+import { msg, mSource } from "gt-react";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
 import {
   unreachableProjects,
@@ -12,8 +12,9 @@ import {
   workspaceHasProject,
   workspaceMembership,
 } from "./members";
-import { entryId, foldName, listedId } from "./sameProject";
+import { entryId, foldName, listedId, sameProjects } from "./sameProject";
 import type { Workspace, WorkspaceProject } from "./types";
+import type { MessageResolver } from "../i18n/messages";
 
 type Group = Pick<
   SidebarProjectSnapshot,
@@ -184,4 +185,85 @@ export function awayRows(
     });
   }
   return [...rows.values()];
+}
+
+/**
+ * The groups for a list a person picks a project from: one per project, whatever machines it is
+ * on and however the session list groups them. Never save its keys as the list's own.
+ */
+export function onePerProject(
+  groups: ReadonlyArray<SidebarProjectSnapshot>,
+  projects: ReadonlyArray<EnvironmentProject>,
+  resolve: MessageResolver = mSource,
+): ReadonlyArray<SidebarProjectSnapshot> {
+  return projectRows(groups, projects, { projects: [] }).map(({ groups, name, difference }) => {
+    const [lead, ...others] = groups;
+    if (others.length === 0 && difference === null) return { ...lead, displayName: name };
+    const memberProjects = groups.flatMap((group) => group.memberProjects);
+    return {
+      ...lead,
+      displayName:
+        difference === null
+          ? name
+          : `${name} · ${difference.kind === "noRepository" ? resolve(msg("no repository")) : difference.text}`,
+      groupedProjectCount: memberProjects.length,
+      memberProjects,
+      memberProjectRefs: groups.flatMap((group) => group.memberProjectRefs),
+      remoteEnvironmentLabels: [
+        ...new Set(groups.flatMap((group) => group.remoteEnvironmentLabels)),
+      ],
+      environmentPresence: groups.every(
+        (group) => group.environmentPresence === lead.environmentPresence,
+      )
+        ? lead.environmentPresence
+        : "mixed",
+      pinned: groups.some((group) => group.pinned),
+    };
+  });
+}
+
+/**
+ * One copy of each project for a filter, with all the copies it stands for. `prefer` ranks them,
+ * the lowest first. Two folders of one project on one machine stay two, as each can have its own
+ * settings there; two repositories of one name are told apart by their owner.
+ */
+export function filterChoices<P extends EnvironmentProject>(
+  projects: ReadonlyArray<P>,
+  prefer: (project: P) => number,
+): ReadonlyArray<{ readonly project: P; readonly copies: ReadonlyArray<P> }> {
+  const same = sameProjects(projects, []);
+  const byProject = new Map<string, Array<P>>();
+  for (const project of projects) {
+    const id = same.get(listedId(project)) ?? listedId(project);
+    byProject.set(id, [...(byProject.get(id) ?? []), project]);
+  }
+  const choices = [...byProject.values()]
+    .flatMap((copies) =>
+      new Set(copies.map((copy) => copy.environmentId)).size === copies.length
+        ? [copies]
+        : copies.map((copy) => [copy]),
+    )
+    .flatMap((copies) => {
+      // A copy without a repository, such as one whose folder is gone, has nothing to filter by.
+      const [project] = copies.toSorted(
+        (left, right) =>
+          prefer(left) - prefer(right) ||
+          Number(left.repositoryIdentity == null) - Number(right.repositoryIdentity == null),
+      );
+      return project === undefined ? [] : [{ project, copies }];
+    });
+  const ownersByTitle = new Map<string, Set<string | undefined>>();
+  for (const { project } of choices) {
+    const title = foldName(project.title);
+    ownersByTitle.set(
+      title,
+      (ownersByTitle.get(title) ?? new Set()).add(project.repositoryIdentity?.owner),
+    );
+  }
+  return choices.map((choice) => {
+    const owner = choice.project.repositoryIdentity?.owner;
+    return owner === undefined || ownersByTitle.get(foldName(choice.project.title))?.size === 1
+      ? choice
+      : { ...choice, project: { ...choice.project, title: `${choice.project.title} · ${owner}` } };
+  });
 }
