@@ -1623,7 +1623,7 @@ const make = Effect.gen(function* () {
           if (message.delegatedCompletion !== undefined) {
             return [message.delegatedCompletion.parentRunId];
           }
-          const sourceRunId = message.notification?.sourceRunId;
+          const sourceRunId = message.notification?.sourceRunId ?? message.batchedSourceRunId;
           if (sourceRunId !== undefined) return [sourceRunId];
           const answeredRunId = answeredRunByMessageId.get(message.id);
           return answeredRunId === undefined ? [] : [answeredRunId];

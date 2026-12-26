@@ -434,7 +434,10 @@ const withBoth = <A, E, R>(body: (a: Laptop, b: ServedPeer) => Effect.Effect<A, 
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest));
 
-it.effect("a link answer holds only the follow-up that requested it", () =>
+it.effect.each([
+  { also: "alone", joined: false },
+  { also: "together with another agent's message", joined: true },
+])("a link answer, sent $also, holds only the follow-up that requested it", ({ joined }) =>
   Effect.gen(function* () {
     const a = yield* makeLaptop;
     yield* seedThread(a);
@@ -456,14 +459,36 @@ it.effect("a link answer holds only the follow-up that requested it", () =>
     expect((yield* a.call({})).structuredContent).toMatchObject({ status: "pending" });
     const card = yield* pendingCard(a);
     expect(card.runId).toBe(askingRun.id);
-    yield* endRun(a, askingRun.id);
-    yield* a.requests.answer({ threadId, turnItemId: card.id, answer: { type: "decline" } });
+    const answer = a.requests.answer({
+      threadId,
+      turnItemId: card.id,
+      answer: { type: "decline" },
+    });
+    if (joined) {
+      yield* answer;
+      yield* a.orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("command:other-agent"),
+        threadId,
+        messageId: MessageId.make("message:other-agent"),
+        text: "A word from another agent.",
+        attachments: [],
+        createdBy: "agent",
+        creationSource: "mcp",
+        senderThreadId: ThreadId.make("thread:other-agent"),
+        dispatchMode: { type: "queue_after_active" },
+      });
+      yield* endRun(a, askingRun.id);
+    } else {
+      yield* endRun(a, askingRun.id);
+      yield* answer;
+    }
 
     const projection = yield* a.orchestrator.getThreadProjection(threadId);
     const wake = ThreadManagement.latestActiveRun(projection)!;
     expect(wake.ordinal).toBeGreaterThan(askingRun.ordinal);
     expect(projection.messages.filter((message) => message.runId === wake.id)).toMatchObject([
-      { notification: { outcome: "cancelled" } },
+      joined ? { batchedMessageCount: 2 } : { notification: { outcome: "cancelled" } },
     ]);
 
     const wait = (targetRunId: RunId) =>

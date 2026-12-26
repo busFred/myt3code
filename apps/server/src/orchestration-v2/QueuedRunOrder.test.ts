@@ -324,6 +324,17 @@ describe("queued agent message batch", () => {
     ]);
   });
 
+  it("keeps the run a batch's first notification reported on", () => {
+    const run = queued("0", 1) as never;
+    const link = agent("link", { notification: { ...notification, sourceRunId: "run:asked" } });
+    const merged = batchedAgentMessage(
+      [link, agent("second")].map((message) => ({ run, message })) as never,
+      at("10:02:00"),
+    );
+    expect(merged.notification).toBeUndefined();
+    expect(merged.batchedSourceRunId).toBe("run:asked");
+  });
+
   it("leaves a steer that fell back to the queue on its own", () => {
     const steerItem = (runId: string) => [{ type: "user_message", runId, messageId: "message:x" }];
     expect(batchOf([{}, {}, {}], steerItem("run:1"))).toEqual([]);

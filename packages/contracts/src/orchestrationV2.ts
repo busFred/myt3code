@@ -1839,6 +1839,8 @@ export const OrchestrationV2ConversationMessage = Schema.Struct({
   workflowScript: Schema.optional(Schema.Boolean),
   /** The text frames this many queued messages from other threads' agents, each with its sender. */
   batchedMessageCount: Schema.optional(PositiveInt),
+  /** The run that the batch's first message reported on, when that was a notification. */
+  batchedSourceRunId: Schema.optional(RunId),
   id: MessageId,
   threadId: ThreadId,
   runId: Schema.NullOr(RunId),

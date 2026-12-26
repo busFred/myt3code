@@ -484,7 +484,7 @@ export function batchedAgentMessage(
   updatedAt: DateTime.Utc,
   wakes?: { readonly resultsText: string; readonly notification: OrchestrationV2Notification },
 ): OrchestrationV2ConversationMessage {
-  const { notification: _notification, ...head } = batch[0]!.message;
+  const { notification, ...head } = batch[0]!.message;
   const everyMessage = batch.map((entry) => entry.message);
   const results = everyMessage.find((message) => message.delegatedCompletion !== undefined);
   const messages = everyMessage
@@ -513,6 +513,9 @@ export function batchedAgentMessage(
     text: messages.length === 1 ? messages[0]!.text : batchedAgentMessagesText(messages),
     attachments: messages.flatMap((message) => message.attachments),
     batchedMessageCount: messages.length,
+    ...(notification?.sourceRunId === undefined
+      ? {}
+      : { batchedSourceRunId: notification.sourceRunId }),
     updatedAt,
   };
 }
