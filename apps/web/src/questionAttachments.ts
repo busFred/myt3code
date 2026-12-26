@@ -15,6 +15,7 @@ import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttac
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
 import { firstRequestId } from "@t3tools/contracts/orchestrationV2";
+import { getMessages, msg } from "gt-react";
 import { movePendingKeys, pendingKeyOwners } from "./components/chat/pendingKeys";
 import {
   type ComposerThreadTarget,
@@ -42,6 +43,7 @@ import {
   usePendingUserInputAnswers,
   usePendingUserInputQuestionIndex,
 } from "./questionAnswers";
+import { toastManager } from "./components/ui/toast";
 
 /** Open questions the user closed to write something else, keyed by `userInputDraftKey`. */
 export const useSetAsideUserInputs = create<Record<string, true>>(() => ({}));
@@ -386,17 +388,28 @@ const questionDraftOwners = () =>
     ...pendingKeyOwners(),
   ]);
 
+/** Answered questions whose files wait for room in the message box, by draft key. */
+const waitingForRoom = new Map<string, () => void>();
+
+useComposerDraftStore.subscribe((state, before) => {
+  if (waitingForRoom.size === 0 || state.draftsByThreadKey === before.draftsByThreadKey) return;
+  // Trying again puts a question that still finds no room back on the list.
+  const waiting = [...waitingForRoom.values()];
+  waitingForRoom.clear();
+  for (const tryAgain of waiting) tryAgain();
+});
+
 /**
  * Moves unsent answers to the thread's own draft (not a queued-message edit the composer may be
  * showing), each under its question, with the thread chips they reference and every file or image
- * attached to them.
+ * attached to them. Returns the number of files that found no room there and stay behind.
  */
 function moveAnswersToThreadDraft(
   environmentId: EnvironmentId,
   threadId: ThreadId,
   requestId: RuntimeRequestId,
   wasSent: (questionId: string, text: string) => boolean = () => false,
-): void {
+): number {
   const requestKey = userInputDraftKey(environmentId, threadId, requestId);
   const answers = usePendingUserInputAnswers.getState()[requestKey] ?? {};
   const texts = questionTextsOf(requestKey);
@@ -417,13 +430,15 @@ function moveAnswersToThreadDraft(
   for (const key of own) {
     if (!questionOf.has(DraftId.make(key))) questionOf.set(DraftId.make(key), "");
   }
+  let leftBehind = 0;
   for (const [key, questionId] of questionOf) {
     const store = useComposerDraftStore.getState();
     const draft = store.getComposerDraft(key);
     const typed = answers[questionId]?.customAnswer?.trim() ?? "";
     const customAnswer = wasSent(questionId, typed) ? "" : typed;
     const attachments = countDraftAttachments(key);
-    if (customAnswer !== "" || attachments > 0) {
+    const fits = countDraftAttachments(target) + attachments <= PROVIDER_SEND_TURN_MAX_ATTACHMENTS;
+    if (customAnswer !== "" || (attachments > 0 && fits)) {
       const question = texts[questionId]?.trim().replaceAll("\n", "\n> ");
       const text = [question ? `> ${question}` : "", customAnswer].filter(Boolean).join("\n\n");
       const prompt = store.getComposerDraft(target)?.prompt ?? "";
@@ -435,9 +450,49 @@ function moveAnswersToThreadDraft(
       );
     }
     movePendingKeys(key, scopedThreadKey(target));
+    if (!fits) {
+      leftBehind += attachments;
+      continue;
+    }
     movePreparingComposerImagesToThread(key, target);
     moveDraftAttachments(key, target);
   }
+  return leftBehind;
+}
+
+/** Hands a closed question's unsent answers to the message box and forgets it once all are there. */
+function handOverAnswers(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+  wasSent?: (questionId: string, text: string) => boolean,
+  isRetry = false,
+): void {
+  const leftBehind = moveAnswersToThreadDraft(environmentId, threadId, requestId, wasSent);
+  if (leftBehind === 0) {
+    forgetQuestion(environmentId, threadId, requestId);
+    return;
+  }
+  const requestKey = userInputDraftKey(environmentId, threadId, requestId);
+  sentAnswers.delete(requestKey);
+  // The text has moved. An empty entry keeps the questions for the files, also over a restart.
+  usePendingUserInputAnswers.setState({ [requestKey]: {} });
+  waitingForRoom.set(requestKey, () =>
+    handOverAnswers(environmentId, threadId, requestId, undefined, true),
+  );
+  if (isRetry) return;
+  void getMessages().then((m) =>
+    toastManager.add({
+      type: "warning",
+      title: m(msg("Some files of your reply wait for room")),
+      description: m(
+        msg(
+          "The message box is full of attachments. They are added with their question once it has room.",
+        ),
+      ),
+      data: { threadRef: scopeThreadRef(environmentId, threadId) },
+    }),
+  );
 }
 
 /** Read once for a thread, which can have many answered questions and seldom a draft for one. */
@@ -506,9 +561,10 @@ function settleAnsweredQuestion(
   const sent = sentAnswers.get(requestKey);
   if (sent === undefined || !sameAnswers(sent, answers)) {
     const stored: Readonly<Record<string, unknown>> = answers ?? {};
-    moveAnswersToThreadDraft(environmentId, threadId, requestId, (questionId, text) =>
+    handOverAnswers(environmentId, threadId, requestId, (questionId, text) =>
       answerTexts(stored[questionId]).includes(text),
     );
+    return;
   }
   forgetQuestion(environmentId, threadId, requestId);
 }
@@ -527,8 +583,7 @@ onThreadRequestsResolved((event) => {
   pruneResolvedTrackedPendingRequests(environmentId, threadId, pendingRequestIds);
   if (!canOpenAgain(environmentId)) {
     for (const requestId of unansweredRequestIds) {
-      moveAnswersToThreadDraft(environmentId, threadId, requestId);
-      forgetQuestion(environmentId, threadId, requestId);
+      handOverAnswers(environmentId, threadId, requestId);
     }
   }
   const holdsDraft = questionsWithDrafts(environmentId, threadId);

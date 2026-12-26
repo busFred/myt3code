@@ -342,3 +342,48 @@ it("persists question voice drafts while pending and stops writing once resolved
   draft.commitStoredText("ignored after resolved announcement");
   expect(usePendingUserInputAnswers.getState()[requestKey]).toBeUndefined();
 });
+
+it("keeps the files of a reply that find no room in the message box until there is some", () => {
+  const store = useComposerDraftStore.getState();
+  const thread = { environmentId, threadId };
+  const request = RuntimeRequestId.make("no-room");
+  const file = (id: string) => ({
+    type: "file" as const,
+    id,
+    name: `${id}.txt`,
+    mimeType: "text/plain",
+    sizeBytes: 1,
+    file: new File(["x"], `${id}.txt`, { type: "text/plain" }),
+  });
+  store.addFiles(
+    thread,
+    Array.from({ length: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }, (_, i) => file(`other-${i}`)),
+  );
+  const questionDraft = questionAttachmentDraftId(environmentId, threadId, request, "first");
+  store.addFiles(questionDraft, [file("mine")]);
+  trackPendingUserInputRequest(environmentId, threadId, request, [
+    { id: "first", question: "Which color?" },
+  ]);
+  usePendingUserInputAnswers.setState({
+    [userInputDraftKey(environmentId, threadId, request)]: { first: { customAnswer: "Purple" } },
+  });
+
+  makeThreadRequestsResolvedAnnouncer(
+    environmentId,
+    threadId,
+  )([{ id: request, status: "resolved", answers: { first: "Red" } }]);
+
+  expect(store.getComposerDraft(thread)?.prompt).toBe("> Which color?\n\nPurple");
+  expect(store.getComposerDraft(questionDraft)?.files.map(({ id }) => id)).toEqual(["mine"]);
+  expect(release).not.toHaveBeenCalled();
+
+  // The full message was sent.
+  store.clearComposerContent(thread);
+
+  expect(store.getComposerDraft(thread)).toMatchObject({
+    prompt: "> Which color?",
+    files: [expect.objectContaining({ id: "mine" })],
+  });
+  expect(store.getComposerDraft(questionDraft)).toBeNull();
+  expect(usePendingUserInputAnswers.getState()).toEqual({});
+});
