@@ -1,4 +1,5 @@
-import { T } from "gt-react";
+import { T, useGT } from "gt-react";
+import { Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -23,6 +24,7 @@ export function DismissQuestionButton({
   readonly disabled: boolean;
   readonly onDismiss: () => void;
 }) {
+  const gt = useGT();
   const [asking, setAsking] = useState(false);
   return (
     <>
@@ -34,6 +36,8 @@ export function DismissQuestionButton({
         variant="destructive"
         disabled={disabled}
         data-pending-user-input-dismiss
+        aria-label={gt`Dismiss question`}
+        title={gt`Dismiss question`}
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -46,7 +50,10 @@ export function DismissQuestionButton({
           setAsking(true);
         }}
       >
-        <T context="verb, dismiss a question">Dismiss</T>
+        <Trash2Icon aria-hidden className="hidden @max-[24rem]/composer-surface:block" />
+        <span className="@max-[24rem]/composer-surface:hidden">
+          <T context="verb, dismiss a question">Dismiss</T>
+        </span>
       </Button>
       <AlertDialog open={asking} onOpenChange={setAsking}>
         {/* React hands a portal's events on to the card, which would hide or answer the question. */}

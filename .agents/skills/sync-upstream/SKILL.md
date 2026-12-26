@@ -395,6 +395,14 @@ git grep -n '<DismissQuestionButton' -- apps/web/src/components/chat
 grep -n 'questionReopen: true' apps/server/src/environment/ServerEnvironment.ts
 ```
 
+**A question card in a narrow group** keeps its heading on one line, cut with "…", its buttons beside it
+as icons (the red Dismiss too), is as wide as the message box and has no box inside the box. Expect one
+line:
+
+```bash
+grep -n '<Trash2Icon' apps/web/src/components/chat/DismissQuestionButton.tsx
+```
+
 **An answer can hold whatever a message can,** also in the large view of a question: that view shows
 the message box itself, moved there, never a plain text field of its own. Nobody has to leave that view
 for a screenshot or a quote: a paste or drop anywhere in it goes into the answer, and text on the card

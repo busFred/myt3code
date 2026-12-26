@@ -297,7 +297,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
               : gt`Hide the question and its options`
         }
         data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
-        className="px-4 py-1.5"
+        className="px-4 py-1.5 @max-[24rem]/composer-surface:px-2"
       >
         {showsContext ? (
           <ComposerBanner.Icon>
@@ -308,7 +308,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           <span
             className={cn(
               "min-w-0 text-muted-foreground",
-              isCollapsed ? "max-w-1/2 truncate" : "wrap-anywhere",
+              "truncate",
+              isCollapsed && "max-w-1/2",
               showsContext && !isCollapsed && "font-semibold text-foreground",
             )}
             dir={textDirection(activeQuestion.header)}
@@ -359,7 +360,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           ) : null}
           <ComposerBanner.ToggleIcon expanded={!isCollapsed} />
           {prompt.dismissible && !isCollapsed ? (
-            <span className="ms-3 flex">
+            <span className="ms-3 flex @max-[24rem]/composer-surface:ms-1">
               <DismissQuestionButton
                 nested
                 disabled={disabled || isResponding}
@@ -371,7 +372,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       </CollapsibleTrigger>
       <CollapsiblePanel>
         {showsContext && !isCollapsed ? (
-          <div className="mx-2 mb-2 overflow-hidden rounded-lg border border-border bg-background/60">
+          <div className="mx-2 mb-2 overflow-hidden rounded-lg border border-border bg-background/60 @max-[24rem]/composer-surface:mx-0 @max-[24rem]/composer-surface:rounded-none @max-[24rem]/composer-surface:border-x-0 @max-[24rem]/composer-surface:bg-transparent">
             <QuestionContextScroll
               question={activeQuestion}
               places={cardPlaces}
@@ -400,7 +401,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             showsContext ? "max-h-[min(20rem,34dvh,calc(var(--card-room)*0.6))]" : undefined
           }
         >
-          <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-anywhere sm:ps-5.5">
+          <ComposerBanner.Body className="ps-6 pe-4 pb-1 wrap-break-word sm:ps-5.5 @max-[24rem]/composer-surface:px-3 @max-[16rem]/composer-surface:px-2">
             <div id={questionTextId}>
               <ChatMarkdown
                 text={activeQuestion.question}
@@ -516,7 +517,7 @@ function QuestionOptions({
             ) : null}
           </div>
           {index < 9 ? (
-            <span className="flex h-5 min-w-7 shrink-0 items-center justify-end sm:min-w-6">
+            <span className="flex h-5 min-w-7 shrink-0 items-center justify-end sm:min-w-6 @max-[16rem]/composer-surface:hidden">
               <Kbd>{`${shortcutPrefix}${index + 1}`}</Kbd>
             </span>
           ) : null}
