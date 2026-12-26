@@ -271,8 +271,14 @@ it("does not restart while no disk or server has the text", async () => {
   await open("/settings-window/git-worktrees");
   await userEvent.type(named("Value").first(), ", then two words");
   {
-    using _full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new DOMException("full", "QuotaExceededError");
+    const setItem = Storage.prototype.setItem;
+    using _full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key,
+      value,
+    ) {
+      if (value.includes(", then two words")) throw new DOMException("full", "QuotaExceededError");
+      setItem.call(this, key, value);
     });
     await press("Tab");
     expect(await saveWork()).toBe("failed");
