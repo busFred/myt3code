@@ -216,6 +216,16 @@ vp test run apps/web/src/limitsWindow/limitGroups.test.ts
 git grep -nE '<LimitsTable$|<LimitsTable |<LimitsWindowButton|action:limits-window|"usage.openLimitsWindow": \(' -- apps/web/src
 ```
 
+**The user can name every account,** also one that only a usage hub reports: **Rename…** on its line, or
+the pencil beside it. The name replaces the e-mail address in the table, the card over the usage icon and
+the chat's limits; the address stays in the hint. It is one `everywhere` entry per account
+(`packages/shared/src/accountNames.ts`, also read by the extension), found by the account's identity,
+never by its place in a list. An account signed in on a machine is renamed there. Expect passing tests:
+
+```bash
+vp test run packages/shared/src/accountNames.test.ts
+```
+
 **Messages name a setting, not its place:** upstream's texts say "Settings → Labs", which is wrong here
 and breaks when a place moves. Write "Turn on Thread groups in Settings". Settings search also finds
 the names of the old pages. Expect four lines, from `mcpApps.ts` (another product),

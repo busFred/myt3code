@@ -7,10 +7,13 @@ import {
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
-
 import { ACCOUNT_SETTING_TRAVEL } from "./everywhereSettingLists.ts";
 
 type Json = Schema.Json;
+
+/** Before the hash of an account's identity: the name the user gave it. See `accountNames.ts`. */
+export const ACCOUNT_NAME_PREFIX = "accountName.";
+export const isAccountNameEntry = (key: string) => /^accountName\.[\da-f]{64}$/.test(key);
 
 export type AccountSettingName = keyof typeof ACCOUNT_SETTING_TRAVEL;
 

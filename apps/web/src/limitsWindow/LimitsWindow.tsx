@@ -14,6 +14,7 @@ import { cn, isMacPlatform } from "~/lib/utils";
 import { openInMainWindow } from "~/settingsWindow/mainWindow";
 import { environmentPresentations } from "~/state/presentation";
 import { useHasBeenShown } from "~/ownWindowPage";
+import { everywhereEntriesAtom } from "~/settingsWindow/everywhere/copyAtoms";
 import { collectLimitGroups } from "./limitGroups";
 import { LimitsTable } from "./LimitsTable";
 import { useFittedHeight } from "./useFittedHeight";
@@ -38,6 +39,7 @@ export function LimitsWindow({
     now,
     (driver) => providerClients.get(driver)?.label ?? String(driver),
     m,
+    useAtomValue(everywhereEntriesAtom),
   );
   const [scroller, content] = useFittedHeight(shown && groups.length > 0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop app keeps a prepared window only once its page is there

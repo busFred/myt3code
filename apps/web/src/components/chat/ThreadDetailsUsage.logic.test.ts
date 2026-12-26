@@ -6,7 +6,7 @@ import type {
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { describe, expect, it } from "vite-plus/test";
-
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { poolSources, resolveThreadDetailsLimits } from "./ThreadDetailsUsage.logic";
 
 const now = Date.parse("2026-10-30T12:00:00.000Z");
@@ -97,6 +97,7 @@ function shown(
     [claudeInstance(own)],
     sources,
     now,
+    { environmentId: EnvironmentId.make("machine"), entries: {} },
   );
   if (resolved?.kind !== "pool") return resolved;
   return {

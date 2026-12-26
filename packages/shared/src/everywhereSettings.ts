@@ -19,13 +19,13 @@ import { type RepositoryIdentity, repositoryGroupingKeyOf } from "@t3tools/contr
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-
 import {
   ACCOUNT_SETTING_DEFAULTS,
   applyAccountSetting,
   changedAccountSetting,
   parseAccountSetting,
   readAccountSetting,
+  isAccountNameEntry,
 } from "./everywhereAccounts.ts";
 import {
   ACCOUNT_SETTING_TRAVEL,
@@ -95,8 +95,9 @@ const travelOf = (setting: string): Travel | undefined => {
 /** Whether an entry of this key gives power; see `Travel`. */
 export const isPowerEntry = (key: string) =>
   // One this version does not know may be. A workspace only says what a window shows, and what is
-  // said about a machine only ever takes it off a list.
+  // said about a machine only ever takes it off a list. An account's name is only shown.
   !isWorkspaceEntry(key) &&
+  !isAccountNameEntry(key) &&
   parseMachineEntryKey(key) === null &&
   travelOf(parseEverywhereKey(key).setting) !== "shared";
 
@@ -378,7 +379,9 @@ export function projectOverridePatch(
 }
 
 const isKnownEntry = (key: string) => {
-  if (isWorkspaceEntry(key) || parseMachineEntryKey(key) !== null) return true;
+  if (isWorkspaceEntry(key) || isAccountNameEntry(key) || parseMachineEntryKey(key) !== null) {
+    return true;
+  }
   const { setting, scope } = parseEverywhereKey(key);
   if (scope.kind === "project") return PROJECT_SETTINGS.has(setting);
   return (

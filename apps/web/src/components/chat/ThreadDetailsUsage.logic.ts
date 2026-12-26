@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type {
   ServerProviderUsageLimits,
@@ -14,15 +14,20 @@ import {
   instanceHubs,
   sortUsageWindows,
   type LimitPoolWindow,
+  collectHttpQuotaSources,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
 
 export type ThreadDetailsLimits =
   | { readonly kind: "instance"; readonly limits: ServerProviderUsageLimits }
   | { readonly kind: "pool"; readonly windows: readonly LimitPoolWindow[] };
 
-// collectLimitAccounts keys its input by environment; the card reads one, so any id serves.
-const CARD_ENVIRONMENT = EnvironmentId.make("thread-details");
+/** Where the thread runs, and the entries with the names the user gave to accounts. */
+export interface AccountNaming {
+  readonly environmentId: EnvironmentId;
+  readonly entries: EverywhereSettings;
+}
 
 export function resolveThreadDetailsLimits(
   providerInstanceId: ProviderInstanceId | null,
@@ -30,6 +35,7 @@ export function resolveThreadDetailsLimits(
   providers: readonly ServerProvider[],
   sources: UsageLimitSourceSnapshots,
   now: number,
+  naming: AccountNaming,
 ): ThreadDetailsLimits | null {
   const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
   if (!provider) return null;
@@ -49,17 +55,32 @@ export function resolveThreadDetailsLimits(
   const hubs = instanceHubs(provider, sources);
   if (limitsNotice(own) === null || hubs.length === 0) return { kind: "instance", limits: own };
   // An instance sent to a hub reads no limits of its own; its hub pools the accounts it spends.
-  return hubPool(provider.driver, model, providers, hubs, now) ?? { kind: "instance", limits: own };
+  return (
+    hubPool(provider.driver, model, providers, hubs, now, naming) ?? {
+      kind: "instance",
+      limits: own,
+    }
+  );
 }
 
 export function resolveThreadHttpQuotas(
   providerInstanceId: ProviderInstanceId | null,
   sources: UsageLimitSourceSnapshots,
+  { environmentId, entries }: AccountNaming,
 ) {
   if (providerInstanceId === null) return [];
-  return sources.flatMap((source) =>
+  const read = new Map([
+    [
+      environmentId,
+      {
+        entry: { target: { label: "" } },
+        serverConfig: { providers: [], usageLimitSources: sources },
+      },
+    ],
+  ]);
+  return collectHttpQuotaSources(read, entries).flatMap((source) =>
     source.kind === "http"
-      ? (source.quotaAccounts ?? []).flatMap((account) =>
+      ? source.quotaAccounts.flatMap((account) =>
           account.providerInstanceId === providerInstanceId
             ? account.windows.map((window) => ({
                 key: JSON.stringify([source.id, account.id, window.id]),
@@ -85,6 +106,7 @@ function hubPool(
   providers: readonly ServerProvider[],
   sources: UsageLimitSourceSnapshots,
   now: number,
+  { environmentId, entries }: AccountNaming,
 ): ThreadDetailsLimits | null {
   const routes = hubRoutes(sources, driver, model);
   const routed = sources.map((source) => ({
@@ -107,14 +129,14 @@ function hubPool(
   );
   const presentations = new Map([
     [
-      CARD_ENVIRONMENT,
+      environmentId,
       {
         entry: { target: { label: "" } },
         serverConfig: { providers: signedIn, usageLimitSources: routed },
       },
     ],
   ]);
-  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+  const pools = collectLimitPools(collectLimitAccounts(presentations, entries), now);
   return pools.length > 0 ? { kind: "pool", windows: pools.flatMap(displayLimitWindows) } : null;
 }
 

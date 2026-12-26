@@ -4,9 +4,8 @@ import type {
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts/providerUsageLimits";
-import { mSource, msg, plural, part, type Msg } from "gt-i18n";
-import type { M } from "gt-i18n";
-
+import { mSource, msg, plural, part, type Msg, type M } from "gt-i18n";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
 import {
   collectExternalUsageLinks as collectExternalUsageLinksWith,
   collectLimitNotices as collectLimitNoticesWith,
@@ -80,8 +79,9 @@ export function limitsNotice(
 export function collectLimitNotices(
   presentations: LimitPresentations,
   resolve: M = mSource,
+  names?: EverywhereSettings,
 ): readonly string[] {
-  return collectLimitNoticesWith(presentations, limitNoticeCopy(resolve));
+  return collectLimitNoticesWith(presentations, limitNoticeCopy(resolve), names);
 }
 
 /** @public */

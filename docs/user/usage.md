@@ -64,6 +64,7 @@ t3 usage cost --since 2026-09-01 --until 2026-09-26
 
 **Usage → Limits** shows every account on one line, grouped by provider: what is left of each limit and when it resets. An account signed in on several machines is listed once. Point at a name to see its plan and machines, and at **–** to see why there is no value.
 
+- **Names**: Right-click an account and pick **Rename…**, or use the pencil beside its name, which also shows when you tab there. The name replaces the e-mail address everywhere on all your machines; point at it to see the address. An empty name brings the address back. For an account signed in on a machine this is its name in **Settings → Agents → Accounts and models**.
 - **In a window of its own**: **Open limits window** shows the same list. Find it in the command palette and, in the VS Code-like layout, in the card over the usage icon. You can give it a shortcut in the keyboard settings. In a browser it opens as a tab.
 - **In chat**: Run `/usage-limits` in the composer to view the current model's snapshot without running the agent, or, in T3 Code's own layout, right-click the thread details card and turn on **Usage limits** (web/desktop). Drag the grip at an item's left edge to move it on the thread details card.
 - **Reset credits**: Banked Codex/Claude reset credits show as a ticket with their number beside the account. Click it, then **Use reset** (Claude resets unavailable on macOS Keychain logins).

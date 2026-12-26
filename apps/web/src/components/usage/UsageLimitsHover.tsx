@@ -22,6 +22,7 @@ import type * as Atom from "effect/reactivity/Atom";
 import { part, plural, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, GaugeIcon } from "lucide-react";
 import { useState, type ReactElement } from "react";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
@@ -36,6 +37,8 @@ import { Button } from "../ui/button";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "../ui/menu";
 import { PortalContainerContext } from "../ui/portal-container";
 import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "../ui/preview-card";
+import { everywhereEntriesAtom } from "../../settingsWindow/everywhere/copyAtoms";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const PROVIDER_KEY = "t3code:usage-hover-provider";
 const ProviderChoice = Schema.NullOr(Schema.String);
@@ -57,6 +60,8 @@ interface HoverProvider {
   readonly acpRegistryIconUrl?: string | undefined;
   readonly info?: string | undefined;
   readonly email?: string | undefined;
+  /** The user gave the account a name, so its address is only a hint. */
+  readonly isNamed?: boolean;
   readonly url?: string | undefined;
   readonly notice?: string | null | undefined;
   readonly windows: readonly HoverWindow[];
@@ -100,8 +105,9 @@ function usageHoverProviders(
   presentations: LimitPresentations,
   now: number,
   messages: ReturnType<typeof useMessages>,
+  names: EverywhereSettings,
 ): readonly HoverProvider[] {
-  const accounts = collectLimitAccounts(presentations);
+  const accounts = collectLimitAccounts(presentations, names);
   const pools = new Map(collectLimitPools(accounts, now).map((pool) => [pool.driver, pool]));
   const links = collectExternalUsageLinks(presentations);
   const reports = [...presentations.values()].flatMap((presentation) =>
@@ -144,6 +150,7 @@ function usageHoverProviders(
         accountCount: pool?.accounts.length ?? external?.accounts.length ?? driverReports.length,
         info: [plan, info].filter(Boolean).join(" · "),
         email: single?.email,
+        isNamed: single?.isNamed === true,
         url:
           pool?.accounts.find((account) => account.limits.externalUsage)?.limits.externalUsage
             ?.url ?? external?.url,
@@ -164,7 +171,7 @@ function usageHoverProviders(
           : [],
       };
     }),
-    ...collectHttpQuotaSources(presentations).map((source) => {
+    ...collectHttpQuotaSources(presentations, names).map((source) => {
       const quotaAccounts = source.quotaAccounts ?? [];
       return {
         key: `quota:${source.key}`,
@@ -223,8 +230,9 @@ function UsageLimitsList({
   const [openedAt] = useState(() => Date.now());
   const now = Math.max(openedAt, Date.parse(`${useNowMinute()}:00Z`));
   const presentations = useAtomValue(presentationsAtom);
+  const names = useAtomValue(everywhereEntriesAtom);
   const [choice, setChoice] = useLocalStorage(PROVIDER_KEY, null, ProviderChoice);
-  const providers = usageHoverProviders(presentations, now, messages);
+  const providers = usageHoverProviders(presentations, now, messages, names);
   const provider =
     providers.find((provider) => provider.key === choice) ??
     providers.reduce<HoverProvider | undefined>(
@@ -234,7 +242,7 @@ function UsageLimitsList({
     );
 
   if (!provider) {
-    const notices = collectLimitNotices(presentations, messages);
+    const notices = collectLimitNotices(presentations, messages, names);
     return (
       <div className="space-y-1 px-3 py-2 text-xs text-muted-foreground">
         {(notices.length ? notices : [gt`No limits reported.`]).map((notice) => (
@@ -270,9 +278,15 @@ function UsageLimitsList({
         </div>
       </div>
       {provider.info ? (
-        <p className="line-clamp-2 text-xs text-muted-foreground">{provider.info}</p>
+        <SharedTooltipTrigger
+          render={<p className="line-clamp-2 text-xs text-muted-foreground" />}
+          label={provider.email}
+          disabled={!provider.isNamed || !provider.email}
+        >
+          {provider.info}
+        </SharedTooltipTrigger>
       ) : null}
-      {provider.email ? (
+      {provider.email && !provider.isNamed ? (
         <p className="truncate text-xs text-muted-foreground">{provider.email}</p>
       ) : null}
       {provider.notice ? <p className="text-xs text-muted-foreground">{provider.notice}</p> : null}

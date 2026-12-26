@@ -16,8 +16,9 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { cursorUsageWindowDetails, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { msg } from "gt-react";
-
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
 import type { MessageResolver } from "../i18n/messages";
+import type { RenameTarget } from "./renameAccount";
 
 export interface LimitCell {
   readonly key: string;
@@ -35,6 +36,10 @@ export interface LimitLine {
   /** Tells apart two accounts of the same name. */
   readonly detail?: string | undefined;
   readonly account?: LimitAccount | undefined;
+  /** What Rename changes; `named` is the name to start from, `standard` what an empty one gives. */
+  readonly rename?:
+    | (RenameTarget & { readonly named: string; readonly standard: string })
+    | undefined;
   readonly cells: readonly LimitCell[];
 }
 
@@ -60,9 +65,10 @@ export function collectLimitGroups(
   now: number,
   driverLabel: (driver: ProviderDriverKind) => string,
   m: MessageResolver,
+  names: EverywhereSettings = {},
 ): readonly LimitGroup[] {
-  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
-  const unread = collectUnreadLimitAccounts(presentations);
+  const pools = collectLimitPools(collectLimitAccounts(presentations, names), now);
+  const unread = collectUnreadLimitAccounts(presentations, names);
   const drivers = new Set([...pools, ...unread].map(({ driver }) => driver));
   const accountGroups = [...drivers].map((driver): LimitGroup => {
     const pool = pools.find((candidate) => candidate.driver === driver);
@@ -82,6 +88,7 @@ export function collectLimitGroups(
             key: account.key,
             name: accountName(account, label),
             account,
+            rename: renameOf(account, label),
             cells: (heads.length === 0 ? [""] : heads).map((head, index) => ({
               key: String(index),
               label: head,
@@ -93,11 +100,20 @@ export function collectLimitGroups(
       ]),
     };
   });
-  return [...accountGroups, ...sourceGroups(presentations, now, m)];
+  return [...accountGroups, ...sourceGroups(presentations, now, m, names)];
 }
 
+/** Null for one without a name of its own: its address says more than the agent's name again. */
 const accountName = (account: LimitAccount, driverLabel: string) =>
-  account.displayName ?? (account.email ? null : driverLabel);
+  !account.isNamed && account.email ? null : (account.displayName ?? driverLabel);
+
+const renameOf = (account: LimitAccount, driverLabel: string) =>
+  account.naming && {
+    ...account.naming,
+    driver: account.driver,
+    named: account.isNamed ? (account.displayName ?? "") : "",
+    standard: account.email ?? account.hubName ?? driverLabel,
+  };
 
 function withDetails(lines: readonly LimitLine[]): readonly LimitLine[] {
   const counts = new Map<string | null, number>();
@@ -128,6 +144,7 @@ function poolLines(pool: LimitPool, driverLabel: string, m: MessageResolver) {
         key: account.key,
         name: accountName(account, driverLabel),
         account,
+        rename: renameOf(account, driverLabel),
         cells: columns.map((column) => cell(account, column, m)),
       })),
     };
@@ -160,6 +177,7 @@ function poolLines(pool: LimitPool, driverLabel: string, m: MessageResolver) {
                   : `${name} · ${familyName}`,
           ...(name === null && familyName !== null ? { detail: familyName } : {}),
           account,
+          rename: renameOf(account, driverLabel),
           cells: kinds.map((kind, index) =>
             cell(account, [heads[index]!, own.filter((window) => window.kind === kind)], m),
           ),
@@ -198,8 +216,9 @@ function sourceGroups(
   presentations: LimitPresentations,
   now: number,
   m: MessageResolver,
+  names: EverywhereSettings,
 ): readonly LimitGroup[] {
-  const groups = collectHttpQuotaSources(presentations).map((source): LimitGroup => {
+  const groups = collectHttpQuotaSources(presentations, names).map((source): LimitGroup => {
     const accounts = source.quotaAccounts ?? [];
     const labels = new Map(
       accounts.flatMap(({ windows }) =>
@@ -213,6 +232,13 @@ function sourceGroups(
       lines: accounts.map((account) => ({
         key: account.id,
         name: account.label,
+        rename: {
+          identities: account.identities,
+          ownName: account.ownName,
+          instances: account.instances,
+          named: account.label === account.sourceName ? "" : account.label,
+          standard: account.sourceName,
+        },
         cells: [...labels].map(([key, label]) => {
           const window = account.windows.find((window) => `${window.kind}:${window.id}` === key);
           if (window && !(Date.parse(window.resetsAt ?? "") <= now)) {

@@ -8,6 +8,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { ExternalLinkIcon, InfoIcon } from "lucide-react";
 import { useEffect, useEffectEvent } from "react";
 import { collectExternalUsageLinks } from "@t3tools/shared/usageLimitsCopy";
+import { useAtomValue } from "@effect/atom-react";
 import { ensureLocalApi } from "../../localApi";
 import { useClientSettings } from "../../hooks/useSettings";
 import { providerClients } from "../settings/providerDriverMeta";
@@ -17,6 +18,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { collectLimitGroups } from "../../limitsWindow/limitGroups";
 import { LimitsTable } from "../../limitsWindow/LimitsTable";
+import { everywhereEntriesAtom } from "../../settingsWindow/everywhere/copyAtoms";
 
 export function accountInitials(email: string): string {
   const [local = "", domain = ""] = email.split("@");
@@ -136,6 +138,7 @@ export function UsageLimitsPooled({
     now,
     (driver) => providerClients.get(driver)?.label ?? String(driver),
     m,
+    useAtomValue(everywhereEntriesAtom),
   );
   const externalLinks = collectExternalUsageLinks(presentations, m);
   const unplacedLinks = externalLinks.filter(

@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, useMessages } from "gt-react";
-
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsageLimits";
@@ -13,6 +12,7 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { serverEnvironment } from "../../state/server";
 import { toastManager } from "../ui/toast";
 import { usageLimitsBannerItem } from "./ComposerUsageLimits";
+import { everywhereEntriesAtom } from "../../settingsWindow/everywhere/copyAtoms";
 
 const noLiveProvidersAtom = Atom.make<ReadonlyArray<ServerProvider> | null>(null);
 
@@ -40,6 +40,7 @@ export function useUsageLimitsPanel(input: {
     sources,
   } = input;
   const messages = useMessages();
+  const names = useAtomValue(everywhereEntriesAtom);
   const [panel, setPanel] = useState<{
     readonly key: string;
     readonly threadKey: string;
@@ -69,6 +70,7 @@ export function useUsageLimitsPanel(input: {
           sources,
           activePanel.now,
           model,
+          { environmentId, entries: names },
         )
       : null;
   const banner =

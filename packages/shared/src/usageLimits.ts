@@ -23,7 +23,9 @@ import {
 import * as DateTime from "effect/DateTime";
 import { sha256 } from "@noble/hashes/sha2";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
 import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
+import { type NamedAccount, readAccountName } from "./accountNames.ts";
 
 const MINUTE = 60_000;
 
@@ -372,6 +374,72 @@ const hubRowKey = (
   resolveKey(account) ??
   `${hubIdentity(environmentId, source)}:${account.id}${account.workspaceId ? `:${account.workspaceId}` : ""}`;
 
+/** A single workspace is known to be the one its login had before anything reported it. */
+function accountIdentities(
+  resolveKey: ReturnType<typeof accountKeyResolver>,
+  row: string,
+  report: AccountReport,
+): readonly string[] {
+  const login = accountKey(report.driver, report.email, report.usageLimits);
+  return login !== null &&
+    login !== row &&
+    resolveKey({ ...report, workspaceId: undefined }) === row
+    ? [row, login]
+    : [row];
+}
+
+/** The name given to it on its machine; the server fills in the agent's name where there is none. */
+function givenName(provider: ServerProvider): string | null {
+  const name = provider.displayName?.trim();
+  return name && name.toLowerCase() !== PROVIDER_DISPLAY_NAMES[provider.driver]?.toLowerCase()
+    ? name
+    : null;
+}
+
+const nativeNaming = (
+  resolveKey: ReturnType<typeof accountKeyResolver>,
+  row: string,
+  environmentId: EnvironmentId,
+  provider: ServerProvider,
+) => ({
+  naming: {
+    identities: accountIdentities(resolveKey, row, nativeReport(provider)),
+    ownName: givenName(provider),
+    instances: [{ environmentId, instanceId: provider.instanceId }],
+  } satisfies NamedAccount,
+  displayName: provider.displayName?.trim() || null,
+});
+
+const hubNaming = (
+  resolveKey: ReturnType<typeof accountKeyResolver>,
+  row: string,
+  account: UsageLimitSourceAccount,
+) => ({
+  naming: {
+    identities: accountIdentities(resolveKey, row, account),
+    ownName: null,
+    instances: [],
+  } satisfies NamedAccount,
+  displayName: account.email ? null : hubAccountName(account),
+  hubName: account.email ? undefined : hubAccountName(account),
+});
+
+const mergeNaming = (previous: NamedAccount | undefined, next: NamedAccount | undefined) =>
+  previous && next
+    ? {
+        naming: {
+          ...previous,
+          ownName: previous.ownName ?? next.ownName,
+          instances: [...previous.instances, ...next.instances],
+        },
+      }
+    : {};
+
+function withUserName(account: LimitAccount, names: EverywhereSettings): LimitAccount {
+  const name = account.naming === undefined ? null : readAccountName(names, account.naming);
+  return name === null ? account : { ...account, displayName: name, isNamed: true };
+}
+
 // Source ids are environment-local, so only a remote endpoint names the same hub across environments.
 function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnapshot): string {
   // The server supplies canonical endpoints; native URL polyfills can misparse IPv6 hosts.
@@ -386,10 +454,19 @@ function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnaps
   return endpoint && !local ? endpoint : `${environmentId}:${source.id}`;
 }
 
+const NO_NAMES: EverywhereSettings = {};
+
 export interface LimitAccount {
   readonly key: string;
   readonly driver: ServerProvider["driver"];
+  /** The user's name for it, or what its machine or hub calls it. */
   readonly displayName: string | null;
+  /** Whether that is the user's name. */
+  readonly isNamed?: boolean;
+  /** What its name is found and changed by. */
+  readonly naming?: NamedAccount;
+  /** What a hub without its e-mail address calls it. */
+  readonly hubName?: string | undefined;
   readonly acpRegistryIconUrl?: string | undefined;
   /** The instance `displayName` came from; merged reports can span several. Absent for hub names. */
   readonly namedBy?:
@@ -410,7 +487,10 @@ export interface LimitAccount {
   readonly limits: ServerProviderUsageLimits;
 }
 
-export function collectHttpQuotaSources(presentations: Parameters<typeof collectLimitAccounts>[0]) {
+export function collectHttpQuotaSources(
+  presentations: LimitPresentations,
+  names: EverywhereSettings = NO_NAMES,
+) {
   const sources = new Map<
     string,
     { source: UsageLimitSourceSnapshot; environmentLabels: Set<string> }
@@ -432,6 +512,15 @@ export function collectHttpQuotaSources(presentations: Parameters<typeof collect
   return [...sources].map(([key, { source, environmentLabels }]) => ({
     ...source,
     key,
+    quotaAccounts: (source.quotaAccounts ?? []).map((account) => {
+      const named: NamedAccount = {
+        identities: [`${key}:${account.id}`],
+        ownName: null,
+        instances: [],
+      };
+      const name = readAccountName(names, named);
+      return { ...account, ...named, label: name ?? account.label, sourceName: account.label };
+    }),
     label:
       presentations.size > 1 && environmentLabels.size === 1
         ? `${[...environmentLabels][0]} · ${source.label}`
@@ -439,7 +528,11 @@ export function collectHttpQuotaSources(presentations: Parameters<typeof collect
   }));
 }
 
-export function collectLimitAccounts(presentations: LimitPresentations): readonly LimitAccount[] {
+/** `names`: the `everywhere` entries, for the names the user gave to accounts. */
+export function collectLimitAccounts(
+  presentations: LimitPresentations,
+  names: EverywhereSettings = NO_NAMES,
+): readonly LimitAccount[] {
   const accounts = new Map<string, LimitAccount>();
   const creditSources = new Map<string, LimitAccount>();
   const hubRedeems = new Map<string, LimitAccount>();
@@ -500,6 +593,8 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       email: previous.email ?? next.email,
       displayName: hubEmail && isDriverName(displayName) ? null : displayName,
       namedBy,
+      ...mergeNaming(previous.naming, next.naming),
+      hubName: previous.hubName ?? next.hubName,
       acpRegistryIconUrl: previous.acpRegistryIconUrl ?? next.acpRegistryIconUrl,
       plan: planSources.get(key)?.plan ?? previous.plan ?? next.plan,
       accentColor: previous.accentColor ?? next.accentColor,
@@ -521,10 +616,11 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     const label = presentation.entry.target.label;
     for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
       if (!provider.usageLimits || limitsNotice(provider.usageLimits) !== null) continue;
-      merge(nativeRowKey(resolveKey, environmentId, provider), {
+      const row = nativeRowKey(resolveKey, environmentId, provider);
+      merge(row, {
+        ...nativeNaming(resolveKey, row, environmentId, provider),
         key: `${environmentId}:${provider.instanceId}`,
         driver: provider.driver,
-        displayName: provider.displayName?.trim() || null,
         acpRegistryIconUrl:
           provider.driver === "acpRegistry" ? provider.iconUrl?.trim() || undefined : undefined,
         namedBy: { environmentId, instanceId: provider.instanceId },
@@ -550,10 +646,11 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         // A resolved account already has an identity; its public key must stay distinct from others'.
         const hub = resolved ? `${environmentId}:${source.id}` : hubIdentity(environmentId, source);
         const key = `${hub}:${account.id}${account.workspaceId ? `:${account.workspaceId}` : ""}`;
-        merge(hubRowKey(resolveKey, environmentId, source, account), {
+        const row = hubRowKey(resolveKey, environmentId, source, account);
+        merge(row, {
+          ...hubNaming(resolveKey, row, account),
           key,
           driver: account.driver,
-          displayName: account.email ? null : hubAccountName(account),
           email: account.email,
           plan: account.plan,
           accentColor: undefined,
@@ -574,7 +671,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       }
     }
   }
-  return [...accounts.values()];
+  return Array.from(accounts.values(), (account) => withUserName(account, names));
 }
 
 function shownLimitRows(
@@ -605,6 +702,7 @@ function shownLimitRows(
  */
 export function collectUnreadLimitAccounts(
   presentations: LimitPresentations,
+  names: EverywhereSettings = NO_NAMES,
 ): readonly LimitAccount[] {
   const resolveKey = limitAccountKeyResolver(presentations);
   const shownRows = shownLimitRows(presentations, resolveKey);
@@ -624,13 +722,18 @@ export function collectUnreadLimitAccounts(
       }
       const seen = unread.get(row);
       if (seen) {
-        unread.set(row, { ...seen, environments: [...seen.environments, environment] });
+        const { naming } = nativeNaming(resolveKey, row, environmentId, provider);
+        unread.set(row, {
+          ...seen,
+          ...mergeNaming(seen.naming, naming),
+          environments: [...seen.environments, environment],
+        });
         continue;
       }
       unread.set(row, {
+        ...nativeNaming(resolveKey, row, environmentId, provider),
         key: `${environmentId}:${provider.instanceId}`,
         driver: provider.driver,
-        displayName: provider.displayName?.trim() || null,
         email: provider.auth.email,
         plan: provider.auth.label,
         accentColor: provider.accentColor,
@@ -646,9 +749,9 @@ export function collectUnreadLimitAccounts(
         if (account.usageLimits.unavailable?.reason !== "probeFailed") continue;
         if (shownRows.has(row) || unread.has(row)) continue;
         unread.set(row, {
+          ...hubNaming(resolveKey, row, account),
           key: row,
           driver: account.driver,
-          displayName: account.email ? null : hubAccountName(account),
           email: account.email,
           plan: account.plan,
           accentColor: undefined,
@@ -660,12 +763,13 @@ export function collectUnreadLimitAccounts(
       }
     }
   }
-  return [...unread.values()];
+  return Array.from(unread.values(), (account) => withUserName(account, names));
 }
 
 /** Hub accounts whose read failed and that no other report shows as a row, with their names. */
 export function unshownFailedHubAccounts(
   presentations: LimitPresentations,
+  names: EverywhereSettings = NO_NAMES,
 ): ReadonlyMap<UsageLimitSourceAccount, string> {
   const resolveKey = limitAccountKeyResolver(presentations);
   const shownRows = shownLimitRows(presentations, resolveKey);
@@ -677,7 +781,11 @@ export function unshownFailedHubAccounts(
         const row = hubRowKey(resolveKey, environmentId, source, account);
         if (shownRows.has(row)) continue;
         shownRows.add(row);
-        failed.set(account, account.email ?? hubAccountName(account));
+        const { naming } = hubNaming(resolveKey, row, account);
+        failed.set(
+          account,
+          readAccountName(names, naming) ?? account.email ?? hubAccountName(account),
+        );
       }
     }
   }
@@ -1089,12 +1197,13 @@ export function limitsNotice(
 export function collectLimitNotices(
   presentations: LimitPresentations,
   copy: LimitNoticeCopy = DEFAULT_LIMIT_NOTICE_COPY,
+  names: EverywhereSettings = NO_NAMES,
 ): readonly string[] {
   const label = (environmentLabel: string, subject: string) =>
     presentations.size > 1 ? `${environmentLabel} · ${subject}` : subject;
   const notices = new Set<string>();
   // A failed hub read needs no notice when another report already shows the account's row.
-  const failedAccounts = unshownFailedHubAccounts(presentations);
+  const failedAccounts = unshownFailedHubAccounts(presentations, names);
   for (const presentation of presentations.values()) {
     const environmentLabel = presentation.entry.target.label;
     for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
@@ -1324,6 +1433,7 @@ export function collectProviderUsageLimits(
   sources: UsageLimitSourceSnapshots,
   now: number,
   model: string | null = null,
+  names?: { readonly environmentId: EnvironmentId; readonly entries: EverywhereSettings },
 ): UsageLimitsReport | null {
   const selected = providers.find((provider) => provider.instanceId === instanceId);
   if (!selected) return null;
@@ -1444,10 +1554,13 @@ export function collectProviderUsageLimits(
     for (const account of matching) {
       const key = resolveKey(account);
       if (key && nativeAccountKeys.has(key)) continue;
+      const row = names && hubRowKey(resolveKey, names.environmentId, source, account);
+      const name =
+        names && row && readAccountName(names.entries, hubNaming(resolveKey, row, account).naming);
       accounts.push({
         id: `${source.id}:${account.id}`,
         driver: account.driver,
-        label: `${source.label} · ${hubAccountName(account)}`,
+        label: name || `${source.label} · ${hubAccountName(account)}`,
         sourceLabel: "CLI Proxy",
         ...(account.usageLimits.resetCredits?.nextCreditId
           ? {

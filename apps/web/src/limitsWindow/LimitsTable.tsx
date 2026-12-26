@@ -1,20 +1,27 @@
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
+import { MAX_ACCOUNT_NAME_LENGTH } from "@t3tools/shared/accountNames";
 import { usageLimitDisplayPercent, type LimitAccount } from "@t3tools/shared/usageLimits";
 import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { useGT, useMessages } from "gt-react";
-import { type ReactNode, useLayoutEffect, useState } from "react";
+import { PencilIcon } from "lucide-react";
+import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import { providerClients } from "~/components/settings/providerDriverMeta";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "~/components/ui/preview-card";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { barColor } from "~/components/usage/UsageLimits";
 import { AccountChip } from "~/components/usage/UsageLimitsPooled";
 import { useClientSettings, usePrimarySettings } from "~/hooks/useSettings";
+import { contextMenuSourceOf } from "~/contextMenuSource";
+import { readLocalApi } from "~/localApi";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { formatDateTimeTimestamp } from "~/timestampFormat";
 
 import { AccountResets } from "./AccountResets";
+import { renameAccount } from "./renameAccount";
 import type { LimitCell, LimitGroup, LimitLine } from "./limitGroups";
 
 /** Groups with up to this many limits share their columns, so the bars line up down the page. */
@@ -139,13 +146,41 @@ function Group({
   );
 }
 
-function AccountName({
-  line: { account, name, detail },
-  now,
-}: {
-  readonly line: LimitLine;
-  readonly now: number;
-}) {
+function AccountName({ line, now }: { readonly line: LimitLine; readonly now: number }) {
+  const gt = useGT();
+  const { account, name, detail, rename } = line;
+  const [editing, setEditing] = useState(false);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  if (editing && rename) {
+    return (
+      <Input
+        size="sm"
+        autoFocus
+        dir="auto"
+        spellCheck={false}
+        maxLength={MAX_ACCOUNT_NAME_LENGTH}
+        defaultValue={rename.named}
+        placeholder={rename.standard}
+        aria-label={gt`Name of ${{ account: rename.standard }}`}
+        className="min-w-0"
+        onFocus={(event) => event.currentTarget.select()}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Escape") event.currentTarget.value = rename.named;
+          else if (event.key !== "Enter") return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.currentTarget.blur();
+          requestAnimationFrame(() => trigger.current?.focus());
+        }}
+        onBlur={(event) => {
+          setEditing(false);
+          const next = event.currentTarget.value.trim();
+          if (next !== rename.named) void renameAccount(rename, next);
+        }}
+      />
+    );
+  }
   const text = (
     <>
       {name === null ? null : <span className="truncate">{name}</span>}
@@ -160,14 +195,27 @@ function AccountName({
       )}
     </>
   );
-  if (!account) return <span className="flex min-w-0 items-baseline gap-1.5 text-sm">{text}</span>;
+  if (!rename) return <span className="flex min-w-0 items-baseline gap-1.5 text-sm">{text}</span>;
+  const openMenu = async (event: MouseEvent) => {
+    event.preventDefault();
+    const clicked = await readLocalApi()?.contextMenu.show(
+      [{ id: "rename", label: gt`Rename…` }],
+      { x: event.clientX, y: event.clientY },
+      contextMenuSourceOf(event),
+    );
+    if (clicked === "rename") setEditing(true);
+  };
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
+    <span
+      className="group/account flex min-w-0 items-center gap-1.5"
+      onContextMenu={(event) => void openMenu(event)}
+    >
       <PreviewCard>
         <PreviewCardTrigger
           delay={250}
           render={
             <button
+              ref={trigger}
               type="button"
               className="flex max-w-full min-w-0 cursor-default items-center gap-1.5 rounded-sm text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             />
@@ -176,10 +224,24 @@ function AccountName({
           {text}
         </PreviewCardTrigger>
         <PreviewCardPopup side="bottom">
-          <AccountCard account={account} />
+          {account ? (
+            <AccountCard account={account} />
+          ) : (
+            <p className="px-3 py-2 text-xs">{rename.standard}</p>
+          )}
         </PreviewCardPopup>
       </PreviewCard>
-      {account.redeem ? (
+      {/* Takes no room until the line is pointed at or the keyboard is in it. */}
+      <Button
+        size="icon-micro"
+        variant="ghost-muted"
+        className="not-group-hover/account:not-group-focus-within/account:sr-only pointer-coarse:not-sr-only"
+        aria-label={gt`Rename ${{ account: rename.named || rename.standard }}`}
+        onClick={() => setEditing(true)}
+      >
+        <PencilIcon aria-hidden className="size-3" />
+      </Button>
+      {account?.redeem ? (
         <AccountResets account={account} redeemAt={account.redeem} now={now} />
       ) : null}
     </span>
@@ -193,7 +255,9 @@ function AccountCard({ account }: { readonly account: LimitAccount }) {
       <p className="text-sm font-medium">
         {account.displayName ?? providerClients.get(account.driver)?.label ?? account.driver}
       </p>
-      {account.email ? <p className="break-all">{account.email}</p> : null}
+      {(account.email ?? account.hubName) ? (
+        <p className="break-all">{account.email ?? account.hubName}</p>
+      ) : null}
       {account.plan ? <p className="text-muted-foreground">{account.plan}</p> : null}
       <p className="text-muted-foreground empty:hidden">{machines || account.sourceLabel}</p>
     </div>
