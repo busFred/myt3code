@@ -3,8 +3,6 @@ import { page, userEvent } from "vite-plus/test/browser";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
-import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ServerProvider } from "@t3tools/contracts/server";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { act, render, stubGlobal } from "../../test/render";
@@ -29,7 +27,6 @@ const scopes = vi.hoisted(() => ({
   lookupRepository: vi.fn(),
   hasRemote: false,
   projects: [] as EnvironmentProject[],
-  remoteProviders: [] as ServerProvider[],
   browse: vi.fn().mockResolvedValue({ _tag: "Success", value: { entries: [] } }),
   moveWorkspace: vi.fn().mockResolvedValue({ _tag: "Success" }),
   createNewProject: vi.fn<() => Promise<typeof createdProject>>(),
@@ -48,7 +45,6 @@ const setup = (deniedScope?: string, sourceControl?: unknown, isBrowsePending = 
   scopes.sourceControl = sourceControl;
   scopes.hasRemote = false;
   scopes.projects = [];
-  scopes.remoteProviders = [];
   scopes.browse.mockClear();
   scopes.moveWorkspace.mockClear();
   scopes.createNewProject.mockReset().mockResolvedValue(createdProject);
@@ -140,7 +136,7 @@ vi.mock("../state/environments", async (original) => ({
               serverConfig: {
                 environment: { platform: { os: "linux" }, capabilities: {} },
                 settings: { addProjectBaseDirectory: "/remote/" },
-                providers: scopes.remoteProviders,
+                providers: [],
               },
             },
           ]
@@ -151,7 +147,7 @@ vi.mock("../state/environments", async (original) => ({
   useEnvironmentProviders: () =>
     new Map([
       ["local", []],
-      ["remote", scopes.remoteProviders],
+      ["remote", []],
     ]),
 }));
 vi.mock("../state/entities", async (original) => ({
@@ -301,24 +297,9 @@ it.each([
   );
 });
 
-it("starts a grouped project's thread on the checkout whose machine has a usable provider", async () => {
+it("asks which machine a grouped project's thread runs on, and starts it there", async () => {
   setup();
   scopes.hasRemote = true;
-  scopes.remoteProviders = [
-    {
-      instanceId: ProviderInstanceId.make("codex"),
-      driver: ProviderDriverKind.make("codex"),
-      enabled: true,
-      installed: true,
-      version: "1.0.0",
-      status: "ready",
-      auth: { status: "authenticated" },
-      checkedAt: "2026-12-13T00:00:00.000Z",
-      models: [],
-      slashCommands: [],
-      skills: [],
-    },
-  ];
   const checkout = {
     id: ProjectId.make("demo-local"),
     environmentId,
@@ -347,6 +328,7 @@ it("starts a grouped project's thread on the checkout whose machine has a usable
   await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
   await act(() => openCommandPalette({ open: "new-thread-in" }));
   await page.getByRole("option", { name: /demo/ }).click();
+  await page.getByRole("option", { name: /\/remote\/demo/ }).click();
 
   await vi.waitFor(() => expect(scopes.openDraft).toHaveBeenCalledOnce());
   expect(scopes.openDraft).toHaveBeenCalledWith(scopeProjectRef(usable.environmentId, usable.id));

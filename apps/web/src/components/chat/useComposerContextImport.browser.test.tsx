@@ -37,6 +37,13 @@ vi.mock("../../state/use-atom-command", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../state/use-atom-command")>()),
   useAtomCommand: () => () => {},
 }));
+// A server that cannot open a question again, so its reply moves to the message box.
+vi.mock("~/state/environments", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/state/environments")>()),
+  readEnvironment: () => ({
+    serverConfig: { environment: { capabilities: { questionReopen: false } } },
+  }),
+}));
 vi.mock("~/state/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/state/session")>()),
   readPreparedConnection: () => ({ httpBaseUrl: "http://localhost" }),
