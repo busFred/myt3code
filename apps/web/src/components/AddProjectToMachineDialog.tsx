@@ -1,6 +1,6 @@
 import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { useParams } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   getAddProjectInitialQuery,
@@ -24,9 +24,10 @@ import { useId, useState } from "react";
 import { useMessages, T, useGT, Var, plural, part } from "gt-react";
 import { create } from "zustand";
 
-import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
+import { useComposerDraftStore } from "../composerDraftStore";
 import { useAddProjectTargets } from "../hooks/useAddProjectTargets";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { readRouterThread } from "../threadRoutes";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
 import {
   COPIED_FILES_MAX_COUNT,
@@ -135,7 +136,7 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
   const id = useId();
   const project = useProject(request.projectRef);
   const handleNewThread = useNewThreadHandler();
-  const { draftId: routeDraftId } = useParams({ strict: false });
+  const router = useRouter();
   const { environments } = useEnvironments();
   const logicalEnvironments = useLogicalProjectEnvironments(project, false);
   const availableTargets = useAddProjectTargets(project, logicalEnvironments);
@@ -238,7 +239,8 @@ function AddProjectToMachineDialog({ request }: { request: AddProjectToMachineRe
   // over with whatever was typed in it.
   const openClonedProject = (targetRef: ScopedProjectRef) => {
     const drafts = useComposerDraftStore.getState();
-    const draftId = routeDraftId as DraftId | undefined;
+    const shown = readRouterThread(router);
+    const draftId = shown?.kind === "draft" ? shown.draftId : undefined;
     const draft = draftId ? drafts.getDraftSession(draftId) : null;
     if (
       draftId &&

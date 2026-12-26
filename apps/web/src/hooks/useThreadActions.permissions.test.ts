@@ -220,6 +220,7 @@ vi.mock("../localApi", () => ({
 }));
 vi.mock("../threadRoutes", () => ({
   hasRouterThread: () => false,
+  readRouterPlace: () => null,
   resolveThreadRouteRef: () => null,
   buildThreadRouteParams: (ref: ScopedThreadRef) => ref,
 }));

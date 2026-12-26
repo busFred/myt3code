@@ -151,6 +151,18 @@ export function readRouterThread(router: {
   return read ? read() : resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
 }
 
+/**
+ * Where the router's window is, for work that takes a moment to tell whether the user went
+ * elsewhere since. `ofMain` reads it for the main window, whose place is the URL's.
+ */
+export function readRouterPlace<TRouter extends object, TPlace>(
+  router: TRouter,
+  ofMain: (router: TRouter) => TPlace,
+): TPlace | string {
+  const read = windowThreads.get(router);
+  return read ? JSON.stringify(read()) : ofMain(router);
+}
+
 export function resolveActiveThreadRouteRef(
   target: ThreadRouteTarget | null,
   draftThread: DraftThreadRouteState | null,

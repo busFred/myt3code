@@ -49,6 +49,10 @@ export function registerCommandPaletteWindow(entry: CommandPaletteWindow): () =>
   };
 }
 
+/** The router of a window beside the main one that has groups of tabs. */
+export const windowRouter = (view: Window): AppRouter | undefined =>
+  paletteWindows.get(view)?.router;
+
 const paletteView = () => useCommandPalettePlace.getState().place?.view ?? window;
 
 let returnFocus: { element: HTMLElement | null; href: string; focusRequest: number } | null = null;

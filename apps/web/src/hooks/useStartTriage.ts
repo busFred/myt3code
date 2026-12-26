@@ -15,6 +15,7 @@ import { projectEnvironment } from "~/state/projects";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { writeTextToClipboard } from "./useCopyToClipboard";
+import { readRouterPlace } from "../threadRoutes";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useScratchProject } from "./useScratchProject";
 
@@ -94,7 +95,7 @@ export function useStartTriage() {
       fail(m(msg("This machine cannot start threads without a project.")));
       return;
     }
-    const requestingRouteHref = router.state.location.href;
+    const requestingPlace = readRouterPlace(router, ({ state }) => state.location.href);
     // The palette is already closed, and a slow network can hold up the source
     // lookup, so say something when the draft does not open at once.
     let pendingToastId: ReturnType<typeof toastManager.add> | undefined;
@@ -107,7 +108,7 @@ export function useStartTriage() {
     }, 400);
     await openTriageDraft(
       environmentId,
-      () => router.state.location.href !== requestingRouteHref,
+      () => readRouterPlace(router, ({ state }) => state.location.href) !== requestingPlace,
     ).finally(() => {
       clearTimeout(pendingTimer);
       if (pendingToastId !== undefined) toastManager.close(pendingToastId);

@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { useParams } from "@tanstack/react-router";
+import { useParams, useRouter } from "@tanstack/react-router";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   type AtomCommandResult,
@@ -14,7 +14,9 @@ import {
 import { projectCloneProgressSummary } from "@t3tools/client-runtime/contract-labels";
 import { useEffect, useRef } from "react";
 import { getMessages, useLocale, useMessages, msg, part, plural } from "gt-react";
-import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { windowRouter } from "../commandPaletteStore";
+import { createNewThreadHandler } from "../hooks/useHandleNewThread";
+import { workingWindow } from "../threadPopoutStore";
 import { useRemoveClonedProject } from "../hooks/useRemoveClonedProject";
 import { useEnvironmentIdentities } from "../state/environments";
 import {
@@ -79,7 +81,7 @@ function EnvironmentCloneToasts({ environmentId }: { environmentId: EnvironmentI
   const locale = useLocale();
   const clones = useEnvironmentProjectClones(environmentId);
   const toastHolds = useProjectCloneToastHolds();
-  const handleNewThread = useNewThreadHandler();
+  const router = useRouter();
   const { draftId: routeDraftId } = useParams({ strict: false });
   const cancelClone = useAtomCommand(sourceControlEnvironment.cancelProjectClone, {
     reportFailure: false,
@@ -101,7 +103,9 @@ function EnvironmentCloneToasts({ environmentId }: { environmentId: EnvironmentI
   };
 
   const openProject = (projectId: ProjectId) => {
-    void handleNewThread(scopeProjectRef(environmentId, projectId));
+    // The toast shows in the window in use.
+    const openThread = createNewThreadHandler(windowRouter(workingWindow()) ?? router);
+    void openThread(scopeProjectRef(environmentId, projectId));
   };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens, updates and closes imperative toastManager toasts to match the current project clones

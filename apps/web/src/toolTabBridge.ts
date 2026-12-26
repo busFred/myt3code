@@ -325,19 +325,24 @@ export function followPanelChangeInWindows(
     return tab?.kind === "tool" && scopedThreadKey(tab.threadRef) === threadKey;
   };
   const asked = context.askedPaneId === null ? undefined : paneWindowId(context.askedPaneId);
-  const chatWindow = showsChat(context.windowInUse) ? context.windowInUse : ids.find(showsChat);
+  const holdsChat = (id: number) =>
+    chatPanes(windowPaneLayout(layouts, id).root).some((pane) =>
+      pane.tabs.some((tab) => context.ownerChatKeys.has(chatTabKey(tab))),
+    );
+  // What a workspace's window asks for stays in the workspace, also while the main one has the chat.
+  const { windowInUse } = context;
+  const workspace = byUser ? paneWindowSpace(layouts, windowInUse) : null;
+  const places =
+    workspace === null ? ids : ids.filter((id) => paneWindowSpace(layouts, id) === workspace);
+  const chatWindow = showsChat(windowInUse) ? windowInUse : places.find(showsChat);
   const newHome =
     asked !== undefined && ids.includes(asked)
       ? asked
-      : byUser && showsOwnTool(context.windowInUse)
-        ? context.windowInUse
+      : byUser && showsOwnTool(windowInUse)
+        ? windowInUse
         : (chatWindow ??
-          ids.find((id) =>
-            chatPanes(windowPaneLayout(layouts, id).root).some((pane) =>
-              pane.tabs.some((tab) => context.ownerChatKeys.has(chatTabKey(tab))),
-            ),
-          ) ??
-          MAIN_PANE_WINDOW);
+          places.find(holdsChat) ??
+          (workspace === null ? MAIN_PANE_WINDOW : windowInUse));
   const requested = byUser && !change.closing ? requestedSurface(change) : null;
   const from = requested && windowOf(requested.id);
   // A workspace and the main window can show the same chat, so a tool goes to the one that asks.

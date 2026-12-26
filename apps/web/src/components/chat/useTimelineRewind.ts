@@ -19,7 +19,7 @@ import { readLocalApi } from "../../localApi";
 import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { type ChatMessage } from "../../types";
 import { newThreadId } from "~/lib/utils";
-import { buildThreadRouteParams } from "../../threadRoutes";
+import { buildThreadRouteParams, readRouterPlace } from "../../threadRoutes";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { threadEnvironment } from "../../state/threads";
 import { waitForThreadShell } from "../../state/entities";
@@ -185,7 +185,10 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     readonly runId: RunId;
   }) => {
     if (!activeThread || activeEnvironmentUnavailable) return;
-    const sourcePathname = (router.state.resolvedLocation ?? router.state.location).pathname;
+    const sourcePlace = readRouterPlace(
+      router,
+      ({ state }) => (state.resolvedLocation ?? state.location).pathname,
+    );
     const targetThreadId = newThreadId();
     const targetThreadRef = scopeThreadRef(environmentId, targetThreadId);
     const result = await forkThreadFromRun({
@@ -220,7 +223,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       return;
     }
     // The source is the chat on screen; latestLocation also holds a pending navigation away from it.
-    if (router.latestLocation.pathname !== sourcePathname) return;
+    if (readRouterPlace(router, (main) => main.latestLocation.pathname) !== sourcePlace) return;
     await navigate({
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(targetThreadRef),

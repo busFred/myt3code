@@ -57,7 +57,7 @@ import { AlarmClockIcon } from "lucide-react";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { titleRegenerationToast } from "../threadTitleRegenerationToast";
 import { newMessageId } from "~/lib/utils";
-import { buildThreadRouteParams } from "../../threadRoutes";
+import { buildThreadRouteParams, readRouterPlace } from "../../threadRoutes";
 import { getClientSettings } from "../../hooks/useSettings";
 import { eventDocument, useOwnerWindow } from "../../lib/ownerWindow";
 import {
@@ -517,11 +517,11 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   ) => {
     const generation = ++openRelatedThreadGenerationRef.current;
     const threadRef = scopeThreadRef(threadEnvironmentId, threadId);
-    const location = router.latestLocation;
+    const place = readRouterPlace(router, (main) => main.latestLocation);
     const superseded = () =>
       generation !== openRelatedThreadGenerationRef.current ||
       currentRouteThreadKeyRef.current !== routeThreadKey ||
-      router.latestLocation !== location;
+      readRouterPlace(router, (main) => main.latestLocation) !== place;
     if (intent === undefined) {
       const open = await readLinkedThreadOpen(environmentId, threadEnvironmentId);
       if (superseded()) return;

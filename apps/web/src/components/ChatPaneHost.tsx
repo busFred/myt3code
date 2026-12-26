@@ -770,7 +770,7 @@ function OtherPaneItem({ pane, tab }: { pane: ChatPane; tab: PaneTab | null }) {
     <MenuItem
       onClick={() => {
         void focusPane(router, pane.id);
-        requestPaneFocus();
+        requestPaneFocus(paneWindowId(pane.id));
       }}
     >
       {tab ? <RecentTabAnnouncement tab={tab} /> : gt`Empty group`}
@@ -1451,7 +1451,7 @@ export function ChatPaneHost({
               : openChatPaneTarget(before, routeTarget, "route"),
       );
       if (useChatPaneStore.getState().layout.focusedPaneId !== before.focusedPaneId)
-        requestPaneFocus();
+        requestPaneFocus(MAIN_PANE_WINDOW);
     }
     leftForModal.current = false;
     if (!adopted.current) {

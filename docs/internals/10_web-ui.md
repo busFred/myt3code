@@ -179,8 +179,12 @@ below. The traps:
   other one (`titleBarHeight` in `DesktopWindow.ts`), and hears of a change with the saved settings.
 - A group's id names its window (`paneWindowId`). An action that takes a group needs no window, and
   one without a group has to say which window it means: the main one, or `paneWindowInUse()`.
-- The URL is the main window's alone. A route to a chat that another window has shows it there and
-  puts the URL back. The router inside another window opens chats in that window.
+- A dialog or toast is drawn once for all windows. What it opens goes through the router of the
+  window it is in: `DialogWindow` provides it, and a toast asks `windowRouter(workingWindow())`.
+- The URL is the main window's alone. So are `router.state`, `router.history` and `useLocation`: work
+  that asks later whether the user has gone elsewhere uses `readRouterPlace`. A route to a chat that
+  another window has shows it there and puts the URL back. The router inside another window opens
+  chats in that window.
 - Code that asks for "the current thread" uses `readRouterThread` or `useThreadRouteTarget`, never
   the route's parameters. In another window those name the main window's thread, and an action such
   as archive then hits the wrong chat.

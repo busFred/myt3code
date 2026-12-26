@@ -1,5 +1,7 @@
+import { RouterContextProvider } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useEffect, useEffectEvent, useState } from "react";
 
+import { windowRouter } from "../commandPaletteStore";
 import { OwnerWindowContext } from "../lib/ownerWindow";
 import { useThreadPopoutStore, useWorkingThreadPopout } from "../threadPopoutStore";
 import { PortalContainerContext } from "./ui/portal-container";
@@ -30,6 +32,8 @@ export function DialogWindow(props: {
     setPin({ ...pin, open, popout: open ? working : pin.popout });
   }
   const { popout } = pin;
+  // What the dialog opens belongs in its window too.
+  const router = popout && windowRouter(popout.window);
 
   const cancel = useEffectEvent(props.onWindowClosed);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the pop-out store to cancel the dialog when the native window it is drawn in closes
@@ -45,7 +49,13 @@ export function DialogWindow(props: {
   return (
     <OwnerWindowContext value={popout?.window ?? null}>
       <PortalContainerContext value={popout?.popups}>
-        <Fragment key={pin.windowsClosed}>{props.children}</Fragment>
+        <Fragment key={pin.windowsClosed}>
+          {router ? (
+            <RouterContextProvider router={router}>{props.children}</RouterContextProvider>
+          ) : (
+            props.children
+          )}
+        </Fragment>
       </PortalContainerContext>
     </OwnerWindowContext>
   );

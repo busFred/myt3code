@@ -65,7 +65,7 @@ import { memo, useRef, useState, type ComponentProps, type ReactNode } from "rea
 import type { MessageResolver } from "~/i18n/messages";
 
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
-import { buildThreadRouteParams } from "../../threadRoutes";
+import { buildThreadRouteParams, readRouterPlace } from "../../threadRoutes";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { readLinkedThreadOpen, useLinkedThreadOpener } from "../../state/linkedThreadView";
 import {
@@ -459,14 +459,14 @@ function DelegatedFromRow(props: {
   const openParent = async () => {
     if (opening) return;
     setOpening(true);
-    const location = router.latestLocation;
+    const place = readRouterPlace(router, (main) => main.latestLocation);
     const result = await readParent({
       environmentId: delegatedFrom.environmentId,
       input: { threadIds: [delegatedFrom.threadId] },
     });
     setOpening(false);
     // The read can outlast the user's stay on this thread; a late answer must not pull them back.
-    if (router.latestLocation !== location) return;
+    if (readRouterPlace(router, (main) => main.latestLocation) !== place) return;
     if (result._tag === "Failure") {
       toastManager.add({ type: "error", title: gt`Could not open the parent thread` });
       return;
@@ -483,9 +483,9 @@ function DelegatedFromRow(props: {
   };
   // Being delegated here took no link from here, so without one this client has to connect there.
   const openUnconnected = async () => {
-    const location = router.latestLocation;
+    const place = readRouterPlace(router, (main) => main.latestLocation);
     const open = await readLinkedThreadOpen(props.childRef.environmentId, parentRef.environmentId);
-    if (router.latestLocation !== location) return;
+    if (readRouterPlace(router, (main) => main.latestLocation) !== place) return;
     if (open === "linked") opener?.open("main");
     else {
       void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(parentRef) });

@@ -70,7 +70,12 @@ import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { removeThreadDetailsExpanded } from "../threadDetailsExpandedStore";
 import { isChatInOtherPaneWindow } from "../threadPopoutStore";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { buildThreadRouteParams, hasRouterThread, resolveThreadRouteRef } from "../threadRoutes";
+import {
+  buildThreadRouteParams,
+  hasRouterThread,
+  readRouterPlace,
+  resolveThreadRouteRef,
+} from "../threadRoutes";
 import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { useClientSettings } from "./useSettings";
@@ -480,7 +485,7 @@ export function useThreadActions() {
 
   const unarchiveThread = async (target: ScopedThreadRef, opts: { navigate?: boolean } = {}) => {
     ThreadUndo.invalidate("archive", scopedThreadKey(target));
-    const requestingRouteHref = router.state.location.href;
+    const requestingPlace = readRouterPlace(router, ({ state }) => state.location.href);
     const result = await unarchiveThreadMutation({
       environmentId: target.environmentId,
       input: { threadId: target.threadId },
@@ -492,7 +497,8 @@ export function useThreadActions() {
     if (opts.navigate) {
       // The reply arrives before the shell stream, and the route sends an unlisted thread home.
       await waitForThreadShell(target);
-      if (router.state.location.href !== requestingRouteHref) return result;
+      if (readRouterPlace(router, ({ state }) => state.location.href) !== requestingPlace)
+        return result;
       return settlePromise(() =>
         router.navigate({
           to: "/$environmentId/$threadId",

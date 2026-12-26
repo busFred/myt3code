@@ -23,7 +23,7 @@ import { openLinkedThreadRead } from "../lib/sideChatPane";
 import type { LinkedThreadSurface } from "../linkedThreadSurface";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
-import { buildThreadRouteParams } from "../threadRoutes";
+import { buildThreadRouteParams, readRouterPlace } from "../threadRoutes";
 import { readEnvironment, useEnvironmentConnected, useEnvironmentLabel } from "./environments";
 import { peerLinkEnvironment, useLinkedEnvironments } from "./peerLinks";
 import { useEnvironmentQuery } from "./query";
@@ -259,7 +259,7 @@ export function useConnectLinkedEnvironment(
   /** `unasked` leaves a pairing code to the notice's button instead of opening Settings. */
   const connect = async (options?: { readonly unasked?: boolean }) => {
     setState({ phase: "connecting" });
-    const startedOn = router.state.location.href;
+    const startedOn = readRouterPlace(router, ({ state }) => state.location.href);
     let tabClosed = false;
     // A tab can close and reopen with the same ID while pairing is in flight.
     const stopWatchingTab =
@@ -272,7 +272,7 @@ export function useConnectLinkedEnvironment(
     // Pairing takes a moment; a user who has gone elsewhere since is not moved again.
     const stayed = () =>
       !tabClosed &&
-      router.state.location.href === startedOn &&
+      readRouterPlace(router, ({ state }) => state.location.href) === startedOn &&
       (panelRef === null ||
         selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, panelRef)?.id ===
           surface.id);

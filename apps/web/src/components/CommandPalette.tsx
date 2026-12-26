@@ -215,7 +215,7 @@ import {
   isWindowsPlatform,
   newProjectId,
 } from "../lib/utils";
-import { buildThreadRouteParams } from "../threadRoutes";
+import { buildThreadRouteParams, readRouterPlace } from "../threadRoutes";
 import {
   applyWslEnvironmentConfiguration,
   parseWslUncPath,
@@ -764,6 +764,7 @@ function OpenCommandPaletteDialog(props: {
       addProjectToWorkspace(addProjectWorkspaceId, project);
     }
   };
+  const readPlace = () => readRouterPlace(router, (main) => main.latestLocation.pathname);
   const captureProjectOpen = () => {
     const draftId = addProjectDraftId;
     const request = Symbol();
@@ -782,7 +783,7 @@ function OpenCommandPaletteDialog(props: {
               draft?.projectId !== assignment?.projectId;
           });
     return {
-      pathname: router.latestLocation.pathname,
+      place: readPlace(),
       claim: () => {
         latestProjectOpen.set(draftId, request);
       },
@@ -797,12 +798,12 @@ function OpenCommandPaletteDialog(props: {
   };
   const moveDraftToAddedProject = async (
     project: EnvironmentProject,
-    pathnameAtSubmit: string,
+    placeAtSubmit: string,
   ): Promise<boolean> => {
     if (addProjectDraftId === null || !moveDraftToProject(addProjectDraftId, project)) {
       return false;
     }
-    if (router.latestLocation.pathname === pathnameAtSubmit) {
+    if (readPlace() === placeAtSubmit) {
       await navigate({ to: "/draft/$draftId", params: { draftId: addProjectDraftId } });
     }
     return true;
@@ -821,8 +822,8 @@ function OpenCommandPaletteDialog(props: {
   ): Promise<void> => {
     joinWorkspace(project);
     if (!projectOpen.isCurrent()) return;
-    if (project !== null && (await moveDraftToAddedProject(project, projectOpen.pathname))) return;
-    if (router.latestLocation.pathname === projectOpen.pathname) {
+    if (project !== null && (await moveDraftToAddedProject(project, projectOpen.place))) return;
+    if (readPlace() === projectOpen.place) {
       await openProjectNewThread(projectRef);
     }
   };
@@ -2630,7 +2631,7 @@ function OpenCommandPaletteDialog(props: {
         );
       }
       joinWorkspace(existing);
-      if (await moveDraftToAddedProject(existing, router.latestLocation.pathname)) {
+      if (await moveDraftToAddedProject(existing, readPlace())) {
         closeProjectView();
         return;
       }

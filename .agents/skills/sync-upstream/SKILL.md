@@ -672,6 +672,16 @@ projects show up by themselves. The main window keeps listing everything. Hiding
 workspace does not settle or archive it. A project or session whose machine is away stays, in gray,
 and saving the dialog never removes it.
 
+**What a window asks for happens in that window:** a click on a tab, a row, a link, a helper, a task's last
+session, a new chat, a dropped file or a dialog there never brings the main window forward or changes its
+tab, also when both show the same chat. Only what belongs to the main window (Settings, Usage, pull
+requests, issues, browser tabs) goes there. Expect a passing test and nothing from the second line:
+
+```bash
+vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'one thread in the main window and in a workspace'
+grep -n 'windowId = MAIN_PANE_WINDOW' apps/web/src/chatPaneActions.ts | grep -v 'function currentChatPaneLayout\|function chatPaneGridSize'
+```
+
 **A project is picked once for all machines; any session can be added to a workspace.** The dialog has
 one row per project and no machine names, except for a project on a machine that is not connected.
 Ticking it covers all its copies, also one whose folder is gone and ones added later. Two different

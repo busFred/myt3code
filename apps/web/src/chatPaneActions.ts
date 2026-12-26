@@ -211,7 +211,7 @@ export function followPaneFocus(
 }
 
 /** Moves the keyboard into a window's focused tool or empty group; a chat takes it by itself. */
-export function requestPaneFocus(windowId = MAIN_PANE_WINDOW) {
+export function requestPaneFocus(windowId: number) {
   const pane = focusedChatPane(currentChatPaneLayout(windowId));
   const tab = pane && activeChatTab(pane);
   // A window that is still opening focuses its content as it mounts.
@@ -287,7 +287,7 @@ export function showPaneTab(
 export function showThreadChat(
   router: AnyRouter,
   threadRef: ScopedThreadRef,
-  windowId = MAIN_PANE_WINDOW,
+  windowId: number,
 ): true {
   void showPaneTab(router, threadChatTarget(threadRef), { windowId });
   return true;
@@ -639,7 +639,7 @@ export function openThreadInChatPane(
   router: AnyRouter,
   requested: ThreadRouteTarget,
   mode: "preview" | "pinned",
-  windowId = MAIN_PANE_WINDOW,
+  windowId: number,
 ) {
   const target = resolvedChatTarget(requested);
   if (mode === "pinned") keepChatPaneTab(target, windowId);
@@ -656,7 +656,7 @@ export function openThreadInChatPane(
   return router.navigate(chatPaneRoute(target));
 }
 
-export function jumpToChatTab(router: AnyRouter, index: number, windowId = MAIN_PANE_WINDOW) {
+export function jumpToChatTab(router: AnyRouter, index: number, windowId: number) {
   const pane = focusedChatPane(currentChatPaneLayout(windowId));
   const tab = pane?.tabs[index];
   if (tab) void showPaneTab(router, tab, { windowId });
@@ -896,7 +896,7 @@ export function returnWindowTabs(windowId: number) {
   updatePaneLayouts(() => closePaneWindow(currentPaneLayouts(), windowId));
   if (workspaceId !== null) return;
   if (mainRouter) void followPaneFocus(mainRouter, { replace: true });
-  requestPaneFocus();
+  requestPaneFocus(MAIN_PANE_WINDOW);
 }
 
 const isWorkspaceHome = (layouts: PaneLayouts, windowId: number) =>
@@ -922,8 +922,7 @@ export function showOpenChat(router: AnyRouter, threadRef: ScopedThreadRef): boo
   const target = threadChatTarget(threadRef);
   const windowIds = paneTabWindows(currentPaneLayouts(), target);
   if (windowIds.length === 0) return false;
-  const inUse = paneWindowInUse();
-  const windowId = windowIds.includes(inUse) ? inUse : windowIds[0]!;
+  const windowId = findChatWindow(target, paneWindowInUse()) ?? windowIds[0]!;
   if (windowId === MAIN_PANE_WINDOW) return false;
   void showPaneTab(router, target, { windowId, takeFocus: true });
   return true;
