@@ -368,7 +368,10 @@ const fileSaveSessions = createFileSaveSessions({
     getUnsavedProjectFile(environmentId, cwd, relativePath)?.data.contents ?? null,
 });
 
-addWorkSaver(() => fileSaveSessions.saveAll());
+// A closed file has no session, but its text can still wait for the person's choice.
+const hasUnsavedText = () => hasUnsavedProjectFile() || fileSaveSessions.isWritingOlderDraft();
+
+addWorkSaver(async () => (await fileSaveSessions.saveAll()) && !hasUnsavedText());
 
 function reloadFile(target: FileSaveTarget): void {
   const { environmentId, cwd, relativePath } = target;
@@ -422,6 +425,6 @@ if (typeof window !== "undefined") {
     fileSaveSessions.flushAll();
     if (window.desktopBridge !== undefined) return;
     // An edit taken back counts as saved, but not while its own save can still reach the file.
-    if (hasUnsavedProjectFile() || fileSaveSessions.isWritingOlderDraft()) event.preventDefault();
+    if (hasUnsavedText()) event.preventDefault();
   });
 }

@@ -8,6 +8,7 @@ import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { toastManager } from "~/components/ui/toast";
+import { workSavers } from "~/workSavers";
 import { render, fakeTimers } from "../../../test/render";
 import {
   changeFileSaveSession,
@@ -283,6 +284,25 @@ describe("file save sessions in React", () => {
     edit("read, mine again", "read");
     await vi.runAllTimersAsync();
     expect(asksBeforeLeaving()).toBe(false);
+  });
+
+  it("tells the desktop app that a closed file still has text to decide on", async () => {
+    disk.text = "read";
+    const failure = "changed_on_disk";
+    const refused = new ProjectWriteFileError({ cwd: "/", relativePath: "f", failure });
+    runAtomCommand.mockReset().mockResolvedValue(AsyncResult.failure(Cause.fail(refused)));
+    const saveAll = async () =>
+      (await Promise.all(Array.from(workSavers, (save) => save()))).every(Boolean);
+    {
+      await using _screen = await render(<EditorSurface />, { router: false });
+      using _timers = fakeTimers();
+      edit("read, mine", "read");
+      await vi.runAllTimersAsync();
+    }
+    expect(draft()?.changedOnDisk).toBe(true);
+    expect(await saveAll()).toBe(false);
+    dropFileDraft(target);
+    expect(await saveAll()).toBe(true);
   });
 
   it("never writes over a change from outside until the person chooses", async () => {
