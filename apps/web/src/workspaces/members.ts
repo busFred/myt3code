@@ -222,7 +222,20 @@ export function projectChanges(
       );
       return [{ kind: "addProject", project: { ...entry, copies: [...entry.copies, ...others] } }];
     });
-    return [...written, ...outdated.map(({ key }) => ({ kind: "removeProject" as const, key }))];
+    // A copy nobody can see now, such as one on a machine that is off, stays under the old key.
+    const isListed = (copy: WorkspaceProject["copies"][number]) =>
+      group.projects.some(
+        ({ environmentId, id }) => environmentId === copy.machine && id === copy.projectId,
+      );
+    return [
+      ...written,
+      ...outdated.map((entry): WorkspaceChange => {
+        const copies = entry.copies.filter((copy) => !isListed(copy));
+        return copies.length === 0
+          ? { kind: "removeProject", key: entry.key }
+          : { kind: "addProject", project: { ...entry, copies } };
+      }),
+    ];
   });
 }
 

@@ -145,3 +145,25 @@ it("saves only what changed, and leaves a project alone that is not listed here"
     { kind: "removeProject", key: "folder/app" },
   ]);
 });
+
+it("keeps a copy on a machine that is off when the copy here changes its key", () => {
+  const app = project("app", { repository: "github.com/me/app" });
+  const elsewhere = project("app-there", { on: PGX, repository: "github.com/me/app" });
+  const workspace = { projects: workspaceProjectsOf("app", [app, elsewhere], label) };
+  const lost = { name: "app", projects: [project("app")], ticked: true };
+
+  expect(projectChanges(workspace, [lost], label)).toMatchObject([
+    { kind: "addProject", project: { key: "folder/app", copies: [{ machine: HERE }] } },
+    {
+      kind: "addProject",
+      project: { key: "github.com/me/app", copies: [{ machine: PGX, projectId: "app-there" }] },
+    },
+  ]);
+  const saved = {
+    projects: projectChanges(workspace, [lost], label).flatMap((change) =>
+      change.kind === "addProject" ? [change.project] : [],
+    ),
+  };
+  expect(workspaceHasProject(saved, elsewhere)).toBe(true);
+  expect(projectChanges(saved, [lost], label)).toEqual([]);
+});
