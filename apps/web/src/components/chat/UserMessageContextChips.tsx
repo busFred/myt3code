@@ -1,11 +1,8 @@
 import { getFiletypeFromFileName } from "@pierre/diffs/utils/getFiletypeFromFileName";
 import { msg, T, useGT, useMessages } from "gt-react";
 import type { MessageResolver } from "~/i18n/messages";
-import { useNativeFileDrag } from "../../useNativeFileDrag";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { documentChipKindForFileName } from "~/pierre-icons";
-import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
-import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { readThreadShell } from "~/state/entities";
 import {
@@ -18,6 +15,21 @@ import { fileQuotePreview } from "@t3tools/client-runtime/user-message";
 import { useRenderedAppearance } from "~/hooks/useTheme";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { lazy, Suspense, use, type ReactNode } from "react";
+import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
+import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
+import { MessageCircleIcon, MousePointerClickIcon, PaintbrushIcon } from "lucide-react";
+import {
+  isPullRequestSummaryContext,
+  previewAnnotationTargetText,
+  pullRequestContextDisplayState,
+  pullRequestContextKindLabel,
+  reviewCommentContextLabel,
+} from "~/lib/composerContextRecords";
+import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import { useNativeFileDrag } from "../../useNativeFileDrag";
+import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
+import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
 import {
   type ChatFileAttachment,
   type ChatImageAttachment,
@@ -35,10 +47,6 @@ import {
   ResponseReplyCard,
 } from "./AssistantCitationChip";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
-import { cn } from "~/lib/utils";
-import { textDirection } from "~/textDirection";
-import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
-import { MessageCircleIcon, MousePointerClickIcon, PaintbrushIcon } from "lucide-react";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { WorkspaceEntryIcon, WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
 import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
@@ -50,14 +58,6 @@ import {
   PullRequestChip,
   UnresolvedChip,
 } from "../contextChipParts";
-import {
-  isPullRequestSummaryContext,
-  previewAnnotationTargetText,
-  pullRequestContextDisplayState,
-  pullRequestContextKindLabel,
-  reviewCommentContextLabel,
-} from "~/lib/composerContextRecords";
-import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { ContextChip, ContextChipLabel, type ContextChipKind } from "../ContextChip";
 import { createContextPresentationRegistry } from "../contextPresentationRegistry";
 import type { ChatMarkdownContextReference } from "../ChatMarkdown";
@@ -70,6 +70,7 @@ import { preloadChunk, trackRequiredChunkLoad } from "../../lib/chunkReloadGuard
 import { TimelineRowCtx } from "./timelineRowContext";
 import { userMessageFileLabel } from "./TimelineUserMessageRow.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { hoverPreviewProps } from "../media/hoverPreview";
 
 const loadUserMessageReviewCommentCard = () => import("./UserMessageReviewCommentCard");
 
@@ -239,6 +240,7 @@ function UserMessagePreviewAnnotationDetails(props: {
         <button
           type="button"
           className="block max-h-64 w-full cursor-zoom-in overflow-hidden border-b border-border/70 bg-muted"
+          {...hoverPreviewProps(props.image.previewUrl)}
           aria-label={gt`Preview ${{ name: props.image.name }}`}
           onClick={() => {
             if (!props.image) return;

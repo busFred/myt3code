@@ -33,6 +33,7 @@ const ESTIMATED_ROW_HEIGHT_PX = 90;
 const LINES_REACH_PX = 400;
 /** How much more of a page another column must show before the page moves there and reloads. */
 const PAGE_MOVE_RATIO = 1.5;
+const BLOCK_EDGE_PX = 1;
 /** Between a block and the edges of its column. */
 const BLOCK_MARGIN_PX = 16;
 const MIN_BLOCK_HEIGHT_PX = 160;
@@ -624,7 +625,10 @@ export function createTimelineColumns(onScrollBack: () => void) {
       const rest = seams[index]!.stop - end;
       const foot = SEAM_OVERLAP_PX - rest - (rest > 0 ? LINE_LEADING_PX : 0);
       const top = Math.max(0, (seams[index + 1]?.start ?? -Infinity) - (end - step));
-      column.style.clipPath = `inset(${top}px 0 ${foot}px 0)`;
+      // The browser rounds, and would leave a hair of the block that moved.
+      const topEdge = top > 0 && seams[index + 1]?.block?.before ? BLOCK_EDGE_PX : 0;
+      const footEdge = seams[index]?.block?.before === false ? BLOCK_EDGE_PX : 0;
+      column.style.clipPath = `inset(${top + topEdge}px 0 ${foot + footEdge}px 0)`;
       column.parentElement?.style.setProperty("--timeline-gap-top", `${top}px`);
       column.parentElement?.style.setProperty("--timeline-gap-foot", `${Math.max(0, -rest)}px`);
     }
@@ -633,7 +637,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
     root.style.setProperty("--timeline-gap-top", `${hidden}px`);
     clipSeamRow(
       hidden > 0 ? (list?.getState().elementAtIndex(listSeam!.row) ?? null) : null,
-      listSeam!.startInRow,
+      listSeam!.startInRow + (listSeam!.block?.before ? BLOCK_EDGE_PX : 0),
     );
     toOther = new Map();
     for (const [index, { block }] of seams.entries())

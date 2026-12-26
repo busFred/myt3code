@@ -20,7 +20,8 @@ import {
   XIcon,
 } from "lucide-react";
 import { type ComponentProps, type Ref, useLayoutEffect, useRef } from "react";
-
+import { cn } from "~/lib/utils";
+import { RefreshIcon } from "~/components/ui/refresh-icon";
 import {
   type ComposerFileAttachment,
   type ComposerImageAttachment,
@@ -41,9 +42,7 @@ import {
   setSnapShotAnimationDestination,
   shouldAnimateSnapShotArrival,
 } from "../../lib/snapShotAnimation";
-import { cn } from "~/lib/utils";
 import { getRestingComposerImagePreviewCounts } from "../composerFooterLayout";
-import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { AttachmentFilePreview } from "../files/AttachmentFilePreview";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
 import { AttachmentImage } from "../media/AttachmentImage";
@@ -70,6 +69,7 @@ import {
 import { prepareVideoFirstFrame } from "../../lib/videoFirstFrame";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useAssetUrlState } from "../../assets/assetUrls";
+import { hoverPreviewProps } from "../media/hoverPreview";
 
 function ComposerAttachmentUploadProgress({
   id,
@@ -289,6 +289,7 @@ export function ComposerAttachmentMediaRow({
                 <button
                   type="button"
                   className={cn("h-full w-full", ready && "cursor-zoom-in")}
+                  {...(ready ? hoverPreviewProps(ready.previewUrl) : {})}
                   aria-label={gt`Preview ${{ name: image.name }}`}
                   disabled={!ready}
                   onClick={() => {
@@ -693,6 +694,7 @@ export function ComposerRestingImagePreviews({
           key={image.id}
           type="button"
           className="relative size-7 shrink-0 cursor-zoom-in overflow-hidden rounded-md border border-border/70 bg-muted/60"
+          {...hoverPreviewProps(image.previewUrl)}
           aria-label={gt`Preview ${{ name: image.name }}`}
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => {
@@ -807,7 +809,12 @@ export function ComposerQueuedAttachmentRow({
             className="relative h-16 w-16 overflow-hidden rounded-lg border border-border/80 bg-background"
           >
             {attachment.type === "image" && url ? (
-              <img src={url} alt={attachment.name} className="h-full w-full object-cover" />
+              <img
+                {...hoverPreviewProps(url)}
+                src={url}
+                alt={attachment.name}
+                className="h-full w-full object-cover"
+              />
             ) : (
               <div className="flex h-full w-full items-center justify-center px-1 text-center text-3xs text-secondary-label">
                 {attachment.name}

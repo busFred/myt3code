@@ -4,6 +4,7 @@ import { T, useGT, Var } from "gt-react";
 import { use, useState } from "react";
 
 import { serializeCodeBlockToMarkdown } from "@t3tools/shared/markdownClipboard";
+import { hoverPreviewProps, setHoverPreviewSource } from "../media/hoverPreview";
 import { Button } from "../ui/button";
 
 type Pele = typeof import("pele/lazy");
@@ -205,6 +206,12 @@ let expandedImageUrl: string | null = null;
  * save and copy actions fetch through.
  */
 function diagramImageUrl(svg: SVGSVGElement): string {
+  if (expandedImageUrl) URL.revokeObjectURL(expandedImageUrl);
+  expandedImageUrl = createDiagramImageUrl(svg);
+  return expandedImageUrl;
+}
+
+function createDiagramImageUrl(svg: SVGSVGElement, size?: { width: number; height: number }) {
   const element = svg.cloneNode(true) as SVGSVGElement;
   const computed = getComputedStyle(svg);
   for (const name of PELE_COLOR_VARIABLES) {
@@ -213,11 +220,24 @@ function diagramImageUrl(svg: SVGSVGElement): string {
   }
   element.style.maxWidth = "none";
   element.style.backgroundColor = getComputedStyle(document.body).backgroundColor;
-  if (expandedImageUrl) URL.revokeObjectURL(expandedImageUrl);
-  expandedImageUrl = URL.createObjectURL(
+  if (size) {
+    element.setAttribute("width", String(size.width));
+    element.setAttribute("height", String(size.height));
+  }
+  return URL.createObjectURL(
     new Blob([new XMLSerializer().serializeToString(element)], { type: "image/svg+xml" }),
   );
-  return expandedImageUrl;
+}
+
+function setDiagramHoverPreview(button: HTMLButtonElement | null) {
+  if (!button) return;
+  setHoverPreviewSource(button, () => {
+    const svg = button.querySelector("svg");
+    const { width = 0, height = 0 } = svg?.viewBox.baseVal ?? {};
+    if (!svg || width === 0 || height === 0) return null;
+    const src = createDiagramImageUrl(svg, { width, height });
+    return { src, width, height, release: () => URL.revokeObjectURL(src) };
+  });
 }
 
 export function MermaidDiagram({
@@ -277,7 +297,9 @@ export function MermaidDiagram({
     >
       {renderError ? <DiagramError message={renderError} source={source} /> : null}
       <button
+        ref={setDiagramHoverPreview}
         type="button"
+        {...hoverPreviewProps()}
         aria-label={gt`Expand diagram`}
         hidden={renderError !== null}
         className="block w-full cursor-zoom-in rounded-md focus-visible:outline-2 focus-visible:outline-ring"

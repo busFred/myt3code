@@ -114,6 +114,7 @@ import {
 } from "./TimelineUserMessageRow.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useTimelineRowState } from "./timelineRowState";
+import { hoverPreviewProps } from "../media/hoverPreview";
 
 // Drawn inside the media so dark screenshots keep an edge on the dark background.
 const MEDIA_EDGE_CLASS_NAME =
@@ -1020,6 +1021,7 @@ function UserTimelineRow({
               <button
                 type="button"
                 className="block h-full w-full cursor-zoom-in"
+                {...hoverPreviewProps(image.previewUrl)}
                 aria-label={gt`Preview ${{ label: image.name }}`}
                 onClick={() => {
                   const preview = buildExpandedImagePreview(regularImages, image.id, copySnapshot);

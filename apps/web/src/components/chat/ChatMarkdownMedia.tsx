@@ -39,6 +39,7 @@ import { MediaActions, type MediaActionSource } from "../media/MediaActions";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { markdownImageGallery, markdownImageItems } from "./markdownImageGallery";
+import { hoverPreviewProps } from "../media/hoverPreview";
 
 const CHAT_MARKDOWN_MEDIA_MAX_WIDTH_CLASS_NAME = "max-w-[min(100%,30rem)]";
 const CHAT_MARKDOWN_MEDIA_BOUNDS_CLASS_NAME = cn(
@@ -289,6 +290,7 @@ export function ChatMarkdownImage(props: {
       <MediaActions source={props.actionsSource}>
         <img
           {...props.imageProps}
+          {...hoverPreviewProps()}
           ref={markLoadedIfComplete}
           src={src}
           alt={props.alt}

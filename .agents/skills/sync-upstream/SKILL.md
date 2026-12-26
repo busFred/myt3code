@@ -442,6 +442,15 @@ vp test run apps/web/src/components/chat/timelineColumnLayout.test.ts
 vp test run apps/web/src/components/chat/MessagesTimeline.browser.test.tsx -t 'keeps a page whole'
 ```
 
+**A picture or diagram shows larger while the pointer rests on it** (0.7 s): in the chat, question cards,
+queued messages and the message box, only if it is shown smaller or cut. It never grows above its real
+size, fades or moves the chat, and nothing opens on touch or over a page, whose button to open it large
+is always visible. Expect every file that shows such a picture:
+
+```bash
+rg -l 'hoverPreviewProps|setHoverPreviewSource' apps/web/src/components/chat
+```
+
 **Agent updates** show on the update button, never as a bar over it. Expect no file from the first
 line, and passing tests:
 

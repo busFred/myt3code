@@ -1,4 +1,3 @@
-import { useEnvironment } from "../../state/environments";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
@@ -44,6 +43,7 @@ import { markdownProseDirection } from "~/textDirection";
 import { trimMessageText } from "@t3tools/shared/model";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
+import { useEnvironment } from "../../state/environments";
 import { useAssetUrls } from "../../assets/assetUrls";
 import { threadEnvironment } from "../../state/threads";
 import { useQuietThreadProjection } from "../../state/entities";
@@ -62,6 +62,7 @@ import { buildExpandedImagePreview, type ExpandedImagePreview } from "./Expanded
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ComposerBanner } from "./ComposerBanner";
+import { hoverPreviewProps } from "../media/hoverPreview";
 
 export interface EditQueuedRunRequest {
   readonly runId: RunId;
@@ -823,6 +824,7 @@ function QueuedRow(props: {
                   aria-label={gt`Preview ${{ name: thumbnail.name }}`}
                   disabled={!thumbnail.previewUrl}
                   className="size-8 overflow-hidden rounded-md border border-border/70 bg-background enabled:cursor-zoom-in"
+                  {...hoverPreviewProps(thumbnail.previewUrl)}
                   onPointerDown={(event) => event.preventDefault()}
                   onClick={() => {
                     const preview = buildExpandedImagePreview(props.thumbnails, thumbnail.id);

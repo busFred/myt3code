@@ -108,6 +108,10 @@ A row that crosses a seam is mounted twice, which puts these rules on row compon
   ([`timelineMovables.tsx`](../../apps/web/src/components/chat/timelineMovables.tsx)) with `moveBefore`,
   the only way to move a frame without starting it again. Firefox and Safari may lack it.
 
+A picture that people can enlarge takes `hoverPreviewProps`
+([`hoverPreview.ts`](../../apps/web/src/components/media/hoverPreview.ts)); a click on the larger one is
+passed on to that element, so it must be the one that opens the viewer.
+
 ## Tool tabs in the VS Code-like layout
 
 The right panel's tools are tabs in chat groups there. A tool tab in the pane layout only points at a
