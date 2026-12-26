@@ -3177,6 +3177,11 @@ code {
   }
 }
 
+/* The list's own surface without a theme (see `[data-app-sidebar]`), for tabs in its colors. */
+:root.dark:not([data-theme-id]) [data-chat-pane-tabs] [data-needs-you] {
+  --sidebar: #000;
+}
+
 /* An imported VS Code theme colors the tabs and the bar over them itself. */
 :root[data-layout-mode="vscode"][data-workbench-colors] {
   [data-chat-pane-title-bar] {

@@ -21,18 +21,18 @@ const ROW = {
     current: "bg-info/40 ring-1 ring-inset ring-info",
   },
 };
-// The same colors as they come out on the list, whatever is behind the tab.
+// The same tints on the list's surface, as the tab stands on another one.
 const TAB: typeof ROW = {
   waits: {
     edge: "after:border-attention-edge",
-    rest: "bg-[color-mix(in_srgb,var(--attention)_26%,var(--sidebar))] hover:bg-[color-mix(in_srgb,var(--attention)_36%,var(--sidebar))]",
+    rest: "bg-sidebar hover:bg-sidebar bg-linear-to-b from-attention/26 to-attention/26 hover:from-attention/36 hover:to-attention/36",
     current:
-      "bg-[color-mix(in_srgb,var(--attention)_50%,var(--sidebar))] ring-1 ring-inset ring-attention-edge",
+      "bg-sidebar bg-linear-to-b from-attention/50 to-attention/50 ring-1 ring-inset ring-attention-edge",
   },
   beside: {
     edge: "after:border-info",
-    rest: "bg-[color-mix(in_srgb,var(--info)_20%,var(--sidebar))] hover:bg-[color-mix(in_srgb,var(--info)_28%,var(--sidebar))]",
-    current: "bg-[color-mix(in_srgb,var(--info)_40%,var(--sidebar))] ring-1 ring-inset ring-info",
+    rest: "bg-sidebar hover:bg-sidebar bg-linear-to-b from-info/20 to-info/20 hover:from-info/28 hover:to-info/28",
+    current: "bg-sidebar bg-linear-to-b from-info/40 to-info/40 ring-1 ring-inset ring-info",
   },
 };
 
