@@ -30,9 +30,9 @@ export function LimitsWindow({
   const m = useMessages();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const [openedAt] = useState(() => Date.now());
-  const now = Math.max(openedAt, Date.parse(`${useNowMinute()}:00Z`));
-  const presentations = useAtomValue(presentationsAtom);
   const shown = useHasBeenShown();
+  const now = Math.max(openedAt, Date.parse(`${useNowMinute(shown)}:00Z`));
+  const presentations = useAtomValue(presentationsAtom);
   const { connected, refreshing, refresh } = useLimitsRefresh(presentations, now, shown);
   const groups = collectLimitGroups(
     presentations,
