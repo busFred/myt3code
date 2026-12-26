@@ -7,10 +7,8 @@ import {
 import { projectCloneDisplayName } from "@t3tools/contracts/projectClone";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import type { SourceControlSubmodule } from "@t3tools/contracts/sourceControl";
-import { T, Var, part, plural, useGT } from "gt-react";
+import { T, Var, part, plural, useGT, mSource as m } from "gt-react";
 import { useState } from "react";
-
-import { mSource as m } from "gt-react";
 import {
   closeProjectSubmodulePicker,
   useProjectClone,
@@ -134,7 +132,7 @@ function SubmodulePicker({ projectRef }: { projectRef: ScopedProjectRef }) {
                 {gt`${{ selected: chosen.length }} of ${{ total: entries.length }}`}
               </span>
             </label>
-            <div className="max-h-72 overflow-y-auto">
+            <div>
               {entries.map((entry) => (
                 <SubmoduleRow
                   key={entry.path}

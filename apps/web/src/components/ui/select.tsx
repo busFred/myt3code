@@ -7,6 +7,7 @@ import type * as React from "react";
 
 import { cn } from "~/lib/utils";
 import { OpenPopupRegistration, PopupActionsProvider, usePopupActionsRef } from "./open-popups";
+import { POPUP_WINDOW_MARGIN } from "./popup-margin";
 import { usePortalContainer } from "./portal-container";
 
 function Select<Value, Multiple extends boolean | undefined = false>(
@@ -134,6 +135,7 @@ function SelectPopup({
     <SelectPrimitive.Portal container={usePortalContainer()}>
       <OpenPopupRegistration />
       <SelectPrimitive.Positioner
+        collisionPadding={POPUP_WINDOW_MARGIN}
         align={align}
         alignItemWithTrigger={alignItemWithTrigger}
         alignOffset={alignOffset}

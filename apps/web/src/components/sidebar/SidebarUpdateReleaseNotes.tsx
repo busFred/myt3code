@@ -1,7 +1,7 @@
 import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { ExternalLinkIcon } from "lucide-react";
-
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import {
   getDesktopUpdateCardTitle,
   getDesktopUpdateDownloadedVersion,
@@ -10,7 +10,6 @@ import {
 } from "../desktopUpdate.logic";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
-import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { openDesktopUpdateReleaseNotes } from "../desktopUpdate.toast";
 
 type DesktopUpdateShell = Pick<DesktopBridge, "openExternal">;
@@ -93,12 +92,7 @@ export function SidebarUpdateReleaseNotes({
           </div>
         ) : null}
       </div>
-      <div
-        className={cn(
-          "pt-3 pb-1",
-          !embedded && "min-h-0 max-h-[min(28rem,calc(100vh-6rem))] overflow-y-auto px-1",
-        )}
-      >
+      <div className={cn("pt-3 pb-1", !embedded && "min-h-0 overflow-y-auto px-1")}>
         {state.releaseNotes.map((releaseNote, index) => {
           const releaseUrl = getDesktopUpdateReleaseUrl(releaseNote.version);
           const omittedItemCount = Math.max(0, releaseNote.totalItems - releaseNote.items.length);

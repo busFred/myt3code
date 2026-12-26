@@ -18,13 +18,11 @@ import * as Atom from "effect/reactivity/Atom";
 import { CheckIcon, MessageSquareIcon } from "lucide-react";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
-
 import { useProjects } from "~/state/entities";
 import { useConnectedEnvironmentIds, useEnvironmentLabel } from "~/state/environments";
 import { useThreadSearch } from "~/state/queries";
 import { environmentThreadShells } from "~/state/threads";
 import { textDirection } from "~/textDirection";
-
 import { Command, CommandInput, CommandItem, CommandList } from "./ui/command";
 import { PickerRowContent } from "./ui/picker-row-content";
 
@@ -138,7 +136,7 @@ export function ThreadLinkPicker({
   return (
     <Command mode="none" value={query} onValueChange={setQuery} aria-label={gt`Choose a thread`}>
       <CommandInput placeholder={gt`Search threads or projects...`} disabled={pending} />
-      <CommandList className="max-h-80 overflow-y-auto">
+      <CommandList>
         {candidates.length === 0 ? (
           <div role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">
             {notice === "searching" ? (

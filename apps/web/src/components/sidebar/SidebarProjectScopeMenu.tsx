@@ -343,7 +343,6 @@ export function SidebarProjectScopeMenu({
       </ComboboxTrigger>
       {/* Refocusing the trigger after a pointer close shows its focus ring and opens its tooltip. */}
       <ComboboxPopup
-        maxHeight={showEnvironmentFilter ? "available" : "default"}
         aria-label={gt`Projects`}
         align="start"
         collisionAvoidance={{ side: "flip", align: "shift" }}

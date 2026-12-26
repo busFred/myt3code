@@ -59,7 +59,7 @@ export function CatalogCombobox<Entry extends CatalogEntry>({
       <ComboboxInput id={id} aria-label={label} placeholder={placeholder} size="sm" />
       <ComboboxPopup>
         <ComboboxEmpty>{empty}</ComboboxEmpty>
-        <ComboboxList scrollAreaClassName="max-h-64">
+        <ComboboxList>
           {(entryId: string) => (
             <ComboboxItem key={entryId} value={entryId}>
               <span className="flex min-w-0 flex-col">

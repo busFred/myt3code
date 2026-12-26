@@ -1723,7 +1723,7 @@ export default function DiffPanel({
                 <DropdownMenuSubTrigger>
                   <T>Commits</T>
                 </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="max-h-80 w-96">
+                <DropdownMenuSubContent className="w-96">
                   <DropdownMenuRadioGroup
                     value={selectedCommitValue}
                     onValueChange={selectScopeValue}
@@ -1832,7 +1832,7 @@ export default function DiffPanel({
               </span>
               <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-80 max-w-72">
+            <DropdownMenuContent align="start" className="max-w-72">
               <DropdownMenuRadioGroup
                 value={gitRepository?.repositoryPath ?? THREAD_FOLDER}
                 onValueChange={selectGitRepository}
@@ -1874,7 +1874,7 @@ export default function DiffPanel({
               </span>
               <ChevronDownIcon className="size-3.5 shrink-0 opacity-70" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-80 max-w-72">
+            <DropdownMenuContent align="start" className="max-w-72">
               <DropdownMenuRadioGroup
                 value={selectedSection?.key ?? ALL_REPOSITORIES}
                 onValueChange={selectRepository}
@@ -1989,7 +1989,7 @@ export default function DiffPanel({
                 <ComboboxEmpty>
                   <T>No matching refs.</T>
                 </ComboboxEmpty>
-                <ComboboxList className="min-w-0 overflow-x-hidden" scrollAreaClassName="max-h-64">
+                <ComboboxList className="min-w-0 overflow-x-hidden">
                   {(item: string) => {
                     if (item === AUTOMATIC_BASE_REF) {
                       return (

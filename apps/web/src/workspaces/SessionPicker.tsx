@@ -7,7 +7,6 @@ import { foldSearchText } from "@t3tools/shared/path";
 import { T, useGT, useMessages } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
-
 import { Button } from "../components/ui/button";
 import {
   Combobox,
@@ -87,7 +86,7 @@ export function SessionPicker({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <ComboboxList scrollAreaClassName="max-h-72">
+        <ComboboxList>
           {shown.map((thread, index) => {
             const { name, icon } = projectOf(thread);
             const at = getThreadSortTimestamp(thread, "updated_at");

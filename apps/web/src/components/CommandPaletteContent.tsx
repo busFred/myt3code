@@ -1,7 +1,7 @@
 import { T } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { type ComponentProps, type ReactNode, type RefObject, useRef } from "react";
-
+import { cn } from "~/lib/utils";
 import { Command, CommandFooter, CommandInput, CommandPanel } from "./ui/command";
 import { Kbd, KbdGroup } from "./ui/kbd";
 
@@ -45,7 +45,7 @@ type CommandPaletteContentProps = Omit<ComponentProps<typeof Command>, "children
   readonly inputAccessory?: ReactNode;
   readonly inputProps: ComponentProps<typeof CommandInput>;
   readonly pendingSelectionRef?: RefObject<PendingInputSelection | null>;
-  readonly panelSize?: "list" | "tall-list" | "fill";
+  readonly panelSize?: "list" | "fill";
   readonly showBackHint?: boolean;
   readonly testId?: string;
 };
@@ -82,15 +82,7 @@ export function CommandPaletteContent({
           />
           {inputAccessory}
         </div>
-        <CommandPanel
-          className={
-            panelSize === "fill"
-              ? "flex min-h-0 flex-1 flex-col"
-              : panelSize === "tall-list"
-                ? "max-h-[min(34rem,76vh)]"
-                : "flex max-h-[min(28rem,70vh)] min-h-0 flex-col"
-          }
-        >
+        <CommandPanel className={cn("flex min-h-0 flex-col", panelSize === "fill" && "flex-1")}>
           {children}
         </CommandPanel>
         <CommandFooter className="max-sm:flex-col max-sm:items-start">

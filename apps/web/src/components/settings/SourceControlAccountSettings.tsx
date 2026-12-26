@@ -5,7 +5,12 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { BookMarkedIcon, EyeIcon, EyeOffIcon, PlusIcon, UsersIcon, XIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { T, useGT, Var } from "gt-react";
-
+import {
+  readHostCredentialSettings,
+  sourceControlClients,
+  type SourceControlDefinition,
+  type SourceControlHostCredentials,
+} from "@t3tools/client-runtime/source-control-clients";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { environmentProjects } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
@@ -29,12 +34,6 @@ import {
   withSavedRuleHosts,
 } from "./SourceControlAccountSettings.logic";
 import { SettingsInertControl, SettingsRow } from "./settingsLayout";
-import {
-  readHostCredentialSettings,
-  sourceControlClients,
-  type SourceControlDefinition,
-  type SourceControlHostCredentials,
-} from "@t3tools/client-runtime/source-control-clients";
 import { redactedPlaceholder } from "./RedactedSensitiveText";
 
 /** Sentinel select value for "follow the CLI's active login"; logins never contain spaces. */
@@ -213,7 +212,7 @@ function AddAccountOverrideMenu(props: {
         <PlusIcon />
         <T>Add override</T>
       </MenuTrigger>
-      <MenuPopup align="end" className="max-h-80">
+      <MenuPopup align="end">
         {props.owners.length > 0 ? (
           <MenuGroup>
             <MenuGroupLabel>

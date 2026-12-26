@@ -25,8 +25,15 @@ import {
   useRef,
   type ReactNode,
   type RefObject,
+  type CSSProperties,
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
+import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
+import { usePickerModelStar } from "~/hooks/usePickerModelStar";
+import { useEnvironmentModelPreferences } from "~/hooks/useSettings";
+import { announce } from "~/lib/announce";
+import { cn } from "~/lib/utils";
+import { providerModelKey, sortProviderModelItems } from "@t3tools/client-runtime/model-ordering";
 import { ModelListRow } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
@@ -38,7 +45,6 @@ import {
   parseModelPickerLegacySectionKey,
   parseModelPickerModelKey,
 } from "./modelPickerKeys";
-import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
 import {
   Combobox,
   ComboboxEmpty,
@@ -57,10 +63,6 @@ import {
   resolveShortcutCommand,
   shortcutLabelForCommand,
 } from "../../keybindings";
-import { usePickerModelStar } from "~/hooks/usePickerModelStar";
-import { useEnvironmentModelPreferences } from "~/hooks/useSettings";
-import { announce } from "~/lib/announce";
-import { cn } from "~/lib/utils";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
 import { TooltipProvider } from "../ui/tooltip";
 import { InlineButton } from "../ui/button";
@@ -72,7 +74,6 @@ import {
   shouldShowInstanceBadge,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
-import { providerModelKey, sortProviderModelItems } from "@t3tools/client-runtime/model-ordering";
 import { hasRuntimeModelCatalog } from "../../providerModels";
 
 type ModelPickerItem = {
@@ -493,7 +494,6 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   );
   const serverKeybindings = useAtomValue(primaryServerKeybindingsAtom);
   const keybindings = providedKeybindings ?? serverKeybindings;
-  const [searchHeight, setSearchHeight] = useState(0);
   const toggleFavorite = usePickerModelStar(props.environmentId);
 
   const focusSearchInput = () => {
@@ -969,6 +969,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     announce(gt`Model: ${{ name: name ?? selectedSlug }}`, "model-picker");
   };
 
+  const tallestTab = `calc(var(--spacing) * ${tallestTabUnits + LIST_CHROME_UNITS} + 1px)`;
+
   return (
     // One provider, so moving between provider icons does not repeat the hover delay.
     <TooltipProvider>
@@ -977,17 +979,20 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         ref={pickerContentRef}
         className={cn(
           "relative flex w-screen max-w-90 flex-row overflow-hidden",
-          props.docked ? "max-sm:h-56 max-sm:w-full max-sm:max-w-none" : "max-h-86.5",
-        )}
-        // Docked, the popup sets the height; a minimum here would overflow short windows.
-        style={
           props.docked
-            ? undefined
-            : isSearching
-              ? { height: searchHeight }
-              : {
-                  minHeight: `min(calc(var(--spacing) * ${tallestTabUnits + LIST_CHROME_UNITS} + 1px), calc(var(--spacing) * 86.5))`,
-                }
+            ? "sm:h-(--picker-height) max-sm:h-56 max-sm:w-full max-sm:max-w-none"
+            : "h-(--picker-height)",
+        )}
+        // Every tab and every search has the same height: the window's, when the longest tab needs it.
+        // The popup is measured before it knows the room there is, hence the fallback.
+        style={
+          {
+            "--picker-height": props.docked
+              ? // Half the window is there wherever the message box is. Anything taller has to slide over
+                // the box, and Base UI measures the popup before it slides.
+                `max(calc(var(--spacing) * 86.5), min(${tallestTab}, calc(45dvh - 4.5rem)))`
+              : `min(${tallestTab}, var(--available-height, 100dvh))`,
+          } as CSSProperties
         }
         data-model-picker-content="true"
       >
@@ -1069,7 +1074,6 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               placeholder={gt`Search models...`}
               value={searchQuery}
               onChange={(e) => {
-                if (!isSearching) setSearchHeight(pickerContentRef.current?.offsetHeight ?? 0);
                 setSearchQuery(e.target.value);
               }}
               onKeyDown={(e) => {

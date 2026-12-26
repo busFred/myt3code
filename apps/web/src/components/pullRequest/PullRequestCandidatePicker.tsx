@@ -108,7 +108,7 @@ export function PullRequestCandidatePicker<T>({
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
         />
-        <ComboboxList scrollAreaClassName="max-h-72">
+        <ComboboxList>
           {isPending ? (
             <PullRequestPeopleGhost rows={4} />
           ) : error !== null ? (

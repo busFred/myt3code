@@ -22,7 +22,6 @@ import type * as Atom from "effect/reactivity/Atom";
 import { part, plural, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, GaugeIcon } from "lucide-react";
 import { useState, type ReactElement } from "react";
-
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
@@ -204,7 +203,7 @@ export function UsageLimitsHover({
       <PreviewCardPopup className="w-80 max-w-full">
         <div ref={setMenuContainer}>
           <PortalContainerContext value={menuContainer ?? undefined}>
-            <div className="max-h-[min(16rem,var(--available-height))] overflow-y-auto">
+            <div className="max-h-(--available-height) overflow-y-auto">
               <UsageLimitsList presentationsAtom={presentationsAtom} />
             </div>
           </PortalContainerContext>

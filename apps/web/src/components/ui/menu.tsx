@@ -1,7 +1,6 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import { CheckIcon, ChevronRightIcon, SearchIcon } from "lucide-react";
 import type * as React from "react";
-
 import { cn } from "~/lib/utils";
 import { buttonVariants } from "./button";
 import { renderClosingPositioner } from "./closing-positioner";
@@ -9,6 +8,7 @@ import { Input, type InputProps } from "./input";
 import { Spinner } from "./spinner";
 import { OpenPopupRegistration, PopupActionsProvider, usePopupActionsRef } from "./open-popups";
 import { usePortalContainer } from "./portal-container";
+import { POPUP_WINDOW_MARGIN } from "./popup-margin";
 
 function Menu<Payload>(props: MenuPrimitive.Root.Props<Payload>) {
   const actionsRef = usePopupActionsRef(props.actionsRef);
@@ -54,6 +54,7 @@ function MenuPopup({
       {/* A kept-mounted portal stays mounted while closed, so it cannot tell when it is open. */}
       {keepMounted ? null : <OpenPopupRegistration />}
       <MenuPrimitive.Positioner
+        collisionPadding={POPUP_WINDOW_MARGIN}
         align={align}
         alignOffset={alignOffset}
         anchor={anchor}

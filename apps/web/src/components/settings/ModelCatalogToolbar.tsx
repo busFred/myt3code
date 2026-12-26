@@ -108,7 +108,7 @@ export function ModelCatalogToolbar<Sort extends string>(props: {
               <div
                 role="group"
                 aria-label={gt`Browse models by language`}
-                className="max-h-72 overflow-y-auto"
+                className="overflow-y-auto"
               >
                 {needle ? null : (
                   <MenuCheckboxItem

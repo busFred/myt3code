@@ -418,6 +418,16 @@ vp test run apps/server/src/mcp/toolkits/core.test.ts -t "stores a card's contex
 git grep -n 'What all questions are about\|<QuestionContextScroll$' -- apps/web/src/components/chat
 ```
 
+**A floating list uses the height there is.** The palette starts near the top and grows downwards to the
+window's height less 5 % at each end; lists that hang on a button take the room beside it. A short list
+stays short, and the search field stays where it is while typing. No fixed cap on a list of its own.
+Capped on purpose: the composer's `@` and `/` menu, which would cover the chat, the model picker over
+the message box (half the window), and lists inside a page or a form. Expect no line:
+
+```bash
+git grep -nE '(ComboboxList|AutocompleteList|CommandList|MenuPopup|SelectContent)[^>]*max-h-[0-9]|23rem|max-h-105' -- apps/web/src/components apps/web/src/workspaces ':!*ComposerCommandMenu.tsx'
+```
+
 **Dragging a tab, or a session from the list,** shows a "New window" spot at the bottom center, also in
 a maximized window. It wins over splitting the group below. Both can go to any window. Expect five
 lines or more, then two uses of the shared `tabDrag` for sessions:

@@ -115,7 +115,7 @@ export function FontFamilyPicker({
   const [listHeight, setListHeight] = useState(288);
   const handleMetricsChange = () => {
     const metrics = listRef.current?.getState();
-    if (metrics) setListHeight(Math.min(metrics.contentLength, 288));
+    if (metrics) setListHeight(metrics.contentLength);
   };
   const scrollRef = useLegendListRef(listRef, handleMetricsChange);
   const enumeration = useFontEnumeration();
@@ -212,7 +212,7 @@ export function FontFamilyPicker({
             <T>No fonts found.</T>
           </ComboboxEmpty>
           {/* Short windows cap the popup; every level down to the list must shrink or rows are clipped unreachably. */}
-          <div className="relative flex min-h-0 max-h-72 w-full flex-1 flex-col overflow-hidden">
+          <div className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden">
             <ComboboxListVirtualized className="flex min-h-0 flex-col">
               <LegendList<string>
                 ref={scrollRef}

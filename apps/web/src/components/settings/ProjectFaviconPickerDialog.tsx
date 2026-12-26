@@ -1,11 +1,9 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { isWindowsAbsolutePath } from "@t3tools/shared/path";
 import { msg, useGT, useMessages } from "gt-react";
 import { useState } from "react";
-
 import type { MessageResolver } from "~/i18n/messages";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { useTheme } from "~/hooks/useTheme";
@@ -147,7 +145,6 @@ export function ProjectFaviconPickerDialog(props: {
               setHighlightedItemValue(null);
               setQuery(value);
             }}
-            panelSize="tall-list"
             testId="project-favicon-picker"
             value={query}
           >

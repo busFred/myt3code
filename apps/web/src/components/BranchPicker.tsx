@@ -3,7 +3,6 @@ import type { VcsRef } from "@t3tools/contracts/git";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { T, useGT } from "gt-react";
-
 import { MiddleTruncate } from "./ui/middle-truncate";
 import { cn } from "../lib/utils";
 import { RefreshIcon } from "./ui/refresh-icon";
@@ -135,7 +134,7 @@ export function BranchPicker({
           <ComboboxEmpty>
             {isLoadingRefs ? gt`Loading refs...` : <T>No refs found.</T>}
           </ComboboxEmpty>
-          <div className="relative flex min-h-0 w-full max-h-56 flex-1 flex-col overflow-hidden">
+          <div className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden">
             <ComboboxListVirtualized className="flex size-full min-h-0 min-w-0 flex-col">
               <LegendList<string>
                 ref={branchScrollRef}
@@ -153,7 +152,7 @@ export function BranchPicker({
                 onEndReached={fetchNextBranchPage}
                 onEndReachedThreshold={0.5}
                 className={cn(
-                  "min-h-0 max-h-56 scrollbar-gutter-stable overflow-x-hidden overscroll-y-contain ps-1 pe-0 py-2",
+                  "min-h-0 scrollbar-gutter-stable overflow-x-hidden overscroll-y-contain ps-1 pe-0 py-2",
                   getVirtualizedScrollFadeClassName({
                     top: showTopBranchScrollFade,
                     bottom: showBottomBranchScrollFade,

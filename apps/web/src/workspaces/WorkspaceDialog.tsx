@@ -200,7 +200,7 @@ export function WorkspaceDialog({
             <h3 className="mt-4 mb-1 text-sm font-medium">
               <T>Projects</T>
             </h3>
-            <ul className="-mx-1.5 max-h-80 overflow-y-auto">
+            <ul className="-mx-1.5">
               {rows.map((row) => (
                 <ProjectRowView
                   key={row.groups[0].projectKey}
@@ -248,7 +248,7 @@ export function WorkspaceDialog({
               <T>Single sessions</T>
             </h3>
             {sessions.length === 0 ? null : (
-              <ul className="-mx-1.5 max-h-40 overflow-y-auto">
+              <ul className="-mx-1.5">
                 {sessions.map((key) => {
                   const thread = threadByKey.get(key);
                   if (thread !== undefined) {

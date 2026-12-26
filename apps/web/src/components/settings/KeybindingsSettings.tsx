@@ -327,7 +327,7 @@ function WhenVariableSelect({
           <UnknownWhenVariableWarning identifiers={unknownIdentifiers} focusable={false} />
         ) : null}
       </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false} matchTriggerWidth={false} className="max-h-72">
+      <SelectContent alignItemWithTrigger={false} matchTriggerWidth={false}>
         {options.map((option) => (
           <SelectItem key={option} value={option} className="w-full">
             <span className="truncate">{option}</span>

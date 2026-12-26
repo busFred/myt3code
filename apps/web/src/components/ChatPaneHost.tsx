@@ -33,7 +33,11 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+} from "@t3tools/client-runtime/state/thread-status";
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
   chatPaneOwner,
   chatPaneProject,
@@ -209,11 +213,6 @@ import { Popover, PopoverPopup } from "./ui/popover";
 import { usePortalContainer } from "./ui/portal-container";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { SidebarInset } from "./ui/sidebar";
-import {
-  hasUnseenCompletion,
-  resolveThreadListRowStatus,
-} from "@t3tools/client-runtime/state/thread-status";
-import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { resolveThreadLastVisitedAt } from "./Sidebar.logic";
 import { resolveSidebarStatusDot, SidebarDottedIcon } from "./sidebar/SidebarStatusDot";
@@ -402,7 +401,7 @@ function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boole
             <div
               role="listbox"
               aria-label={gt`Recent tabs`}
-              className="max-h-72 overflow-y-auto p-1"
+              className="max-h-[90dvh] overflow-y-auto p-1"
             >
               {picker.tabs.map((tab, index) => (
                 <RecentTabOption

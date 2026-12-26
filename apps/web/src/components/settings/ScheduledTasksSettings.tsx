@@ -1714,7 +1714,7 @@ function ScheduledTaskDestination({
             <ComboboxEmpty>
               <T>No sessions found.</T>
             </ComboboxEmpty>
-            <ComboboxList scrollAreaClassName="max-h-72">
+            <ComboboxList>
               {rows.map((row, index) => (
                 <ComboboxItem key={row.id} index={index} value={row.id}>
                   <span className="block truncate" dir={textDirection(row.title)}>

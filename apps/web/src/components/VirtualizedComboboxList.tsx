@@ -16,7 +16,6 @@ import { getVirtualizedScrollFadeClassName } from "./ui/scroll-area";
 
 const LIST_VERTICAL_PADDING = 4;
 const DEFAULT_ESTIMATED_ITEM_SIZE = 32;
-const MAX_LIST_HEIGHT = 320;
 const DEFAULT_DRAW_DISTANCE = 160;
 const LIST_STYLE = {
   paddingTop: LIST_VERTICAL_PADDING,
@@ -171,7 +170,6 @@ function VirtualizedComboboxListInner({
   const pinnedIndex = resolvePinnedIndex(items, highlight);
 
   const estimatedContentHeight = items.length * estimatedItemSize + LIST_VERTICAL_PADDING * 2;
-  const estimatedHeight = Math.min(estimatedContentHeight, MAX_LIST_HEIGHT);
   const [initialScrollIndex] = useState(() =>
     initialSelectedIndex !== undefined && initialSelectedIndex > 0 && items.length > 5
       ? { index: initialSelectedIndex, viewPosition: 0.5 }
@@ -186,7 +184,7 @@ function VirtualizedComboboxListInner({
     height: null,
     topFade: false,
     bottomFade: false,
-    overflows: estimatedContentHeight > MAX_LIST_HEIGHT,
+    overflows: false,
   });
 
   const prevSearchRef = useRef((searchQuery ?? "").trim());
@@ -213,10 +211,11 @@ function VirtualizedComboboxListInner({
     const metrics = listRef.current?.getState();
     if (!metrics) return;
     const contentLength = Math.ceil(metrics.contentLength);
-    const nextHeight = contentLength > 0 ? Math.min(contentLength, MAX_LIST_HEIGHT) : null;
+    const nextHeight = contentLength > 0 ? contentLength : null;
     const nextTopFade = !metrics.isAtStart;
     const nextBottomFade = !metrics.isAtEnd;
-    const nextOverflows = contentLength > MAX_LIST_HEIGHT || nextTopFade || nextBottomFade;
+    const nextOverflows =
+      contentLength > Math.ceil(metrics.scrollLength) + 1 || nextTopFade || nextBottomFade;
     setLayoutState((current) =>
       current.height === nextHeight &&
       current.topFade === nextTopFade &&
@@ -238,7 +237,7 @@ function VirtualizedComboboxListInner({
   return (
     <div
       className="relative flex min-h-0 w-full flex-initial flex-col overflow-hidden"
-      style={{ height: layoutState.height ?? estimatedHeight }}
+      style={{ height: layoutState.height ?? estimatedContentHeight }}
     >
       <ComboboxListVirtualized
         flush

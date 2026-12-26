@@ -1,13 +1,14 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { ChevronsUpDownIcon, SearchIcon, XIcon } from "lucide-react";
 import * as React from "react";
-
 import { cn } from "~/lib/utils";
 import { Input } from "~/components/ui/input";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Spinner } from "~/components/ui/spinner";
+import { observeResize } from "~/lib/observeResize";
 import { OpenPopupRegistration, PopupActionsProvider, usePopupActionsRef } from "./open-popups";
 import { usePortalContainer } from "./portal-container";
+import { POPUP_WINDOW_MARGIN } from "./popup-margin";
 
 const ComboboxContext = React.createContext<{
   chipsRef: React.RefObject<Element | null> | null;
@@ -152,6 +153,20 @@ function ComboboxTrigger({ className, children, ...props }: ComboboxPrimitive.Tr
   );
 }
 
+/**
+ * A popup above its anchor holds the height it has reached, or its search field would move down
+ * with every row that typing filters out.
+ */
+function keepHeightAboveAnchor(popup: HTMLElement | null) {
+  if (popup === null) return;
+  let tallest = 0;
+  return observeResize(popup, () => {
+    if (popup.dataset.side !== "top" || popup.offsetHeight <= tallest) return;
+    tallest = popup.offsetHeight;
+    popup.style.minHeight = `min(${tallest}px, var(--available-height))`;
+  });
+}
+
 function ComboboxPopup({
   className,
   children,
@@ -161,7 +176,6 @@ function ComboboxPopup({
   align = "start",
   collisionAvoidance,
   anchor: anchorProp,
-  maxHeight = "default",
   ...props
 }: ComboboxPrimitive.Popup.Props & {
   align?: ComboboxPrimitive.Positioner.Props["align"];
@@ -170,7 +184,6 @@ function ComboboxPopup({
   side?: ComboboxPrimitive.Positioner.Props["side"];
   anchor?: ComboboxPrimitive.Positioner.Props["anchor"];
   collisionAvoidance?: ComboboxPrimitive.Positioner.Props["collisionAvoidance"];
-  maxHeight?: "default" | "available";
 }) {
   const { chipsRef, multiple } = React.use(ComboboxContext);
   const anchor = anchorProp ?? (multiple ? chipsRef : undefined);
@@ -179,6 +192,7 @@ function ComboboxPopup({
     <ComboboxPrimitive.Portal container={usePortalContainer()}>
       <OpenPopupRegistration />
       <ComboboxPrimitive.Positioner
+        collisionPadding={POPUP_WINDOW_MARGIN}
         align={align}
         alignOffset={alignOffset}
         anchor={anchor}
@@ -198,11 +212,10 @@ function ComboboxPopup({
             // Electron drag hit-testing ignores z-index; items over a drag region would swallow clicks.
             className={cn(
               "flex min-w-0 flex-1 flex-col overflow-hidden text-foreground [-webkit-app-region:no-drag]",
-              maxHeight === "available"
-                ? "max-h-(--available-height)"
-                : "max-h-[min(var(--available-height),23rem)]",
+              "max-h-(--available-height)",
             )}
             data-slot="combobox-popup"
+            ref={keepHeightAboveAnchor}
             {...props}
           >
             {children}
@@ -267,7 +280,13 @@ function ComboboxList({
   scrollAreaClassName?: string;
 }) {
   return (
-    <ScrollArea className={scrollAreaClassName} observeContent scrollbarGutter scrollFade>
+    // A flex column lets the viewport shrink with the popup instead of overflowing it.
+    <ScrollArea
+      className={cn("flex flex-col", scrollAreaClassName)}
+      observeContent
+      scrollbarGutter
+      scrollFade
+    >
       <ComboboxPrimitive.List
         className={cn("not-empty:scroll-py-1 not-empty:px-1 not-empty:py-1", className)}
         data-slot="combobox-list"

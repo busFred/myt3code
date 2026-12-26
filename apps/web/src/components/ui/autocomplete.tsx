@@ -1,10 +1,10 @@
 import { Autocomplete as AutocompletePrimitive } from "@base-ui/react/autocomplete";
 import { ChevronsUpDownIcon, XIcon } from "lucide-react";
-
 import { cn } from "~/lib/utils";
 import { Input } from "~/components/ui/input";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { usePortalContainer } from "./portal-container";
+import { POPUP_WINDOW_MARGIN } from "./popup-margin";
 
 const Autocomplete = AutocompletePrimitive.Root;
 
@@ -93,6 +93,7 @@ function AutocompletePopup({
   return (
     <AutocompletePrimitive.Portal container={usePortalContainer()}>
       <AutocompletePrimitive.Positioner
+        collisionPadding={POPUP_WINDOW_MARGIN}
         align={align}
         alignOffset={alignOffset}
         anchor={anchor}
@@ -109,7 +110,7 @@ function AutocompletePopup({
         >
           <AutocompletePrimitive.Popup
             // Electron drag hit-testing ignores z-index; items over a drag region would swallow clicks.
-            className="flex max-h-[min(var(--available-height),23rem)] flex-1 flex-col text-foreground [-webkit-app-region:no-drag]"
+            className="flex max-h-(--available-height) flex-1 flex-col text-foreground [-webkit-app-region:no-drag]"
             data-slot="autocomplete-popup"
             {...props}
           >
