@@ -292,7 +292,7 @@ it("isolates drafts by environment, thread and request and discards only resolve
       environmentId,
       threadRef.threadId,
     )([
-      { id: RuntimeRequestId.make("first"), status: "resolved" },
+      { id: RuntimeRequestId.make("first"), status: "resolved", answers: {} },
       { id: RuntimeRequestId.make("second"), status: "pending" },
     ]),
   );
