@@ -295,6 +295,19 @@ export function applyProviderInstanceMutation(
     providerInstances[mutation.instanceId] = mutation.instance;
     return { ...settings, providerInstances };
   }
+  if (mutation.operation === "rename") {
+    const { instanceId, driver, displayName } = mutation;
+    const isUnsavedDefault =
+      driver !== undefined &&
+      displayName !== null &&
+      instanceId === defaultInstanceIdForDriver(driver);
+    const saved = providerInstances[instanceId] ?? (isUnsavedDefault ? { driver } : undefined);
+    // One that was removed meanwhile stays removed.
+    if (saved === undefined) return settings;
+    const { displayName: _replaced, ...rest } = saved;
+    providerInstances[instanceId] = displayName === null ? rest : { ...rest, displayName };
+    return { ...settings, providerInstances };
+  }
   const driver = providerInstances[mutation.instanceId]?.driver;
   delete providerInstances[mutation.instanceId];
   // Resetting a built-in default keeps its per-project switches; a custom id may be reused.

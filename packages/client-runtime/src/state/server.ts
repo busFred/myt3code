@@ -1,11 +1,3 @@
-import {
-  errorI18nMessage,
-  type MarkedText,
-  markedTextEnglish,
-  resolveMarkedText,
-  thrownErrorMessage,
-  withI18nMessage,
-} from "../errors/translatable.ts";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
@@ -53,7 +45,15 @@ import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-
+import { mSource, msg, select, type Msg, type M } from "gt-i18n";
+import {
+  errorI18nMessage,
+  type MarkedText,
+  markedTextEnglish,
+  resolveMarkedText,
+  thrownErrorMessage,
+  withI18nMessage,
+} from "../errors/translatable.ts";
 import { type MachineAppUpdateTarget, updateMachineApp } from "./machineAppUpdate.ts";
 import {
   createAtomCommandScheduler,
@@ -91,10 +91,7 @@ import {
   type EnvironmentRpcInput,
 } from "../rpc/client.ts";
 import type { RpcSession } from "../rpc/session.ts";
-import { mSource, msg, select, type Msg } from "gt-i18n";
-import type { M } from "gt-i18n";
 import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
-
 import * as EnvironmentServers from "./environmentServers.ts";
 import {
   EMPTY_SERVER_LIFECYCLE_STATE,
@@ -2094,6 +2091,11 @@ export function createServerEnvironmentAtoms<R, E>(
       }),
     }),
     updateSettings,
+    /** What the server has now; the live config can still be behind. */
+    readSettings: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:read-settings",
+      tag: WS_METHODS.serverGetSettings,
+    }),
     mutateProviderInstance: updateSettings,
     prepareAcpRegistryAgent: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:acp-registry:prepare",

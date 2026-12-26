@@ -158,6 +158,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   sharedDeviceSettings: Schema.optionalKey(Schema.Boolean),
   /** Keeps `everywhere` in its settings. A fork capability: upstream never sets it. */
   everywhereSettings: Schema.optionalKey(Schema.Boolean),
+  /** Takes the `rename` provider instance mutation. A fork capability: upstream never sets it. */
+  providerInstanceRename: Schema.optionalKey(Schema.Boolean),
   /** Takes `ownMachines` in its settings, and `everywhere` only from those. A fork capability. */
   ownMachines: Schema.optionalKey(Schema.Boolean),
   usageLimitSources: Schema.optionalKey(Schema.Boolean),

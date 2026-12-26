@@ -901,6 +901,26 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           "apiKey",
           "config-secret",
         );
+        const { displayName: _name, ...unnamed } = renamed.providerInstances[instanceId]!;
+        for (const displayName of ["Short", null]) {
+          const named = yield* service.updateProviderInstance({
+            operation: "rename",
+            instanceId,
+            displayName,
+          });
+          assert.deepStrictEqual(named.providerInstances[instanceId], {
+            ...unnamed,
+            ...(displayName === null ? {} : { displayName }),
+          });
+        }
+        const removedId = ProviderInstanceId.make("codex_removed");
+        const kept = yield* service.updateProviderInstance({
+          operation: "rename",
+          instanceId: removedId,
+          driver: ProviderDriverKind.make("codex"),
+          displayName: "Gone",
+        });
+        assert.notProperty(kept.providerInstances, removedId);
 
         for (const apiKey of ["replacement-secret", ""]) {
           const changed = yield* service.updateProviderInstance({

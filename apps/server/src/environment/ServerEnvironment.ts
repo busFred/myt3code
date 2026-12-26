@@ -280,6 +280,7 @@ export const make = Effect.gen(function* () {
       environmentThemes: true,
       sharedDeviceSettings: true,
       everywhereSettings: true,
+      providerInstanceRename: true,
       ownMachines: true,
       usageLimitSources: true,
       providerWorkspaceSnapshotsOnDemand: true,
