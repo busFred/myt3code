@@ -17,6 +17,8 @@ export const workspacePanelId = (listId: string) => `${listId}-workspaces`;
  */
 export function SidebarProjectsHeading(props: {
   projectScope: ReactNode;
+  /** A filter hides sessions above the tabs too, so its button stays in both while it is on. */
+  filtered: boolean;
   onAddProject: () => void;
   /** The list the project folders stand in. */
   listId: string;
@@ -102,15 +104,13 @@ export function SidebarProjectsHeading(props: {
         </h2>
       )}
       <div className="flex shrink-0 items-center">
+        {tabs?.open !== "workspaces" || props.filtered ? props.projectScope : null}
         {tabs?.open === "workspaces" ? (
           <NewWorkspaceButton />
         ) : (
-          <>
-            {props.projectScope}
-            <SidebarHeaderIconButton label={gt`Add project`} onClick={props.onAddProject}>
-              <FolderPlusIcon />
-            </SidebarHeaderIconButton>
-          </>
+          <SidebarHeaderIconButton label={gt`Add project`} onClick={props.onAddProject}>
+            <FolderPlusIcon />
+          </SidebarHeaderIconButton>
         )}
       </div>
     </li>

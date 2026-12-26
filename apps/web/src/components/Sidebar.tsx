@@ -4776,6 +4776,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         key="projects-heading"
                         className={cn(sectionGap)}
                         projectScope={projectScope}
+                        filtered={scopedProjectKeys !== null}
                         onAddProject={openAddProjectCommandPalette}
                         listId={listId}
                         tabs={listsWorkspaces ? { open: listTab, onOpen: setListTab } : null}
