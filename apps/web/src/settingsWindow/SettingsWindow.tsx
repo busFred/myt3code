@@ -17,6 +17,7 @@ import { EverywhereScope } from "./everywhere/EverywhereScope";
 import { useSettingsWindowLocation } from "./location";
 import { MineNotice } from "./machines/MineNotice";
 import { resolveOldSettingsLink } from "./oldLinks";
+import { followLinks } from "./followLinks";
 import { isSettingsWindowPage, onSettingsGo, settingsHaveOwnWindow } from "./openSettings";
 import { preloadSettingsPage, SETTINGS_PAGE_COMPONENTS } from "./pages";
 import { isSettingsPageId, SETTINGS_GROUPS, type SettingsPageId } from "./registry";
@@ -156,16 +157,18 @@ function useWindowKeysAndLinks() {
       else window.close();
     };
     window.addEventListener("keydown", onKeyDown);
-    let latest = 0;
-    const stop = onSettingsGo(async (href) => {
-      const request = ++latest;
-      const page = pageOfHref(href);
-      if (page !== null) await preloadSettingsPage(page);
-      if (request !== latest) return;
-      void router.navigate({ href }).then(() => {
-        // Asked for the place it shows already, so no `PlaceShown` runs.
-        if (router.state.location.href === shownHref) void window.desktopBridge?.ownPageReady?.();
-      });
+    const stop = followLinks({
+      history: router.history,
+      onLink: onSettingsGo,
+      load: async (href) => {
+        const page = pageOfHref(href);
+        if (page !== null) await preloadSettingsPage(page);
+      },
+      open: (href) =>
+        void router.navigate({ href }).then(() => {
+          // Asked for the place it shows already, so no `PlaceShown` runs.
+          if (router.state.location.href === shownHref) void window.desktopBridge?.ownPageReady?.();
+        }),
     });
     return () => {
       window.removeEventListener("keydown", onKeyDown);
