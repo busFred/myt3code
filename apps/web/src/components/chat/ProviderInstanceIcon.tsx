@@ -1,5 +1,4 @@
 import { type CSSProperties, memo } from "react";
-
 import {
   normalizeProviderAccentColor,
   providerAccentForegroundColor,
@@ -7,8 +6,8 @@ import {
   providerInstanceInitials,
   providerInstanceTabMetrics,
 } from "@t3tools/client-runtime/state/provider-instance-display";
-
 import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { cn } from "~/lib/utils";
 import {
   AnthropicIcon,
   AntigravityIcon,
@@ -18,8 +17,6 @@ import {
   OpenAI,
   OpenRouterIcon,
 } from "../Icons";
-
-import { cn } from "~/lib/utils";
 import { providerClients } from "../settings/providerDriverMeta";
 import { ProviderPackageIcon } from "./ProviderPackageIcon";
 import {
@@ -154,7 +151,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
           ...(corner
             ? { width: rem(tab.cornerWidth) }
             : { padding: `0 ${rem(compact ? 2.5 : tab.paddingHorizontal)}` }),
-          borderRadius: rem(tab.borderRadius),
+          borderRadius: `calc(${rem(tab.borderRadius)} * var(--roundness))`,
           fontSize: rem(tab.fontSize),
           boxShadow: `0 0 0 ${rem(tab.ring)} ${indicatorBackground}`,
           ...(accentColor

@@ -15,7 +15,6 @@ import {
   useState,
 } from "react";
 import { T, useGT } from "gt-react";
-
 import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Tooltip, TooltipTrigger } from "~/components/ui/tooltip";
@@ -303,7 +302,7 @@ export function PreviewChromeRow({
       <div
         aria-hidden
         data-loading={loading}
-        className="preview-loading-progress pointer-events-none absolute bottom-0 left-0 z-10 h-0.5 w-full origin-left rounded-r-full bg-primary"
+        className="preview-loading-progress pointer-events-none absolute bottom-0 left-0 z-10 h-0.5 w-full origin-left rounded-r-pill bg-primary"
         style={{ boxShadow: "0 0 6px 1px var(--color-ring)" }}
       />
     </div>

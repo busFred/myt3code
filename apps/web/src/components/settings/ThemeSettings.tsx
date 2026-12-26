@@ -1,4 +1,3 @@
-import { useSettingsEditor } from "./SettingsEditorContext";
 import {
   CheckIcon,
   CopyIcon,
@@ -12,6 +11,8 @@ import {
 } from "lucide-react";
 import { useState, type ReactElement } from "react";
 import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
+import { T, useGT, plural, part } from "gt-react";
+import { useSettingsEditor } from "./SettingsEditorContext";
 import { useEnvironmentThemeDefinitions } from "../../hooks/useEnvironmentTheme";
 import { readThemeHalvesRaw } from "../../hooks/useTheme";
 import { cn } from "../../lib/utils";
@@ -52,7 +53,6 @@ import {
   type ThemeMode,
 } from "./ThemePreviewCircles";
 import { ThemeWireframe } from "./ThemeWireframe";
-import { T, useGT, plural, part } from "gt-react";
 
 function collectionVariantLabels(themes: ReadonlyArray<ThemeDefinition>): ReadonlyArray<string> {
   if (themes.length === 0) return [];
@@ -220,7 +220,7 @@ function ThemeLibraryCard({
                           {isActive ? (
                             <span
                               aria-hidden
-                              className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-inset ring-ring"
+                              className="pointer-events-none absolute inset-0 rounded-circle ring-2 ring-inset ring-ring"
                             />
                           ) : null}
                           {isActive ? (

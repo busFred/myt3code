@@ -1,6 +1,4 @@
-import { pullRequestCommentPreview } from "./pullRequestMarkdown.logic";
 import { parsePullRequestAnchor } from "@t3tools/shared/pullRequestAnchor";
-import { holdLinkedNodeInView, holdScrollTop } from "./holdLinkedNodeInView";
 import { useAtomValue } from "@effect/atom-react";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { workflowRunsAboutPullRequest } from "@t3tools/client-runtime/workflows";
@@ -35,9 +33,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-
-import { type MessageResolver } from "~/i18n/messages";
-
+import type { MessageResolver } from "~/i18n/messages";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { cn } from "~/lib/utils";
@@ -47,7 +43,19 @@ import { useOpenLink } from "~/browser/useOpenLink";
 import { RelativeTime } from "~/components/RelativeTime";
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatFullTimestamp } from "~/timestampFormat";
-
+import {
+  canEditPullRequestChangeRequest,
+  canEditPullRequestComment,
+  descriptionDraftInForce,
+  settleDescriptionSave,
+  startDescriptionSave,
+  type DescriptionDraft,
+} from "@t3tools/client-runtime/pull-request-editing";
+import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
+import { isGitLabApprovalWithdrawal } from "@t3tools/client-runtime/pull-request-activity-filter";
+import { canReactPullRequestComment } from "@t3tools/client-runtime/pull-request-reactions";
+import { pullRequestCommentPreview } from "./pullRequestMarkdown.logic";
+import { holdLinkedNodeInView, holdScrollTop } from "./holdLinkedNodeInView";
 import { Button } from "../ui/button";
 import { PullRequestEditButton } from "./PullRequestEditButton";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -92,15 +100,6 @@ import {
   type PullRequestConversationItem,
   type PullRequestFinding,
 } from "./pullRequestDetail.logic";
-import {
-  canEditPullRequestChangeRequest,
-  canEditPullRequestComment,
-  descriptionDraftInForce,
-  settleDescriptionSave,
-  startDescriptionSave,
-  type DescriptionDraft,
-} from "@t3tools/client-runtime/pull-request-editing";
-import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
 import { PullRequestMarkdown } from "./PullRequestMarkdown";
 import { PullRequestCommentBody } from "./PullRequestCommentBody";
 import { PullRequestMoreReplies } from "./PullRequestMoreReplies";
@@ -110,12 +109,9 @@ import {
   pullRequestCompletionScope,
 } from "./PullRequestMarkdownTextarea";
 import { PullRequestReactionBar } from "./PullRequestReactions";
-import { isGitLabApprovalWithdrawal } from "@t3tools/client-runtime/pull-request-activity-filter";
-import { canReactPullRequestComment } from "@t3tools/client-runtime/pull-request-reactions";
 import { PullRequestResolveThreadButton } from "./PullRequestResolveThreadButton";
 import { PullRequestConversationGhost } from "./PullRequestGhosts";
 import { sectionCollapseAnchorScrollTop } from "./pullRequestSummaryScroll.logic";
-
 import { changeRequestTermKind } from "./changeRequestTerm";
 import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 
@@ -1023,7 +1019,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
                         render={
                           <span
                             className={cn(
-                              "relative rounded-full hover:z-10",
+                              "relative rounded-circle hover:z-10",
                               entry.outcome
                                 ? pullRequestReviewOutcomeRingClassName(entry.outcome, entry.stale)
                                 : undefined,

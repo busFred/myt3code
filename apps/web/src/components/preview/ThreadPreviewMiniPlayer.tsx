@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { previewPdfAssetUrl } from "@t3tools/shared/preview";
 import { useEnvironmentHttpBaseUrl } from "~/state/environments";
@@ -14,8 +13,6 @@ import {
   useState,
 } from "react";
 import { useMessages, T, useGT } from "gt-react";
-
-import { useChatCanvas } from "../chat/ChatCanvasContext";
 import { BrowserSurfaceSlot } from "~/browser/BrowserSurfaceSlot";
 import {
   findActiveBrowserRecordingRuntimeTabId,
@@ -47,7 +44,8 @@ import {
 import { whenPreviewTabKnown } from "~/previewStateStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useDeviceState } from "~/state/device";
-
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { useChatCanvas } from "../chat/ChatCanvasContext";
 import { deviceStreamScreenAtom } from "../device/deviceStreamScreen";
 import { DeviceStreamView } from "../device/DeviceStreamView";
 import { previewBridge } from "./previewBridge";
@@ -74,14 +72,16 @@ import {
   useHeldSourceSize,
   useStreamedSourceSize,
 } from "./threadPreviewMiniPlayerState";
-import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { getClientSettings } from "../../hooks/useSettings";
 
 interface Props {
   readonly threadRef: ScopedThreadRef;
   readonly miniPlayer: PreviewMiniPlayerState;
 }
 
-const frameCornerRadius = () => PREVIEW_MINI_PLAYER_CORNER_RADIUS;
+// The VS Code-like layout has rectangles only. The page inside takes a number, not a CSS length.
+const frameCornerRadius = () =>
+  getClientSettings().layoutMode === "vscode" ? 0 : PREVIEW_MINI_PLAYER_CORNER_RADIUS;
 
 const RESIZE_HANDLES: ReadonlyArray<{
   readonly direction: BrowserViewportResizeDirection;
@@ -256,7 +256,7 @@ function BrowserMiniPlayer({
             <BrowserSurfaceSlot
               tabId={runtimeTabId}
               visible={Boolean(desktopOverlay?.hasWebContents) && !loadFailed}
-              cornerRadius={PREVIEW_MINI_PLAYER_CORNER_RADIUS}
+              cornerRadius={frameCornerRadius()}
               zIndex={PREVIEW_MINI_PLAYER_WEBVIEW_Z_INDEX}
               fitSourceContent
               layoutVersion={`${frame.x}:${frame.y}`}
@@ -390,7 +390,7 @@ function MiniPlayerShell({
   const heldSourceKey = streamedSourceKey(threadRef, sourceKey);
   const frame = canvas?.previewKey === sourceKey ? canvas.layout.frame : null;
 
-  const radius = frame ? cornerRadius(frame) : PREVIEW_MINI_PLAYER_CORNER_RADIUS;
+  const radius = frame ? cornerRadius(frame) : frameCornerRadius();
   const pillInset = Math.max(8, Math.round(radius * 0.55));
 
   const close = () => {

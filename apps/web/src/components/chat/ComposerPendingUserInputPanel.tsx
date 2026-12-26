@@ -548,7 +548,7 @@ function OptionRadio({ checked }: { checked: boolean }) {
       )}
     >
       {checked ? (
-        <span className="-inset-px absolute flex items-center justify-center rounded-full bg-primary before:size-2 before:rounded-full before:bg-primary-foreground sm:before:size-1.5 forced-colors:bg-[Highlight]" />
+        <span className="-inset-px absolute flex items-center justify-center rounded-circle bg-primary before:size-2 before:rounded-circle before:bg-primary-foreground sm:before:size-1.5 forced-colors:bg-[Highlight]" />
       ) : null}
     </span>
   );

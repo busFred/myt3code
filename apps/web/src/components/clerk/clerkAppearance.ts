@@ -11,7 +11,7 @@ export const clerkAppearance = {
   cssLayerName: "clerk",
   options: { shimmer: false },
   variables: {
-    borderRadius: "0.5rem",
+    borderRadius: "var(--radius-lg)",
     // Clerk reuses its primary color for filled buttons and bare links.
     colorPrimary: "var(--update-foreground)",
     colorPrimaryForeground: "var(--card)",

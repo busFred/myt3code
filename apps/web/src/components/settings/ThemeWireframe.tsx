@@ -71,7 +71,7 @@ function ThemeWireframePane({
           style={{ backgroundColor: line, opacity: 0.7 }}
         />
         <span
-          className="block aspect-square h-[58%] rounded-full"
+          className="block aspect-square h-[58%] rounded-circle"
           style={{ backgroundColor: colors.messageAction }}
         />
       </span>
@@ -90,7 +90,7 @@ function ThemeWireframePane({
             style={{ top: `${10 + row * 30}%`, height: "20%" }}
           >
             <span
-              className="block aspect-square h-[26%] rounded-full"
+              className="block aspect-square h-[26%] rounded-circle"
               style={{
                 backgroundColor:
                   row === 0 ? "#34d399" : row === 1 ? colors.messageAction : "#fbbf24",

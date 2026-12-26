@@ -1,5 +1,4 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
 import {
   isAtomCommandInterrupted,
   settlePromise,
@@ -19,7 +18,8 @@ import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { T, useGT, useMessages } from "gt-react";
 import { Fragment, type ReactNode, useRef, useState } from "react";
-
+import { textDirection } from "~/textDirection";
+import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { useFinishedToast } from "../../hooks/useFinishedToast";
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
@@ -34,8 +34,6 @@ import {
   ProviderAuthenticationSection,
   SignInStatus,
 } from "./ProviderAuthenticationSection";
-import { textDirection } from "~/textDirection";
-import { useFormattingLocale } from "~/i18n/I18nProvider";
 
 interface ProviderSetupSectionProps {
   readonly environmentId: EnvironmentId;
@@ -428,7 +426,7 @@ export function DownloadProgress({
       // appearance:auto cannot bring the native widget back: the
       // preflight border reset marks every <progress> as author-styled,
       // so Chromium keeps its fallback paint. Use system colors instead.
-      className="block h-1 w-full max-w-80 appearance-none overflow-hidden rounded-full bg-muted forced-colors:border [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-primary forced-colors:[&::-moz-progress-bar]:bg-[Highlight] [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-primary forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
+      className="block h-1 w-full max-w-80 appearance-none overflow-hidden rounded-full bg-muted forced-colors:border [&::-moz-progress-bar]:rounded-pill [&::-moz-progress-bar]:bg-primary forced-colors:[&::-moz-progress-bar]:bg-[Highlight] [&::-webkit-progress-bar]:rounded-pill [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-pill [&::-webkit-progress-value]:bg-primary forced-colors:[&::-webkit-progress-value]:bg-[Highlight]"
       value={percent}
       max={100}
     />

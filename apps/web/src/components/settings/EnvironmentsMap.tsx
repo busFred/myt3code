@@ -48,7 +48,6 @@ import {
   useRef,
   useState,
 } from "react";
-
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { isElectron } from "~/env";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
@@ -69,13 +68,6 @@ import { formatEnvironmentQueryError } from "~/state/query";
 import { relayEnvironmentDiscovery } from "~/state/relay";
 import { preparedConnectionsAtom, useEnvironmentsWithScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { accessConfig } from "../auth/ConnectAgentSurface";
-import { connectionPhaseDotClassName } from "../ConnectionStatusDot";
-import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
-import { Button } from "../ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import {
   buildFleetGraph,
   anchorFleetView,
@@ -124,6 +116,14 @@ import {
   zoomFleetView,
   nextFleetNode,
 } from "@t3tools/client-runtime/environments-map";
+import { isPressMove } from "~/lib/pressPointer";
+import { accessConfig } from "../auth/ConnectAgentSurface";
+import { connectionPhaseDotClassName } from "../ConnectionStatusDot";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { Button } from "../ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import {
   AccessMeter,
   accessLevel,
@@ -138,7 +138,6 @@ import { LinkSeveralEnvironmentsDialog } from "./LinkSeveralEnvironments";
 import { savedBackendStatus } from "./SavedEnvironmentRows";
 import { SettingsSearchTarget } from "./settingsLayout";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { isPressMove } from "~/lib/pressPointer";
 
 type GT = ReturnType<typeof useGT>;
 type Messages = ReturnType<typeof useMessages>;
@@ -2267,7 +2266,7 @@ const FleetScene = memo(function FleetScene({
                   }
                 }}
                 className={cn(
-                  "absolute flex size-4.5 cursor-crosshair touch-none items-center justify-center rounded-full bg-primary text-primary-foreground outline-none hover:scale-110 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-inset motion-safe:transition-transform motion-safe:duration-150 forced-colors:border",
+                  "absolute flex size-4.5 cursor-crosshair touch-none items-center justify-center rounded-circle bg-primary text-primary-foreground outline-none hover:scale-110 focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-inset motion-safe:transition-transform motion-safe:duration-150 forced-colors:border",
                   fade(nodeDimmed(node.id)),
                 )}
                 {...handleProps(node.id)}

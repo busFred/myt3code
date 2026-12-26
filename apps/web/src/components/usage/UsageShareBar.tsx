@@ -45,7 +45,7 @@ export function UsageShareBar({
             key={m(segment.label)}
             render={
               <div
-                className="h-full min-w-1 rounded-xs first:rounded-l-full last:rounded-r-full"
+                className="h-full min-w-1 rounded-xs first:rounded-l-pill last:rounded-r-pill"
                 // Grow by percent share: flex-grow values summing under 1 leave part of the track empty.
                 style={{
                   flex: `${(segment.value / total) * 100} 1 0`,

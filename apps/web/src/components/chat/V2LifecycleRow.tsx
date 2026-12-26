@@ -1,32 +1,13 @@
 import { T, Var, msg, useGT, useMessages, type Msg } from "gt-react";
 import { textDirection } from "~/textDirection";
 import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
-import { ThreadHoverCardPopup } from "../ThreadHoverCard";
-import { AgentElapsed } from "./AgentElapsed";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
 import { use, type ReactNode } from "react";
-import { useQuietThreadShellSelector, useThreadShell, useProject } from "../../state/entities";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
-import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
-import { useLinkedThreadOpener } from "../../state/linkedThreadView";
-import { ThreadDetailsControl } from "./ThreadDetailsControl";
-import { BACKGROUND_WORK_TOOLTIP } from "./threadDetailsPanelStyles";
-import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { useAtomValue } from "@effect/atom-react";
 import * as Atom from "effect/reactivity/Atom";
 import { scopeThreadRef, scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { environmentThreadDetails } from "../../state/threads";
-import {
-  EMPTY_SERVER_PROVIDERS,
-  providersIgnoringCheckedAtAtom,
-  serverEnvironment,
-} from "../../state/server";
-import { MiddleTruncate } from "../ui/middle-truncate";
-import ChatMarkdown from "../ChatMarkdown";
-import { sliceThoughtPreviewSource } from "./TimelineWorkEntryRow.logic";
 import * as DateTime from "effect/DateTime";
-import { TimelineRowCtx } from "./timelineRowContext";
-import { WorkLogButton, WorkLogRow } from "./WorkLog";
 import {
   resolveHandoffEndpoints,
   type HandoffEndpoints,
@@ -61,7 +42,26 @@ import {
   GitForkIcon,
   MessageSquareIcon,
 } from "lucide-react";
-
+import { cn } from "~/lib/utils";
+import { ThreadHoverCardPopup } from "../ThreadHoverCard";
+import { AgentElapsed } from "./AgentElapsed";
+import { useQuietThreadShellSelector, useThreadShell, useProject } from "../../state/entities";
+import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
+import { useLinkedThreadOpener } from "../../state/linkedThreadView";
+import { ThreadDetailsControl } from "./ThreadDetailsControl";
+import { BACKGROUND_WORK_TOOLTIP } from "./threadDetailsPanelStyles";
+import { SubagentTooltipContent } from "./SubagentTooltipContent";
+import { environmentThreadDetails } from "../../state/threads";
+import {
+  EMPTY_SERVER_PROVIDERS,
+  providersIgnoringCheckedAtAtom,
+  serverEnvironment,
+} from "../../state/server";
+import { MiddleTruncate } from "../ui/middle-truncate";
+import ChatMarkdown from "../ChatMarkdown";
+import { sliceThoughtPreviewSource } from "./TimelineWorkEntryRow.logic";
+import { TimelineRowCtx } from "./timelineRowContext";
+import { WorkLogButton, WorkLogRow } from "./WorkLog";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -76,7 +76,6 @@ import {
 import { formatShortTimestamp } from "../../timestampFormat";
 import { getTriggerDisplayModelName } from "./providerIconUtils";
 import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon";
-import { cn } from "~/lib/utils";
 import { ThreadNameLink } from "./ThreadNameLink";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { subagentResumedSince } from "./V2LifecycleRow.logic";
@@ -320,7 +319,7 @@ function SubagentAvatar({
         "relative inline-flex shrink-0 items-center justify-center",
         // The inset keeps the logo where a centered 16px icon sits in the 24px timeline column.
         plain && showBadge ? "h-6 min-w-6 pl-1" : "size-6",
-        !plain && "rounded-full border border-border/70 bg-muted ring-2 ring-background",
+        !plain && "rounded-circle border border-border/70 bg-muted ring-2 ring-background",
         // Room for the account tab, so the next stacked avatar does not cover it.
         driver && showBadge && !plain && "mr-5",
       )}

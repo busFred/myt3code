@@ -34,9 +34,12 @@ import {
 import { createPortal } from "react-dom";
 import { useAtomValue } from "@effect/atom-react";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-
 import * as Schema from "effect/Schema";
-
+import {
+  previewThreads,
+  seededPreviewRandom,
+} from "@t3tools/client-runtime/thread-row-preview-threads";
+import { cn } from "~/lib/utils";
 import { getLocalStorageItem } from "../../hooks/useLocalStorage";
 import { useSupportsMultiplePullRequests } from "../../hooks/useSupportsMultiplePullRequests";
 import { useSidebarProjectGroups } from "../../hooks/useSidebarProjectGroups";
@@ -53,12 +56,6 @@ import { projectGroupsSpanEnvironments } from "../../sidebarProjectGrouping";
 import { sidebarProviderEntriesAtom } from "../Sidebar";
 import { SidebarPointerSensor } from "../Sidebar.pointer";
 import { SidebarThreadRow } from "../sidebar/SidebarThreadRow";
-import {
-  previewThreads,
-  seededPreviewRandom,
-} from "@t3tools/client-runtime/thread-row-preview-threads";
-
-import { cn } from "~/lib/utils";
 import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { IssueGlyph } from "../issue/issuePresentation";
@@ -669,7 +666,7 @@ function PreviewWidthHandle(props: {
       aria-label={gt`Preview width`}
       aria-valuenow={props.width}
       tabIndex={0}
-      className="absolute inset-y-0 -end-2 w-3 cursor-col-resize touch-none rounded-sm outline-none after:absolute after:inset-y-2 after:start-1/2 after:w-0.5 after:-translate-x-1/2 after:rounded-full after:bg-border hover:after:bg-primary/60 focus-visible:after:bg-primary"
+      className="absolute inset-y-0 -end-2 w-3 cursor-col-resize touch-none rounded-sm outline-none after:absolute after:inset-y-2 after:start-1/2 after:w-0.5 after:-translate-x-1/2 after:rounded-pill after:bg-border hover:after:bg-primary/60 focus-visible:after:bg-primary"
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         dragRef.current = { x: event.clientX, width: props.width };

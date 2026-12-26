@@ -35,7 +35,6 @@ import {
   type KeyboardEvent,
 } from "react";
 import { getMessages, msg, T, useGT, useMessages, type Msg } from "gt-react";
-
 import { useDeadlinePassed } from "~/hooks/useDeadline";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -801,7 +800,7 @@ function GuestComposer({
           type="submit"
           aria-label={gt({ context: "verb, sends the message" })`Send`}
           disabled={sending || (text.trim() === "" && files.length === 0)}
-          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-message-action text-message-action-foreground shadow-xs hover:bg-message-action-hover focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-64"
+          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-circle bg-message-action text-message-action-foreground shadow-xs hover:bg-message-action-hover focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-64"
         >
           <ArrowUpIcon aria-hidden className="size-4" />
         </button>

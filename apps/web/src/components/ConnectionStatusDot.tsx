@@ -1,6 +1,5 @@
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { ReactNode } from "react";
-
 import { cn } from "~/lib/utils";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
@@ -36,7 +35,7 @@ export function ConnectionStatusDot({
       {pingClassName ? (
         <span
           className={cn(
-            "absolute inline-flex h-full w-full motion-safe:animate-status-ping rounded-full",
+            "absolute inline-flex h-full w-full motion-safe:animate-status-ping rounded-circle",
             pingClassName,
           )}
         />

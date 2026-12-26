@@ -133,6 +133,15 @@ turns store changes into tabs, and writes the tabs on screen back as each thread
 - Each surface follows into the window that has its tab, so a panel change is applied once per
   window, and each window takes only the surfaces that are its own. Pages belong to the main window.
 
+## Corners
+
+Every box in the VS Code-like layout is a rectangle: `--roundness` in `index.css` is 0 there and 1
+elsewhere, and all radius tokens multiply it in.
+
+- Use the tokens (`rounded-md`, `rounded-icon`, `rounded-pill`). In plain CSS, multiply a length by `var(--roundness)`.
+- `rounded-full` on an element is a pill or a bar and gets square, unless the element has a `size-*` class and is no
+  button. Write `rounded-circle` for a circle that rule does not see, such as the send button.
+
 ## Theme colors of tabs
 
 A VS Code theme's tab and title bar colors are in `workbench` of a theme, not in its color roles:

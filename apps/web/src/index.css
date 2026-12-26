@@ -132,7 +132,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
    * Compact UI geometry. Keep these values semantic so sidebar, palette,
    * tooltip, and toolbar controls cannot quietly drift apart.
    */
-  --control-radius: 0.5rem;
+  --control-radius: calc(0.5rem * var(--roundness));
   --sidebar-content-inset: 0.5rem;
   --sidebar-control-gap: 0.5rem;
   --sidebar-icon-color: color-mix(
@@ -220,6 +220,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono:
     ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* A circle by meaning whose size is not in a `size-*` class, or that is a button. */
+@utility rounded-circle {
+  border-radius: calc(infinity * 1px);
 }
 
 @theme inline {
@@ -344,12 +349,18 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-sidebar-row-active: var(--contrast-sidebar-row-active);
   --color-sidebar-row-selected: var(--contrast-sidebar-row-selected);
   --color-sidebar-border: var(--contrast-sidebar-border);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
+  /* --roundness is 1, or 0 in the VS Code-like layout, where every box is a rectangle. A corner
+     with a length of its own multiplies it in. */
+  --radius-xs: calc(0.125rem * var(--roundness));
+  --radius-sm: calc((var(--radius) - 4px) * var(--roundness));
+  --radius-md: calc((var(--radius) - 2px) * var(--roundness));
+  --radius-lg: calc(var(--radius) * var(--roundness));
+  --radius-xl: calc((var(--radius) + 4px) * var(--roundness));
+  --radius-2xl: calc((var(--radius) + 8px) * var(--roundness));
+  --radius-3xl: calc((var(--radius) + 12px) * var(--roundness));
+  --radius-4xl: calc(2rem * var(--roundness));
+  --radius-icon: calc(25% * var(--roundness));
+  --radius-pill: calc(9999px * var(--roundness));
   @keyframes skeleton {
     /* The single loading-bar breath used by every skeleton: one opacity pulse
        per container, stepped so however many bars sit under it, the compositor
@@ -1139,7 +1150,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   [data-settings-page-scroll] div.settings-search-target-pulse,
   [data-settings-page-scroll] section.settings-search-target-pulse > div:first-child {
     animation: settings-search-target-pulse 650ms ease-in-out 2;
-    border-radius: 0.75rem;
+    border-radius: calc(0.75rem * var(--roundness));
   }
 
   /* The pulse is the destination indicator; without it (reduced motion), the
@@ -1186,7 +1197,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
   .settings-slider::-webkit-slider-runnable-track {
     height: 0.375rem;
-    border-radius: 9999px;
+    border-radius: calc(9999px * var(--roundness));
     background: linear-gradient(
       to right,
       var(--primary) 0 var(--settings-slider-fill-position),
@@ -1198,14 +1209,14 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
   .settings-slider::-moz-range-track {
     height: 0.375rem;
-    border-radius: 9999px;
+    border-radius: calc(9999px * var(--roundness));
     background: color-mix(in srgb, var(--contrast-muted-foreground) 22%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--contrast-border) 55%, transparent);
   }
 
   .settings-slider::-moz-range-progress {
     height: 0.375rem;
-    border-radius: 9999px;
+    border-radius: calc(9999px * var(--roundness));
     background: var(--primary);
   }
 
@@ -1325,6 +1336,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 :root {
   color-scheme: light;
   --radius: 0.5rem;
+  --roundness: 1;
   --background: var(--color-zinc-25);
   --app-chrome-background: var(--background);
   --toolbar-background: var(--app-chrome-background);
@@ -1670,7 +1682,7 @@ html[data-theme-token-probe] *::after {
   overflow: hidden;
   padding: 0.2rem 0.45rem;
   border: 1px solid color-mix(in oklab, var(--ring) 48%, var(--contrast-border));
-  border-radius: 0.4rem;
+  border-radius: calc(0.4rem * var(--roundness));
   background: var(--popover);
   box-shadow: 0 4px 16px rgb(0 0 0 / 24%);
   color: var(--contrast-popover-foreground);
@@ -2171,7 +2183,7 @@ code {
 
 :where(:not(iframe))::-webkit-scrollbar-thumb {
   background: var(--app-scrollbar-thumb);
-  border-radius: 3px;
+  border-radius: calc(3px * var(--roundness));
 }
 
 :where(:not(iframe))::-webkit-scrollbar-thumb:hover {
@@ -2477,7 +2489,7 @@ code {
   min-width: 1rem;
   align-items: center;
   justify-content: center;
-  border-radius: 0.25rem;
+  border-radius: calc(0.25rem * var(--roundness));
   text-decoration: none;
   font-size: 0.6875rem;
   font-weight: 600;
@@ -2485,7 +2497,7 @@ code {
 
 .chat-markdown :not(pre) > code {
   border: 1px solid transparent;
-  border-radius: 0.25rem;
+  border-radius: calc(0.25rem * var(--roundness));
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
   background: color-mix(in srgb, var(--contrast-foreground) 10%, transparent);
@@ -2507,7 +2519,7 @@ code {
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--contrast-border);
-  border-radius: 0.5rem;
+  border-radius: calc(0.5rem * var(--roundness));
   background: var(--muted);
   padding: 0.8rem 0.9rem;
   scrollbar-width: thin;
@@ -2525,7 +2537,7 @@ code {
 }
 
 .chat-markdown pre::-webkit-scrollbar-thumb {
-  border-radius: 999px;
+  border-radius: calc(999px * var(--roundness));
   background: var(--app-scrollbar-thumb);
 }
 
@@ -2888,7 +2900,7 @@ code {
   font-family: var(--font-mono);
   font-size: 0.92em;
   background: color-mix(in oklab, var(--muted-foreground) 12%, transparent);
-  border-radius: 0.3em;
+  border-radius: calc(0.3em * var(--roundness));
   padding: 0.05em 0.25em;
 }
 
@@ -2919,7 +2931,7 @@ code {
 .composer-tiptap .ProseMirror-selectednode {
   outline: 2px solid var(--contrast-ring);
   outline-offset: -2px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--roundness));
 }
 
 .composer-tiptap .composer-chip-range-selected {
@@ -2930,7 +2942,7 @@ code {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--roundness));
   background: Highlight;
   opacity: 0.3;
   pointer-events: none;
@@ -3064,6 +3076,25 @@ code {
 
 /* The editor-style workspace uses flat, edge-to-edge chrome. */
 :root[data-layout-mode="vscode"] {
+  --roundness: 0;
+
+  /* What is as wide as high stays a circle: dots, avatars, spinners. The rest are pills, bars and
+     buttons. */
+  .rounded,
+  .rounded-full:not(
+    [class^="size-"],
+    [class*=" size-"],
+    [role="switch"],
+    [data-slot="menu-checkbox-item"] *
+  ),
+  :is(button, a).rounded-full:not([role="switch"], [role="radio"]) {
+    &,
+    &::before,
+    &::after {
+      border-radius: 0;
+    }
+  }
+
   [data-chat-pane-workspace] {
     padding: 0;
     background: var(--border);
@@ -3071,24 +3102,6 @@ code {
 
   [data-chat-pane] {
     border: 0;
-    border-radius: 0;
-  }
-
-  [data-chat-pane] > .rounded-b-lg,
-  [data-chat-pane-title-bar] button,
-  [data-chat-pane-tab-bar] button,
-  [data-sidebar-row],
-  [data-sidebar-row] > button,
-  [data-sidebar="menu-button"],
-  [data-sidebar="menu-sub-button"],
-  [data-slot="composer-host"],
-  [data-chat-composer-main-surface],
-  [data-chat-composer-main-surface]::after,
-  [data-chat-composer-surface],
-  [data-slot="composer-shell"]::before,
-  [data-slot="composer-host"]::before,
-  [data-slot="composer-host"]::after {
-    border-radius: 0;
   }
 
   [data-chat-pane-tab-bar] {
@@ -3117,13 +3130,11 @@ code {
   }
 
   [data-chat-pane-tab] {
-    border-radius: 0;
     border-inline-end: 1px solid var(--border);
   }
 
   [data-chat-pane-tab] > [role="tab"] {
     height: 100%;
-    border-radius: 0;
   }
 
   [data-chat-pane-tab]:not([data-needs-you]):has([aria-selected="true"]) {
@@ -3163,19 +3174,6 @@ code {
   [data-slot="popover-popup"]:not([data-popup-unstyled]),
   [data-slot="preview-card-popup"] {
     background-color: var(--popover);
-  }
-
-  [data-slot="menu-popup"],
-  [data-slot="popover-popup"],
-  [data-slot="preview-card-popup"],
-  [data-slot="menu-popup"]::before,
-  [data-slot="popover-popup"]::before,
-  [data-slot="preview-card-popup"]::before,
-  [data-slot="menu-item"],
-  [data-slot="menu-checkbox-item"],
-  [data-slot="menu-radio-item"],
-  [data-slot="menu-sub-trigger"] {
-    border-radius: 0;
   }
 }
 

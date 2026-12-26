@@ -1,6 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
-
 import { cn } from "~/lib/utils";
 import { Input, type InputProps } from "~/components/ui/input";
 
@@ -65,7 +64,7 @@ const inputGroupAddonVariants = cva(
     variants: {
       inset: {
         default: null,
-        pill: "[&_button]:rounded-full",
+        pill: "[&_button]:rounded-pill",
       },
       align: {
         "block-end":

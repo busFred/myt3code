@@ -760,7 +760,7 @@ function StepMark({
       {live && pulse ? (
         <span
           className={cn(
-            "absolute inset-0.5 rounded-full border-2 opacity-0 motion-safe:animate-step-ping",
+            "absolute inset-0.5 rounded-circle border-2 opacity-0 motion-safe:animate-step-ping",
             tone === "input" ? "border-warning" : "border-info",
           )}
         />

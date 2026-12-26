@@ -6,17 +6,16 @@ import {
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectIconOverride } from "@t3tools/contracts/project";
 import { FolderCodeIcon, ListTreeIcon } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
-import { createElement, lazy, Suspense, useState } from "react";
+import { type ComponentType, type ReactNode, createElement, lazy, Suspense, useState } from "react";
 import { useAtomValue } from "@effect/atom-react";
+import { observeIntersection } from "~/lib/observeIntersection";
+import { cn } from "~/lib/utils";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
 import { projectFaviconUrlAtom, refreshProjectFaviconUrl } from "../state/assets";
 import { useProjectIconColor } from "../state/projectColors";
 import { deriveProjectIdentity } from "../projectIdentity";
 import { projectIconColorClassName } from "../projectIconColors";
 import { ProjectMonogram } from "./ProjectMonogram";
-import { observeIntersection } from "~/lib/observeIntersection";
-import { cn } from "~/lib/utils";
 
 // All lucide icons load as one chunk, only once a project uses a lucide override.
 const LucideProjectIcon = lazy(() =>
@@ -106,7 +105,7 @@ function previewProjectIcon(input: ProjectFaviconProps): ReactNode {
         <img
           src={cached}
           alt=""
-          className={cn("size-3.5 shrink-0 rounded-[25%] object-contain", input.className)}
+          className={cn("size-3.5 shrink-0 rounded-icon object-contain", input.className)}
         />
       );
     }
@@ -300,7 +299,7 @@ function ProjectFaviconImage({
         <img
           src={displayedSrc}
           alt=""
-          className={cn("size-3.5 shrink-0 rounded-[25%] object-contain", className)}
+          className={cn("size-3.5 shrink-0 rounded-icon object-contain", className)}
           onError={() => handleLoadError(displayedSrc)}
         />
       ) : null}

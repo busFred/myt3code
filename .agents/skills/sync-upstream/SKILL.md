@@ -305,6 +305,16 @@ vp test run packages/shared/src/vscodeThemeImport.test.ts apps/web/src/component
 git grep -n 'needsYouSurfaceClassName(needsYou' -- apps/web/src/components/ChatPaneHost.tsx
 ```
 
+**No rounded corners in the VS Code-like layout,** in any window, menu or dialog. Only circles by meaning
+stay: status dots, switches and knobs, radio buttons, spinners, avatars, the send button. New upstream
+code with a radius of its own needs `--roundness` (docs/internals/10). Expect `--roundness: 0` once, and no
+fixed radius beside the slider's thumbs:
+
+```bash
+git grep -n -e '--roundness: 0;' -- apps/web/src/index.css
+git grep -nE 'rounded(-[a-z]+)?-\[[0-9.]+(rem|px|%)\]' -- 'apps/web/src/**/*.tsx' ':!*.test.tsx'
+```
+
 **One list, in this order, without the headings "Needs you", "Pinned" and "Sessions":** sessions that
 wait for the owner, unsent drafts, pinned sessions, then one row with the tabs **Projects** and
 **Workspaces** and, beside them, the buttons of the open tab. The tab is remembered per device; opening
