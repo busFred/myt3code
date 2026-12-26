@@ -280,7 +280,7 @@ export function ComposerDictationLevel(props: {
       className={cn(
         "text-foreground",
         props.size === "pill"
-          ? cn(VOICE_LEVEL_PILL_METER, "mx-0.5 w-48")
+          ? cn(VOICE_LEVEL_PILL_METER, "mx-0.5 min-w-0 flex-1")
           : props.size === "compact"
             ? "h-5 min-w-6 flex-1"
             : "h-8 w-full",
@@ -295,7 +295,7 @@ export function ComposerDictationLevelPill(props: { ownerKey: string; live: bool
     <div
       className={cn(
         VOICE_LEVEL_PILL_SURFACE,
-        "flex h-8 items-center rounded-full px-0.75",
+        "flex h-8 w-50.5 max-w-full items-center rounded-full px-0.75",
         // Rises into place from the composer below it.
         "origin-bottom transition-[opacity,translate,scale] duration-260 ease-out starting:translate-y-[3px] starting:scale-94 starting:opacity-0 motion-reduce:transition-none",
       )}
@@ -380,7 +380,7 @@ export function ComposerSpeechNotice(props: {
     ) : null;
   // The capsules are translucent; this backs them so text under the notice does not show through.
   return content ? (
-    <div className="absolute end-0 bottom-full z-20 mb-2 w-max max-w-[min(22rem,100%)] rounded-full bg-popover shadow-lg">
+    <div className="absolute end-2 bottom-full z-20 mb-2 w-max max-w-[min(22rem,calc(100%-1rem))] rounded-full bg-popover shadow-lg">
       {content}
     </div>
   ) : null;

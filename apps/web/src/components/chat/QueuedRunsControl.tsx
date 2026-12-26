@@ -514,7 +514,10 @@ export function QueuedRunsControl({
       detached={placement === "timeline"}
       className="flex min-h-0 flex-col after:shrink-0"
     >
-      <ComposerBanner.Row className="relative rounded-xl hover:bg-foreground/5">
+      <ComposerBanner.Row
+        layout="wrap-narrow"
+        className="relative rounded-xl hover:bg-foreground/5"
+      >
         <ComposerBanner.Icon>
           <Clock3Icon />
         </ComposerBanner.Icon>
@@ -773,6 +776,7 @@ function QueuedRow(props: {
       aria-current={props.isEditing ? "true" : undefined}
     >
       <ComposerBanner.Row
+        layout="wrap-narrow"
         className={cn(
           "relative rounded-lg hover:bg-foreground/5",
           props.isEditing && "ring-1 ring-primary/60 ring-inset",

@@ -1,16 +1,5 @@
-import type { ChatComposerProps } from "./ChatComposer";
-import type { PromptUltrathink } from "./TraitsPicker";
-import type { ProviderInstanceEntry } from "../../providerInstances";
-import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon } from "lucide-react";
-import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
-import { ComposerControl } from "./ComposerControl";
-import {
-  ComposerFooterModeControls,
-  ComposerModelPicker,
-  type RuntimeModeOption,
-} from "./ComposerFooterControls";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -18,6 +7,17 @@ import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { cn } from "~/lib/utils";
+import type { ChatComposerProps } from "./ChatComposer";
+import type { PromptUltrathink } from "./TraitsPicker";
+import type { ProviderInstanceEntry } from "../../providerInstances";
+import type { AppModelOption } from "../../modelSelection";
+import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
+import { ComposerControl } from "./ComposerControl";
+import {
+  ComposerFooterModeControls,
+  ComposerModelPicker,
+  type RuntimeModeOption,
+} from "./ComposerFooterControls";
 import { resolveComposerTraitsInput } from "./composerProviderState";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -259,9 +259,13 @@ export function ComposerControlsBar(props: {
       }}
       data-chat-provider-unavailable="true"
       className="shrink-0"
+      aria-label={providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
+      title={providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
     >
       <CircleAlertIcon className="size-4" />
-      {providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
+      <span data-composer-control-label>
+        {providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
+      </span>
     </ComposerControl>
   ) : (
     <>

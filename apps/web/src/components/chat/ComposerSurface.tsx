@@ -68,7 +68,7 @@ function ContextStrip({ className, ...props }: ComponentProps<"div">) {
     <div
       data-slot="composer-context-strip"
       className={cn(
-        "group/composer-context surface-glass relative flex w-full items-center gap-2 overflow-x-clip px-2 pt-2 text-muted-foreground [html[data-layout-mode=vscode]_&]:pt-0.5",
+        "group/composer-context surface-glass relative flex w-full items-center gap-2 overflow-x-clip px-2 pt-2 text-muted-foreground data-compact:flex-wrap data-compact:*:min-w-min data-compact:*:flex-none [html[data-layout-mode=vscode]_&]:pt-0.5",
         className,
       )}
       {...props}

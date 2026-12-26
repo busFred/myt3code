@@ -522,6 +522,17 @@ is always visible. Expect every file that shows such a picture:
 rg -l 'hoverPreviewProps|setHoverPreviewSource' apps/web/src/components/chat
 ```
 
+**The message box stays in order in a narrow group,** measured by its own width, not the window's.
+When there is no room, names go first and icons stay, then the context figure goes, then the rest moves
+to a second line. Attach, the microphone and Send, Submit or Stop are always there, and nothing overlaps.
+Expect one line each:
+
+```bash
+grep -n '<div className={COMPOSER_TOOLS_CLASS}>' apps/web/src/components/chat/ChatComposer.tsx
+grep -n 'data-context-figure' apps/web/src/components/chat/ThreadDetailsUsage.tsx
+grep -n 'layout === "wrap-narrow"' apps/web/src/components/chat/ComposerBanner.tsx
+```
+
 **Agent updates** show on the update button, never as a bar over it. Expect no file from the first
 line, and passing tests:
 

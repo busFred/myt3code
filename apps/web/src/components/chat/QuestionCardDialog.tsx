@@ -207,7 +207,7 @@ export function QuestionCardDialog({
             {/* The message box itself, so an answer can hold whatever a message can. */}
             <div
               ref={onAnswerSlot}
-              className="shrink-0 border-t border-border p-3 *:rounded-2xl *:border *:border-input *:bg-background"
+              className="@container/composer-surface shrink-0 border-t border-border p-3 *:rounded-2xl *:border *:border-input *:bg-background"
             />
           </form>
         </div>

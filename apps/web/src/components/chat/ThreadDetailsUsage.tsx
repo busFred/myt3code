@@ -460,7 +460,9 @@ export function ThreadDetailsContext({
               strokeDasharray={`${used} 100`}
             />
           </svg>
-          <span aria-hidden>{used}%</span>
+          <span aria-hidden data-context-figure>
+            {used}%
+          </span>
         </TooltipTrigger>
         <TooltipPopup side="top">
           <div className="flex flex-col gap-0.5">{tooltip}</div>

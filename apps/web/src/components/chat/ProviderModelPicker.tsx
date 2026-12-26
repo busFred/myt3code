@@ -390,6 +390,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
               .join(", ")}
             size={size}
             data-chat-provider-model-picker="true"
+            // The composer drops the name when it is narrow, and then only this says which model.
+            title={props.isComposerOwned ? triggerTooltipContent : undefined}
             data-composer-shortcut={props.triggerShortcuts}
             onClick={(event) => {
               if (!isMenuOpen || !docked) return;

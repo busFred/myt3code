@@ -415,6 +415,15 @@ import { useFreshSessionArmed } from "./freshSessionArms";
 import { workingWindow } from "../../threadPopoutStore";
 import { useShownComposerDraft } from "./useShownComposerDraft";
 
+const COMPOSER_TOOLS_CLASS = cn(
+  "flex min-w-40 flex-1 items-center gap-2",
+  // Without names every control has its own width, so the footer wraps only when they do not fit.
+  "@max-[19rem]/composer-surface:min-w-min group-data-wide-actions/composer-footer:@max-[25rem]/composer-surface:min-w-min",
+  "@max-[19rem]/composer-surface:[&_:is([data-chat-provider-model-picker-label],[data-composer-control-label])]:hidden group-data-wide-actions/composer-footer:@max-[25rem]/composer-surface:[&_:is([data-chat-provider-model-picker-label],[data-composer-control-label])]:hidden",
+  "@max-[19rem]/composer-surface:[&_[data-chat-provider-model-picker]]:min-w-0 group-data-wide-actions/composer-footer:@max-[25rem]/composer-surface:[&_[data-chat-provider-model-picker]]:min-w-0",
+  "@max-[17rem]/composer-surface:[&_[data-context-figure]]:hidden group-data-wide-actions/composer-footer:@max-[22rem]/composer-surface:[&_[data-context-figure]]:hidden",
+);
+
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
@@ -5476,8 +5485,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           !speechInput.setup.open ? null : (
             <div
               data-chat-composer-footer="true"
+              // Submit, Previous and Compact take more room than Send, so names go earlier.
+              data-wide-actions={
+                pendingPrimaryAction !== null ||
+                props.resumeCompactionTokens !== null ||
+                keys.length > 0
+                  ? ""
+                  : undefined
+              }
               className={cn(
-                "flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2",
+                "group/composer-footer relative flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 overflow-visible px-2 pb-2",
                 pendingUserInputs.length > 0 && "pt-2",
                 showMobilePendingAnswerActions &&
                   keys.length === 0 &&
@@ -5485,25 +5502,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   "hidden sm:flex",
               )}
             >
-              {composerAttachButton ? <div className="me-2">{composerAttachButton}</div> : null}
-              {keys.length > 0 ? (
-                <Button
-                  type="button"
-                  size="xs"
-                  disabled={duplicateNames || !canStorePastedSecrets || savingKeys}
-                  onClick={() => secureKeysStable()}
-                >
-                  {keys.length === 1 ? gt`Secure key` : gt`Secure all (${{ count: keys.length }})`}
-                </Button>
-              ) : null}
-              <div
-                data-chat-composer-actions="right"
-                data-chat-composer-transition-actions="true"
-                data-chat-composer-primary-actions-compact={
-                  isComposerPrimaryActionsCompact ? "true" : "false"
-                }
-                className="relative flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2"
-              >
+              {/* In a narrow box names go first, then the context figure, and at last the buttons
+                  that send move to a line of their own. */}
+              <div className={COMPOSER_TOOLS_CLASS}>
+                {composerAttachButton}
+                {keys.length > 0 ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    disabled={duplicateNames || !canStorePastedSecrets || savingKeys}
+                    onClick={() => secureKeysStable()}
+                  >
+                    {keys.length === 1
+                      ? gt`Secure key`
+                      : gt`Secure all (${{ count: keys.length }})`}
+                  </Button>
+                ) : null}
                 <div
                   ref={attachExpandedComposerControls}
                   data-chat-composer-controls="footer"
@@ -5513,6 +5527,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   {composerControls}
                 </div>
                 {props.contextMeter}
+              </div>
+              <div
+                data-chat-composer-actions="right"
+                data-chat-composer-transition-actions="true"
+                data-chat-composer-primary-actions-compact={
+                  isComposerPrimaryActionsCompact ? "true" : "false"
+                }
+                className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2 has-data-previous-question:@max-[16rem]/composer-surface:contents"
+              >
                 <ComposerFooterPrimaryActions
                   // Stop state belongs to one thread; the composer stays mounted across threads.
                   key={`${environmentId}:${activeThreadId ?? "new"}`}
