@@ -1412,7 +1412,13 @@ const make = Effect.gen(function* () {
       settings: ServerSettings,
       skippedProviderInstances: SkippedProviderInstances = EMPTY_SKIPPED_PROVIDER_INSTANCES,
     ) {
-      const stripped = stripDefaultServerSettings(settings, managed.defaults) ?? {};
+      const stripped = {
+        ...(stripDefaultServerSettings(settings, managed.defaults) as object | undefined),
+        // Upstream reads this file too, and has another default: a choice has to be there in words.
+        ...(settings.telemetryTierUpdatedAt === undefined
+          ? {}
+          : { telemetryTier: settings.telemetryTier }),
+      };
       const sparseSettings =
         managed.keepStored === undefined
           ? stripped

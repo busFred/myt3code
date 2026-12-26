@@ -264,6 +264,22 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     ),
   );
 
+  it.effect("writes a chosen telemetry level even when it is this fork's default", () =>
+    Effect.gen(function* () {
+      const { settingsPath } = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      yield* service.updateSettings({ responseStreamingMode: "turn" });
+      assert.notInclude(yield* fs.readFileString(settingsPath), "telemetryTier");
+      yield* service.updateSettings({
+        telemetryTier: "off",
+        telemetryTierUpdatedAt: "2026-12-26T05:00:00.000Z",
+      });
+      yield* service.updateSettings({ responseStreamingMode: "paragraph" });
+      assert.match(yield* fs.readFileString(settingsPath), /"telemetryTier":\s*"off"/);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("migrates saved token delivery to paragraph buffering without resetting settings", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;
