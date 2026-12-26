@@ -179,6 +179,8 @@ const MODEL_LIST_ESTIMATED_ITEM_SIZE = 32;
 const ROW_UNITS = 8;
 const ROW_SEPARATOR_UNITS = 0.5;
 const LIST_CHROME_UNITS = 15.5;
+// With few models or none, the provider icons and the notes still need this much, as four rows do.
+const MIN_LIST_UNITS = 4 * ROW_UNITS + 3 * ROW_SEPARATOR_UNITS;
 
 function ModelListSeparator() {
   return <div className="h-0.5" />;
@@ -671,7 +673,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     for (const [instanceId, subProviders] of subProvidersByInstance) {
       for (const _subProvider of subProviders) addRow(instanceId);
     }
-    return Math.max(0, ...unitsByTab.values());
+    return Math.max(MIN_LIST_UNITS, ...unitsByTab.values());
   })();
   const lockedDisabledInstanceIds = (() => {
     if (!isLocked) {
