@@ -113,8 +113,9 @@ const LOCAL_SETTINGS = {
       if (getClientSettings().keepRunningInTray !== keepRunningInTray) {
         void persistClientSettingsPatch({ keepRunningInTray });
       }
-      if (!isCloseWindowBehavior(value)) return;
-      void bridge?.setCloseWindowBehavior?.(value).catch((error: unknown) => {
+      // Without an icon to go to, the app asks; an earlier "Quit everything" must not decide then.
+      const behavior = isCloseWindowBehavior(value) ? value : "ask";
+      void bridge?.setCloseWindowBehavior?.(behavior).catch((error: unknown) => {
         console.error("Could not change what closing the window does.", error);
       });
     },

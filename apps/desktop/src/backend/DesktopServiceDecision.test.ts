@@ -210,6 +210,8 @@ describe("closing the window", () => {
     [true, "ask", true, true, "hide"],
     [true, "app-and-service", false, true, "hide"],
     [true, "ask", true, false, "ask"],
+    [true, "app-and-service", true, false, "ask"],
+    [true, "app-only", true, false, "ask"],
     [true, "app-only", false, false, "quit"],
     [false, "ask", true, true, "ask"],
     [false, "ask", true, false, "ask"],

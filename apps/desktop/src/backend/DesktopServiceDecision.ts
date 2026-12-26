@@ -30,13 +30,15 @@ export const quitDecision = (
 
 /** What closing the main window does; "ask" means show the close dialog. */
 export const closeDecision = (input: {
-  /** Upstream's "Keep running in tray", which wins where a tray icon can bring the window back. */
+  /** The saved "Keep running in tray", also while no tray icon can bring the window back. */
   readonly keepsRunning: boolean;
   readonly behavior: DesktopCloseWindowBehavior;
   readonly attachedToService: boolean;
   readonly canHide: boolean;
 }) => {
   if (input.keepsRunning && input.canHide) return "hide";
+  // What was chosen before that says nothing about a service that should go on.
+  if (input.keepsRunning) return input.attachedToService ? "ask" : "quit";
   if (input.behavior === "app-only") return "quit";
   if (input.behavior === "app-and-service") return input.attachedToService ? "stop-quit" : "quit";
   return input.attachedToService || input.canHide ? "ask" : "quit";

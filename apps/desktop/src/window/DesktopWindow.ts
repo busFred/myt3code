@@ -658,13 +658,16 @@ export const make = Effect.gen(function* () {
     "app-and-service": m(msg("Quit app and service")),
     quit: attachedToService ? m(msg("Quit app only")) : m(msg("Quit")),
   });
-  const saveKeepRunning = Effect.gen(function* () {
+  const savedKeepRunning = Effect.map(clientSettings.get, (stored) =>
+    Option.match(stored, { onNone: () => false, onSome: (saved) => saved.keepRunningInTray }),
+  );
+  const saveKeepRunning = Effect.fnUntraced(function* (keepRunningInTray: boolean) {
     const stored = yield* clientSettings.get;
     yield* clientSettings.set({
       ...Option.getOrElse(stored, () => DEFAULT_CLIENT_SETTINGS),
-      keepRunningInTray: true,
+      keepRunningInTray,
     });
-    yield* Ref.set(desktopState.closeToTray, true);
+    yield* Ref.set(desktopState.closeToTray, keepRunningInTray);
   });
   const handleWindowClose = Effect.fn("desktop.window.handleClose")(function* (
     window: Electron.BrowserWindow,
@@ -677,7 +680,8 @@ export const make = Effect.gen(function* () {
     if (window.isDestroyed() || (yield* Ref.get(desktopState.quitting))) return;
     const attachedToService = yield* isAttachedToService;
     const decision = closeDecision({
-      keepsRunning: yield* Ref.get(desktopState.closeToTray),
+      // The state says so only while there is an icon.
+      keepsRunning: (yield* Ref.get(desktopState.closeToTray)) || (yield* savedKeepRunning),
       behavior: (yield* desktopSettings.get).closeWindowBehavior,
       attachedToService,
       canHide,
@@ -705,9 +709,12 @@ export const make = Effect.gen(function* () {
     const choice = choices[result.response];
     if (choice === undefined || (yield* Ref.get(desktopState.quitting))) return;
     if (result.checkboxChecked) {
-      yield* choice === "hide"
-        ? saveKeepRunning
-        : desktopSettings.setCloseWindowBehavior(choice === "quit" ? "app-only" : choice);
+      if (choice === "hide" || (yield* savedKeepRunning)) {
+        yield* saveKeepRunning(choice === "hide");
+      }
+      if (choice !== "hide") {
+        yield* desktopSettings.setCloseWindowBehavior(choice === "quit" ? "app-only" : choice);
+      }
       yield* electronWindow.sendAll(CLIENT_SETTINGS_SAVED_CHANNEL);
     }
     if (choice === "hide") {
