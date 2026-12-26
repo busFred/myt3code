@@ -117,6 +117,7 @@ import { WorkspaceFrame } from "../workspaces/WorkspaceFrame";
 import { WorkspaceWindowContext } from "../workspaces/windows";
 import { showLinkedCitation } from "../lib/assistantCitationNavigation";
 import { observeResize } from "../lib/observeResize";
+import { scrollStripByWheel } from "../lib/stripWheel";
 import { useOwnerWindow } from "../lib/ownerWindow";
 import { cn } from "../lib/utils";
 import { openContextMenuFromKeyboard } from "../contextMenuSource";
@@ -961,6 +962,10 @@ function PaneGroup({
     { context: { rightPanelOpen: true, terminalFocus: false } },
   );
   const tabStrip = useRef<HTMLDivElement>(null);
+  const attachTabStrip = (strip: HTMLDivElement | null) => {
+    tabStrip.current = strip;
+    return strip ? scrollStripByWheel(strip) : undefined;
+  };
   const place = panes.indexOf(pane);
   const withoutRoom = singleGroup && !maximized && focused;
   const [tabsHidden, setTabsHidden] = useState(false);
@@ -1044,7 +1049,7 @@ function PaneGroup({
       }}
     >
       <div
-        ref={tabStrip}
+        ref={attachTabStrip}
         data-chat-pane-tabs=""
         data-drag-region-clipped-no-drag=""
         className="flex min-w-0 gap-0.5 self-end overflow-x-auto [scrollbar-width:none]"

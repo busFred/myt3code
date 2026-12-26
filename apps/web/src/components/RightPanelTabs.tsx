@@ -107,6 +107,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
+import { scrollStripByWheel } from "~/lib/stripWheel";
 import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { textDirection } from "~/textDirection";
@@ -1737,35 +1738,20 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     tabListRef.current = list;
 
     const update = () => updateTabScrollState(viewport, strip.clientWidth);
-    // Only a vertical mouse wheel is translated. Horizontal input scrolls natively, since
-    // consuming it keeps Chromium from starting the gesture scroll that swipe navigation tracks.
-    const handleWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-      let delta = event.deltaY;
-      if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) delta *= 16;
-      if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) delta *= viewport.clientWidth;
-
-      const previousScrollLeft = viewport.scrollLeft;
-      viewport.scrollLeft += delta;
-      if (viewport.scrollLeft === previousScrollLeft) return;
-      event.preventDefault();
-      update();
-    };
-
     const content = viewport.firstElementChild;
     const stopObserving = observeResize(
       content ? [strip, viewport, content] : [strip, viewport],
       update,
     );
     viewport.addEventListener("scroll", update, { passive: true });
-    viewport.addEventListener("wheel", handleWheel, { passive: false });
+    const stopWheel = scrollStripByWheel(viewport, update);
     update();
 
     return () => {
       tabListRef.current = null;
       stopObserving();
       viewport.removeEventListener("scroll", update);
-      viewport.removeEventListener("wheel", handleWheel);
+      stopWheel();
     };
   };
 
