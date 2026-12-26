@@ -4,7 +4,7 @@ import * as DateTime from "effect/DateTime";
 import { expect, it } from "vite-plus/test";
 
 import { makeThreadFixture } from "../../test-fixtures";
-import { listNeedsYou } from "./needsYou.logic";
+import { chatsNeedingYou, listNeedsYou } from "./needsYou.logic";
 
 const thread = (id: string, overrides: object = {}): EnvironmentThreadShell => ({
   ...makeThreadFixture({ id } as never),
@@ -51,4 +51,24 @@ it("lists sessions that stand still before those that go on, the longest wait fi
     "guest request",
     "goes-on beside",
   ]);
+});
+
+it("marks the tab of each open chat that asks, and of the session whose section asks", () => {
+  const now = "2026-12-24T12:00:00.000Z";
+  const inSection = (of: EnvironmentThreadShell, tag: string) => ({
+    ...of,
+    source: { ...of.source, tags: [tag] },
+  });
+  const owner = inSection(thread("owner"), "section:release");
+  const member = inSection(asking("member", 1), "section:release/Reviews");
+  const settled = thread("settled", { hasPendingUserInput: true, settledOverride: "settled" });
+  const beside = asking("beside", 2, false);
+  const marks = (threads: readonly EnvironmentThreadShell[]) =>
+    [...chatsNeedingYou(threads, now)].toSorted(([a], [b]) => a.localeCompare(b));
+  expect(marks([owner, member, settled, beside, thread("calm")])).toEqual([
+    [keyOf(beside), "beside"],
+    [keyOf(member), "input"],
+    [keyOf(owner), "input"],
+  ]);
+  expect(marks([owner, thread("member")])).toEqual([]);
 });

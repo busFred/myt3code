@@ -4,7 +4,11 @@ import {
   resolveThreadRequest,
   worksBesideQuestion,
 } from "@t3tools/client-runtime/state/thread-status";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import { threadSectionOf } from "@t3tools/contracts/threadTags";
 import * as DateTime from "effect/DateTime";
+
+import { NO_SECTIONS, placeThreadsInSections } from "./threadSections.logic";
 
 /** "beside" is a question the agent works on without waiting for. */
 export type NeedsYouKind = NonNullable<ReturnType<typeof resolveThreadRequest>> | "beside";
@@ -67,4 +71,44 @@ export function listNeedsYou(input: {
       return first === undefined ? [] : [{ key, thread, kind: first.kind, since: first.since }];
     })
     .toSorted(longestWaitFirst);
+}
+
+const NOBODY_WAITS: ReadonlyMap<string, NeedsYouKind> = new Map();
+
+/**
+ * Which chats need the user, for their tabs: by the rule of the list, but each chat on its own. A
+ * thread in a session's section shows it on its own tab too, not only on the session's.
+ */
+export function chatsNeedingYou(
+  threads: readonly EnvironmentThreadShell[],
+  now: string,
+): ReadonlyMap<string, NeedsYouKind> {
+  const asking = threads.filter(
+    (thread) =>
+      resolveThreadRequest(thread) !== null &&
+      thread.settledOverride !== "settled" &&
+      !effectiveSnoozed(thread, { now }),
+  );
+  if (asking.length === 0) return NOBODY_WAITS;
+  const { sectionsByOwner } = asking.some(({ source }) => threadSectionOf(source.tags) !== null)
+    ? placeThreadsInSections({
+        threads,
+        delegatedUnderParent: new Set(),
+        scopedProjectKeys: null,
+        allMachinesLoaded: true,
+        clockKey: 0,
+      })
+    : { sectionsByOwner: NO_SECTIONS };
+  const isAsking = new Set(asking);
+  const sectionThreadsOf = (key: string) =>
+    sectionsByOwner.get(key)?.flatMap(({ open }) => open.filter((each) => isAsking.has(each))) ??
+    [];
+  const owners = threads.filter((thread) => sectionsByOwner.has(keyOf(thread)));
+  return new Map(
+    listNeedsYou({
+      threads: [...new Set([...asking, ...owners])],
+      sectionThreadsOf,
+      childrenOf: () => [],
+    }).map(({ key, kind }) => [key, kind]),
+  );
 }

@@ -295,6 +295,16 @@ vp test run apps/web/src/chatPaneLayout.logic.test.ts apps/web/src/toolTabBridge
 vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'opens tools as tabs beside the chat|gives a window its own tabs'
 ```
 
+**Tabs in the VS Code-like layout** take their colors from the imported VS Code theme, also in what the
+theme leaves to VS Code. The tab of a chat that waits for the owner has the color and edge of its row in
+the list, by the same rule, in every window; one scrolled out of sight leaves a mark at the strip's end.
+Expect passing tests and two lines:
+
+```bash
+vp test run packages/shared/src/vscodeThemeImport.test.ts apps/web/src/components/sidebar/needsYou.logic.test.ts
+git grep -n 'needsYouSurfaceClassName(needsYou' -- apps/web/src/components/ChatPaneHost.tsx
+```
+
 **One list, in this order, without the headings "Needs you", "Pinned" and "Sessions":** sessions that
 wait for the owner, unsent drafts, pinned sessions, then one row with the tabs **Projects** and
 **Workspaces** and, beside them, the buttons of the open tab. The tab is remembered per device; opening

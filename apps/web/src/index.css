@@ -3126,7 +3126,7 @@ code {
     border-radius: 0;
   }
 
-  [data-chat-pane-tab]:has([aria-selected="true"]) {
+  [data-chat-pane-tab]:not([data-needs-you]):has([aria-selected="true"]) {
     box-shadow: inset 0 1px var(--primary);
   }
 

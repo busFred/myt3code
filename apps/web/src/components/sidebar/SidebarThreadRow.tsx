@@ -188,6 +188,7 @@ import type {
   SidebarSessionChildrenProps,
   SidebarSessionControlsProps,
 } from "./SidebarSessionChildren";
+import { needsYouSurfaceClassName } from "./needsYouSurface";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -931,24 +932,6 @@ function needsYouLabel(gt: ReturnType<typeof useGT>, kind: NeedsYouKind) {
     case "request":
       return gt`A guest's message waits for you`;
   }
-}
-
-// The edge is a border, the one part of these colors a contrast theme keeps.
-function needsYouSurfaceClassName(kind: NeedsYouKind, current: boolean) {
-  return cn(
-    "text-sidebar-foreground before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:border-s-3",
-    kind === "beside"
-      ? cn(
-          "before:border-info",
-          current ? "bg-info/40 ring-1 ring-inset ring-info" : "bg-info/20 hover:bg-info/28",
-        )
-      : cn(
-          "before:border-attention-edge",
-          current
-            ? "bg-attention/50 ring-1 ring-inset ring-attention-edge"
-            : "bg-attention/26 hover:bg-attention/36",
-        ),
-  );
 }
 
 type SidebarThreadRowProps = {

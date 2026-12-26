@@ -216,6 +216,8 @@ import { SidebarInset } from "./ui/sidebar";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { resolveThreadLastVisitedAt } from "./Sidebar.logic";
 import { resolveSidebarStatusDot, SidebarDottedIcon } from "./sidebar/SidebarStatusDot";
+import { needsYouSurfaceClassName } from "./sidebar/needsYouSurface";
+import { useTabNeedsYou, WaitingTabMark } from "./WaitingTabs";
 
 function usePaneTabTitle(target: PaneTab) {
   const gt = useGT();
@@ -538,10 +540,12 @@ function PaneTabFrame({
   const router = useRouter();
   const openMenu = usePaneTabMenu(pane, tab);
   const selected = pane.activeTabKey === chatTabKey(tab);
+  const needsYou = useTabNeedsYou(tab);
   return (
     <div
       ref={selected ? scrollTabIntoView : undefined}
       data-chat-pane-tab=""
+      data-needs-you={needsYou}
       onMouseDown={(event) => preventMiddleButtonDefault(event.nativeEvent)}
       onMouseUp={(event) => preventMiddleButtonDefault(event.nativeEvent)}
       onAuxClick={(event) => {
@@ -555,6 +559,7 @@ function PaneTabFrame({
         "group/chat-tab flex min-w-0 max-w-56 shrink-0 items-center rounded-t-md pe-1 text-muted-foreground hover:bg-(--surface-raised)",
         selected &&
           "bg-(--surface-raised) text-foreground forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2",
+        needsYou && needsYouSurfaceClassName(needsYou, selected, "tab"),
       )}
     >
       {nameInput ?? (
@@ -795,12 +800,17 @@ function OtherPaneTabs({ panes, before }: { panes: readonly ChatPane[]; before: 
 function OtherPaneTab({ tab }: { tab: PaneTab }) {
   const router = useRouter();
   const title = usePaneTabTitle(tab);
+  const needsYou = useTabNeedsYou(tab);
   return (
     <button
       type="button"
+      data-needs-you={needsYou}
       onClick={() => void showPaneTab(router, tab)}
       onPointerDown={(event) => startChatPaneTabDrag(event.nativeEvent, tab, title)}
-      className="flex min-h-7 min-w-0 max-w-56 shrink-0 cursor-pointer select-none items-center gap-1.5 px-2 text-sm text-muted-foreground hover:bg-(--surface-raised) focus-visible:outline-2 focus-visible:outline-ring"
+      className={cn(
+        "relative flex min-h-7 min-w-0 max-w-56 shrink-0 cursor-pointer select-none items-center gap-1.5 px-2 text-sm text-muted-foreground hover:bg-(--surface-raised) focus-visible:outline-2 focus-visible:outline-ring",
+        needsYou && needsYouSurfaceClassName(needsYou, false, "tab"),
+      )}
     >
       {isChatTab(tab) ? <ChatTabStatusIcon tab={tab} /> : <ToolTabIcon tab={tab} />}
       <span className="truncate">{title}</span>
@@ -1034,6 +1044,7 @@ function PaneGroup({
           data-chat-pane-tabs=""
           className="flex min-w-0 gap-0.5 self-end overflow-x-auto [scrollbar-width:none]"
         >
+          <WaitingTabMark pane={pane} end={false} />
           {withoutRoom ? <OtherPaneTabs panes={panes.slice(0, place)} before /> : null}
           <div
             role="tablist"
@@ -1078,6 +1089,7 @@ function PaneGroup({
             )}
           </div>
           {withoutRoom ? <OtherPaneTabs panes={panes.slice(place + 1)} before={false} /> : null}
+          <WaitingTabMark pane={pane} end />
         </div>
         <Menu open={menuOpen} onOpenChange={onMenuOpenChange}>
           <SharedTooltipTrigger
