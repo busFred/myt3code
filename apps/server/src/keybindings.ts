@@ -1,5 +1,4 @@
 import {
-  canonicalizeJson,
   KeybindingRule,
   KeybindingsConfigError,
   KeybindingShortcut,
@@ -10,8 +9,6 @@ import {
 } from "@t3tools/contracts/keybindings";
 import {
   type ServerRemoveKeybindingInput,
-  type ServerSettings as ServerSettingsValue,
-  type ServerSettingsError,
   type ServerUpsertKeybindingInput,
   ServerConfigIssue,
 } from "@t3tools/contracts/server";
@@ -38,8 +35,6 @@ import * as Context from "effect/Context";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Semaphore from "effect/Semaphore";
-import * as ServerConfig from "./config.ts";
-import { watchDirectoryReplacements } from "./watchDirectoryReplacements.ts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
@@ -51,6 +46,11 @@ import {
   parseKeybindingShortcut,
   parseKeybindingWhenExpression,
 } from "@t3tools/shared/keybindings";
+import { canonicalizeJson } from "@t3tools/contracts/canonicalDigest";
+import type {
+  ServerSettings as ServerSettingsValue,
+  ServerSettingsError,
+} from "@t3tools/contracts/settings";
 import {
   applyKeybindingPreset,
   baseKeybindings,
@@ -60,10 +60,12 @@ import {
   type SavedKeybinding,
 } from "@t3tools/shared/keybindingPresets";
 import { shortcutEntries } from "@t3tools/shared/everywhereShortcuts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as ServerConfig from "./config.ts";
+import { watchDirectoryReplacements } from "./watchDirectoryReplacements.ts";
 import { platformOs } from "./environment/ServerEnvironment.ts";
 import { type EverywhereShortcuts, syncKeybindingsFile } from "./keybindingsEverywhere.ts";
 import * as ServerSettings from "./serverSettings.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
 
 export const ResolvedKeybindingFromConfig = KeybindingRule.pipe(
   Schema.decodeTo(
@@ -689,6 +691,9 @@ const make = Effect.fn("Keybindings.make")(function* (options: {
             (entry) =>
               hasSameShortcutContext(entry, add) ||
               isSameKeybindingRule(entry, { ...add, when: "false" }),
+          ) &&
+          !matchedDefaults.some(
+            ({ replaceWith }) => replaceWith && isSameKeybindingRule(replaceWith, add),
           )
         ) {
           missingDefaults.push(add);

@@ -25,18 +25,19 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SchemaAST from "effect/SchemaAST";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
+import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
+import { McpServerName } from "@t3tools/contracts/agentTools";
+import * as Redacted from "effect/Redacted";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import { sourceControlHostSecretName } from "./sourceControl/sourceControlHostSecrets.ts";
 import * as ServerConfig from "./config.ts";
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
-import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
 import * as ServerSettingsModule from "./serverSettings.ts";
 import { SECRET_REDACTED } from "./settingsSecrets.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
@@ -243,8 +244,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         ServerSettingsModule.readServerSettingsFromDisk,
         (settings) => settings.telemetryTier,
       );
-      // No file is a first run.
-      assert.equal(yield* savedTier, "minimal");
+      // No file is a first run, where this fork sends nothing.
+      assert.equal(yield* savedTier, "off");
       yield* fs.writeFileString(settingsPath, `{ "telemetryTier": "full" }`);
       assert.equal(yield* savedTier, "full");
       yield* fs.writeFileString(settingsPath, `{ "telemetryTier": "off"`);

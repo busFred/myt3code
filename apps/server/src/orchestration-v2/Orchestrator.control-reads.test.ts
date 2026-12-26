@@ -1854,7 +1854,7 @@ it.effect("wakes the parent once when its delegated task asks a question", () =>
   }).pipe(Effect.provide(DelegatedTaskQuestionReactor.layer.pipe(Layer.provideMerge(layerTest)))),
 );
 
-it.effect("an interrupted task dismisses only its own question, without reading old records", () =>
+it.effect("a cancelled task dismisses only its own question, without reading old records", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -1961,6 +1961,15 @@ it.effect("an interrupted task dismisses only its own question, without reading 
           runId: run.id,
           occurredAt: later,
           payload: { ...run, status: "interrupted", startedAt: now, completedAt: later },
+        },
+        // A question outlives a stopped run; only its cancelled task says nobody needs the answer.
+        {
+          ...event,
+          id: EventId.make("event:cancelled-task"),
+          type: "subagent.updated",
+          threadId: parentThreadId,
+          runId: parentRun.id,
+          payload: { ...subagents[0]!, cancelledRunId: run.id },
         },
       ],
     });

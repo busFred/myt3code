@@ -13,10 +13,13 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
-
+import {
+  type AuthSessionLifetime,
+  NEVER_EXPIRES_AT_MILLIS,
+  sessionLifetimeExpiresAtMillis,
+} from "@t3tools/contracts/auth";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as SessionStore from "./SessionStore.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
@@ -659,8 +662,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("SessionStore.lay
         method: "dpop-access-token",
         proofKeyThumbprint: "iphone-key",
         scopes: ["orchestration:read"],
-        method: "dpop-access-token",
-        proofKeyThumbprint: "iphone-key",
         client: {
           label: "Julius iPhone",
           deviceType: "mobile",

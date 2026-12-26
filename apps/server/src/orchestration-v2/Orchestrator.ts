@@ -1,5 +1,4 @@
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
-
 import {
   type GuestShareId,
   type ProjectId,
@@ -75,6 +74,9 @@ import {
   orchestrationV2RunWorkStartedAt,
   RUN_STOPPED_BY_USER_REASON,
   WORKSPACE_MISSING_ERROR_CODE,
+  isBlockingRuntimeRequest,
+  isRunHeldForLater,
+  type OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts/orchestrationV2";
 import { orchestratorMcpQuestionBlocksSend } from "@t3tools/contracts/orchestratorMcp";
 import { ProviderInstanceId, type ProviderDriverKind } from "@t3tools/contracts/providerInstance";
@@ -104,37 +106,11 @@ import {
   usageLimitRecoveryResetAt,
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
-import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
-import {
-  normalizeThreadPullRequestKey,
-  visibleThreadPullRequests,
-  threadPullRequestKeysEqual,
-  legacyThreadPullRequestKey,
-} from "../sourceControl/threadPullRequests.ts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { threadToolOverridesEqual } from "@t3tools/shared/agentTools";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { countProjectMonogramGraphemes } from "@t3tools/shared/projectMonogram";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
-import { modelSwitchSince } from "./modelSwitch.ts";
-import {
-  contextBoundaryOrdinal,
-  isScheduledFreshRun,
-  providerThreadsRetiredByCompaction,
-  scheduledRunTaskId,
-  turnItemsSinceContextBoundary,
-} from "./contextBoundary.ts";
-import { isPlaceholderThreadTitle } from "./placeholderThreadTitle.ts";
-import {
-  combinePullRequestWatchWakes,
-  pullRequestWatchChecksRunning,
-  extendQueuedApproval,
-  type PullRequestWatchWake,
-} from "./pullRequestWatch.ts";
-import { outputRequestProblem } from "./runOutput.ts";
-import { BACKGROUND_WORK_REFUSALS, userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
-import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
-import { ServerActivation, withoutParentSpan } from "../serverActivation.ts";
 import { recordThreadOpen } from "@t3tools/shared/paletteSearch";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import {
@@ -168,7 +144,51 @@ import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-
+import {
+  notificationTurnItem,
+  joinedWakeNotification,
+} from "@t3tools/provider-core/server/notification";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
+import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import {
+  endOrphanedNativeSubagent,
+  endRunlessRootTurns,
+  makeSubagentChildThread,
+  SUBAGENT_RESULT_TURN_ITEM_TYPES,
+  subagentResultForRun,
+  delegatedTaskProgress,
+  delegatedTaskReportRuns,
+  monitorUpdateRunIds,
+  subagentThreadTitle,
+} from "@t3tools/provider-core/server/subagentProjection";
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import {
+  threadPullRequestsOf,
+  normalizeThreadPullRequestKey,
+  visibleThreadPullRequests,
+  threadPullRequestKeysEqual,
+  legacyThreadPullRequestKey,
+} from "../sourceControl/threadPullRequests.ts";
+import { modelSwitchSince } from "./modelSwitch.ts";
+import {
+  contextBoundaryOrdinal,
+  isScheduledFreshRun,
+  providerThreadsRetiredByCompaction,
+  scheduledRunTaskId,
+  turnItemsSinceContextBoundary,
+} from "./contextBoundary.ts";
+import { isPlaceholderThreadTitle } from "./placeholderThreadTitle.ts";
+import {
+  combinePullRequestWatchWakes,
+  pullRequestWatchChecksRunning,
+  extendQueuedApproval,
+  type PullRequestWatchWake,
+} from "./pullRequestWatch.ts";
+import { outputRequestProblem } from "./runOutput.ts";
+import { BACKGROUND_WORK_REFUSALS, userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
+import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
+import { ServerActivation, withoutParentSpan } from "../serverActivation.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import { remoteQuestionMessagePrefix } from "../peer/remoteQuestion.ts";
@@ -201,10 +221,6 @@ import {
   visibleDeltaRunOrdinals,
 } from "./ContextHandoffService.ts";
 import {
-  joinedWakeNotification,
-  notificationTurnItem,
-} from "@t3tools/provider-core/server/notification";
-import {
   cancelledBeforeStart,
   carriesAwaitedWorkOf,
   continuationFailedBeforePrompt,
@@ -230,16 +246,15 @@ import { EventSinkV2, type ReactorEventStream } from "./EventSink.ts";
 import {
   decideGuestMessageSend,
   guestShareAfterCancelledSend,
-  guestShareIsLive,
   releasedGuestAttachmentIds,
   withoutGuestAttribution,
   decideGuestShareCommand,
   type GuestShareCommand,
+  guestShareIsLive,
 } from "./GuestShareDecider.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
-import { withCommandMetrics } from "../observability/Metrics.ts";
 import type { OrchestrationEffectRequestV2, PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import { withCommandMetrics } from "../observability/Metrics.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import {
   DispatchModeLimit,
@@ -270,41 +285,27 @@ import {
   type ShellSnapshotOptions,
 } from "./ProjectionStore.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
-import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import { makeInterruptResultTurnItem } from "./runInterruptResult.ts";
 import { BackgroundCompactions } from "./BackgroundCompactionService.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.ts";
 import {
+  isAutomaticCompletionRun,
+  queuedRunsInDeliveryOrder,
   batchedAgentMessage,
   batchedTaskIds,
   DELEGATED_RESULT_INLINE_BYTES,
   heldMessagesForPrompt,
   isServerWake,
   type QueuedAgentMessage,
-  isAutomaticCompletionRun,
   latestRun as latestThreadRun,
   queuedAgentMessageBatch,
   overtakenAgentMessage,
-  queuedRunsInDeliveryOrder,
   sameAgentSender,
   steersWhenReleased,
 } from "./QueuedRunOrder.ts";
-import { overtakenQuestionReminders } from "./QuestionReminder.ts";
 import { isRuntimePolicyAboveCeilingError, RuntimePolicyV2 } from "./RuntimePolicy.ts";
-import {
-  endOrphanedNativeSubagent,
-  endRunlessRootTurns,
-  makeSubagentChildThread,
-  SUBAGENT_RESULT_TURN_ITEM_TYPES,
-  subagentResultForRun,
-  delegatedTaskProgress,
-  delegatedTaskReportRuns,
-  monitorUpdateRunIds,
-  subagentThreadTitle,
-} from "@t3tools/provider-core/server/subagentProjection";
 import {
   forkableSourceRunStatusError,
   isForkableSourceRunStatus,
@@ -312,11 +313,11 @@ import {
 } from "./ThreadForkService.ts";
 import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
-import type * as DelegateLaunches from "./DelegateLaunches.ts";
-import { isUnreadSteer, withdrawnItem, withdrewRefusedTry } from "./refusedLimitTry.ts";
 import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
+import { overtakenQuestionReminders } from "./QuestionReminder.ts";
+import type * as DelegateLaunches from "./DelegateLaunches.ts";
+import { withdrawnItem, withdrewRefusedTry } from "./refusedLimitTry.ts";
 
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
@@ -11393,6 +11394,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       createdAt: now,
       updatedAt: now,
       ...(delegatedCompletion === undefined ? {} : { delegatedCompletion }),
+      ...(askingProviderThreadId === undefined ? {} : { askingProviderThreadId }),
       ...(notification === undefined ? {} : { notification }),
     };
     const later = yield* joinLaterMessages(projection, {
@@ -11401,7 +11403,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       prompt: [{ run: { id: runId } as OrchestrationV2Run, message: wakeMessage }],
       message: incomingMessage,
       instanceId: modelSelection.instanceId,
-      startsAlone: freshContext || outputSchema !== undefined || continuedRunId !== undefined,
+      startsAlone:
+        freshContext ||
+        outputSchema !== undefined ||
+        command.restartContinuationOfRunId !== undefined ||
+        continuedRunId !== undefined,
       now,
     }).pipe(mapDispatchError(command));
     for (const event of [
@@ -21699,7 +21705,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const dispatchCascade = (
     command: Extract<
       DispatchCommand,
-      { readonly type: "thread.delete" | "thread.archive" | "thread.unarchive" }
+      {
+        readonly type:
+          | "thread.delete"
+          | "thread.archive"
+          | "thread.unarchive"
+          | "thread.settle"
+          | "thread.auto-settle"
+          | "thread.unsettle";
+      }
     >,
   ) =>
     (command.type === "thread.delete"

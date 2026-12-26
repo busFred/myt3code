@@ -15,8 +15,8 @@ import * as Schedule from "effect/Schedule";
 import * as CliError from "effect/cli/CliError";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Schema from "effect/Schema";
-
 import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
+import { compareT3Versions } from "@t3tools/shared/semver";
 import {
   BOOT_SERVICE_LAUNCHD_LABEL,
   BOOT_SERVICE_PLIST_FILE,
@@ -26,22 +26,21 @@ import {
   launchdPlistPath,
   scheduledTaskPath,
 } from "@t3tools/shared/bootServiceUnitPath";
-
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { runStagedServicePreflight } from "./servicePreflight.ts";
 import { acquireServiceSelectionLock } from "./serviceSelectionLock.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 import {
-  holdServiceLauncherLock,
   publishServiceLauncher,
   restoreMarkerPath,
   serviceLauncherDir,
-  removeWindowsServiceRuntime,
   serviceLauncherIsRunning,
   serviceLauncherLockPath,
   serviceTaskName,
   waitForServiceLauncherExit,
+  holdServiceLauncherLock,
+  removeWindowsServiceRuntime,
 } from "../serviceLauncher.ts";
 import {
   ensurePinnedRuntimeInstalled,
@@ -60,8 +59,6 @@ import {
   decodeServiceUnit,
   disabledServiceTask,
   encodeServiceTask,
-  heldServiceTask,
-  SERVICE_TASK_START,
   serviceTaskIsDisabled,
   serviceUnitBaseDirOf as bootServiceBaseDirOf,
   serviceUnitEnvironmentValueOf,
@@ -70,6 +67,8 @@ import {
   serviceStateHasPendingUpdate,
   systemdUnitDirectoryOf,
   type ServiceState,
+  heldServiceTask,
+  SERVICE_TASK_START,
 } from "./serviceProtocol.ts";
 
 export {
@@ -121,6 +120,7 @@ export const runsInsideService = (input: {
   readonly serviceUnit: string | undefined;
 }) =>
   input.serviceUnit === BOOT_SERVICE_UNIT_FILE ||
+  input.serviceUnit === BOOT_SERVICE_PLIST_FILE ||
   input.serviceUnit === BOOT_SERVICE_TASK_FILE ||
   (input.platform === "win32" &&
     launcherOwnsVersionsDir(
@@ -1069,14 +1069,8 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   const schtasks = schtasksPath(windowsSession.systemRoot);
   const taskkill = `${windowsSession.systemRoot}\\System32\\taskkill.exe`;
   const powershell = `${windowsSession.systemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
-  const registerWindowsTask = (xmlPath: string) =>
-    runStep("registering the scheduled task", schtasks, [
-      "/Create",
-      "/XML",
-      xmlPath,
-      ...windowsTask,
-      "/F",
-    ]);
+  const registerTaskFile = (step: string, xmlPath: string) =>
+    runStep(step, schtasks, ["/Create", "/XML", xmlPath, ...windowsTask, "/F"]);
   /** Runs a command that changes the task; false when the task is not registered. */
   const changeWindowsTask = Effect.fn("cloud.boot_service.change_windows_task")(function* (
     step: string,
@@ -1109,7 +1103,9 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     "/Change",
     "/ENABLE",
   ).pipe(
-    Effect.flatMap((registered) => (registered ? Effect.void : registerWindowsTask(unitPath))),
+    Effect.flatMap((registered) =>
+      registered ? Effect.void : registerTaskFile("registering the scheduled task", unitPath),
+    ),
   );
   // Under the unit lease: a launcher registering its task again reads whether it is disabled
   // first, and must not do that around this.
@@ -1130,8 +1126,6 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   const disableWindowsTask = withTaskLease("disabling the scheduled task", (step) =>
     changeWindowsTask(step, "/Change", "/DISABLE"),
   );
-  const registerTaskFile = (step: string, xmlPath: string) =>
-    runStep(step, schtasks, ["/Create", "/XML", xmlPath, ...windowsTask, "/F"]);
   const registerTaskXml = (step: string, xml: string) =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -1171,15 +1165,18 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
   });
   // Ending the task closes the launcher's console, which the launcher takes as its SIGTERM.
   // Task Scheduler then reports the task stopped at once, so the lock says when it really is.
-  const stopWindowsLauncher = Effect.gen(function* () {
-    const unit = yield* readUnit().pipe(Effect.option);
+  const endWindowsLauncher = Effect.fnUntraced(function* (unit: Option.Option<string>) {
     const lockPath = launcherLockPath(unit);
     const ended = yield* runner
       .run({ command: schtasks, args: ["/End", ...windowsTask] })
       .pipe(Effect.option);
-    // A launcher whose task was deleted while it ran is out of /End's reach; closing its console
-    // host stops it the same way.
-    if (Option.isNone(ended) || ended.value.code !== 0) {
+    // A launcher whose task was deleted while it ran is out of /End's reach, also once the task is
+    // registered again; closing its console host stops it the same way.
+    if (
+      Option.isNone(ended) ||
+      ended.value.code !== 0 ||
+      (yield* Effect.promise(() => serviceLauncherIsRunning(lockPath)))
+    ) {
       const processes = yield* runner
         .run({
           command: powershell,
@@ -1196,8 +1193,12 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
           .pipe(Effect.ignore);
       }
     }
+  });
+  const stopWindowsLauncher = Effect.gen(function* () {
+    const unit = yield* readUnit().pipe(Effect.option);
+    yield* endWindowsLauncher(unit);
     yield* Effect.tryPromise({
-      try: (signal) => waitForServiceLauncherExit(lockPath, signal),
+      try: (signal) => waitForServiceLauncherExit(launcherLockPath(unit), signal),
       catch: (cause) =>
         new BootServiceCommandError({ step: "stopping the installed service", cause }),
     });
@@ -2006,8 +2007,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       },
       {
         step: "stopping the installed service",
-        run: runner.run({ command: schtasks, args: ["/End", ...windowsTask] }).pipe(
-          Effect.ignore,
+        run: endWindowsLauncher(Option.some(unit)).pipe(
           Effect.andThen(
             Effect.tryPromise({
               try: async (signal) => {

@@ -1,5 +1,4 @@
 import { graphemePrefixByCodePoints } from "@t3tools/shared/graphemes";
-
 import {
   type CommandId,
   type RuntimeRequestId,
@@ -19,7 +18,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { modelSelectionCommandType } from "@t3tools/shared/model";
 import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
-
+import { sectionTagChanges } from "@t3tools/contracts/threadTags";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import {
@@ -567,7 +566,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         const closed = yield* threads
           .closeThread({ ...common, action: input.action, byOwnAgent })
           .pipe(Effect.mapError(dispatchFailure));
-        return { ...settled, ...pausedChecks };
+        return { ...closed, ...pausedChecks };
       }
       if (input.action === "set_section" || input.action === "clear_section") {
         const section =

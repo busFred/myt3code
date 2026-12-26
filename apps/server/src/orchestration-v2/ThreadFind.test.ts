@@ -464,7 +464,7 @@ describe("V2 thread find", () => {
   it.effect("finds the question and same-run answer shown in an answered question card", () =>
     Effect.gen(function* () {
       const projection = yield* setup;
-      const card: OrchestrationV2TurnItem = {
+      const card = {
         ...item("question", 1, ""),
         type: "user_input_request",
         context: [],
@@ -483,7 +483,7 @@ describe("V2 thread find", () => {
           attachmentsByQuestionId: {},
           questionTextById: { q: "Which zorblatt should I use?" },
         },
-      };
+      } as OrchestrationV2TurnItem;
       yield* putItems([
         card,
         item("async-answer:question", 2, "quixmorn please", "user_message"),
@@ -521,7 +521,7 @@ describe("V2 thread find", () => {
   it.effect("skips the question an older answered card without question text does not show", () =>
     Effect.gen(function* () {
       const projection = yield* setup;
-      const card: OrchestrationV2TurnItem = {
+      const card = {
         ...item("question", 1, ""),
         type: "user_input_request",
         requestId: RuntimeRequestId.make("question"),
@@ -538,7 +538,7 @@ describe("V2 thread find", () => {
           answers: { q: "quixmorn please" },
           attachmentsByQuestionId: {},
         },
-      };
+      } as OrchestrationV2TurnItem;
       yield* putItems([card]);
       assert.equal(
         (yield* projection.searchThread({ threadId, query: "zorblatt" })).totalMatches,
@@ -554,7 +554,7 @@ describe("V2 thread find", () => {
   it.effect("counts the None selected label an answered card shows for an empty choice", () =>
     Effect.gen(function* () {
       const projection = yield* setup;
-      const card: OrchestrationV2TurnItem = {
+      const card = {
         ...item("question", 1, ""),
         type: "user_input_request",
         requestId: RuntimeRequestId.make("question"),
@@ -573,7 +573,7 @@ describe("V2 thread find", () => {
           attachmentsByQuestionId: {},
           questionTextById: { q: "Which extras should I add?" },
         },
-      };
+      } as OrchestrationV2TurnItem;
       yield* putItems([card, item("status", 2, "Status so far: None selected.")]);
       assert.equal(
         (yield* projection.searchThread({ threadId, query: "None selected" })).totalMatches,

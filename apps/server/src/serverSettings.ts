@@ -1,6 +1,6 @@
 import type { McpServerName, McpServerProjectOverride } from "@t3tools/contracts/agentTools";
 import { ProjectId } from "@t3tools/contracts/baseSchemas";
-import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import { type ManagedPolicySummary, isManagedSettingPath } from "@t3tools/contracts/managedPolicy";
 import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { ProjectScript } from "@t3tools/contracts/project";
@@ -29,7 +29,6 @@ import { isSecretReference } from "@t3tools/contracts/settingsSecretValue";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
-import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
@@ -42,7 +41,6 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
-import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -54,7 +52,6 @@ import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import { isAgentMcpServerOff } from "@t3tools/shared/agentTools";
-import * as ServerConfig from "./config.ts";
 import { type DeepPartial, deepMerge } from "@t3tools/shared/Struct";
 import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
 import {
@@ -64,6 +61,9 @@ import {
   fallbackTextGenerationModelSelection,
   isModelSelectionProviderEnabled,
 } from "@t3tools/shared/serverSettings";
+import type { SettingsSecretCopySlot } from "@t3tools/contracts/settingsSecretCopy";
+import * as DateTime from "effect/DateTime";
+import * as Redacted from "effect/Redacted";
 import { accountSettingField, parseAccountSetting } from "@t3tools/shared/everywhereAccounts";
 import {
   type EverywhereHost,
@@ -71,6 +71,7 @@ import {
   settleEverywhere,
   sharedProjectChanges,
 } from "@t3tools/shared/everywhereSettings";
+import * as ServerConfig from "./config.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import { secretProviderDefinitions } from "./secrets/secretProviderDefinitions.ts";
@@ -86,7 +87,6 @@ import {
   planMcpServerSecrets,
   redactMcpServerSecrets,
 } from "./mcpServerSecrets.ts";
-
 import {
   mapSettingsSecrets,
   mapSettingsSecretValues,
@@ -1012,6 +1012,7 @@ const unreadableSettings = (
   deleteOldToolCalls: false,
   requireConnectDeviceApproval: true,
   enablePreviewTunnel: false,
+  allowLinkedAgents: false,
   enableAgentBrowserAccess: false,
   defaultRuntimeMode: "approval-required",
   sidebarAutoSettleAfterDays: null,

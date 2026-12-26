@@ -1354,6 +1354,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
           settingsDefaultsDigest: SERVER_SETTINGS_DEFAULTS_DIGEST,
         }).pipe(Effect.orDie);
         assert.equal(updated.sharedDeviceSettings[key]?.value, value);
+        heldConfig = { ...heldConfig, settings: updated };
         yield* collectUntil(
           configQueue,
           (event) =>

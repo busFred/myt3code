@@ -1,6 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Junction fixtures work without symlink privileges on Windows.
 import * as NodeFSP from "node:fs/promises";
-
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -20,7 +19,6 @@ import * as TestClock from "effect/testing/TestClock";
 import * as TestConsole from "effect/testing/TestConsole";
 import * as Command from "effect/cli/Command";
 import { vi } from "vite-plus/test";
-
 import type { McpToolSession } from "../mcp/AcpMcpStdioBridge.ts";
 import {
   makePersistedServerRuntimeState,
@@ -444,7 +442,7 @@ it.effect("send answers the question a thread waits on instead of queuing behind
     questions = [{ id: "color", options: [] }];
     const refused = yield* Effect.flip(send("blue", "--fresh"));
     assert.match(refused.message, /waiting on a question.*--fresh/);
-    assert.deepStrictEqual(calls.at(-1)?.args, { action: "list", threadId });
+    assert.strictEqual(calls.at(-1)?.tool, "t3_thread_read");
 
     requestIds = [];
     yield* send("Start over", "--fresh");

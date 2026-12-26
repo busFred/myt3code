@@ -1,5 +1,4 @@
 import { graphemePrefix } from "@t3tools/shared/graphemes";
-
 import {
   CommandId,
   MessageId,
@@ -104,16 +103,11 @@ import {
 import { foldSearchText } from "@t3tools/shared/path";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
-import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { threadPullRequestUpdatedAtMs } from "@t3tools/shared/threadPullRequests";
 import { fileChangeOperation } from "@t3tools/shared/toolActivity";
-import {
-  normalizeThreadPullRequestKey,
-  visibleThreadPullRequests,
-} from "../sourceControl/threadPullRequests.ts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -127,10 +121,6 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-
-import * as ServerConfig from "../config.ts";
-import * as ContextHandoffService from "../orchestration-v2/ContextHandoffService.ts";
-import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,
@@ -139,6 +129,15 @@ import {
   delegatedTaskReportRuns,
   monitorUpdateRunIds,
 } from "@t3tools/provider-core/server/subagentProjection";
+import { threadSectionOf } from "@t3tools/contracts/threadTags";
+import { isSlashCommand } from "@t3tools/shared/composerTrigger";
+import {
+  normalizeThreadPullRequestKey,
+  visibleThreadPullRequests,
+} from "../sourceControl/threadPullRequests.ts";
+import * as ServerConfig from "../config.ts";
+import * as ContextHandoffService from "../orchestration-v2/ContextHandoffService.ts";
+import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import {
   DispatchModeLimit,
   type DispatchModeRefusal,
@@ -154,7 +153,6 @@ import {
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
-import { DelegateLaunches, launchWaitReason } from "../orchestration-v2/DelegateLaunches.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
@@ -165,7 +163,6 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
-import { gateFile } from "../scheduledTasks/gateFile.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   callerThread,
@@ -175,8 +172,6 @@ import {
   requireThreadScope,
   threadLinkFor,
 } from "./McpInvocationContext.ts";
-import * as McpClientInput from "./McpClientInput.ts";
-import { fencingLinkOrigin } from "./linkOrigin.ts";
 import * as SpawnGroup from "./spawnGroup.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import * as HistoryReads from "../diagnostics/HistoryReads.ts";
@@ -203,9 +198,13 @@ import {
 } from "./threadAccess.ts";
 import { WITHHELD, withoutWebhookUrlToken } from "../scheduledTasks/webhookUrlToken.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
-import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
+import { DelegateLaunches, launchWaitReason } from "../orchestration-v2/DelegateLaunches.ts";
+import { gateFile } from "../scheduledTasks/gateFile.ts";
+import * as McpClientInput from "./McpClientInput.ts";
+import { fencingLinkOrigin } from "./linkOrigin.ts";
+import * as TaskFolders from "../workspace/TaskFolders.ts";
 
 const DEFAULT_SECRET_REQUEST_TIMEOUT_MS = 10 * 60 * 1_000;
 const MAX_SECRET_REQUEST_TIMEOUT_MS = 60 * 60 * 1_000;
@@ -3148,7 +3147,7 @@ const make = Effect.gen(function* () {
     approved: string | undefined,
   ) {
     const { parent, limits } = yield* loadCaller(scope, ["runs"]);
-    const projectId = yield* resolveProjectTarget(parent, input.projectId);
+    const projectId = yield* resolveProjectTarget(scope, parent, input.projectId);
     yield* assertLiveCallerForOtherProject(scope, parent, projectId);
     const project = yield* requireProject(projectId);
     const bindToCurrentThread =
@@ -3176,6 +3175,7 @@ const make = Effect.gen(function* () {
             requestKey: input.clientRequestId,
             operation: "schedule-task",
           });
+    const createdFrom = callerThread(scope);
     const upsertInput: ScheduledTaskUpsertInput = {
       title,
       prompt: input.prompt,
@@ -3195,6 +3195,7 @@ const make = Effect.gen(function* () {
       ...(input.sendMode === undefined ? {} : { sendMode: input.sendMode }),
       createdBy: "agent",
       creationSource: "mcp",
+      ...(createdFrom === undefined ? {} : { createdFrom }),
       ...(commandId === undefined ? {} : { commandId }),
       ...(input.gateScript === undefined ? {} : { gateScript: input.gateScript?.trim() || null }),
     };

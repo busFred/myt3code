@@ -1,18 +1,21 @@
+import { isUnreadSteer } from "./NotificationMailbox.ts";
 import {
   CommandId,
   MessageId,
-  type OrchestrationV2ContextHandoff,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ExecutionNode,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2Run,
-  type OrchestrationV2RunAttempt,
-  type OrchestrationV2StoredEvent,
-  type OrchestrationV2ThreadProjection,
-  type OrchestrationV2TurnItem,
   type RunAttemptId,
   type TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2ContextHandoff,
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ExecutionNode,
+  OrchestrationV2ProviderThread,
+  OrchestrationV2Run,
+  OrchestrationV2RunAttempt,
+  OrchestrationV2StoredEvent,
+  OrchestrationV2ThreadProjection,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import { showsWorkBeforeRefusal } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as DateTime from "effect/DateTime";
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
@@ -31,12 +34,6 @@ type Records = Pick<
   "runs" | "messages" | "turnItems" | "subagents" | "providerSessions"
 >;
 type EventBody = Omit<OrchestrationV2DomainEvent, "id">;
-
-/** A steer the turn has not read yet; it can still go to the queue. */
-export const isUnreadSteer = (item: OrchestrationV2TurnItem) =>
-  item.type === "user_message" &&
-  item.status === "pending" &&
-  (item.inputIntent === "steer" || item.inputIntent === "promoted_queued_to_steer");
 
 /** Clients show nothing for a reply its provider withdrew, and the refusal reads the same way. */
 export function withdrawnItem(

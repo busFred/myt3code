@@ -608,13 +608,15 @@ describe("moving a thread to a new worktree from a client", () => {
       git: {
         createWorktree,
         listLocalBranchNames: () => Effect.succeed(["dev", "t3/worktree-test-thread"]),
-        currentBranch: () => Effect.succeed("t3/worktree-test-thread-2"),
+        currentBranch: (cwd) =>
+          Effect.succeed(cwd === process.cwd() ? "t3/worktree-test-thread-2" : "dev"),
       },
     });
     return Effect.gen(function* () {
       const { result, status } = yield* move(harness);
       expect(createWorktree).toHaveBeenCalledWith(
         expect.objectContaining({ refName: "dev", newRefName: "t3/worktree-test-thread-2" }),
+        expect.anything(),
       );
       expect(harness.fetchWorktreeBaseCommit).not.toHaveBeenCalled();
       expect(result).toEqual({

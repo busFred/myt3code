@@ -8,7 +8,7 @@ import {
   type PreviewReportStatusInput,
   type PreviewResizeInput,
   type PreviewAdjustInput,
-  type PreviewSessionSnapshot,
+  PreviewSessionSnapshot,
   PreviewInvalidUrlError,
   FILL_PREVIEW_VIEWPORT,
   PreviewSessionLookupError,
@@ -23,15 +23,15 @@ import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
-import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
-
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 
 export class PreviewManager extends Context.Service<
@@ -155,10 +155,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   )).filter(isKept);
   const stateRef = yield* SynchronizedRef.make<ManagerState>({
     sessions: new Map(
-      restored.map((snapshot) => [
-        compositeKey(snapshot.threadId, snapshot.tabId),
-        { threadId: snapshot.threadId, tabId: snapshot.tabId, snapshot },
-      ]),
+      restored.map((snapshot) => [compositeKey(snapshot.threadId, snapshot.tabId), snapshot]),
     ),
     revision: 0,
   });
@@ -168,7 +165,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   const savePages = Effect.fn("PreviewManager.savePages")(
     function* () {
       const { sessions } = yield* SynchronizedRef.get(stateRef);
-      const pages = [...sessions.values()].flatMap(({ snapshot }) => {
+      const pages = [...sessions.values()].flatMap((snapshot) => {
         if (!isKept(snapshot)) return [];
         const {
           automationOwner: _owner,

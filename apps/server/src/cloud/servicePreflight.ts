@@ -2,14 +2,12 @@ import { updatingTroubleshootingUrl } from "@t3tools/contracts/server";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { windowsPowerShellPath } from "@t3tools/shared/windowsSystem";
 import * as Duration from "effect/Duration";
-import { compareT3Versions } from "@t3tools/shared/semver";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-
-import packageJson from "../../package.json" with { type: "json" };
+import { compareT3Versions } from "@t3tools/shared/semver";
 import { recordedMigrations } from "../persistence/databaseMigrationHead.ts";
 import {
   BUILD_MIGRATION_HEAD,
@@ -36,6 +34,8 @@ import {
   type SupportedLauncherProtocol,
 } from "./serviceProtocol.ts";
 
+import packageJson from "../../package.json" with { type: "json" };
+
 // A staged runtime's cold start can take over a minute on a loaded, swapping host.
 const PREFLIGHT_TIMEOUT = Duration.minutes(3);
 // Protocol-3 launchers from before this release roll back a trial that is not prepared
@@ -46,10 +46,8 @@ const FIRST_LAUNCHER_WITH_SAFE_ROLLBACK = "0.1.17-nightly.20261217.6373";
 // Previews share the nightlies' date and run number, but sort after every nightly.
 const rollsBackSafely = (version: string) =>
   isExactServiceVersion(version) &&
-  compareExactServiceVersions(
-    version.replace("-preview.", "-nightly."),
-    FIRST_LAUNCHER_WITH_SAFE_ROLLBACK,
-  ) >= 0;
+  compareT3Versions(version.replace("-preview.", "-nightly."), FIRST_LAUNCHER_WITH_SAFE_ROLLBACK) >=
+    0;
 const decodePreflightJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 
 export type ServicePreflightResult =
@@ -172,7 +170,7 @@ export function runServicePreflight(input: {
     launcherProtocol === 3 &&
     launcherVersion !== undefined &&
     isExactServiceVersion(launcherVersion) &&
-    compareExactServiceVersions(launcherVersion, FIRST_LAUNCHER_WITH_LONG_TRIAL_DEADLINE) < 0
+    compareT3Versions(launcherVersion, FIRST_LAUNCHER_WITH_LONG_TRIAL_DEADLINE) < 0
   ) {
     return {
       status: "blocked",

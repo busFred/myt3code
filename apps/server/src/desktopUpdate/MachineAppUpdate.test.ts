@@ -1,7 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { DesktopAppUpdateFailedError, type ManagedPolicyDocument } from "@t3tools/contracts";
+import { DesktopAppUpdateFailedError } from "@t3tools/contracts/desktopAppUpdate";
+import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -12,13 +13,15 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSelfUpdate from "../cloud/selfUpdate.ts";
 import * as ServiceLauncherClient from "../cloud/serviceLauncherClient.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "../cloud/serviceProtocol.ts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -172,7 +175,10 @@ const makeHarness = Effect.fn("test.make_machine_app_harness")(function* (option
         DesktopAppUpdate.layer.pipe(
           Layer.provide(Layer.mergeAll(DesktopTelemetryReceiver.layerTest({}), NodeCrypto.layer)),
         ),
-        layerHost,
+        ServerSecretStore.layer.pipe(
+          Layer.provide(NodeCrypto.layer),
+          Layer.provideMerge(layerHost),
+        ),
       ),
     ),
   );

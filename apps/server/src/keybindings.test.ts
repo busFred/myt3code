@@ -8,16 +8,16 @@ import { assert, it } from "@effect/vitest";
 import { assertFailure } from "@effect/vitest/utils";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import { flow } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as SharedKeybindings from "@t3tools/shared/keybindings";
+import * as Function from "effect/Function";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ServerConfig from "./config.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as ServerSettings from "./serverSettings.ts";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as SharedKeybindings from "@t3tools/shared/keybindings";
 
 const KeybindingsConfigJson = Schema.fromJsonString(KeybindingsConfig);
 const encodeKeybindingsConfigJson = Schema.encodeEffect(KeybindingsConfigJson);
@@ -82,7 +82,7 @@ const startAgain = Effect.gen(function* () {
   return (yield* keybindings.getSnapshot).keybindings;
 }).pipe(Effect.provide(Layer.fresh(Keybindings.layerWithPresets)));
 
-const onLinux = flow(
+const onLinux = Function.flow(
   Effect.provide(
     ServerSettings.layerTest().pipe(
       Layer.provideMerge(

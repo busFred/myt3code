@@ -63,7 +63,7 @@ describe("Spec: Provider Switch & Context Handoff", () => {
       return story(
         ...scheduledRunAsks(t),
         Story.when(Thread.respond(t, "ask", { answers: { q: "Yes" } })),
-        Story.turnStarts(t, /Delete these\?\nYes$/),
+        Story.turnStarts(t, /Yes\n\n> Delete these\?/),
         Story.projection(t, ({ runs }) => {
           assert.equal(runs[2]?.providerThreadId, runs[1]?.providerThreadId);
         }),
@@ -80,7 +80,7 @@ describe("Spec: Provider Switch & Context Handoff", () => {
       Story.emit(Provider.assistantMessage(t, "REPORT_2")),
       Story.emit(Provider.turnCompleted(t)),
       Story.when(Thread.respond(t, "ask", { answers: { q: "Yes" } })),
-      Story.turnStarts(t, /^(?![\s\S]*REPORT_2)[\s\S]*Delete these\?\nYes$/),
+      Story.turnStarts(t, /^(?![\s\S]*REPORT_2)[\s\S]*Yes\n\n> Delete these\?/),
     );
   });
 
@@ -94,7 +94,7 @@ describe("Spec: Provider Switch & Context Handoff", () => {
         Story.turnStarts(t, /keep planning$/),
         Story.when(Thread.respond(t, "ask", { answers: { q: "Yes" } })),
         Story.emit(Provider.turnCompleted(t)),
-        Story.turnStarts(t, /Delete these\?\nYes$/),
+        Story.turnStarts(t, /Yes\n\n> Delete these\?/),
         Story.emit(Provider.assistantMessage(t, "Deleted A. Delete B too?")),
         Story.emit(Provider.turnCompleted(t)),
         // The conversation never saw the session's reply, so a bare "yes" needs it quoted.
@@ -113,10 +113,10 @@ describe("Spec: Provider Switch & Context Handoff", () => {
     return story(
       ...scheduledRunAsks(t),
       Story.when(Thread.respond(t, "ask", { answers: { q: "Yes" } })),
-      Story.turnStarts(t, /Delete these\?\nYes$/),
+      Story.turnStarts(t, /Yes\n\n> Delete these\?/),
       Story.emit(Provider.turnInterrupted(t, { promptDropped: true })),
       Story.when(Thread.continue(t)),
-      Story.turnStarts(t, /Delete these\?\nYes$/),
+      Story.turnStarts(t, /Yes\n\n> Delete these\?/),
       Story.projection(t, ({ runs }) => {
         assert.equal(runs[3]?.providerThreadId, runs[1]?.providerThreadId);
       }),

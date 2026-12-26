@@ -14,11 +14,9 @@ import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-
 import type { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
 import { sendingTelemetryTier } from "@t3tools/contracts/server";
 import type { ServerSettings as Settings } from "@t3tools/contracts/settings";
-
 import * as ServerConfig from "../config.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -58,7 +56,14 @@ const sentBy = <E>(
   program: (
     analytics: AnalyticsService.AnalyticsService["Service"],
   ) => Effect.Effect<void, E, never>,
-  { env = {}, policy, settings = {}, statuses = [204], holdFirstSend }: Harness = {},
+  {
+    env = {},
+    policy,
+    // Nothing is sent before someone chooses a level.
+    settings = { telemetryTier: "minimal" },
+    statuses = [204],
+    holdFirstSend,
+  }: Harness = {},
 ) =>
   Effect.gen(function* () {
     const requests: Array<HttpClientRequest.HttpClientRequest> = [];
@@ -368,7 +373,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
           assert.equal(yield* explicit("off", "2026-01-01T00:00:00.000Z"), "off");
           assert.equal(yield* explicit("full", "2026-03-01T00:00:00.000Z"), "off");
         }),
-      { settings: { telemetryTierUpdatedAt: "2026-02-01T00:00:00.000Z" } },
+      {
+        settings: {
+          telemetryTier: "minimal",
+          telemetryTierUpdatedAt: "2026-02-01T00:00:00.000Z",
+        },
+      },
     ),
   );
 

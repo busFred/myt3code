@@ -11,7 +11,11 @@ const remoteChild = {
 };
 
 describe("Spec: Delegated Completion Delivery", () => {
-  const story = Story.make({ name: "delegated-completion" });
+  // HeldResults.story.ts covers the wait for other subagents.
+  const story = Story.make({
+    name: "delegated-completion",
+    settings: { subagentResultHoldMinutes: 0 },
+  });
 
   const referenceStory = Story.make({
     name: "delegated-references",
@@ -347,6 +351,7 @@ describe("Regressions: Delegated Completion & Restart Recovery", () => {
   const autoContinueStory = Story.make({
     name: "delegated-restart-regressions-on",
     continueThreadsAfterServerUpdate: true,
+    settings: { subagentResultHoldMinutes: 0 },
   });
 
   const noContinueStory = Story.make({

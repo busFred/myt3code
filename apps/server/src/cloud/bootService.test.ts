@@ -15,13 +15,12 @@ import * as CliError from "effect/cli/CliError";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
-
 import * as ProcessRunner from "../processRunner.ts";
 import {
-  releaseHeldServiceTask,
   restoreMarkerPath,
-  serviceLauncherIsRunning,
   serviceLauncherLockPath,
+  releaseHeldServiceTask,
+  serviceLauncherIsRunning,
 } from "../serviceLauncher.ts";
 import * as BootService from "./bootService.ts";
 import { pinnedRuntimePaths } from "./pinnedRuntime.ts";
@@ -115,6 +114,8 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
     active: boolean;
     /** A Windows launcher: it holds its lock until its task ends. */
     launcher?: { readonly close: () => void };
+    /** The launcher's task was deleted, so a task registered again does not reach it. */
+    orphaned?: boolean;
     /** A started launcher that has not taken over yet. */
     slowLauncher?: boolean;
     /** Task Scheduler's own copy of the task. */

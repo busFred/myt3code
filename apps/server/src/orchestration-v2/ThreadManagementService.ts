@@ -42,16 +42,10 @@ import {
   isOrchestrationV2WorkActive,
   OrchestrationV2StopWorkflowError,
   OrchestrationV2ForceStopThreadError,
+  isBlockingRuntimeRequest,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
-import type {
-  ActiveThreadListEntry,
-  ProjectionRecordField,
-  ProjectionRecordFilter,
-  ProjectionRecords,
-  ShellSnapshotOptions,
-} from "./ProjectionStore.ts";
 import {
   delegatedTaskProgress,
   delegatedTaskReportRuns,
@@ -75,7 +69,14 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-
+import { routineSpan } from "@t3tools/shared/observability";
+import type {
+  ActiveThreadListEntry,
+  ProjectionRecordField,
+  ProjectionRecordFilter,
+  ProjectionRecords,
+  ShellSnapshotOptions,
+} from "./ProjectionStore.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import { providerTurnCapabilities } from "./CommandPolicy.ts";
@@ -95,12 +96,11 @@ import {
   restartContinuedRunIds,
 } from "./RestartBackgroundNote.ts";
 import { contextBoundaryOrdinal } from "./contextBoundary.ts";
-import { latestRun } from "./QueuedRunOrder.ts";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import { checkOutput, outputRequestProblem } from "./runOutput.ts";
-import { routineSpan } from "@t3tools/shared/observability";
+import { latestRun } from "./QueuedRunOrder.ts";
 
 /** The run without lost work of runs the wait is not for, which is only recorded on it. */
 function withOwnLostWork(
@@ -1096,7 +1096,8 @@ const make = Effect.gen(function* () {
     }
     // With nothing to steer, a steer starts or queues a turn as `auto` does. The intent lets
     // dispatch do the same under the thread lock when the turn ends after this check.
-    const deliveryIntent = mode === "steer" && steerableRun === undefined ? "auto" : mode;
+    const deliveryIntent =
+      mode === "later" || (mode === "steer" && steerableRun === undefined) ? "auto" : mode;
 
     let dispatchMode: Extract<
       OrchestrationV2Command,
@@ -1490,10 +1491,10 @@ const make = Effect.gen(function* () {
       if (
         terminal &&
         (input.untilStarted !== true || untilDelegatedWorkSettled) &&
-        input.runId !== undefined &&
-        anchorRun.userMessageId !== selectedRun.userMessageId
+        movedMessageId !== undefined &&
+        anchorRun.userMessageId !== movedMessageId
       ) {
-        const messageId = selectedRun.userMessageId;
+        const messageId = movedMessageId;
         const afterSequence = yield* orchestrator
           .getThreadEventSequence(input.threadId)
           .pipe(Effect.mapError(loadError));

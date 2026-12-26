@@ -14,6 +14,7 @@ import {
 import {
   type OrchestrationV2Run,
   OrchestrationV2ThreadReference,
+  type OrchestrationV2DomainEvent,
 } from "@t3tools/contracts/orchestrationV2";
 import {
   ScheduledTask,
@@ -63,8 +64,16 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import {
+  latestExecutedRun,
+  latestRootProviderFailure,
+  usageLimitContinuationChain,
+  usageLimitRecoveryResetAt,
+} from "@t3tools/shared/orchestrationV2ThreadError";
+import { withLocalTracing } from "@t3tools/shared/relayTracing";
+import { routineSpan } from "@t3tools/shared/observability";
 import type * as Statement from "effect/sql/Statement";
-
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Metrics from "../observability/Metrics.ts";
@@ -79,14 +88,6 @@ import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as DueHint from "../scheduling/DueHint.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
-import { forkParked } from "../serverActivation.ts";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import {
-  latestExecutedRun,
-  latestRootProviderFailure,
-  usageLimitContinuationChain,
-  usageLimitRecoveryResetAt,
-} from "@t3tools/shared/orchestrationV2ThreadError";
 import { MAX_OVERDUE_ARM_MS } from "../orchestration-v2/usageLimitRecovery.ts";
 import {
   currentFixedTimeSlot,
@@ -111,11 +112,10 @@ import {
   decodePendingRequest,
   dedupeError,
 } from "./webhookDedupe.ts";
-import { gateFile, readGateDigest } from "./gateFile.ts";
 import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookFilter.ts";
 import { constantTimeEquals, verifyWebhookSignature } from "./webhookVerification.ts";
-import { withLocalTracing } from "@t3tools/shared/relayTracing";
-import { routineSpan } from "@t3tools/shared/observability";
+import { forkParked } from "../serverActivation.ts";
+import { gateFile, readGateDigest } from "./gateFile.ts";
 
 export const WEBHOOK_ROUTE_PREFIX = "/api/hooks";
 
@@ -430,7 +430,9 @@ const selectThreadSettling = (sql: SqlClient.SqlClient, threadId: Statement.Frag
 
 /** Checks that come back by themselves and wake the thread they are bound to. */
 export const isRepeatingCheck = (
-  task: Pick<ScheduledTask, "schedule" | "threadId" | "threadMode">,
+  task: Pick<ScheduledTask, "threadId" | "threadMode"> & {
+    readonly schedule: Pick<ScheduledTask["schedule"], "type">;
+  },
 ) =>
   task.threadId !== null &&
   scheduledTaskThreadMode(task) !== "new_thread" &&
@@ -955,7 +957,10 @@ export const layer = Layer.effect(
       );
       const row = rows[0];
       if (row === undefined) return null;
-      const stored = yield* decodeRow(row, yield* readWebhookOrigin);
+      const stored = yield* decodeRow(
+        row,
+        origin === undefined ? yield* readWebhookOrigin : origin,
+      );
       return {
         task: withPolicy(withSettling(row, stored)),
         /** As written, for what is written back: a paused reading must not turn the task off. */
@@ -3031,8 +3036,10 @@ export const layer = Layer.effect(
       "ScheduledTaskService.setEnabled",
     )(function* (input) {
       const origin = yield* readWebhookOrigin;
-      const existing = yield* findTask(input.id, origin);
-      if (existing !== null && existing.enabled === input.enabled) return { task: existing };
+      const found = yield* findTaskWithOutcome(input.id, origin);
+      if (found?.stored.enabled === input.enabled && found.task.enabled === input.enabled) {
+        return { task: found.task };
+      }
       const result = yield* sql
         .withTransaction(setEnabledInTx(input, origin))
         .pipe(

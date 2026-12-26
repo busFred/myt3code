@@ -114,7 +114,6 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
-
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import {
   homeWidgetIdFromToolItem,
@@ -123,7 +122,20 @@ import {
 } from "@t3tools/shared/toolOutput";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS } from "@t3tools/shared/turnFoldReplies";
-import { questionContextAttachmentIds, threadHtmlRenderAttachmentIds } from "../attachmentStore.ts";
+import { routineSpan } from "@t3tools/shared/observability";
+import {
+  applyThreadPullRequestLinkUpdate,
+  threadPullRequestsOf,
+} from "../sourceControl/threadPullRequests.ts";
+import { projectTurnItemForWire } from "./WireProjection.ts";
+import { makeThreadFind } from "./ThreadFind.ts";
+import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
+import {
+  anchorsModelSwitch,
+  isModelSwitchCandidate,
+  isShownUserMessageItem,
+} from "./modelSwitch.ts";
+import { threadHtmlRenderAttachmentIds, questionContextAttachmentIds } from "../attachmentStore.ts";
 import { DELEGATED_TASK_MESSAGE_CONDITION } from "./delegatedTaskMessage.ts";
 import {
   DEFERRED_COMMAND_MESSAGE_CONDITION,
@@ -176,7 +188,6 @@ import {
   type ThreadHistoryPrefix,
   type TurnFoldCandidateRun,
 } from "./threadHistoryPaging.ts";
-import { routineSpan } from "@t3tools/shared/observability";
 
 export class ProjectionStoreApplyEventError extends Schema.TaggedError<ProjectionStoreApplyEventError>()(
   "ProjectionStoreApplyEventError",
@@ -6216,6 +6227,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               }
               ${selectedRunIds === undefined ? sql`` : runIdsMatch(threadId, selectedRunIds, filter?.includeRestartContinuations)}
               ${
+                filter?.batchedIntoRunIds === undefined
+                  ? sql``
+                  : sql`AND status = 'cancelled' AND json_valid(payload_json)
+                    AND json_extract(payload_json, '$.batchedIntoRunId')
+                      IN (SELECT value FROM json_each(${encodeIdList(filter.batchedIntoRunIds)}))`
+              }
+              ${
                 filter?.throughRunId === undefined
                   ? sql``
                   : sql`AND ordinal <= (
@@ -7760,7 +7778,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           );
           if (summary.lastErrorClass !== "usage_limit") continue;
           const refusedSource =
-            !options.activeLimitsOnly && row.refusals > 0 ? row.continuation_of_run_id : null;
+            options.limitsAfter === undefined && row.refusals > 0
+              ? row.continuation_of_run_id
+              : null;
           candidates.push({
             id: thread.id,
             providerInstanceId: thread.providerInstanceId,
