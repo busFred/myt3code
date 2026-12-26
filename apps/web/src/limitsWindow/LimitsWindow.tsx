@@ -3,7 +3,6 @@ import type { LimitPresentations } from "@t3tools/shared/usageLimits";
 import type * as Atom from "effect/reactivity/Atom";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
-
 import { providerClients } from "~/components/settings/providerDriverMeta";
 import { Button } from "~/components/ui/button";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
@@ -14,7 +13,6 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { openInMainWindow } from "~/settingsWindow/mainWindow";
 import { environmentPresentations } from "~/state/presentation";
-
 import { collectLimitGroups } from "./limitGroups";
 import { LimitsTable } from "./LimitsTable";
 import { useFittedHeight } from "./useFittedHeight";
@@ -53,7 +51,7 @@ export function LimitsWindow({
         )}
       >
         <h1 className="truncate text-sm font-semibold">
-          {showUsed ? gt`Limits used` : gt`Limits left`}
+          {showUsed ? gt`Limits used` : gt`Usage left`}
         </h1>
         <SharedTooltipTrigger
           render={

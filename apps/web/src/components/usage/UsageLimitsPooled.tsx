@@ -151,7 +151,7 @@ export function UsageLimitsPooled({
       {groups.length > 0 ? (
         <section>
           <h1 className="px-2 text-base font-semibold">
-            {showUsed ? gt`Limits used` : gt`Limits left`}
+            {showUsed ? gt`Limits used` : gt`Usage left`}
           </h1>
           <LimitsTable
             groups={groups}
