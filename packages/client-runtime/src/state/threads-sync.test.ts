@@ -40,7 +40,6 @@ import * as TestClock from "effect/testing/TestClock";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { pendingBackgroundTurnItems } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-
 import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
 import {
   AVAILABLE_CONNECTION_STATE,
@@ -2684,6 +2683,7 @@ describe("EnvironmentThreads", () => {
         threadId: THREAD_ID,
         pendingRequestIds: [],
         unansweredRequestIds: [],
+        dismissedRequestIds: [],
       });
       expect(yield* Queue.size(announced)).toBe(0);
     }),
