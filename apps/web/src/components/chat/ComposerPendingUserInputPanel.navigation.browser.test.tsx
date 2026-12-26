@@ -246,7 +246,7 @@ it("keeps what was typed into a question the user dismissed, for when it is open
     makeThreadRequestsResolvedAnnouncer(
       environmentId,
       threadRef.threadId,
-    )([{ id: RuntimeRequestId.make("first"), status: "resolved", decision: "cancel" }]),
+    )([{ id: RuntimeRequestId.make("first"), status: "resolved" }]),
   );
   expect(requests.activePendingDraftAnswers["question-0"]?.customAnswer).toBe("Half");
 });

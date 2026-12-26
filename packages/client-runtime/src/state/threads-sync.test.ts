@@ -2683,8 +2683,7 @@ describe("EnvironmentThreads", () => {
         threadId: THREAD_ID,
         pendingRequestIds: [],
         unansweredRequestIds: [],
-        dismissedRequestIds: [],
-        answersByRequestId: new Map([["question", { color: "Red" }]]),
+        answeredRequests: [expect.objectContaining({ id: "question", answers: { color: "Red" } })],
       });
       expect(yield* Queue.size(announced)).toBe(0);
     }),
