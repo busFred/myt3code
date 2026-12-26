@@ -11,7 +11,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type ReactNode,
 } from "react";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import { cn, isMacPlatform } from "~/lib/utils";
@@ -27,7 +26,6 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collaps
 import { Kbd } from "../ui/kbd";
 import { ComposerBanner } from "./ComposerBanner";
 import ChatMarkdown from "../ChatMarkdown";
-import { ScrollArea } from "../ui/scroll-area";
 import { answerBoxShortcutDigit } from "./answerBoxShortcutDigit";
 import { QuestionCardDialog } from "./QuestionCardDialog";
 import {
@@ -35,7 +33,9 @@ import {
   QuestionAskedAt,
   QuestionContext,
   QuestionReplies,
+  QuestionContextScroll,
 } from "./QuestionCardContext";
+import { DismissQuestionButton } from "./DismissQuestionButton";
 
 interface PendingUserInputPanelProps {
   pendingUserInputs: PendingUserInput[];
@@ -52,10 +52,10 @@ interface PendingUserInputPanelProps {
   onDismiss: (requestId: RuntimeRequestId) => void;
   /** Closes the active question, or opens another in its place. */
   onToggle: (requestId: RuntimeRequestId) => void;
-  /** For the large view, which covers the composer: its answer box and buttons. */
-  onAnswerText: (questionId: string, text: string) => void;
-  onSubmitAnswer: () => void;
-  answerActions: ReactNode;
+  /** For the large view, which names all questions. */
+  onShowQuestion: (questionIndex: number) => void;
+  /** Where the large view, which covers the composer, wants to have it. */
+  onAnswerSlot: (slot: HTMLElement | null) => void;
 }
 
 const NO_ANSWERS: Record<string, PendingUserInputDraftAnswer> = {};
@@ -72,9 +72,8 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   onToggleOption,
   onDismiss,
   onToggle,
-  onAnswerText,
-  onSubmitAnswer,
-  answerActions,
+  onShowQuestion,
+  onAnswerSlot,
 }: PendingUserInputPanelProps) {
   return pendingUserInputs.map((prompt) => {
     const active = prompt.requestId === activeRequestId;
@@ -92,9 +91,8 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
         onToggleOption={onToggleOption}
         onDismiss={onDismiss}
         onToggle={onToggle}
-        onAnswerText={onAnswerText}
-        onSubmitAnswer={onSubmitAnswer}
-        answerActions={active ? answerActions : null}
+        onShowQuestion={onShowQuestion}
+        onAnswerSlot={onAnswerSlot}
       />
     );
   });
@@ -112,9 +110,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onToggleOption,
   onDismiss,
   onToggle,
-  onAnswerText,
-  onSubmitAnswer,
-  answerActions,
+  onShowQuestion,
+  onAnswerSlot,
 }: {
   prompt: PendingUserInput;
   active: boolean;
@@ -127,9 +124,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onDismiss: (requestId: RuntimeRequestId) => void;
   onToggle: (requestId: RuntimeRequestId) => void;
-  onAnswerText: (questionId: string, text: string) => void;
-  onSubmitAnswer: () => void;
-  answerActions: ReactNode;
+  onShowQuestion: (questionIndex: number) => void;
+  onAnswerSlot: (slot: HTMLElement | null) => void;
 }) {
   const gt = useGT();
   // Message-mode requests remain answerable after their provider turn ends.
@@ -143,6 +139,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   } | null>(null);
   const [collapsedQuestionId, setCollapsedQuestionId] = useState<string | null>(null);
   const [large, setLarge] = useState(false);
+  const [cardPlaces] = useState(() => new Map<string, number>());
+  const [largePlaces] = useState(() => new Map<string, number>());
   // Keep question identity stable for its shortcut listener.
   const progress = derivePendingUserInputProgress(prompt.questions, answers, questionIndex);
   const activeQuestion = progress.activeQuestion;
@@ -346,36 +344,25 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             </ComposerBanner.Dismiss>
           ) : null}
           <ComposerBanner.ToggleIcon expanded={!isCollapsed} />
-          {prompt.dismissible ? (
-            <ComposerBanner.Dismiss
-              render={<span role="button" tabIndex={0} />}
-              aria-label={gt`Dismiss question without answering`}
-              title={gt`Dismiss question without answering`}
-              disabled={isResponding}
-              data-pending-user-input-dismiss
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onDismiss(prompt.requestId);
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" && event.key !== " ") return;
-                event.preventDefault();
-                event.stopPropagation();
-                onDismiss(prompt.requestId);
-              }}
-            />
+          {prompt.dismissible && !isCollapsed ? (
+            <span className="ms-3 flex">
+              <DismissQuestionButton
+                nested
+                disabled={disabled || isResponding}
+                onDismiss={() => onDismiss(prompt.requestId)}
+              />
+            </span>
           ) : null}
         </ComposerBanner.Actions>
       </CollapsibleTrigger>
       <CollapsiblePanel>
         {showsContext && !isCollapsed ? (
           <div className="mx-2 mb-2 overflow-hidden rounded-lg border border-border bg-background/60">
-            <ScrollArea
-              key={activeQuestion.context === undefined ? "card" : activeQuestion.id}
+            <QuestionContextScroll
+              question={activeQuestion}
+              places={cardPlaces}
               className="h-auto max-h-[min(15rem,24dvh,calc(var(--card-room)*0.4))]"
               scrollFade
-              observeContent
             >
               <div className="flex flex-col gap-3 px-3 py-2.5">
                 <QuestionContext
@@ -387,7 +374,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 />
                 <QuestionReplies prompt={prompt} cwd={cwd} threadRef={threadRef} />
               </div>
-            </ScrollArea>
+            </QuestionContextScroll>
           </div>
         ) : null}
         {/* A new question starts at the top, not at the previous question's scroll offset. */}
@@ -411,7 +398,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 )}
               />
             </div>
-            {/* Rows span the header row's width so the radios align with the question text and the shortcut column sits under the dismiss button. */}
+            {/* Rows span the header row's width so the radios align with the question text and the shortcut column sits under the arrow. */}
             <div
               ref={optionsRef}
               role="group"
@@ -428,19 +415,19 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           prompt={prompt}
           question={activeQuestion}
           questionIndex={questionIndex}
-          customAnswer={progress.customAnswer}
+          isAnswered={(index) =>
+            derivePendingUserInputProgress(prompt.questions, answers, index).resolvedAnswer !== null
+          }
+          onShowQuestion={onShowQuestion}
+          places={largePlaces}
           cwd={cwd}
           threadRef={threadRef}
           disabled={options.disabled}
           align={questionTextAlign}
           dir={promptDirection}
-          renderOptions={(shortcutPrefix) => (
-            <QuestionOptions {...options} shortcutPrefix={shortcutPrefix} />
-          )}
-          actions={answerActions}
+          options={<QuestionOptions {...options} shortcutPrefix={shortcutBadgePrefix} />}
           onSelect={handleOptionSelection}
-          onAnswerText={onAnswerText}
-          onSubmit={onSubmitAnswer}
+          onAnswerSlot={onAnswerSlot}
           onDismiss={prompt.dismissible ? () => onDismiss(prompt.requestId) : undefined}
           onClose={() => setLarge(false)}
         />

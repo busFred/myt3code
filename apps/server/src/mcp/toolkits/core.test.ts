@@ -576,6 +576,18 @@ it.effect("ask_user stores a card's context and says how long a refused text is"
         context: [{ type: "markdown", markdown: "# Why\n\n| a | b |" }],
       },
     ]);
+    const several = { questions: [question, question], assumption: "Cents." };
+    const page = "Two things.\n\n![Page](/tmp/page.html)";
+    expect(declaredFailure(yield* ask({ ...several, context: page }))).toMatchObject({
+      message: expect.stringContaining("that question's own `context`"),
+    });
+    expect(dispatched).toHaveLength(1);
+    yield* ask({
+      ...several,
+      context: "Two things.",
+      questions: [{ ...question, context: "# Money" }, question],
+    });
+    expect(dispatched).toHaveLength(2);
     const closed = yield* ask({ itemId: "turn-item:ask-user:gone", context: "New" });
     expect(declaredFailure(closed)).toMatchObject({
       message: expect.stringContaining("no open card"),

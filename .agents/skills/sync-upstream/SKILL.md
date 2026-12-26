@@ -382,6 +382,37 @@ vp test run apps/server/src/mcp/toolkits/core.test.ts -t "stores a card's contex
 grep -n 'opens it the next morning and remembers nothing' apps/server/src/mcp/toolkits/message/tools.ts
 ```
 
+**A question is never closed by accident.** No X on a question card: the arrow hides it, and a red
+**Dismiss** stands apart and asks first. Esc never dismisses. A question that closed without an answer
+keeps a row in the chat with **Answer after all**, which opens it again with what was typed; one the
+agent stood still for is then answered by a message. Phones read a reopened question like a new one.
+Expect passing tests, two uses of the button and the capability in the server:
+
+```bash
+vp test run apps/server/src/orchestration-v2/runtimeLayer.test.ts -t 'dismisses a message-capable question'
+vp test run apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx -t 'opened again'
+git grep -n '<DismissQuestionButton' -- apps/web/src/components/chat
+grep -n 'questionReopen: true' apps/server/src/environment/ServerEnvironment.ts
+```
+
+**An answer can hold whatever a message can,** also in the large view of a question: that view shows
+the message box itself, moved there, never a plain text field of its own. Expect two lines:
+
+```bash
+grep -n 'createPortal(composerSurface, answerSlot)' apps/web/src/components/chat/ChatComposer.tsx
+grep -n 'ref={onAnswerSlot}' apps/web/src/components/chat/QuestionCardDialog.tsx
+```
+
+**Each question of a card shows its own page.** `ask_user` refuses a card with several questions whose
+shared `context` is long or has pictures while no question has a part of its own. The large view names
+the questions as tabs, starts each page at the top, folds the shared part from the second question on
+and comes back to where each page was left. Expect passing tests and three lines:
+
+```bash
+vp test run apps/server/src/mcp/toolkits/core.test.ts -t "stores a card's context"
+git grep -n 'What all questions are about\|<QuestionContextScroll$' -- apps/web/src/components/chat
+```
+
 **Dragging a tab, or a session from the list,** shows a "New window" spot at the bottom center, also in
 a maximized window. It wins over splitting the group below. Both can go to any window. Expect five
 lines or more, then two uses of the shared `tabDrag` for sessions:

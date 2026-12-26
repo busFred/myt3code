@@ -9,14 +9,13 @@ import { isDelegatedAppThread } from "@t3tools/contracts/orchestrationV2";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
-
 import { firstLineTitle } from "../../firstLineTitle.ts";
 import * as HtmlRender from "../../../htmlRender/HtmlRender.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { dispatchFailure, newCommandId, readThread } from "../../threadAccess.ts";
 import { htmlRenderFailure, pageSource } from "../html/handlers.ts";
-import { splitQuestionContext } from "./questionContext.ts";
+import { splitQuestionContext, isContextOfSeveralQuestions } from "./questionContext.ts";
 import { MessageToolkit } from "./tools.ts";
 
 const SIDE_CHAT_TITLE_MAX = 80;
@@ -92,12 +91,21 @@ const handlers = {
               "This thread has no open card with that itemId. It may be answered or dismissed.",
           });
         }
+        const question =
+          input.questionNumber === undefined ? undefined : card.questions[input.questionNumber - 1];
+        if (input.questionNumber !== undefined && question === undefined) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: `That card has ${card.questions.length} question(s).`,
+          });
+        }
         yield* threads
           .dispatch({
             type: "user_input_request.context.replace",
             commandId: yield* newCommandId(),
             threadId: projection.thread.id,
             turnItemId: card.id,
+            ...(question === undefined ? {} : { questionId: question.id }),
             context: yield* storeContext(projection.thread.id, input.context),
           })
           .pipe(Effect.mapError(dispatchFailure));
@@ -108,6 +116,13 @@ const handlers = {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message: "A new card needs `questions` and `assumption`.",
+        });
+      }
+      if (isContextOfSeveralQuestions(input.context, asked)) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "The card shows one question at a time, and `context` stays the same beside all of them. Keep one or two sentences for all of them there, and move what belongs to one question, with its pictures and pages, into that question's own `context`.",
         });
       }
       const random = yield* SecureRandom.SecureRandom;

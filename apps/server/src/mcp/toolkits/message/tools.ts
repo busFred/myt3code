@@ -4,7 +4,12 @@ import * as Schema from "effect/Schema";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as Tool from "effect/ai/Tool";
 import * as Toolkit from "effect/ai/Toolkit";
-import { ThreadId, TrimmedNonEmptyString, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import {
+  ThreadId,
+  TrimmedNonEmptyString,
+  TurnItemId,
+  PositiveInt,
+} from "@t3tools/contracts/baseSchemas";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -66,7 +71,8 @@ const AskUserTool = Tool.make("ask_user", {
         Schema.Struct({
           question: cardText("question", 600),
           context: Schema.optional(cardText("context", CONTEXT_MAX_LENGTH)).annotate({
-            description: "Only what this one of several questions needs.",
+            description:
+              "What this one of several questions is about, with its pictures and pages. The card's `context` then keeps one or two sentences for all of them.",
           }),
           header: Schema.optional(cardText("header", 40)).annotate({ description: "1-3 words." }),
           options: Schema.optional(
@@ -90,6 +96,9 @@ const AskUserTool = Tool.make("ask_user", {
     itemId: Schema.optional(TurnItemId).annotate({
       description:
         "Of a card still open: replaces its `context` and nothing else. A new card needs `questions` and `assumption` instead.",
+    }),
+    questionNumber: Schema.optional(PositiveInt).annotate({
+      description: "With `itemId`: replaces that question's own `context`. 1 is the first.",
     }),
   }),
   success: Schema.Struct({ itemId: TurnItemId, message: Schema.String }),

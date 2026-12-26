@@ -1606,6 +1606,8 @@ export default function ChatView(props: ChatViewProps) {
   const attachmentEnvironmentConfig = environmentById.get(environmentId)?.serverConfig ?? null;
   const attachmentUploadsCapabilityKnown = attachmentEnvironmentConfig !== null;
   const supportsQuestionAttachments = attachmentEnvironmentConfig !== null;
+  const canReopenQuestions =
+    attachmentEnvironmentConfig?.environment.capabilities.questionReopen === true;
   const supportsAttachmentUploads = attachmentEnvironmentConfig !== null;
   const { maxFileAttachmentBytes, indirectRoute } = environmentFileUploadLimit(
     attachmentEnvironmentConfig,
@@ -1734,11 +1736,13 @@ export default function ChatView(props: ChatViewProps) {
     respondingRequestIds,
     onRespondToApproval: onRespondToApprovalStable,
     onDismissUserInput: onDismissUserInputStable,
+    onReopenUserInput: onReopenUserInputStable,
     onToggleUserInput: onToggleUserInputStable,
     onSelectActivePendingUserInputOption: onSelectActivePendingUserInputOptionStable,
     onChangeActivePendingUserInputCustomAnswer,
     onAdvanceActivePendingUserInput,
     onPreviousActivePendingUserInputQuestion: onPreviousActivePendingUserInputQuestionStable,
+    onShowActivePendingUserInputQuestion,
   } = usePendingThreadRequests({
     environmentId,
     activeThreadId,
@@ -4572,6 +4576,9 @@ export default function ChatView(props: ChatViewProps) {
                   onCancelWorktreeSetup={onCancelWorktreeSetupStable}
                   retryableWorkspacePreparationRunIds={retryableWorkspacePreparationRunIds}
                   onRetryWorkspacePreparation={onRetryWorkspacePreparationStable}
+                  onReopenUserInput={
+                    canOperateThread && canReopenQuestions ? onReopenUserInputStable : null
+                  }
                   {...(draftId
                     ? { onWorktreeSetupWorkLocally: onWorktreeSetupWorkLocallyStable }
                     : {})}
@@ -4896,6 +4903,9 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 onDismissActivePendingUserInput={onDismissUserInputStable}
                                 onTogglePendingUserInput={onToggleUserInputStable}
+                                onShowActivePendingUserInputQuestion={
+                                  onShowActivePendingUserInputQuestion
+                                }
                                 onPreviousActivePendingUserInputQuestion={
                                   onPreviousActivePendingUserInputQuestionStable
                                 }

@@ -388,7 +388,7 @@ function pruneResolvedQuestionAttachmentDrafts(
 }
 
 /**
- * A question closed by Stop, a provider timeout or a dismissal never sent
+ * A question closed by Stop or a provider timeout never sent
  * the typed answers, so they move to the thread's own draft (not a queued-message
  * edit the composer may be showing) with the thread chips they reference and
  * every file or image attached to them.
@@ -463,17 +463,19 @@ function returnUnsentAnswersToThreadDraft(
 // Resolution can come from anywhere: another device, an interrupt, the turn
 // ending, or a reload over drafts for requests resolved meanwhile. One listener,
 // so unsent answers and their chips are read before their drafts are pruned.
-onThreadRequestsResolved(({ environmentId, threadId, pendingRequestIds, unansweredRequestIds }) => {
+onThreadRequestsResolved((event) => {
+  const { environmentId, threadId, pendingRequestIds } = event;
+  const dismissed = new Set(event.dismissedRequestIds);
+  const unansweredRequestIds = event.unansweredRequestIds.filter((id) => !dismissed.has(id));
+  const reopenableIds = [...pendingRequestIds, ...event.dismissedRequestIds];
   pruneResolvedTrackedPendingRequests(environmentId, threadId, pendingRequestIds);
   returnUnsentAnswersToThreadDraft(environmentId, threadId, unansweredRequestIds);
   usePendingUserInputAnswers.setState(
-    (existing) =>
-      pruneResolvedUserInputDrafts(existing, environmentId, threadId, pendingRequestIds),
+    (existing) => pruneResolvedUserInputDrafts(existing, environmentId, threadId, reopenableIds),
     true,
   );
   usePendingUserInputQuestionIndex.setState(
-    (existing) =>
-      pruneResolvedUserInputDrafts(existing, environmentId, threadId, pendingRequestIds),
+    (existing) => pruneResolvedUserInputDrafts(existing, environmentId, threadId, reopenableIds),
     true,
   );
   useSetAsideUserInputs.setState(
@@ -481,5 +483,5 @@ onThreadRequestsResolved(({ environmentId, threadId, pendingRequestIds, unanswer
       pruneResolvedUserInputDrafts(existing, environmentId, threadId, pendingRequestIds),
     true,
   );
-  pruneResolvedQuestionAttachmentDrafts(environmentId, threadId, pendingRequestIds);
+  pruneResolvedQuestionAttachmentDrafts(environmentId, threadId, reopenableIds);
 });

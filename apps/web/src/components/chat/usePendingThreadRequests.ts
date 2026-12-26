@@ -312,6 +312,9 @@ export function usePendingThreadRequests(input: {
   const dismissThreadUserInput = useAtomCommand(threadEnvironment.dismissUserInput, {
     reportFailure: false,
   });
+  const reopenThreadUserInput = useAtomCommand(threadEnvironment.reopenUserInput, {
+    reportFailure: false,
+  });
   const userInputResponsesInFlight = useRef(new Set<string>());
   // In the order the text went into the thread draft, which is how a copy is found again.
   const displacedAnswers = useRef<
@@ -567,6 +570,31 @@ export function usePendingThreadRequests(input: {
   };
   const onDismissUserInputStable = useStableCallback(onDismissUserInput);
 
+  const onReopenUserInput = async (requestId: RuntimeRequestId) => {
+    if (!activeThreadId) return;
+    const result = await reopenThreadUserInput({
+      environmentId,
+      input: { threadId: activeThreadId, requestId },
+    });
+    if (result._tag === "Failure") {
+      if (isAtomCommandInterrupted(result)) return;
+      const error = squashAtomCommandFailure(result);
+      setThreadError(
+        activeThreadId,
+        thrownErrorMessage(error, m) ?? m(msg("Failed to open the question again.")),
+      );
+      return;
+    }
+    // It comes to the front, before any other open question.
+    useSetAsideUserInputs.setState((existing) => {
+      const next = { ...existing };
+      for (const input of pendingUserInputs) next[setAsideKey(input.requestId)] = true;
+      delete next[setAsideKey(requestId)];
+      return next;
+    }, true);
+  };
+  const onReopenUserInputStable = useStableCallback(onReopenUserInput);
+
   const setActivePendingUserInputQuestionIndex = (nextQuestionIndex: number) => {
     if (!activePendingUserInput) {
       return;
@@ -576,6 +604,10 @@ export function usePendingThreadRequests(input: {
       [activePendingRequestKey]: nextQuestionIndex,
     }));
   };
+
+  const onShowActivePendingUserInputQuestionStable = useStableCallback(
+    setActivePendingUserInputQuestionIndex,
+  );
 
   const onSelectActivePendingUserInputOption = (questionId: string, optionValue: string) => {
     if (!activePendingUserInput) {
@@ -784,7 +816,9 @@ export function usePendingThreadRequests(input: {
     respondingRequestIds,
     onRespondToApproval: onRespondToApprovalStable,
     onDismissUserInput: onDismissUserInputStable,
+    onReopenUserInput: onReopenUserInputStable,
     onToggleUserInput: onToggleUserInputStable,
+    onShowActivePendingUserInputQuestion: onShowActivePendingUserInputQuestionStable,
     onSelectActivePendingUserInputOption: onSelectActivePendingUserInputOptionStable,
     onChangeActivePendingUserInputCustomAnswer,
     onAdvanceActivePendingUserInput,

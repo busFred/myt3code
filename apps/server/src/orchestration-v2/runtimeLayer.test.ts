@@ -2813,6 +2813,38 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       );
       assert.lengthOf(dismissedProjection.messages, 0);
 
+      yield* orchestrator.dispatch({
+        type: "thread.user-input.reopen",
+        commandId: CommandId.make("runtime-reopen-question-command"),
+        threadId: dismissed.threadId,
+        requestId: dismissed.requestId,
+      });
+      const reopened = yield* orchestrator.getThreadProjection(dismissed.threadId);
+      assert.equal(reopened.runtimeRequests[0]?.status, "pending");
+      assert.equal(reopened.runtimeRequests[0]?.decision, undefined);
+      assert.equal(
+        reopened.turnItems.find((item) => item.id === dismissed.itemId)?.status,
+        "waiting",
+      );
+      yield* orchestrator.dispatch({
+        type: "runtime-request.respond",
+        commandId: CommandId.make("runtime-answer-reopened-command"),
+        threadId: dismissed.threadId,
+        requestId: dismissed.requestId,
+        answers: { choice: "Yes" },
+      });
+      const answered = yield* orchestrator.getThreadProjection(dismissed.threadId);
+      assert.include(answered.messages[0]?.text ?? "", "Continue?");
+      const again = yield* orchestrator
+        .dispatch({
+          type: "thread.user-input.reopen",
+          commandId: CommandId.make("runtime-reopen-answered-command"),
+          threadId: dismissed.threadId,
+          requestId: dismissed.requestId,
+        })
+        .pipe(Effect.result);
+      assert.equal(again._tag, "Failure");
+
       const open = yield* seedQuestion("runtime-settle-question");
       const settled = yield* orchestrator
         .dispatch({

@@ -69,7 +69,11 @@ import { useThreadTitle } from "../../state/threadTitles";
 import { environmentPresentations } from "../../state/presentation";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useTurnItemDetail } from "../../state/queries";
-import { workEntryDisplayLabel, workEntryReadOutput } from "./MessagesTimeline.logic";
+import {
+  workEntryDisplayLabel,
+  workEntryReadOutput,
+  isClosedQuestion,
+} from "./MessagesTimeline.logic";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { FetchedToolOutput, TurnItemDetailStatus, V2ItemInspector } from "./V2ItemInspector";
 import { ThreadNameLink } from "./ThreadNameLink";
@@ -98,6 +102,7 @@ import {
 import { inspectorHasDetail, inspectorRepeatsLabel } from "./V2ItemInspector.logic";
 import { useTimelineRowState } from "./timelineRowState";
 import { hoverPreviewProps } from "../media/hoverPreview";
+import { ClosedQuestionRow } from "./ClosedQuestionRow";
 
 const NO_TARGET = Atom.make(null);
 
@@ -494,6 +499,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const pendingApproval =
     item?.type === "approval_request" ? ctx.pendingApprovals.get(item.requestId) : undefined;
   if (pendingApproval) return <TimelinePendingApprovalRow approval={pendingApproval} />;
+  if (item?.type === "user_input_request" && isClosedQuestion(workEntry)) {
+    return <ClosedQuestionRow item={item} onReopen={ctx.onReopenUserInput} />;
+  }
   const notice = workEntry.structuredPayload;
   // The sign-in that finishes a server an agent added for the user; other notices stay rows.
   if (

@@ -3,13 +3,17 @@ import type { OrchestrationV2QuestionContextPart } from "@t3tools/contracts/orch
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { readHtmlRenderReference } from "@t3tools/shared/htmlRender";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { memo } from "react";
+import { memo, type ComponentProps } from "react";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { usePrimarySettings } from "~/hooks/useSettings";
 import type { PendingUserInput } from "~/session-logic";
 import { formatWeekdayTimestamp } from "~/timestampFormat";
+import { ChevronRightIcon } from "lucide-react";
+import { observeResize } from "~/lib/observeResize";
 import ChatMarkdown from "../ChatMarkdown";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { ScrollArea } from "../ui/scroll-area";
 
 type Question = PendingUserInput["questions"][number];
 
@@ -56,7 +60,10 @@ const ContextParts = memo(function ContextParts({
   });
 });
 
-/** What the reader needs to decide: the card's context, and what only this question adds. */
+/**
+ * What the reader needs to decide. The part for all questions was read with the first one, so a
+ * later one with a part of its own shows that, and the shared part folded under it.
+ */
 export function QuestionContext({
   prompt,
   question,
@@ -70,13 +77,87 @@ export function QuestionContext({
   readonly cwd: string | undefined;
   readonly threadRef: ScopedThreadRef;
 }) {
-  const card = <ContextParts key="card" parts={prompt.context ?? []} {...{ cwd, threadRef }} />;
-  const own = <ContextParts key="own" parts={question.context ?? []} {...{ cwd, threadRef }} />;
-  // The card's context was read with the first question, so a later one starts with its own.
+  const shared = prompt.context?.length ? (
+    <ContextParts parts={prompt.context} {...{ cwd, threadRef }} />
+  ) : null;
+  const own = question.context?.length ? (
+    <ContextParts parts={question.context} {...{ cwd, threadRef }} />
+  ) : null;
+  const folds = questionIndex > 0 && own !== null && shared !== null;
   return (
     <div className="flex flex-col gap-3 text-foreground/85">
-      {questionIndex === 0 ? [card, own] : [own, card]}
+      {folds ? null : shared}
+      {own}
+      {folds ? (
+        <div className="border-t border-border pt-2">
+          <Collapsible>
+            <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1.5 rounded-md text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+              <ChevronRightIcon
+                aria-hidden
+                className="size-3.5 transition-transform group-data-panel-open:rotate-90"
+              />
+              <T>What all questions are about</T>
+            </CollapsibleTrigger>
+            <CollapsiblePanel>
+              <div className="flex flex-col gap-3 pt-2">{shared}</div>
+            </CollapsiblePanel>
+          </Collapsible>
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+/** Scrolls one question's page, and brings it back to where the reader left it. */
+export function QuestionContextScroll({
+  question,
+  places,
+  ...props
+}: ComponentProps<typeof ScrollArea> & {
+  readonly question: Question;
+  /** Where each page was left; the caller keeps it while the card is open. */
+  readonly places: Map<string, number>;
+}) {
+  // Questions without a part of their own share one page, so it stays where it is.
+  const page = question.context?.length ? question.id : "card";
+  return (
+    <ScrollArea
+      key={page}
+      ref={(root) => {
+        const viewport = root?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]');
+        const content = viewport?.firstElementChild;
+        if (!viewport || !content) return;
+        const left = places.get(page) ?? 0;
+        // Pictures and pages get their height late, and until then the place may not exist.
+        let returning = left > 0;
+        const comeBack = () => {
+          if (!returning) return;
+          viewport.scrollTop = left;
+          if (Math.abs(viewport.scrollTop - left) <= 1) returning = false;
+        };
+        const stop = () => {
+          returning = false;
+        };
+        const remember = () => {
+          if (!returning) places.set(page, viewport.scrollTop);
+        };
+        comeBack();
+        const stopObserving = observeResize(content, comeBack);
+        viewport.addEventListener("scroll", remember);
+        viewport.addEventListener("wheel", stop, { passive: true });
+        viewport.addEventListener("pointerdown", stop);
+        viewport.addEventListener("keydown", stop);
+        return () => {
+          stopObserving();
+          viewport.removeEventListener("scroll", remember);
+          viewport.removeEventListener("wheel", stop);
+          viewport.removeEventListener("pointerdown", stop);
+          viewport.removeEventListener("keydown", stop);
+        };
+      }}
+      observeContent
+      {...props}
+    />
   );
 }
 

@@ -7,6 +7,22 @@ export type ContextPiece =
 const PAGE_LINE = /^\s*!\[([^\]]*)\]\(<?((?:\/|[A-Za-z]:[\\/])[^<>]*?\.html?)>?\)\s*$/i;
 const FENCE = /^\s*(?:```|~~~)/;
 
+const SHARED_CONTEXT_MAX_LENGTH = 400;
+const PICTURE = /!\[[^\]]*\]\(|<img\b/i;
+
+/**
+ * Whether the part for all questions holds what belongs to single ones. The page beside a question
+ * then stays the same for each of them, and the reader has to find the right place alone.
+ */
+export const isContextOfSeveralQuestions = (
+  context: string | undefined,
+  questions: ReadonlyArray<{ readonly context?: string | undefined }>,
+) =>
+  context !== undefined &&
+  questions.length > 1 &&
+  questions.every((question) => question.context === undefined) &&
+  (context.length > SHARED_CONTEXT_MAX_LENGTH || PICTURE.test(context));
+
 /** Splits a card's Markdown at the lines that show an HTML page as a picture. */
 export function splitQuestionContext(markdown: string): ReadonlyArray<ContextPiece> {
   const pieces: Array<ContextPiece> = [];

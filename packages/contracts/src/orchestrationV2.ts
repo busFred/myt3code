@@ -1,13 +1,12 @@
-import { OrchestrationMessageContext } from "./composerContext.ts";
-import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
-import { withCompactShellWire } from "./orchestrationV2ShellWire.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaAST from "effect/SchemaAST";
 import * as SchemaGetter from "effect/SchemaGetter";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-
+import { OrchestrationMessageContext } from "./composerContext.ts";
+import { withRecordIdTable } from "./orchestrationV2IdTable.ts";
+import { withCompactShellWire } from "./orchestrationV2ShellWire.ts";
 import {
   AgentFeedbackPreview,
   AgentFeedbackRequestStatus,
@@ -99,8 +98,8 @@ import {
   ToolActivitySurface,
   ToolActivityIcon,
   ToolActivitySource,
+  ThreadTokenUsageSnapshot,
 } from "./providerRuntime.ts";
-import { ThreadTokenUsageSnapshot } from "./providerRuntime.ts";
 
 export const OrchestrationV2Actor = Schema.Literals(["user", "agent", "system"]);
 export type OrchestrationV2Actor = typeof OrchestrationV2Actor.Type;
@@ -4219,6 +4218,13 @@ export const OrchestrationV2Command = Schema.Union([
     requestId: RuntimeRequestId,
   }),
   Schema.Struct({
+    /** Opens a question that closed without an answer. The answer then goes out as a message. */
+    type: Schema.Literal("thread.user-input.reopen"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    requestId: RuntimeRequestId,
+  }),
+  Schema.Struct({
     type: Schema.Literal("checkpoint.rollback"),
     restoreFiles: Schema.optional(Schema.Boolean),
     commandId: CommandId,
@@ -4603,6 +4609,8 @@ const OrchestrationV2InternalCommand = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     turnItemId: TurnItemId,
+    /** Replaces what only this question shows, not the card's own part. */
+    questionId: Schema.optional(TrimmedNonEmptyString),
     context: OrchestrationV2QuestionContext,
   }),
   /**

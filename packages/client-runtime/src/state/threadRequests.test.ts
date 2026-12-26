@@ -1,5 +1,3 @@
-import { presentThreadShell } from "./models.ts";
-import { threadKey } from "./entities.ts";
 import {
   EnvironmentId,
   EventId,
@@ -17,6 +15,8 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
+import { presentThreadShell } from "./models.ts";
+import { threadKey } from "./entities.ts";
 import { togglePendingUserInputOptionSelection } from "./pendingUserInput.ts";
 import {
   applyOrchestrationV2ProjectionEvent,
@@ -210,13 +210,31 @@ describe("announcing resolved thread requests", () => {
     announce([{ id: first, status: "cancelled" }, pending(second)]);
     announce([
       { id: first, status: "cancelled" },
-      { id: second, status: "resolved", answers: { color: "Red" } },
+      { id: second, status: "resolved", decision: "cancel" },
     ]);
 
     expect(recorder.events).toEqual([
-      { environmentId, threadId, pendingRequestIds: [first], unansweredRequestIds: [] },
-      { environmentId, threadId, pendingRequestIds: [second], unansweredRequestIds: [first] },
-      { environmentId, threadId, pendingRequestIds: [], unansweredRequestIds: [first] },
+      {
+        environmentId,
+        threadId,
+        pendingRequestIds: [first],
+        unansweredRequestIds: [],
+        dismissedRequestIds: [],
+      },
+      {
+        environmentId,
+        threadId,
+        pendingRequestIds: [second],
+        unansweredRequestIds: [first],
+        dismissedRequestIds: [],
+      },
+      {
+        environmentId,
+        threadId,
+        pendingRequestIds: [],
+        unansweredRequestIds: [first, second],
+        dismissedRequestIds: [second],
+      },
     ]);
   });
 
@@ -236,6 +254,7 @@ describe("announcing resolved thread requests", () => {
       threadId,
       pendingRequestIds: [],
       unansweredRequestIds: [first],
+      dismissedRequestIds: [],
     });
   });
 });

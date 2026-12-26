@@ -232,6 +232,25 @@ it("frees the composer when a question is set aside, and keeps its answer for la
   expect(requests.activePendingDraftAnswers["question-0"]?.customAnswer).toBe("Draft");
 });
 
+it("keeps what was typed into a question the user dismissed, for when it is opened again", async () => {
+  const environmentId = EnvironmentId.make("dismissed-environment");
+  const probe = (
+    <PendingRequestsProbe
+      environmentId={environmentId}
+      projection={questionProjection(threadRef.threadId, ["first"])}
+    />
+  );
+  await using _screen = await render(probe);
+  await act(() => requests.onChangeActivePendingUserInputCustomAnswer("question-0", "Half"));
+  await act(() =>
+    makeThreadRequestsResolvedAnnouncer(
+      environmentId,
+      threadRef.threadId,
+    )([{ id: RuntimeRequestId.make("first"), status: "resolved", decision: "cancel" }]),
+  );
+  expect(requests.activePendingDraftAnswers["question-0"]?.customAnswer).toBe("Half");
+});
+
 it("isolates drafts by environment, thread and request and discards only resolved requests", async () => {
   using _timers = fakeTimers();
   const environmentId = EnvironmentId.make("scope-environment");

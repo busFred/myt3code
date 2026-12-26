@@ -46,16 +46,15 @@ export function ComposerCommandMenuLayer(props: {
 
     const updatePosition = () => {
       const form = anchor.closest<HTMLElement>('[data-chat-composer-form="true"]');
-      const mainSurface = form?.querySelector<HTMLElement>(
-        '[data-chat-composer-main-surface="true"]',
-      );
+      const mainSurface = anchor.closest<HTMLElement>('[data-chat-composer-main-surface="true"]');
       const rect = (mainSurface ?? form ?? anchor).getBoundingClientRect();
       const rootFontSizePx =
         Number.parseFloat(view.getComputedStyle(view.document.documentElement).fontSize) || 16;
       const drawerInsetRem = Number.parseFloat(
         view.getComputedStyle(form ?? anchor).getPropertyValue("--chat-composer-drawer-inset"),
       );
-      const drawerInset = drawerInsetRem * rootFontSizePx;
+      // Unset in the large view of a question, where the message box stands without its drawer.
+      const drawerInset = (drawerInsetRem || 0) * rootFontSizePx;
       const width = rect.width - drawerInset * 2;
       if (width <= 0) {
         setPosition(null);

@@ -949,6 +949,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "runtime-request.respond":
     case "runtime-request.delivery.fail":
     case "thread.user-input.dismiss":
+    case "thread.user-input.reopen":
     case "checkpoint.rollback":
     case "checkpoint.rollback.fail":
     case "thread.background-work.settle":
@@ -14945,7 +14946,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ...(item.runId === null ? {} : { runId: item.runId }),
       ...(item.nodeId === null ? {} : { nodeId: item.nodeId }),
       occurredAt: now,
-      payload: { ...item, context: command.context, updatedAt: now },
+      payload: {
+        ...item,
+        ...(command.questionId === undefined
+          ? { context: command.context }
+          : {
+              questions: item.questions.map((question) =>
+                question.id === command.questionId
+                  ? { ...question, context: command.context }
+                  : question,
+              ),
+            }),
+        updatedAt: now,
+      },
     });
   });
 
@@ -15576,6 +15589,76 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         events,
         effects,
       );
+    },
+  );
+
+  /**
+   * Takes back a dismissal. A question the agent stood still for lost its turn, so it comes back
+   * as one that is answered by a message, which quotes the question.
+   */
+  const dispatchThreadUserInputReopen = Effect.fn("Orchestrator.dispatchThreadUserInputReopen")(
+    function* (
+      command: Extract<OrchestrationV2Command, { readonly type: "thread.user-input.reopen" }>,
+      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    ) {
+      const refuse = (cause: string) =>
+        new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause,
+        });
+      const thread = yield* projectionStore
+        .getThread(command.threadId)
+        .pipe(mapDispatchError(command));
+      if (thread.archivedAt !== null || thread.deletedAt !== null) {
+        return yield* refuse(`Thread ${command.threadId} is not active.`);
+      }
+      const { request, node, item } = yield* projectionStore
+        .getRuntimeResponseContext(command.threadId, command.requestId)
+        .pipe(mapDispatchError(command));
+      if (request?.kind !== "user_input" || item?.type !== "user_input_request") {
+        return yield* refuse("The question for this request was not found.");
+      }
+      // Another window or device was first.
+      if (request.status === "pending") return;
+      if (
+        (item.status !== "cancelled" && item.status !== "failed") ||
+        item.questionAnswer !== undefined ||
+        request.answers !== undefined
+      ) {
+        return yield* refuse("This question has already been answered.");
+      }
+      const now = yield* DateTime.now;
+      const emitEvent = emit(events, command);
+      const base = {
+        threadId: command.threadId,
+        ...(item.runId === null ? {} : { runId: item.runId }),
+        nodeId: request.nodeId,
+        occurredAt: now,
+      };
+      const { decision: _decision, feedback: _feedback, ...closed } = request;
+      yield* emitEvent({
+        ...base,
+        type: "runtime-request.updated",
+        payload: {
+          ...closed,
+          status: "pending",
+          responseCapability: { type: "message" },
+          resolvedAt: null,
+        },
+      });
+      if (node !== undefined) {
+        yield* emitEvent({
+          ...base,
+          type: "node.updated",
+          payload: { ...node, status: "waiting", countsForRun: false, completedAt: null },
+        });
+      }
+      yield* emitEvent({
+        ...base,
+        type: "turn-item.updated",
+        payload: { ...item, status: "waiting", completedAt: null, updatedAt: now },
+      });
     },
   );
 
@@ -20837,6 +20920,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "thread.user-input.dismiss":
         yield* dispatchThreadUserInputDismiss(command, events, effects);
+        break;
+      case "thread.user-input.reopen":
+        yield* dispatchThreadUserInputReopen(command, events);
         break;
       case "subagent.stop":
         yield* dispatchSubagentStop(command, events, effects);
