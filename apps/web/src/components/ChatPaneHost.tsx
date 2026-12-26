@@ -120,7 +120,7 @@ import { observeResize } from "../lib/observeResize";
 import { scrollStripByWheel } from "../lib/stripWheel";
 import { useOwnerWindow } from "../lib/ownerWindow";
 import { cn } from "../lib/utils";
-import { openContextMenuFromKeyboard } from "../contextMenuSource";
+import { isMenuFromOpenKey, openContextMenuFromKeyboard } from "../contextMenuSource";
 import { BrowserSurfacePlaceContext } from "../browser/browserSurfaceStore";
 import { previewRuntimeTabId } from "../browser/previewRuntimeTabId";
 import { shortcutLabelForCommand } from "../keybindings";
@@ -547,6 +547,7 @@ function PaneTabFrame({
   const openMenu = usePaneTabMenu(pane, tab);
   const selected = pane.activeTabKey === chatTabKey(tab);
   const needsYou = useTabNeedsYou(tab);
+  const menuPressed = useRef(false);
   return (
     <div
       ref={selected ? scrollTabIntoView : undefined}
@@ -557,7 +558,14 @@ function PaneTabFrame({
       onAuxClick={(event) => {
         if (event.button === 1) onClose();
       }}
+      onPointerDownCapture={({ button, ctrlKey, pointerType }) => {
+        menuPressed.current = button === 2 || ctrlKey || pointerType !== "mouse";
+      }}
       onContextMenu={(event) => {
+        // Windows sends the menu of a right-click on the title bar to the tab that has the focus.
+        const isMeant = menuPressed.current || isMenuFromOpenKey(event.nativeEvent);
+        menuPressed.current = false;
+        if (!isMeant) return event.preventDefault();
         if (nameInput === null) void openMenu(event, menuEntries());
       }}
       className={cn(
@@ -595,6 +603,7 @@ function PaneTabFrame({
           size="icon-micro"
           variant="ghost-muted"
           aria-label={gt`Close ${{ title }}`}
+          onKeyDown={openContextMenuFromKeyboard}
           onClick={onClose}
         >
           <XIcon />

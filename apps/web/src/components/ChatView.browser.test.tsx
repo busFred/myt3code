@@ -1859,6 +1859,22 @@ it("gives a terminal tab dragged to an edge its own group", async () => {
   );
 });
 
+it("opens a tab's menu for a right-click on it, not for one on the title bar", async () => {
+  const { app } = await openChatWithFileLink();
+  await using _app = app;
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`*[${TABS_CHAT}]`]));
+  const tab = tabsOf(group(0)).querySelector<HTMLElement>('[role="tab"]')!;
+  await userEvent.click(tab);
+  tab.focus();
+  // As Windows sends it: to what has the focus, with no press on the tab.
+  const strayed = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: -1 });
+  await act(() => void tab.dispatchEvent(strayed));
+  expect(strayed.defaultPrevented).toBe(true);
+  expect(page.getByText("Close others").query()).toBeNull();
+  await userEvent.click(tab, { button: "right" });
+  await expect.element(page.getByText("Close others")).toBeVisible();
+});
+
 it("closes the other tabs of a group from a tab's menu after asking once", async () => {
   const { app, threadRef } = await openChatWithFileLink();
   await using _app = app;
