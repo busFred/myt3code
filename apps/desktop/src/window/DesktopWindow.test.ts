@@ -191,6 +191,7 @@ function makeFakeBrowserWindow() {
     setFullScreen: window.setFullScreen,
     setOpacity: window.setOpacity,
     webContentsListeners,
+    webContentsOn: webContents.on,
     webContentsOnce: webContents.once,
     windowListeners,
   };
@@ -1354,6 +1355,67 @@ describe("DesktopWindow", () => {
         assert.deepEqual(fakeWindow.send.mock.calls, [
           [QUIT_SHORTCUT_CHANNEL, { state: "down", mode: "hold" }],
         ]);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+
+  it.effect("opens a menu in the app's windows only where there is something for it", () =>
+    Effect.gen(function* () {
+      const fakeWindow = makeFakeBrowserWindow();
+      const popups: Array<ReadonlyArray<string | undefined>> = [];
+      const layer = layerTest({
+        window: fakeWindow.window,
+        createCount: yield* Ref.make(0),
+        mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+        onPopupTemplate: ({ template }) =>
+          Effect.sync(() => void popups.push(template.map(({ label, type }) => label ?? type))),
+      });
+
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        const guest = makeFakeBrowserWindow();
+        // The fake keeps one listener for each event; attaching a page has several.
+        for (const [name, listener] of fakeWindow.webContentsOn.mock.calls)
+          if (name === "did-attach-webview") listener({}, guest.window.webContents);
+
+        const rightClick = (
+          contents: ReturnType<typeof makeFakeBrowserWindow>,
+          params: Partial<Electron.ContextMenuParams>,
+        ) => {
+          popups.length = 0;
+          contents.webContentsListeners.get("context-menu")?.(
+            { preventDefault: vi.fn() },
+            {
+              x: 50,
+              y: 50,
+              isEditable: false,
+              selectionText: "",
+              selectionRect: { x: 0, y: 0, width: 0, height: 0 },
+              misspelledWord: "",
+              dictionarySuggestions: [],
+              linkURL: "",
+              mediaType: "none",
+              editFlags: { canCut: true, canCopy: true, canPaste: true, canSelectAll: true },
+              ...params,
+            },
+          );
+          return [...popups];
+        };
+        const selected = {
+          selectionText: "some text",
+          selectionRect: { x: 10, y: 40, width: 100, height: 20 },
+        };
+        const all = ["Cut", "Copy", "Paste", "Select All"];
+
+        assert.deepEqual(rightClick(fakeWindow, {}), []);
+        assert.deepEqual(rightClick(fakeWindow, selected), [["Copy"]]);
+        assert.deepEqual(rightClick(fakeWindow, { ...selected, y: 300 }), []);
+        assert.deepEqual(rightClick(fakeWindow, { isEditable: true }), [all]);
+        assert.deepEqual(rightClick(fakeWindow, { linkURL: "https://example.com/" }), [
+          ["Copy Link"],
+        ]);
+        assert.deepEqual(rightClick(guest, {}), [["Reload", "separator", ...all]]);
       }).pipe(Effect.provide(layer));
     }),
   );

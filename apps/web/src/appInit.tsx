@@ -89,6 +89,7 @@ import { installSettingsNavigation } from "./settingsWindow/openSettings";
 import { isLimitsWindowPath } from "./limitsWindow/openLimits";
 import { isOwnWindowPage } from "./ownWindowPage";
 import { loadVscodeLayout } from "./vscodeLayout";
+import { keepSelectAllInFields } from "./lib/selectAll";
 
 /** Writes appearance settings onto the document, touching only the groups that changed. */
 function startClientAppearance(router: AppRouter): void {
@@ -329,6 +330,7 @@ export function startAppServices(): AppRouter {
   syncDocumentPinchZoomAttribute();
   installDesktopPasteAsText(window.desktopBridge, window);
   guardDomAgainstPageTranslation();
+  keepSelectAllInFields();
   installSettingsNavigation(router);
 
   startClientAppearance(router);

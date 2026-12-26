@@ -81,6 +81,28 @@ const WINDOWS_TITLEBAR_HEIGHT = 40;
 /** The title bar the settings and limits pages draw themselves, in apps/web/src. */
 const PAGE_WINDOW_TITLEBAR_HEIGHT = 36;
 
+type EditMenuEntry = "cut" | "copy" | "paste" | "selectAll";
+
+/**
+ * A page in the built-in browser keeps the whole menu. The app's own windows offer only what fits
+ * the spot, since "Select All" outside a field takes the text of the whole window.
+ */
+function editMenuEntries(
+  params: Electron.ContextMenuParams,
+  isBrowserContents: boolean,
+): ReadonlyArray<EditMenuEntry> {
+  if (isBrowserContents || params.isEditable) return ["cut", "copy", "paste", "selectAll"];
+  // Chromium reports the selection of the frame, also for a click far away from it.
+  const { x, y, width, height } = params.selectionRect;
+  const onSelection =
+    params.selectionText.trim() !== "" &&
+    params.x >= x &&
+    params.x <= x + width &&
+    params.y >= y &&
+    params.y <= y + height;
+  return onSelection ? ["copy"] : [];
+}
+
 class ContextMenuImageCopyError extends Schema.TaggedError<ContextMenuImageCopyError>()(
   "ContextMenuImageCopyError",
   { cause: Schema.Defect() },
@@ -948,6 +970,7 @@ export const make = Effect.gen(function* () {
         // Right-clicking a guest may leave native editing roles targeting the host renderer.
         contents.focus();
 
+        const entries = editMenuEntries(params, isBrowserContents);
         const menuTemplate: Electron.MenuItemConstructorOptions[] = [];
 
         if (isBrowserContents) {
@@ -1020,28 +1043,31 @@ export const make = Effect.gen(function* () {
           menuTemplate.push({ type: "separator" });
         }
 
-        menuTemplate.push(
-          {
+        const editItems: Record<EditMenuEntry, Electron.MenuItemConstructorOptions> = {
+          cut: {
             role: "cut",
             label: m(msg({ context: "Edit menu item" })`Cut`),
             enabled: params.editFlags.canCut,
           },
-          {
+          copy: {
             role: "copy",
             label: m(msg({ context: "Edit menu item" })`Copy`),
             enabled: params.editFlags.canCopy,
           },
-          {
+          paste: {
             role: "paste",
             label: m(msg({ context: "Edit menu item" })`Paste`),
             enabled: params.editFlags.canPaste,
           },
-          {
+          selectAll: {
             role: "selectAll",
             label: m(msg({ context: "Edit menu item" })`Select All`),
             enabled: params.editFlags.canSelectAll,
           },
-        );
+        };
+        menuTemplate.push(...entries.map((entry) => editItems[entry]));
+        if (menuTemplate.at(-1)?.type === "separator") menuTemplate.pop();
+        if (menuTemplate.length === 0) return;
 
         void runPromise(
           electronMenu.popupTemplate({

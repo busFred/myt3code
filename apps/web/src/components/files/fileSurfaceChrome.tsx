@@ -7,7 +7,6 @@ import {
 } from "react";
 import { readFilePreviewSize } from "@t3tools/client-runtime/file-preview";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
-import { resolveEventKeys } from "@t3tools/shared/keybindingMatching";
 import { T, useGT, useMessages } from "gt-react";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { Spinner } from "~/components/ui/spinner";
@@ -15,9 +14,10 @@ import { Button } from "~/components/ui/button";
 import { Toggle } from "~/components/ui/toggle";
 import diffThemeCss from "~/lib/diffTheme.css?inline";
 import { isElementOfAnyWindow } from "~/lib/ownerWindow";
-import { cn, isMacPlatform } from "~/lib/utils";
+import { cn } from "~/lib/utils";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { ToolbarMenuContext, ToolbarMenuRow } from "~/components/ToolbarOverflow";
+import { isSelectAllKey } from "~/lib/selectAll";
 import fileLinkRevealCss from "./fileLinkReveal.css?inline";
 
 export const FILE_SURFACE_SUBHEADER_CLASS =
@@ -172,14 +172,10 @@ export function FileSurfaceFailure(props: {
 }
 
 export function isScopedSelectAllEvent(event: ReactKeyboardEvent<HTMLElement>) {
-  if (event.defaultPrevented || event.nativeEvent.isComposing) return false;
-  const mac = isMacPlatform(navigator.platform);
+  if (event.defaultPrevented) return false;
   // React bubbles keys from portaled children (the image dialog) through this surface.
   return (
-    (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) &&
-    !event.shiftKey &&
-    !event.altKey &&
-    resolveEventKeys(event).has("a") &&
+    isSelectAllKey(event.nativeEvent) &&
     isElementOfAnyWindow(event.target) &&
     event.currentTarget.contains(event.target)
   );

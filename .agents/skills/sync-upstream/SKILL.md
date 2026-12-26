@@ -391,6 +391,16 @@ grep -n 'isOverNewWindowSpot\|newWindowSpot' apps/web/src/components/chat/thread
 grep -c 'tabDrag(view' apps/web/src/components/chat/threadContextDrag.ts
 ```
 
+**A right-click opens a menu only where there is something for it.** In the app's own windows: a text
+field (spelling, Cut, Copy, Paste, Select All), selected text (Copy), a link, an e-mail address or a
+picture. Pages in the built-in browser keep the full menu. Ctrl/Cmd+A outside a field, terminal or file
+never selects the text of the whole window. Expect passing tests and one line:
+
+```bash
+vp test run apps/desktop/src/window/DesktopWindow.test.ts -t 'only where there is something for it'
+grep -n 'keepSelectAllInFields();' apps/web/src/appInit.tsx
+```
+
 **No tab disappears:** when a split half has no room, its tabs stay in the strip of the shown half.
 **Lists, tabs and headers never select text**, and full screen leaves no room for window buttons.
 Expect two uses, one rule and two lines:
