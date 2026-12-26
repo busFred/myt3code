@@ -159,7 +159,7 @@ function WorkspaceRow({
     const clicked = await readLocalApi()?.contextMenu.show(
       [
         { id: "open", label: gt({ context: "verb, open the workspace" })`Open` },
-        { id: "edit", label: gt`Edit name and projects…` },
+        { id: "edit", label: gt`Edit` },
         { id: "delete", label: gt`Delete workspace`, separatorBefore: true, destructive: true },
       ],
       { x: event.clientX, y: event.clientY },
