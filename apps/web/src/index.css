@@ -3074,6 +3074,11 @@ code {
   outline: none;
 }
 
+/* As high without the system's buttons, in full screen, as with them. macOS places its own. */
+.electron:not(.electron-macos)[data-layout-mode="vscode"] {
+  --workspace-topbar-height: max(40px, env(titlebar-area-height, 40px));
+}
+
 /* The editor-style workspace uses flat, edge-to-edge chrome. */
 :root[data-layout-mode="vscode"] {
   --roundness: 0;
@@ -3107,6 +3112,10 @@ code {
   [data-chat-pane-tab-bar] {
     gap: 0;
     padding-inline: 0;
+  }
+
+  [data-chat-pane-title-bar] [data-chat-pane-tabs] {
+    border-inline-start: 1px solid var(--border);
   }
 
   [data-chat-pane-tabs] {

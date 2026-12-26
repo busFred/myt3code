@@ -32,6 +32,8 @@ A session can have more sections beside **Side chats** and **Subagents**, such a
 
 Click a chat to preview it. The next preview replaces the italic tab. Double-click the row or tab, or send a message, to keep it. Double-click a tab you already keep to give its group most of the window; double-click again to share the space evenly. Ctrl-click (Command-click on macOS) or middle-click to open a tab and keep it immediately.
 
+The tabs are in the title bar, over the session list too. Groups side by side each have theirs over themselves, and a group below another one keeps its own row. Drag the window by the free room beside the tabs; a double-click there maximizes it.
+
 Choose **+** in a group's tab bar to open a tool or a new chat in that group. A tool belongs to the group's current chat; hover over its tab to see which one. An empty group lists the same choices. Closing a chat leaves its tools open.
 
 A thread has the same menu wherever you right-click it: in the sessions list, on its tab, or on its header. To cite selected text or ask about it in a side chat, right-click the selection.
@@ -52,7 +54,7 @@ In the desktop app, drag a tab onto **New window**, which shows at the bottom of
 
 ### Workspace windows
 
-A workspace has a window of its own, with a session list and tabs. A session can be open there and in the main window at once: both show the same messages and unsent text.
+A workspace has a window of its own, with its name before the tabs, and a session list. A session can be open there and in the main window at once: both show the same messages and unsent text.
 
 - Make one with **＋** in the **Workspaces** tab of the session list. Tick its projects: a project is one row, and ticking it covers its copies on all your machines, also ones you add later. Two different repositories with the same name show their owner.
 - Tick **No project**, the last row, for every session without a project, on all your machines and also later ones. Without it, such a session joins only when you add it or start it in the workspace's window.

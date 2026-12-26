@@ -171,6 +171,12 @@ below. The traps:
 - What a workspace holds goes by `workspaceMembership`, not by a project's key: `matchProjectsByName` also
   joins a copy without a repository, such as one whose folder is gone, by its name. The session list
   groups by the same rule, but leaves apart what the user separated. Entries keep their old form, which older versions read.
+- The tabs of the groups at the top edge are drawn into the title bar
+  ([`ChatPaneTitleBar.tsx`](../../apps/web/src/components/ChatPaneTitleBar.tsx)), so they are not
+  inside their `[data-chat-pane]`: find them by `[data-chat-pane-tab-bar="<group id>"]`. Their place
+  counts from the window's right edge, so the session list moves none of them.
+- The desktop app reserves 40 px for the system's window buttons in this layout and 52 px in the
+  other one (`titleBarHeight` in `DesktopWindow.ts`), and hears of a change with the saved settings.
 - A group's id names its window (`paneWindowId`). An action that takes a group needs no window, and
   one without a group has to say which window it means: the main one, or `paneWindowInUse()`.
 - The URL is the main window's alone. A route to a chat that another window has shows it there and

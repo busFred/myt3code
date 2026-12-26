@@ -115,7 +115,6 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { APP_DISPLAY_NAME } from "../branding";
 import { WorkspaceFrame } from "../workspaces/WorkspaceFrame";
 import { WorkspaceWindowContext } from "../workspaces/windows";
-import { isElectron } from "../env";
 import { showLinkedCitation } from "../lib/assistantCitationNavigation";
 import { observeResize } from "../lib/observeResize";
 import { useOwnerWindow } from "../lib/ownerWindow";
@@ -161,10 +160,16 @@ import {
 import { ensurePierreIconSprite } from "../pierre-icons";
 import { startPaneWindows } from "../paneWindows";
 import type { AppRouter } from "../router";
-import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "../workspaceTitlebar";
 import { adoptSavedPanels, writeShownTabs } from "../toolTabBridge";
 import { recallCheckoutIsRepo } from "./ChatView.logic";
-import { ChatPaneSlots, ChatPaneTitleBarSlot, EMPTY_CHAT_PANE_ATOM } from "./ChatPaneTitleBar";
+import {
+  ChatPaneSlots,
+  ChatPaneTitleBarSlot,
+  EMPTY_CHAT_PANE_ATOM,
+  ChatPaneTabsSlot,
+  ChatPaneTitleBar,
+  titleBarStripStyle,
+} from "./ChatPaneTitleBar";
 import { addBrowserSurface } from "./preview/addBrowserSurface";
 import {
   floatPanelSurfaceOnClose,
@@ -918,6 +923,7 @@ function PaneGroup({
   menuOpen,
   onMenuOpenChange,
   style,
+  titleBarStyle,
 }: {
   pane: ChatPane;
   panes: readonly ChatPane[];
@@ -935,6 +941,8 @@ function PaneGroup({
   menuOpen: boolean;
   onMenuOpenChange: (open: boolean) => void;
   style: CSSProperties;
+  /** The place of its tabs in the title bar. Null for a group below another one. */
+  titleBarStyle: CSSProperties | null;
 }) {
   const gt = useGT();
   const router = useRouter();
@@ -1020,6 +1028,111 @@ function PaneGroup({
       </MenuPopup>
     </Menu>
   );
+  const titleBar = use(ChatPaneTabsSlot);
+  const inTitleBar = titleBar !== null && titleBarStyle !== null;
+  const tabBar = (
+    <div
+      data-chat-pane-tab-bar={pane.id}
+      className={cn(
+        "flex min-w-0 items-center gap-0.5 px-1.5",
+        inTitleBar ? "absolute inset-y-0" : "h-[2.1875rem] shrink-0 border-b border-border",
+      )}
+      style={inTitleBar ? titleBarStyle : undefined}
+      inert={background}
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) focus();
+      }}
+    >
+      <div
+        ref={tabStrip}
+        data-chat-pane-tabs=""
+        data-drag-region-clipped-no-drag=""
+        className="flex min-w-0 gap-0.5 self-end overflow-x-auto [scrollbar-width:none]"
+      >
+        <WaitingTabMark pane={pane} end={false} />
+        {withoutRoom ? <OtherPaneTabs panes={panes.slice(0, place)} before /> : null}
+        <div
+          role="tablist"
+          aria-label={gt`Open tabs`}
+          className="flex shrink-0 gap-0.5"
+          onKeyDown={(event) => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            if (
+              !(event.target instanceof HTMLElement) ||
+              event.target.getAttribute("role") !== "tab"
+            )
+              return;
+            const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+            const { tabs } = pane;
+            const index = tabs.findIndex((tab) => chatTabKey(tab) === pane.activeTabKey);
+            const next =
+              event.key === "Home"
+                ? 0
+                : event.key === "End"
+                  ? tabs.length - 1
+                  : direction
+                    ? (index + direction + tabs.length) % tabs.length
+                    : -1;
+            const tab = tabs[next];
+            if (tab === undefined) return;
+            event.preventDefault();
+            event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+            void showPaneTab(router, tab, { moveKeyboard: false });
+          }}
+        >
+          {pane.tabs.map((tab) =>
+            tab.kind === "tool" ? (
+              <ToolPaneTab
+                key={chatTabKey(tab)}
+                pane={pane}
+                tab={tab}
+                lastChatThreadKey={lastChatThreadKey}
+              />
+            ) : (
+              <ChatPaneTab key={chatTabKey(tab)} pane={pane} tab={tab} />
+            ),
+          )}
+        </div>
+        {withoutRoom ? <OtherPaneTabs panes={panes.slice(place + 1)} before={false} /> : null}
+        <WaitingTabMark pane={pane} end />
+      </div>
+      <Menu open={menuOpen} onOpenChange={onMenuOpenChange}>
+        <SharedTooltipTrigger
+          render={
+            <MenuTrigger
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  className="shrink-0 [-webkit-app-region:no-drag]"
+                  aria-label={gt`Open in this group`}
+                />
+              }
+            />
+          }
+          label={
+            newTabShortcut
+              ? gt`Open in this group (${{ shortcut: newTabShortcut }})`
+              : gt`Open in this group`
+          }
+          side="bottom"
+          disabled={menuOpen}
+        >
+          <PlusIcon />
+        </SharedTooltipTrigger>
+        {menuOpen ? (
+          <ToolLauncherMenu
+            paneId={pane.id}
+            owner={owner}
+            onClose={() => onMenuOpenChange(false)}
+          />
+        ) : null}
+      </Menu>
+      {/* However many tabs there are, some of the bar stays free to drag the window by. */}
+      <span aria-hidden className={cn("flex-1 self-stretch", inTitleBar && "min-w-8")} />
+      <div className="shrink-0 [-webkit-app-region:no-drag]">{actions}</div>
+    </div>
+  );
   return (
     <section
       data-chat-pane={pane.id}
@@ -1032,99 +1145,7 @@ function PaneGroup({
       )}
     >
       <ChatPaneTabSwitcher pane={pane} enabled={focused && !background} />
-      <div
-        data-chat-pane-tab-bar=""
-        className="flex h-[2.1875rem] min-w-0 shrink-0 items-center gap-0.5 border-b border-border px-1.5"
-        onPointerDown={(event) => {
-          if (event.target === event.currentTarget) focus();
-        }}
-      >
-        <div
-          ref={tabStrip}
-          data-chat-pane-tabs=""
-          className="flex min-w-0 gap-0.5 self-end overflow-x-auto [scrollbar-width:none]"
-        >
-          <WaitingTabMark pane={pane} end={false} />
-          {withoutRoom ? <OtherPaneTabs panes={panes.slice(0, place)} before /> : null}
-          <div
-            role="tablist"
-            aria-label={gt`Open tabs`}
-            className="flex shrink-0 gap-0.5"
-            onKeyDown={(event) => {
-              if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-              if (
-                !(event.target instanceof HTMLElement) ||
-                event.target.getAttribute("role") !== "tab"
-              )
-                return;
-              const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-              const { tabs } = pane;
-              const index = tabs.findIndex((tab) => chatTabKey(tab) === pane.activeTabKey);
-              const next =
-                event.key === "Home"
-                  ? 0
-                  : event.key === "End"
-                    ? tabs.length - 1
-                    : direction
-                      ? (index + direction + tabs.length) % tabs.length
-                      : -1;
-              const tab = tabs[next];
-              if (tab === undefined) return;
-              event.preventDefault();
-              event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
-              void showPaneTab(router, tab, { moveKeyboard: false });
-            }}
-          >
-            {pane.tabs.map((tab) =>
-              tab.kind === "tool" ? (
-                <ToolPaneTab
-                  key={chatTabKey(tab)}
-                  pane={pane}
-                  tab={tab}
-                  lastChatThreadKey={lastChatThreadKey}
-                />
-              ) : (
-                <ChatPaneTab key={chatTabKey(tab)} pane={pane} tab={tab} />
-              ),
-            )}
-          </div>
-          {withoutRoom ? <OtherPaneTabs panes={panes.slice(place + 1)} before={false} /> : null}
-          <WaitingTabMark pane={pane} end />
-        </div>
-        <Menu open={menuOpen} onOpenChange={onMenuOpenChange}>
-          <SharedTooltipTrigger
-            render={
-              <MenuTrigger
-                render={
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    className="shrink-0"
-                    aria-label={gt`Open in this group`}
-                  />
-                }
-              />
-            }
-            label={
-              newTabShortcut
-                ? gt`Open in this group (${{ shortcut: newTabShortcut }})`
-                : gt`Open in this group`
-            }
-            side="bottom"
-            disabled={menuOpen}
-          >
-            <PlusIcon />
-          </SharedTooltipTrigger>
-          {menuOpen ? (
-            <ToolLauncherMenu
-              paneId={pane.id}
-              owner={owner}
-              onClose={() => onMenuOpenChange(false)}
-            />
-          ) : null}
-        </Menu>
-        <div className="ms-auto shrink-0">{actions}</div>
-      </div>
+      {inTitleBar ? createPortal(tabBar, titleBar) : tabBar}
       <div
         className="flex min-h-0 flex-1 overflow-hidden rounded-b-lg"
         onPointerDownCapture={(event) => focus(event.currentTarget)}
@@ -1269,6 +1290,14 @@ function PaneSplitter({
           [element.dataset.chatPane ?? element.dataset.chatPaneDivider, element] as const,
       ),
     );
+    const strips = new Map(
+      Array.from(
+        grid.ownerDocument.querySelectorAll<HTMLElement>(
+          "[data-chat-pane-title-bar] [data-chat-pane-tab-bar]",
+        ),
+        (strip) => [strip.dataset.chatPaneTabBar, strip] as const,
+      ),
+    );
     return {
       width: current,
       edge: horizontal ? "right" : "bottom",
@@ -1276,14 +1305,17 @@ function PaneSplitter({
       resize: (pixels) => {
         const root = resizeChatPanes(layout, split, sizesFor(pixels)).root!;
         const { groups, dividers } = chatPaneGeometry(root, size);
-        for (const { pane, rect } of groups) setPaneDragRect(elements.get(String(pane.id)), rect);
+        for (const { pane, rect } of groups) {
+          setPaneDragRect(elements.get(String(pane.id)), rect);
+          setPaneDragRect(strips.get(String(pane.id)), rect);
+        }
         for (const { path, index, rect } of dividers) {
           setPaneDragRect(elements.get(`${path}:${index}`), rect);
         }
         return pixels;
       },
       cleanup: () => {
-        for (const element of elements.values()) setPaneDragRect(element);
+        for (const element of [...elements.values(), ...strips.values()]) setPaneDragRect(element);
       },
       finish: (pixels, moved) => {
         if (moved) resize(pixels);
@@ -1491,6 +1523,7 @@ export function PaneWindow({
     };
   }, [m, popups, router, view]);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null);
   const stored = useChatPaneStore((state) => windowPaneLayout(state, windowId));
   const workspaceId = useChatPaneStore((state) => paneWindowSpace(state, windowId));
   const isHome = useChatPaneStore(
@@ -1544,19 +1577,12 @@ export function PaneWindow({
       <WorkspaceWindowContext value={workspaceId}>
         <div className="contents" inert={inert}>
           {named ? tab ? <PaneWindowTitle tab={tab} /> : <title>{APP_DISPLAY_NAME}</title> : null}
-          <header
-            data-chat-pane-title-bar=""
-            className={cn(
-              "drag-region flex h-(--workspace-topbar-height) shrink-0 items-center justify-between gap-2 bg-(--app-chrome-background) px-3 text-sm select-none",
-              isElectron && "wco:pr-(--workspace-native-controls-inset)",
-              COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS,
-            )}
-          >
-            <span className="min-w-0 truncate font-medium">{announcement}</span>
-            <div ref={setSlot} className="flex h-full shrink-0" />
-          </header>
+          <div className="sr-only">{announcement}</div>
+          <ChatPaneTitleBar controlsRef={setSlot} tabsRef={setTabsSlot} hasSidebar={false} />
           <ChatPaneTitleBarSlot value={slot}>
-            <ComposerHandleContext value={composerRef}>{grid}</ComposerHandleContext>
+            <ChatPaneTabsSlot value={tabsSlot}>
+              <ComposerHandleContext value={composerRef}>{grid}</ComposerHandleContext>
+            </ChatPaneTabsSlot>
           </ChatPaneTitleBarSlot>
         </div>
       </WorkspaceWindowContext>
@@ -1847,6 +1873,15 @@ function PaneGrid({
                 menuOpen={menuPaneId === pane.id}
                 onMenuOpenChange={(open) => setMenuPaneId(open ? pane.id : null)}
                 style={singleGroup ? { inset: 0 } : paneRectStyle(rect)}
+                titleBarStyle={
+                  singleGroup
+                    ? focused
+                      ? titleBarStripStyle({ x: 0, width: size.width }, size.width)
+                      : null
+                    : rect.y === 0
+                      ? titleBarStripStyle(rect, size.width)
+                      : null
+                }
               />
             );
           })}

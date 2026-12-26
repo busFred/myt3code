@@ -198,10 +198,17 @@ function findDropTarget(
   const composerDrop = composer
     ? { composer, marker: { element: composer, attribute: DROP_OVER_ATTRIBUTE, value: "true" } }
     : null;
-  const pane = onPane ? element?.closest<HTMLElement>("[data-chat-pane]") : null;
+  // The tabs of a group at the top edge are in the title bar, outside of it.
+  const tabBar = composer ? null : element?.closest<HTMLElement>("[data-chat-pane-tab-bar]");
+  const pane = !onPane
+    ? null
+    : tabBar
+      ? point.view.document.querySelector<HTMLElement>(
+          `[data-chat-pane="${tabBar.dataset.chatPaneTabBar}"]`,
+        )
+      : element?.closest<HTMLElement>("[data-chat-pane]");
   if (!pane || pane.closest("[inert]")) return composerDrop;
   const paneId = Number(pane.dataset.chatPane);
-  const tabBar = composer ? null : element?.closest("[data-chat-pane-tab-bar]");
   if (tabBar) {
     const tabs = Array.from(tabBar.querySelectorAll<HTMLElement>("[data-chat-pane-tab]"));
     const rtl = getComputedStyle(tabBar).direction === "rtl";

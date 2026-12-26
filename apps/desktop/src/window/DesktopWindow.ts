@@ -78,7 +78,7 @@ import {
 } from "./SettingsWindow.ts";
 import { canPrepareWindows } from "./preparedWindows.ts";
 
-const WINDOWS_TITLEBAR_HEIGHT = 40;
+const LOW_TITLEBAR_HEIGHT = 40;
 /** The title bar the settings and limits pages draw themselves, in apps/web/src. */
 const PAGE_WINDOW_TITLEBAR_HEIGHT = 36;
 /** By then the app has started, and its servers have answered. */
@@ -555,9 +555,14 @@ function windowPositionsKnown(platform: NodeJS.Platform): boolean {
   );
 }
 
+const titleBarHeight = (platform: NodeJS.Platform, low: boolean) =>
+  platform === "win32" || low ? LOW_TITLEBAR_HEIGHT : WORKSPACE_TOPBAR_HEIGHT;
+
 function getWindowTitleBarOptions(
   shouldUseDarkColors: boolean,
   platform: NodeJS.Platform,
+  /** The VS Code-like layout: its title bar is one row with the tabs. */
+  low: boolean,
 ): WindowTitleBarOptions {
   if (platform === "darwin") {
     return {
@@ -573,7 +578,7 @@ function getWindowTitleBarOptions(
     titleBarStyle: "hidden",
     titleBarOverlay: {
       color: TITLEBAR_COLOR,
-      height: platform === "win32" ? WINDOWS_TITLEBAR_HEIGHT : WORKSPACE_TOPBAR_HEIGHT,
+      height: titleBarHeight(platform, low),
       symbolColor: shouldUseDarkColors ? TITLEBAR_DARK_SYMBOL_COLOR : TITLEBAR_LIGHT_SYMBOL_COLOR,
     },
   };
@@ -584,6 +589,7 @@ function syncWindowAppearance(
   hasTitleBarOverlay: boolean,
   shouldUseDarkColors: boolean,
   platform: NodeJS.Platform,
+  low: boolean,
 ): Effect.Effect<void> {
   return Effect.sync(() => {
     if (window.isDestroyed()) {
@@ -591,7 +597,7 @@ function syncWindowAppearance(
     }
 
     window.setBackgroundColor(getInitialWindowBackgroundColor(shouldUseDarkColors));
-    const { titleBarOverlay } = getWindowTitleBarOptions(shouldUseDarkColors, platform);
+    const { titleBarOverlay } = getWindowTitleBarOptions(shouldUseDarkColors, platform, low);
     if (hasTitleBarOverlay && typeof titleBarOverlay === "object") {
       window.setTitleBarOverlay(titleBarOverlay);
     }
@@ -729,6 +735,14 @@ export const make = Effect.gen(function* () {
   const threadPopouts = new Map<string, Electron.BrowserWindow>();
   // The theme as of the last sync, for the title bar of a pop-out opened after it.
   let shouldUseDarkColors = false;
+  let lowTitleBar = false;
+  const readLayout = clientSettings.get.pipe(
+    Effect.map((settings) => Option.getOrNull(settings)?.layoutMode === "vscode"),
+    Effect.orElseSucceed(() => false),
+    Effect.map((low) => {
+      lowTitleBar = low;
+    }),
+  );
   const pageWebContentsIds = new Set<number>();
   // Links, context menu and quit shortcut of another window with the app's page, as the main
   // window has them.
@@ -783,6 +797,7 @@ export const make = Effect.gen(function* () {
     const iconPaths = yield* assets.iconPaths;
     const iconOption = getIconOption(iconPaths, environment.platform);
     shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
+    yield* readLayout;
     const persistedSettings = yield* desktopSettings.get;
     const persistedBounds = persistedSettings.mainWindowBounds;
     const displayBoundsResult = yield* Effect.sync(() => {
@@ -817,7 +832,7 @@ export const make = Effect.gen(function* () {
       backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
       ...iconOption,
       title: environment.displayName,
-      ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
+      ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform, lowTitleBar),
       webPreferences: {
         preload: environment.preloadPath,
         scrollBounce: true,
@@ -1129,7 +1144,7 @@ export const make = Effect.gen(function* () {
           backgroundColor: window.getBackgroundColor(),
           ...iconOption,
           // The chat draws its own header, like the main window.
-          ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
+          ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform, lowTitleBar),
         },
       };
     });
@@ -1305,10 +1320,7 @@ export const make = Effect.gen(function* () {
             Electron.Menu.getApplicationMenu()?.popup({
               window,
               x: 0,
-              y:
-                environment.platform === "win32"
-                  ? WINDOWS_TITLEBAR_HEIGHT
-                  : WORKSPACE_TOPBAR_HEIGHT,
+              y: titleBarHeight(environment.platform, lowTitleBar),
             });
           });
     if (altMenuTap) {
@@ -1841,7 +1853,7 @@ export const make = Effect.gen(function* () {
             backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
             ...getIconOption(yield* assets.iconPaths, environment.platform),
             title: page.title(),
-            ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform),
+            ...getWindowTitleBarOptions(shouldUseDarkColors, environment.platform, lowTitleBar),
             webPreferences: {
               preload: environment.preloadPath,
               contextIsolation: true,
@@ -2099,9 +2111,16 @@ export const make = Effect.gen(function* () {
       else webContents.toggleDevTools();
     }),
     syncAppearance: Effect.gen(function* () {
+      yield* readLayout;
       shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
       yield* electronWindow.syncAllAppearance((window, { titleBarOverlay }) =>
-        syncWindowAppearance(window, titleBarOverlay, shouldUseDarkColors, environment.platform),
+        syncWindowAppearance(
+          window,
+          titleBarOverlay,
+          shouldUseDarkColors,
+          environment.platform,
+          lowTitleBar,
+        ),
       );
       if (environment.platform !== "darwin") {
         for (const window of [yield* electronWindow.settings, yield* electronWindow.limits]) {
@@ -2112,7 +2131,13 @@ export const make = Effect.gen(function* () {
       }
       // Chromium makes a pop-out's window, so ElectronWindow does not know it has an overlay.
       for (const popout of threadPopouts.values()) {
-        yield* syncWindowAppearance(popout, true, shouldUseDarkColors, environment.platform);
+        yield* syncWindowAppearance(
+          popout,
+          true,
+          shouldUseDarkColors,
+          environment.platform,
+          lowTitleBar,
+        );
       }
     }).pipe(Effect.withSpan("desktop.window.syncAppearance")),
   });

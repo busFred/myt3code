@@ -1710,7 +1710,7 @@ it("draws a file, a diff and a terminal of a thread whose chat is not mounted", 
  */
 const shownGroups = (doc: Document = document) =>
   Array.from(doc.querySelectorAll<HTMLElement>("[data-chat-pane]"), (group) => {
-    const tabs = Array.from(group.querySelectorAll('[role="tab"]'), (tab) => {
+    const tabs = Array.from(tabsOf(group).querySelectorAll('[role="tab"]'), (tab) => {
       const shown = tab.cloneNode(true) as Element;
       // A project's initials are its icon.
       for (const icon of shown.querySelectorAll('[aria-hidden="true"]')) icon.remove();
@@ -1720,6 +1720,11 @@ const shownGroups = (doc: Document = document) =>
     return `${group.dataset.chatPaneFocused === "true" ? "*" : ""}${tabs.join(" ")}`;
   });
 const group = (index: number) => document.querySelectorAll<HTMLElement>("[data-chat-pane]")[index]!;
+/** A group's tabs, which are in the title bar for a group at the top edge. */
+const tabsOf = (group: HTMLElement) =>
+  group.ownerDocument.querySelector<HTMLElement>(
+    `[data-chat-pane-tab-bar="${group.dataset.chatPane}"]`,
+  )!;
 
 const TABS_CHAT = "Thread thread-tabs";
 
@@ -1867,7 +1872,7 @@ it("closes the other tabs of a group from a tab's menu after asking once", async
     FIRST_DRAW,
   );
   const closeOthers = async () => {
-    group(1).querySelector<HTMLElement>('[role="tab"]')!.focus();
+    tabsOf(group(1)).querySelector<HTMLElement>('[role="tab"]')!.focus();
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
     await userEvent.click(page.getByText("Close others"));
   };

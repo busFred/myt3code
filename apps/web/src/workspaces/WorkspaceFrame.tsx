@@ -2,10 +2,13 @@ import { useGT } from "gt-react";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 
 import { APP_BASE_NAME } from "../branding";
-import { ChatPaneTitleBar, ChatPaneTitleBarSlot } from "../components/ChatPaneTitleBar";
+import {
+  ChatPaneTabsSlot,
+  ChatPaneTitleBar,
+  ChatPaneTitleBarSlot,
+} from "../components/ChatPaneTitleBar";
 import ThreadSidebar from "../components/Sidebar";
 import type { SidebarRouteReveal } from "../components/sidebar/routeReveal";
-import { SidebarShortcutsSlot } from "../components/sidebar/SidebarSessionShortcuts";
 import {
   clampThreadSidebarWidth,
   resolveInitialThreadSidebarWidth,
@@ -64,7 +67,7 @@ export function WorkspaceFrame({
   const workspace = useWorkspace(workspaceId);
   const interfaceFontSize = useClientSettings((settings) => settings.fontSizeInterface);
   const [titleBarSlot, setTitleBarSlot] = useState<HTMLDivElement | null>(null);
-  const [shortcutsSlot, setShortcutsSlot] = useState<HTMLDivElement | null>(null);
+  const [tabsSlot, setTabsSlot] = useState<HTMLDivElement | null>(null);
   const [routeReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
     pendingKey: null,
@@ -88,38 +91,37 @@ export function WorkspaceFrame({
       <SidebarToggleKey />
       <ChatPaneTitleBar
         controlsRef={setTitleBarSlot}
-        shortcutsRef={setShortcutsSlot}
-        settingsOpen={false}
-        title={title}
+        tabsRef={setTabsSlot}
+        name={named ? workspace?.name : undefined}
       />
       <div className="relative flex min-h-0 flex-1 overflow-hidden bg-(--app-chrome-background)">
-        <SidebarShortcutsSlot value={shortcutsSlot}>
-          <WindowThreadContext value={{ target }}>
-            <Sidebar
-              side="left"
-              collapsible="offcanvas"
-              className="top-[calc(var(--workspace-topbar-height)+var(--workspace-controls-top))] h-auto"
-              data-app-sidebar=""
-              {...workspaceAreaProps("sidebar", 0, gt`Threads`)}
-              role="navigation"
-              aria-label={gt`Threads`}
-              resizable={{
-                collapseOnResize: true,
-                maxWidth,
-                minWidth,
-                shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
-                  nextWidth <= currentWidth ||
-                  wrapper.clientWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
-                onResize: setWidth,
-              }}
-            >
-              <ThreadSidebar routeReveal={routeReveal} />
-              <SidebarRail />
-            </Sidebar>
-          </WindowThreadContext>
-        </SidebarShortcutsSlot>
+        <WindowThreadContext value={{ target }}>
+          <Sidebar
+            side="left"
+            collapsible="offcanvas"
+            className="top-[calc(var(--workspace-topbar-height)+var(--workspace-controls-top))] h-auto"
+            data-app-sidebar=""
+            {...workspaceAreaProps("sidebar", 0, gt`Threads`)}
+            role="navigation"
+            aria-label={gt`Threads`}
+            resizable={{
+              collapseOnResize: true,
+              maxWidth,
+              minWidth,
+              shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
+                nextWidth <= currentWidth ||
+                wrapper.clientWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
+              onResize: setWidth,
+            }}
+          >
+            <ThreadSidebar routeReveal={routeReveal} />
+            <SidebarRail />
+          </Sidebar>
+        </WindowThreadContext>
         <ChatPaneTitleBarSlot value={titleBarSlot}>
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</main>
+          <ChatPaneTabsSlot value={tabsSlot}>
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</main>
+          </ChatPaneTabsSlot>
         </ChatPaneTitleBarSlot>
       </div>
     </SidebarProvider>

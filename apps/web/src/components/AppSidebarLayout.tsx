@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react";
 import { useLocation, useMatches, useRouter, type AnyRouter } from "@tanstack/react-router";
-
 import { moveWorkspaceFocus, workspaceAreaProps } from "../lib/workspaceFocus";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { isElectron } from "../env";
@@ -48,7 +47,6 @@ import { useVscodeLayout } from "../vscodeLayout";
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
-import { APP_BASE_NAME } from "../branding";
 import ThreadSidebar from "./Sidebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
@@ -450,7 +448,7 @@ export function AppSidebarLayout({
   const layout = useVscodeLayout(useLayoutMode() === "vscode" && showSidebar);
   const titleBar = layout !== null;
   const [titleBarSlot, setTitleBarSlot] = useState<HTMLDivElement | null>(null);
-  const [shortcutsSlot, setShortcutsSlot] = useState<HTMLDivElement | null>(null);
+  const [tabsSlot, setTabsSlot] = useState<HTMLDivElement | null>(null);
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
@@ -548,16 +546,13 @@ export function AppSidebarLayout({
           <>
             <layout.ChatPaneTitleBar
               controlsRef={setTitleBarSlot}
-              shortcutsRef={setShortcutsSlot}
+              tabsRef={setTabsSlot}
               settingsOpen={settingsOpen}
-              title={APP_BASE_NAME}
             />
             <div className="relative flex min-h-0 flex-1 overflow-hidden bg-(--app-chrome-background) [&>[data-slot=sidebar-inset]]:h-auto">
-              <layout.SidebarShortcutsSlot value={shortcutsSlot}>
-                {sidebar}
-              </layout.SidebarShortcutsSlot>
+              {sidebar}
               <layout.ChatPaneTitleBarSlot value={titleBarSlot}>
-                {children}
+                <layout.ChatPaneTabsSlot value={tabsSlot}>{children}</layout.ChatPaneTabsSlot>
               </layout.ChatPaneTitleBarSlot>
             </div>
           </>

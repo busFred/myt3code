@@ -295,6 +295,17 @@ vp test run apps/web/src/chatPaneLayout.logic.test.ts apps/web/src/toolTabBridge
 vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'opens tools as tabs beside the chat|gives a window its own tabs'
 ```
 
+**Tabs are in the title bar in the VS Code-like layout,** in one row of 40 px over the whole window, with
+the session list below it: the sidebar button, tabs, "+", and at the right the group's menu, search and the
+bottom panel. No name in the middle, no "New session", "New project" or clock there. Groups side by side each
+have their tabs over themselves; a lower group keeps its row. Some of the bar always stays free to drag the
+window by, and the session list never moves a tab. Expect one line and a passing test:
+
+```bash
+git grep -n 'createPortal(tabBar, titleBar)' -- apps/web/src/components/ChatPaneHost.tsx
+vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'opens tools as tabs beside the chat'
+```
+
 **Tabs in the VS Code-like layout** take their colors from the imported VS Code theme, also in what the
 theme leaves to VS Code. The tab of a chat that waits for the owner has the color and edge of its row in
 the list, by the same rule, in every window; one scrolled out of sight leaves a mark at the strip's end.
@@ -614,8 +625,8 @@ vp test run packages/shared/src/keybindingPresets.test.ts apps/server/src/keybin
 ```
 
 **Workspace windows:** a session can be open in the main window and in each workspace at once. In the
-VS Code-like layout the title bar and the taskbar say `T3 Code` in the main window, also without any
-workspace, and `<name> – T3 Code` in a workspace. New code
+VS Code-like layout the taskbar says `T3 Code` in the main window, also without any workspace, and
+`<name> – T3 Code` in a workspace, whose name also stands before its tabs. New code
 that asks for "the window of this thread" must say from which window. Expect passing tests, and only
 `chatPaneActions.ts` and `toolTabBridge.ts` for the second line:
 
