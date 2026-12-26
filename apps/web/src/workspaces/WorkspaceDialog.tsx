@@ -24,7 +24,7 @@ import { Input } from "../components/ui/input";
 import { cn } from "../lib/utils";
 import { useQuietThreadShells } from "../state/entities";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
-import { createWorkspace, editWorkspace } from "./data";
+import { createWorkspace, editWorkspace, useWorkspace } from "./data";
 import {
   addThreadChanges,
   projectChanges,
@@ -48,7 +48,7 @@ const threadKeyOf = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id"
 
 /** Makes a workspace, or changes the name, projects and single sessions of `workspace`. */
 export function WorkspaceDialog({
-  workspace,
+  workspace: opened,
   initialThreads = [],
   onClose,
   onCreated,
@@ -61,6 +61,8 @@ export function WorkspaceDialog({
 }) {
   const gt = useGT();
   const m = useMessages();
+  // As it is now: what was ticked or renamed elsewhere since it was opened must not be undone.
+  const workspace = useWorkspace(opened?.id ?? null) ?? opened;
   const { groups, projects, loadedMachines, machineLabel } = useSidebarWorkspaceProjects();
   const threads = useQuietThreadShells(false);
   const rows = projectRows(groups, projects, workspace ?? NO_PROJECTS);
