@@ -91,16 +91,7 @@ describe("DesktopUpdates", () => {
         assert.equal(withdrawn.status, "up-to-date");
         assert.isNull(withdrawn.availableVersion);
 
-        // A manual install only saves the track. There is no guarded reinstall or release floor.
-        yield* updates.setChannel("nightly");
-        const nightly = yield* nextPublishedState(() =>
-          harness.emit("update-available", { version: "1.2.4-nightly.20261213.1" }),
-        );
-        assert.equal(nightly.status, "manual");
-        assert.equal(nightly.channel, "nightly");
         assert.isFalse(harness.checkAllowedDowngrade.at(-1));
-        const none = yield* nextPublishedState(() => harness.emit("update-not-available", {}));
-        assert.equal(none.status, "up-to-date");
       }),
     ).pipe(Effect.provide(harness.layer));
   });
@@ -1279,7 +1270,7 @@ describe("DesktopUpdates", () => {
   });
 
   it.effect("persists channel changes through the settings service", () => {
-    const harness = makeHarness();
+    const harness = makeHarness({ appVersion: "1.2.4-nightly.20261027.1" });
 
     return Effect.scoped(
       Effect.gen(function* () {
@@ -1287,29 +1278,32 @@ describe("DesktopUpdates", () => {
         const updates = yield* DesktopUpdates.DesktopUpdates;
         yield* updates.configure;
 
-        const state = yield* updates.setChannel("nightly");
+        const state = yield* updates.setChannel("latest");
         const persistedSettings = yield* settings.get;
 
-        assert.equal(state.channel, "nightly");
-        assert.equal(persistedSettings.updateChannel, "nightly");
+        assert.equal(state.channel, "latest");
+        assert.equal(persistedSettings.updateChannel, "latest");
         assert.equal(persistedSettings.updateChannelConfiguredByUser, true);
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
   it.effect("offers older releases only to checks that leave the running build's track", () => {
-    const harness = makeHarness({ beforeSetUpdateChannel: Effect.void });
+    const harness = makeHarness({
+      appVersion: "1.2.4-nightly.20261027.1",
+      beforeSetUpdateChannel: Effect.void,
+    });
 
     return Effect.scoped(
       Effect.gen(function* () {
         const updates = yield* DesktopUpdates.DesktopUpdates;
         yield* updates.configure;
         const before = harness.checkAllowedDowngrade.length;
-        yield* updates.setChannel("nightly");
         yield* updates.setChannel("latest");
+        yield* updates.setChannel("nightly");
         yield* updates.check("remote-update", { allowDowngrade: true });
 
-        // Back on its own Stable track the build never needs an older release.
+        // Back on its own track the build never needs an older release.
         assert.deepEqual(harness.checkAllowedDowngrade.slice(before), [true, false, true]);
         assert.isFalse(harness.allowDowngrade());
       }),

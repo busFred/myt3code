@@ -412,6 +412,22 @@ describe("DesktopSettings", () => {
     ),
   );
 
+  it.effect.each([true, undefined])(
+    "takes a saved nightly track as unset on a stable build (chosen=%s)",
+    (updateChannelConfiguredByUser) =>
+      withSettings(
+        Effect.gen(function* () {
+          yield* writeSettingsPatch({
+            updateChannel: "nightly",
+            ...(updateChannelConfiguredByUser ? { updateChannelConfiguredByUser } : {}),
+          });
+          const settings = yield* (yield* DesktopAppSettings.DesktopAppSettings).load;
+          assert.equal(settings.updateChannel, "latest");
+          assert.isFalse(settings.updateChannelConfiguredByUser);
+        }),
+      ),
+  );
+
   it.effect("persists wsl backend toggle and normalizes invalid distro names", () =>
     withSettings(
       Effect.gen(function* () {

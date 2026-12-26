@@ -244,6 +244,16 @@ two places that read it, and two `value="nightly"` options, both in `SettingsPan
 git grep -nE 'OFFERS_UPDATE_TRACK( =|:| \?| &&)|value="nightly"' -- apps/web/src
 ```
 
+A stable desktop build takes a saved nightly track as unset and refuses to switch to one, also when
+another machine asks. The release workflow starts nothing here on a schedule and no nightly by hand.
+Expect one line and passing tests:
+
+```bash
+git grep -nF "'busFred/myt3code' && github.event_name != 'schedule' && inputs.channel != 'nightly'" -- .github/workflows/release.yml
+vp test run apps/desktop/src/settings/DesktopAppSettings.test.ts -t 'saved nightly track as unset'
+vp test run apps/desktop/src/updates/DesktopRemoteUpdates.test.ts -t 'keeps a stable build on stable'
+```
+
 **Versions:** `-rev.N` publishes as stable, and no fork version is above upstream's latest stable
 release. The version rules of the release live in `.github/scripts/release-version.cjs`. Expect one regex
 line, passing tests, and a fork version whose `X.Y.Z` is not above upstream's:

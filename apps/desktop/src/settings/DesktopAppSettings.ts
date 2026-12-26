@@ -287,10 +287,14 @@ function normalizeDesktopSettingsDocument(
     parsed.closeWindowBehavior ??
     (parsed.closeToTray === true ? "tray" : parsed.serviceQuitBehavior);
   const movesCloseToTray = savedCloseBehavior === "tray";
-  const parsedUpdateChannel = Option.fromNullishOr(parsed.updateChannel);
+  // A stable build has no way back from nightly in this fork, so a saved one counts as unset.
+  const parsedUpdateChannel = Option.filter(
+    Option.fromNullishOr(parsed.updateChannel),
+    (channel) => channel !== "nightly" || defaultSettings.updateChannel === "nightly",
+  );
   const isLegacySettings = parsed.updateChannelConfiguredByUser === undefined;
   const updateChannelConfiguredByUser =
-    parsed.updateChannelConfiguredByUser === true ||
+    (parsed.updateChannelConfiguredByUser === true && Option.isSome(parsedUpdateChannel)) ||
     (isLegacySettings && Option.contains(parsedUpdateChannel, "nightly"));
 
   const wslBackendEnabled =
