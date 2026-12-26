@@ -678,8 +678,8 @@ Ticking it covers all its copies, also one whose folder is gone and ones added l
 repositories of one name stay apart, told by their owner; where a name could mean two projects,
 nothing is guessed. The session list, its shelves and its filter group by the same rule, so a project
 has one row there too; "Keep separate" and a copy shown as its own project still stand alone. A copy
-that joined without a repository never gives the row its name, icon or pin, and no new thread starts in
-it while another copy works. Single sessions, with or without a
+that joined without a repository never gives the row its name or icon, and no new thread starts in it
+while another copy works; its pin counts, as unpinning reaches every copy. Single sessions, with or without a
 project, are added in the dialog or with **Add to workspace** in the menu of one or several sessions.
 Expect passing tests:
 
