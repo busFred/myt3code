@@ -12,14 +12,14 @@ import { isElectron } from "~/env";
 import { cn, isMacPlatform } from "~/lib/utils";
 
 import { CloseWindowDialog } from "./CloseWindowDialog";
-import { settingsWindowLink } from "./link";
+import { SETTINGS_WINDOW_PATH, settingsWindowLink } from "./link";
 import { EverywhereScope } from "./everywhere/EverywhereScope";
 import { useSettingsWindowLocation } from "./location";
 import { MineNotice } from "./machines/MineNotice";
 import { resolveOldSettingsLink } from "./oldLinks";
 import { isSettingsWindowPage, onSettingsGo, settingsHaveOwnWindow } from "./openSettings";
-import { SETTINGS_PAGE_COMPONENTS } from "./pages";
-import { isSettingsPageId, SETTINGS_GROUPS } from "./registry";
+import { preloadSettingsPage, SETTINGS_PAGE_COMPONENTS } from "./pages";
+import { isSettingsPageId, SETTINGS_GROUPS, type SettingsPageId } from "./registry";
 import { SearchResults } from "./SearchResults";
 import type { SettingsGroupDefinition } from "./registry/types";
 
@@ -101,6 +101,7 @@ function SettingsWindowContent() {
                     {location.page === "machines-list" ? null : <MineNotice />}
                     <Suspense fallback={<Spinner className="mx-auto mt-8 size-4" />}>
                       <PageComponent />
+                      <PlaceShown />
                     </Suspense>
                   </>
                 )}
@@ -112,6 +113,26 @@ function SettingsWindowContent() {
       </EverywhereScope>
     </SettingsScopeProvider>
   );
+}
+
+function pageOfHref(href: string): SettingsPageId | null {
+  const { pathname, searchParams } = new URL(href, window.location.origin);
+  const page = pathname.slice(SETTINGS_WINDOW_PATH.length + 1);
+  if (page === "link") return resolveOldSettingsLink(searchParams.get("from") ?? "").page;
+  return isSettingsPageId(page) ? page : null;
+}
+
+let shownHref: string | null = null;
+
+/** Beside the page, so it runs once the page's code is there and its rows are drawn. */
+function PlaceShown() {
+  const href = useLocation({ select: (location) => location.href });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop app shows a prepared window only then
+  useEffect(() => {
+    shownHref = href;
+    void window.desktopBridge?.ownPageReady?.();
+  }, [href]);
+  return null;
 }
 
 /** Ctrl/Cmd+W closes the window, and links in other windows arrive here. */
@@ -135,7 +156,14 @@ function useWindowKeysAndLinks() {
       else window.close();
     };
     window.addEventListener("keydown", onKeyDown);
-    const stop = onSettingsGo((href) => void router.navigate({ href }));
+    const stop = onSettingsGo(async (href) => {
+      const page = pageOfHref(href);
+      if (page !== null) await preloadSettingsPage(page);
+      void router.navigate({ href }).then(() => {
+        // Asked for the place it shows already, so no `PlaceShown` runs.
+        if (router.state.location.href === shownHref) void window.desktopBridge?.ownPageReady?.();
+      });
+    });
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       stop();

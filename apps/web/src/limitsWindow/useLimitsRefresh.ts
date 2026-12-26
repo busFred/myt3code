@@ -4,7 +4,6 @@ import { environmentIdsKey, refreshUsageLimits } from "@t3tools/client-runtime/s
 import type { LimitPresentations } from "@t3tools/shared/usageLimits";
 import * as Schema from "effect/Schema";
 import { useEffect, useEffectEvent, useState } from "react";
-
 import { readLocalStorageValue, writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { environmentPresentations } from "../state/presentation";
 import { serverEnvironment } from "../state/server";
@@ -30,9 +29,9 @@ function resetTimes(presentation: ReturnType<LimitPresentations["get"]>): readon
 
 /**
  * Reads the limits again as the Usage page does: when a machine connects and when a limit was
- * reset. The time of the last read outlives the window, so opening it often asks no more often.
+ * reset, once someone sees the window. The time of the last read outlives the window, so opening it often asks no more often.
  */
-export function useLimitsRefresh(presentations: LimitPresentations, now: number) {
+export function useLimitsRefresh(presentations: LimitPresentations, now: number, shown: boolean) {
   const connections = useAtomValue(environmentPresentations.presentationsAtom);
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
@@ -83,12 +82,12 @@ export function useLimitsRefresh(presentations: LimitPresentations, now: number)
   const connectedKey = environmentIdsKey(connected);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the servers for new limits when the set of connected machines changes
   useEffect(() => {
-    if (connectedKey) refreshDue(Date.now(), true);
-  }, [connectedKey]);
+    if (shown && connectedKey) refreshDue(Date.now(), true);
+  }, [shown, connectedKey]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the servers for new limits once after each reset, checked every minute
   useEffect(() => {
-    refreshDue(now, false);
-  }, [now]);
+    if (shown) refreshDue(now, false);
+  }, [shown, now]);
 
   return {
     connected: connected.length > 0,

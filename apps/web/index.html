@@ -460,6 +460,63 @@
         object-fit: contain;
       }
 
+      /* The settings and limits windows start with their own frame, not the app's splash. */
+      html[data-boot-window] #boot-shell-card {
+        display: none;
+      }
+
+      html[data-boot-window] #boot-shell:not(:has(> #boot-error))::before {
+        content: var(--boot-title, "");
+        position: absolute;
+        inset: 0 0 auto;
+        box-sizing: border-box;
+        height: max(36px, env(titlebar-area-height, 0px));
+        padding-inline-start: 12px;
+        border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+        background: color-mix(in srgb, currentColor 4%, transparent);
+        font-size: 14px;
+        font-weight: 600;
+        line-height: max(35px, env(titlebar-area-height, 0px) - 1px);
+      }
+
+      html[data-boot-window="settings"]:not([data-boot-mac]) {
+        --boot-title: "Settings";
+      }
+
+      html[data-boot-window="settings"] #boot-shell:not(:has(> #boot-error))::after {
+        content: "";
+        position: absolute;
+        inset: max(36px, env(titlebar-area-height, 0px)) auto 0 0;
+        box-sizing: border-box;
+        width: 208px;
+        border-inline-end: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+        background: color-mix(in srgb, currentColor 2%, transparent);
+      }
+
+      /* macOS puts its window buttons where the title starts, and the bar is taller. */
+      html[data-boot-window="settings"][data-boot-mac] #boot-shell::after {
+        top: 52px;
+      }
+
+      html[data-boot-window][data-boot-mac] #boot-shell::before {
+        height: 52px;
+      }
+
+      /* A browser tab has no title bar of its own, and no column in a narrow one. */
+      html[data-boot-window][data-boot-tab] #boot-shell::before {
+        display: none;
+      }
+
+      html[data-boot-window][data-boot-tab] #boot-shell::after {
+        top: 0;
+      }
+
+      @media (max-width: 639px) {
+        html[data-boot-window] #boot-shell::after {
+          display: none;
+        }
+      }
+
       #boot-shell-progress {
         position: absolute;
         top: calc(100% + 8px);
@@ -748,6 +805,16 @@
       // parses keeps Electron from reporting the web build's channel to the window first.
       const desktopDisplayName = window.desktopBridge?.getAppBranding?.()?.displayName;
       if (desktopDisplayName) document.title = desktopDisplayName;
+      // The desktop app keeps the page's place after the "#".
+      const bootWindow = /^\/(settings|limits)-window(?:[/?#]|$)/.exec(
+        window.desktopBridge ? location.hash.slice(1) : location.pathname,
+      )?.[1];
+      if (bootWindow) {
+        const root = document.documentElement;
+        root.dataset.bootWindow = bootWindow;
+        if (!window.desktopBridge) root.dataset.bootTab = "";
+        else if (/mac/i.test(navigator.platform)) root.dataset.bootMac = "";
+      }
     </script>
     <!-- vite.config.ts stamps the web build's channel into this title. -->
     <title>T3 Code</title>

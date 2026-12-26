@@ -168,6 +168,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   openLimitsWindow: () => ipcRenderer.invoke(IpcChannels.OPEN_LIMITS_WINDOW_CHANNEL),
   fitLimitsWindow: (pageHeight) =>
     ipcRenderer.invoke(IpcChannels.FIT_LIMITS_WINDOW_CHANNEL, pageHeight),
+  ownPageReady: () => ipcRenderer.invoke(IpcChannels.OWN_PAGE_READY_CHANNEL),
   onSettingsWindowNavigate: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, path: string) => listener(path);
     ipcRenderer.on(IpcChannels.SETTINGS_WINDOW_NAVIGATE_CHANNEL, handler);

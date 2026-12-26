@@ -79,6 +79,7 @@ import { openSettingsWindow } from "../settingsWindow/openSettings";
 import { LinkedEnvironmentAutoAdd } from "../components/LinkedEnvironmentAutoAdd";
 import { SendCoordinator } from "../settingsWindow/agentFiles/send/SendCoordinator";
 import { MachinesCoordinator } from "../settingsWindow/machines/MachinesCoordinator";
+import { useHasBeenShown } from "../ownWindowPage";
 
 // Confirming a hosted pairing link strips its token from the URL, which reloads the routes; the
 // page must stay on its result instead of falling through to the hosted app.
@@ -185,6 +186,7 @@ function RootRouteView() {
 
 function RootRouteBranch() {
   const pathname = useLocation({ select: (location) => location.pathname });
+  const shown = useHasBeenShown();
   const { authGateState } = Route.useRouteContext();
   const primaryEnvironmentAuthenticated = authGateState.status === "authenticated";
   // A sync IPC read; the setting only changes across a relaunch.
@@ -219,8 +221,12 @@ function RootRouteBranch() {
         <SecretCopyDialogHost />
         <WorktreeLayoutApprovalDialogHost />
         <CustomSnoozeDialogHost />
-        <MachinesCoordinator />
-        <SendCoordinator />
+        {shown ? (
+          <>
+            <MachinesCoordinator />
+            <SendCoordinator />
+          </>
+        ) : null}
         <Outlet />
         <ThemeEditorHost />
       </>

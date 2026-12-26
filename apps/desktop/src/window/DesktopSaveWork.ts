@@ -6,9 +6,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Electron from "electron";
-
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { SAVE_WORK_CHANNEL } from "../ipc/channels.ts";
+import { waitingWindows } from "./preparedWindows.ts";
 
 const ANSWER_TIMEOUT = Duration.seconds(10);
 
@@ -90,7 +90,10 @@ export const layer = Layer.effect(
   Effect.map(ElectronWindow.ElectronWindow, ({ main, settings, limits }) =>
     make({
       main,
-      others: Effect.map(Effect.all([settings, limits]), (found) => found.flatMap(Option.toArray)),
+      // Nobody typed in a waiting window, and one that is still loading would not answer.
+      others: Effect.map(Effect.all([settings, limits]), (found) =>
+        found.flatMap(Option.toArray).filter((window) => !waitingWindows.has(window)),
+      ),
     }),
   ),
 );

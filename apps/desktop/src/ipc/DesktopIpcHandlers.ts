@@ -1,7 +1,6 @@
+import * as Effect from "effect/Effect";
 import { copyFile, removeStaleCopies } from "./methods/copyFile.ts";
 import { startFileDrag } from "./methods/fileDrag.ts";
-import * as Effect from "effect/Effect";
-
 import { receiveProviderAuthCallback, cancelProviderAuthCallback } from "./methods/providerAuth.ts";
 import {
   appleSpeechAvailable,
@@ -87,6 +86,7 @@ import {
   setTheme,
   syncHtmlFullscreen,
   showContextMenu,
+  ownPageReady,
 } from "./methods/window.ts";
 import {
   acknowledgeSnapShot,
@@ -214,6 +214,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(openSettingsWindow);
   yield* ipc.handle(openLimitsWindow);
   yield* ipc.handle(fitLimitsWindow);
+  yield* ipc.handle(ownPageReady);
   yield* ipc.handle(closeSettingsWindow);
   yield* ipc.handle(setSettingsWindowUnsaved);
   yield* ipc.handle(answerSettingsWindowClose);

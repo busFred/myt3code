@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { LimitPresentations } from "@t3tools/shared/usageLimits";
 import type * as Atom from "effect/reactivity/Atom";
 import { T, useGT, useMessages } from "gt-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { providerClients } from "~/components/settings/providerDriverMeta";
 import { Button } from "~/components/ui/button";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
@@ -13,6 +13,7 @@ import { useClientSettings } from "~/hooks/useSettings";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { openInMainWindow } from "~/settingsWindow/mainWindow";
 import { environmentPresentations } from "~/state/presentation";
+import { useHasBeenShown } from "~/ownWindowPage";
 import { collectLimitGroups } from "./limitGroups";
 import { LimitsTable } from "./LimitsTable";
 import { useFittedHeight } from "./useFittedHeight";
@@ -30,14 +31,17 @@ export function LimitsWindow({
   const [openedAt] = useState(() => Date.now());
   const now = Math.max(openedAt, Date.parse(`${useNowMinute()}:00Z`));
   const presentations = useAtomValue(presentationsAtom);
-  const { connected, refreshing, refresh } = useLimitsRefresh(presentations, now);
+  const shown = useHasBeenShown();
+  const { connected, refreshing, refresh } = useLimitsRefresh(presentations, now, shown);
   const groups = collectLimitGroups(
     presentations,
     now,
     (driver) => providerClients.get(driver)?.label ?? String(driver),
     m,
   );
-  const [scroller, content] = useFittedHeight(groups.length > 0);
+  const [scroller, content] = useFittedHeight(shown && groups.length > 0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop app keeps a prepared window only once its page is there
+  useEffect(() => void window.desktopBridge?.ownPageReady?.(), []);
   return (
     <div className="flex h-dvh min-h-0 w-full flex-col bg-background text-foreground">
       <title>{gt`Limits`}</title>

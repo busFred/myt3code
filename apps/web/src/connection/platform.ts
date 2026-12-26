@@ -44,7 +44,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-
+import { translatableDetail } from "@t3tools/client-runtime/errors";
 import { APP_VERSION } from "../branding";
 import { getClientLabs, getClientTelemetryTier } from "../cloud/publicConfig";
 import { requestSessionStateEffect } from "../environments/primary/auth";
@@ -68,12 +68,14 @@ import {
 import * as ConnectionStorage from "./storage";
 import { browserThreadTriageOutboxStore } from "./threadTriageOutboxStore";
 import { clientPresentationMetadata } from "./clientMetadata";
-import { translatableDetail } from "@t3tools/client-runtime/errors";
+import { hasBeenShown, isOwnWindowPage, onFirstShown } from "../ownWindowPage";
 
 function currentNetworkStatus(): "unknown" | "offline" | "online" {
   if (typeof navigator === "undefined") {
     return "unknown";
   }
+  // Keeps a page nobody has seen yet off other machines; the local server ignores "offline".
+  if (!hasBeenShown()) return "offline";
   return navigator.onLine ? "online" : "offline";
 }
 
@@ -82,14 +84,18 @@ const layerConnectivity = Connectivity.layer({
   changes: Stream.callback((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
-        const online = () => Queue.offerUnsafe(queue, "online");
+        const online = () => Queue.offerUnsafe(queue, currentNetworkStatus());
         const offline = () => Queue.offerUnsafe(queue, "offline");
         window.addEventListener("online", online);
         window.addEventListener("offline", offline);
-        return { online, offline };
+        const stop = onFirstShown(online);
+        // It may have been seen between the first status and here.
+        if (isOwnWindowPage()) online();
+        return { online, offline, stop };
       }),
-      ({ online, offline }) =>
+      ({ online, offline, stop }) =>
         Effect.sync(() => {
+          stop();
           window.removeEventListener("online", online);
           window.removeEventListener("offline", offline);
         }),

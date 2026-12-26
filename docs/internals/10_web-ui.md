@@ -271,6 +271,18 @@ browser tab. It does not depend on the main window, which can reload, sleep or h
   about unsaved edits. Use `desktopBridge.closeSettingsWindow`, and report edits that closing would
   lose to [`unsavedEdits.ts`](../../apps/web/src/settingsWindow/unsavedEdits.ts).
 
+- The desktop app prepares the next window: hidden, 20 seconds after the start and again after each
+  close ([`AppPageWindow.ts`](../../apps/desktop/src/window/AppPageWindow.ts)). A closed window is
+  always destroyed and never reused, so nothing of the last visit has to be undone. Computers with
+  little memory get none (`canPrepareWindows`).
+- A page nobody has seen yet (`hasBeenShown` in
+  [`ownWindowPage.ts`](../../apps/web/src/ownWindowPage.ts)) talks to its own server only. What asks
+  other machines, retries or may show a question waits for the first look.
+- A prepared window is shown when its page calls `ownPageReady`, or after 250 ms. It is not an open
+  window: check `waitingWindows` where windows are counted or asked. It goes with the main window,
+  or the app would not end.
+- While a page loads, `index.html` draws the window's frame instead of the splash.
+
 ## The limits window
 
 Every account's usage limits, one line each, in a page of its own at `/limits-window`
@@ -278,7 +290,8 @@ Every account's usage limits, one line each, in a page of its own at `/limits-wi
 
 - It is built like the settings window, not as a window the main page draws, so it keeps working while
   the main window sleeps or hides. Both use
-  [`AppPageWindow.ts`](../../apps/desktop/src/window/AppPageWindow.ts).
+  [`AppPageWindow.ts`](../../apps/desktop/src/window/AppPageWindow.ts). It is prepared only for
+  those who have opened it before.
 - Numbers, names, grouping and order come from `packages/shared/src/usageLimits.ts`, as on the Usage
   page. Never compute them here.
 - An automatic read asks every machine and usage source. Its 5-minute pause is kept in local storage,

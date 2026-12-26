@@ -17,7 +17,6 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { vi } from "vite-plus/test";
-
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopObservability from "../app/DesktopObservability.ts";
@@ -239,6 +238,7 @@ function layerPool(
           allowThreadPopout: () => Effect.void,
           openSettings: () => Effect.void,
           openLimits: () => Effect.void,
+          ownPageReady: () => Effect.void,
           fitLimits: () => Effect.void,
           setSettingsUnsaved: () => Effect.void,
           answerSettingsClose: () => Effect.void,

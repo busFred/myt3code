@@ -27,6 +27,7 @@ export const TRACKPAD_SCROLL_END_CHANNEL = "desktop:trackpad-scroll-end";
 export const OPEN_SETTINGS_WINDOW_CHANNEL = "desktop:open-settings-window";
 export const OPEN_LIMITS_WINDOW_CHANNEL = "desktop:open-limits-window";
 export const FIT_LIMITS_WINDOW_CHANNEL = "desktop:fit-limits-window";
+export const OWN_PAGE_READY_CHANNEL = "desktop:own-page-ready";
 export const CLOSE_SETTINGS_WINDOW_CHANNEL = "desktop:close-settings-window";
 export const SETTINGS_WINDOW_NAVIGATE_CHANNEL = "desktop:settings-window-navigate";
 export const SETTINGS_WINDOW_CLOSE_CHANNEL = "desktop:settings-window-close";

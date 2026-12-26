@@ -108,6 +108,7 @@ function layerDesktopWindow(
     allowThreadPopout: () => Effect.void,
     openSettings: () => Effect.void,
     openLimits: () => Effect.void,
+    ownPageReady: () => Effect.void,
     fitLimits: () => Effect.void,
     setSettingsUnsaved: () => Effect.void,
     answerSettingsClose: () => Effect.void,

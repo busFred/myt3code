@@ -189,6 +189,14 @@ vp test run apps/web/src/settingsWindow/registry.test.ts apps/web/src/settingsWi
 grep -n 'beforeLoad: redirectSettingsEntry' apps/web/src/routes/_chat.settings.tsx
 ```
 
+**Settings open at once:** never the splash. The desktop app keeps the next settings window ready,
+hidden; it shows in no taskbar, talks to no other machine and never keeps the app running. Expect two
+lines:
+
+```bash
+git grep -nE 'yield\* settingsWindow.prepare;|data-boot-window="settings"\]:not' -- apps/desktop/src apps/web/index.html
+```
+
 **Usage limits are one table,** one line per account: no chart, no pace, no pooled total. Usage → Limits
 and the small limits window show the same `LimitsTable`; upstream's pooled bars in
 `UsageLimitsPooled.tsx` stay out. New things upstream adds to those bars go into the table or are left

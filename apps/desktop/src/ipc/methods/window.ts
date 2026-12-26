@@ -688,6 +688,16 @@ export const fitLimitsWindow = DesktopIpc.makeIpcMethod({
   }),
 });
 
+export const ownPageReady = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.OWN_PAGE_READY_CHANNEL,
+  payload: Schema.Undefined,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.ownPageReady")(function* (_input, event) {
+    if (event === undefined) return;
+    yield* (yield* DesktopWindow.DesktopWindow).ownPageReady(event.sender.id);
+  }),
+});
+
 const sentBySettingsWindow = Effect.fnUntraced(function* (
   event: DesktopIpc.DesktopIpcInvokeEvent | undefined,
 ) {

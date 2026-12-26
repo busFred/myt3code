@@ -1,7 +1,6 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 
-import type * as Electron from "electron";
 import { msg } from "gt-i18n";
 
 import { m } from "../i18n/messages.ts";
@@ -39,14 +38,6 @@ export function makeSettingsWindow<E, R>(input: SettingsWindowInput<E, R>) {
   let unsaved = false;
   let asking: Deferred.Deferred<boolean> | null = null;
 
-  const navigate = (window: Electron.BrowserWindow, path: string) => {
-    const send = () => {
-      if (!window.isDestroyed()) window.webContents.send(SETTINGS_WINDOW_NAVIGATE_CHANNEL, path);
-    };
-    if (window.webContents.isLoadingMainFrame()) window.webContents.once("did-finish-load", send);
-    else send();
-  };
-
   /**
    * Whether the window may go. With unsaved edits its page asks "Save, Don't save, Cancel"; the
    * app then waits for that answer, also when it was asked already.
@@ -75,9 +66,7 @@ export function makeSettingsWindow<E, R>(input: SettingsWindowInput<E, R>) {
     ...input,
     path: SETTINGS_WINDOW_PATH,
     title: () => m(msg("Settings")),
-    onReopen: (window, path) => {
-      if (path !== undefined) navigate(window, path);
-    },
+    navigate: (window, path) => window.webContents.send(SETTINGS_WINDOW_NAVIGATE_CHANNEL, path),
     onCreate: (window) => {
       window.on("close", (event) => {
         if (!unsaved || input.isQuitting() || window.webContents.isCrashed()) return;
@@ -100,6 +89,9 @@ export function makeSettingsWindow<E, R>(input: SettingsWindowInput<E, R>) {
 
   return {
     open: (requested?: string) => page.open(settingsWindowPath(requested)),
+    prepare: page.prepare,
+    discardWaiting: page.discardWaiting,
+    pageReady: page.pageReady,
     confirmClose,
     setUnsaved: (next: boolean) =>
       Effect.sync(() => {

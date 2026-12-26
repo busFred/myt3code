@@ -4,7 +4,10 @@ import * as Fiber from "effect/Fiber";
 import type * as Electron from "electron";
 import * as NodeEvents from "node:events";
 
-import { SETTINGS_WINDOW_CLOSE_CHANNEL } from "../ipc/channels.ts";
+import {
+  SETTINGS_WINDOW_CLOSE_CHANNEL,
+  SETTINGS_WINDOW_NAVIGATE_CHANNEL,
+} from "../ipc/channels.ts";
 import type { DesktopWindowBounds } from "../settings/DesktopAppSettings.ts";
 import { makeSettingsWindow, settingsWindowPath } from "./SettingsWindow.ts";
 
@@ -12,6 +15,7 @@ class FakeWindow extends NodeEvents.EventEmitter {
   destroyed = false;
   readonly sent: string[] = [];
   readonly webContents = Object.assign(new NodeEvents.EventEmitter(), {
+    id: 7,
     isCrashed: () => false,
     isLoadingMainFrame: () => false,
     send: (channel: string) => void this.sent.push(channel),
@@ -98,6 +102,41 @@ describe("SettingsWindow", () => {
       assert.isTrue(yield* Fiber.join(quit));
       assert.isTrue(yield* settings.confirmClose);
     }),
+  );
+
+  it.effect(
+    "a prepared window is not open until it is asked for, and then goes to that place",
+    () =>
+      Effect.gen(function* () {
+        const window = new FakeWindow();
+        const revealed: unknown[] = [];
+        const saved: DesktopWindowBounds[] = [];
+        const settings = makeSettingsWindow({
+          applicationUrl: "t3code://app/",
+          initialBounds: Effect.succeed({ x: 100, y: 50, width: 1000, height: 760 }),
+          create: () => Effect.succeed(window as unknown as Electron.BrowserWindow),
+          saveBounds: (bounds) => void saved.push(bounds),
+          reveal: (shown) => Effect.sync(() => void revealed.push(shown)),
+          isQuitting: () => false,
+        });
+        yield* settings.prepare;
+        window.emit("resize");
+        assert.deepEqual([revealed, saved], [[], []]);
+        yield* settings.pageReady(window.webContents.id);
+
+        const opening = yield* Effect.forkChild(settings.open("/settings-window/look-chat"), {
+          startImmediately: true,
+        });
+        assert.deepEqual(window.sent, [SETTINGS_WINDOW_NAVIGATE_CHANNEL]);
+        assert.deepEqual(revealed, []);
+        yield* settings.pageReady(window.webContents.id);
+        yield* Fiber.join(opening);
+        assert.deepEqual(revealed, [window]);
+
+        // Open now, so a restart of the server no longer takes it away.
+        yield* settings.discardWaiting;
+        assert.isFalse(window.destroyed);
+      }),
   );
 
   it("opens only the app's settings places", () => {

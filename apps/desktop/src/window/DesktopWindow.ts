@@ -76,10 +76,15 @@ import {
   SETTINGS_WINDOW_MIN_SIZE,
   SETTINGS_WINDOW_SIZE,
 } from "./SettingsWindow.ts";
+import { canPrepareWindows } from "./preparedWindows.ts";
 
 const WINDOWS_TITLEBAR_HEIGHT = 40;
 /** The title bar the settings and limits pages draw themselves, in apps/web/src. */
 const PAGE_WINDOW_TITLEBAR_HEIGHT = 36;
+/** By then the app has started, and its servers have answered. */
+const PREPARE_AFTER_START_MS = 20_000;
+/** After closing one, the next may be asked for soon. */
+const PREPARE_AFTER_CLOSE_MS = 250;
 
 type EditMenuEntry = "cut" | "copy" | "paste" | "selectAll";
 
@@ -215,6 +220,8 @@ export class DesktopWindow extends Context.Service<
     readonly openLimits: () => Effect.Effect<void, DesktopWindowError>;
     /** Makes the limits window as tall as its page. */
     readonly fitLimits: (pageHeight: number) => Effect.Effect<void>;
+    /** The settings or limits page with this id shows the place it was asked for. */
+    readonly ownPageReady: (webContentsId: number) => Effect.Effect<void>;
     readonly setSettingsUnsaved: (unsaved: boolean) => Effect.Effect<void>;
     readonly answerSettingsClose: (proceed: boolean) => Effect.Effect<void>;
     /** False when the user keeps the settings window, and so the app, open for unsaved edits. */
@@ -726,6 +733,9 @@ export const make = Effect.gen(function* () {
   // Links, context menu and quit shortcut of another window with the app's page, as the main
   // window has them.
   let dressAppWindow = (_window: Electron.BrowserWindow): void => {};
+  // Set below, where the settings and limits windows are made.
+  let prepareWindows = (_delayMs: number): void => {};
+  let discardPreparedWindows: Effect.Effect<void> = Effect.void;
 
   const dismissConnectingSplash = Effect.gen(function* () {
     const splash = yield* Ref.getAndSet(splashWindowRef, Option.none());
@@ -1480,6 +1490,9 @@ export const make = Effect.gen(function* () {
       }
       clearDevelopmentLoadRetry();
       developmentLoadRetryIndex = 0;
+      // Also after a reload, which may have brought another frontend or server.
+      runFork(discardPreparedWindows);
+      prepareWindows(PREPARE_AFTER_START_MS);
       if (environment.platform === "darwin") syncMacosWindowButtons(window);
     });
     window.webContents.on(
@@ -1606,6 +1619,8 @@ export const make = Effect.gen(function* () {
 
     window.on("closed", () => {
       closeThreadPopouts();
+      // A hidden window would keep the app running.
+      runFork(discardPreparedWindows);
       if (!backendHasStarted) mainClosedDuringStartup = true;
       clearDevelopmentLoadRetry();
       clearBoundsPersist();
@@ -1811,6 +1826,7 @@ export const make = Effect.gen(function* () {
       }),
       create: Effect.fnUntraced(function* (
         bounds: Pick<Electron.BrowserWindowConstructorOptions, "x" | "y" | "width" | "height">,
+        { prepared }: { readonly prepared: boolean },
       ) {
         shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
         const window = yield* electronWindow.create(
@@ -1819,6 +1835,8 @@ export const make = Effect.gen(function* () {
             minWidth: page.minSize.width,
             minHeight: page.minSize.height,
             show: false,
+            // Painting ahead would tell the page that it is visible, and it would work like one.
+            paintWhenInitiallyHidden: !prepared,
             autoHideMenuBar: true,
             backgroundColor: getInitialWindowBackgroundColor(shouldUseDarkColors),
             ...getIconOption(yield* assets.iconPaths, environment.platform),
@@ -1889,6 +1907,7 @@ export const make = Effect.gen(function* () {
         );
       },
       reveal: (window: Electron.BrowserWindow) => electronWindow.reveal(window),
+      onClosed: () => prepareWindows(PREPARE_AFTER_CLOSE_MS),
     };
   };
 
@@ -1929,6 +1948,33 @@ export const make = Effect.gen(function* () {
     path: LIMITS_WINDOW_PATH,
     title: limitsTitle,
   });
+
+  let preparing: Fiber.Fiber<void> | undefined;
+  const stopPreparing = Effect.suspend(() => {
+    const fiber = preparing;
+    preparing = undefined;
+    return fiber === undefined ? Effect.void : Fiber.interrupt(fiber);
+  });
+  discardPreparedWindows = Effect.all(
+    [stopPreparing, settingsWindow.discardWaiting, limitsWindow.discardWaiting],
+    { discard: true },
+  );
+  const prepareNow = Effect.gen(function* () {
+    if (yield* Ref.get(desktopState.quitting)) return;
+    // Never without the main window: closing that one must still end the app.
+    if (Option.isNone(yield* electronWindow.main) || (yield* waitingForBackend)) return;
+    if (!canPrepareWindows(environment.platform)) return;
+    yield* settingsWindow.prepare;
+    // Many never open the limits window. Whoever did has a place saved for it.
+    if ((yield* desktopSettings.get).limitsWindowBounds !== null) yield* limitsWindow.prepare;
+  }).pipe(
+    Effect.catchCause((cause) => logWindowWarning("failed to prepare a window", { cause })),
+    Effect.withSpan("desktop.window.prepareWindows"),
+  );
+  prepareWindows = (delayMs) => {
+    runFork(stopPreparing);
+    preparing = runFork(Effect.sleep(delayMs).pipe(Effect.andThen(prepareNow)));
+  };
 
   const powerMonitor = yield* ElectronPowerMonitor.ElectronPowerMonitor;
   yield* powerMonitor.onSimpleEvent("resume", () => {
@@ -1975,8 +2021,10 @@ export const make = Effect.gen(function* () {
       yield* Ref.set(backendReadyRef, true);
       yield* logWindowInfo("backend ready", { source: "http", url: httpBaseUrl.href });
       if (!mainClosedDuringStartup) yield* createMainIfBackendReady;
+      prepareWindows(PREPARE_AFTER_START_MS);
     }),
     handleBackendNotReady: Ref.set(backendReadyRef, false).pipe(
+      Effect.andThen(Effect.suspend(() => discardPreparedWindows)),
       Effect.withSpan("desktop.window.handleBackendNotReady"),
     ),
     flushMainWindowBounds: Effect.suspend(() => flushMainWindowBounds).pipe(
@@ -2032,6 +2080,10 @@ export const make = Effect.gen(function* () {
         const height = pageHeight * window.webContents.getZoomFactor();
         limitsWindow.place(fittedLimitsBounds(bounds, height, screen));
       });
+    }),
+    ownPageReady: Effect.fn("desktop.window.ownPageReady")(function* (webContentsId) {
+      yield* settingsWindow.pageReady(webContentsId);
+      yield* limitsWindow.pageReady(webContentsId);
     }),
     setSettingsUnsaved: settingsWindow.setUnsaved,
     answerSettingsClose: settingsWindow.answerClose,

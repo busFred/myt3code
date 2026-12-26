@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
 import type { DatabaseMigrationProgress } from "./server.ts";
 import type { PreviewCaptureFailureEncoded } from "./previewCapture.ts";
-
 import { SnapShotSource } from "./chatAttachment.ts";
 import { EnvironmentId, PortSchema, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { BrowserProfileId } from "./browserProfile.ts";
@@ -16,7 +15,6 @@ import { ExecutionEnvironmentDescriptor } from "./environment.ts";
 import { type ClientSettings, type QuitConfirmationMode, SnapShotShortcut } from "./settings.ts";
 import type { EditorId } from "./editor.ts";
 import { KeybindingShortcut, type PreviewForwardedShortcut } from "./keybindings.ts";
-
 import type { DesktopSaveWorkResult } from "./desktopAppUpdate.ts";
 import type {
   DesktopAppActivationRequest,
@@ -1230,6 +1228,8 @@ export interface DesktopBridge {
   openLimitsWindow?: () => Promise<void>;
   /** In the limits window: makes it as tall as its page, up to the screen. */
   fitLimitsWindow?: (pageHeight: number) => Promise<void>;
+  /** In the settings or limits window: its page shows the place it was asked for. */
+  ownPageReady?: () => Promise<void>;
   /** In the settings window: hears where a link in another window wants it to go. */
   onSettingsWindowNavigate?: (listener: (path: string) => void) => () => void;
   /** In the settings window: closes it as its title bar button does, so it can ask first. */
