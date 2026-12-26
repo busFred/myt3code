@@ -6,7 +6,6 @@ import { T, useGT, useMessages } from "gt-react";
 import { AlarmClockIcon, ArchiveIcon, ChevronDownIcon, CheckIcon, EyeOffIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { ARCHIVE_ACTIONS, useArchivedThreadActions } from "../../hooks/useArchivedThreadActions";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -23,6 +22,7 @@ import {
   type SessionShelf,
   type useSessionShelfPreferences,
 } from "./sessionShelves";
+import { useProjects } from "../../state/entities";
 
 export type SessionShelfPreferences = ReturnType<typeof useSessionShelfPreferences>;
 type Preferences = SessionShelfPreferences;
@@ -234,6 +234,7 @@ function useArchiveFolders(
   const resolve = useMessages();
   const settings = useClientSettings(selectProjectGroupingSettings);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const listedProjects = useProjects();
   // A count needs the entire archive. Subscribe on first open and keep the count up to date after that.
   const { snapshots, isLoading, error, refresh } = useArchivedThreadSnapshots(
     expanded === null ? [] : environmentIds,
@@ -256,6 +257,7 @@ function useArchiveFolders(
             projects: snapshots.flatMap(({ environmentId, snapshot }) =>
               snapshot.projects.map((project) => scopeProject(environmentId, project)),
             ),
+            knownProjects: listedProjects,
             settings,
             primaryEnvironmentId,
             groupScratchProjects: true,

@@ -9,10 +9,10 @@ import {
   resolveScratchProjectScopeKey,
   selectGroupDefaultProject,
   type ProjectGroupingSettings,
+  workingGroupCopies,
 } from "@t3tools/client-runtime/state/project-grouping";
 import { selectProjectWithProvider } from "@t3tools/client-runtime/state/new-thread-project";
 import { msg, mSource, type Msg } from "gt-react";
-
 import type { MessageResolver } from "./i18n/messages";
 import type { Project } from "./types";
 
@@ -108,6 +108,10 @@ export function resolveSidebarProjectScopeKey(input: {
         candidate.isScratch &&
         resolveScratchProjectScopeKey(input.key, candidate.memberProjects, input.settings) ===
           candidate.projectKey,
+    ) ??
+    // A copy that had a row of its own before it joined this one.
+    input.groups.find((candidate) =>
+      candidate.memberProjects.some((member) => member.physicalProjectKey === input.key),
     );
   return group?.projectKey ?? (input.canClearMissingScope ? null : input.key);
 }
@@ -214,6 +218,8 @@ export function buildPhysicalToLogicalProjectKeyMap(input: {
 export function buildSidebarProjectSnapshots(
   input: {
     projects: ReadonlyArray<Project>;
+    /** The listed projects, when `projects` come from elsewhere. */
+    knownProjects?: ReadonlyArray<Project> | undefined;
     settings: ProjectGroupingSettings;
     excludedEnvironmentIds?: ReadonlySet<EnvironmentId> | undefined;
     groupScratchProjects?: boolean;
@@ -230,6 +236,7 @@ export function buildSidebarProjectSnapshots(
       projects: excluded?.size
         ? input.projects.filter((project) => !excluded.has(project.environmentId))
         : input.projects,
+      knownProjects: excluded?.size ? input.projects : input.knownProjects,
       groupScratchProjects: input.groupScratchProjects ?? false,
       settings: input.settings,
       preferredEnvironmentId: input.primaryEnvironmentId,
@@ -298,7 +305,7 @@ export function buildSidebarProjectPickerEntries(input: {
 }) {
   const preferredProjectRef = input.preferredProjectRef;
   const entries = input.groups.flatMap((group): SidebarProjectPickerEntry[] => {
-    const members = group.memberProjects.filter(isPickableProjectMember);
+    const members = workingGroupCopies(group.memberProjects.filter(isPickableProjectMember));
     const isPreferred = preferredProjectRef
       ? group.memberProjectRefs.some(
           (projectRef) =>

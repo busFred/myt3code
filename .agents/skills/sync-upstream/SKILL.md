@@ -477,11 +477,15 @@ and saving the dialog never removes it.
 one row per project and no machine names, except for a project on a machine that is not connected.
 Ticking it covers all its copies, also one whose folder is gone and ones added later. Two different
 repositories of one name stay apart, told by their owner; where a name could mean two projects,
-nothing is guessed. The session list keeps its own grouping. Single sessions, with or without a
+nothing is guessed. The session list, its shelves and its filter group by the same rule, so a project
+has one row there too; "Keep separate" and a copy shown as its own project still stand alone. A copy
+that joined without a repository never gives the row its name, icon or pin, and no new thread starts in
+it while another copy works. Single sessions, with or without a
 project, are added in the dialog or with **Add to workspace** in the menu of one or several sessions.
 Expect passing tests:
 
 ```bash
+vp test run packages/client-runtime/src/state/projectGrouping.test.ts -t 'copy without a repository'
 vp test run apps/web/src/workspaces/members.test.ts apps/web/src/workspaces/projectRows.test.ts apps/web/src/workspaces/threadMenu.logic.test.ts
 ```
 

@@ -134,9 +134,9 @@ below. The traps:
 - A workspace's own window has a session list and stays without tabs. Closing it keeps its tabs in
   `closedWorkspaces`; they never go to the main window. Workspace windows are saved apart from
   `windows`, so an older version reads past them.
-- What a workspace holds goes by `workspaceMembership`, not by a project's key: `sameProjects` also
-  joins a copy without a repository, such as one whose folder is gone, by its name. The session
-  list's grouping is stricter on purpose. Entries keep their old form, which older versions read.
+- What a workspace holds goes by `workspaceMembership`, not by a project's key: `matchProjectsByName` also
+  joins a copy without a repository, such as one whose folder is gone, by its name. The session list
+  groups by the same rule, but leaves apart what the user separated. Entries keep their old form, which older versions read.
 - A group's id names its window (`paneWindowId`). An action that takes a group needs no window, and
   one without a group has to say which window it means: the main one, or `paneWindowInUse()`.
 - The URL is the main window's alone. A route to a chat that another window has shows it there and

@@ -4,7 +4,6 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import { mSource, type M } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
-
 import type { EnvironmentProject } from "./models.ts";
 import { chooseLoadBalancedEnvironment } from "../load-balancing.ts";
 import { projectHasReadyProvider, resolveNewThreadProject } from "./newThreadProject.ts";
@@ -139,6 +138,58 @@ describe("buildProjectGroups", () => {
       build([first, { ...second, repositoryIdentity: repo("alice", "app"), title: "alice/app" }]),
     ).toEqual(["App", "app"]);
     expect(build([{ ...first, hasCustomTitle: true }])).toEqual(["Alice/App"]);
+  });
+  it("lists a copy without a repository with its project, and never lets it speak for it", () => {
+    const [laptop, server] = [EnvironmentId.make("laptop"), EnvironmentId.make("server")];
+    const app = makeProject("app", "/code/app", { title: "t3code", environmentId: laptop });
+    const gone = makeProject("gone", "/old/t3code", {
+      title: "T3Code",
+      repositoryIdentity: null,
+      pinnedAt: "2026-07-02T00:00:00.000Z",
+    });
+    const other = makeProject("notes", "/code/notes", { title: "notes", repositoryIdentity: null });
+    const build = (
+      projects: EnvironmentProject[],
+      chosen = settings("repository"),
+      knownProjects?: EnvironmentProject[],
+    ) =>
+      buildProjectGroups({
+        projects,
+        knownProjects,
+        settings: chosen,
+        preferredEnvironmentId: environmentId,
+      });
+    const rows = (...input: Parameters<typeof build>) =>
+      build(...input).map((group) => group.members.map((member) => member.project.id));
+
+    const [joined, ...rest] = build([gone, other, app]);
+    expect(rest).toHaveLength(1);
+    // Its place, name and copy for new threads are those of the copy that works.
+    expect(rows([gone, other, app])).toEqual([["notes"], ["app", "gone"]]);
+    expect(rest[0]).toMatchObject({ key: repositoryIdentity.canonicalKey, pinned: false });
+    expect(rest[0]!.representative.id).toBe("app");
+    expect(joined!.label).toBe("notes");
+
+    // A filter that hides the machine of the working copy changes nothing about what it is.
+    expect(build([gone], settings("repository"), [gone, app])[0]!.key).toBe(
+      repositoryIdentity.canonicalKey,
+    );
+    // The user's choice stays, whichever copy it is about.
+    expect(rows([app, gone], settings("separate"))).toHaveLength(2);
+    for (const project of [app, gone])
+      expect(
+        rows(
+          [app, gone],
+          settings("repository", { [derivePhysicalProjectKey(project)]: "separate" }),
+        ),
+      ).toHaveLength(2);
+    // Two repositories of one name: nothing is guessed.
+    const fork = makeProject("fork", "/code/t3code", {
+      title: "t3code",
+      environmentId: server,
+      repositoryIdentity: { ...repositoryIdentity, canonicalKey: "github.com/me/t3code" },
+    });
+    expect(rows([app, fork, gone])).toHaveLength(3);
   });
   it.each(["repository"] as const)(
     "coalesces scratch homes in %s mode without merging ordinary same-title projects",
