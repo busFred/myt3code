@@ -327,20 +327,21 @@ git grep -nE 'rounded(-[a-z]+)?-\[[0-9.]+(rem|px|%)\]' -- 'apps/web/src/**/*.tsx
 ```
 
 **One list, in this order, without the headings "Needs you", "Pinned" and "Sessions":** sessions that
-wait for the owner, unsent drafts, pinned sessions, then one row with the tabs **Projects** and
-**Workspaces** and, beside them, the buttons of the open tab. The tab is remembered per device; opening
-a session from elsewhere goes back to Projects. While Projects is open, the dot of the most urgent
-workspace stands beside the word Workspaces. Without workspaces to offer (a workspace's own window, a
-browser) there is only the heading Projects. Each waiting session is moved to the top, also a pinned
+wait for the owner, unsent drafts, pinned sessions, the section **Workspaces**, then one row with the
+tabs **Projects** and **Tasks** and, beside them, the buttons of the open tab. Workspaces open and close
+like a project, remembered per device; closed, the dot of the most urgent one stands beside the word. The
+section is not there where there are no workspaces to offer (a workspace's own window, a browser). The
+tab is remembered per device; opening a session from elsewhere goes back to Projects. The least width of
+the list shows both tabs and both buttons whole. Each waiting session is moved to the top, also a pinned
 one or one in a closed project: standing still in yellow, going on in blue, no state word, one flash
 when it arrives. It keeps its place among the pins and returns to it. Expect a passing test, the rows
-and the flash, the heading and the workspaces, the dot, and nothing from the last line:
+and the flash, the section and the heading, the dot, and nothing from the last line:
 
 ```bash
 vp test run apps/web/src/components/sidebar/needsYou.logic.test.ts
 grep -nE '\.\.\.needsYou\.map\(\(\{ key, thread, kind|flashNeedsYou\(' apps/web/src/components/Sidebar.tsx
-grep -nE '<(SidebarProjectsHeading|WorkspaceList)$' apps/web/src/components/Sidebar.tsx
-grep -n '<WorkspacesDot />' apps/web/src/components/sidebar/SidebarProjectsHeading.tsx
+grep -nE '<(SidebarProjectsHeading|WorkspaceSection)$' apps/web/src/components/Sidebar.tsx
+grep -n '<WorkspacesDot />' apps/web/src/workspaces/WorkspaceList.tsx
 grep -nE 'needs-you-header|"pinned-group"' apps/web/src/components/Sidebar.tsx
 ```
 

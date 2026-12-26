@@ -3,12 +3,11 @@ import { FolderPlusIcon } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
-import { NewWorkspaceButton, WorkspacesDot } from "../../workspaces/WorkspaceList";
 import type { Workspace } from "../../workspaces/types";
 import { NewTaskButton } from "./SidebarTaskList";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 
-export type SidebarListTab = "projects" | "workspaces" | "tasks";
+export type SidebarListTab = "projects" | "tasks";
 
 export const sidebarListTabId = (listId: string, tab: SidebarListTab) => `${listId}-${tab}-tab`;
 /** The project folders stand in the list itself; every other tab has a panel. */
@@ -21,8 +20,6 @@ export const sidebarListPanelId = (listId: string, tab: SidebarListTab) =>
  */
 export function SidebarProjectsHeading(props: {
   projectScope: ReactNode;
-  /** A filter hides sessions above the tabs too, so its button stays in both while it is on. */
-  filtered: boolean;
   onAddProject: () => void;
   /** The list the project folders stand in. */
   listId: string;
@@ -68,9 +65,7 @@ export function SidebarProjectsHeading(props: {
         tabIndex={selected ? 0 : -1}
         onClick={() => tabs?.onOpen(name)}
         className={cn(
-          "flex h-full cursor-pointer items-center gap-1.25 border-b-2 px-0.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          // In a narrow list only the longer word is cut off.
-          name === "workspaces" ? "min-w-0" : "shrink-0",
+          "flex h-full shrink-0 cursor-pointer items-center border-b-2 px-0.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           selected
             ? "border-primary font-semibold text-sidebar-foreground"
             : "border-transparent font-medium text-sidebar-muted-foreground hover:text-sidebar-foreground",
@@ -83,7 +78,7 @@ export function SidebarProjectsHeading(props: {
   return (
     <li
       className={cn(
-        "isolate flex h-8 shrink-0 list-none items-center gap-1 ps-1.5",
+        "isolate -mb-px flex h-8 shrink-0 list-none items-center gap-1 ps-1.5",
         props.className,
       )}
     >
@@ -94,29 +89,8 @@ export function SidebarProjectsHeading(props: {
           className="flex h-full min-w-0 flex-1 gap-3"
           onKeyDown={moveByKey}
         >
-          {tab(
-            "projects",
-            <span className="truncate">
-              <T context="heading of the project folders">Projects</T>
-            </span>,
-          )}
-          {tabs.offered.includes("workspaces")
-            ? tab(
-                "workspaces",
-                <>
-                  <span className="truncate">
-                    <T>Workspaces</T>
-                  </span>
-                  {tabs.open === "workspaces" ? null : <WorkspacesDot />}
-                </>,
-              )
-            : null}
-          {tab(
-            "tasks",
-            <span className="truncate">
-              <T context="tab with the scheduled tasks">Tasks</T>
-            </span>,
-          )}
+          {tab("projects", <T context="heading of the project folders">Projects</T>)}
+          {tab("tasks", <T context="tab with the scheduled tasks">Tasks</T>)}
         </div>
       ) : (
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-sidebar-foreground">
@@ -124,17 +98,15 @@ export function SidebarProjectsHeading(props: {
         </h2>
       )}
       <div className="flex shrink-0 items-center">
-        {tabs === null || tabs.open === "projects" || (tabs.open === "workspaces" && props.filtered)
-          ? props.projectScope
-          : null}
-        {tabs?.open === "workspaces" ? (
-          <NewWorkspaceButton />
-        ) : tabs?.open === "tasks" ? (
+        {tabs?.open === "tasks" ? (
           <NewTaskButton workspace={props.workspace} />
         ) : (
-          <SidebarHeaderIconButton label={gt`Add project`} onClick={props.onAddProject}>
-            <FolderPlusIcon />
-          </SidebarHeaderIconButton>
+          <>
+            {props.projectScope}
+            <SidebarHeaderIconButton label={gt`Add project`} onClick={props.onAddProject}>
+              <FolderPlusIcon />
+            </SidebarHeaderIconButton>
+          </>
         )}
       </div>
     </li>

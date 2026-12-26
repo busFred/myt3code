@@ -20,7 +20,7 @@ The chat header shows changes, linked pull requests and issues, and machine load
 
 In the sessions list the dot before the time of a row, and on project icons and chat tabs the dot on the icon, shows a chat's status: blue is working, yellow needs you, green is a new answer, red failed, and an empty ring waits for something else. Hover over the row to read the status, the agent and the machine. A project's dot shows its most urgent chat. Click the strip with the arrow at the left of a session to open its side chats, subagents and other items. Settled side chats and finished subagents fold into a **Settled** line under their session.
 
-The list starts with the sessions that wait for you, then your unsent drafts and your pinned sessions. The projects follow. In the desktop app, the **Workspaces** tab beside **Projects** shows your workspaces instead; a dot on it shows the most urgent one while you look at the projects. The filter button filters the whole list.
+The list starts with the sessions that wait for you, then your unsent drafts and your pinned sessions. In the desktop app **Workspaces** come next; select the heading to close or open them. While they are closed, a dot beside the heading shows the most urgent one. The projects follow. The filter button filters the whole list.
 
 The **Tasks** tab shows the [scheduled tasks](./project-settings.md#scheduled-tasks-and-webhooks) of all connected machines, next run first and paused ones last. A red dot marks a task whose last run failed; point at it to see why. Click a task to edit it, right-click it for **Run now**, **Pause**, **Open last session** and **Delete…**, and add one with **＋**. A workspace's window lists the tasks of its own projects.
 
@@ -56,7 +56,7 @@ In the desktop app, drag a tab onto **New window**, which shows at the bottom of
 
 A workspace has a window of its own, with its name before the tabs, and a session list. A session can be open there and in the main window at once: both show the same messages and unsent text.
 
-- Make one with **＋** in the **Workspaces** tab of the session list. Tick its projects: a project is one row, and ticking it covers its copies on all your machines, also ones you add later. Two different repositories with the same name show their owner.
+- Make one with **＋** beside **Workspaces** in the session list. Tick its projects: a project is one row, and ticking it covers its copies on all your machines, also ones you add later. Two different repositories with the same name show their owner.
 - Tick **No project**, the last row, for every session without a project, on all your machines and also later ones. Without it, such a session joins only when you add it or start it in the workspace's window.
 - **Add a session…** in the same window adds single sessions, of any project or none. Or right-click a session, or several selected ones, and choose **Add to workspace**. **Remove from** the workspace takes such a session out again. A session that is there through its project leaves only with that project; you can hide it instead.
 - A project or session on a machine that isn't connected stays in the workspace, in gray.

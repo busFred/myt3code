@@ -350,9 +350,9 @@ import {
   type SidebarListTab,
   sidebarListPanelId,
 } from "./sidebar/SidebarProjectsHeading";
-import { WorkspaceList } from "../workspaces/WorkspaceList";
 import { SidebarTaskList } from "./sidebar/SidebarTaskList";
 import { SidebarProjectLine, sidebarRowLineClassName } from "./sidebar/SidebarSectionLine";
+import { WorkspaceSection } from "../workspaces/WorkspaceList";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -460,7 +460,8 @@ const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
 const LIST_TAB_KEY = "t3code:sidebar:list-tab";
-const ListTab = Schema.Literals(["projects", "workspaces", "tasks"]);
+const ListTab = Schema.Literals(["projects", "tasks"]);
+const WORKSPACES_EXPANDED_KEY = "t3code:sidebar:workspaces-expanded";
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
@@ -2820,12 +2821,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const listId = useId();
   const listsWorkspaces = vscodeLayout && workspaceId === null && workspacesOffered && !isMobile;
+  const [workspacesExpanded, setWorkspacesExpanded] = useLocalStorage(
+    WORKSPACES_EXPANDED_KEY,
+    true,
+    Schema.Boolean,
+  );
   const listTabs: ReadonlyArray<SidebarListTab> =
-    !vscodeLayout || isMobile
-      ? ["projects"]
-      : listsWorkspaces
-        ? ["projects", "workspaces", "tasks"]
-        : ["projects", "tasks"];
+    !vscodeLayout || isMobile ? ["projects"] : ["projects", "tasks"];
   const [mainListTab, setMainListTab] = useLocalStorage(LIST_TAB_KEY, "projects", ListTab);
   // A workspace's window has its own open tab.
   const [windowListTab, setWindowListTab] = useState<SidebarListTab>("projects");
@@ -3018,6 +3020,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledShelfExpanded,
     showEmptyState,
     listTab,
+    workspacesExpanded,
   ].join(":");
   const previousShelfLayoutKeyRef = useRef(shelfLayoutKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records moved rows and updates list motion after each layout-affecting commit
@@ -4785,14 +4788,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
-                    const sectionGap =
-                      needsYou.length + draftIds.length + pinnedThreads.length > 0 && "mt-1.5";
+                    const sectionGap = needsYou.length + draftIds.length + pinnedThreads.length > 0;
                     const projectsHeading = [
+                      listsWorkspaces ? (
+                        <WorkspaceSection
+                          key="workspaces"
+                          expanded={workspacesExpanded}
+                          onExpandedChange={setWorkspacesExpanded}
+                        />
+                      ) : null,
                       <SidebarProjectsHeading
                         key="projects-heading"
-                        className={cn(sectionGap)}
+                        className={cn((listsWorkspaces || sectionGap) && "mt-1.5")}
                         projectScope={projectScope}
-                        filtered={scopedProjectKeys !== null}
                         onAddProject={openAddProjectCommandPalette}
                         listId={listId}
                         tabs={
@@ -4802,14 +4810,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         }
                         workspace={workspace}
                       />,
-                      listTab === "workspaces" ? (
-                        <li key="workspaces" className="list-none">
-                          <WorkspaceList
-                            id={sidebarListPanelId(listId, "workspaces")}
-                            labelledBy={sidebarListTabId(listId, "workspaces")}
-                          />
-                        </li>
-                      ) : listTab === "tasks" ? (
+                      listTab === "tasks" ? (
                         <li key="tasks" className="list-none">
                           <SidebarTaskList
                             id={sidebarListPanelId(listId, "tasks")}
