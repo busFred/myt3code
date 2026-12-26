@@ -1,10 +1,9 @@
 import { T, useGT } from "gt-react";
 import { FolderPlusIcon } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
-
 import { cn } from "~/lib/utils";
 import type { Workspace } from "../../workspaces/types";
-import { NewTaskButton } from "./SidebarTaskList";
+import { NewTaskButton, type OpenTaskEditor } from "./SidebarTaskList";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 
 export type SidebarListTab = "projects" | "tasks";
@@ -31,6 +30,7 @@ export function SidebarProjectsHeading(props: {
   } | null;
   /** The workspace this window belongs to. */
   workspace: Workspace | null;
+  onOpenTaskEditor: (open: OpenTaskEditor) => void;
   className?: string | undefined;
 }) {
   const gt = useGT();
@@ -99,7 +99,7 @@ export function SidebarProjectsHeading(props: {
       )}
       <div className="flex shrink-0 items-center">
         {tabs?.open === "tasks" ? (
-          <NewTaskButton workspace={props.workspace} />
+          <NewTaskButton workspace={props.workspace} onOpenEditor={props.onOpenTaskEditor} />
         ) : (
           <>
             {props.projectScope}

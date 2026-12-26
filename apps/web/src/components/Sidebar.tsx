@@ -350,7 +350,7 @@ import {
   type SidebarListTab,
   sidebarListPanelId,
 } from "./sidebar/SidebarProjectsHeading";
-import { SidebarTaskList } from "./sidebar/SidebarTaskList";
+import { SidebarTaskList, type OpenTaskEditor, SidebarTaskEditor } from "./sidebar/SidebarTaskList";
 import { SidebarProjectLine, sidebarRowLineClassName } from "./sidebar/SidebarSectionLine";
 import { WorkspaceSection } from "../workspaces/WorkspaceList";
 
@@ -2831,6 +2831,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const [mainListTab, setMainListTab] = useLocalStorage(LIST_TAB_KEY, "projects", ListTab);
   // A workspace's window has its own open tab.
   const [windowListTab, setWindowListTab] = useState<SidebarListTab>("projects");
+  const [taskEditor, setTaskEditor] = useState<OpenTaskEditor | null>(null);
   const chosenListTab = workspaceId === null ? mainListTab : windowListTab;
   const setListTab = workspaceId === null ? setMainListTab : setWindowListTab;
   const listTab = listTabs.includes(chosenListTab) ? chosenListTab : "projects";
@@ -4397,6 +4398,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             {editingWorkspace && workspace !== null ? (
               <WorkspaceDialog workspace={workspace} onClose={() => setEditingWorkspace(false)} />
             ) : null}
+            {taskEditor === null ? null : (
+              <SidebarTaskEditor open={taskEditor} onClose={() => setTaskEditor(null)} />
+            )}
             {vscodeLayout ? null : (
               <SidebarThreadHeader
                 hasProjects={projects.length > 0 || excludedIds.length > 0}
@@ -4809,6 +4813,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             : null
                         }
                         workspace={workspace}
+                        onOpenTaskEditor={setTaskEditor}
                       />,
                       listTab === "tasks" ? (
                         <li key="tasks" className="list-none">
@@ -4817,6 +4822,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             labelledBy={sidebarListTabId(listId, "tasks")}
                             workspace={workspace}
                             excludedEnvironmentIds={excludedEnvironmentIds}
+                            onOpenEditor={setTaskEditor}
                           />
                         </li>
                       ) : emptyState ? (

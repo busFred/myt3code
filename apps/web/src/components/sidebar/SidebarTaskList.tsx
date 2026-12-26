@@ -6,8 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { Clock3Icon, GlobeIcon, PauseIcon, PlusIcon } from "lucide-react";
-import { lazy, type MouseEvent, Suspense, useState } from "react";
-
+import { lazy, type MouseEvent, Suspense } from "react";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -45,19 +44,26 @@ const TaskEditorDialog = lazy(() =>
 const ALL_PLACES = {};
 const keepScope = () => {};
 
-function TaskEditor(props: {
-  environmentId: EnvironmentId;
-  task: ScheduledTask | null;
-  projectId?: ProjectId | undefined;
-  onClose: () => void;
-}) {
+/** What the form was opened for. The task stays as it was then; the form follows the live one. */
+export interface OpenTaskEditor {
+  readonly environmentId: EnvironmentId;
+  readonly task: ScheduledTask | null;
+  readonly projectId?: ProjectId | undefined;
+}
+
+/**
+ * The form of the settings page. The session list holds it above its tabs and rows, which come and go
+ * with a machine's connection, or what was typed would go with them.
+ */
+export function SidebarTaskEditor(props: { open: OpenTaskEditor; onClose: () => void }) {
+  const { environmentId, task, projectId } = props.open;
   return (
     <SettingsScopeProvider search={ALL_PLACES} onChange={keepScope}>
       <Suspense fallback={null}>
         <TaskEditorDialog
-          initialEnvironmentId={props.environmentId}
-          task={props.task}
-          template={props.projectId === undefined ? undefined : { projectId: props.projectId }}
+          initialEnvironmentId={environmentId}
+          task={task}
+          template={projectId === undefined ? undefined : { projectId }}
           onClose={props.onClose}
         />
       </Suspense>
@@ -66,7 +72,13 @@ function TaskEditor(props: {
 }
 
 /** Adds a task; in a workspace's window for one of its projects, if a connected machine has one. */
-export function NewTaskButton({ workspace }: { workspace: Workspace | null }) {
+export function NewTaskButton({
+  workspace,
+  onOpenEditor,
+}: {
+  workspace: Workspace | null;
+  onOpenEditor: (open: OpenTaskEditor) => void;
+}) {
   const gt = useGT();
   const projects = useProjects();
   const connectedIds = useConnectedEnvironmentIds();
@@ -74,10 +86,6 @@ export function NewTaskButton({ workspace }: { workspace: Workspace | null }) {
   const permissions = useAtomValue(
     scheduledTaskCreatePermissionsAtom(environmentIdsKey(connectedIds)),
   );
-  const [place, setPlace] = useState<{
-    environmentId: EnvironmentId;
-    projectId: ProjectId | undefined;
-  } | null>(null);
   const permitted = connectedIds.filter((_id, index) => permissions[index]);
   const machines = permitted.toSorted(
     (left, right) => Number(right === primaryId) - Number(left === primaryId),
@@ -92,26 +100,18 @@ export function NewTaskButton({ workspace }: { workspace: Workspace | null }) {
         )[0]
       : undefined;
     const environmentId = own?.environmentId ?? machines[0];
-    if (environmentId !== undefined) setPlace({ environmentId, projectId: own?.id });
+    if (environmentId !== undefined) {
+      onOpenEditor({ environmentId, task: null, projectId: own?.id });
+    }
   };
   return (
-    <>
-      <SidebarHeaderIconButton
-        label={gt`New task`}
-        disabled={machines.length === 0}
-        onClick={onClick}
-      >
-        <PlusIcon />
-      </SidebarHeaderIconButton>
-      {place ? (
-        <TaskEditor
-          environmentId={place.environmentId}
-          projectId={place.projectId}
-          task={null}
-          onClose={() => setPlace(null)}
-        />
-      ) : null}
-    </>
+    <SidebarHeaderIconButton
+      label={gt`New task`}
+      disabled={machines.length === 0}
+      onClick={onClick}
+    >
+      <PlusIcon />
+    </SidebarHeaderIconButton>
   );
 }
 
@@ -122,6 +122,7 @@ export function SidebarTaskList(props: {
   /** In a workspace's window only its projects' tasks are listed. */
   workspace: Workspace | null;
   excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
+  onOpenEditor: (open: OpenTaskEditor) => void;
 }) {
   const connectedIds = useConnectedEnvironmentIds().filter(
     (id) => !props.excludedEnvironmentIds.has(id),
@@ -156,6 +157,7 @@ export function SidebarTaskList(props: {
             project={projects.find(
               (project) => project.environmentId === environmentId && project.id === task.projectId,
             )}
+            onEdit={() => props.onOpenEditor({ environmentId, task })}
             machine={connectedIds.length > 1 ? (labels.get(environmentId) ?? null) : null}
           />
         ))}
@@ -184,12 +186,14 @@ function TaskRow({
   task,
   project,
   machine,
+  onEdit,
 }: {
   environmentId: EnvironmentId;
   task: ScheduledTask;
   project: { readonly title: string; readonly isScratch?: boolean | undefined } | undefined;
   /** Null while there is only one machine. */
   machine: string | null;
+  onEdit: () => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -200,7 +204,6 @@ function TaskRow({
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
   );
   const { busy, act } = useScheduledTaskActions(environmentId, task);
-  const [editing, setEditing] = useState(false);
   const state = taskRowState(task, Date.parse(`${nowMinute}:00.000Z`), timestampFormat, messages);
   const lastThreadId = task.lastThreadId ?? task.threadId;
   const isWebhook = task.schedule.type === "webhook";
@@ -253,7 +256,7 @@ function TaskRow({
       { x: event.clientX, y: event.clientY },
       contextMenuSourceOf(event),
     );
-    if (clicked === "edit") setEditing(true);
+    if (clicked === "edit") onEdit();
     else if (clicked === "open" && lastThreadId !== null) {
       void navigate({
         to: "/$environmentId/$threadId",
@@ -276,7 +279,7 @@ function TaskRow({
               // Muted text is as dark as other text at full contrast; this stays gray there too.
               state.paused && "*:opacity-60",
             )}
-            onClick={() => setEditing(true)}
+            onClick={onEdit}
             onContextMenu={(event) => void onContextMenu(event)}
           />
         }
@@ -309,9 +312,6 @@ function TaskRow({
           </span>
         </span>
       </SharedTooltipTrigger>
-      {editing ? (
-        <TaskEditor environmentId={environmentId} task={task} onClose={() => setEditing(false)} />
-      ) : null}
     </li>
   );
 }
