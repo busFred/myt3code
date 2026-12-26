@@ -133,6 +133,12 @@ turns store changes into tabs, and writes the tabs on screen back as each thread
 - Each surface follows into the window that has its tab, so a panel change is applied once per
   window, and each window takes only the surfaces that are its own. Pages belong to the main window.
 
+## Theme colors of tabs
+
+A VS Code theme's tab and title bar colors are in `workbench` of a theme, not in its color roles:
+an older version refuses a whole theme over one role it does not know. `index.css` uses them only
+under `[data-workbench-colors]`, so other themes keep their look.
+
 ## Windows in the VS Code-like layout
 
 [`chatPaneStore`](../../apps/web/src/chatPaneStore.ts) holds every window's groups, and a tab is in

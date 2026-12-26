@@ -10,6 +10,7 @@ import {
   ChevronUpIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { mSource, msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import {
   applyThemeColorPreview,
   THEME_COLOR_ROLES,
@@ -51,7 +52,6 @@ import {
   showThemeInspectorHover,
   type ThemeElementInspection,
 } from "./themeInspector";
-import { mSource, msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 
 const THEME_EDITOR_SIMPLE_ROLES: ReadonlyArray<ThemeColorRole> = ["canvas", "accent"];
@@ -490,8 +490,9 @@ export function ThemeEditorPanel({
       activeAppearance,
       previewSyntax,
       cssForSave,
+      sourceTheme?.workbench,
     );
-  }, [activeAppearance, colorsByAppearance, cssForSave, open, previewSyntax]);
+  }, [activeAppearance, colorsByAppearance, cssForSave, open, previewSyntax, sourceTheme]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- restores the document theme when the editor closes or unmounts
   useEffect(() => {
@@ -827,6 +828,7 @@ export function ThemeEditorPanel({
         : colorsByAppearance;
 
       const seedSyntax = { [activeAppearance]: previewSyntax?.[activeAppearance] };
+      const seedWorkbench = { [activeAppearance]: sourceTheme?.workbench?.[activeAppearance] };
       let savedTheme: ThemeDefinition;
       let mergedAppearance: ThemeAppearance | null = null;
       let retiredTheme: ThemeDefinition | null = null;
@@ -862,6 +864,7 @@ export function ThemeEditorPanel({
                   editedModes.map((mode) => [mode, editingTheme.syntax?.[mode]]),
                 ),
               },
+              workbench: { ...mergeTarget.workbench, ...editingTheme.workbench },
             },
             messages,
           ),
@@ -886,6 +889,7 @@ export function ThemeEditorPanel({
               ...(isAdvanced ? {} : { managed: true }),
               ...(cssForSave ? { css: cssForSave } : {}),
               syntax: editingTheme.syntax,
+              workbench: editingTheme.workbench,
             },
             messages,
           ),
@@ -914,6 +918,7 @@ export function ThemeEditorPanel({
               ...(mergeTarget.managed === true && !isAdvanced ? { managed: true } : {}),
               ...(cssForSave ? { css: cssForSave } : {}),
               syntax: { ...mergeTarget.syntax, ...seedSyntax },
+              workbench: { ...mergeTarget.workbench, ...seedWorkbench },
             },
             messages,
           ),
@@ -930,6 +935,7 @@ export function ThemeEditorPanel({
               ...(isAdvanced ? {} : { managed: true }),
               ...(cssForSave ? { css: cssForSave } : {}),
               syntax: seedSyntax,
+              workbench: seedWorkbench,
             },
             messages,
           ),

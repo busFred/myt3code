@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vite-plus/test";
-
 import { themeColorToHex } from "./themeColors.ts";
 import { getThemeColorsForMode, parseThemeFile, THEME_FILE_VERSION } from "./themeFile.ts";
 import {
@@ -198,6 +197,37 @@ describe("VS Code theme import", () => {
       syntax: theme.syntax,
     };
     expect(parseThemeFile(JSON.parse(JSON.stringify(file))).syntax).toEqual(theme.syntax);
+  });
+
+  it("colors the tabs as VS Code does, with its defaults where the theme says nothing", () => {
+    // Defaults: github.com/microsoft/vscode/blob/1.151.1/src/vs/workbench/common/theme.ts
+    const theme = parseVsCodeThemeFile({
+      name: "Gray",
+      colors: {
+        "editor.background": "#e8ebec",
+        "tab.activeBackground": "#dfeff5",
+        "tab.inactiveBackground": "#dde3e6",
+        "tab.activeBorderTop": "#005fb880",
+      },
+    });
+    expect(theme.workbench).toEqual({
+      light: {
+        titleBarBackground: "#dddddd",
+        titleBarForeground: "#333333",
+        tabsBackground: "#f3f3f3",
+        tabActiveBackground: "#dfeff5",
+        tabActiveForeground: "#333333",
+        tabActiveBorderTop: "#6fa7d6",
+        tabInactiveBackground: "#dde3e6",
+        // 70 % of the active one is #666869 here, a little too faint to read.
+        tabInactiveForeground: "#646566",
+        tabBorder: "#f3f3f3",
+      },
+    });
+    const file = JSON.parse(
+      JSON.stringify({ ...theme, name: theme.label, version: THEME_FILE_VERSION }),
+    );
+    expect(parseThemeFile(file).workbench).toEqual(theme.workbench);
   });
 
   it("pairs light and dark files from one family into dual-mode themes", () => {

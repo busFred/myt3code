@@ -3179,6 +3179,56 @@ code {
   }
 }
 
+/* An imported VS Code theme colors the tabs and the bar over them itself. */
+:root[data-layout-mode="vscode"][data-workbench-colors] {
+  [data-chat-pane-title-bar] {
+    background-color: var(--workbench-title-bar-background);
+    color: var(--workbench-title-bar-foreground);
+  }
+
+  [data-chat-pane-title-bar] button {
+    color: inherit;
+  }
+
+  [data-chat-pane-tab-bar] {
+    background-color: var(--workbench-tabs-background);
+  }
+
+  [data-chat-pane-title-bar] [data-chat-pane-tab-bar] {
+    background-color: transparent;
+  }
+
+  [data-chat-pane-tab] {
+    border-inline-end-color: var(--workbench-tab-border, transparent);
+  }
+
+  [data-chat-pane-tab]:not([data-needs-you]),
+  [data-chat-pane-tabs] > [role="group"] > button:not([data-needs-you]) {
+    background-color: var(--workbench-tab-inactive-background);
+    color: var(--workbench-tab-inactive-foreground);
+  }
+
+  [data-chat-pane-tab]:not([data-needs-you]):hover,
+  [data-chat-pane-tabs] > [role="group"] > button:not([data-needs-you]):hover {
+    background-color: var(
+      --workbench-tab-hover-background,
+      var(--workbench-tab-inactive-background)
+    );
+  }
+
+  [data-chat-pane-tab] button {
+    color: inherit;
+  }
+
+  [data-chat-pane-tab]:not([data-needs-you]):has([aria-selected="true"]) {
+    background-color: var(--workbench-tab-active-background);
+    color: var(--workbench-tab-active-foreground);
+    box-shadow:
+      inset 0 1px var(--workbench-tab-active-border-top, transparent),
+      inset 0 -1px var(--workbench-tab-active-border, transparent);
+  }
+}
+
 /* Lists, tabs and headers: a drag there moves something or is a slip, and never selects text. */
 [data-app-sidebar],
 [data-chat-header],

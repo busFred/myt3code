@@ -4,8 +4,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-react";
-
-import type { MessageResolver } from "./i18n/messages";
 import {
   canonicalizeThemeDefinition as canonicalizeSharedThemeDefinition,
   createVividThemeColors,
@@ -40,6 +38,7 @@ import {
   renameTheme as renameSharedTheme,
   THEME_FILE_VERSION,
   type ThemeFile,
+  parseThemeWorkbench,
 } from "@t3tools/shared/themeFile";
 import {
   BUILT_IN_THEMES,
@@ -57,18 +56,21 @@ import {
   type ThemeDefinition,
   type ThemeSyntax,
   type ThemeVariants,
+  THEME_WORKBENCH_COLORS,
+  type ThemeWorkbench,
+  type ThemeWorkbenchColor,
 } from "@t3tools/shared/themePalettes";
-import {
-  CONTEXT_CHIP_ACCENTS,
-  contextChipColorVariable,
-  type ContextChipAccentKind,
-} from "./lib/contextChipAccents";
-
 import {
   markedTextEnglish,
   translatableError,
   type MarkedText,
 } from "@t3tools/client-runtime/errors";
+import type { MessageResolver } from "./i18n/messages";
+import {
+  CONTEXT_CHIP_ACCENTS,
+  contextChipColorVariable,
+  type ContextChipAccentKind,
+} from "./lib/contextChipAccents";
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { applyThemeBackground } from "./themeBackground";
 import { applyThemeCss } from "./themeCss";
@@ -219,6 +221,7 @@ function parseStoredTheme(value: unknown): ThemeDefinition | null {
   if (value.variants !== undefined && variants === null) return null;
   const collection = parseThemeCollection(value.collection);
   const syntax = parseThemeSyntax(value.syntax);
+  const workbench = parseThemeWorkbench(value.workbench);
 
   return {
     id: value.id,
@@ -227,6 +230,7 @@ function parseStoredTheme(value: unknown): ThemeDefinition | null {
     colors,
     ...(variants ? { variants } : {}),
     ...(syntax ? { syntax } : {}),
+    ...(workbench ? { workbench } : {}),
     ...(collection ? { collection } : {}),
     ...(value.managed === true ? { managed: true } : {}),
     ...(isThemeCss(value.css) && value.css.length > 0 ? { css: value.css } : {}),
@@ -317,6 +321,8 @@ function environmentThemeDefinition(theme: EnvironmentTheme): ThemeDefinition {
     );
   }
 
+  const workbench = parseThemeWorkbench(theme.workbench);
+
   return {
     id: theme.id,
     label: theme.name,
@@ -333,6 +339,7 @@ function environmentThemeDefinition(theme: EnvironmentTheme): ThemeDefinition {
     theme.variants === undefined
       ? { managed: true }
       : {}),
+    ...(workbench ? { workbench } : {}),
     ...(theme.css ? { css: theme.css } : {}),
   };
 }
@@ -810,12 +817,23 @@ export function serializeThemeFile(theme: ThemeDefinition): string {
     ...(canonicalTheme.managed ? { managed: true } : {}),
     ...(canonicalTheme.css ? { css: canonicalTheme.css } : {}),
     ...(canonicalTheme.syntax ? { syntax: canonicalTheme.syntax } : {}),
+    ...(canonicalTheme.workbench ? { workbench: canonicalTheme.workbench } : {}),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
 }
 
 export function getThemeColorVariable(role: ThemeColorRole): string {
   return APP_THEME_VARIABLES[role];
+}
+
+/** index.css draws the tabs with these only while a theme has them. */
+function applyWorkbenchColors(root: HTMLElement, colors: ThemeWorkbench | undefined): void {
+  root.toggleAttribute("data-workbench-colors", colors !== undefined);
+  for (const [name, variable] of Object.entries(THEME_WORKBENCH_COLORS)) {
+    const color = colors?.[name as ThemeWorkbenchColor];
+    if (color) root.style.setProperty(variable, color);
+    else root.style.removeProperty(variable);
+  }
 }
 
 export const THEME_PREVIEW_ID = "__preview";
@@ -826,6 +844,7 @@ export function applyThemeColorPreview(
   appearance: ThemeAppearance,
   syntax: ThemeDefinition["syntax"],
   css?: string,
+  workbench?: ThemeDefinition["workbench"],
 ): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
@@ -837,6 +856,7 @@ export function applyThemeColorPreview(
     if (isThemeColor(value)) root.style.setProperty(APP_THEME_VARIABLES[role], value);
   }
   applyContextChipVariables(root, colors);
+  applyWorkbenchColors(root, workbench?.[appearance]);
   applyThemeCss(css);
   // A draft has no published wallpaper, so the stored theme's must not show under it.
   applyThemeBackground(undefined);
@@ -864,10 +884,12 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
       root.style.setProperty(APP_THEME_VARIABLES[role], value);
     }
     applyContextChipVariables(root, colors);
+    applyWorkbenchColors(root, palette.workbench?.[mode]);
     return;
   }
 
   delete root.dataset.themeId;
+  applyWorkbenchColors(root, undefined);
   for (const variable of Object.values(APP_THEME_VARIABLES)) {
     root.style.removeProperty(variable);
   }

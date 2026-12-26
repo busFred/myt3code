@@ -1,8 +1,6 @@
-import { graphemeBounds } from "./graphemes.ts";
 import { parse, type ParseError } from "jsonc-parser";
-import { mSource, msg } from "gt-i18n";
-import type { M } from "gt-i18n";
-
+import { mSource, msg, type M } from "gt-i18n";
+import { graphemeBounds } from "./graphemes.ts";
 import {
   createVividThemeColors,
   getStandardThemeColors,
@@ -27,6 +25,7 @@ import type {
   ThemeColorRole,
   ThemeDefinition,
   ThemeSyntax,
+  ThemeWorkbench,
 } from "./themePalettes.ts";
 
 type VsCodeRgba = { r: number; g: number; b: number; a: number };
@@ -509,6 +508,70 @@ export function parseVsCodeThemeFile(value: unknown, resolve: M = mSource): Them
           .find((candidate) => candidate !== actionHex && isReadableHover(candidate)) ?? actionHex);
   overrides.accentForeground = readableOn(accentHex, derived.accentForeground, "button.foreground");
 
+  // Defaults: github.com/microsoft/vscode/blob/1.151.1/src/vs/workbench/common/theme.ts
+  const byType = <A>(dark: A, light: A, highContrastDark: A, highContrastLight: A): A =>
+    /^hc-/i.test(String(value.type))
+      ? appearance === "dark"
+        ? highContrastDark
+        : highContrastLight
+      : appearance === "dark"
+        ? dark
+        : light;
+  // Moves a faint one only as far as needed: black would make a resting tab stand out more.
+  const readableText = (surface: string, color: string) =>
+    themeColorToHex(readableThemeColorOn(color, surface, 4.5)) ?? color;
+  const tabsBackground =
+    solidOver(canvas, "editorGroupHeader.tabsBackground") ??
+    byType("#252526", "#f3f3f3", canvasHex, canvasHex);
+  const onTabs = hexToRgb(tabsBackground);
+  const tabActiveBackground = solidOver(onTabs, "tab.activeBackground") ?? canvasHex;
+  const tabInactiveBackground =
+    solidOver(onTabs, "tab.inactiveBackground") ??
+    byType("#2d2d2d", "#ececec", tabsBackground, tabsBackground);
+  const onInactiveTab = hexToRgb(tabInactiveBackground);
+  const tabActiveText =
+    pick("tab.activeForeground") ??
+    parseVsCodeColor(byType("#ffffff", "#333333", "#ffffff", "#292929"))!;
+  const titleBarBackground =
+    solidOver(canvas, "titleBar.activeBackground") ??
+    byType("#3c3c3c", "#dddddd", "#000000", "#ffffff");
+  const tabActiveBorderTop =
+    solidOver(hexToRgb(tabActiveBackground), "tab.activeBorderTop") ??
+    byType(null, null, null, "#b5200d");
+  const tabActiveBorder = solidOver(hexToRgb(tabActiveBackground), "tab.activeBorder");
+  const tabHoverBackground = solidOver(onInactiveTab, "tab.hoverBackground");
+  const tabBorder =
+    solidOver(onTabs, "tab.border") ??
+    byType("#252526", "#f3f3f3", null, null) ??
+    solidOver(onTabs, "contrastBorder");
+  const workbench: ThemeWorkbench = {
+    titleBarBackground,
+    titleBarForeground: readableText(
+      titleBarBackground,
+      solidOver(hexToRgb(titleBarBackground), "titleBar.activeForeground") ??
+        byType("#cccccc", "#333333", "#ffffff", "#292929"),
+    ),
+    tabsBackground,
+    tabActiveBackground,
+    tabActiveForeground: readableText(
+      tabActiveBackground,
+      flattenOver(tabActiveText, hexToRgb(tabActiveBackground)),
+    ),
+    tabInactiveBackground,
+    tabInactiveForeground: readableText(
+      tabInactiveBackground,
+      solidOver(onInactiveTab, "tab.inactiveForeground") ??
+        flattenOver(
+          { ...tabActiveText, a: tabActiveText.a * byType(0.5, 0.7, 1, 1) },
+          onInactiveTab,
+        ),
+    ),
+    ...(tabActiveBorderTop ? { tabActiveBorderTop } : {}),
+    ...(tabActiveBorder ? { tabActiveBorder } : {}),
+    ...(tabHoverBackground ? { tabHoverBackground } : {}),
+    ...(tabBorder ? { tabBorder } : {}),
+  };
+
   const name = resolveName(value, resolve);
   const generatedId = themeIdFromName(name);
   const syntax = parseTokenColors(
@@ -524,6 +587,7 @@ export function parseVsCodeThemeFile(value: unknown, resolve: M = mSource): Them
       appearance,
       colors: { ...derived, ...overrides },
       ...(syntax ? { syntax: { [appearance]: syntax } } : {}),
+      workbench: { [appearance]: workbench },
     },
     resolve,
   );
@@ -600,6 +664,7 @@ export function pairVsCodeThemes(
             variants: { dark: dark.colors },
             css: light.css ?? dark.css,
             syntax: { ...light.syntax, ...dark.syntax },
+            workbench: { ...light.workbench, ...dark.workbench },
           }),
         });
         continue;

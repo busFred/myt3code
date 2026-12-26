@@ -110,6 +110,24 @@ export type ThemeSyntax = Readonly<
     Readonly<{ color?: string; font_style?: "italic" | "normal"; font_weight?: 400 | 700 }>
   >
 >;
+/** The tabs and the title bar of the VS Code-like layout, as a VS Code theme colors them. */
+export const THEME_WORKBENCH_COLORS = {
+  titleBarBackground: "--workbench-title-bar-background",
+  titleBarForeground: "--workbench-title-bar-foreground",
+  tabsBackground: "--workbench-tabs-background",
+  tabActiveBackground: "--workbench-tab-active-background",
+  tabActiveForeground: "--workbench-tab-active-foreground",
+  tabActiveBorderTop: "--workbench-tab-active-border-top",
+  tabActiveBorder: "--workbench-tab-active-border",
+  tabInactiveBackground: "--workbench-tab-inactive-background",
+  tabInactiveForeground: "--workbench-tab-inactive-foreground",
+  tabHoverBackground: "--workbench-tab-hover-background",
+  tabBorder: "--workbench-tab-border",
+} as const;
+export type ThemeWorkbenchColor = keyof typeof THEME_WORKBENCH_COLORS;
+/** One the theme leaves out is not drawn. */
+export type ThemeWorkbench = Readonly<Partial<Record<ThemeWorkbenchColor, string>>>;
+
 export type ThemeDefinition = Readonly<{
   id: string;
   label: string;
@@ -117,6 +135,8 @@ export type ThemeDefinition = Readonly<{
   colors: ThemeColors;
   variants?: ThemeVariants;
   syntax?: Readonly<Partial<Record<ThemeAppearance, ThemeSyntax>>>;
+  /** Only from a VS Code theme. Not color roles: older versions refuse a role they don't know. */
+  workbench?: Readonly<Partial<Record<ThemeAppearance, ThemeWorkbench>>>;
   collection?: Readonly<{ id: string; label: string }>;
   sidebarArtwork?: boolean;
   managed?: boolean;
