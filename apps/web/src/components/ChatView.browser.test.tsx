@@ -2267,6 +2267,56 @@ it("shows one thread in the main window and in a workspace, each with its own li
   }, FIRST_DRAW);
   expect(shownGroups()).toEqual([`*[Thread ${shared.id}]`]);
 
+  // A click on its tab shows it there, with the main window left on what it shows.
+  const oneTabEach = useChatPaneStore.getState();
+  await clickRow(document, other);
+  const both = `Thread ${shared.id} [Thread ${other.id}]`;
+  await vi.waitFor(() => expect(shownGroups()).toEqual([`*${both}`]));
+  await act(() =>
+    useChatPaneStore.setState((state) => ({
+      windows: state.windows.map((entry) => ({
+        ...entry,
+        layout: openChatTab(
+          entry.layout,
+          { kind: "server", threadRef: scopeThreadRef(ENVIRONMENT_ID, other.id) },
+          "pinned",
+        ),
+      })),
+    })),
+  );
+  await vi.waitFor(() => expect(shownGroups(view.document)).toEqual([`*${both}`]));
+  await act(() =>
+    view.document.querySelector<HTMLElement>('[data-chat-pane-tab-bar] [role="tab"]')!.click(),
+  );
+  await vi.waitFor(() =>
+    expect(shownGroups(view.document)).toEqual([`*[Thread ${shared.id}] Thread ${other.id}`]),
+  );
+  expect(shownGroups()).toEqual([`*${both}`]);
+
+  // Files dropped on a row there reach the message of that session.
+  const row = [...view.document.querySelectorAll<HTMLElement>("[data-sidebar-row]")].find((entry) =>
+    entry.textContent.includes(other.title),
+  )!;
+  const dataTransfer = new DataTransfer();
+  dataTransfer.items.add(new File(["dropped"], "dropped.txt", { type: "text/plain" }));
+  await act(
+    () =>
+      void row.dispatchEvent(
+        new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }),
+      ),
+  );
+  await vi.waitFor(() =>
+    expect(
+      useComposerDraftStore
+        .getState()
+        .getComposerDraft(scopeThreadRef(ENVIRONMENT_ID, other.id))
+        ?.files.map((file) => file.name),
+    ).toEqual(["dropped.txt"]),
+  );
+  expect(shownGroups()).toEqual([`*${both}`]);
+  await clickRow(document, shared);
+  await act(() => useChatPaneStore.setState(oneTabEach));
+
   await act(() => useComposerDraftStore.getState().setPrompt(threadRef, "one text"));
   await vi.waitFor(() =>
     expect([document, view.document].map((doc) => editorIn(doc).textContent)).toEqual([

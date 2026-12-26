@@ -195,6 +195,7 @@ import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHand
 import {
   buildThreadRouteParams,
   resolveActiveThreadRouteRef,
+  hasRouterThread,
   readRouterThread,
 } from "../threadRoutes";
 import type { SidebarThreadSummary } from "../types";
@@ -1996,6 +1997,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       typeof target === "string"
         ? ({ to: "/draft/$draftId", params: { draftId: target } } as const)
         : ({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(target) } as const);
+    // The history is the main window's, so another one has no entry to wait for.
+    if (hasRouterThread(router)) {
+      await (typeof target === "string" ? navigateToDraft(target) : navigateToThread(target));
+      queuePendingFileDrop({ target, files });
+      return;
+    }
     const landedBefore = router.buildLocation(location).pathname === router.state.location.pathname;
     if (landedBefore) {
       queuePendingFileDrop({ target, files });
