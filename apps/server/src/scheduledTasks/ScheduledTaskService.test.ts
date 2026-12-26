@@ -1419,7 +1419,9 @@ it.effect("a fresh-session task launches one thread, then starts each later run 
       } as const;
       yield* service.upsert({ ...input, threadMode: "fresh_session" });
 
-      assert.equal((yield* service.runNow({ id: input.id })).threadId, launched);
+      const firstRun = yield* service.runNow({ id: input.id });
+      assert.equal(firstRun.threadId, launched);
+      assert.equal(firstRun.task.lastThreadId, launched);
       // A form opened before the first run saves no thread; the binding stays.
       const { task } = yield* service.upsert({
         ...input,

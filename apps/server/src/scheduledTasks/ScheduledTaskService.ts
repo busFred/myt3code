@@ -2161,6 +2161,7 @@ export const layer = Layer.effect(
             lastRunError,
             lastRunQueued,
             lastRunInProgress: threadId !== null,
+            ...(threadId === null ? {} : { lastThreadId: threadId }),
             runCount: scheduleSource.runCount + 1,
           };
           if (current === null) return { recorded: completed, written: false };
