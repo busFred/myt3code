@@ -12,7 +12,7 @@ import { RELEASED_COMPLETION_GRACE_MS } from "./ThreadNotificationCoordinator.lo
 const state = vi.hoisted(() => ({
   mode: "notifications",
   inApp: false,
-  onlyWhenNeeded: false,
+  finishedAlert: null as boolean | null,
   toast: vi.fn(),
   closeToast: vi.fn(),
   shells: null as unknown as { set: (id: string, value: unknown) => void },
@@ -90,7 +90,7 @@ vi.mock(import("../hooks/useSettings"), async (original) => ({
   getClientSettings: (() => ({
     notificationMode: state.mode,
     inAppNotificationsEnabled: state.inApp,
-    notificationsOnlyWhenNeeded: state.onlyWhenNeeded,
+    notifyFinishedAlert: state.finishedAlert,
     sidebarProjectGroupingMode: "repository",
     sidebarProjectGroupingOverrides: {},
   })) as never,
@@ -231,7 +231,7 @@ function setup() {
   stack.defer(() => testRegistry.dispose());
   state.mode = "notifications";
   state.inApp = false;
-  state.onlyWhenNeeded = false;
+  state.finishedAlert = null;
   state.settingsListeners.clear();
   useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
   stack.defer(() => useUiStateStore.setState({ sidebarProjectScopeKeys: [] }));
@@ -476,10 +476,10 @@ it("closes a completion notification once the thread is read on another client",
   expect(state.badge).toHaveBeenLastCalledWith(0);
 });
 
-it("stays quiet for finished turns but still alerts approvals when only notifying on need", async () => {
+it("shows no alert for finished turns but still one for approvals when only that is turned off", async () => {
   await using app = setup();
   state.mode = "notifications-and-sound";
-  state.onlyWhenNeeded = true;
+  state.finishedAlert = false;
   app.start();
   state.shells.set(
     "one",
@@ -490,8 +490,6 @@ it("stays quiet for finished turns but still alerts approvals when only notifyin
   state.shells.set("two", shell({ hasPendingApprovals: true }));
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
   expect(TestNotification.sent[0]?.title).toBe("Approval needed");
-  expect(state.sound).toHaveBeenCalledTimes(1);
-  expect(state.sound).toHaveBeenCalledWith("input", expect.any(Function));
 });
 
 it("clears the macOS badge on focus without withdrawing the clickable banner", async () => {

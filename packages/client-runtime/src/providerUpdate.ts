@@ -80,7 +80,7 @@ export function getProviderVersionAdvisoryPresentation(
 // npm can install a launcher without its platform package; the launcher then reports this.
 const MISSING_PLATFORM_PACKAGE = "Missing optional dependency";
 
-function getProviderReinstallCommand(provider: ServerProvider): string | null {
+export function getProviderReinstallCommand(provider: ServerProvider): string | null {
   const advisory = provider.versionAdvisory;
   if (
     !provider.installed ||

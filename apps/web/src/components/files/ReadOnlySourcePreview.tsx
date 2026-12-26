@@ -1,23 +1,21 @@
 import type { CodeViewItem, File as FileInstance, FileDiff, PostRenderPhase } from "@pierre/diffs";
 import type { FileOptions } from "@pierre/diffs/react";
 import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-
 import { StyledDiffCodeView } from "~/components/diffs/StyledDiffCodeView";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useRenderedAppearance } from "~/hooks/useTheme";
 import { useDiffThemeName } from "~/lib/diffRendering";
 import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
-
 import readOnlySourceCss from "./readOnlySourcePreview.css?inline";
 import { FILE_LINK_REVEAL_UNSAFE_CSS, isScopedSelectAllEvent } from "./fileSurfaceChrome";
 import {
-  type FileLineSelectionRange,
   type FileSelectionPlacement,
   FileSelectionToolbar,
   type ResolvedFileSelection,
   resolveMountedLineSelectionPlacement,
   resolveVisibleSelectionPlacement,
+  type FileLineSelectionRange,
 } from "./FileSelectionToolbar";
 import {
   fileRows,
@@ -178,7 +176,7 @@ export default function ReadOnlySourcePreview(props: {
   };
   const quoteCurrentSelection = () => {
     const root = scrollContainer?.querySelector("diffs-container")?.shadowRoot;
-    const range = root ? selection.selectedLineRange(root, text) : null;
+    const range = root ? selection.selectedLineRange(root, rows) : null;
     if (range) quoteRange(range, false);
     return range !== null;
   };

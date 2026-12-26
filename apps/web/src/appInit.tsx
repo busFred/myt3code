@@ -1,4 +1,3 @@
-import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import {
   scopedThreadKey,
   scopeProjectRef,
@@ -10,7 +9,7 @@ import { createBrowserHistory, createHashHistory } from "@tanstack/react-router"
 import * as Schema from "effect/Schema";
 import { scratchProjectDefaultLabel } from "@t3tools/client-runtime/state/scratch-project-title";
 import { getMessages, msg, onLocaleChange } from "gt-react";
-
+import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import { applyAppearanceContrast } from "./appearanceContrast";
 import { applyAppearanceFontVariables, TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "./appearanceFonts";
 import { startElectronBrowserHost } from "./browser/ElectronBrowserHost";
@@ -29,7 +28,6 @@ import { startKeybindingsUpdateToasts } from "./components/KeybindingsUpdateToas
 import { startThreadNotifications } from "./components/ThreadNotificationCoordinator";
 import { startGitHubStarPromptSync } from "./components/GitHubStarPrompt";
 import { startAgentOpenedPreviews } from "./components/preview/agentOpenedPreviews";
-import { requestUpdateChoice } from "./components/sidebar/updateChoiceRequest";
 import { startMainAppLocationTracking } from "./components/sidebar/mainAppLocation";
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
 import { resolveServerBackedAppDisplayName, resolveWindowTitle } from "./branding.logic";
@@ -66,17 +64,11 @@ import {
 import { isLocalEnvironmentDisabled } from "./localEnvironment";
 import { startProviderAuthDelivery } from "./providerAuthDelivery";
 import { getRouter, type AppRouter } from "./router";
-import { isSettingsWindowPath } from "./settingsWindow/link";
-import { answerSettingsWindows } from "./settingsWindow/mainWindow";
-import { installSettingsNavigation } from "./settingsWindow/openSettings";
-import { isLimitsWindowPath } from "./limitsWindow/openLimits";
-import { isOwnWindowPage } from "./ownWindowPage";
 import { useThreadPopoutStore } from "./threadPopoutStore";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { environmentProjects } from "./state/projects";
 import { primaryRelayTracingAllowedAtom, primaryServerConfigAtom } from "./state/server";
 import { environmentShell } from "./state/shell";
-import { loadVscodeLayout } from "./vscodeLayout";
 import { startWorkspaceFocus } from "./lib/workspaceFocus";
 import { startI18n, whenLocaleReady } from "./i18n/runtime";
 import { guardDomAgainstPageTranslation } from "./lib/pageTranslationGuard";
@@ -87,6 +79,16 @@ import {
   threadEnvironment,
 } from "./state/threads";
 import { resolveActiveThreadRouteRef, resolveThreadRouteTarget } from "./threadRoutes";
+import { requestUpdateChoice } from "./components/sidebar/updateChoiceRequest";
+import { openCommandPalette } from "./commandPaletteBus";
+import { startSaveWork } from "./saveWork";
+import { startEverywhereSettings } from "./settingsWindow/everywhere/everywhereStore";
+import { isSettingsWindowPath } from "./settingsWindow/link";
+import { answerSettingsWindows } from "./settingsWindow/mainWindow";
+import { installSettingsNavigation } from "./settingsWindow/openSettings";
+import { isLimitsWindowPath } from "./limitsWindow/openLimits";
+import { isOwnWindowPage } from "./ownWindowPage";
+import { loadVscodeLayout } from "./vscodeLayout";
 
 /** Writes appearance settings onto the document, touching only the groups that changed. */
 function startClientAppearance(router: AppRouter): void {
@@ -399,7 +401,13 @@ function startMainWindowServices(router: AppRouter): void {
   startWorkspaceFocus(router);
   startThreadVisitedMigration(appAtomRegistry);
   answerSettingsWindows((request) => {
-    if (request.kind === "choose-updates") requestUpdateChoice();
-    else void router.navigate({ href: request.href });
+    switch (request.kind) {
+      case "choose-updates":
+        return requestUpdateChoice();
+      case "add-project":
+        return openCommandPalette({ open: "add-project" });
+      case "open":
+        return void router.navigate({ href: request.href });
+    }
   });
 }

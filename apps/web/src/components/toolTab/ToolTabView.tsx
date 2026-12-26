@@ -1,16 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
-import { deriveWorkspaceMutationId } from "@t3tools/client-runtime/state/threads";
-import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import {
   AuthOrchestrationOperateScope,
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
-  type EditorId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { EditorId } from "@t3tools/contracts/editor";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { projectScriptCwd, resolveProjectScripts } from "@t3tools/shared/projectScripts";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import { useGT } from "gt-react";
@@ -24,7 +22,12 @@ import { useOpenSurfaceInMainView } from "../../hooks/useOpenSurfaceInMainView";
 import { useRightPanelSurfaceClose } from "../../hooks/useRightPanelSurfaceClose";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { useWorkspaceRevision } from "../../hooks/useWorkspaceRevision";
+import {
+  useThreadChatGitStatus,
+  useThreadWorkspaceRevision,
+  useWorkspaceMutationId,
+  useWorkspaceVisit,
+} from "../../hooks/useWorkspaceRevision";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { cycleThreadTerminal } from "../../lib/cycleThreadTerminal";
 import { isEditableFocused } from "../../lib/editableFocus";
@@ -47,8 +50,6 @@ import {
   useProject,
   useQuietThreadProjection,
   useQuietThreadShell,
-  useQuietThreadVisibleTurnItems,
-  useThreadCheckpointSummaries,
   useThreadHasSubagents,
   useThreadStatus,
 } from "../../state/entities";
@@ -57,7 +58,6 @@ import { useEnvironment } from "../../state/environments";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useEnvironmentShellStatus } from "../../state/shell";
-import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../../state/vcs";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../../terminalUiStateStore";
 import { isThreadRouteSnapshotAuthoritative } from "../../threadRoutes";
 import { MAX_TERMINALS_PER_GROUP } from "../../types";
@@ -226,6 +226,7 @@ function ToolSurface({
   const pullRequests = visibleThreadPullRequests(shell?.pullRequests ?? []);
   const content: Omit<SurfaceContentProps, "workspaceMutationId" | "workspaceRevision"> = {
     surface,
+    surfaces: [surface],
     activeSurfaceId: focused ? surface.id : null,
     threadRef,
     serverThreadRef: thread.serverThreadRef,
@@ -336,43 +337,24 @@ function WorkspaceSurfaceContent({
   const { threadRef, environmentId } = content;
   const { shell, project, serverThreadRef: detailRef } = thread;
   const projection = useQuietThreadProjection(detailRef)?.projection;
-  const visibleTurnItems = useQuietThreadVisibleTurnItems(detailRef);
   const status = useThreadStatus(detailRef);
-  const checkpointSummaries = useThreadCheckpointSummaries(detailRef);
-  const mutationId = deriveWorkspaceMutationId(
-    visibleTurnItems,
-    checkpointSummaries.at(-1)?.completedAt ?? null,
-  );
-  const { revision, pending } = useWorkspaceRevision({
+  const visit = useWorkspaceVisit({
     threadKey: scopedThreadKey(threadRef),
+    detailRef,
     unloaded:
       detailRef !== null &&
       status !== "live" &&
       status !== "deleted" &&
       !threadRuntimeIsActive(shell?.runtime),
-    mutationId,
   });
+  const workspace = { detailRef, visit };
+  const mutationId = useWorkspaceMutationId(detailRef);
   const gitCwd =
     thread.worktreePath ??
     (project === null
       ? null
       : projectScriptCwd({ project: { cwd: project.workspaceRoot }, worktreePath: null }));
-  const gitStatusAtom =
-    gitCwd === null ? null : vcsEnvironment.status({ environmentId, input: { cwd: gitCwd } });
-  // The key a mounted chat builds, so its read of the status and this one are the same read.
-  const gitRevision =
-    revision === null || gitCwd === null
-      ? undefined
-      : `${environmentId}\u0000${gitCwd}\u0000${revision}`;
-  const gitStatus = useAtomValue(
-    gitStatusAtom === null
-      ? NO_CHAT_GIT_STATUS_ATOM
-      : chatGitStatusAtom(
-          pending
-            ? revisionedQuery(gitStatusAtom, undefined, { startedUnder: gitRevision })
-            : revisionedQuery(gitStatusAtom, mutationId === null ? undefined : gitRevision),
-        ),
-  );
+  const gitStatus = useThreadChatGitStatus(environmentId, gitCwd, workspace);
   const head = gitStatus?.headSha ?? gitStatus?.refName ?? null;
   const ownsFileUpkeep = useOwnsThreadUpkeep(threadRef, "files");
   return (
@@ -385,7 +367,7 @@ function WorkspaceSurfaceContent({
       <RightPanelSurfaceContent
         {...content}
         workspaceMutationId={head === null ? mutationId : `${mutationId ?? ""}:${head}`}
-        workspaceRevision={revision}
+        workspaceRevision={useThreadWorkspaceRevision(workspace)}
       />
     </FileMetadataThreadProvider>
   );

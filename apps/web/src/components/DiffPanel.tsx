@@ -18,7 +18,6 @@ import {
   CheckIcon,
   ChevronDownIcon,
   Columns2Icon,
-  FileDiffIcon,
   FlaskConicalOffIcon,
   FolderTreeIcon,
   PilcrowIcon,
@@ -27,12 +26,35 @@ import {
   ChevronRightIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
+  FileDiffIcon,
 } from "lucide-react";
 import * as Schema from "effect/Schema";
 import { memo, type MouseEvent, useContext, useEffect, useRef, useState } from "react";
+import { useFilesystemReadAccess } from "~/state/filesystem";
+import { useCheckpointDiff, useTurnItemDetail } from "~/state/queries";
+import {
+  branchChangesStatusRevision,
+  revisionedQuery,
+  workingTreeStatusRevision,
+} from "@t3tools/client-runtime/state/revisionedQuery";
+import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
+import { isTestChangedFile } from "@t3tools/shared/changedFileKind";
+import { workspaceRelativeFilePath } from "@t3tools/shared/path";
+import { isWorkspaceImagePreviewPath } from "@t3tools/shared/mediaPreview";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import { observeIntersection } from "~/lib/observeIntersection";
+import { projectCommitUrl } from "@t3tools/client-runtime/change-request-links";
+import {
+  isRelativePathInsideFolder,
+  repositorySectionForPath,
+  threadChangedRepositories,
+  threadGitRepositories,
+  turnDiffSections,
+  type TurnDiffSection,
+} from "@t3tools/client-runtime/state/thread-repositories";
 import { useCodeViewFileReveal } from "./diffs/useCodeViewFileReveal";
 import { useCodeViewScrollRestore } from "./diffs/useCodeViewScrollRestore";
-import { useFilesystemReadAccess } from "~/state/filesystem";
 import { useOpenInPreferredEditor } from "../editorPreferences";
 import { useFileContextMenuHandler } from "../fileContextMenu";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
@@ -42,14 +64,6 @@ import {
   resolveDiffPathForWorkspace,
 } from "../diffFileActions";
 import { toolCallDiff } from "../lib/toolCallDiff";
-import { useCheckpointDiff, useTurnItemDetail } from "~/state/queries";
-import {
-  branchChangesStatusRevision,
-  revisionedQuery,
-  workingTreeStatusRevision,
-} from "@t3tools/client-runtime/state/revisionedQuery";
-import { cn } from "~/lib/utils";
-import { textDirection } from "~/textDirection";
 import {
   type DiffPanelSelection,
   resolveToolCallDiffTarget,
@@ -60,9 +74,6 @@ import {
   useDiffPanelStore,
 } from "../diffPanelStore";
 import { useLocalStorage } from "../hooks/useLocalStorage";
-import { isTestChangedFile } from "@t3tools/shared/changedFileKind";
-import { workspaceRelativeFilePath } from "@t3tools/shared/path";
-import { isWorkspaceImagePreviewPath } from "@t3tools/shared/mediaPreview";
 import { ChatMarkdownAssetImage } from "./chat/ChatMarkdownMedia";
 import { workspaceAssetResource } from "./files/filePreviewMode";
 import { useHideTestFiles } from "./diffs/useHideTestFiles";
@@ -91,7 +102,6 @@ import {
   useQuietThreadProjection,
 } from "../state/entities";
 import { useClientSettings, updateClientSettings } from "../hooks/useSettings";
-import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { formatShortTimestamp } from "../timestampFormat";
 import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
 import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./DiffPanelShell";
@@ -100,7 +110,6 @@ import { DiffStatLabel } from "./chat/DiffStatLabel";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
 import { DiffFileTree } from "./diffs/DiffFileTree";
 import { FileExplorerPane } from "./files/FileExplorerPane";
-import { ToolbarMenuRow, ToolbarOverflow, type ToolbarItem } from "./ToolbarOverflow";
 import { diffFileTreeEntries } from "./diffs/diffFileTree.logic";
 import { getDiffHeaderClickAction, getDiffHeaderTitle } from "./diffs/diffHeaderClick";
 import { Button, InlineButton } from "./ui/button";
@@ -141,21 +150,11 @@ import { filesystemEnvironment } from "../state/filesystem";
 import { vcsEnvironment } from "../state/vcs";
 import { buildBaseRefChoices, filterBaseRefChoices } from "../lib/baseRefChoices";
 import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
-
-import { observeIntersection } from "~/lib/observeIntersection";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
-import { projectCommitUrl } from "@t3tools/client-runtime/change-request-links";
-import {
-  isRelativePathInsideFolder,
-  repositorySectionForPath,
-  threadChangedRepositories,
-  threadGitRepositories,
-  turnDiffSections,
-  type TurnDiffSection,
-} from "@t3tools/client-runtime/state/thread-repositories";
 import { useOpenLink } from "../browser/useOpenLink";
+import { ToolbarMenuRow, ToolbarOverflow, type ToolbarItem } from "./ToolbarOverflow";
 
 type DiffThemeType = "light" | "dark";
 const AUTOMATIC_BASE_REF = "__automatic_base_ref__";
@@ -1412,7 +1411,7 @@ export default function DiffPanel({
       ),
     });
   }
-  if (diffFileKeys.length > 0) {
+  if (shownFileKeys.length > 0) {
     toolbarItems.push({
       id: "collapse",
       content: (
@@ -1579,7 +1578,7 @@ export default function DiffPanel({
       ),
     });
   }
-  if (diffFileKeys.length > 0) {
+  if (shownFileKeys.length > 0) {
     toolbarItems.push({
       id: "tree",
       content: (

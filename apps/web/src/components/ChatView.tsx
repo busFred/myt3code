@@ -1,5 +1,3 @@
-import { createPortal } from "react-dom";
-import { useVscodeLayout } from "../vscodeLayout";
 import {
   composerRequiresModifier,
   composerShortcutEmpty,
@@ -15,10 +13,6 @@ import { resolveThreadOrigin } from "@t3tools/client-runtime/thread-origin";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
-import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
-import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
-import type { ChatShortcutCommands } from "./chat/useChatShortcuts";
-import { useFocusComposerOnThreadOpen } from "./chat/useFocusComposerOnThreadOpen";
 import {
   announcedRun,
   isDetailBehindShell,
@@ -29,11 +23,14 @@ import {
   partitionProjectionSubagents,
 } from "@t3tools/client-runtime/state/thread-subagents";
 import {
-  deriveProactiveSubagentsKey,
-  hasActiveFamilySubagents,
-} from "./chat/threadSubagentsPanel.logic";
-import { subagentRequest } from "@t3tools/client-runtime/state/threads";
-import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
+  subagentRequest,
+  codexFeedbackMessage,
+  isCompleteTurnItemRow,
+  resolveThreadSyncPhase,
+  shouldShowLoadEarlierControl,
+  type CodexFeedbackSubmission,
+  resolveLatestForkTarget,
+} from "@t3tools/client-runtime/state/threads";
 import { createWorktreeWhileTyping } from "@t3tools/client-runtime/state/vcs";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
@@ -63,6 +60,188 @@ import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/provide
 import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsageLimits";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { resolveIdleCompaction } from "@t3tools/contracts/settings";
+import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import {
+  canResumeThread,
+  deriveProviderExtensionStatuses,
+  deriveReportedModelSelection,
+  formatModelSelectionEffort,
+  presentProviderStarting,
+  pendingProviderStartup,
+  shellPendingBackgroundTasks,
+  limitRecoveryOwnsSnooze,
+  threadLimitNoticeResetAt,
+} from "@t3tools/client-runtime/state/thread-execution";
+import {
+  resolveWorkflowOpening,
+  workflowOpeningParentThreadId,
+} from "@t3tools/client-runtime/state/subagentRuntime";
+import {
+  getUserQueuedThreadRuns,
+  hasPendingMergeBack,
+  threadCanSteer,
+  threadSupportsProviderHandoff,
+  deriveHeldSubagentResults,
+  withoutHeldSubagentResults,
+  hasPausedQueue,
+} from "@t3tools/client-runtime/state/thread-workflows";
+import { resolvePendingHandoff } from "@t3tools/client-runtime/handoff";
+import {
+  parseScopedThreadKey,
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
+import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
+import { projectScriptCwd, resolveProjectScripts } from "@t3tools/shared/projectScripts";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
+import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
+import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type SetStateAction,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useLocation, useNavigate } from "@tanstack/react-router";
+import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
+import { useStore } from "zustand";
+import { shallow } from "zustand/vanilla/shallow";
+import { useShallow } from "zustand/react/shallow";
+import {
+  isAtomCommandInterrupted,
+  mapAtomCommandResult,
+  runAtomCommand,
+  squashAtomCommandFailure,
+  type AtomCommandResult,
+} from "@t3tools/client-runtime/state/runtime";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type { LegendListRef } from "@legendapp/list/react";
+import { DEFAULT_RESOLVED_KEYBINDINGS, isMacPlatform } from "@t3tools/shared/keybindings";
+import { cn, newMessageId } from "~/lib/utils";
+import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
+import { projectScriptIdFromCommand, registerProjectScriptRunner } from "~/projectScripts";
+import { isInSideChatPane, type SideChatParentPanel, openSideThread } from "~/lib/sideChatPane";
+import { useOwnerWindow } from "~/lib/ownerWindow";
+import {
+  lockSelectionDuringTimelineDrag,
+  TIMELINE_SELECTION_DRAG_LOCK_CLASS,
+} from "~/lib/timelineSelectionDragLock";
+import { useThreadPopoutStore } from "~/threadPopoutStore";
+import {
+  deriveLogicalProjectKeyFromSettings,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
+import { collectInlineContextIds } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { useEnvironmentScope } from "~/state/session";
+import { FORK_UNAVAILABLE } from "@t3tools/client-runtime/state/composer-dispatch";
+import {
+  resolveProviderMentionSkillsForCwd,
+  resolveProvidersForCwd,
+} from "@t3tools/client-runtime/providerSkills";
+import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
+import { useRemoteOpenState } from "~/remoteOpen";
+import {
+  deriveLatestContextWindowSnapshot,
+  hasDismissedResumeCompaction,
+  keptProviderTurns,
+  latestProviderTurnTokenUsage,
+  resumeCompactionAvailableAtMs,
+} from "@t3tools/client-runtime/state/context-window";
+import { useLocalStorage } from "~/hooks/useLocalStorage";
+import { observeResize } from "~/lib/observeResize";
+import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
+import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
+import {
+  codexArtifactTemplatePromptToAppend,
+  type CodexArtifactTemplate,
+} from "@t3tools/shared/codexArtifactTemplates";
+import { createPortal } from "react-dom";
+import { useJoinWorkspaceOnSend } from "~/workspaces/join";
+import { worksBesideQuestion } from "@t3tools/client-runtime/state/thread-status";
+import { useWorkspaceWindow } from "~/workspaces/windows";
+import { useThreadTitle } from "../state/threadTitles";
+import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
+import {
+  draftRuntimeModeLimitsInstance,
+  draftSupportedRuntimeModes,
+} from "./chat/runtimeModeConfig";
+import { workspaceAreaProps } from "../lib/workspaceFocus";
+import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
+import { usePasteToFocusComposer } from "./chat/usePasteToFocusComposer";
+import { useFocusComposerOnThreadOpen } from "./chat/useFocusComposerOnThreadOpen";
+import {
+  deriveAvailableRevertTurnCounts,
+  presentThreadShellFromProjection,
+  isThreadEnvironmentLocked,
+  resolveDraftHeroState,
+  resolveThreadErrorBanner,
+  recallCheckoutIsRepo,
+  rememberCheckoutIsRepo,
+  buildLocalDraftThread,
+  deriveCommittedServerUserMessageIds,
+  deriveTimelineWorking,
+  dismissBranchMismatchForSession,
+  shouldRenderPreviewMiniPlayer,
+  deriveLockedProvider,
+  resolveFileAttachmentUrl,
+  resolveComposerProviderSelection,
+  resolveThreadMetadataUpdateForNextTurn,
+  resolveSendEnvMode,
+  startNewThreadForProject,
+  shouldRefocusComposerOnWindowFocus,
+  hasCompactableConversation,
+  isCompactCommandMessage,
+  type LocalThreadErrorEntry,
+  makeThreadErrorSetter,
+} from "./ChatView.logic";
+import { usePullRequestDraftThread } from "./chat/usePullRequestDraftThread";
+import { usePullRequestLinking } from "../hooks/usePullRequestLinking";
+import { environmentFileUploadLimit } from "./chat/composerAttachmentFiles";
+import { useComposerSelection } from "./chat/useComposerSelection";
+import { useComposerFocus } from "./chat/useComposerFocus";
+import { useProjectCloneBanner } from "./chat/useProjectCloneBanner";
+import { useAttachmentPreviewHandoff } from "./chat/useAttachmentPreviewHandoff";
+import {
+  applyOptimisticUserMessagesAction,
+  createOptimisticBlobPreviews,
+  emptyOptimisticUserMessages,
+  reconcileOptimisticUserMessages,
+} from "./chat/optimisticUserMessages";
+import { useTimelineRewind } from "./chat/useTimelineRewind";
+import { useThreadLifecycle } from "./chat/useThreadLifecycle";
+import { useRightPanelActions } from "./chat/useRightPanelActions";
+import { useChatTerminalActions } from "./chat/useChatTerminalActions";
+import { useComposerSend } from "./chat/useComposerSend";
+import { useComposerResume } from "./chat/useComposerResume";
+import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
+import { closeThreadFindIn, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
+import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
+import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
+import { useQueuedRunEdit } from "./chat/useQueuedRunEdit";
+import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
+import { useStableCallback } from "../hooks/useStableCallback";
+import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
+import {
+  ThreadDetailsPanelHost,
+  ThreadFilePreviewDialogHost,
+  ThreadRightPanelSurfaceContent,
+  ThreadWorkspaceMutationIdProvider,
+  ThreadHeaderChangesHost,
+} from "./chat/ThreadWorkspaceReaders";
+import {
+  deriveProactiveSubagentsKey,
+  hasActiveFamilySubagents,
+} from "./chat/threadSubagentsPanel.logic";
+import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
@@ -88,89 +267,18 @@ import {
   selectThreadStartCheckpointInFullHistory,
   selectThreadStartCheckpointInPagedHistory,
 } from "./chat/threadSelections";
-import { useChatShortcuts } from "./chat/useChatShortcuts";
-import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import { useChatShortcuts, type ChatShortcutCommands } from "./chat/useChatShortcuts";
 import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
-import {
-  canResumeThread,
-  deriveProviderExtensionStatuses,
-  deriveReportedModelSelection,
-  formatModelSelectionEffort,
-  presentProviderStarting,
-  pendingProviderStartup,
-  shellPendingBackgroundTasks,
-  limitRecoveryOwnsSnooze,
-  threadLimitNoticeResetAt,
-} from "@t3tools/client-runtime/state/thread-execution";
-import {
-  resolveWorkflowOpening,
-  workflowOpeningParentThreadId,
-} from "@t3tools/client-runtime/state/subagentRuntime";
-import {
-  deriveHeldSubagentResults,
-  withoutHeldSubagentResults,
-  getUserQueuedThreadRuns,
-  hasPendingMergeBack,
-  threadCanSteer,
-  threadSupportsProviderHandoff,
-} from "@t3tools/client-runtime/state/thread-workflows";
-import { resolvePendingHandoff } from "@t3tools/client-runtime/handoff";
 import { HandoffRow, PendingMergeBackRow } from "./chat/V2LifecycleRow";
-import {
-  codexFeedbackMessage,
-  isCompleteTurnItemRow,
-  resolveThreadSyncPhase,
-  shouldShowLoadEarlierControl,
-  type CodexFeedbackSubmission,
-  resolveLatestForkTarget,
-} from "@t3tools/client-runtime/state/threads";
-import {
-  parseScopedThreadKey,
-  scopedThreadKey,
-  scopeProjectRef,
-  scopeThreadRef,
-} from "@t3tools/client-runtime/environment";
-import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
-import { projectScriptCwd, resolveProjectScripts } from "@t3tools/shared/projectScripts";
-import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
-import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
-import { useAtomValue } from "@effect/atom-react";
-import {
-  type CSSProperties,
-  type MouseEvent as ReactMouseEvent,
-  type SetStateAction,
-  use,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
-import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
   assistantCitationFromLocation,
   selectAssistantCitationHref,
   selectAssistantCitationKey,
   useSideChatCitationReveal,
 } from "../lib/assistantCitationNavigation";
-import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
-import { useStore } from "zustand";
-import { shallow } from "zustand/vanilla/shallow";
-import { useShallow } from "zustand/react/shallow";
-import {
-  isAtomCommandInterrupted,
-  mapAtomCommandResult,
-  runAtomCommand,
-  squashAtomCommandFailure,
-  type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { isElectron } from "../env";
 import { useActiveThreadRef } from "../hooks/useActiveThreadRef";
 import { formatAssistantCitationForComposer } from "../composer-logic";
@@ -183,7 +291,6 @@ import {
   isLatestRunSettled,
   type TimelineEntry,
 } from "../session-logic";
-import { type LegendListRef } from "@legendapp/list/react";
 import { useThreadChatGitStatus, useWorkspaceVisit } from "../hooks/useWorkspaceRevision";
 import { DEFAULT_INTERACTION_MODE, type ChatMessage } from "../types";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
@@ -209,7 +316,6 @@ import {
   selectCanvasMeasurements,
 } from "./chat/canvasStore";
 import { usePreviewSession } from "./preview/usePreviewSession";
-
 import {
   previewMiniPlayerSourceKey,
   selectThreadPreviewMiniPlayer,
@@ -228,10 +334,7 @@ import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
 import { backgroundVoiceInput, hasPresentedActiveVoiceInput } from "../speech/voiceInputSession";
-import { DEFAULT_RESOLVED_KEYBINDINGS, isMacPlatform } from "@t3tools/shared/keybindings";
 import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "../keybindings";
-import { cn } from "~/lib/utils";
-import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { toastManager } from "./ui/toast";
 import {
   NO_PROVIDER_MODEL_SELECTION,
@@ -256,10 +359,6 @@ import { getTerminalFocusOwner } from "../lib/terminalFocus";
 import { draftModelSelectionApplies, threadHasStarted } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
 import {
-  deriveLogicalProjectKeyFromSettings,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
-import {
   isSameFileDropTarget,
   useSidebarPendingFileDropStore,
 } from "../sidebarPendingFileDropStore";
@@ -272,13 +371,11 @@ import {
   useComposerDraftStore,
   DraftId,
 } from "../composerDraftStore";
-import { type TerminalContextDraft } from "../lib/terminalContext";
-import { collectInlineContextIds } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import type { TerminalContextDraft } from "../lib/terminalContext";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useKnownTerminalSessions, useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useEnvironmentQuery, useEnvironmentQueryRefresh } from "../state/query";
 import { filesystemEnvironment } from "../state/filesystem";
-import { useEnvironmentScope } from "~/state/session";
 import {
   primaryServerKeybindingsAtom,
   providersIgnoringCheckedAtAtom,
@@ -286,12 +383,7 @@ import {
 } from "../state/server";
 import { holdBrowserTraceUploads } from "../state/browserTraceUpload";
 import { hostEnvironmentIdAtom } from "../state/primaryEnvironment";
-import { FORK_UNAVAILABLE } from "@t3tools/client-runtime/state/composer-dispatch";
 import { environmentThreadDetails, threadEnvironment } from "../state/threads";
-import {
-  resolveProviderMentionSkillsForCwd,
-  resolveProvidersForCwd,
-} from "@t3tools/client-runtime/providerSkills";
 import { vcsEnvironment } from "../state/vcs";
 import {
   type EnvironmentPresentation,
@@ -350,11 +442,8 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
-import { useOpenAgentSideChats } from "./chat/useOpenAgentSideChats";
 import { useSideChat } from "./chat/useSideChat";
-import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
-import { useRemoteOpenState } from "~/remoteOpen";
 import { shouldShowOpenInPicker } from "./chat/OpenInPicker.logic";
 import { useOpenFavoriteEditorShortcut } from "./chat/OpenInPickerShortcut";
 import {
@@ -383,7 +472,6 @@ import {
   isThreadErrorBannerDismissedForSession,
   shouldShowThreadErrorBanner,
 } from "./chat/ThreadErrorBanner";
-import { HeldResultsControl } from "./chat/HeldResultsControl";
 import { QueuedRunsControl, type QueuedRunsControlHandle } from "./chat/QueuedRunsControl";
 import { useThreadLinkedPullRequest } from "./pullRequest/useThreadLinkedPullRequest";
 import { useProactivePanels } from "../hooks/useProactivePanels";
@@ -394,32 +482,9 @@ import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
-  deriveLatestContextWindowSnapshot,
-  hasDismissedResumeCompaction,
-  keptProviderTurns,
-  latestProviderTurnTokenUsage,
-  resumeCompactionAvailableAtMs,
-} from "@t3tools/client-runtime/state/context-window";
-import {
   MOBILE_COMPOSER_VIEW_TRANSITION_NAME,
   MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME,
 } from "./chat/draftHeroTransition";
-import {
-  buildLocalDraftThread,
-  deriveCommittedServerUserMessageIds,
-  deriveTimelineWorking,
-  dismissBranchMismatchForSession,
-  shouldRenderPreviewMiniPlayer,
-  deriveLockedProvider,
-  resolveFileAttachmentUrl,
-  resolveComposerProviderSelection,
-  resolveThreadMetadataUpdateForNextTurn,
-  resolveSendEnvMode,
-  startNewThreadForProject,
-  shouldRefocusComposerOnWindowFocus,
-  hasCompactableConversation,
-} from "./ChatView.logic";
-import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useComposerHandleContext } from "../composerHandleContext";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { assetEnvironment } from "../state/assets";
@@ -431,18 +496,14 @@ import {
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
-import { observeResize } from "~/lib/observeResize";
 import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
 import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
-import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
 import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/ThreadActivityBanners";
 import { ThreadNow, ThreadSyncStatus } from "./chat/ThreadNow";
-import { threadRuntimeIsActive, type ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import { resolveUnstartedThreadModelSelection } from "@t3tools/client-runtime/state/unstarted-thread-model";
 import { useDelayedStatus } from "../hooks/useDelayedStatus";
 import { useTimelineFollow } from "./chat/useTimelineFollow";
 import {
@@ -452,11 +513,17 @@ import {
 import { useDraftHeroLayoutTransition } from "./chat/useDraftHeroLayoutTransition";
 import { useLocalDispatchState } from "./chat/useLocalDispatchState";
 import { draftFanoutSelectionsAtom, draftSendState } from "./chat/chatViewSend";
-import {
-  isCompactCommandMessage,
-  type LocalThreadErrorEntry,
-  makeThreadErrorSetter,
-} from "./ChatView.logic";
+import { useVscodeLayout } from "../vscodeLayout";
+import { isActingChat, usePublishThreadChat } from "./toolTab/threadToolHost";
+import { useTerminalLaunchContext, useUnsavedFileSurfaces } from "./toolTab/threadSurfaceState";
+import { buildThreadRouteParams } from "../threadRoutes";
+import { useOpenAgentSideChats } from "./chat/useOpenAgentSideChats";
+import { useThreadDetailsTaskFolder } from "./chat/ThreadDetailsPanel";
+import ProjectScriptsControl, { useProjectScriptEditor } from "./ProjectScriptsControl";
+import { ThreadDetailsContext } from "./chat/ThreadDetailsUsage";
+import { ChatHeaderActions } from "./chat/ChatHeaderActions";
+import { OpenInPicker } from "./chat/OpenInPicker";
+import { HeldResultsControl } from "./chat/HeldResultsControl";
 
 const EMPTY_PROVIDERS: ServerProvider[] = [];
 const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
@@ -468,10 +535,6 @@ const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
 ]);
 const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
-import {
-  codexArtifactTemplatePromptToAppend,
-  type CodexArtifactTemplate,
-} from "@t3tools/shared/codexArtifactTemplates";
 
 const EMPTY_FEEDBACK_SUBMISSIONS: ReadonlyArray<CodexFeedbackSubmission> = [];
 const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
@@ -1813,7 +1876,10 @@ export default function ChatView(props: ChatViewProps) {
     shellBackgroundTasks === null ? routeThreadDetailRef : null,
     selectPendingBackgroundTasks,
   );
-  const pendingBackgroundTasks = shellBackgroundTasks ?? projectedBackgroundTasks;
+  const pendingBackgroundTasks = withoutHeldSubagentResults(
+    serverProjection ?? null,
+    shellBackgroundTasks ?? projectedBackgroundTasks,
+  );
   // The background work line shows each task's own item, so it follows the items while it shows.
   const backgroundWorkTurnItems =
     useQuietThreadProjection(pendingBackgroundTasks.length > 0 ? routeThreadDetailRef : null)
@@ -4340,10 +4406,10 @@ export default function ChatView(props: ChatViewProps) {
                     linkedItemsRef={setHeaderLinkedItems}
                     changes={
                       showsHeaderChanges && gitCwd && activeThreadRef ? (
-                        <ThreadHeaderChanges
+                        <ThreadHeaderChangesHost
                           threadRef={activeThreadRef}
                           gitCwd={gitCwd}
-                          workspaceMutationId={workspaceRevision.revision}
+                          workspace={threadWorkspace}
                           onOpenChanges={openChangesFromThreadPanelStable}
                         />
                       ) : null
@@ -5193,7 +5259,7 @@ export default function ChatView(props: ChatViewProps) {
           keybindings={keybindings}
           availableEditors={availableEditors}
           pendingSurfaceIds={pendingFileSurfaceIds}
-          onPendingChange={handleFilePendingChangeStable}
+          onPendingChange={onFilePendingChange}
           workspace={threadWorkspace}
           filesHead={filesHead}
         />

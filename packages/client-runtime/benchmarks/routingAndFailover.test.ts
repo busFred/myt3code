@@ -3,7 +3,6 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-
 import { FakeWebSocket } from "../testkit/FakeHost.ts";
 import * as Story from "../testkit/story/Story.ts";
 
@@ -829,6 +828,21 @@ describe("client multi-route failover, anti-flapping & connection hygiene benchm
     }),
   );
 
+  it.effect("leaves a silent LAN for the tailnet", () =>
+    Effect.gen(function* () {
+      const silentLanMs = yield* measureReconnectPastSilentLan();
+      expectWithinCeilings([
+        {
+          id: "reconnect-silent-lan-answering-tailnet-ms",
+          label: "Reconnect latency with [silent LAN, tailnet answering in 100 ms]",
+          unit: "ms",
+          observed: silentLanMs,
+          ceiling: ROUTING_CEILINGS["reconnect-silent-lan-answering-tailnet-ms"],
+        },
+      ]);
+    }),
+  );
+
   it.effect("starts on the route it remembers", () =>
     Effect.gen(function* () {
       const coldStart = yield* measureColdStartRouteMemory();
@@ -855,13 +869,6 @@ describe("client multi-route failover, anti-flapping & connection hygiene benchm
     Effect.gen(function* () {
       const disposal = yield* measureDisposalHygiene();
       expectWithinCeilings([
-        {
-          id: "reconnect-silent-lan-answering-tailnet-ms",
-          label: "Reconnect latency with [silent LAN, tailnet answering in 100 ms]",
-          unit: "ms",
-          observed: silentLanMs,
-          ceiling: ROUTING_CEILINGS["reconnect-silent-lan-answering-tailnet-ms"],
-        },
         {
           id: "disposal-open-sockets-after-disable",
           label: "Open sockets remaining after 3x toggle + disable",

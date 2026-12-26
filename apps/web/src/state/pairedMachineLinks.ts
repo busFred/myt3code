@@ -10,11 +10,12 @@ import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationReadScope,
   AuthAccessWriteScope,
-  type EnvironmentId,
   mcpClientScopes,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 import { isLocalPrimaryOrigin } from "../environments/primary/target";
 import {
@@ -60,7 +61,7 @@ export function forgetRemovedEnvironment(environmentId: EnvironmentId) {
   );
 }
 
-export function skipPairedMachine(source: EnvironmentId, id: EnvironmentId) {
+function skipPairedMachine(source: EnvironmentId, id: EnvironmentId) {
   writeLocalStorageValue(
     skippedKey(source),
     (old) => withRemovedLinkedEnvironment(old, id),

@@ -6,6 +6,16 @@ import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { toastManager } from "~/components/ui/toast";
+import { render, fakeTimers } from "../../../test/render";
+import {
+  changeFileSaveSession,
+  dropFileDraft,
+  saveOverChangedFile,
+  useFileSaveSession,
+} from "./fileSaveSessions";
+import { getUnsavedProjectFile, setProjectFileQueryData } from "./projectFilesQueryState";
 
 const { runAtomCommand, sessionState, disk } = vi.hoisted(() => ({
   runAtomCommand: vi.fn(),
@@ -44,16 +54,6 @@ vi.mock(import("~/state/projects"), async (original) => {
   };
 });
 
-import { toastManager } from "~/components/ui/toast";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import {
-  changeFileSaveSession,
-  dropFileDraft,
-  saveOverChangedFile,
-  useFileSaveSession,
-} from "./fileSaveSessions";
-import { getUnsavedProjectFile, setProjectFileQueryData } from "./projectFilesQueryState";
-
 const target = {
   environmentId: EnvironmentId.make("file-save-sessions-browser"),
   cwd: "/workspace",
@@ -62,10 +62,11 @@ const target = {
 const onPendingChange = vi.fn();
 
 /** What an editor showing `shown` does when the person's typing makes it `contents`. */
-function edit(contents: string, shown: string) {
-  setProjectFileQueryData(target.environmentId, target.cwd, target.relativePath, contents, shown);
-  changeFileSaveSession(target, contents);
+function typeIn(file: typeof target, contents: string, shown: string) {
+  setProjectFileQueryData(file.environmentId, file.cwd, file.relativePath, contents, shown);
+  changeFileSaveSession(file, contents);
 }
+const edit = (contents: string, shown: string) => typeIn(target, contents, shown);
 const draft = () => getUnsavedProjectFile(target.environmentId, target.cwd, target.relativePath);
 const asksBeforeLeaving = () =>
   !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));

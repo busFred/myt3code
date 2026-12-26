@@ -21,8 +21,16 @@ export function AccountResets({
   const gt = useGT();
   const m = useMessages();
   const [open, setOpen] = useState(false);
-  const { canManageProviders, choice, confirming, setConfirming, confirm, busy, status, redeem } =
-    useResetCredit(redeemAt.environmentId);
+  const {
+    canManageProviders,
+    choice,
+    confirming,
+    setConfirming,
+    confirm,
+    busyKey,
+    status,
+    redeem,
+  } = useResetCredit(redeemAt.environmentId);
   const credits = account.limits.resetCredits;
   const count = credits?.availableCount ?? 0;
   if (count === 0 && status === null) return null;
@@ -58,13 +66,13 @@ export function AccountResets({
                         size="xs"
                         variant="outline"
                         className="ms-auto"
-                        disabled={busy || !canManageProviders}
+                        disabled={busyKey !== null || !canManageProviders}
                         onClick={() => {
                           setOpen(false);
                           confirm(option);
                         }}
                       >
-                        {busy ? gt`Using…` : option.actionLabel}
+                        {busyKey === option.key ? gt`Using…` : option.actionLabel}
                       </Button>
                     ) : null}
                   </span>

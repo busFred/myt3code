@@ -1,7 +1,8 @@
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { getThreadSortTimestamp, sortThreads } from "@t3tools/client-runtime/state/thread-sort";
-import { isListedThreadLineage } from "@t3tools/contracts";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import { foldSearchText } from "@t3tools/shared/path";
 import { T, useGT, useMessages } from "gt-react";
 import { PlusIcon } from "lucide-react";
@@ -16,7 +17,6 @@ import {
   ComboboxSearchInput,
   ComboboxTrigger,
 } from "../components/ui/combobox";
-import { formatRelativeTimeLabel } from "../timestampFormat";
 
 const MOST_SHOWN = 60;
 
@@ -100,7 +100,7 @@ export function SessionPicker({
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                   {Number.isFinite(at)
-                    ? formatRelativeTimeLabel(new Date(at).toISOString(), undefined, m)
+                    ? formatRelativeTimeLabel(new Date(at).toISOString(), m)
                     : null}
                 </span>
               </ComboboxItem>

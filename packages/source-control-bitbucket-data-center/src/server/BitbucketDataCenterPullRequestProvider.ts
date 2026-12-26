@@ -208,7 +208,7 @@ export const make = Effect.gen(function* () {
       return yield* failure(
         "resolveServer",
         "unauthenticated",
-        `Settings → Source control & issues connects Bitbucket Data Center at ${configured}, not ${host}.`,
+        `Settings connects Bitbucket Data Center at ${configured}, not ${host}.`,
       );
     }
     return baseUrl;

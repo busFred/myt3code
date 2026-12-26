@@ -353,11 +353,11 @@ export const COPILOT_UPDATE_ARGS = ["--no-auto-update", "update"] as const;
 export function copilotFailureMessage({ reason, operation, version }: CopilotSdkError): string {
   switch (reason) {
     case "not_installed":
-      return "GitHub Copilot CLI (`copilot`) was not found. Install it, or set its Command in Settings > Providers.";
+      return "GitHub Copilot CLI (`copilot`) was not found. Install it, or set its Command in Settings.";
     case "unsupported_version":
-      return `${version === undefined ? "This GitHub Copilot CLI version" : `GitHub Copilot CLI ${version}`} is not compatible with T3 Code. Update it in Settings > Providers or run \`copilot ${COPILOT_UPDATE_ARGS.join(" ")}\`, then try again.`;
+      return `${version === undefined ? "This GitHub Copilot CLI version" : `GitHub Copilot CLI ${version}`} is not compatible with T3 Code. Update it in Settings or run \`copilot ${COPILOT_UPDATE_ARGS.join(" ")}\`, then try again.`;
     case "not_signed_in":
-      return "GitHub Copilot is not signed in. Sign in from Settings > Providers, then try again.";
+      return "GitHub Copilot is not signed in. Open Settings to sign in, then try again.";
     case "session_missing":
       return "GitHub Copilot no longer has this conversation.";
     case "request_failed":

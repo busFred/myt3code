@@ -6,7 +6,7 @@ import "~/index.css";
 
 import { render } from "../../../test/render";
 
-import { makeThreadOverlayAtom } from "~/components/chat/ChatOverlayHosts";
+import { makeThreadOverlayAtom, openThreadOverlay } from "~/components/chat/ChatOverlayHosts";
 import { OwnerWindowContext } from "~/lib/ownerWindow";
 import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -218,7 +218,7 @@ describe("ReadOnlySourcePreview", () => {
     });
 
     const dialog = makeThreadOverlayAtom<true>("test-file-dialog");
-    appAtomRegistry.set(dialog, { threadKey: "environment:thread", value: true });
+    openThreadOverlay(dialog, "environment:thread", true);
     await userEvent.click(quoteButton);
     expect(onQuoteSelection).toHaveBeenCalledWith({
       startLine: 2,

@@ -43,8 +43,7 @@ const { BitbucketDataCenterError } = BitbucketDataCenterApi;
 const isApiError = Schema.is(BitbucketDataCenterError);
 type Service = SourceControlProvider.SourceControlProvider["Service"];
 
-const INSTALL_HINT =
-  "Add your Bitbucket server URL and an HTTP access token in Settings → Source control & issues.";
+const INSTALL_HINT = "Add your Bitbucket server URL and an HTTP access token in Settings.";
 /** Draft pull requests arrived in 8.18; an older server ignores the field and opens a normal one. */
 const DRAFTS_SINCE = [8, 18] as const;
 
@@ -136,7 +135,7 @@ export const make = Effect.gen(function* () {
         "resolveRepository",
         (yield* api.baseUrl) === null
           ? BitbucketDataCenterApi.NOT_CONFIGURED
-          : "This repository's remote is not on the Bitbucket server named in Settings → Source control & issues.",
+          : "This repository's remote is not on the Bitbucket server named in Settings.",
       );
     },
   );

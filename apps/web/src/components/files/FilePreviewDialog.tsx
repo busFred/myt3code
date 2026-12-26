@@ -24,6 +24,7 @@ import {
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import {
   closeThreadOverlay,
+  openThreadOverlay,
   makeThreadOverlayAtom,
   useThreadOverlay,
 } from "../chat/ChatOverlayHosts";
@@ -91,15 +92,17 @@ function passFindToCode(
   viewer?.removeAttribute("data-keybinding-capture");
 }
 
-/** Opens a file link where the user chose: in a dialog over the chat, or in the side panel. */
+/** Opens a file link as a tab in the VS Code-like layout, else in a dialog over the chat or in the side panel. */
 export function openFileLinkFromChat(
   threadRef: ScopedThreadRef,
   relativePath: string,
   line: number | undefined,
 ): void {
   const panels = useRightPanelStore.getState();
+  const settings = getClientSettings();
   if (
-    getClientSettings().fileLinkOpenTarget === "panel" ||
+    settings.layoutMode === "vscode" ||
+    settings.fileLinkOpenTarget === "panel" ||
     relativePath === "." ||
     /[\\/]$/.test(relativePath)
   ) {
@@ -110,9 +113,10 @@ export function openFileLinkFromChat(
   const hostRef = rightPanelHostRef(threadRef);
   // An earlier link may still be looking up its file; the newer click wins.
   panels.markUserAction(hostRef);
-  appAtomRegistry.set(filePreviewDialogAtom, {
-    threadKey: scopedThreadKey(hostRef),
-    value: { relativePath, line, revealRequestId: nextFileRevealRequestId() },
+  openThreadOverlay(filePreviewDialogAtom, scopedThreadKey(hostRef), {
+    relativePath,
+    line,
+    revealRequestId: nextFileRevealRequestId(),
   });
 }
 
@@ -132,7 +136,7 @@ function settleDialogFileReveal(
     return;
   }
   appAtomRegistry.set(filePreviewDialogAtom, {
-    threadKey: entry.threadKey,
+    ...entry,
     value: { ...entry.value, line: undefined },
   });
 }

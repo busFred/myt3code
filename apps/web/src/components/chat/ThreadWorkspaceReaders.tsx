@@ -10,6 +10,7 @@ import { FilePreviewDialogHost } from "../files/FilePreviewDialog";
 import { WorkspaceMutationIdContext } from "./ChatMarkdownMedia";
 import { RightPanelSurfaceContent } from "./RightPanelSurfaceContent";
 import { ThreadDetailsPanel } from "./ThreadDetailsPanel";
+import { ThreadHeaderChanges } from "../GitActionsControl";
 
 // Each finished tool changes the workspace mutation id. These read it themselves, so the change
 // renders the reader and not the chat view around it.
@@ -64,5 +65,16 @@ export function ThreadFilePreviewDialogHost(
       {...rest}
       workspaceMutationId={useThreadFilesMutationId(workspace.detailRef, filesHead)}
     />
+  );
+}
+
+export function ThreadHeaderChangesHost(
+  props: Omit<ComponentProps<typeof ThreadHeaderChanges>, "workspaceMutationId"> & {
+    readonly workspace: ThreadWorkspace;
+  },
+) {
+  const { workspace, ...rest } = props;
+  return (
+    <ThreadHeaderChanges {...rest} workspaceMutationId={useThreadWorkspaceRevision(workspace)} />
   );
 }

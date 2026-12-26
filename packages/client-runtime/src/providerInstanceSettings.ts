@@ -76,7 +76,7 @@ export function resolveRemoteOperateAccess(input: {
 }
 
 /** Older servers save an instance without the fields their schema lacks (e.g. `usageAccess`). */
-function providerInstanceFieldsDropped(
+export function providerInstanceFieldsDropped(
   sent: ProviderInstanceConfig,
   saved: ProviderInstanceConfig | undefined,
 ): boolean {

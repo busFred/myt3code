@@ -81,7 +81,10 @@ vi.mock("../state/session", () => ({
 }));
 vi.mock("../state/server", async () => {
   const { Atom } = await import("effect/reactivity");
-  return { primaryServerKeybindingsAtom: Atom.make([]) };
+  return {
+    primaryServerKeybindingsAtom: Atom.make([]),
+    serverEnvironment: { configValueAtom: () => Atom.make(null) },
+  };
 });
 vi.mock("../state/clientHostEnvironment", () => ({ useIsClientHostEnvironment: () => false }));
 vi.mock("../state/environments", () => ({

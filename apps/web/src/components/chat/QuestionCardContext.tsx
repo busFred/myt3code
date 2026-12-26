@@ -1,4 +1,6 @@
-import type { OrchestrationV2QuestionContextPart, ScopedThreadRef } from "@t3tools/contracts";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import type { OrchestrationV2QuestionContextPart } from "@t3tools/contracts/orchestrationV2";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { readHtmlRenderReference } from "@t3tools/shared/htmlRender";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { memo } from "react";
@@ -6,7 +8,7 @@ import { memo } from "react";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { usePrimarySettings } from "~/hooks/useSettings";
 import type { PendingUserInput } from "~/session-logic";
-import { formatRelativeTimeLabel, formatWeekdayTimestamp } from "~/timestampFormat";
+import { formatWeekdayTimestamp } from "~/timestampFormat";
 import ChatMarkdown from "../ChatMarkdown";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 
@@ -23,7 +25,7 @@ export function QuestionAskedAt({ createdAt }: { readonly createdAt: string }) {
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const now = Date.parse(`${useNowMinute()}:00Z`);
   return gt`asked ${{ time: formatWeekdayTimestamp(createdAt, timestampFormat, now) }}, ${{
-    ago: formatRelativeTimeLabel(createdAt, now, m),
+    ago: formatRelativeTimeLabel(createdAt, m, now),
   }}`;
 }
 

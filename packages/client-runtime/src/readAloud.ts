@@ -10,13 +10,6 @@ import {
 } from "@t3tools/contracts/readAloud";
 import type * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
-import type { PreparedConnection } from "./connection/model.ts";
-import {
-  getSpeechSynthesisModels,
-  getSpeechSynthesisTimings,
-  prepareSpeechSynthesis,
-  startSpeechSynthesis,
-} from "./voice-input/index.ts";
 import {
   READ_ALOUD_LEVEL_INTERVAL_MS,
   readAloudBlockFrom,
@@ -32,8 +25,15 @@ import {
   type ReadAloudWords,
   type SpeakMath,
 } from "@t3tools/shared/read-aloud";
-import { prepareReadAloudEmoji } from "./readAloudEmoji.ts";
 import { mSource, msg, type M } from "gt-i18n";
+import type { PreparedConnection } from "./connection/model.ts";
+import {
+  getSpeechSynthesisModels,
+  getSpeechSynthesisTimings,
+  prepareSpeechSynthesis,
+  startSpeechSynthesis,
+} from "./voice-input/index.ts";
+import { prepareReadAloudEmoji } from "./readAloudEmoji.ts";
 
 const WARM_INTERVAL_MS = 4 * 60_000;
 
@@ -375,7 +375,7 @@ export function createEnvironmentReadAloud(options: {
   };
   const resolveModel = async (settings: ReadAloudSettings, signal: AbortSignal) => {
     const { provider } = settings;
-    if (provider === "off") throw new Error("Enable read aloud in Settings → Voice.");
+    if (provider === "off") throw new Error("Enable read aloud in Settings.");
     if (provider === "system") throw new Error("System voices are read on this device.");
     const prepared = connected(settings.environmentId);
     let pending = catalogs.get(signal);

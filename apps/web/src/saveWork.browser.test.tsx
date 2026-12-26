@@ -1,13 +1,9 @@
-import {
-  type DesktopBridge,
-  type DesktopSaveWorkResult,
-  EnvironmentId,
-  IssueTrackerKind,
-  ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { DesktopBridge } from "@t3tools/contracts/ipc";
+import type { DesktopSaveWorkResult } from "@t3tools/contracts/desktopAppUpdate";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { IssueTrackerKind } from "@t3tools/contracts/issue";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import * as Option from "effect/Option";
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -17,7 +13,6 @@ import { render, stubGlobal } from "../test/render";
 import type { PastedKey } from "./components/chat/PastedSecretChips";
 import { appendPendingKeys, usePendingKeys } from "./components/chat/pendingKeys";
 import { IssueCommentComposer } from "./components/issue/IssueCommentComposer";
-import { ReviewThreadCard } from "./components/pullRequest/PullRequestReviewAnnotation";
 import { Combobox, ComboboxInput } from "./components/ui/combobox";
 import { DraftInput } from "./components/ui/draft-input";
 import { Input } from "./components/ui/input";
@@ -262,38 +257,6 @@ it.each<{ name: string; ui: ReactNode; open?: string; clear: string }>([
       />
     ),
     clear: "{Control>}a{/Control}{Delete}",
-  },
-  {
-    name: "a reply on a pull request",
-    ui: (
-      <ReviewThreadCard
-        thread={{
-          id: "thread",
-          path: "a.ts",
-          line: 3,
-          side: "right",
-          isResolved: false,
-          isOutdated: false,
-          comments: [],
-        }}
-        workspaceRoot="/workspace"
-        canReply
-        canResolve={false}
-        canReact={false}
-        environmentId={environmentId}
-        reference={{ projectId, repository: "o/r", number: 1 }}
-        completionScope={null}
-        pending={false}
-        onReply={async () => true}
-        onLoadMore={async () => null}
-        canEditComment={() => false}
-        onEditComment={async () => false}
-        onToggleResolved={() => {}}
-        onReacted={() => {}}
-      />
-    ),
-    open: "Reply",
-    clear: "{Escape}",
   },
 ])("does not lose $name whose page was left", async ({ ui, open, clear }) => {
   using page = setup();

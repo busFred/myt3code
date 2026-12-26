@@ -7,7 +7,7 @@ import { isProviderCheckPending } from "./state/providerInstanceDisplay.ts";
 export type ProviderStatusKey = "disabled" | "error" | "neutral" | "ready" | "warning";
 
 /** The server names a custom endpoint in English; other auth labels are product or plan names. */
-function providerAuthLabel(
+export function providerAuthLabel(
   { auth, driver }: Pick<ServerProvider, "auth" | "driver">,
   resolve: M = mSource,
 ): string | undefined {

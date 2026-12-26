@@ -1,19 +1,10 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
-import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
-import { attachSidebarTree } from "../lib/sidebarTree";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
-import {
-  dropThreadContext,
-  endThreadContextDrag,
-  moveThreadContextDrag as moveThreadContextDragGhost,
-} from "./chat/threadContextDrag";
-import { discardComposerDraft } from "../lib/discardComposerDraft";
-import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
@@ -69,7 +60,6 @@ import {
   type ShownOrder,
 } from "@t3tools/client-runtime/state/thread-search";
 import { foldSearchQuery, rankMessageMatches } from "@t3tools/shared/paletteSearch";
-import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
 import {
   threadRuntimeCanArchive,
   type EnvironmentThreadShell,
@@ -81,7 +71,6 @@ import {
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
-
 import { ChevronDownIcon, ListFilterIcon, PlusIcon, XIcon } from "lucide-react";
 import {
   memo,
@@ -98,17 +87,33 @@ import {
 import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 import { type AnyRouter, type HistoryState, useMatches, useRouter } from "@tanstack/react-router";
-
 import {
   isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
+import { isMacPlatform, cn } from "~/lib/utils";
+import {
+  pickableProjectGroups,
+  projectDisplayNamesByKey,
+  selectProjectGroupingSettings,
+  groupIconFallbacks,
+} from "@t3tools/client-runtime/state/project-grouping";
+import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
+import { attachSidebarTree } from "../lib/sidebarTree";
+import {
+  dropThreadContext,
+  endThreadContextDrag,
+  moveThreadContextDrag as moveThreadContextDragGhost,
+} from "./chat/threadContextDrag";
+import { discardComposerDraft } from "../lib/discardComposerDraft";
+import { requestCustomSnooze } from "./customSnoozeDialogStore";
+import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
 import { isElectron } from "../env";
 import { groupIconColor } from "../projectIconColors";
-import { projectAccentColor } from "../projectIdentity";
-import { useProjectRowColors } from "../state/projectColors";
 import {
   resolveShortcutCommand,
   shortcutLabelForCommand,
@@ -117,19 +122,10 @@ import {
   threadTraversalDirectionFromCommand,
 } from "../keybindings";
 import { isModelPickerOpen } from "../modelPickerVisibility";
-import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
-import { listNeedsYou, type NeedsYouEntry, type NeedsYouKind } from "./sidebar/needsYou.logic";
-import { createNeedsYouFlash } from "./sidebar/needsYouFlash";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
-import {
-  pickableProjectGroups,
-  projectDisplayNamesByKey,
-  selectProjectGroupingSettings,
-  groupIconFallbacks,
-} from "@t3tools/client-runtime/state/project-grouping";
 import {
   buildSidebarProjectPickerEntries,
   projectGroupsSpanEnvironments,
@@ -154,9 +150,6 @@ import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
-import { useVscodeLayout } from "../vscodeLayout";
-import { registerListedInSection } from "./sidebar/listedInSection";
-import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
 import { registerSettleAndAdvance, registerSnoozeAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../lib/newThreadProject";
@@ -171,13 +164,13 @@ import {
 } from "../state/environments";
 import {
   readThreadShell,
-  useAllEnvironmentShellsBootstrapped,
   useAllEnvironmentProjectSnapshotsReady,
   useDelegatedUnderParent,
   useProjects,
   useServerConfigEnvironmentIds,
   useQuietThreadShells,
   readEnvironmentThreadGroupsEnabled,
+  useAllEnvironmentShellsBootstrapped,
 } from "../state/entities";
 import { usePagePanelRef } from "../state/pagePanel";
 import { environmentPresentations } from "../state/presentation";
@@ -195,7 +188,6 @@ import {
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
-import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspace, openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import {
@@ -205,7 +197,6 @@ import {
 } from "../threadRoutes";
 import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
-import { cn } from "~/lib/utils";
 import {
   buildDraftActionMenuItems,
   buildGroupMenuItems,
@@ -215,8 +206,6 @@ import {
   isThreadTriageAction,
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic";
-import { isChatInOtherPaneWindow, isChatMovedOut, paneWindowIdOf } from "../threadPopoutStore";
-import { useOwnerWindow } from "../lib/ownerWindow";
 import { popOutThread, returnThread, threadPopoutsOffered } from "../threadPopoutActions";
 import {
   applySidebarThreadDrop,
@@ -252,18 +241,12 @@ import {
   restrictBelowSidebarLabel,
   restrictCarriedRowsToScrollContent,
 } from "./Sidebar.drag";
-import { type SensorPoint, SidebarPointerSensor } from "./Sidebar.pointer";
+import { SidebarPointerSensor, type SensorPoint } from "./Sidebar.pointer";
 import { createSidebarListMotion } from "./Sidebar.motion";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "./Sidebar.snooze";
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
-import {
-  NO_SECTIONS,
-  placeThreadsInSections,
-  type ThreadSectionPlacement,
-} from "./sidebar/threadSections.logic";
-import { ThreadSectionsContext } from "./sidebar/threadSectionsContext";
 import {
   resolveSidebarRouteReveal,
   type SidebarRouteReveal,
@@ -272,7 +255,6 @@ import {
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { titleRegenerationToast } from "./threadTitleRegenerationToast";
 import { copyThreadReference } from "../lib/copyThreadReference";
-import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
 import { Button } from "./ui/button";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
@@ -289,11 +271,6 @@ import {
   SidebarThreadGroup,
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
-import {
-  bySessionActivity,
-  sessionShelfFolders,
-  useSessionShelfPreferences,
-} from "./sidebar/sessionShelves";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -335,6 +312,26 @@ import {
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
+import { projectAccentColor } from "../projectIdentity";
+import { useProjectRowColors } from "../state/projectColors";
+import { listNeedsYou, type NeedsYouEntry, type NeedsYouKind } from "./sidebar/needsYou.logic";
+import { createNeedsYouFlash } from "./sidebar/needsYouFlash";
+import { useVscodeLayout } from "../vscodeLayout";
+import { registerListedInSection } from "./sidebar/listedInSection";
+import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
+import { isChatInOtherPaneWindow, isChatMovedOut, paneWindowIdOf } from "../threadPopoutStore";
+import { useOwnerWindow } from "../lib/ownerWindow";
+import {
+  NO_SECTIONS,
+  placeThreadsInSections,
+  type ThreadSectionPlacement,
+} from "./sidebar/threadSections.logic";
+import { ThreadSectionsContext } from "./sidebar/threadSectionsContext";
+import {
+  bySessionActivity,
+  sessionShelfFolders,
+  useSessionShelfPreferences,
+} from "./sidebar/sessionShelves";
 import { useWorkspaceList } from "../workspaces/useWorkspaceList";
 import {
   isWorkspaceMenuItem,
@@ -1464,7 +1461,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           clockKey: snoozeWakeClock,
         })
       : { threads: listedThreads, sectionsByOwner: NO_SECTIONS, homeByThread: NO_SECTIONS };
-  const chosenPlacement = placeInSections(chosenScopeProjectKeys);
+  const chosenPlacement = placeInSections(chosenProjectScope.scopedProjectKeys);
   // History, the palette and links can open a thread the scope hides or the list
   // scrolled away; a remount starts at the top, so each mount scrolls to the open
   // thread once. Render decides the widening, so the first frame of the new route

@@ -6,20 +6,21 @@ import {
 import { MessageId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
-  type MouseEvent as ReactMouseEvent,
   use,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
 } from "react";
+import { useGT } from "gt-react";
 import { createPortal } from "react-dom";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
 import {
   captureAssistantTextSelection,
-  resolveAssistantCitationRange,
   type AssistantCitationSourceAnchor,
+  resolveAssistantCitationRange,
 } from "~/lib/assistantTextSelection";
 import { isEditableFocused } from "~/lib/editableFocus";
 import {
@@ -30,11 +31,11 @@ import {
   selectionClipRects,
   type SelectionPoint,
 } from "~/lib/selectionActions";
+import { useOwnerWindow, isElementOfAnyWindow } from "~/lib/ownerWindow";
+import { primaryServerKeybindingsAtom } from "~/state/server";
 import { contextMenuSourceOf } from "~/contextMenuSource";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { readLocalApi } from "~/localApi";
-import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
-import { primaryServerKeybindingsAtom } from "~/state/server";
 import { AssistantSelectionMenu } from "./AssistantSelectionMenu";
 import { usePortalContainer } from "../ui/portal-container";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
@@ -98,6 +99,7 @@ export function AssistantSelectionToolbar({
   /** Shows the actions beside the selection too, and not only in its right-click menu. */
   floating?: boolean;
 }) {
+  const gt = useGT();
   const [selection, setSelection] = useState<
     | (Quote & {
         placement: Pick<

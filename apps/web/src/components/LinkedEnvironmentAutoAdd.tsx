@@ -5,8 +5,10 @@ import {
   createLinkedEnvironmentAutoAdder,
 } from "@t3tools/client-runtime/linked-environment-auto-add";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, PeerLinkName } from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkName } from "@t3tools/contracts/peerLink";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { msg } from "gt-react";
@@ -33,8 +35,6 @@ import { peerLinkEnvironment, usePeerLinkHosts } from "../state/peerLinks";
 
 const quiet = { reportFailure: false, reportDefect: false } as const;
 const NO_LINKS = Atom.make(AsyncResult.initial<{ readonly links: ReadonlyArray<PeerLinkName> }>());
-
-export { forgetRemovedEnvironment, rememberRemovedEnvironment } from "../state/pairedMachineLinks";
 
 /** Pairs this device with `link`'s machine in one step, through `viaEnvironmentId`'s full-access link. */
 export const connectLinkedMachine = (

@@ -228,7 +228,7 @@ function FilePanel(
       composerDraftTarget={props.composerDraftTarget}
       keybindings={props.keybindings}
       availableEditors={files.availableEditors}
-      openInShortcutEnabled={props.visible && shown}
+      openInShortcutEnabled={props.visible && shown && props.activeSurfaceId === surface.id}
       relativePath={surface.kind === "file" ? surface.relativePath : null}
       {...(attachment ? { attachment } : {})}
       keptDocumentPaths={props.keptDocumentPaths}
@@ -236,6 +236,7 @@ function FilePanel(
       revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
       onOpenFile={files.onOpenFile}
       onAttachFile={files.onAttachFile}
+      attachFileBlockedReason={files.attachFileBlockedReason}
       onNavigateFolder={(relativePath, folderTrail, keepSource) =>
         useRightPanelStore
           .getState()

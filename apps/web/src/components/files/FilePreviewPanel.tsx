@@ -8,15 +8,13 @@ import {
   EyeIcon,
   QuoteIcon,
   Table2Icon,
+  FolderTree,
+  Globe2,
+  WrapTextIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
-import { resolveShortcutCommand, shortcutLabelForCommand } from "~/keybindings";
-import { isElementOfAnyWindow } from "~/lib/ownerWindow";
-import { useAppendToComposer } from "~/components/toolTab/detachedComposer";
-import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import { projectEnvironment } from "~/state/projects";
-import { type MessageResolver } from "~/i18n/messages";
+import { shortcutLabelForCommand, resolveShortcutCommand } from "~/keybindings";
+import type { MessageResolver } from "~/i18n/messages";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { Button } from "~/components/ui/button";
@@ -53,15 +51,12 @@ import {
   type EditorOptions,
 } from "@pierre/diffs/edit";
 import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
-import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
-import { useEditableAfterHighlight } from "./useEditableAfterHighlight";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
-import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import {
   lazy,
@@ -74,8 +69,8 @@ import {
   type ComponentProps,
   type ReactNode,
   type RefObject,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-
 import { isBrowserPreviewFile, openFileInPreview } from "~/browser/openFileInPreview";
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { useOpenAssetUrlState } from "~/assets/openAssetUrl";
@@ -92,7 +87,7 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { getLocalStorageItem, setLocalStorageItem, useLocalStorage } from "~/hooks/useLocalStorage";
 import { useDiffThemeName } from "~/lib/diffRendering";
 import { observeResize } from "~/lib/observeResize";
-import { useOwnerWindow } from "~/lib/ownerWindow";
+import { useOwnerWindow, isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { cn } from "~/lib/utils";
 import { requestWorkspaceFocus } from "~/lib/workspaceFocus";
@@ -102,8 +97,6 @@ import {
   resolveWorkspaceFilePath,
   workspaceRelativeFilePath,
 } from "@t3tools/shared/path";
-import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
@@ -114,7 +107,6 @@ import {
   type ReviewCommentContext,
 } from "~/reviewCommentContext";
 import { assetEnvironment } from "~/state/assets";
-import { useFileDownload } from "./useFileDownload";
 import { usePreviewAvailable } from "~/browser/previewRuntime";
 import { useEnvironmentHttpBaseUrl, usePrimaryEnvironmentId } from "~/state/environments";
 import { hostEnvironmentIdAtom } from "~/state/primaryEnvironment";
@@ -123,30 +115,31 @@ import { serverEnvironment } from "~/state/server";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
-
+import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
+import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
+import { useAppendToComposer } from "~/components/toolTab/detachedComposer";
+import { Badge } from "~/components/ui/badge";
+import { projectEnvironment } from "~/state/projects";
+import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
+import { useEditableAfterHighlight } from "./useEditableAfterHighlight";
+import { useFileDownload } from "./useFileDownload";
 import type { AttachPreviewFile } from "../media/mediaContent";
 import { AttachmentFilePreview } from "./AttachmentFilePreview";
 import { AudioPreview, browserCanPlayAudio } from "./AudioPreview";
 import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import { PreviewImage } from "./PreviewImage";
-import { ToolbarOverflow, type ToolbarItem } from "../ToolbarOverflow";
 import FileBrowserPanel from "./FileBrowserPanel";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
-import { setFileBrowseRoot, useFileBrowseRoot } from "./fileBrowseRootStore";
-import { FileLocationBar } from "./FileLocationBar";
 import {
   breadcrumbPathOf,
-  expandHostHomePath,
   retainedBreadcrumbTrail,
   trailChildOf,
+  expandHostHomePath,
 } from "./filePath";
-import {
-  FileQuoteActionContext,
-  type QuoteFileSelection,
-  useRegisterFileQuote,
-} from "./fileQuoteAction";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { markdownPieces } from "./markdownPieces";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
@@ -196,14 +189,12 @@ import {
   shouldShowFileExplorer,
   workspaceAssetResource,
 } from "./filePreviewMode";
-import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
 import {
   changeFileSaveSession,
   dropFileDraft,
   saveOverChangedFile,
   useFileSaveSession,
 } from "./fileSaveSessions";
-import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
 import {
   getOptimisticProjectFileQueryData,
   getProjectFileContents,
@@ -211,6 +202,14 @@ import {
   setProjectFileQueryData,
   useProjectFileQuery,
 } from "./projectFilesQueryState";
+import { ToolbarOverflow, type ToolbarItem } from "../ToolbarOverflow";
+import { setFileBrowseRoot, useFileBrowseRoot } from "./fileBrowseRootStore";
+import { FileLocationBar } from "./FileLocationBar";
+import {
+  FileQuoteActionContext,
+  type QuoteFileSelection,
+  useRegisterFileQuote,
+} from "./fileQuoteAction";
 
 const NO_FILE_REVISION_ATOM = Atom.make(null);
 const FILE_SHORTCUT_CONTEXT = { fileFocus: true };
@@ -2742,6 +2741,7 @@ function FilePreviewPanelContent({
                     setRenderMarkdownPreferred(true);
                     openBrowsedFile(path);
                   }}
+                  onSelectedFilesChange={setSelectedFiles}
                   answersPanelFind={openInShortcutEnabled && !previewPath}
                   workspaceMutationId={workspaceMutationId}
                   {...(previewPath

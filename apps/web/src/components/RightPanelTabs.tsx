@@ -1,21 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
-import { contextMenuSourceOf } from "../contextMenuSource";
-import {
-  preloadPullRequestDetailPanel,
-  preloadRightPanelSurface,
-  preloadThreadPullRequestsPanel,
-} from "./chat/rightPanelSurfacePreload";
-import type { MessageResolver } from "../i18n/messages";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import * as Atom from "effect/reactivity/Atom";
-import { useProjects, useServerConfigs } from "~/state/entities";
-import { useSideChatMenu } from "~/hooks/useThreadActionMenu";
-import { readThreadShell } from "~/state/entities";
+import { useProjects, useServerConfigs, readThreadShell } from "~/state/entities";
 import { environmentThreadShells } from "~/state/threads";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
@@ -72,7 +63,6 @@ import {
   useRef,
   useState,
 } from "react";
-
 import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
@@ -115,7 +105,20 @@ import {
 } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
-
+import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
+import { observeResize } from "~/lib/observeResize";
+import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
+import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
+import { textDirection } from "~/textDirection";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { useSideChatMenu } from "~/hooks/useThreadActionMenu";
+import { contextMenuSourceOf } from "../contextMenuSource";
+import {
+  preloadPullRequestDetailPanel,
+  preloadRightPanelSurface,
+  preloadThreadPullRequestsPanel,
+} from "./chat/rightPanelSurfacePreload";
+import type { MessageResolver } from "../i18n/messages";
 import { PreviewPanelShell, type PreviewPanelMode } from "./preview/PreviewPanelShell";
 import { FaviconImage } from "./preview/PreviewFaviconIcon";
 import { previewBridge } from "./preview/previewBridge";
@@ -124,12 +127,7 @@ import { preventThumbButtonFocus, takeThumbButtonNavigation } from "./preview/th
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation";
 import { resolvePullRequestReferenceHost } from "./pullRequest/pullRequestDetail.logic";
-import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
-import { observeResize } from "~/lib/observeResize";
-import { isElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
-import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
-import { textDirection } from "~/textDirection";
-import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import type { ThreadActionMenuId } from "./threadActionMenu.logic";
 
 export interface RightPanelTabsHandle {
   closeSelectedTabs: () => boolean;
@@ -1120,11 +1118,15 @@ export function DeviceTabNameInput({
   return (
     <input
       aria-label={gt`Device tab name`}
+      dir={textDirection(title) ?? "auto"}
       className="w-24 min-w-0 rounded-sm bg-background px-1 outline-none ring-1 ring-inset ring-ring"
       defaultValue={title}
       ref={(element) => {
         element?.focus();
         element?.select();
+      }}
+      onInput={(event) => {
+        event.currentTarget.dir = textDirection(event.currentTarget.value) ?? "auto";
       }}
       onBlur={(event) => onFinish(event.currentTarget.value)}
       onKeyDown={(event) => {

@@ -1,19 +1,13 @@
-import { type AppInviteOutcome, inviteDesktopApp } from "@t3tools/client-runtime/app-invite";
 import { type LinkExpiryOutcome, renewPeerLink } from "@t3tools/client-runtime/link-expiry";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  AuthMcpClientAccess,
-  AuthSessionLifetime,
-  EnvironmentId,
-  PeerLinkSummary,
-} from "@t3tools/contracts";
+import type { AuthSessionLifetime } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import * as Result from "effect/Result";
 
-import { isMissingEndpointFailure } from "../components/settings/sessionLifetime.logic";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { authEnvironment } from "./auth";
 import { peerLinkEnvironment } from "./peerLinks";
-import { readPreparedConnection } from "./session";
 
 // The failure cause can hold the request, and with it a pairing code; keep it out of the console.
 const run = async <W, A, E>(
@@ -29,43 +23,20 @@ const run = async <W, A, E>(
     : Result.fail(squashAtomCommandFailure(result));
 };
 
-/** Invites the desktop app on `app` to connect to `host`, with this client's sessions on both. */
-export function inviteDesktopAppTo(input: {
-  readonly host: {
-    readonly environmentId: EnvironmentId;
-    readonly label: string;
-    readonly urls: ReadonlyArray<string>;
-  };
-  readonly app: { readonly environmentId: EnvironmentId; readonly label: string };
-  readonly appLinkAccess: AuthMcpClientAccess;
-  readonly lifetime: AuthSessionLifetime | undefined;
-  /** The name the pairing code gets on `host`. */
-  readonly codeLabel: string;
-}): Promise<AppInviteOutcome> {
-  return inviteDesktopApp({
-    host: input.host,
-    app: input.app,
-    appLinkAccess: input.appLinkAccess,
-    ...(input.lifetime === undefined ? {} : { lifetime: input.lifetime }),
-    ops: {
-      mintAppCode: (environmentId, mint) =>
-        run(authEnvironment.createPairingCredential, {
-          environmentId,
-          input: {
-            label: input.codeLabel,
-            linkTtlMillis: mint.linkTtlMillis,
-            ...(mint.lifetime === undefined ? {} : { lifetime: mint.lifetime }),
-          },
-        }),
-      createInvite: (environmentId, invite) =>
-        run(authEnvironment.createAppInvite, { environmentId, input: invite }),
-      revokeCode: (environmentId, id) =>
-        run(authEnvironment.revokePairingLink, { environmentId, input: { id } }),
-      isUnsupported: isMissingEndpointFailure,
-      appConnectionUrl: (environmentId) =>
-        readPreparedConnection(environmentId)?.httpBaseUrl ?? null,
-    },
-  });
+/** A 404 means the machine runs a T3 Code that predates the call. */
+function isMissingEndpointFailure(failure: unknown, depth = 0): boolean {
+  if (typeof failure !== "object" || failure === null || depth > 4) return false;
+  if ("status" in failure && failure.status === 404) return true;
+  if (
+    "response" in failure &&
+    typeof failure.response === "object" &&
+    failure.response !== null &&
+    "status" in failure.response &&
+    failure.response.status === 404
+  ) {
+    return true;
+  }
+  return "cause" in failure && isMissingEndpointFailure(failure.cause, depth + 1);
 }
 
 /** Gives `link`, held by `sourceId`, a new lifetime on the machine it reaches. */

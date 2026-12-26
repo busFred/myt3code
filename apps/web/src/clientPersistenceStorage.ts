@@ -1,6 +1,6 @@
 import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts/settings";
 
-import { onSavedElsewhere } from "./lib/otherWindows";
+import { onClientSettingsSavedElsewhere } from "./lib/otherWindows";
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
 
 const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1";
@@ -25,14 +25,15 @@ export function writeBrowserClientSettings(settings: ClientSettings): void {
   setLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, settings, ClientSettingsSchema);
 }
 
-/** Hears another tab or, in the desktop app, another window save the client settings. */
+/** Hears another tab or, in the desktop app, another window or the app itself save the client settings. */
 export function subscribeClientSettingsSavedElsewhere(onChange: () => void): () => void {
   const stops = [
     subscribeBrowserClientSettingsWrites(onChange),
-    onSavedElsewhere("client-settings", onChange),
+    onClientSettingsSavedElsewhere(onChange),
+    hasWindow() ? window.desktopBridge?.onClientSettingsSaved?.(onChange) : undefined,
   ];
   return () => {
-    for (const stop of stops) stop();
+    for (const stop of stops) stop?.();
   };
 }
 

@@ -24,6 +24,18 @@ export type ProviderUpdateCandidate = ServerProvider & {
   };
 };
 
+// Each ACP Registry instance is a different agent with its own install, so it updates on its own.
+export const updateGroupKey = (provider: Pick<ServerProvider, "driver" | "instanceId">): string =>
+  provider.driver === "acpRegistry" ? `${provider.driver}:${provider.instanceId}` : provider.driver;
+
+/** ACP Registry instances are different agents, so each goes by its own name. */
+export function providerUpdateName(
+  provider: Pick<ServerProvider, "driver"> & { readonly displayName?: string | undefined },
+): string {
+  const driverName = PROVIDER_DISPLAY_NAMES[provider.driver] ?? provider.driver;
+  return provider.driver === "acpRegistry" ? (provider.displayName ?? driverName) : driverName;
+}
+
 function chooseRepresentativeProvider(
   current: ServerProvider | undefined,
   candidate: ServerProvider,
@@ -44,16 +56,17 @@ function chooseRepresentativeProvider(
 export function dedupeProvidersByDriver<T extends ServerProvider>(
   providers: ReadonlyArray<T>,
 ): T[] {
-  const latestProviderByDriver = new Map<ProviderDriverKind, T>();
+  const latestProviderByGroup = new Map<string, T>();
 
   for (const provider of providers) {
-    latestProviderByDriver.set(
-      provider.driver,
-      chooseRepresentativeProvider(latestProviderByDriver.get(provider.driver), provider) as T,
+    const key = updateGroupKey(provider);
+    latestProviderByGroup.set(
+      key,
+      chooseRepresentativeProvider(latestProviderByGroup.get(key), provider) as T,
     );
   }
 
-  return [...latestProviderByDriver.values()];
+  return [...latestProviderByGroup.values()];
 }
 
 export function isProviderUpdateCandidate(
@@ -82,7 +95,9 @@ function hasOneClickUpdateProviderCandidate(
     return false;
   }
 
-  const driverProviders = providers.filter((provider) => provider.driver === candidate.driver);
+  const driverProviders = providers.filter(
+    (provider) => updateGroupKey(provider) === updateGroupKey(candidate),
+  );
   if (driverProviders.length === 0) {
     return false;
   }
@@ -120,7 +135,7 @@ export const providerUpdateTargets = (
     canOneClickUpdateProviderCandidate(candidate, providers),
   );
 
-export function getProviderUpdatedDescription(providerCount: number, resolve: M): string {
+function getProviderUpdatedDescription(providerCount: number, resolve: M): string {
   return providerCount === 1
     ? resolve(msg("New sessions will use the updated provider."))
     : resolve(msg("New sessions will use the updated providers."));
@@ -131,6 +146,7 @@ export interface ProviderUpdateRun {
   readonly machineLabel: string;
   readonly driver: ProviderDriverKind;
   readonly instanceId: ProviderInstanceId;
+  readonly displayName?: string | undefined;
   readonly result: AtomCommandResult<
     { readonly providers: ReadonlyArray<ServerProvider> },
     unknown
@@ -151,7 +167,7 @@ export function getProviderUpdateRunOutcome(
   resolve: M = mSource,
 ): ProviderUpdateRunOutcome {
   if (isAtomCommandInterrupted(run.result)) return { status: "interrupted" };
-  const label = `${run.machineLabel} · ${PROVIDER_DISPLAY_NAMES[run.driver] ?? run.driver}`;
+  const label = `${run.machineLabel} · ${providerUpdateName(run)}`;
   if (run.result._tag === "Failure") {
     const error = squashAtomCommandFailure(run.result);
     return {
@@ -248,7 +264,7 @@ export function getProviderUpdateRunToastView(
 export interface ProviderUpdateMachine {
   readonly environmentId: EnvironmentId;
   readonly label: string;
-  readonly candidates: ReadonlyArray<Pick<ServerProvider, "driver" | "instanceId">>;
+  readonly candidates: ReadonlyArray<Pick<ServerProvider, "driver" | "instanceId" | "displayName">>;
 }
 
 /** The environments that "Update all" reaches, of those a page covers. */
@@ -278,11 +294,12 @@ export async function updateProvidersOn(
   const batches = await Promise.all(
     machines.map(async ({ environmentId, label, candidates }) => {
       const runs = await Promise.all(
-        candidates.map(async ({ driver, instanceId }): Promise<ProviderUpdateRun> => ({
+        candidates.map(async ({ driver, instanceId, displayName }): Promise<ProviderUpdateRun> => ({
           environmentId,
           machineLabel: label,
           driver,
           instanceId,
+          displayName,
           result: await updateProvider({
             environmentId,
             input: { provider: driver, instanceId },

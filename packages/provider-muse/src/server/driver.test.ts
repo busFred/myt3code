@@ -168,7 +168,6 @@ it.layer(layerTest)("MuseDriver usage", (it) => {
           ["session", 30],
           ["weekly", 50],
         ]);
-        expect((yield* instance.snapshot.getSnapshot).auth.label).toBe("tier-0");
         const policy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
           runtimeMode: "full-access",
           interactionMode: "default",

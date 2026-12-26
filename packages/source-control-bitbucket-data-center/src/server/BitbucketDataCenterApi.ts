@@ -46,7 +46,7 @@ const MAX_PAGES = 20;
 const HEADER_SAFE = /^[\x21-\x7e]+$/u;
 
 export const NOT_CONFIGURED =
-  "Bitbucket Data Center isn't connected. Add your server URL and an HTTP access token in Settings → Source control & issues.";
+  "Bitbucket Data Center isn't connected. Add your server URL and an HTTP access token in Settings.";
 
 export class BitbucketDataCenterError extends Schema.TaggedError<BitbucketDataCenterError>()(
   "BitbucketDataCenterError",
@@ -206,7 +206,7 @@ function problemError(input: {
   if (status === 401 && exceptionName?.endsWith(".AuthorisationException") !== true) {
     return make(
       "unauthenticated",
-      "Bitbucket rejected the HTTP access token. It may have expired or been revoked. Save a new one in Settings → Source control & issues.",
+      "Bitbucket rejected the HTTP access token. It may have expired or been revoked. Save a new one in Settings.",
     );
   }
   if (status === 401 || status === 403) {
@@ -224,7 +224,7 @@ function problemError(input: {
   if (status >= 300 && status < 400) {
     return make(
       "failed",
-      "The server redirected the request to another address. Check the server URL in Settings → Source control & issues.",
+      "The server redirected the request to another address. Check the server URL in Settings.",
     );
   }
   return make("failed", written || `Bitbucket returned HTTP ${status}.`);
@@ -549,7 +549,7 @@ export const make = Effect.gen(function* () {
             // This page also answers signed-out readers.
             reason: "unauthenticated",
             detail:
-              "Bitbucket did not say which account the HTTP access token belongs to. Check the server URL and token in Settings → Source control & issues.",
+              "Bitbucket did not say which account the HTTP access token belongs to. Check the server URL and token in Settings.",
           }),
       ),
       Effect.map(({ viewer }) => viewer),

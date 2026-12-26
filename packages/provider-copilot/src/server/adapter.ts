@@ -322,8 +322,8 @@ const COPILOT_REQUEST_ERROR_CLASS: Partial<
 const REMEDIATION: Partial<
   Record<NonNullable<CopilotEventOf<"session.warning">["data"]["remediation"]>, string>
 > = {
-  sign_in: "Sign in from Settings > Providers.",
-  switch_account: "Sign in with another account from Settings > Providers.",
+  sign_in: "Open Settings to sign in.",
+  switch_account: "Sign in with another account in Settings.",
   rewind_conversation: "Rewind the conversation to continue.",
 };
 
