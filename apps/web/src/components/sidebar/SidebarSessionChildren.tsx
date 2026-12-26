@@ -15,13 +15,12 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthPreviewOperateScope,
-  EnvironmentId,
-  type ScheduledTask,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { AuthPreviewOperateScope } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as Option from "effect/Option";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";

@@ -1,4 +1,5 @@
-import { EnvironmentId, type EverywhereSettings, machineEntryKey } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type EverywhereSettings, machineEntryKey } from "@t3tools/contracts/everywhereSettings";
 import { removalNotes, setRemovalNote } from "@t3tools/shared/everywhereMachines";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

@@ -3,14 +3,15 @@ import { getMessages } from "gt-react";
 import type { CSSProperties } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-
 import "~/index.css";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { render, stubGlobal } from "../../../test/render";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { SidebarChromeFooter } from "./SidebarChrome";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
-import type { UpdateChoice, UpdateEverythingRow } from "./updateEverything.logic";
+import type { UpdateEverythingRow, UpdateChoice } from "./updateEverything.logic";
 
 const mocks = vi.hoisted(() => {
   const listeners = new Set<() => void>();

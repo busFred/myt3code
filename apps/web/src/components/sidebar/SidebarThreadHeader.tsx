@@ -1,19 +1,18 @@
 import { useGT } from "gt-react";
 import { SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
-import {
-  type ComponentProps,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type ReactNode,
-  type RefObject,
+import type {
+  ComponentProps,
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  ReactNode,
+  RefObject,
 } from "react";
 import { useStore } from "zustand";
-
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import { Button } from "../ui/button";
 import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { textDirection } from "~/textDirection";
 import {
   activeSearchResultIndex,
   searchResultElementId,

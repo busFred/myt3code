@@ -1,17 +1,17 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useNavigate } from "@tanstack/react-router";
 import { type M, msg } from "gt-react";
-
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import { toastManager } from "./components/ui/toast";
-import { getClientSettings } from "./hooks/useSettings";
 import { useOwnerWindow } from "./lib/ownerWindow";
 import {
   closeThreadPopout,
   openThreadPopout,
-  threadPopoutsSupported,
   useThreadPopoutStore,
+  threadPopoutsSupported,
 } from "./threadPopoutStore";
 import { buildThreadRouteParams } from "./threadRoutes";
+import { getClientSettings } from "./hooks/useSettings";
 import { loadedVscodeLayout } from "./vscodeLayout";
 
 /** Whether the layout in use can move a thread out of the main window. */

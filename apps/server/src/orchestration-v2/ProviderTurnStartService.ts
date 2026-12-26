@@ -28,10 +28,6 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
-import {
-  classifyCodexManagedError,
-  isCodexRejectedAudioInput,
-} from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
@@ -49,7 +45,29 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Struct from "effect/Struct";
 import * as EffectAcpErrors from "effect-acp/errors";
-
+import {
+  DEFAULT_HANDOFF_TOKEN_CAP,
+  handoffTokenCapConfig,
+  handoffBudget,
+  attachmentTokenAllowance,
+  estimateTextTokens,
+  contextUsageForHandoff,
+  historicalMessage,
+  latestNativeContextUsage,
+} from "@t3tools/provider-core/server/handoffBudget";
+import { canSuggestPrompt } from "@t3tools/provider-core/server/promptSuggestion";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
+import {
+  ContextHandoffBackgroundWorkError,
+  knownProviderFailureMessage,
+  makeProviderFailure,
+} from "@t3tools/provider-core/server/failure";
+import {
+  classifyCodexManagedError,
+  isCodexRejectedAudioInput,
+} from "../provider/CodexManagedErrors.ts";
 import * as ServerConfig from "../config.ts";
 import {
   CLAUDE_PROVIDER,
@@ -85,37 +103,16 @@ import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { canForkBusySourceNatively, isActiveRun } from "./CommandPolicy.ts";
 import { contextBoundaryOrdinal, isScheduledFreshRun } from "./contextBoundary.ts";
 import {
-  DEFAULT_HANDOFF_TOKEN_CAP,
-  handoffTokenCapConfig,
-  handoffBudget,
-  attachmentTokenAllowance,
-  estimateTextTokens,
-  contextUsageForHandoff,
-  historicalMessage,
-  latestNativeContextUsage,
-} from "@t3tools/provider-core/server/handoffBudget";
-import {
   deliverContextHandoffs,
   isSlashCommandMessage,
   scheduledResponseContext,
   withInlineContext,
 } from "./ContextHandoffDelivery.ts";
 import { isProviderCommand, outputInstructions } from "./runOutput.ts";
-import { canSuggestPrompt } from "@t3tools/provider-core/server/promptSuggestion";
-import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { restartSteerPrompt } from "./restartSteerPrompt.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import { planRefusedTryWithdrawal } from "./refusedLimitTry.ts";
-import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
-import * as QuestionReminder from "./QuestionReminder.ts";
-import {
-  ContextHandoffBackgroundWorkError,
-  knownProviderFailureMessage,
-  makeProviderFailure,
-} from "@t3tools/provider-core/server/failure";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
@@ -131,6 +128,8 @@ import {
   stoppedDelegatedTasksNote,
   stoppedPullRequestWatchesNote,
 } from "./RestartBackgroundNote.ts";
+import { planRefusedTryWithdrawal } from "./refusedLimitTry.ts";
+import * as QuestionReminder from "./QuestionReminder.ts";
 
 export class ProviderTurnStartError extends Schema.TaggedError<ProviderTurnStartError>()(
   "ProviderTurnStartError",

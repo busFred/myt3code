@@ -1,4 +1,4 @@
-import type { ContextMenuItem } from "@t3tools/contracts";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import { useGT } from "gt-react";
 import { createContext, Fragment, use, useState } from "react";
 

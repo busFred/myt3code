@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ServerSettings, ServerSettingsPatch } from "@t3tools/contracts";
+import type { ServerSettings, ServerSettingsPatch } from "@t3tools/contracts/settings";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import {
   canDifferPerProject,

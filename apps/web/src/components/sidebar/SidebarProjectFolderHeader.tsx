@@ -3,22 +3,25 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import { ChevronDownIcon, PinIcon, PlusIcon } from "lucide-react";
-import { msg, part, plural, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var, part, plural } from "gt-react";
 import { memo, useState } from "react";
-
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
+import {
+  hasUnseenCompletion,
+  resolveThreadListRowStatus,
+} from "@t3tools/client-runtime/state/thread-status";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
-import { projectIconColorClassName } from "../../projectIconColors";
-import { projectAccentColor } from "../../projectIdentity";
-import { useProjectRowColors } from "../../state/projectColors";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { projectIconColorClassName } from "../../projectIconColors";
+import { projectAccentColor } from "../../projectIdentity";
+import { useProjectRowColors } from "../../state/projectColors";
 import {
   mostUrgentSidebarDot,
   resolveSidebarStatusDot,

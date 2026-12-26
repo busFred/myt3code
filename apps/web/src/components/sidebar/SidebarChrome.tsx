@@ -7,12 +7,11 @@ import {
 } from "lucide-react";
 import { type ReactNode, memo, type MouseEventHandler } from "react";
 import { T, useGT } from "gt-react";
-import { memo } from "react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
-
 import { useAtomValue } from "@effect/atom-react";
+import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
+import { observeResize } from "~/lib/observeResize";
 import { useEnvironmentIdentificationMode, useLayoutMode } from "../../hooks/useSettings";
-import { useVscodeLayout } from "../../vscodeLayout";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { isHomeDraftOpen } from "../../homeDraft";
 import { shortcutLabelForCommand } from "../../keybindings";
@@ -50,9 +49,8 @@ import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
 import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
-import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
-import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useVscodeLayout } from "../../vscodeLayout";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,

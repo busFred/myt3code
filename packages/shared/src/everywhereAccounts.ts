@@ -1,11 +1,11 @@
 import {
   EVERYWHERE_ENTRY_FIELDS,
   IdleCompactionMode,
-  ProviderInstanceId,
   resolveIdleCompaction,
   type ServerSettings,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 
 import { ACCOUNT_SETTING_TRAVEL } from "./everywhereSettingLists.ts";

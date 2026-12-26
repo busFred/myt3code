@@ -1,13 +1,5 @@
-import {
-  joinableGroups,
-  openThreadGroupDialog,
-  ungrouped,
-  useSetThreadGroups,
-} from "../components/ThreadGroupDialog";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { requestCustomSnooze } from "../components/customSnoozeDialogStore";
-import { openGuestShareDialog } from "../components/chat/guestShareDialogState";
+import { scopeProjectRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
@@ -21,33 +13,41 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import { useRouter } from "@tanstack/react-router";
 import { type M, useMessages, msg } from "gt-react";
+import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import {
+  deriveLogicalProjectKeyFromSettings,
+  derivePhysicalProjectKey,
+  selectProjectGroupingSettings,
+} from "@t3tools/client-runtime/state/project-grouping";
+import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import { threadSectionOf } from "@t3tools/contracts/threadTags";
 import type { MouseEvent as ReactMouseEvent } from "react";
-
+import {
+  joinableGroups,
+  openThreadGroupDialog,
+  ungrouped,
+  useSetThreadGroups,
+} from "../components/ThreadGroupDialog";
+import { requestCustomSnooze } from "../components/customSnoozeDialogStore";
+import { openGuestShareDialog } from "../components/chat/guestShareDialogState";
 import { pickSnoozePreset, resolveSnoozePresets } from "../components/Sidebar.snooze";
 import {
-  buildSharedThreadMenuItems,
   buildThreadActionMenuItems,
-  sideChatMenuItems,
   canMarkLatestRunUnread,
   isThreadTriageAction,
   threadActionRequiresOperate,
   type ThreadActionMenuId,
   type ThreadActionMenuState,
+  buildSharedThreadMenuItems,
+  sideChatMenuItems,
 } from "../components/threadActionMenu.logic";
-import { canShareWithGuestAtom } from "../components/chat/guestShareAvailability";
-import { isListedInSection } from "../components/sidebar/listedInSection";
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { popOutThread, returnThread, threadPopoutsOffered } from "../threadPopoutActions";
 import { isChatMovedOut } from "../threadPopoutStore";
-import { useVscodeLayout } from "../vscodeLayout";
-import { shortcutLabelForCommand } from "../keybindings";
-import { appAtomRegistry } from "../rpc/atomRegistry";
-import { primaryServerKeybindingsAtom } from "../state/server";
 import { buildThreadRouteParams, readRouterThread } from "../threadRoutes";
-import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
-import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspace, openThreadWorkspaceDialog } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import { threadEnvironment } from "../state/threads";
@@ -56,22 +56,26 @@ import { readEnvironmentScope } from "../state/session";
 import {
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
-  readEnvironmentSupportsSideChatPromotion,
   readProjects,
   readThreadShell,
+  readEnvironmentSupportsSideChatPromotion,
 } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
-import { contextMenuSourceOf } from "../contextMenuSource";
 import { readLocalApi } from "../localApi";
 import { settleAndAdvance, snoozeAndAdvance } from "../settleAndAdvance";
 import { configuredHostedAppUrl } from "../hostedPairing";
-import {
-  deriveLogicalProjectKeyFromSettings,
-  derivePhysicalProjectKey,
-  selectProjectGroupingSettings,
-} from "@t3tools/client-runtime/state/project-grouping";
 import { buildPhysicalToLogicalProjectKeyMap } from "../sidebarProjectGrouping";
-import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
+import { useCopyToClipboard } from "./useCopyToClipboard";
+import { useNewThreadHandler } from "./useHandleNewThread";
+import { useClientSettings } from "./useSettings";
+import { canTurnThreadIntoProject, useThreadActions } from "./useThreadActions";
+import { canShareWithGuestAtom } from "../components/chat/guestShareAvailability";
+import { isListedInSection } from "../components/sidebar/listedInSection";
+import { useVscodeLayout } from "../vscodeLayout";
+import { shortcutLabelForCommand } from "../keybindings";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { primaryServerKeybindingsAtom } from "../state/server";
+import { contextMenuSourceOf } from "../contextMenuSource";
 import {
   isWorkspaceMenuItem,
   runWorkspaceMenuItem,
@@ -79,10 +83,6 @@ import {
   workspacesOffered,
 } from "../workspaces/threadMenu";
 import { useWorkspaceWindow } from "../workspaces/windows";
-import { useCopyToClipboard } from "./useCopyToClipboard";
-import { useNewThreadHandler } from "./useHandleNewThread";
-import { useClientSettings } from "./useSettings";
-import { canTurnThreadIntoProject, useThreadActions } from "./useThreadActions";
 
 function failureToast(title: string, error: unknown, m: M) {
   toastManager.add(

@@ -1,4 +1,3 @@
-import { changeRequestTermKind, type ChangeRequestTermKind } from "./pullRequest/changeRequestTerm";
 import {
   scopeProjectRef,
   scopedThreadKey,
@@ -7,7 +6,6 @@ import {
 import { useSupportsMultiplePullRequests } from "~/hooks/useSupportsMultiplePullRequests";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { readRightPanelSheetLayout } from "~/hooks/useRightPanelSheetLayout";
-
 import { pullRequestDetailToVcsStatus } from "@t3tools/client-runtime/state/pull-requests";
 import {
   findNamedThreadPullRequest,
@@ -30,14 +28,6 @@ import type {
 } from "@t3tools/contracts/threadPullRequest";
 import { mSource, msg, T, useGT, useMessages, Var, plural, part, select } from "gt-react";
 import { FolderGit2Icon, TerminalIcon } from "lucide-react";
-import type { MessageResolver } from "../i18n/messages";
-import {
-  useEnvironmentLabel,
-  useEnvironmentMachineKind,
-  usePrimaryEnvironmentId,
-} from "../state/environments";
-import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
-import { useProject } from "../state/entities";
 import {
   isThreadPullRequestDismissed,
   openFirstPullRequestListLines,
@@ -46,13 +36,17 @@ import {
   type ThreadPullRequestBadge,
 } from "@t3tools/client-runtime/thread-pull-requests";
 import { useRender } from "@base-ui/react/use-render";
+import type { ComponentType, ReactNode, AnimationEvent, MouseEvent, ReactElement } from "react";
+import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { changeRequestTermKind, type ChangeRequestTermKind } from "./pullRequest/changeRequestTerm";
+import type { MessageResolver } from "../i18n/messages";
 import {
-  type ComponentType,
-  type ReactNode,
-  type AnimationEvent,
-  type MouseEvent,
-  type ReactElement,
-} from "react";
+  useEnvironmentLabel,
+  useEnvironmentMachineKind,
+  usePrimaryEnvironmentId,
+} from "../state/environments";
+import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
+import { useProject } from "../state/entities";
 import { cn } from "../lib/utils";
 import { textDirection } from "../textDirection";
 import {
@@ -63,7 +57,6 @@ import { Button } from "./ui/button";
 import { revealThreadTerminal } from "../lib/revealThreadTerminal";
 import { threadPopoutWindow } from "../threadPopoutStore";
 import { preloadThreadTerminalDrawer } from "./PersistentThreadTerminals";
-
 import { useEnvironmentQuery } from "../state/query";
 import {
   linkedPullRequestDetailAtom,
@@ -75,7 +68,6 @@ import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useBranchPullRequestLinkedElsewhere } from "../state/threads";
 import { vcsEnvironment } from "../state/vcs";
 import { useUiStateStore } from "../uiStateStore";
-import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
   pullRequestMatchesSearchQuery,
   resolveThreadLastVisitedAt,
@@ -84,7 +76,6 @@ import {
   useRetainedValue,
   useSidebarRowSubscriptionLease,
 } from "./Sidebar.logic";
-
 import type { SidebarThreadSummary } from "../types";
 import { formatWorktreePathForDisplay } from "../worktreeCleanup";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";

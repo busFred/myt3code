@@ -13,13 +13,10 @@ import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as CliError from "effect/cli/CliError";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-
-import packageJson from "../package.json" with { type: "json" };
 import type { acpMcpBridgeCommand, acpMcpCallCommand } from "./cli/acpMcpBridge.ts";
 import type { appCommand } from "./cli/app.ts";
 import type { authCommand } from "./cli/auth.ts";
 import type { browserCommand } from "./cli/browser.ts";
-import type { desktopCommand } from "./cli/desktopApp.ts";
 import type { claudeHistoryCommand } from "./cli/claudeHistory.ts";
 import type { mcpCommand } from "./cli/connect.ts";
 import type { doctorCommand } from "./cli/doctor.ts";
@@ -51,6 +48,9 @@ import {
   keepOutboundFetchOnHttp1,
   trustSystemCertificates,
 } from "./outboundHttp.ts";
+import type { desktopCommand } from "./cli/desktopApp.ts";
+
+import packageJson from "../package.json" with { type: "json" };
 
 const layerCliRuntime = Layer.mergeAll(
   NodeServices.layer,

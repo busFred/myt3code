@@ -1,8 +1,8 @@
+import { isTailscaleHttpsEndpoint } from "@t3tools/client-runtime/environment-access";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
-import { isTailscaleHttpsEndpoint } from "~/components/settings/ConnectionsSettings.logic";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { requestConfirmDialog } from "~/confirmDialog";
 import {

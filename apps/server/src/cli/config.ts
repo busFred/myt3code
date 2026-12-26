@@ -9,7 +9,6 @@ import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
 import { parsePersistedServerObservabilitySettings } from "@t3tools/shared/serverSettings";
 import { DesktopBackendBootstrap } from "@t3tools/contracts/desktopBootstrap";
 import * as Config from "effect/Config";
-import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -22,8 +21,13 @@ import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as CliError from "effect/cli/CliError";
-import { Flag } from "effect/cli";
-
+import {
+  AuthSessionLifetime,
+  isNeverExpiring,
+  MAX_SESSION_LIFETIME_MILLIS,
+} from "@t3tools/contracts/auth";
+import * as DateTime from "effect/DateTime";
+import * as Flag from "effect/cli/Flag";
 import { isRemoteReachableHost } from "../auth/utils.ts";
 import { readBootstrapEnvelope } from "../bootstrap.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";

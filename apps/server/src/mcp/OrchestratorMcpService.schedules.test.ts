@@ -1,5 +1,4 @@
 // oxlint-disable effecttsgo/node-builtin-import -- the expected digest is computed apart from the code under test
-import * as NodeCrypto from "node:crypto";
 import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
@@ -10,26 +9,37 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
+import * as NodeCrypto from "node:crypto";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
+import {
+  type OrchestratorMcpListScheduledTasksInput,
+  OrchestratorMcpSaveScheduledTaskInput,
+} from "@t3tools/contracts/orchestratorMcp";
+import type { ScheduledTask, ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as McpSchema from "effect/ai/McpSchema";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
-
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
-import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as Schedules from "../scheduledTasks/ScheduledTaskService.ts";
-import * as McpClientInput from "./McpClientInput.ts";
 import {
+  type McpInvocationScope,
   McpInvocationContext,
   type McpClientCaller,
-  type McpInvocationScope,
 } from "./McpInvocationContext.ts";
+import * as Mcp from "./OrchestratorMcpService.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
+import * as McpClientInput from "./McpClientInput.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import { idleThreadProjection, liveThreadShell } from "./McpToolAccess.testkit.ts";
-import * as Mcp from "./OrchestratorMcpService.ts";
 import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
 import * as OrchestratorHandlers from "./toolkits/orchestrator/handlers.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";

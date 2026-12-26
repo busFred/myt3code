@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { PluginUpdated } from "@t3tools/contracts";
+import type { PluginUpdated } from "@t3tools/contracts/agentFiles";
 import { T, useGT } from "gt-react";
 import type { ReactNode } from "react";
 

@@ -1,4 +1,5 @@
-import type { AuthClientSession, EnvironmentId } from "@t3tools/contracts";
+import type { AuthClientSession } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type * as DateTime from "effect/DateTime";
 
 import { isPhoneSession, type MachineSource } from "./machineList";

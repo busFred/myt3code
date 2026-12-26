@@ -6,14 +6,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
-
 import {
   AuthClientMetadataDeviceType,
   AuthEnvironmentScopes,
   ServerAuthSessionMethod,
+  AuthSessionLifetime,
 } from "@t3tools/contracts/auth";
 import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
-
 import {
   type AuthSessionRepositoryError,
   PersistenceDecodeError,

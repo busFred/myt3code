@@ -9,11 +9,11 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
-
+import type { ServerSettingsError } from "@t3tools/contracts/settings";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import * as PeerClientPairing from "./PeerClientPairing.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as EverywhereSync from "./EverywhereSync.ts";
-import * as PeerClientPairing from "./PeerClientPairing.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 import * as PeerSettingsSecretCopy from "./PeerSettingsSecretCopy.ts";
 

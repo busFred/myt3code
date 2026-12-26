@@ -1,13 +1,12 @@
 import {
   type AuthClientSession,
-  type AuthSessionId,
-  canonicalizeJson,
-  type EnvironmentId,
-  EnvironmentHttpApi,
-  managedCapabilityDenial,
   MCP_CLIENT_SESSION_SUBJECT,
   mcpClientScopes,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { AuthSessionId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { canonicalizeJson } from "@t3tools/contracts/canonicalDigest";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
 import { isRemovedMachine, withoutOwnWord } from "@t3tools/shared/everywhereMachines";
 import {
   everywhereProjectKey,

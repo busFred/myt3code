@@ -1,4 +1,4 @@
-import type { OrchestrationV2QuestionContextPart } from "@t3tools/contracts";
+import type { OrchestrationV2QuestionContextPart } from "@t3tools/contracts/orchestrationV2";
 
 export type ContextPiece =
   | Extract<OrchestrationV2QuestionContextPart, { readonly type: "markdown" }>

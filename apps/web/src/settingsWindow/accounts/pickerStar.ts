@@ -1,9 +1,7 @@
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 
 import { getClientSettings, prepareModelPreferencesPatch } from "../../hooks/useSettings";

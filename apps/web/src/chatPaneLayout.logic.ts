@@ -1,5 +1,6 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { ScopedThreadRef, TrimmedNonEmptyString } from "@t3tools/contracts";
+import { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { DraftId } from "./composerDraftStore";

@@ -1,4 +1,5 @@
-import type { AuthPairingCredentialResult, EnvironmentId } from "@t3tools/contracts";
+import type { AuthPairingCredentialResult } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { useEffect, useState } from "react";
 

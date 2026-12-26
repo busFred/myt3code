@@ -12,8 +12,9 @@ import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { HttpClient, HttpClientResponse } from "effect/http";
-import type { DesktopUpdateState } from "@t3tools/contracts";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import type { DesktopUpdateState } from "@t3tools/contracts/ipc";
 
 import * as DesktopAppIdentity from "../app/DesktopAppIdentity.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";

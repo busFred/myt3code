@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useMessages } from "gt-react";
 import { FolderGit2Icon, FolderIcon } from "lucide-react";
 

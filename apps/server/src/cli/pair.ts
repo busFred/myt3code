@@ -1,4 +1,9 @@
-import { type AuthEnvironmentScope, AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import {
+  type AuthEnvironmentScope,
+  AuthStandardClientScopes,
+  AuthSessionLifetime,
+  DESKTOP_SERVICE_SESSION_SUBJECT,
+} from "@t3tools/contracts/auth";
 import { PortSchema } from "@t3tools/contracts/baseSchemas";
 import {
   ExecutionEnvironmentDescriptor,
@@ -33,7 +38,6 @@ import * as GlobalFlag from "effect/cli/GlobalFlag";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerConfig from "../config.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
@@ -51,7 +55,7 @@ import {
   resolveHeadlessConnectionString,
 } from "../startupAccess.ts";
 import { authScopesFlag } from "./authScopes.ts";
-import { baseDirFlag, describeSessionLifetime, DurationFromString, expireFlag } from "./config.ts";
+import { baseDirFlag, DurationFromString, describeSessionLifetime, expireFlag } from "./config.ts";
 import { hostShellWord, resolveHostCliCommand, resolveHostCliHint } from "./invocation.ts";
 
 const WELL_KNOWN_ENVIRONMENT_PATH = "/.well-known/t3/environment";

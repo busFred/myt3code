@@ -9,6 +9,12 @@ import {
   projectSearchPathTerm,
   scoreThreadSearch,
 } from "@t3tools/shared/paletteSearch";
+import { T, useGT, useMessages, Var } from "gt-react";
+import { type ReactNode, useRef, useState } from "react";
+import { observeIntersection } from "~/lib/observeIntersection";
+import { textDirection } from "~/textDirection";
+import { contextMenuSourceOf } from "../../contextMenuSource";
+import { settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { RelativeTime } from "../RelativeTime";
@@ -23,12 +29,9 @@ import {
 import { useSearchableSetting } from "./settingsSearch";
 import { PageEmptyState, PageEmptyTile, PageEmptyTiles } from "../PageEmptyState";
 import { ProjectFavicon } from "../ProjectFavicon";
-
-import { T, useGT, useMessages, Var } from "gt-react";
-import { type ReactNode, useRef, useState } from "react";
-import { observeIntersection } from "~/lib/observeIntersection";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { textDirection } from "~/textDirection";
+import { ARCHIVE_ACTIONS, useArchivedThreadActions } from "../../hooks/useArchivedThreadActions";
+import { useSettingsEditor } from "./SettingsEditorContext";
 
 const ARCHIVED_ROW_CHUNK_SIZE = 50;
 const ESTIMATED_ARCHIVED_ROW_PX = 67;

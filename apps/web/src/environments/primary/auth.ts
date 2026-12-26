@@ -12,16 +12,14 @@ import { PRIMARY_LOCAL_ENVIRONMENT_ID } from "@t3tools/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as HttpClientError from "effect/http/HttpClientError";
-
 import {
   getPairingTokenFromUrl,
   stripPairingTokenFromUrl as stripPairingTokenUrl,
 } from "@t3tools/shared/remote";
-
+import { getMessages, msg } from "gt-react";
 import { PrimaryEnvironmentHttpClient } from "./httpClient";
 import { readDesktopPrimaryBearerToken } from "./desktopAuth";
 import { runPrimaryHttp } from "../../lib/runtime";
-import { getMessages, msg } from "gt-react";
 
 const PrimaryEnvironmentRequestOperation = Schema.Literals([
   "fetch-session-state",

@@ -1,9 +1,7 @@
-import {
-  canonicalizeJson,
-  type EnvironmentId,
-  type EverywhereSettings,
-  type ServerSettings,
-} from "@t3tools/contracts";
+import { canonicalizeJson } from "@t3tools/contracts/canonicalDigest";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   type EverywhereScope,
   everywhereKey,

@@ -34,7 +34,6 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import * as McpSchema from "effect/ai/McpSchema";
 import * as McpServer from "effect/ai/McpServer";
-
 import * as McpToolkitSupport from "../../../testkit/McpToolkitSupport.ts";
 import {
   makeRun,
@@ -56,7 +55,6 @@ import {
 } from "../../orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
-import type * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ThreadViewers from "../../orchestration-v2/ThreadViewers.ts";
 import * as PreviewBrowser from "../../preview/PreviewBrowser.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
@@ -69,6 +67,7 @@ import * as ToolFailures from "../ToolFailures.ts";
 import * as AttachmentHandlers from "./attachment/handlers.ts";
 import { McpAttachmentInput } from "./attachment/input.ts";
 import * as EnvironmentHandlers from "./environment/handlers.ts";
+import type * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 
 const environmentId = EnvironmentId.make("mcp-core-environment");
 const threadId = ThreadId.make("mcp-core-thread");

@@ -1,4 +1,5 @@
-import { EnvironmentId, type McpServerConfig } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { McpServerConfig } from "@t3tools/contracts/agentTools";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

@@ -1,21 +1,20 @@
-import { NodeHttpServer } from "@effect/platform-node";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import {
-  AuthProvidersManageScope,
-  AuthSessionId,
-  AuthStandardClientScopes,
-  type ExecutionEnvironmentDescriptor,
-  type ManagedPolicySummary,
-  McpServerName,
-  type PeerLinkSettingsSecretRequest,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  SecretProviderId,
-  type ServerSettings as ServerSettingsValue,
-  type ServerSettingsError,
-  type SettingsSecretCopySlot,
-  ThreadId,
-} from "@t3tools/contracts";
+import { AuthProvidersManageScope, AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import { AuthSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
+import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import { McpServerName } from "@t3tools/contracts/agentTools";
+import type {
+  PeerLinkSettingsSecretRequest,
+  SettingsSecretCopySlot,
+} from "@t3tools/contracts/settingsSecretCopy";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
+import type {
+  ServerSettings as ServerSettingsValue,
+  ServerSettingsError,
+} from "@t3tools/contracts/settings";
 import { expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -30,7 +29,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { Toolkit } from "effect/ai";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import type * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as CloudLink from "../cloud/CloudLink.ts";

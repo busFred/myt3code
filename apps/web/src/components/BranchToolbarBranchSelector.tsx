@@ -33,14 +33,18 @@ import {
   type MouseEvent as ReactMouseEvent,
   type Ref,
 } from "react";
+import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import { parsePullRequestReference } from "@t3tools/client-runtime/pull-request-link-input";
 import { createPortal } from "react-dom";
-
+import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
+import { contextMenuSourceOf } from "../contextMenuSource";
+import { ComposerContextLabel } from "./ComposerContextLabel";
+import { useRightPanelStore } from "../rightPanelStore";
 import {
   useComposerDraftStore,
   type ComposerThreadTarget,
   type DraftId,
 } from "../composerDraftStore";
-import { useLayoutMode } from "../hooks/useSettings";
 import { writeTextToClipboard } from "../hooks/useCopyToClipboard";
 import { readLocalApi } from "../localApi";
 import { useOpenPrLink } from "../lib/openPullRequestLink";
@@ -48,17 +52,13 @@ import { usePaginatedBranches } from "../state/queries";
 import { useProjectClone } from "../state/projectClones";
 import { readThreadShell, useProject, useQuietThreadShell } from "../state/entities";
 import { useEnvironmentQuery } from "../state/query";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { threadEnvironment, useBranchPullRequestLinkedElsewhere } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { vcsEnvironment } from "../state/vcs";
 import { cn } from "../lib/utils";
-import { useOwnerWindow } from "../lib/ownerWindow";
-import { isActingChat } from "./toolTab/threadToolHost";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./chat/threadDetailsPanelStyles";
 import { ThreadDetailsThreadPrRows } from "./chat/ThreadDetailsPrRows";
 import { ThreadDetailsThreadIssueRows } from "./chat/ThreadDetailsIssueRows";
-import { parsePullRequestReference } from "@t3tools/client-runtime/pull-request-link-input";
 import { getSourceControlPresentation } from "../sourceControlPresentation";
 import { changeRequestTermKind } from "./pullRequest/changeRequestTerm";
 import { useComposerMenuProps } from "./chat/composerEventScope";
@@ -86,15 +86,17 @@ import {
   resolveDisplayedThreadPr,
   useThreadDisplayedPullRequest,
 } from "./ThreadStatusIndicators";
-
 import { ComboboxItem, ComboboxTrigger } from "./ui/combobox";
 import { ComposerControl } from "./chat/ComposerControl";
 import { MiddleTruncate } from "./ui/middle-truncate";
-import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { closeOpenPopups } from "./ui/open-popups";
 import { PickerRowContent } from "./ui/picker-row-content";
 import { BranchPicker, BranchPickerRefItem } from "./BranchPicker";
 import { stackedThreadToast, toastManager } from "./ui/toast";
+import { useLayoutMode } from "../hooks/useSettings";
+import { useOwnerWindow } from "../lib/ownerWindow";
+import { isActingChat } from "./toolTab/threadToolHost";
+import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 export interface BranchToolbarBranchSelectorHandle {
   open: () => void;

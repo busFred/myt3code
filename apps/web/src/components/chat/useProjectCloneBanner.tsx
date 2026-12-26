@@ -1,7 +1,5 @@
-import { T, msg, part, plural, useGT, useMessages } from "gt-react";
+import { T, msg, useGT, useMessages, part, plural } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
-import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -11,8 +9,13 @@ import { DownloadIcon, FolderGit2Icon } from "lucide-react";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { projectCloneDisplayName } from "@t3tools/contracts/projectClone";
 import { projectCloneProgressSummary } from "@t3tools/client-runtime/contract-labels";
+import { useStableCallback } from "../../hooks/useStableCallback";
+import { stackedThreadToast, toastManager } from "../ui/toast";
+import { useRemoveClonedProject } from "../../hooks/useRemoveClonedProject";
+import { sourceControlEnvironment } from "../../state/sourceControl";
+import { useProjectClone, openProjectSubmodulePicker } from "../../state/projectClones";
 import { dismissProjectFileCopy, useProjectFileCopy } from "../../lib/addProjectToMachine";
-import { type ComposerBannerStackItem } from "./ComposerBannerStack";
+import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 /**

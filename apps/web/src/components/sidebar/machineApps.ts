@@ -1,8 +1,10 @@
 import type { MachineAppUpdateResult } from "@t3tools/client-runtime/state/machineAppUpdate";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { DesktopAppReport, DesktopAppUpdateStage, EnvironmentId } from "@t3tools/contracts";
+import type { DesktopAppReport, DesktopAppUpdateStage } from "@t3tools/contracts/desktopAppUpdate";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentAtomList } from "~/state/environmentAtomList";

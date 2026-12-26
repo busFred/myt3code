@@ -1,43 +1,7 @@
-import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
-import { recordingFile } from "../files/voiceWaveform";
-import { readVoiceRecording, saveVoiceRecording } from "../../lib/voiceRecordingStore";
-import { VoiceInputSetup } from "./VoiceInputSetup";
-import { useComposerTypingGuard } from "./useComposerTypingGuard";
-import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
 import type { ComposerAttachmentInsertion } from "@t3tools/client-runtime/composer-editor/attachment-insertion";
-import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
-import { useOwnerWindow } from "../../lib/ownerWindow";
-import { workingWindow } from "../../threadPopoutStore";
-import { useShownComposerDraft } from "./useShownComposerDraft";
-import { isPreviewFocused } from "../../lib/previewFocus";
-import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
-import {
-  draftRuntimeModeLimitsInstance,
-  draftSupportedRuntimeModes,
-  resolveCompatibleRuntimeMode,
-  runtimeModeConfig,
-  resolveRuntimeModeOptions,
-  runtimeModeDenial,
-} from "./runtimeModeConfig";
-import { isLocalEnvironmentDisabled } from "../../localEnvironment";
-import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useRightPanelStore } from "~/rightPanelStore";
-import {
-  importPastedComposerText,
-  type PastedComposerClipboard,
-  readPastedComposerClipboard,
-  readPastedPlainText,
-} from "../composerInlineTokenPaste";
-import {
-  createPendingUserInputVoicePersistentDraft,
-  hasActiveVoiceInputForQuestionRequest,
-  questionAttachmentDraftId,
-  trackOpenQuestionAttachmentDraft,
-  trackPendingUserInputRequest,
-  useQuestionAttachmentPreparation,
-} from "../../questionAttachments";
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import { AuthOrchestrationOperateScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import type {
@@ -84,8 +48,6 @@ import {
   settlePromise,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { projectEnvironment } from "../../state/projects";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { formatComposerModelMention } from "@t3tools/client-runtime/composer-model-mentions";
@@ -99,14 +61,6 @@ import {
 } from "@t3tools/client-runtime/secret-request";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { isTriggerAtPromptStart, serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
-import {
-  canFallbackLocalFileToPath,
-  type FolderDropTarget,
-  folderDropTarget,
-  resolveLocalFilePath,
-} from "./folderDrop";
-import { wslImagePasteReader } from "./composerFocusRedirect";
-import { splitTransferredFiles } from "./workspaceFileDrop";
 import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import {
@@ -125,6 +79,108 @@ import {
 } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { createPortal, flushSync } from "react-dom";
+import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
+import {
+  environmentContextRecord,
+  formatComposerContextReference,
+  threadContextRecord,
+  toKindScopedComposerContextId,
+} from "@t3tools/shared/composerContextReferences";
+import { useOpenPrLink } from "~/lib/openPullRequestLink";
+import {
+  collectInlineContextIds,
+  type ComposerContextReference,
+  ensureInlineContextReferences,
+  formatInlineContextReference,
+  insertInlineContextReference,
+  inlineContextReferenceReplacement,
+  leadingBoundary,
+} from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import {
+  attachmentContextRecord,
+  copyableAttachmentContextRecord,
+  previewAnnotationContextId,
+  previewAnnotationContextRecord,
+  reviewCommentContextId,
+  reviewCommentContextReference,
+  reviewCommentContextRecord,
+  terminalContextReference,
+  terminalContextRecord,
+  threadContextReference,
+  environmentContextReference,
+} from "~/lib/composerContextRecords";
+import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
+import { readThreadShell } from "~/state/entities";
+import { useLinkedEnvironments } from "~/state/peerLinks";
+import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
+import { threadContextAttachment } from "~/lib/threadContextAttachment";
+import { cn, isMacPlatform, randomUUID } from "~/lib/utils";
+import { observeResize } from "~/lib/observeResize";
+import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
+import type { UnifiedSettings } from "@t3tools/contracts/settings";
+import {
+  composerRunsDraftLocally,
+  resolveComposerDispatchMode,
+  type ComposerDispatchMode,
+  type ForkLatest,
+} from "@t3tools/client-runtime/state/composer-dispatch";
+import type { AttachmentAddition } from "@t3tools/client-runtime/state/attachments";
+import { parseCodexFeedbackCommand } from "@t3tools/client-runtime/state/threads";
+import {
+  providerSkillHasFile,
+  providerSkillInstructions,
+  resolveProviderSkillsForCwd,
+  resolveProviderSlashCommandsForCwd,
+} from "@t3tools/client-runtime/providerSkills";
+import { useAtomValue } from "@effect/atom-react";
+import { type MentionEdit, registerMentionComposer } from "~/workspaces/mentionPlace";
+import { followCaret } from "~/workspaces/mentionPlace.logic";
+import { copySnapshot } from "./copySnapshot";
+import { recordingFile } from "../files/voiceWaveform";
+import { readVoiceRecording, saveVoiceRecording } from "../../lib/voiceRecordingStore";
+import { VoiceInputSetup } from "./VoiceInputSetup";
+import { useComposerTypingGuard } from "./useComposerTypingGuard";
+import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
+import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
+import { useOwnerWindow } from "../../lib/ownerWindow";
+import { isPreviewFocused } from "../../lib/previewFocus";
+import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
+import {
+  draftRuntimeModeLimitsInstance,
+  draftSupportedRuntimeModes,
+  resolveCompatibleRuntimeMode,
+  runtimeModeConfig,
+  resolveRuntimeModeOptions,
+  runtimeModeDenial,
+} from "./runtimeModeConfig";
+import { isLocalEnvironmentDisabled } from "../../localEnvironment";
+import { usePrimaryEnvironmentId } from "../../state/environments";
+import {
+  importPastedComposerText,
+  type PastedComposerClipboard,
+  readPastedComposerClipboard,
+  readPastedPlainText,
+} from "../composerInlineTokenPaste";
+import {
+  createPendingUserInputVoicePersistentDraft,
+  hasActiveVoiceInputForQuestionRequest,
+  questionAttachmentDraftId,
+  trackOpenQuestionAttachmentDraft,
+  trackPendingUserInputRequest,
+  useQuestionAttachmentPreparation,
+} from "../../questionAttachments";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { projectEnvironment } from "../../state/projects";
+import {
+  canFallbackLocalFileToPath,
+  type FolderDropTarget,
+  folderDropTarget,
+  resolveLocalFilePath,
+} from "./folderDrop";
+import { wslImagePasteReader } from "./composerFocusRedirect";
+import { splitTransferredFiles } from "./workspaceFileDrop";
 import {
   clampCollapsedComposerCursor,
   type ComposerTrigger,
@@ -175,8 +231,6 @@ import { ComposerStashBadge } from "./ComposerStashBadge";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerTriggerState } from "./useComposerTriggerState";
 import { useComposerMenuItems } from "./useComposerMenuItems";
-import { type MentionEdit, registerMentionComposer } from "~/workspaces/mentionPlace";
-import { followCaret } from "~/workspaces/mentionPlace.logic";
 import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
 import {
   type QueuedAttachmentContextBinding,
@@ -223,18 +277,8 @@ import {
   ComposerSpeechControls,
   ComposerSpeechNotice,
 } from "./ComposerSpeechButton";
-import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
-import {
-  type TerminalContextDraft,
-  type TerminalContextSelection,
-} from "../../lib/terminalContext";
-import {
-  environmentContextRecord,
-  formatComposerContextReference,
-  threadContextRecord,
-  toKindScopedComposerContextId,
-} from "@t3tools/shared/composerContextReferences";
+import type { TerminalContextDraft, TerminalContextSelection } from "../../lib/terminalContext";
 import {
   shouldUseCompactComposerPrimaryActions,
   shouldUseCompactComposerFooter,
@@ -248,36 +292,8 @@ import {
   ComposerContextActionsContext,
   composerContextRecordsFromDraft,
 } from "../composerContextPresentation";
-import { useOpenPrLink } from "~/lib/openPullRequestLink";
-import {
-  collectInlineContextIds,
-  type ComposerContextReference,
-  ensureInlineContextReferences,
-  formatInlineContextReference,
-  insertInlineContextReference,
-  inlineContextReferenceReplacement,
-  leadingBoundary,
-} from "@t3tools/client-runtime/composer-editor/inline-context-references";
-import {
-  attachmentContextRecord,
-  copyableAttachmentContextRecord,
-  previewAnnotationContextId,
-  previewAnnotationContextRecord,
-  reviewCommentContextId,
-  reviewCommentContextReference,
-  reviewCommentContextRecord,
-  terminalContextReference,
-  terminalContextRecord,
-  threadContextReference,
-  environmentContextReference,
-} from "~/lib/composerContextRecords";
-import { rememberCopiedComposerAttachments } from "~/lib/copiedComposerAttachments";
 import { useThreadContextDrop, threadContextDropTargetProps } from "./threadContextDrag";
 import { droppedThreadContextRecord } from "./threadContextDrop.logic";
-import { readThreadShell } from "~/state/entities";
-import { useLinkedEnvironments } from "~/state/peerLinks";
-import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
-import { threadContextAttachment } from "~/lib/threadContextAttachment";
 import {
   type ComposerCommandItem,
   ComposerCommandMenu,
@@ -311,7 +327,6 @@ import {
   buildExpandedImagePreview,
   type ExpandedImagePreview,
 } from "./ExpandedImagePreview";
-import { cn, isMacPlatform, randomUUID } from "~/lib/utils";
 import {
   getComposerPromptLengthValidationMessage,
   getComposerSubmissionValidationMessage,
@@ -321,14 +336,7 @@ import {
 import { ComposerPromptLengthValidation } from "./ComposerPromptLengthValidation";
 import { notifyIfDraftWorkPending, pendingDraftWork } from "./pendingDraftWork";
 import { importComposerThreadAttachment } from "./composerThreadImport";
-import { observeResize } from "~/lib/observeResize";
-
-const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
-
-import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
-import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
 import { Button } from "../ui/button";
 import { closeOpenPopups } from "../ui/open-popups";
@@ -336,28 +344,10 @@ import { Spinner } from "../ui/spinner";
 import { useManagedPolicy } from "../../state/managedPolicy";
 import { hasProviderSetup } from "./ProviderStatusBanner";
 import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
-import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { isVideoAttachment, type SessionPhase, type Thread } from "../../types";
-import {
-  type ComposerPromptHistory,
-  type ComposerPromptHistoryPosition,
-} from "./composerPromptHistory";
+import type { ComposerPromptHistory, ComposerPromptHistoryPosition } from "./composerPromptHistory";
 import { usePendingUserInputDraft } from "./usePendingThreadRequests";
 import type { PendingApproval, PendingUserInput } from "../../session-logic";
-import {
-  composerRunsDraftLocally,
-  resolveComposerDispatchMode,
-  type ComposerDispatchMode,
-  type ForkLatest,
-} from "@t3tools/client-runtime/state/composer-dispatch";
-import type { AttachmentAddition } from "@t3tools/client-runtime/state/attachments";
-import { parseCodexFeedbackCommand } from "@t3tools/client-runtime/state/threads";
-import {
-  providerSkillHasFile,
-  providerSkillInstructions,
-  resolveProviderSkillsForCwd,
-  resolveProviderSlashCommandsForCwd,
-} from "@t3tools/client-runtime/providerSkills";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { Kbd } from "../ui/kbd";
 import { fillPendingSecretRequest } from "./SecretRequestCard";
@@ -370,7 +360,6 @@ import {
 } from "./pendingKeys";
 import { PastedSecretChips } from "./PastedSecretChips";
 import { AddSecretDialog } from "./AddSecretDialog";
-import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
@@ -423,6 +412,10 @@ import { ComposerControlsBar } from "./ComposerControlsBar";
 import { composerCommandKeyHandler } from "./composerCommandKey";
 import { promptSuggestionToAccept, usePromptSuggestion } from "./usePromptSuggestion";
 import { useFreshSessionArmed } from "./freshSessionArms";
+import { workingWindow } from "../../threadPopoutStore";
+import { useShownComposerDraft } from "./useShownComposerDraft";
+
+const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
   const armed = Date.now() <= deadline.current;

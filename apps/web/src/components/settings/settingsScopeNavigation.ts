@@ -1,10 +1,9 @@
 import {
-  notFound,
   redirect,
   type ParsedLocation,
   type SearchMiddleware,
+  notFound,
 } from "@tanstack/react-router";
-
 import { validateSettingsScopeSearch, type SettingsScopeSearch } from "./settingsScope";
 import { settingsWindowHref } from "../../settingsWindow/openSettings";
 

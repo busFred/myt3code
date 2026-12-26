@@ -1,10 +1,10 @@
-import {
-  AuthProvidersManageScope,
-  type EnvironmentId,
-  type ProviderDriverKind,
-  type ProviderInstanceConfig,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ProviderDriverKind,
+  ProviderInstanceConfig,
+  ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
 import { useGT } from "gt-react";
 
 import { resolveProviderInstanceCopyTargets } from "../../components/settings/providerInstanceCopy.logic";

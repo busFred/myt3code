@@ -3,10 +3,9 @@ import {
   type ProviderDriverKind,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
-  resolveProviderInstanceEnabled,
-  type ServerProvider,
-  type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
+import { resolveProviderInstanceEnabled, type ServerSettings } from "@t3tools/contracts/settings";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 export interface AccountRow {
   readonly instanceId: ProviderInstanceId;

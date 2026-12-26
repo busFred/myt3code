@@ -6,7 +6,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { useMessages } from "gt-react";
 import { createContext, type ReactNode, useContext } from "react";
-
+import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { KeybindingCommand, KeybindingRule } from "@t3tools/contracts/keybindings";
 import { environmentCatalog } from "../../connection/catalog";
 import { type EnvironmentPresentation, useEnvironments } from "../../state/environments";
 import { localEnvironmentIdAtom } from "../../state/primaryEnvironment";
@@ -15,9 +16,9 @@ import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
 import {
   applyPendingScopedWrites,
   pendingScopedWritesAtom,
-  type ScopedSettingsPatch,
   resolveScopedSettingsTargets,
   selectScopedSettingsEnvironments,
+  type ScopedSettingsPatch,
 } from "./scopedSettings";
 import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope";
 import { selectSingleEnvironmentScope } from "./settingsScopeAxis";

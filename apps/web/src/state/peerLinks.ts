@@ -15,7 +15,7 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import * as Atom from "effect/reactivity/Atom";
 import { useContext, useEffect, useEffectEvent } from "react";
-
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { environmentAtomList, environmentIdsKey } from "./environmentAtomList";

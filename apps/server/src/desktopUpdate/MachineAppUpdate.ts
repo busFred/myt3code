@@ -3,7 +3,7 @@ import {
   type DesktopAppUpdateEvent,
   DesktopAppUpdateFailedError,
   type DesktopAppUpdateStage,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/desktopAppUpdate";
 import {
   CLI_RELEASE_BASE_URL_ENV,
   cliReleaseChannelOf,
@@ -27,8 +27,8 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { HttpClient } from "effect/http";
-import { ChildProcessSpawner } from "effect/process";
+import * as HttpClient from "effect/http/HttpClient";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import packageJson from "../../package.json" with { type: "json" };
 import {

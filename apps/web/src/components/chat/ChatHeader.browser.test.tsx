@@ -1,6 +1,13 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { userEvent, page } from "vite-plus/test/browser";
+import { FileDiffIcon, PlayIcon } from "lucide-react";
+import appCss from "~/index.css?inline";
+import { render } from "../../../test/render";
+import { ChatHeader } from "./ChatHeader";
+import { FileSurfaceAction } from "../files/fileSurfaceChrome";
+import { ChatHeaderActions } from "./ChatHeaderActions";
+import { OpenInPicker } from "./OpenInPicker";
 
 const persisted = vi.hoisted(() => ({ title: "" }));
 const openMenu = vi.hoisted(() => vi.fn());
@@ -35,13 +42,6 @@ vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
     }),
   })) as never,
 }));
-
-import { render } from "../../../test/render";
-import appCss from "~/index.css?inline";
-import { FileSurfaceAction } from "../files/fileSurfaceChrome";
-import { ChatHeader } from "./ChatHeader";
-import { ChatHeaderActions } from "./ChatHeaderActions";
-import { OpenInPicker } from "./OpenInPicker";
 
 function header(title: string) {
   return (

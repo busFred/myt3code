@@ -36,7 +36,6 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
-
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
@@ -45,8 +44,8 @@ import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import type * as McpInvocationContext from "./McpInvocationContext.ts";
 import { idleThreadProjection, liveThreadShell } from "./McpToolAccess.testkit.ts";
-import * as ServerSettings from "../serverSettings.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 
 type SecretRequestRecord = Extract<
   OrchestrationV2ServerCommand,

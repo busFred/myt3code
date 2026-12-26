@@ -15,9 +15,6 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { lazyPanel } from "../lib/lazyPanel";
 import type { TerminalContextSelection } from "../lib/terminalContext";
 import { focusActiveDrawerTerminal, focusTerminal } from "../lib/terminalFocus";
-import { useOwnerWindow } from "~/lib/ownerWindow";
-import { cn } from "~/lib/utils";
-import { bringHere, usePlaceElsewhere } from "~/onePlace";
 import {
   selectThreadRightPanelState,
   useRightPanelStore,

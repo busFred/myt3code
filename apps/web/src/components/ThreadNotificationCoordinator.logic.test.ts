@@ -1,4 +1,4 @@
-import { EnvironmentId, RunId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, RunId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { makeThreadFixture } from "../test-fixtures";

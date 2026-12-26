@@ -2,7 +2,6 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { PeerLinkError } from "@t3tools/contracts/peerLink";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
-
 import { linkBackOffer, linkBatchCandidates, linkBatchSummary, runLinkBatch } from "./linkBatch.ts";
 import type { LinkableMachine } from "./linkRequest.ts";
 

@@ -1,15 +1,15 @@
+import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
+import type { AuthEnvironmentScope } from "@t3tools/contracts/auth";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
 import {
-  managedCapabilityDenial,
-  type AuthEnvironmentScope,
-  EnvironmentHttpApi,
   type PeerLinkSettingsSecretRequest,
   type PeerLinkSettingsSecretResponse,
-  type ServerSettingsError,
   SETTINGS_SECRET_COPY_SCOPES,
   type SettingsSecretCopyInput,
   type SettingsSecretCopyRefusal,
   type SettingsSecretCopyResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settingsSecretCopy";
+import type { ServerSettingsError } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

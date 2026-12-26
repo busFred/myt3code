@@ -10,10 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-
 import { getCommandPaletteOpener } from "../commandPaletteStore";
-import { isElectron } from "../env";
-import { cn } from "../lib/utils";
 import { useNativeTitlebarHeight } from "../lib/windowControlsOverlay";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../lib/workspaceFocus";
 import { useCloseAppModal } from "./sidebar/mainAppLocation";
@@ -22,6 +19,8 @@ import { Button } from "./ui/button";
 import { DialogBackdrop } from "./ui/dialog";
 import { closeOpenPopups } from "./ui/open-popups";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { isElectron } from "../env";
+import { cn } from "../lib/utils";
 
 /**
  * Large modal for the Settings and Usage routes. Esc, the close button, or a press on the

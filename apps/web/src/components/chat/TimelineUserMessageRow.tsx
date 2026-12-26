@@ -1,11 +1,8 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
-import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
-import { InlineAudioPreview } from "../files/InlineAudioPreview";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
-import { findRevealRef } from "./markdownFindContext";
 import {
   type EnvironmentId,
   type MessageId,
@@ -22,26 +19,13 @@ import {
   splitUserMessageFileQuotes,
 } from "@t3tools/client-runtime/user-message";
 import { Link } from "@tanstack/react-router";
-import { SideThreadsOpenContext } from "../../hooks/useSideThreadTrigger";
-import { useThreadTitle } from "../../state/threadTitles";
-import { useEnvironmentLabel, useEnvironmentMachine } from "../../state/environments";
-import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
-import { useEnvironmentQuery } from "../../state/query";
-import { serverEnvironment } from "../../state/server";
-import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import {
+  replaceComposerContextReferences,
+  collectComposerContextReferences,
+  formatComposerContextReference,
+} from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import { memo, use, useState, type ReactNode } from "react";
-import {
-  createMessageAttachmentPreviewProjector,
-  selectMessageImageResources,
-} from "../../session-logic";
-import {
-  type ChatFileAttachment,
-  isFileAttachment,
-  isImageAttachment,
-  isVideoAttachment,
-} from "../../types";
-import ChatMarkdown from "../ChatMarkdown";
 import {
   ArrowRightIcon,
   CalendarClockIcon,
@@ -55,6 +39,41 @@ import {
   PencilIcon,
   LinkIcon,
 } from "lucide-react";
+import {
+  asKnownContextRecord,
+  resolveUserMessageContext,
+  selectedMessageContextFragment,
+} from "~/lib/composerContextRecords";
+import {
+  COMPOSER_CONTEXT_CLIPBOARD_MIME,
+  encodeComposerContextClipboardHtml,
+  encodeComposerContextFragment,
+} from "@t3tools/shared/composerContextClipboard";
+import { chatMarkdownClipboardPayload } from "@t3tools/shared/markdownClipboard";
+import { cn } from "~/lib/utils";
+import { markdownProseDirection, textDirection } from "~/textDirection";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { linkPastedSecretReferences } from "@t3tools/client-runtime/secret-request";
+import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
+import { InlineAudioPreview } from "../files/InlineAudioPreview";
+import { findRevealRef } from "./markdownFindContext";
+import { SideThreadsOpenContext } from "../../hooks/useSideThreadTrigger";
+import { useThreadTitle } from "../../state/threadTitles";
+import { useEnvironmentLabel, useEnvironmentMachine } from "../../state/environments";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
+import {
+  createMessageAttachmentPreviewProjector,
+  selectMessageImageResources,
+} from "../../session-logic";
+import {
+  type ChatFileAttachment,
+  isFileAttachment,
+  isImageAttachment,
+  isVideoAttachment,
+} from "../../types";
+import ChatMarkdown, { type ChatMarkdownContextReference } from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { FreshSessionRow, useModelSwitchNote } from "./V2LifecycleRow";
@@ -75,25 +94,6 @@ import { MessageCopyButton } from "./MessageCopyButton";
 import { promptLinkFor } from "../promptLinks/copyPromptLink";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { formatBytes } from "../../lib/formatBytes";
-import {
-  asKnownContextRecord,
-  resolveUserMessageContext,
-  selectedMessageContextFragment,
-} from "~/lib/composerContextRecords";
-import {
-  collectComposerContextReferences,
-  formatComposerContextReference,
-} from "@t3tools/shared/composerContextReferences";
-import {
-  COMPOSER_CONTEXT_CLIPBOARD_MIME,
-  encodeComposerContextClipboardHtml,
-  encodeComposerContextFragment,
-} from "@t3tools/shared/composerContextClipboard";
-import { chatMarkdownClipboardPayload } from "@t3tools/shared/markdownClipboard";
-import type { ChatMarkdownContextReference } from "../ChatMarkdown";
-import { cn } from "~/lib/utils";
-import { markdownProseDirection, textDirection } from "~/textDirection";
-import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { WorkflowOpeningBlock } from "./WorkflowOpeningBlock";
 import { useTallEnoughToFold } from "./useTallEnoughToFold";
@@ -104,7 +104,6 @@ import {
   OwnerMessageAuthorContext,
   TimelineRowTimestamp,
 } from "./TimelineRowParts";
-import { linkPastedSecretReferences } from "@t3tools/client-runtime/secret-request";
 import { SavedSecretChip } from "./SavedSecretChip";
 import { UserMessageContextReferenceChip } from "./UserMessageContextChips";
 import {

@@ -7,7 +7,7 @@ import {
   DesktopAppControlMessage,
   type DesktopAppControlRequest,
   DesktopAppUpdateFailedError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/desktopAppUpdate";
 import {
   type DesktopAppControlAddress,
   resolveDesktopAppControlAddress,

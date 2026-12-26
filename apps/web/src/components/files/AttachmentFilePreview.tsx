@@ -33,11 +33,10 @@ import {
   Table2Icon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { Fragment, useEffectEvent, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffectEvent, lazy, Suspense, useEffect, useRef, useState, Fragment } from "react";
 import { createPortal } from "react-dom";
-import { type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
-
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { textDirection } from "~/textDirection";
 import ChatMarkdown from "~/components/ChatMarkdown";
@@ -49,7 +48,6 @@ import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipb
 import { useClientSettings } from "~/hooks/useSettings";
 import { useFileContextMenu } from "~/fileContextMenu";
 import { cn } from "~/lib/utils";
-
 import type { AttachPreviewFile } from "../media/mediaContent";
 import { localFileUrl } from "./archiveImageUrl";
 import { BinaryFilePreview } from "./BinaryFilePreview";
@@ -66,8 +64,8 @@ import {
   FileSurfaceNotice,
   selectRenderedContentOnSelectAll,
 } from "./fileSurfaceChrome";
-import { ToolbarOverflow, type ToolbarItem } from "../ToolbarOverflow";
 import { RenderedMarkdownFind } from "./RenderedMarkdownFind";
+import { ToolbarOverflow, type ToolbarItem } from "../ToolbarOverflow";
 
 const LargeTextViewer = lazy(() => import("./LargeTextViewer"));
 

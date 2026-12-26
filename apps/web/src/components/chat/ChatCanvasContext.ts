@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { resolveChatCanvasLayout } from "./chatCanvasLayout";
 import type { resolveThreadDetailsCardLayout } from "./threadDetailsCardLayout";
 import type { resolveChatCanvasModel } from "./canvasStore";

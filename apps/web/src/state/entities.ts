@@ -18,6 +18,8 @@ import {
   type EnvironmentThreadStatus,
   type ThreadHistoryMeta,
   type ThreadSyncError,
+  quietThreadShellList,
+  threadFamilyRead,
 } from "@t3tools/client-runtime/state/threads";
 import {
   arrayElementsEqual,
@@ -35,6 +37,11 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import * as Atom from "effect/reactivity/Atom";
+import { translatableError } from "@t3tools/client-runtime/errors";
+import {
+  hasAnyThreadSubagents,
+  hasSettledDelegatedChild,
+} from "@t3tools/client-runtime/state/thread-subagents";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentProjects } from "./projects";
 import { useEnvironmentQuery } from "./query";
@@ -46,12 +53,6 @@ import {
 } from "./shell";
 import { environmentThreadDetails, environmentThreadShells, threadFamilies } from "./threads";
 import { waitForAtomValue } from "./waitForAtomValue";
-import { translatableError } from "@t3tools/client-runtime/errors";
-import {
-  hasAnyThreadSubagents,
-  hasSettledDelegatedChild,
-} from "@t3tools/client-runtime/state/thread-subagents";
-import { quietThreadShellList, threadFamilyRead } from "@t3tools/client-runtime/state/threads";
 
 const EMPTY_THREAD_REFS: ReadonlyArray<ScopedThreadRef> = Object.freeze([]);
 const EMPTY_VISIBLE_TURN_ITEMS: ReadonlyArray<OrchestrationV2ProjectedTurnItem> = Object.freeze([]);

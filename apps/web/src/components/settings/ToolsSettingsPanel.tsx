@@ -1,4 +1,3 @@
-import { useSettingsEditor } from "./SettingsEditorContext";
 import {
   mcpServerTransportSummary,
   suggestMcpServerName,
@@ -13,15 +12,41 @@ import type { McpGatewayServer } from "@t3tools/contracts/provider";
 import { codexMcpToolApprovalKey, type ServerSettings } from "@t3tools/contracts/settings";
 import { useAtomValue } from "@effect/atom-react";
 import { T3_TOOLS_TITLE, alwaysAllowedCount } from "@t3tools/client-runtime/state/shared-settings";
-import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { writeAgentMcpServerOff } from "@t3tools/client-runtime/state/server";
 import { isAgentMcpServerOff } from "@t3tools/shared/agentTools";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, Link } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { BuildingIcon, CheckIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-
+import {
+  agentMcpServerList,
+  ALL_AGENTS,
+  classifyMcpServerGroup,
+  configOf,
+  formatAgentSourcesCompact,
+  formatAgentSourcesDetail,
+  gatewayOffImpact,
+  groupMcpServers,
+  isAgentMcpServerInT3,
+  MCP_SERVER_GROUP_LABELS,
+  mcpFailureKey,
+  mcpFailureSettingPath,
+  mcpFailureSource,
+  mcpFailuresInScope,
+  mcpServerNote,
+  mcpServerNoteCopy,
+  offersMcpSignIn,
+  projectCheckouts,
+  projectMcpServerConfigs,
+  removeMcpServer,
+  removeMcpServerCopy,
+  saveMcpServerPatch,
+  type McpServerNote,
+  type McpServerNoteTone,
+  type McpServerSource,
+} from "@t3tools/client-runtime/tools-settings";
+import { FoldedSettingsSection } from "./FoldedSettingsSection";
 import { resolveThreadOpenRoute } from "../../lib/sideChatPane";
 import { readThreadShell } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -52,8 +77,6 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { useMcpServerDialog } from "./McpServerDialog";
-import { mcpServerSecretSlots } from "./secretCopy.logic";
-import { copySavedSecrets, useSecretCopyCandidates } from "./settingsSecretCopy";
 import {
   SettingsPageContainer,
   SettingsRow,
@@ -61,34 +84,9 @@ import {
   UseOnAllMachinesButton,
 } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
-import {
-  agentMcpServerList,
-  ALL_AGENTS,
-  classifyMcpServerGroup,
-  configOf,
-  formatAgentSourcesCompact,
-  formatAgentSourcesDetail,
-  GATEWAY_OFF_MESSAGES,
-  gatewayOffImpact,
-  groupMcpServers,
-  isAgentMcpServerInT3,
-  MCP_SERVER_GROUP_LABELS,
-  mcpFailureKey,
-  mcpFailureSettingPath,
-  mcpFailureSource,
-  mcpFailuresInScope,
-  mcpServerNote,
-  mcpServerNoteCopy,
-  offersMcpSignIn,
-  projectCheckouts,
-  projectMcpServerConfigs,
-  removeMcpServer,
-  removeMcpServerCopy,
-  saveMcpServerPatch,
-  type McpServerNote,
-  type McpServerNoteTone,
-  type McpServerSource,
-} from "@t3tools/client-runtime/tools-settings";
+import { useSettingsEditor } from "./SettingsEditorContext";
+import { mcpServerSecretSlots } from "./secretCopy.logic";
+import { copySavedSecrets, useSecretCopyCandidates } from "./settingsSecretCopy";
 
 const TOOLS_GRID_ACTIONS =
   "@min-[42rem]/tools-table:grid @min-[42rem]/tools-table:grid-cols-[13rem_minmax(0,1fr)_max-content_max-content]";

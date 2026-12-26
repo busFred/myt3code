@@ -1,4 +1,5 @@
-import { type AuthClientSession, AuthSessionId, type EnvironmentId } from "@t3tools/contracts";
+import type { AuthClientSession } from "@t3tools/contracts/auth";
+import { AuthSessionId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import { env, link, linkSession, session, source } from "./fixtures.testkit";

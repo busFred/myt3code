@@ -1,12 +1,11 @@
-import { SettingsGroup } from "./SettingsGroup";
-import { useLocale } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
-import { type ReactNode, useContext, useState } from "react";
-
+import { type ReactNode, useState, useContext } from "react";
 import { cn } from "~/lib/utils";
+import { useLocale } from "gt-react";
+import { SettingsGroup } from "./SettingsGroup";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
-import { SettingsEditorCategory } from "./SettingsEditorContext";
 import { useSettingsSearchTarget, useSettingsSearchTargetId } from "./settingsLayout";
+import { SettingsEditorCategory } from "./SettingsEditorContext";
 
 export function FoldedSettingsSection({
   id,

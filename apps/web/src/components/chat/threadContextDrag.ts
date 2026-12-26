@@ -1,13 +1,13 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from "react";
-
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadContextDropRef } from "./threadContextDrop.logic";
 import type { ChatPaneDrop, PaneTab } from "../../chatPaneLayout.logic";
 import { isElectron } from "../../env";
 import { eventDocument } from "../../lib/ownerWindow";
 import { paneViewsByUse, paneWindowIdOf } from "../../threadPopoutStore";
 import { loadedVscodeLayout } from "../../vscodeLayout";
 import { type SensorPoint, SidebarPointerSensor } from "../Sidebar.pointer";
-import type { ThreadContextDropRef } from "./threadContextDrop.logic";
 
 export const THREAD_CONTEXT_DROP_EVENT = "t3-thread-context-drop";
 

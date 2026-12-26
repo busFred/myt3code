@@ -3,9 +3,9 @@ import {
   type EverywhereEntry,
   type EverywhereSettings,
   fitEverywhereSettings,
-  isSharedDeviceSettingTimeAllowed,
   parseMachineEntryKey,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/everywhereSettings";
+import { isSharedDeviceSettingTimeAllowed } from "@t3tools/contracts/settings";
 import {
   EVERYWHERE,
   everywhereKey,

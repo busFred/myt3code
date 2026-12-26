@@ -1,5 +1,5 @@
 import { EVERYWHERE, isClientSetting } from "@t3tools/shared/everywhereSettings";
-import type { ServerSettings } from "@t3tools/contracts";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import type { ReactNode } from "react";
 
 import { useSettingsControlLock } from "~/components/settings/settingsLayout";

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { LimitPresentations } from "@t3tools/shared/usageLimits";
-import type { Atom } from "effect/reactivity";
+import type * as Atom from "effect/reactivity/Atom";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 

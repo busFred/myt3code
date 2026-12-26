@@ -3,7 +3,7 @@ import {
   AuthSettingsWriteScope,
   AuthStandardClientScopes,
   mcpClientScopes,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
 import { describe, expect, it } from "@effect/vitest";
 
 import { bothWaysScopes, inviteSkipReason } from "./environmentBothWays.ts";

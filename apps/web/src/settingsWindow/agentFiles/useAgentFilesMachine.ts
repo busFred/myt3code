@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 
 import { agentFilesEnvironment } from "~/state/agentFiles";
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";

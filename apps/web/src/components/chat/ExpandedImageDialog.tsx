@@ -10,11 +10,19 @@ import {
   TextIcon,
   XIcon,
 } from "lucide-react";
-import { useOwnerWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
+import { useAtomValue } from "@effect/atom-react";
+import * as Atom from "effect/reactivity/Atom";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
+import { mediaMimeType, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
 import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
-import type { ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
+import {
+  type ExpandedImageItem,
+  type ExpandedImagePreview,
+  expandedImageKey,
+} from "./ExpandedImagePreview";
 import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
 import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
 import { OpenMediaLink } from "../media/OpenMediaLink";
@@ -35,16 +43,10 @@ import {
   type ImageAnnotationStatus,
 } from "./ImageAnnotationOverlay";
 import { composerFloatingLayerProps } from "./composerEventScope";
-import { useAtomValue } from "@effect/atom-react";
-import * as Atom from "effect/reactivity/Atom";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { expandedImageKey } from "./ExpandedImagePreview";
 import { registerChatOverlay } from "./threadOverlayRetention";
-import { actingChatWindow } from "../toolTab/threadToolHost";
-import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
-import { mediaMimeType, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useOwnerWindow } from "../../lib/ownerWindow";
+import { actingChatWindow } from "../toolTab/threadToolHost";
 
 interface ExpandedImageDialogProps {
   preview: ExpandedImagePreview;

@@ -3,6 +3,7 @@ import { ScheduledTaskId, RuntimeRequestId, type ThreadId } from "@t3tools/contr
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
+import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 
 const codexModel = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
 const altModel = { instanceId: ProviderInstanceId.make("codex_alt"), model: "gpt-5.5" };

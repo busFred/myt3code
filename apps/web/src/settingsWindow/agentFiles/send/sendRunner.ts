@@ -5,15 +5,15 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   PluginName,
   type SkillSendCheck,
   SkillSendError,
   type SkillSendInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentFiles";
 import * as Schema from "effect/Schema";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { getMessages, msg } from "gt-react";
 
 import { randomUUID } from "~/lib/utils";

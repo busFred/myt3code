@@ -2,7 +2,7 @@ import {
   DEFAULT_BROWSER_PROFILE_ID,
   findBrowserProfile,
   resolveBrowserProfiles,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserProfile";
 import { isValidSearchUrlTemplate } from "@t3tools/shared/preview";
 import { T, useGT, useMessages } from "gt-react";
 

@@ -2,9 +2,9 @@ import {
   type AuthAppInvite,
   type AuthCreateAppInviteInput,
   type AuthPendingAppInvite,
-  EnvironmentId,
   MAX_APP_INVITE_TTL_MILLIS,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Context from "effect/Context";

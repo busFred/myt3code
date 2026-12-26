@@ -1,14 +1,11 @@
+import { sortModelsForProviderInstance } from "@t3tools/client-runtime/model-ordering";
 import { mergeModelOrder } from "@t3tools/client-runtime/state/shared-settings";
-import type {
-  EnvironmentId,
-  ProviderInstanceId,
-  ServerProviderModel,
-  ServerSettingsPatch,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderModel } from "@t3tools/contracts/server";
+import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import type { ModelPreferences } from "@t3tools/contracts/settings";
 import { modelFavoriteChanges, resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
-
-import { sortModelsForProviderInstance } from "../../modelOrdering";
 
 type ListedModel = Pick<ServerProviderModel, "slug" | "name" | "isCustom" | "aliases">;
 

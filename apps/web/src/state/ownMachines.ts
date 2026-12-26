@@ -1,15 +1,15 @@
+import { type AuthSessionState, AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import { canonicalizeJson } from "@t3tools/contracts/canonicalDigest";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  type AuthSessionState,
-  AuthStandardClientScopes,
-  canonicalizeJson,
-  type EnvironmentId,
   type EverywhereSettings,
   parseMachineEntryKey,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/everywhereSettings";
 import { isRemovedMachine, withoutOwnWord } from "@t3tools/shared/everywhereMachines";
 import { mergeEverywhere } from "@t3tools/shared/everywhereSettings";
 import * as Option from "effect/Option";
-import { type AsyncResult, Atom } from "effect/reactivity";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {

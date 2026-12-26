@@ -1,16 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
+import { AuthFilesystemReadScope, AuthSourceControlWriteScope } from "@t3tools/contracts/auth";
 import {
-  AuthFilesystemReadScope,
-  AuthSourceControlWriteScope,
   type EnvironmentId,
   EnvironmentId as EnvironmentIdSchema,
-  type EnvironmentMachineKind,
-  resolveEnvironmentMachineKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react";
 
 import type { ComposerCommandItem } from "../components/chat/ComposerCommandMenu";

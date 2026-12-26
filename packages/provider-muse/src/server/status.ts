@@ -1,5 +1,4 @@
 import { ServerProviderModel } from "@t3tools/contracts/server";
-import { MuseSettings } from "../settings.ts";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DateTime from "effect/DateTime";
@@ -7,15 +6,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as ChildProcess from "effect/process/ChildProcess";
-
-import { createMuseSdkHost, makeMuseEnvironment } from "./sdk.ts";
-import { parseMuseVersion } from "./maintenance.ts";
-import {
-  discoverMuseModels,
-  museModelCapabilities,
-  resolveMuseProbeTimeoutMs,
-  resolveMuseStartupTimeoutMs,
-} from "./modelCatalog.ts";
 import {
   buildServerProvider,
   COMPACT_SLASH_COMMAND,
@@ -27,6 +17,15 @@ import {
   spawnAndCollect,
   type ProviderProbeResult,
 } from "@t3tools/provider-core/server/snapshotProbe";
+import { MuseSettings } from "../settings.ts";
+import { createMuseSdkHost, makeMuseEnvironment } from "./sdk.ts";
+import { parseMuseVersion } from "./maintenance.ts";
+import {
+  discoverMuseModels,
+  museModelCapabilities,
+  resolveMuseProbeTimeoutMs,
+  resolveMuseStartupTimeoutMs,
+} from "./modelCatalog.ts";
 
 const MUSE_PRESENTATION = {
   displayName: "Muse Code",

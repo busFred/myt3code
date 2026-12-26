@@ -1,6 +1,5 @@
 import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
 import { CommandId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
@@ -22,8 +21,8 @@ import {
   sideChatTurnKey,
 } from "@t3tools/client-runtime/unconfirmed-side-chat-fork";
 import { useRef } from "react";
-
 import { newMessageId, newThreadId, randomUUID } from "~/lib/utils";
+import { useNavigate } from "@tanstack/react-router";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -32,6 +31,8 @@ import { readThreadShell, waitForThreadShell } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { openSideThread } from "../../lib/sideChatPane";
+import { buildThreadRouteParams } from "../../threadRoutes";
 
 const unconfirmedForks = makeUnconfirmedSideChatForks(() => window.sessionStorage);
 

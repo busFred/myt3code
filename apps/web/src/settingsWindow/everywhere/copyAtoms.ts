@@ -1,4 +1,4 @@
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { type AppCopy, EMPTY_COPY } from "./appCopy";
 

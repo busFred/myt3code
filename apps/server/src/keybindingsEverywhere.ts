@@ -1,10 +1,10 @@
+import { canonicalizeJson } from "@t3tools/contracts/canonicalDigest";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
 import {
-  canonicalizeJson,
-  type EverywhereSettings,
   type KeybindingCommand,
   type KeybindingRule,
   MAX_KEYBINDINGS_COUNT,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/keybindings";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { newerEntries, parseEverywhereKey } from "@t3tools/shared/everywhereSettings";
 import {

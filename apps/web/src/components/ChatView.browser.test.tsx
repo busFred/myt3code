@@ -40,9 +40,6 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
-
-// The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
-// takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
 import { deriveTimelineWorking } from "~/components/ChatView.logic";
 import { environmentCatalog } from "~/connection/catalog";
@@ -69,18 +66,36 @@ import {
 import { buildAskAboutPullRequestHandoff } from "~/components/pullRequest/pullRequestDetail.logic";
 import { writeHandoffToComposer } from "~/components/pullRequest/usePullRequestActions";
 import {
-  closeAllThreadPopouts,
   openThreadPopout,
   threadPopoutWindow,
+  closeAllThreadPopouts,
   useThreadPopoutStore,
 } from "~/threadPopoutStore";
+import { trackPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
+import { createMemoryHistory } from "@tanstack/react-router";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { TerminalMetadataStreamEvent } from "@t3tools/contracts/terminal";
+import type { VcsStatusStreamEvent } from "@t3tools/contracts/git";
+import { AppRoot } from "~/AppRoot";
+import "~/components/DiffPanel";
+import "~/components/files/FilePreviewPanel";
+import "~/components/ThreadTerminalDrawer";
+import appCss from "~/index.css?inline";
+import { ToolTabView } from "~/components/toolTab/ToolTabView";
+import { useThreadWorkspaceRevision, useWorkspaceVisit } from "~/hooks/useWorkspaceRevision";
+import { loadVscodeLayout } from "~/vscodeLayout";
+import { EMPTY_CHAT_PANE_LAYOUT, openChatTab, openPaneWindow } from "~/chatPaneLayout.logic";
+import { startPaneWindows } from "~/paneWindows";
+import { useChatPaneStore } from "~/chatPaneStore";
+import { useClosedViewStore } from "~/closedViewStore";
+import { startWorkspaceFocus } from "~/lib/workspaceFocus";
+import { getRouter } from "~/router";
 import { moveTabToNewWindow } from "~/chatPaneActions";
 import { openBranchRestoreConfirm } from "~/components/chat/ChatOverlayHosts";
 import { dismissChatOverlays } from "~/components/chat/threadOverlayRetention";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
 import { createWorkspace, deleteWorkspace, editWorkspace } from "~/workspaces/data";
 import { openWorkspaceWindow } from "~/workspaces/windows";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { everywhereLoadedAtom } from "~/settingsWindow/everywhere/everywhereStore";
 import {
   CLAUDE_PROVIDER,
@@ -97,8 +112,10 @@ import {
   type FakeThread,
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
-import { trackPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
-import { act, stubGlobal } from "../../test/render";
+import { act, stubGlobal, render } from "../../test/render";
+
+// The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
+// takes 6-11s; importing it here keeps that out of the test's timeout.
 
 const PNG = Uint8Array.from(
   atob(

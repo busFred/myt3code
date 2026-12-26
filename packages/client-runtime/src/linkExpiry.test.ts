@@ -1,4 +1,5 @@
-import { AuthSessionId, type AuthSessionLifetime, EnvironmentId } from "@t3tools/contracts";
+import { AuthSessionId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { AuthSessionLifetime } from "@t3tools/contracts/auth";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
 

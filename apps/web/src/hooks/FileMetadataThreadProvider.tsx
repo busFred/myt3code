@@ -5,11 +5,11 @@ import { isRepositoryCheckpointScope } from "@t3tools/client-runtime/state/threa
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
 import * as Atom from "effect/reactivity/Atom";
 import { createContext, useEffect, useRef, type ReactNode } from "react";
-
-import { isActingChat } from "../components/toolTab/threadToolHost";
-import { useOwnerWindow } from "../lib/ownerWindow";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { projectEnvironment } from "../state/projects";
 import { useAtomCommand } from "../state/use-atom-command";
+import { isActingChat } from "../components/toolTab/threadToolHost";
+import { useOwnerWindow } from "../lib/ownerWindow";
 
 export const FileMetadataThreadContext = createContext<ScopedThreadRef | null>(null);
 const EMPTY_RETENTION = Atom.make(undefined);

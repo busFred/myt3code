@@ -1,20 +1,21 @@
 import {
   addEverywhereEntries,
-  canonicalizeJson,
-  DEFAULT_SERVER_SETTINGS,
   type EverywhereEntry,
   type EverywhereSettings,
-  isSharedDeviceSettingTimeAllowed,
   isWorkspaceEntry,
   parseMachineEntryKey,
+} from "@t3tools/contracts/everywhereSettings";
+import { canonicalizeJson } from "@t3tools/contracts/canonicalDigest";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  isSharedDeviceSettingTimeAllowed,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
-  type ProjectId,
   type ProjectSettingsOverrides,
-  type RepositoryIdentity,
-  repositoryGroupingKeyOf,
   ServerSettings,
   ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type RepositoryIdentity, repositoryGroupingKeyOf } from "@t3tools/contracts/environment";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

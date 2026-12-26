@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { useGT } from "gt-react";
 import { ArrowUpIcon } from "lucide-react";

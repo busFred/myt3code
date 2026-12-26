@@ -17,7 +17,7 @@ import {
   type SkillSendPlugin,
   type SkillSendResult,
   type SkillUnsent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentFiles";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";

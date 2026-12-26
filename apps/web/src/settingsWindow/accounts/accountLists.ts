@@ -1,9 +1,7 @@
-import type {
-  EnvironmentId,
-  EverywhereSettings,
-  ProviderInstanceId,
-  ServerSettings,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
   ACCOUNT_SETTING_DEFAULTS,
   accountSettingKey,

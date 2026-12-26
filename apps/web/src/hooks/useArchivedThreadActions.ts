@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { ContextMenuSource } from "@t3tools/contracts";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import { mSource as resolveMessage } from "gt-react";
 import {
   type AtomCommandResult,

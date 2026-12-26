@@ -14,24 +14,23 @@ import {
 import { projectCloneProgressSummary } from "@t3tools/client-runtime/contract-labels";
 import { useEffect, useRef } from "react";
 import { getMessages, useLocale, useMessages, msg, part, plural } from "gt-react";
-
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useRemoveClonedProject } from "../hooks/useRemoveClonedProject";
 import { useEnvironmentIdentities } from "../state/environments";
 import {
   isProjectCloneToastSilenced,
-  openProjectSubmodulePicker,
   silenceProjectCloneToasts,
   unsilenceProjectCloneToasts,
   useEnvironmentProjectClones,
   useProjectCloneToastHolds,
+  openProjectSubmodulePicker,
 } from "../state/projectClones";
 import { sourceControlEnvironment } from "../state/sourceControl";
 import { useAtomCommand } from "../state/use-atom-command";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
-import { ProjectSubmodulesDialog } from "./ProjectSubmodulesDialog";
 import { toastManager } from "./ui/toast";
 import { stackedThreadToast } from "./ui/toastHelpers";
+import { ProjectSubmodulesDialog } from "./ProjectSubmodulesDialog";
 
 export function ProjectCloneToastCoordinator() {
   const environments = useEnvironmentIdentities();

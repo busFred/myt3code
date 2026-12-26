@@ -1,12 +1,13 @@
 import {
   DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  type EverywhereSettings,
-  MAX_WORKSPACE_ENTRIES,
-  ProjectId,
   type ServerSettings,
   ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import {
+  type EverywhereSettings,
+  MAX_WORKSPACE_ENTRIES,
+} from "@t3tools/contracts/everywhereSettings";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 

@@ -1,4 +1,5 @@
-import type { DesktopBridge, DesktopSaveWorkResult } from "@t3tools/contracts";
+import type { DesktopBridge } from "@t3tools/contracts/ipc";
+import type { DesktopSaveWorkResult } from "@t3tools/contracts/desktopAppUpdate";
 import { expect, it, vi } from "vite-plus/test";
 
 import { stubGlobal } from "../test/render";

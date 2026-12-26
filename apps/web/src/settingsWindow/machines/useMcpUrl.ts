@@ -1,8 +1,8 @@
+import { t3ConnectMcpUrl } from "@t3tools/client-runtime/t3-connect-state";
 import { environmentMcpUrl, localEnvironmentMcpUrl } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
 
 import { useCloudLinkState } from "~/cloud/cloudLinkState";
-import { t3ConnectMcpUrl } from "~/cloud/t3ConnectState";
 import type { EnvironmentPresentation } from "~/state/environments";
 import { usePreparedConnection } from "~/state/session";
 

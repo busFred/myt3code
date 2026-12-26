@@ -20,8 +20,7 @@ import {
   worktreeSetupStageLabel as contractsWorktreeSetupStageLabel,
 } from "@t3tools/contracts/worktreeSetup";
 import type { IdleCompactionMode } from "@t3tools/contracts/settings";
-import { mSource, msg, type Msg } from "gt-i18n";
-import type { M } from "gt-i18n";
+import { mSource, msg, type Msg, type M } from "gt-i18n";
 
 // Contracts decides each stage's English label; this table only makes that text translatable.
 const WORKTREE_SETUP_STAGE_LABELS: Readonly<Record<string, string>> = {

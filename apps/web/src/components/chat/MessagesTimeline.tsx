@@ -1,8 +1,4 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
-import { readAloudController } from "../../speech/readAloud";
-import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
-import { readAloudSourceAt } from "../../speech/readAloudHighlight";
-import { toastReadAloudError } from "./ReadAloudButton";
 import { T, useGT, useMessages, Var } from "gt-react";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
@@ -17,15 +13,6 @@ import {
   type ThreadHistoryAutoLoadViewport,
   type ThreadHistoryGapSeam,
 } from "@t3tools/client-runtime/state/threads";
-import { threadEnvironment } from "../../state/threads";
-import { useAtomCommand } from "../../state/use-atom-command";
-import type { ToolCallDiffTarget } from "../../diffPanelStore";
-import { AudioPreviewUnmountContext } from "../files/AudioPreview";
-import { ThreadFindTimelineContext } from "./ThreadFindProvider";
-import { MarkdownFindContext } from "./markdownFindContext";
-import { ChatCanvasTimelineContext } from "./ChatCanvasContext";
-import { WorkLogBlock, WorkLogRow } from "./WorkLog";
-import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import {
   type EnvironmentId,
@@ -36,7 +23,6 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
-import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   expandRunFold,
@@ -50,15 +36,7 @@ import { flushSync } from "react-dom";
 import { observeResize } from "~/lib/observeResize";
 import { preserveReadingPosition } from "~/lib/preserveReadingPosition";
 import { useStableCallback } from "~/hooks/useStableCallback";
-
-const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
-const EMPTY_PENDING_APPROVALS: ReadonlyArray<PendingApproval> = [];
-const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds"] = [];
-
-const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
-
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
-import { observeVisibleAnimation } from "../../lib/visibleAnimation";
 import {
   memo,
   use,
@@ -80,9 +58,7 @@ import {
   type LegendListRef,
   type MaintainScrollAtEndOptions,
 } from "@legendapp/list/react";
-import { type PendingApproval, type TimelineEntry } from "../../session-logic";
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
-import { type ChatFileAttachment, type TurnDiffSummary } from "../../types";
 import {
   ArrowRightIcon,
   BotIcon,
@@ -93,6 +69,31 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
 } from "lucide-react";
+import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
+import type { ShortcutMatchContext } from "~/keybindings";
+import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
+import { useOpenPrLink } from "~/lib/openPullRequestLink";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { cn } from "~/lib/utils";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
+import { useAtomValue } from "@effect/atom-react";
+import { useOwnerWindow } from "~/lib/ownerWindow";
+import { readAloudController } from "../../speech/readAloud";
+import { setReadAloudRevealer, readAloudSourceAt } from "../../speech/readAloudHighlight";
+import { toastReadAloudError } from "./ReadAloudButton";
+import { threadEnvironment } from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
+import type { ToolCallDiffTarget } from "../../diffPanelStore";
+import { AudioPreviewUnmountContext } from "../files/AudioPreview";
+import { ThreadFindTimelineContext } from "./ThreadFindProvider";
+import { MarkdownFindContext } from "./markdownFindContext";
+import { ChatCanvasTimelineContext } from "./ChatCanvasContext";
+import { WorkLogBlock, WorkLogRow } from "./WorkLog";
+import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
+import { deriveTimelineMinimapItems } from "./timelineMinimapItems";
+import { observeVisibleAnimation } from "../../lib/visibleAnimation";
+import type { PendingApproval, TimelineEntry } from "../../session-logic";
+import type { ChatFileAttachment, TurnDiffSummary } from "../../types";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
 import { Skeleton } from "../ui/skeleton";
 import { ExpandedImagePreview } from "./ExpandedImagePreview";
@@ -103,11 +104,8 @@ import {
   rememberTimelinePosition,
 } from "./timelineScrollAnchoring";
 import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
-import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
-import type { ShortcutMatchContext } from "~/keybindings";
-import { type AssistantCitationRequest } from "./AssistantCitationSource";
+import type { AssistantCitationRequest } from "./AssistantCitationSource";
 import { useAssistantCitationTarget } from "./useAssistantCitationTarget";
-import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
 import { resolveCitationPhase, type CitedHistory } from "./citationProcedure";
 import {
   resolveTimelineIsAtEnd,
@@ -123,19 +121,12 @@ import {
   type MessagesTimelineRow,
   type TimelineLatestRun,
 } from "./MessagesTimeline.logic";
-import { type ThreadFindMatch } from "./threadFind";
+import type { ThreadFindMatch } from "./threadFind";
 import { useThreadFindNavigation } from "./useThreadFindNavigation";
 import { TooltipProvider, TooltipScrollDismissArea } from "../ui/tooltip";
 import { WorktreeSetupCard } from "./WorktreeSetupCard";
-import { useOpenPrLink } from "~/lib/openPullRequestLink";
-import { useMediaQuery } from "~/hooks/useMediaQuery";
-import { cn } from "~/lib/utils";
-import { useOwnerWindow } from "~/lib/ownerWindow";
-import { isChatMountedElsewhere } from "../toolTab/threadToolHost";
-import { type TimestampFormat } from "@t3tools/contracts/settings";
-import { type HandoffTimelineRun } from "./V2LifecycleRow";
+import type { HandoffTimelineRun } from "./V2LifecycleRow";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
-
 import { TimelineMinimap } from "./TimelineMinimap";
 import {
   type TimelineRowSharedState,
@@ -147,13 +138,6 @@ import {
 } from "./timelineRowContext";
 import { threadLinkOrigins } from "./MarkdownThreadLink";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
-import { createTimelineColumns } from "./timelineColumnsController";
-import { TimelineColumns } from "./TimelineColumns";
-import {
-  createTimelineRowStateStore,
-  TimelineRowIdCtx,
-  TimelineRowStateCtx,
-} from "./timelineRowState";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
 import {
   WorkGroupSection,
@@ -192,8 +176,21 @@ import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { useClientSettings, useLayoutMode } from "../../hooks/useSettings";
-import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
+import { isChatMountedElsewhere } from "../toolTab/threadToolHost";
+import { createTimelineColumns } from "./timelineColumnsController";
+import { TimelineColumns } from "./TimelineColumns";
+import {
+  createTimelineRowStateStore,
+  TimelineRowIdCtx,
+  TimelineRowStateCtx,
+} from "./timelineRowState";
+
+const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
+const EMPTY_PENDING_APPROVALS: ReadonlyArray<PendingApproval> = [];
+const EMPTY_RESPONDING_REQUEST_IDS: TimelineRowSharedState["respondingRequestIds"] = [];
+
+const NOOP_OPEN_ATTACHMENT = (_attachment: ChatFileAttachment) => {};
 
 function timelineListStateFor(identity: string): {
   readonly identity: string;

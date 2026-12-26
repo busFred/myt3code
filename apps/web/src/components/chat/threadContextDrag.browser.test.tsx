@@ -1,5 +1,4 @@
 import { memo, useRef } from "react";
-import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -7,6 +6,15 @@ import { createPortal } from "react-dom";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type { AnyRouter } from "@tanstack/react-router";
 import { act, render } from "../../../test/render";
+import {
+  THREAD_CONTEXT_DROP_EVENT,
+  useThreadContextDrop,
+  dropThreadContext,
+  endThreadContextDrag,
+  moveThreadContextDrag,
+  startChatPaneTabDrag,
+  threadContextDropTargetProps,
+} from "./threadContextDrag";
 import { dropChatPaneTab, hasRoomForDrop } from "../../chatPaneActions";
 import { EMPTY_CHAT_PANE_LAYOUT, openChatTab, openPaneWindow } from "../../chatPaneLayout.logic";
 import { useChatPaneStore } from "../../chatPaneStore";
@@ -14,15 +22,6 @@ import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { installChatPaneNavigation } from "../../toolTabBridge";
 import { type PanePopout, useThreadPopoutStore } from "../../threadPopoutStore";
-import {
-  dropThreadContext,
-  endThreadContextDrag,
-  moveThreadContextDrag,
-  startChatPaneTabDrag,
-  THREAD_CONTEXT_DROP_EVENT,
-  threadContextDropTargetProps,
-  useThreadContextDrop,
-} from "./threadContextDrag";
 
 const ENVIRONMENT_ID = "environment-local" as EnvironmentId;
 

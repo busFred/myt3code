@@ -7,7 +7,8 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import type * as Electron from "electron";
 import { msg } from "gt-i18n";
-
+import { CLI_RELEASES_PAGE_URL } from "@t3tools/shared/cliRelease";
+import { compareT3Versions } from "@t3tools/shared/semver";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";

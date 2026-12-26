@@ -6,13 +6,10 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { type NavigateOptions, RouterContextProvider, useRouter } from "@tanstack/react-router";
 import { T } from "gt-react";
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-
 import { ComposerHandleContext } from "../composerHandleContext";
-import { useLayoutMode } from "../hooks/useSettings";
 import { OwnerWindowContext } from "../lib/ownerWindow";
-import { openLimitsWindow } from "../limitsWindow/openLimits";
 import { moveWorkspaceFocus, startWorkspaceFocusIn } from "../lib/workspaceFocus";
 import { usePanelAnimationSettings } from "../panelAnimations";
 import type { AppRouter } from "../router";
@@ -34,11 +31,10 @@ import {
   closeThreadPopout,
   revealThreadPopout,
   useThreadPopoutStore,
-  type PanePopout,
   type ThreadPopout,
+  type PanePopout,
   type WindowPopout,
 } from "../threadPopoutStore";
-import { usePaneHost } from "../vscodeLayout";
 import type { ChatComposerHandle } from "./chat/ChatComposer";
 import { registerOpenFavoriteEditorCommand } from "./chat/OpenInPickerShortcut";
 import { ConfirmDialogHost } from "./ConfirmDialogHost";
@@ -48,6 +44,10 @@ import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { PortalContainerContext } from "./ui/portal-container";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
+import { useLayoutMode } from "../hooks/useSettings";
+import { openLimitsWindow } from "../limitsWindow/openLimits";
+import { usePaneHost } from "../vscodeLayout";
+import { ThreadContextDragGhost } from "./chat/ThreadContextDragGhost";
 
 /**
  * The router as a pop-out's chat uses it. The app has one router, and its location is what the

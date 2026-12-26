@@ -1,6 +1,5 @@
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useEffect } from "react";
-
 import { restoreFocusOnThreadEnter } from "../../lib/terminalFocus";
 import { canReturnFocusTo, requestWorkspaceFocus } from "../../lib/workspaceFocus";
 

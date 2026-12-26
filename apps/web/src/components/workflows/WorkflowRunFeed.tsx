@@ -47,11 +47,6 @@ import {
   type ReactNode,
 } from "react";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
-import ChatMarkdown from "../ChatMarkdown";
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { Button } from "../ui/button";
-import { Input } from "../ui/input";
-import { stackedThreadToast, toastManager } from "../ui/toast";
 import {
   buildWorkflowFeed,
   buildWorkflowTimeline,
@@ -78,9 +73,28 @@ import {
   type WorkflowRunNode,
   type WorkflowRunTone,
 } from "@t3tools/client-runtime/workflows";
+import { requestConfirmDialog } from "../../confirmDialog";
+import { useNowMinute } from "../../hooks/useNowMinute";
+import { useOwnerWindow } from "../../lib/ownerWindow";
+import { cn } from "../../lib/utils";
+import { visibleClock } from "../../lib/visibleClock";
+import { useQuietThreadShellSelector, useThreadModelSelection } from "../../state/entities";
+import { useFormattingLocale } from "../../i18n/I18nProvider";
+import type { MessageResolver } from "../../i18n/messages";
+import { useEnvironmentQuery } from "../../state/query";
+import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
+import { useEnvironmentSessionId } from "../../state/session";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { textDirection } from "../../textDirection";
+import ChatMarkdown from "../ChatMarkdown";
+import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { stackedThreadToast, toastManager } from "../ui/toast";
 import type { WorkflowPaneTab } from "./workflowPane.logic";
 import { WorkflowReferenceChip } from "./WorkflowReferences";
 import { useWorkflowThreadOpen } from "./useWorkflowThreadOpen";
+import { useUnsentText } from "../../hooks/useUnsentText";
 
 /** An agent's thread, as a step names it: the linked environment it is in, or null for this one. */
 export interface WorkflowThreadTarget {

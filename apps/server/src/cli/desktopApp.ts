@@ -1,6 +1,7 @@
 import { appImagePath, setupAppImage, switchToAppImage } from "@t3tools/shared/linuxAppImage";
 import * as Console from "effect/Console";
-import { Argument, Command } from "effect/cli";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
 import { compareT3Versions } from "@t3tools/shared/semver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
@@ -18,8 +19,9 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
-import { HttpClient } from "effect/http";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as HttpClient from "effect/http/HttpClient";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { fetchReleaseChecksums, launcherOwnsVersionsDir } from "../cloud/pinnedRuntime.ts";
 import { isExactServiceVersion } from "../cloud/serviceProtocol.ts";

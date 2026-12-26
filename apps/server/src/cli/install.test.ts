@@ -7,10 +7,10 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
-
-import packageJson from "../../package.json" with { type: "json" };
 import { posixLauncherScript } from "../cloud/pinnedRuntime.ts";
 import { installCli, offerCliInstall } from "./install.ts";
+
+import packageJson from "../../package.json" with { type: "json" };
 
 const VERSION = packageJson.version;
 

@@ -1,3 +1,4 @@
+import { getProviderUpdateRunToastView } from "@t3tools/client-runtime/provider-update-all";
 import { canUpdateProvider } from "@t3tools/client-runtime/provider-update";
 import { describe, expect, it } from "vite-plus/test";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -7,9 +8,12 @@ import {
   isProviderUpdateCandidate,
   type ProviderUpdateCandidate,
 } from "@t3tools/client-runtime/provider-update-all";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
-  getProviderUpdateSidebarPillView,
   reuseProviderUpdateCandidates,
+  getProviderUpdateRows,
 } from "./ProviderUpdateLaunchNotification.logic";
 
 const checkedAt = "2026-04-23T10:00:00.000Z";

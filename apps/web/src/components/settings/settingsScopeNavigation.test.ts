@@ -14,7 +14,6 @@ import {
   retainSettingsScope,
   validateSettingsRouteSearch,
 } from "./settingsScopeNavigation";
-
 import { Route as ProvidersRoute } from "../../routes/_chat.settings.providers";
 import { validateScheduledTasksSearch } from "./scheduledTasksSettings.logic";
 

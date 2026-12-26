@@ -1,9 +1,9 @@
+import { AuthStandardClientScopes } from "@t3tools/contracts/auth";
 import {
-  AuthStandardClientScopes,
   DEFAULT_SERVER_SETTINGS,
-  type EverywhereSettings,
   requiredScopesForServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
 import { expect, it } from "vite-plus/test";
 
 import {

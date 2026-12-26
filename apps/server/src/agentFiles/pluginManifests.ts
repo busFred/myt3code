@@ -1,5 +1,5 @@
 /** The plugins of a marketplace folder, and where each one's version is written. */
-import { PluginName } from "@t3tools/contracts";
+import { PluginName } from "@t3tools/contracts/agentFiles";
 import * as Schema from "effect/Schema";
 
 export const MARKETPLACE_FILE = ".claude-plugin/marketplace.json";

@@ -5,14 +5,13 @@ import {
   isAtomCommandInterrupted,
   runAtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
+import { AuthAccessWriteScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import {
-  AuthAccessWriteScope,
-  AuthSettingsWriteScope,
   ENVIRONMENT_MACHINE_KINDS,
   ENVIRONMENT_NAME_MAX_LENGTH,
-  type EnvironmentId,
-  resolveEnvironmentMachineKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environment";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 

@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
 import { useProjects } from "../state/entities";

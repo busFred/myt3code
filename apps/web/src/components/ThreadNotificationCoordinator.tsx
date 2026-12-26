@@ -1,10 +1,8 @@
 import { getMessages, msg, mSource } from "gt-react";
-import type { MessageResolver } from "../i18n/messages";
-import type {
-  EnvironmentThreadShell,
-  PendingSubagentRequest,
+import {
+  type EnvironmentThreadShell,
+  type PendingSubagentRequest,
 } from "@t3tools/client-runtime/state/models";
-import { resolveThreadAlertKinds } from "@t3tools/client-runtime/state/thread-alert-kinds";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import type { AnyRouter } from "@tanstack/react-router";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
@@ -19,7 +17,10 @@ import {
   MessageCircleQuestionIcon,
   ShieldQuestionIcon,
 } from "lucide-react";
-
+import { type ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
+import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { MessageResolver } from "../i18n/messages";
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { resolveThreadOpenRoute } from "../lib/sideChatPane";
 import { isWindowsPlatform } from "../lib/utils";
@@ -33,32 +34,31 @@ import {
   threadNotificationTag,
   unlockNotificationAudio,
 } from "../threadNotifications";
-import { notificationChoices } from "../notificationSettings";
 import { resolveBackgroundThreadRequest } from "./backgroundThreadAnnouncement";
-import type { ThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import {
-  blockingSubagentRequest,
   createThreadNotificationGate,
   isSnoozedForNotification,
-  resolveNotificationStatus,
   type ThreadNotificationKind,
   type ThreadNotificationObservation,
+  blockingSubagentRequest,
+  resolveNotificationStatus,
 } from "./ThreadNotificationCoordinator.logic";
 import {
+  isThreadPoppedOut,
   isThreadPopoutFocused,
   revealThreadPopout,
   threadPopoutWindow,
 } from "../threadPopoutStore";
 import { toastManager } from "./ui/toast";
-import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
   buildSidebarProjectSnapshots,
   resolveSidebarProjectScope,
 } from "../sidebarProjectGrouping";
 import { useUiStateStore } from "../uiStateStore";
-import { loadedVscodeLayout } from "../vscodeLayout";
 import { environmentProjects } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
+import { notificationChoices } from "../notificationSettings";
+import { loadedVscodeLayout } from "../vscodeLayout";
 
 interface NotificationState extends ThreadNotificationObservation {
   readonly raw: OrchestrationV2ThreadShell;

@@ -1,9 +1,9 @@
 import "~/index.css";
 
-import { ServerProvider } from "@t3tools/contracts";
+import { ServerProvider } from "@t3tools/contracts/server";
 import type { LimitPresentations } from "@t3tools/shared/usageLimits";
 import * as Schema from "effect/Schema";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { expect, it } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 

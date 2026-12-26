@@ -13,10 +13,7 @@ import * as Equal from "effect/Equal";
 import * as Exit from "effect/Exit";
 import * as Hash from "effect/Hash";
 import * as Effect from "effect/Effect";
-
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
-import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
-import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import {
   PullRequestProviderError,
   type PullRequestProviderFailure,
@@ -25,14 +22,18 @@ import {
   type PullRequestProviderApi,
   type ProviderRepositoryRef,
 } from "@t3tools/source-control-core/server/PullRequestProvider";
-import { reviewBody, toMergeability, workflowRunIdOf } from "./gitHubPullRequestJson.ts";
 import * as Arr from "effect/Array";
-import type {
-  GitHubPullRequestCore,
-  GitHubPullRequestListItem,
-  GitHubUnfinishedWorkflowRun,
-  GitHubViewerAccess,
-  GitHubWorkflowRunApproval,
+import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
+import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
+import {
+  reviewBody,
+  toMergeability,
+  workflowRunIdOf,
+  type GitHubPullRequestCore,
+  type GitHubPullRequestListItem,
+  type GitHubUnfinishedWorkflowRun,
+  type GitHubViewerAccess,
+  type GitHubWorkflowRunApproval,
 } from "./gitHubPullRequestJson.ts";
 import { definition } from "../shared/definition.ts";
 

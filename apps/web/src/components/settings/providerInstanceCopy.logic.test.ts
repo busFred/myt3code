@@ -1,13 +1,13 @@
+import { managedInstanceLocks } from "@t3tools/client-runtime/provider-instance-settings";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 
-import { managedInstanceLocks } from "../../state/managedPolicy";
 import {
   createProviderInstanceMixed,
   planProviderInstanceCopy,

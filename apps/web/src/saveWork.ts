@@ -1,4 +1,4 @@
-import type { DesktopSaveWorkResult } from "@t3tools/contracts";
+import type { DesktopSaveWorkResult } from "@t3tools/contracts/desktopAppUpdate";
 
 import { flushComposerDrafts, useComposerDraftStore } from "./composerDraftStore";
 import { hostedServerMayWork } from "./hostedServers";

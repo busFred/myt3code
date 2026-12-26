@@ -1,24 +1,21 @@
-import { appImagePath } from "@t3tools/shared/linuxAppImage";
-import { compareT3Versions } from "@t3tools/shared/semver";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   CLI_RELEASE_BASE_URL_ENV,
-  CLI_RELEASE_BUILD_FILE,
   CLI_RELEASE_CHANNELS,
-  CLI_RELEASE_REPOSITORY,
-  cliReleaseAssetUrl,
   cliReleaseIndexPageUrl,
   cliReleaseChannelOf,
   newestCliReleaseVersion,
-  parseReleaseBuild,
   releaseAssetUrl,
   updateFeedFileName,
   type CliReleaseChannel,
+  CLI_RELEASE_BUILD_FILE,
+  CLI_RELEASE_REPOSITORY,
+  cliReleaseAssetUrl,
+  parseReleaseBuild,
 } from "@t3tools/shared/cliRelease";
 import * as Console from "effect/Console";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -33,12 +30,11 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-
-import packageJson from "../../package.json" with { type: "json" };
-import { BUILD_COMMIT } from "../buildCommit.ts";
+import { appImagePath } from "@t3tools/shared/linuxAppImage";
+import { compareT3Versions } from "@t3tools/shared/semver";
+import * as Exit from "effect/Exit";
 import * as BootService from "../cloud/bootService.ts";
 import {
-  downloadVerifiedReleaseAsset,
   ensurePinnedRuntimeInstalled,
   findPosixLaunchers,
   generatedWindowsShimTarget,
@@ -46,18 +42,19 @@ import {
   isUnpublishedRelease,
   pinnedRuntimePaths,
   PinnedRuntimeInstallError,
-  type PinnedRuntimeProgress,
   PinnedRuntimePreflightBlockedError,
   pinnedRuntimeVersionsDir,
-  ownedLauncherTarget,
   prunePinnedRuntimes,
-  readRecordedLaunchers,
   recordPinnedRuntimeLauncher,
-  repointOwnedLaunchers,
   resolveLauncherPath,
-  windowsLauncherScript,
   windowsShimTarget,
   writePosixLauncher,
+  downloadVerifiedReleaseAsset,
+  type PinnedRuntimeProgress,
+  ownedLauncherTarget,
+  readRecordedLaunchers,
+  repointOwnedLaunchers,
+  windowsLauncherScript,
 } from "../cloud/pinnedRuntime.ts";
 import {
   decodeServiceUnit,
@@ -73,6 +70,18 @@ import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import { followLauncherSymlinks, hostShellWord } from "./invocation.ts";
 import { createUpdateProgress } from "./updateProgress.ts";
 import * as CliService from "./service.ts";
+import { BUILD_COMMIT } from "../buildCommit.ts";
+import {
+  type DesktopAppPlan,
+  canSwitchDebPackage,
+  installDesktopApp,
+  readDesktopAppHandoffFailures,
+  isWindowsAppRunning,
+  planDesktopAppUpdate,
+  readDesktopAppBuild,
+} from "./desktopApp.ts";
+
+import packageJson from "../../package.json" with { type: "json" };
 
 export class CliUpdateError extends Schema.TaggedError<CliUpdateError>()("CliUpdateError", {
   reason: Schema.String,

@@ -4,9 +4,13 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
-import { type EnvironmentId, EnvironmentId as EnvironmentIdSchema } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  EnvironmentId as EnvironmentIdSchema,
+} from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react";
 import { useState } from "react";
 

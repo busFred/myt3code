@@ -47,7 +47,6 @@ import {
   isListedThreadLineage,
   OrchestrationV2ThreadStreamItem,
   type OrchestrationV2AppThread,
-  OrchestrationV2AppThreadJson,
   type OrchestrationV2Checkpoint,
   type OrchestrationV2CheckpointScope,
   type OrchestrationV2DomainEvent,
@@ -56,6 +55,7 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
+  OrchestrationV2AppThreadJson,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { UsageLimitSourceSnapshot } from "@t3tools/contracts/providerUsageLimits";
@@ -102,7 +102,6 @@ import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
 import * as Context from "effect/Context";
-import * as Ws from "./ws.ts";
 import type * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMessage from "effect/rpc/RpcMessage";
@@ -111,12 +110,19 @@ import * as RpcServer from "effect/rpc/RpcServer";
 import * as RpcTest from "effect/rpc/RpcTest";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
+import * as Statement from "effect/sql/Statement";
+import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
+import * as Ws from "./ws.ts";
+import {
+  sameProvidersIgnoringCheckedAt,
+  subscribeOrchestrationV2Shell,
+  subscribeOrchestrationV2Thread,
+  WS_RPC_SERVER_OPTIONS,
+} from "./ws.ts";
 import {
   applyShellStreamEvents,
   mergeShellSnapshotProjects,
 } from "../../../packages/client-runtime/src/state/shellReducer.ts";
-import * as Statement from "effect/sql/Statement";
-
 import { layerTestAnalytics, makeTestAnalytics } from "../testkit/AnalyticsFixtures.ts";
 import { AnalyticsService } from "./telemetry/AnalyticsService.ts";
 import {
@@ -130,7 +136,6 @@ import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as PairingGrantStore from "./auth/PairingGrantStore.ts";
 import * as RpcAuthorization from "./auth/RpcAuthorization.ts";
-import * as AppInvites from "./auth/AppInvites.ts";
 import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
@@ -142,12 +147,9 @@ import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
 import * as RpcInstrumentation from "./observability/RpcInstrumentation.ts";
 import * as HostResources from "./resourceTelemetry/HostResources.ts";
 import * as SecretResolver from "./secrets/SecretResolver.ts";
-import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import * as ServerSettings from "./serverSettings.ts";
-
 import { CodexProviderCapabilities } from "./orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
-import { emptyProjection } from "./orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
@@ -167,12 +169,8 @@ import {
   threadCreatedEvent,
   turnItemUpdatedEvent,
 } from "../testkit/PersistenceFixtures.ts";
-import {
-  sameProvidersIgnoringCheckedAt,
-  subscribeOrchestrationV2Shell,
-  subscribeOrchestrationV2Thread,
-  WS_RPC_SERVER_OPTIONS,
-} from "./ws.ts";
+import * as AppInvites from "./auth/AppInvites.ts";
+import { emptyProjection } from "./orchestration-v2/ProjectionStore.ts";
 
 it("sameProvidersIgnoringCheckedAt ignores volatile check stamps but catches real and legacy snapshot changes", () => {
   const base: ServerProvider = {

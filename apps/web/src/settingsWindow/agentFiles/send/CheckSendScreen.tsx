@@ -3,12 +3,8 @@ import {
   atomCommandFailureMessage,
   isAtomCommandInterrupted,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type EnvironmentId,
-  PluginName,
-  type SkillSendCheck,
-  type SkillSendFile,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { PluginName, type SkillSendCheck, type SkillSendFile } from "@t3tools/contracts/agentFiles";
 import * as Schema from "effect/Schema";
 import { getMessages, T, useGT, useMessages, Var } from "gt-react";
 import { useEffect, useEffectEvent, useId, useState } from "react";

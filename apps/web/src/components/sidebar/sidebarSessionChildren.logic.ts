@@ -5,12 +5,11 @@ import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import {
   isListedThreadLineage,
   isLiveSubagentShell,
-  type DiscoveredLocalServer,
-  type EnvironmentId,
   type OrchestrationV2PlanStep,
   type OrchestrationV2ThreadShell,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { DiscoveredLocalServer } from "@t3tools/contracts/preview";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 
 import { previewNavStatus, type ThreadPreviewState } from "~/previewStateStore";
 

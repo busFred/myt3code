@@ -1,9 +1,8 @@
-import { AuthMcpClientAccess } from "@t3tools/contracts/auth";
+import { AuthMcpClientAccess, isNeverExpiring } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ENVIRONMENT_NAME_MAX_LENGTH } from "@t3tools/contracts/environment";
 import {
   PeerLinkError,
-  isNeverExpiring,
   peerLinkFailureKind,
   type PeerLinkSummary,
 } from "@t3tools/contracts/peerLink";

@@ -1,9 +1,5 @@
-import {
-  EnvironmentId,
-  PluginName,
-  type PluginUpdated,
-  type SkillSendFile,
-} from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { PluginName, type PluginUpdated, type SkillSendFile } from "@t3tools/contracts/agentFiles";
 import * as Schema from "effect/Schema";
 import { mSource } from "gt-react";
 import { expect, it } from "vite-plus/test";

@@ -7,7 +7,6 @@ import {
   mergeWithDefaultKeybindings,
 } from "@t3tools/shared/keybindings";
 import { describe, expect, it } from "vite-plus/test";
-
 import {
   clampCollapsedComposerCursor,
   collapseExpandedComposerCursor,

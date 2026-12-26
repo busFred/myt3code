@@ -1,12 +1,10 @@
-import {
-  type AuthSessionState,
-  AuthStandardClientScopes,
-  EnvironmentId,
-  type EverywhereSettings,
-  machineEntryKey,
-} from "@t3tools/contracts";
+import { type AuthSessionState, AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type EverywhereSettings, machineEntryKey } from "@t3tools/contracts/everywhereSettings";
 import { setRemovedMachine } from "@t3tools/shared/everywhereMachines";
-import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { createMemoryStorage } from "../lib/storage";

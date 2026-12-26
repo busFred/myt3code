@@ -9,11 +9,11 @@ import { getMessages, msg, T, useGT, useMessages } from "gt-react";
 import {
   type ComponentProps,
   type ReactNode,
-  useEffect,
-  useEffectEvent,
   useId,
   useRef,
   useState,
+  useEffect,
+  useEffectEvent,
 } from "react";
 import { flushSync } from "react-dom";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -60,16 +60,13 @@ import {
   shouldContinueDesktopUpdateCheckAnimation,
   shouldShowDesktopUpdateCheckIcon,
 } from "./DesktopUpdateStatusIcon";
-import { SidebarProviderUpdateButton, useProviderUpdates } from "./SidebarProviderUpdates";
 import { SidebarUpdateReleaseNotes } from "./SidebarUpdateReleaseNotes";
 import { SidebarUpdateCapsule } from "./SidebarUpdateCapsule";
-import { refreshMachineAppReports } from "./machineApps";
-import { onUpdateChoiceRequested } from "./updateChoiceRequest";
 import { UpdateEverythingDialog } from "./UpdateEverythingDialog";
 import type {
-  UpdateChoice,
   UpdateEverythingRun,
   UpdateRunLocalState,
+  UpdateChoice,
 } from "./updateEverything.logic";
 import {
   clearSavedUpdateEverythingResult,
@@ -77,6 +74,9 @@ import {
   useUpdateEverythingRun,
 } from "./updateEverythingRun";
 import { type ReportLocalUpdateError, useUpdateEverything } from "./useUpdateEverything";
+import { SidebarProviderUpdateButton, useProviderUpdates } from "./SidebarProviderUpdates";
+import { refreshMachineAppReports } from "./machineApps";
+import { onUpdateChoiceRequested } from "./updateChoiceRequest";
 
 type SidebarUpdatePopoverChangeDetails = Parameters<
   NonNullable<ComponentProps<typeof Popover>["onOpenChange"]>

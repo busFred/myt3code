@@ -6,15 +6,14 @@ import {
   DesktopUpstreamReleaseSchema,
 } from "@t3tools/contracts/ipc";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-
+import * as Option from "effect/Option";
 import * as DesktopUpdates from "../../updates/DesktopUpdates.ts";
+import * as IpcChannels from "../channels.ts";
+import * as DesktopIpc from "../DesktopIpc.ts";
 import * as DesktopUpstreamRelease from "../../updates/DesktopUpstreamRelease.ts";
 import { reinstallWithConfirmation } from "../../updates/reinstallWithConfirmation.ts";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
-import * as IpcChannels from "../channels.ts";
-import * as DesktopIpc from "../DesktopIpc.ts";
 
 export const getUpdateState = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.UPDATE_GET_STATE_CHANNEL,

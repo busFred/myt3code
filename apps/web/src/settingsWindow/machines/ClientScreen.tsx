@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { isNeverExpiring } from "@t3tools/contracts";
+import { isNeverExpiring } from "@t3tools/contracts/auth";
 import * as DateTime from "effect/DateTime";
 import { T, useGT } from "gt-react";
 

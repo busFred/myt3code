@@ -21,14 +21,12 @@ import * as Queue from "effect/Queue";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
-
 import {
   CLI_RELEASE_BASE_URL_ENV,
   cliReleaseChannelOf,
   crossesReleaseTrack,
 } from "@t3tools/shared/cliRelease";
-
-import packageJson from "../../package.json" with { type: "json" };
+import { compareT3Versions } from "@t3tools/shared/semver";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { resolveMirrorVersion, resolveNewestVersion } from "../cli/update.ts";
 import * as ServerConfig from "../config.ts";
@@ -51,6 +49,8 @@ import { bootServiceProgramOf, bootServiceUnitPath } from "./bootService.ts";
 import { runStagedServicePreflight } from "./servicePreflight.ts";
 import * as ServiceLauncherClient from "./serviceLauncherClient.ts";
 import { decodeServiceUnit, isExactServiceVersion } from "./serviceProtocol.ts";
+
+import packageJson from "../../package.json" with { type: "json" };
 
 const isPreflightBlocked = Schema.is(PinnedRuntimePreflightBlockedError);
 

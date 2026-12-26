@@ -4,11 +4,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  projectCloneDisplayName,
-  type ScopedProjectRef,
-  type SourceControlSubmodule,
-} from "@t3tools/contracts";
+import { projectCloneDisplayName } from "@t3tools/contracts/projectClone";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { SourceControlSubmodule } from "@t3tools/contracts/sourceControl";
 import { T, Var, part, plural, useGT } from "gt-react";
 import { useState } from "react";
 

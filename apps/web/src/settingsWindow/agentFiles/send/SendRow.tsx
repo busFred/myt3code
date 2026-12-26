@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, SkillRepository, SkillUnsent } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { SkillRepository, SkillUnsent } from "@t3tools/contracts/agentFiles";
 import { T, useGT, useMessages, Var } from "gt-react";
 
 import { Button } from "~/components/ui/button";

@@ -4,15 +4,14 @@ import {
   isAtomCommandOutcomeUnknown,
   runAtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
+import { canonicalizeJson } from "@t3tools/contracts/canonicalDigest";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
-  canonicalizeJson,
-  type EnvironmentId,
   EverywhereEntry,
   type EverywhereSettings,
-  type ProjectId,
-  type ServerSettingsPatch,
   ReadableEverywhereSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/everywhereSettings";
+import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import {
   ClientSettingsFields,
   type ClientSettings,
@@ -38,7 +37,7 @@ import {
 import { CLIENT_SETTING_TRAVEL } from "@t3tools/shared/everywhereSettingLists";
 import * as Schema from "effect/Schema";
 import { mSource as m, msg } from "gt-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { toastManager } from "~/components/ui/toast";
 import { isElectron } from "~/env";

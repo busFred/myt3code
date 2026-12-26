@@ -30,11 +30,13 @@ import {
   ProjectSettingsOverrides,
   ServerSettings,
   withIdleCompaction,
+  fitSharedDeviceSettings,
+  isSharedDeviceSettingTimeAllowed,
 } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
-import * as DateTime from "effect/DateTime";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import * as DateTime from "effect/DateTime";
 import { deepMerge } from "./Struct.ts";
 import { fromLenientJson } from "./schemaJson.ts";
 import { createModelSelection, readCustomModelEntries } from "./model.ts";

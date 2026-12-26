@@ -7,12 +7,14 @@ import {
   type ProjectCloneStartResult,
   PROJECT_CLONE_DETAIL_MAX_LENGTH,
   PROJECT_CLONE_ERROR_MAX_LENGTH,
+  type ProjectCloneSubmodules,
 } from "@t3tools/contracts/projectClone";
 import {
   SourceControlProviderKind,
   SourceControlRepositoryError,
   type SourceControlCloneProtocol,
   type SourceControlRepositoryInfo,
+  type SourceControlSubmodule,
 } from "@t3tools/contracts/sourceControl";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -29,10 +31,9 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-
+import { graphemePrefix } from "@t3tools/shared/graphemes";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import type { ProjectConflictError } from "./ProjectService.ts";
-import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 export class ProjectCloneTracker extends Context.Service<
   ProjectCloneTracker,

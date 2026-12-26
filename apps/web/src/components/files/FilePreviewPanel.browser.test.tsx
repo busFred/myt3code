@@ -5,12 +5,20 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { StrictMode, useSyncExternalStore, type ReactNode, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { cdp, page, userEvent } from "vite-plus/test/browser";
-import { act, fakeTimers, render } from "../../../test/render";
+import { cdp, userEvent, page } from "vite-plus/test/browser";
 import appCss from "~/index.css?inline";
 import { OwnerWindowContext } from "~/lib/ownerWindow";
 import { isMacPlatform } from "~/lib/utils";
 import { createWorkspaceFocusController, workspaceAreaProps } from "~/lib/workspaceFocus";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import { buildFileReviewComment } from "~/reviewCommentContext";
+import { shouldTypeToFocusComposer } from "~/components/chat/composerFocusRedirect";
+import { projectEnvironment } from "~/state/projects";
+import { ComposerHandleContext } from "~/composerHandleContext";
+import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import { act, fakeTimers, render } from "../../../test/render";
+import FilePreviewPanel from "./FilePreviewPanel";
+import { setFileBrowseRoot } from "./fileBrowseRootStore";
 
 const state = vi.hoisted(() => ({
   file: null as ProjectReadFileResult | null,
@@ -261,16 +269,6 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
   getDraftBase: () => state.file?.contents,
   getProjectFileContents: () => (state.optimistic ?? state.file)?.contents,
 }));
-
-import { projectEnvironment } from "~/state/projects";
-import { __resetClientSettingsPersistenceForTests } from "~/hooks/useSettings";
-import { useComposerDraftStore } from "~/composerDraftStore";
-import { buildFileReviewComment } from "~/reviewCommentContext";
-import { shouldTypeToFocusComposer } from "~/components/chat/composerFocusRedirect";
-import { ComposerHandleContext } from "~/composerHandleContext";
-import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
-import { setFileBrowseRoot } from "./fileBrowseRootStore";
-import FilePreviewPanel from "./FilePreviewPanel";
 
 const environmentId = EnvironmentId.make("markdown-preview-test");
 const threadRef = { environmentId, threadId: ThreadId.make("thread") };

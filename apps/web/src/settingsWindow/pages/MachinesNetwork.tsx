@@ -1,15 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { allowsPreviewTunnel } from "@t3tools/contracts/managedPolicy";
 import {
-  allowsPreviewTunnel,
   AuthAccessWriteScope,
   AuthEnvironmentMaintainScope,
   AuthRelayReadScope,
   AuthRelayWriteScope,
-  type AuthSessionId,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { AuthSessionId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 

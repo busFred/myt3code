@@ -33,7 +33,6 @@ import { T, useGT, useMessages, Var } from "gt-react";
 import { CheckIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-
 import {
   useEnvironmentSettings,
   usePersistEnvironmentProviderInstanceMutation,

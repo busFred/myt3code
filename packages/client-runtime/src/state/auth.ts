@@ -6,6 +6,7 @@ import type {
   AuthAccessStreamSnapshotEvent,
   AuthCreatePairingCredentialInput,
   AuthRevokeClientSessionInput,
+  AuthRevokePairingLinkInput,
   AuthRenewClientSessionInput,
   AuthCreateAppInviteInput,
   AuthRevokeAppInviteInput,
@@ -18,12 +19,20 @@ import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
-
+import type {
+  AuthRefreshPeerLinkExpiryInput,
+  AuthLinkPeerInput,
+  AuthPeerLinkPreference,
+} from "@t3tools/contracts/environmentHttp";
+import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
+import * as Schema from "effect/Schema";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { ManagedRelayDpopSigner } from "../relay/managedRelay.ts";
 import { subscribe } from "../rpc/client.ts";
 import { executeConnectedEnvironmentHttpRequest } from "./environmentHttpAuth.ts";
 import { createEnvironmentCommand, createEnvironmentSubscriptionAtomFamily } from "./runtime.ts";
+import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 
 const ACCESS_REQUEST_TIMEOUT_MS = 8_000;
 

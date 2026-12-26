@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Effect's file system does not tell how much room a disk has.
 import * as NodeFSP from "node:fs/promises";
 
-import type { DesktopAppControlRequest } from "@t3tools/contracts";
+import type { DesktopAppControlRequest } from "@t3tools/contracts/desktopAppUpdate";
 import { cliReleaseChannelOf } from "@t3tools/shared/cliRelease";
 import { compareT3Versions } from "@t3tools/shared/semver";
 import * as Duration from "effect/Duration";

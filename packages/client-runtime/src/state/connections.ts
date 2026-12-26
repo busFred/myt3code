@@ -1,7 +1,7 @@
 import type { EnvironmentId as EnvironmentIdType } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 import { ConnectionCredentialStore } from "../connection/credentialStore.ts";
 import { connectionRoutes, credentialConnectionId, usableRoutes } from "../connection/routes.ts";
 import { RemoteEnvironmentAuthorization } from "../authorization/service.ts";

@@ -1,6 +1,6 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { derivePhysicalProjectKey } from "@t3tools/client-runtime/state/project-grouping";
-import { repositoryGroupingDisplayNameOf } from "@t3tools/contracts";
+import { repositoryGroupingDisplayNameOf } from "@t3tools/contracts/environment";
 import { everywhereProjectKey } from "@t3tools/shared/everywhereSettings";
 
 import type { WorkspaceProject } from "./types";

@@ -1,13 +1,20 @@
 import type { MessageId, NodeId } from "@t3tools/contracts/baseSchemas";
 import {
   type OrchestrationV2ConversationMessage,
-  type OrchestrationV2Notification,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
   startsWithProviderCommand,
   type OrchestrationV2Notification,
 } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
+import {
+  type ChatAttachment,
+  getProviderAttachmentLimitError,
+  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+} from "@t3tools/contracts/chatAttachment";
+import { isDelegatedTaskMessage } from "@t3tools/provider-core/server/IdAllocator";
+import { makeExpandedCitationLengthMeter } from "@t3tools/shared/assistantCitations";
+import { modelSelectionsEqual } from "@t3tools/shared/model";
 
 /**
  * The thread's newest run. A run merged into a batch keeps its higher ordinal but never ran; the

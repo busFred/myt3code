@@ -1,8 +1,6 @@
-import {
-  AuthAccessWriteScope,
-  type EverywhereSettings,
-  requiredScopesForServerSettingsPatch,
-} from "@t3tools/contracts";
+import { AuthAccessWriteScope } from "@t3tools/contracts/auth";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
+import { requiredScopesForServerSettingsPatch } from "@t3tools/contracts/settings";
 import { setRemovalNote, setRemovedMachine } from "@t3tools/shared/everywhereMachines";
 import { describe, expect, it } from "vite-plus/test";
 

@@ -1,8 +1,17 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-
+import { parseVsCodeThemeFile } from "@t3tools/shared/vscodeThemeImport";
 import { render } from "../../../test/render";
-import { __resetClientSettingsPersistenceForTests } from "../../hooks/useSettings";
+import {
+  CUSTOM_THEMES_STORAGE_KEY,
+  getCustomThemes,
+  installCustomTheme,
+  invalidateCustomThemes,
+  themeColorToHex,
+  parseThemeFile,
+  THEME_FILE_VERSION,
+} from "../../themePalette";
+import { ThemeImportDialog } from "./ThemeImportDialog";
 import {
   applySharedTheme,
   getThemeSnapshot,
@@ -10,17 +19,6 @@ import {
   setAppearanceMode,
   setTheme,
 } from "../../hooks/useTheme";
-import {
-  CUSTOM_THEMES_STORAGE_KEY,
-  getCustomThemes,
-  installCustomTheme,
-  invalidateCustomThemes,
-  parseThemeFile,
-  THEME_FILE_VERSION,
-  themeColorToHex,
-} from "../../themePalette";
-import { parseVsCodeThemeFile } from "@t3tools/shared/vscodeThemeImport";
-import { ThemeImportDialog } from "./ThemeImportDialog";
 
 const searchOpenVsxThemes = vi.hoisted(() => vi.fn());
 

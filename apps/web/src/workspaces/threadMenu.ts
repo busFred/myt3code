@@ -1,5 +1,5 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { MAX_WORKSPACE_THREADS } from "@t3tools/shared/workspaces";
 import { type M, msg } from "gt-react";
 

@@ -8,12 +8,11 @@ import * as NodeFSP from "node:fs/promises";
 
 import {
   AgentFilesError,
-  ClaudeSettings,
   type PluginUpdated,
   type PluginUpdateInput,
   type PluginUpdateResult,
-  resolveProviderInstanceEnabled,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentFiles";
+import { ClaudeSettings, resolveProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";

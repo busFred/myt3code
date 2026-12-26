@@ -1,7 +1,3 @@
-import * as NodeUtil from "node:util";
-import * as FileSystem from "effect/FileSystem";
-import * as Config from "effect/Config";
-import * as ConfigProvider from "effect/ConfigProvider";
 import {
   createAdvertisedEndpoint,
   type CreateAdvertisedEndpointInput,
@@ -25,20 +21,23 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
-import type { HomeOwner } from "./DesktopHomeOwner.ts";
-import * as DesktopState from "../app/DesktopState.ts";
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
-import { DesktopServiceConnectionError, runBundledCli } from "./DesktopServiceConnection.ts";
+import * as NodeUtil from "node:util";
+import * as FileSystem from "effect/FileSystem";
+import * as Config from "effect/Config";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Schedule from "effect/Schedule";
 import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
 import * as DesktopNetworkInterfaces from "./DesktopNetworkInterfaces.ts";
 import { resolveTailscaleAdvertisedEndpoints } from "./tailscaleEndpointProvider.ts";
+import type { HomeOwner } from "./DesktopHomeOwner.ts";
+import * as DesktopState from "../app/DesktopState.ts";
+import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import { DesktopServiceConnectionError, runBundledCli } from "./DesktopServiceConnection.ts";
 
 const TAILSCALE_STATUS_CACHE_TTL = Duration.seconds(60);
 

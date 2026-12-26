@@ -1,4 +1,5 @@
-import { type EnvironmentId, resolveIdleCompaction } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { resolveIdleCompaction } from "@t3tools/contracts/settings";
 import { accountSettingKey, readAccountSetting } from "@t3tools/shared/everywhereAccounts";
 import type { EverywhereScope } from "@t3tools/shared/everywhereSettings";
 import type * as Schema from "effect/Schema";

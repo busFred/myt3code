@@ -1,17 +1,14 @@
-import {
-  type AuthSessionState,
-  AuthStandardClientScopes,
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  type EverywhereSettings,
-} from "@t3tools/contracts";
+import { type AuthSessionState, AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
 import {
   EVERYWHERE,
   mergeEverywhere,
   setEverywhereEntry,
 } from "@t3tools/shared/everywhereSettings";
 import { isRemovedMachine, setRemovedMachine } from "@t3tools/shared/everywhereMachines";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { describe, expect, it } from "vite-plus/test";
 
 import { isOwnerSession } from "~/state/ownMachines";

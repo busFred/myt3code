@@ -1,14 +1,13 @@
 import {
   isDelegatedAppThread,
-  MessageId,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
-  type RunId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { MessageId, type RunId } from "@t3tools/contracts/baseSchemas";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { endsWithQuestion } from "@t3tools/shared/unaskedQuestion";
 import * as Cause from "effect/Cause";

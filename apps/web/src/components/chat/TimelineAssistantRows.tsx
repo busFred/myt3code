@@ -1,11 +1,4 @@
 import { htmlRenderCitation } from "@t3tools/client-runtime/html-render-citation";
-import { ReadAloudButton, toastReadAloudError } from "./ReadAloudButton";
-import {
-  clearReadAloudHover,
-  hoverReadAloudWord,
-  jumpReadAloudOnClick,
-  readAloudHighlightRoot,
-} from "../../speech/readAloudHighlight";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { MessageId, type TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
@@ -16,30 +9,41 @@ import {
 } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { use, useState } from "react";
-import { type ChatMessage } from "../../types";
-import ChatMarkdown from "../ChatMarkdown";
 import { GitForkIcon, LayoutGridIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
+import { cn } from "~/lib/utils";
+import { useOwnerWindow } from "~/lib/ownerWindow";
+import { bringHere, usePlaceElsewhere } from "~/onePlace";
+import { ReadAloudButton, toastReadAloudError } from "./ReadAloudButton";
+import {
+  clearReadAloudHover,
+  hoverReadAloudWord,
+  jumpReadAloudOnClick,
+  readAloudHighlightRoot,
+} from "../../speech/readAloudHighlight";
+import type { ChatMessage } from "../../types";
+import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
-import { useRunsPage } from "./TimelineColumns";
 import { McpAppFrame } from "./McpAppFrame";
-import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
+import {
+  readResponseSubagents,
+  useAssistantMessageText,
+  readEnvironmentThreadsWithFamily,
+  readThreadTurnItems,
+} from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
-import { cn } from "~/lib/utils";
-import { useOwnerWindow } from "~/lib/ownerWindow";
-import { bringHere, usePlaceElsewhere } from "~/onePlace";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
-import { readEnvironmentThreadsWithFamily, readThreadTurnItems } from "../../state/entities";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useRunsPage } from "./TimelineColumns";
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);

@@ -1,5 +1,5 @@
 import { machineAppState } from "@t3tools/client-runtime/state/machineAppUpdate";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import type { UpdateEverythingMachine } from "./updateEverything.logic";
 

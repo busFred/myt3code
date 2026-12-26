@@ -1,4 +1,4 @@
-import type { ServerConfig } from "@t3tools/contracts";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { baseKeybindings, type KeybindingBase } from "@t3tools/shared/keybindingPresets";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 

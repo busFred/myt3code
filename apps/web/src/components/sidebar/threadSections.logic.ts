@@ -3,7 +3,8 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
-import { threadSectionOf, type EnvironmentId } from "@t3tools/contracts";
+import { threadSectionOf } from "@t3tools/contracts/threadTags";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { bySessionActivity } from "./sessionShelves";
 import { resolveSidebarStatusDot } from "./SidebarStatusDot";

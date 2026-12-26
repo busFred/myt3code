@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import { SearchIcon } from "lucide-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { createContext } from "react";
 
 import { openCommandPalette } from "../commandPaletteBus";

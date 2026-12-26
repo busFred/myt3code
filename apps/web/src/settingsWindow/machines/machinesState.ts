@@ -6,13 +6,12 @@ import {
   type AuthAccessSnapshot,
   AuthAccessReadScope,
   AuthAccessWriteScope,
-  type AuthSessionId,
   AuthStandardClientScopes,
   CLOUD_CONNECT_SESSION_SUBJECT,
-  type EnvironmentId,
-  resolveEnvironmentMachineKind,
-  type PeerLinkSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { AuthSessionId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import {
   isRemovedMachine,
   setRemovalNote,
@@ -22,7 +21,8 @@ import { mergeEverywhere } from "@t3tools/shared/everywhereSettings";
 import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "~/connection/catalog";
 import { connectionAtomRuntime } from "~/connection/runtime";

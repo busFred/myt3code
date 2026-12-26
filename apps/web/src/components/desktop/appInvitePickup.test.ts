@@ -1,5 +1,5 @@
-import type { AuthPendingAppInvite } from "@t3tools/contracts";
-import { EnvironmentId } from "@t3tools/contracts";
+import type { AuthPendingAppInvite } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {

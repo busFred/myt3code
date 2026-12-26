@@ -1,10 +1,9 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ClientSettings, NotificationSound } from "@t3tools/contracts/settings";
 import { msg, type Msg } from "gt-react";
-
-import busBellUrl from "./assets/notification-bus-bell.mp3";
 import completionUrl from "./assets/notification-completion.mp3";
 import inputUrl from "./assets/notification-input.mp3";
+import busBellUrl from "./assets/notification-bus-bell.mp3";
 import meowUrl from "./assets/notification-meow.mp3";
 import { getClientSettings } from "./hooks/useSettings";
 import { audibleRange, evenLoudnessGain } from "./lib/soundLevels";

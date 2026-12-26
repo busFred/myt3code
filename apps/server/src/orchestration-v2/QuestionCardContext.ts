@@ -1,10 +1,9 @@
-import {
-  EventId,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2QuestionContextPart,
-  type OrchestrationV2TurnItem,
-  RuntimeRequestId,
-} from "@t3tools/contracts";
+import { EventId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2DomainEvent,
+  OrchestrationV2QuestionContextPart,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import {
   htmlRenderFromToolItem,
   SEND_TO_USER_TOOL_NAME,

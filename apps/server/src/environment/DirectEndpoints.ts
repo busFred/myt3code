@@ -4,7 +4,6 @@ import {
   probeTailscaleHttpsEndpoint,
   readTailscaleStatus,
 } from "@t3tools/tailscale";
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -19,7 +18,6 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as NodeNet from "node:net";
 import type * as NodeOS from "node:os";
-
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   formatHostForUrl,
@@ -27,7 +25,7 @@ import {
   isTailnetHost,
   isWildcardHost,
 } from "@t3tools/shared/hostClassification";
-
+import * as Clock from "effect/Clock";
 import * as ManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
 import * as ServerConfig from "../config.ts";
 import * as PrivateNetworkListener from "./PrivateNetworkListener.ts";

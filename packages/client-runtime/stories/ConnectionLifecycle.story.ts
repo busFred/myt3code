@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as Story from "../testkit/story/Story.ts";
+import { BearerConnectionProfile, BearerConnectionTarget } from "../src/connection/index.ts";
 
 const { Auth, Connection } = Story;
 

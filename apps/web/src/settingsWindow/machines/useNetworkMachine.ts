@@ -1,6 +1,7 @@
 import { useAtom } from "@effect/atom-react";
-import { AuthAccessWriteScope, type EnvironmentId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AuthAccessWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
 import { useEnvironmentsWithScope } from "~/state/session";

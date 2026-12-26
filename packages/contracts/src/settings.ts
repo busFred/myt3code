@@ -1,3 +1,11 @@
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Duration from "effect/Duration";
+import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
+import * as Struct from "effect/Struct";
+import * as SchemaTransformation from "effect/SchemaTransformation";
+import * as DateTime from "effect/DateTime";
 import { ReadAloudPreference } from "./readAloud.ts";
 import { EasDeviceHostConfigs, SimlockDeviceHostConfigs, SshDeviceHostConfigs } from "./device.ts";
 import {
@@ -8,14 +16,6 @@ import {
   type AuthEnvironmentScope,
   AuthStandardClientScopes,
 } from "./auth.ts";
-import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
-import * as Schema from "effect/Schema";
-import * as SchemaGetter from "effect/SchemaGetter";
-import * as Struct from "effect/Struct";
-import * as SchemaTransformation from "effect/SchemaTransformation";
 import {
   EnvironmentId,
   ForwardCompatibleNullable,
@@ -32,7 +32,6 @@ import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
-import { EverywhereSettings, ReadableEverywhereSettings } from "./everywhereSettings.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
 import {
   EnvironmentMachineKind,
@@ -40,7 +39,7 @@ import {
   ThreadEnvMode,
   WorktreeSubmodules,
 } from "./environment.ts";
-import { KeybindingPreset, KeybindingProfiles, KeybindingShortcut } from "./keybindings.ts";
+import { KeybindingShortcut, KeybindingPreset, KeybindingProfiles } from "./keybindings.ts";
 import {
   CustomModelSetting,
   DEFAULT_TEXT_GENERATION_MODEL,
@@ -85,6 +84,7 @@ import {
   McpServerProjectOverrides,
   McpServers,
 } from "./agentTools.ts";
+import { EverywhereSettings, ReadableEverywhereSettings } from "./everywhereSettings.ts";
 
 export const TimestampFormat = Schema.Literals(["locale", "12-hour", "24-hour"]);
 export type TimestampFormat = typeof TimestampFormat.Type;

@@ -1,12 +1,12 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  EnvironmentId,
   PluginName,
   PluginUpdated,
   type PluginUpdateResult,
   type SkillSendCheck,
   type SkillSendFile,
   type SkillSendResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentFiles";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";

@@ -2,7 +2,7 @@ import {
   insertInlineContextReference,
   leadingBoundary,
 } from "@t3tools/client-runtime/composer-editor/inline-context-references";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { createContext, use } from "react";
 
 import { type DraftId, useComposerDraftStore } from "../../composerDraftStore";

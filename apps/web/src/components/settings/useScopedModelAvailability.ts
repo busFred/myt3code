@@ -14,7 +14,6 @@ import {
 } from "@t3tools/contracts/settings";
 import * as Equal from "effect/Equal";
 import { useGT } from "gt-react";
-
 import { getClientSettings, mergeEnvironmentSettings } from "../../hooks/useSettings";
 import {
   getCustomModelOptionsByInstance,

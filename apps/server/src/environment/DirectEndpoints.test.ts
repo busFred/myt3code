@@ -23,9 +23,9 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
 import * as ServerConfig from "../config.ts";
 import * as DirectEndpoints from "./DirectEndpoints.ts";
+import { resolveBoundEndpoints } from "./DirectEndpoints.ts";
 import * as PrivateNetworkListener from "./PrivateNetworkListener.ts";
 import * as ServerEnvironment from "./ServerEnvironment.ts";
-import { resolveBoundEndpoints } from "./DirectEndpoints.ts";
 
 // A host that listens on Tailscale, whatever the machine running the test has.
 const TAILSCALE_ONLY_INTERFACES: ReturnType<typeof NodeOS.networkInterfaces> = {

@@ -8,10 +8,10 @@ import {
   AuthSettingsWriteScope,
   AuthStandardClientScopes,
   AuthTokenExchangeGrantType,
-  EnvironmentHttpApi,
   MAX_APP_INVITE_TTL_MILLIS,
   mcpClientScopes,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
 import {
   carriesCredentialsSafely,
   isLocalLoopbackHost,

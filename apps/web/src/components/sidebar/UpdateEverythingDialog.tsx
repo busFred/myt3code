@@ -4,11 +4,10 @@ import * as Atom from "effect/reactivity/Atom";
 import { ChevronRightIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, Var } from "gt-react";
 import { Fragment, type ReactNode, type RefObject, useRef } from "react";
-
+import { environmentThreadShells } from "~/state/threads";
 import { APP_VERSION } from "~/branding";
 import { isRunningThread } from "~/hostedServers";
 import { cn } from "~/lib/utils";
-import { environmentThreadShells } from "~/state/threads";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -19,16 +18,16 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { Checkbox } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { ScrollArea } from "../ui/scroll-area";
 import {
-  toggled,
   type RestartingMachine,
-  type UpdateChoice,
   type UpdateEverythingRow,
+  toggled,
+  type UpdateChoice,
 } from "./updateEverything.logic";
+import { Checkbox } from "../ui/checkbox";
 
 const runningThreadCountAtom = Atom.family((environmentIds: string) =>
   Atom.make((get) =>

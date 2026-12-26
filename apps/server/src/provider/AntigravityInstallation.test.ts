@@ -24,10 +24,9 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
 import * as ModelManifest from "./ModelManifest.ts";
-import { type AntigravityCliReleaseAsset } from "./antigravityCliRelease.ts";
+import type { AntigravityCliReleaseAsset } from "./antigravityCliRelease.ts";
 
 const serverContents = "antigravity runtime\n";
 const previousReleaseId = "1".repeat(64);

@@ -1,6 +1,4 @@
 import {
-  requiredScopesForServerSettingsPatch,
-  AuthAccessReadScope,
   AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
@@ -9,12 +7,14 @@ import {
   AuthAccessWriteScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
-  AuthSessionId,
   AuthSourceControlWriteScope,
-  AuthStandardClientScopes,
   AuthTerminalReadScope,
   AuthTerminalOperateScope,
   mcpClientScopes,
+  AuthAccessReadScope,
+  AuthStandardClientScopes,
+  type AuthEnvironmentScope,
+  MCP_CLIENT_SESSION_SUBJECT,
 } from "@t3tools/contracts/auth";
 import {
   EnvironmentId,
@@ -24,27 +24,31 @@ import {
   CommandId,
   MessageId,
   RunId,
+  AuthSessionId,
 } from "@t3tools/contracts/baseSchemas";
 import { IssueTrackerKind } from "@t3tools/contracts/issue";
 import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
 import { SecretProviderId } from "@t3tools/contracts/secretReference";
-import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  requiredScopesForServerSettingsPatch,
+} from "@t3tools/contracts/settings";
 import { describe, expect, it } from "@effect/vitest";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as RpcTest from "effect/rpc/RpcTest";
-
+import { PluginName } from "@t3tools/contracts/agentFiles";
+import * as DateTime from "effect/DateTime";
 import { projectCommandsForScopes } from "../ws.ts";
+import * as RpcAuthorization from "./RpcAuthorization.ts";
 import {
   RPC_REQUIRED_SCOPES,
   requiredScopeForRpcMethod,
   requiredScopeForDeviceList,
 } from "./RpcAuthorization.ts";
-import * as RpcAuthorization from "./RpcAuthorization.ts";
 
 describe("RPC authorization scopes", () => {
   it("declares exactly one scope for every RPC in the server group", () => {

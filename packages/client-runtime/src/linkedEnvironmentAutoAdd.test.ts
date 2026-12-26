@@ -1,4 +1,5 @@
-import { EnvironmentId, type PeerLinkName, type PeerLinkSummary } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkName, PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vite-plus/test";
 

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { KeybindingCommand } from "@t3tools/contracts";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { everywhereKey, type EverywhereScope } from "@t3tools/shared/everywhereSettings";
 import {
   parseShortcutSetting,

@@ -1,4 +1,5 @@
-import type { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 /** What a screen of the accounts page is about, as the text in its link. */
 export function screenItem(environmentId: EnvironmentId, ...parts: ReadonlyArray<string>): string {

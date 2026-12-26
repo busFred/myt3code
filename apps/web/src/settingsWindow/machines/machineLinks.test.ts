@@ -1,4 +1,5 @@
-import { type EnvironmentId, NEVER_EXPIRES_AT_MILLIS } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { NEVER_EXPIRES_AT_MILLIS } from "@t3tools/contracts/auth";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 

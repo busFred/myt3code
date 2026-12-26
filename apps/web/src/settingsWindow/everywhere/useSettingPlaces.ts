@@ -1,12 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  canonicalizeJson,
-  type EnvironmentId,
-  type EverywhereSettings,
-  PROJECT_FILE_BACKED_SETTINGS,
-  type ProjectId,
-  type T3ProjectFile,
-} from "@t3tools/contracts";
+import { canonicalizeJson } from "@t3tools/contracts/canonicalDigest";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
+import { PROJECT_FILE_BACKED_SETTINGS, type T3ProjectFile } from "@t3tools/contracts/t3ProjectFile";
 import {
   canDifferPerProject,
   type EverywhereScope,

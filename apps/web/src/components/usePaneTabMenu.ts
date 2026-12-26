@@ -1,4 +1,5 @@
-import { AuthPreviewOperateScope, type ContextMenuItem } from "@t3tools/contracts";
+import { AuthPreviewOperateScope } from "@t3tools/contracts/auth";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import { useRouter } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import type { MouseEvent as ReactMouseEvent } from "react";

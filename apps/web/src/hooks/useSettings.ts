@@ -1,4 +1,8 @@
-import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import {
+  errorDisplayMessage,
+  thrownErrorMessage,
+  safeErrorLogAttributes,
+} from "@t3tools/client-runtime/errors";
 import { useRef, useSyncExternalStore, use } from "react";
 import { useSyncExternalStoreWithSelector } from "use-sync-external-store/with-selector";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
@@ -18,36 +22,30 @@ import {
   type ClientSettings,
   type EnvironmentIdentificationMode,
   type UnifiedSettings,
+  SharedDeviceSettings,
+  isSharedDeviceSettingTimeAllowed,
+  ClientSettingsFields,
 } from "@t3tools/contracts/settings";
-import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import {
-  type AtomCommandResult,
   isAtomCommandInterrupted,
   runAtomCommand,
   squashAtomCommandFailure,
+  type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  filterModelPreferencesPatch,
-  mergeModelOrder,
-  supportsSharedSettingsSync,
-} from "@t3tools/client-runtime/state/shared-settings";
 import { ensureLocalApi } from "~/localApi";
-import { subscribeClientSettingsSavedElsewhere } from "~/clientPersistenceStorage";
 import {
-  environmentThemeDefinitionsAtom,
   getThemeDefinition,
   getThemePreviewSidebarArtwork,
   resolveThemeHalf,
   subscribeToThemePreview,
   themeAllowsSidebarArtwork,
+  environmentThemeDefinitionsAtom,
 } from "~/themePalette";
 import {
   modelPreferencesMigrationPatch,
   resolveModelPreferences,
 } from "@t3tools/shared/serverSettings";
-import * as Cause from "effect/Cause";
 import * as Equal from "effect/Equal";
-import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -57,27 +55,35 @@ import { isHostedStaticApp } from "~/hostedPairing";
 import { environmentCatalog } from "~/connection/catalog";
 import { primaryServerSettingsAtom, serverEnvironment } from "~/state/server";
 import {
+  useEnvironments,
+  usePrimaryEnvironment,
   readEnvironment,
   readEnvironmentProviders,
   readEnvironments,
-  useEnvironments,
-  usePrimaryEnvironment,
 } from "~/state/environments";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { type M, useMessages, msg, mSource as m } from "gt-react";
+import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
+  filterModelPreferencesPatch,
+  mergeModelOrder,
+  supportsSharedSettingsSync,
+} from "@t3tools/client-runtime/state/shared-settings";
+import { subscribeClientSettingsSavedElsewhere } from "~/clientPersistenceStorage";
+import * as Cause from "effect/Cause";
+import * as Schema from "effect/Schema";
+import { isOwnMachine } from "~/state/ownMachines";
+import { environmentSummaries } from "~/state/presentation";
+import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "~/appearanceFonts";
+import {
+  useTheme,
   applySharedTheme,
   getThemeSnapshot,
   isSharedTheme,
   readSharedTheme,
   setAppearanceMode,
-  useTheme,
 } from "./useTheme";
-import { type M, mSource as m, useMessages, msg } from "gt-react";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { isOwnMachine } from "~/state/ownMachines";
-import { environmentSummaries } from "~/state/presentation";
-import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "~/appearanceFonts";
 import {
   HIDDEN_NAVIGATION_ENTRIES_STORAGE_KEY,
   HiddenNavigationEntries,

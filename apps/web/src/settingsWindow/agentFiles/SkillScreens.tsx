@@ -1,5 +1,6 @@
-import type { AgentSkillFiles, EnvironmentId } from "@t3tools/contracts";
-import { SkillName } from "@t3tools/contracts";
+import type { AgentSkillFiles } from "@t3tools/contracts/agentFiles";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { SkillName } from "@t3tools/contracts/agentFiles";
 import {
   filterFilesystemBrowseEntries,
   getFilesystemBrowsePath,

@@ -1,11 +1,13 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
+import type { ChatColumnsWhenNarrow } from "@t3tools/contracts/settings";
 import {
   createChatCanvasStore,
   resolveCardLaneAnchor,
   resolveChatCanvasModel,
   type ChatCanvasMeasurements,
 } from "./canvasStore";
+import { resolveChatColumns } from "./chatColumns";
 
 const threadRef = {
   environmentId: EnvironmentId.make("environment-1"),

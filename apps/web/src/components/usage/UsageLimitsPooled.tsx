@@ -4,20 +4,19 @@ import {
   collectLimitPools,
   type LimitPresentations,
 } from "@t3tools/shared/usageLimits";
-import { collectExternalUsageLinks } from "@t3tools/shared/usageLimitsCopy";
 import { T, useGT, useMessages } from "gt-react";
 import { ExternalLinkIcon, InfoIcon } from "lucide-react";
 import { useEffect, useEffectEvent } from "react";
-
-import { useDeadlinePassed } from "../../hooks/useDeadline";
-import { useClientSettings } from "../../hooks/useSettings";
-import { collectLimitGroups } from "../../limitsWindow/limitGroups";
-import { LimitsTable } from "../../limitsWindow/LimitsTable";
+import { collectExternalUsageLinks } from "@t3tools/shared/usageLimitsCopy";
 import { ensureLocalApi } from "../../localApi";
 import { useClientSettings } from "../../hooks/useSettings";
 import { providerClients } from "../settings/providerDriverMeta";
 import { Button } from "../ui/button";
+import { OpenAI } from "../Icons";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { useDeadlinePassed } from "../../hooks/useDeadline";
+import { collectLimitGroups } from "../../limitsWindow/limitGroups";
+import { LimitsTable } from "../../limitsWindow/LimitsTable";
 
 export function accountInitials(email: string): string {
   const [local = "", domain = ""] = email.split("@");

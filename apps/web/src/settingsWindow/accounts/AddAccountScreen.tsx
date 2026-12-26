@@ -1,9 +1,9 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import {
-  type EnvironmentId,
-  isManagedDriverAllowed,
   ProviderDriverKind,
   type ProviderInstanceConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
 import { T, useGT } from "gt-react";
 
 import { providerClients } from "~/components/settings/providerDriverMeta";

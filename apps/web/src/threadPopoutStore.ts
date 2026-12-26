@@ -2,14 +2,14 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
-import type { ComponentType } from "react";
 import { create } from "zustand";
-
+import type { ThreadPopoutBounds } from "@t3tools/contracts/ipc";
+import type { ComponentType } from "react";
 import { isElectron } from "./env";
 import { readAppliedThemeCss, subscribeThemeCss } from "./themeCss";
+import { trackPenPresses } from "./lib/pressPointer";
 import { forgetTypedText } from "./typedText";
 import { addAppWindow, removeAppWindow } from "./lib/appWindows";
-import { trackPenPresses } from "./lib/pressPointer";
 
 interface PopoutWindow {
   /** The thread's key, or a pane window's `panes:<id>`. */

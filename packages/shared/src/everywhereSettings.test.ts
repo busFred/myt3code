@@ -1,10 +1,10 @@
 import {
   DEFAULT_SERVER_SETTINGS,
-  type EverywhereSettings,
-  ProjectId,
   type ServerSettings,
   type ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

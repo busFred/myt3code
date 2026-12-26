@@ -8,8 +8,9 @@ import {
   withRemovedLinkedEnvironment,
 } from "@t3tools/client-runtime/linked-environment-auto-add";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, PeerLinkName } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkName } from "@t3tools/contracts/peerLink";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useEffect } from "react";
 
 import { environmentCatalog } from "../../connection/catalog";

@@ -4,26 +4,26 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { projectEntryPath, projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import { ArrowLeftIcon, ChevronRightIcon, FolderIcon } from "lucide-react";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { useLayoutEffect, useRef, useState } from "react";
-
+import { useState, useLayoutEffect, useRef } from "react";
 import { PierreEntryIcon } from "~/components/chat/PierreEntryIcon";
 import {
   Menu,
   MenuGroup,
   MenuItem,
-  MenuItemLabel,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
   MenuTrigger,
+  MenuItemLabel,
 } from "~/components/ui/menu";
-import { fitToolbar } from "~/components/toolbarOverflow.logic";
 import { useTheme } from "~/hooks/useTheme";
-import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 import { isHostPath } from "@t3tools/shared/path";
-
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { TooltipPath } from "~/components/ui/tooltip";
+import { fitToolbar } from "~/components/toolbarOverflow.logic";
+import { observeResize } from "~/lib/observeResize";
 import {
   breadcrumbPathOf,
   type FileBreadcrumb,
@@ -33,8 +33,6 @@ import {
   isListableHostFolder,
 } from "./filePath";
 import { useProjectEntriesQuery } from "./projectFilesQueryState";
-import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
-import { TooltipPath } from "~/components/ui/tooltip";
 
 interface FileBreadcrumbsProps {
   readonly cwd: string;

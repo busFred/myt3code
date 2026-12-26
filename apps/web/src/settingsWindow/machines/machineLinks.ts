@@ -1,9 +1,6 @@
-import {
-  type EnvironmentId,
-  isNeverExpiring,
-  type PeerLink,
-  type PeerLinkSummary,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isNeverExpiring } from "@t3tools/contracts/auth";
+import type { PeerLink, PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import * as DateTime from "effect/DateTime";
 
 /** What this client knows of a machine it could link. */

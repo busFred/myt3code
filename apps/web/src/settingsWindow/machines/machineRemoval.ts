@@ -1,9 +1,5 @@
-import {
-  type AuthSessionId,
-  DESKTOP_APP_SESSION_SUBJECTS,
-  EnvironmentId,
-  MCP_CLIENT_SESSION_SUBJECT,
-} from "@t3tools/contracts";
+import { type AuthSessionId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { DESKTOP_APP_SESSION_SUBJECTS, MCP_CLIENT_SESSION_SUBJECT } from "@t3tools/contracts/auth";
 import * as Schema from "effect/Schema";
 
 import { linkSessionName, linkSessionOwners, type MachineSource, ownKeysOn } from "./machineList";

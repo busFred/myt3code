@@ -1,4 +1,5 @@
-import type { ProviderDriverKind, ServerProviderUsageWindow } from "@t3tools/contracts";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import {
   antigravityModelFamily,
   collectHttpQuotaSources,

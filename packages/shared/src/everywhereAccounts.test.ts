@@ -1,13 +1,14 @@
 import {
   type EverywhereSettings,
-  DEFAULT_SERVER_SETTINGS,
   fitEverywhereSettings,
-  ProviderDriverKind,
-  ProviderInstanceId,
+} from "@t3tools/contracts/everywhereSettings";
+import {
+  DEFAULT_SERVER_SETTINGS,
   resolveIdleCompaction,
   type ServerSettings,
   type ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 

@@ -1,4 +1,5 @@
-import type { AuthPendingAppInvite, EnvironmentId } from "@t3tools/contracts";
+import type { AuthPendingAppInvite } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
 
 export type TakeInvitesResult =

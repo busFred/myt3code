@@ -3,14 +3,14 @@ import {
   type AuthClientSession,
   AuthStandardClientScopes,
   DESKTOP_APP_SESSION_SUBJECTS,
-  type EnvironmentId,
-  type EnvironmentMachineKind,
   isNeverExpiring,
   MCP_CLIENT_SESSION_SUBJECT,
   NON_RENEWABLE_SESSION_SUBJECTS,
-  type PeerLinkSummary,
   sessionGrantsScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentMachineKind } from "@t3tools/contracts/environment";
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 
 /** What a link's session is called on the machine it reaches, before the linking machine's name. */
 const LINK_SESSION_PREFIX = "T3 Code · ";

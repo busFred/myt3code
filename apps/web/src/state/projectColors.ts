@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { ProjectIconColor } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { ProjectIconColor } from "@t3tools/contracts/project";
+import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 
 import { readLocalStorageValue, writeLocalStorageValue } from "../hooks/useLocalStorage";

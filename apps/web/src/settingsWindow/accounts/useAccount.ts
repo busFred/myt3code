@@ -1,24 +1,26 @@
+import { isProviderUpdateActive } from "@t3tools/client-runtime/provider-update";
+import {
+  managedInstanceLocks,
+  providerInstanceFieldsDropped,
+} from "@t3tools/client-runtime/provider-instance-settings";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthProvidersManageScope,
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type ProviderInstanceConfig,
-  type ProviderInstanceId,
-  resolveProviderInstanceEnabled,
-} from "@t3tools/contracts";
+import { AuthProvidersManageScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ProviderInstanceConfig,
+  ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
+import { resolveProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
-import { isProviderUpdateActive } from "../../components/ProviderUpdateLaunchNotification.logic";
-import { providerInstanceFieldsDropped } from "../../components/settings/ProviderSettingsPanel.logic";
 import { providerClients } from "../../components/settings/providerDriverMeta";
 import { toastManager } from "../../components/ui/toast";
 import {
@@ -28,7 +30,7 @@ import {
 import { ensureLocalApi } from "../../localApi";
 import { resolveAppModelSelectionState } from "../../modelSelection";
 import { useEnvironment } from "../../state/environments";
-import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";

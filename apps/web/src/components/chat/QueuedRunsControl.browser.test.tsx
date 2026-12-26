@@ -11,6 +11,15 @@ import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { createRef, Profiler, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
+import "~/index.css";
+import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT as ATTACHMENT_ONLY_PROMPT } from "@t3tools/shared/composerContextReferences";
+import { act, render as renderUi } from "../../../test/render";
+import { makeStreamingTimelineFixture, makeThreadProjectionFixture } from "../../test-fixtures";
+import {
+  QueuedRunsControl,
+  type QueuedRunsControlHandle,
+  QUEUED_LIST_OPEN_STORAGE_KEY,
+} from "./QueuedRunsControl";
 
 const state = vi.hoisted(() => ({
   threadState: null as unknown as Atom.Writable<AsyncResult.AsyncResult<EnvironmentThreadState>>,
@@ -104,17 +113,6 @@ vi.mock(import("../../assets/assetUrls"), async (importOriginal) => ({
   useAssetUrls: ((_environmentId: never, resources: ReadonlyArray<{ attachmentId: string }>) =>
     resources.map((resource) => `https://assets.test/${resource.attachmentId}`)) as never,
 }));
-
-import "~/index.css";
-import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
-
-import { act, render as renderUi } from "../../../test/render";
-import { makeStreamingTimelineFixture, makeThreadProjectionFixture } from "../../test-fixtures";
-import {
-  QUEUED_LIST_OPEN_STORAGE_KEY,
-  QueuedRunsControl,
-  type QueuedRunsControlHandle,
-} from "./QueuedRunsControl";
 
 function setup() {
   state.workflow = null;

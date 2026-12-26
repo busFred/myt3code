@@ -1,3 +1,13 @@
+import * as Context from "effect/Context";
+import type * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
+import * as HttpApi from "effect/http-api/HttpApi";
+import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
+import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import * as HttpApiMiddleware from "effect/http-api/HttpApiMiddleware";
+import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
+import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import {
   SpeechSynthesisProvider,
   SpeechSynthesisRequest,
@@ -12,17 +22,6 @@ import {
   SpeechSynthesisTimingsRequest,
 } from "./readAloud.ts";
 import { BrowserLinkTarget } from "./settings.ts";
-import * as Context from "effect/Context";
-import type * as DateTime from "effect/DateTime";
-import * as Schema from "effect/Schema";
-import * as HttpApi from "effect/http-api/HttpApi";
-import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
-import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
-import * as HttpApiMiddleware from "effect/http-api/HttpApiMiddleware";
-import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
-import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
-
 import {
   AuthAccessTokenResult,
   AuthBrowserSessionRequest,
@@ -44,13 +43,6 @@ import {
   AuthMcpTokenResult,
   AuthPairingCredentialResult,
   AuthRevokeClientSessionInput,
-  AuthRenewClientSessionInput,
-  AuthRenewClientSessionResult,
-  AuthCreateAppInviteInput,
-  AuthCreateAppInviteResult,
-  AuthRevokeAppInviteInput,
-  AuthRevokeAppInviteResult,
-  AuthTakePendingAppInvitesResult,
   AuthRevokePairingLinkInput,
   AuthApproveConnectDeviceInput,
   AuthApproveConnectDeviceResult,
@@ -62,6 +54,13 @@ import {
   AuthWebSocketTicketParams,
   AuthWebSocketTicketResult,
   ServerAuthSessionMethod,
+  AuthRenewClientSessionInput,
+  AuthRenewClientSessionResult,
+  AuthCreateAppInviteInput,
+  AuthCreateAppInviteResult,
+  AuthRevokeAppInviteInput,
+  AuthRevokeAppInviteResult,
+  AuthTakePendingAppInvitesResult,
 } from "./auth.ts";
 import {
   EnvironmentConnectHealthEndpoint,
@@ -81,9 +80,9 @@ import {
   DpopFailureReason,
   AuthSessionId,
   ForwardCompatibleOptional,
-  EnvironmentId,
   ThreadId,
   TrimmedNonEmptyString,
+  EnvironmentId,
 } from "./baseSchemas.ts";
 import {
   CloudSpeechApiKey,
@@ -109,12 +108,13 @@ import {
   EnvironmentSpeechStatus,
   EnvironmentSpeechTranscriptionResult,
 } from "./speech.ts";
-import { PeerLinkEverywhereRequest, PeerLinkEverywhereResponse } from "./everywhereSettings.ts";
-import { PeerLinkClientPairingCredential, PeerLinkClientPairingRequest } from "./peerLink.ts";
 import {
-  PeerLinkSettingsSecretRequest,
-  PeerLinkSettingsSecretResponse,
-} from "./settingsSecretCopy.ts";
+  PeerLinkClientPairingCredential,
+  PeerLinkClientPairingRequest,
+  PeerLink,
+  PeerLinkCreateInput,
+  PeerLinkError,
+} from "./peerLink.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
   OrchestrationV2ShellHttpSnapshot,
@@ -124,7 +124,6 @@ import {
   OrchestrationV2ThreadHistoryPage,
   OrchestrationV2ThreadTranscript,
 } from "./orchestrationV2.ts";
-import { PeerLink, PeerLinkCreateInput, PeerLinkError } from "./peerLink.ts";
 import { Project, ProjectMutation, ProjectSnapshot } from "./project.ts";
 import {
   PullRequestDiffInput,
@@ -137,6 +136,11 @@ import {
   RelayEnvironmentLinkProof,
   RelayLinkProofRequest,
 } from "./relay.ts";
+import { PeerLinkEverywhereRequest, PeerLinkEverywhereResponse } from "./everywhereSettings.ts";
+import {
+  PeerLinkSettingsSecretRequest,
+  PeerLinkSettingsSecretResponse,
+} from "./settingsSecretCopy.ts";
 
 const OptionalBearerHeaders = Schema.Struct({
   authorization: Schema.optionalKey(Schema.String),

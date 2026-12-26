@@ -1,10 +1,13 @@
 import {
-  type EnvironmentId,
-  isSecretReference,
-  type ProviderInstanceId,
-  type SecretReference,
-  TextGeneratorConfig,
-} from "@t3tools/contracts";
+  nextTextGeneratorId,
+  TEXT_GENERATOR_PRESETS,
+  textGeneratorDisplayName,
+} from "@t3tools/client-runtime/text-generators";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isSecretReference } from "@t3tools/contracts/settingsSecretValue";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { SecretReference } from "@t3tools/contracts/secretReference";
+import { TextGeneratorConfig } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages } from "gt-react";
@@ -19,13 +22,7 @@ import { ensureLocalApi } from "~/localApi";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useServerConfigs } from "~/state/entities";
 import { serverEnvironment } from "~/state/server";
-import {
-  checkTextGeneratorConfig,
-  nextTextGeneratorId,
-  rereadTextGeneratorModels,
-  TEXT_GENERATOR_PRESETS,
-  textGeneratorDisplayName,
-} from "~/textGenerators";
+import { checkTextGeneratorConfig, rereadTextGeneratorModels } from "~/textGenerators";
 
 import { useSettingsWindowLocation } from "../location";
 import { ButtonControl, SelectControl, SwitchControl } from "../ui/controls";

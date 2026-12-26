@@ -1,5 +1,6 @@
-import type { AgentFeedbackMode, ProviderDriverKind } from "@t3tools/contracts";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import type { AgentFeedbackMode } from "@t3tools/contracts/settings";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   T3_CODE_BROWSER_TOOL_INSTRUCTIONS,
   T3_CODE_QUESTION_INSTRUCTIONS,

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { type KeybindingCommand } from "@t3tools/contracts";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { msg, T, useGT, useMessages } from "gt-react";
 
 import { KeybindingsSettingsPanel } from "~/components/settings/KeybindingsSettings";

@@ -1,11 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import {
-  EnvironmentId,
-  type EverywhereSettings,
-  isWorkspaceEntry,
-  ThreadId,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type EverywhereSettings, isWorkspaceEntry } from "@t3tools/contracts/everywhereSettings";
 import {
   changeWorkspace,
   forgetThread,
@@ -16,7 +12,7 @@ import {
   type WorkspaceRecord,
   writeWorkspace,
 } from "@t3tools/shared/workspaces";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 
 import { randomUUID } from "../lib/utils";
 import { appAtomRegistry } from "../rpc/atomRegistry";

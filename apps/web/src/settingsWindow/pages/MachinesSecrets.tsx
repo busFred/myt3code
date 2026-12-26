@@ -1,8 +1,6 @@
-import {
-  AuthProvidersManageScope,
-  type SecretProviderConfig,
-  type SecretProviderId,
-} from "@t3tools/contracts";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import type { SecretProviderConfig } from "@t3tools/contracts/settings";
+import type { SecretProviderId } from "@t3tools/contracts/secretReference";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 

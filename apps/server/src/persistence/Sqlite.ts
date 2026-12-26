@@ -9,7 +9,6 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-
 import {
   BUILD_MIGRATION_HEAD,
   checkMigrations,
@@ -18,10 +17,10 @@ import {
   runMigrations,
 } from "./Migrations.ts";
 import { missingDatabaseError } from "./databaseMigrationHead.ts";
-import { forkSchemaPending } from "./Migrations/ForkAuthLifetimes.ts";
 import { initializeV2Database } from "./initializeV2Database.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
+import { forkSchemaPending } from "./Migrations/ForkAuthLifetimes.ts";
 
 export const WAL_SIZE_LIMIT_BYTES = 128 * 1024 * 1024;
 

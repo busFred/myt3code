@@ -3,12 +3,6 @@ import { assert, it } from "@effect/vitest";
 import type { ManagedUpdatesPolicy } from "@t3tools/contracts/managedPolicy";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ConfigProvider from "effect/ConfigProvider";
-import {
-  type CliShimTarget,
-  readCliShimRuntime,
-  readCliShimTarget,
-  renderCliShim,
-} from "@t3tools/shared/desktopCliShim";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -22,10 +16,15 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { vi } from "vite-plus/test";
+import {
+  type CliShimTarget,
+  readCliShimRuntime,
+  readCliShimTarget,
+  renderCliShim,
+} from "@t3tools/shared/desktopCliShim";
 import * as BootService from "../cloud/bootService.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "../cloud/serviceProtocol.ts";
-import { serviceChildProgram } from "../serviceLauncher.ts";
-import { encodeAsar } from "../testUtils/asar.ts";
 import {
   pinnedRuntimePaths,
   posixLauncherScript,
@@ -36,14 +35,16 @@ import {
 } from "../cloud/pinnedRuntime.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
-import packageJson from "../../package.json" with { type: "json" };
 import {
   repointLauncher,
-  repointRecordedLaunchers,
   resolveMirrorVersion,
   resolveNewestVersion,
   runUpdate,
+  repointRecordedLaunchers,
 } from "./update.ts";
+import { serviceChildProgram } from "../serviceLauncher.ts";
+import { encodeAsar } from "../testUtils/asar.ts";
+import packageJson from "../../package.json" with { type: "json" };
 
 // lsof listing one process, so prune sees a process list in which no runtime is running.
 const unrelatedLsof = ProcessRunner.ProcessRunner.of({

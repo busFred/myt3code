@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import { expect } from "vite-plus/test";
-
+import * as Context from "effect/Context";
 import * as ServerConfig from "../config.ts";
 import * as PreviewManager from "./Manager.ts";
 

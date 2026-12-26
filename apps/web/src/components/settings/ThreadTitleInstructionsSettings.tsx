@@ -1,6 +1,5 @@
 import { useGT } from "gt-react";
 import { useRef } from "react";
-
 import { Textarea } from "../ui/textarea";
 import { SettingsRow, SettingResetButton } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";

@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ProviderDriverKind, ServerProviderUsageWindow } from "@t3tools/contracts";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import {
   collectExternalUsageLinks,
   collectHttpQuotaSources,
@@ -17,7 +18,7 @@ import {
   limitsNotice,
 } from "@t3tools/shared/usageLimitsCopy";
 import * as Schema from "effect/Schema";
-import type { Atom } from "effect/reactivity";
+import type * as Atom from "effect/reactivity/Atom";
 import { part, plural, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, GaugeIcon } from "lucide-react";
 import { useState, type ReactElement } from "react";

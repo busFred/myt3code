@@ -7,14 +7,11 @@ import {
   type ServerSettings,
   type UnifiedSettings,
 } from "@t3tools/contracts/settings";
-import { useEnvironmentsWithScope } from "../../state/session";
-import { readEnvironmentScope } from "../../state/session";
 import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMessages, msg } from "gt-react";
-
+import { useEnvironmentsWithScope, readEnvironmentScope } from "../../state/session";
 import { persistClientSettingsPatch, useMergedSettings } from "../../hooks/useSettings";
-
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readEnvironment } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
@@ -27,7 +24,6 @@ import {
   pendingScopedWritesAtom,
   planProjectOverridesClear,
   planScopedSettingsClear,
-  planScopedSettingsCopy,
   planScopedSettingsPatch,
   scopedSettingsAreMixed,
   scopedSettingsSource,
@@ -36,6 +32,7 @@ import {
   type ScopedSettingsPatch,
   type ScopedSettingsTarget,
   type SettingField,
+  planScopedSettingsCopy,
 } from "./scopedSettings";
 import { targetsLackingModel } from "./useScopedModelAvailability";
 

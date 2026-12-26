@@ -1,4 +1,4 @@
-import type { DesktopSaveWorkResult } from "@t3tools/contracts";
+import type { DesktopSaveWorkResult } from "@t3tools/contracts/desktopAppUpdate";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";

@@ -1,14 +1,12 @@
-import {
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type ProviderInstanceId,
-  type ServerSettings,
-} from "@t3tools/contracts";
+import { buildProviderInstanceOverridePatch } from "@t3tools/client-runtime/provider-instance-settings";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { everywhereProjectKey } from "@t3tools/shared/everywhereSettings";
 import type * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 
-import { buildProviderInstanceOverridePatch } from "~/components/settings/ProviderSettingsPanel.logic";
 import { toastManager } from "~/components/ui/toast";
 import { modelPreferencesFailure } from "~/hooks/useSettings";
 import { useProjects } from "~/state/entities";

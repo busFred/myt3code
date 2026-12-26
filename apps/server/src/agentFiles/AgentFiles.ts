@@ -18,18 +18,22 @@ import {
   type AgentInstructionFiles,
   type AgentInstructions,
   type AgentSkillFiles,
-  ClaudeSettings,
-  CodexSettings,
-  ProviderDriverKind,
-  type ProviderInstanceConfig,
-  resolveProviderInstanceEnabled,
   type SkillAddedResult,
   type SkillCreateInput,
   type SkillFileRemoveInput,
   type SkillImportInput,
   type SkillRepository,
   type SkillRepositoryInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentFiles";
+import {
+  ClaudeSettings,
+  CodexSettings,
+  resolveProviderInstanceEnabled,
+} from "@t3tools/contracts/settings";
+import {
+  ProviderDriverKind,
+  type ProviderInstanceConfig,
+} from "@t3tools/contracts/providerInstance";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";

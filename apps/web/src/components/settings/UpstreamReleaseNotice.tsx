@@ -1,4 +1,4 @@
-import type { DesktopUpstreamRelease } from "@t3tools/contracts";
+import type { DesktopUpstreamRelease } from "@t3tools/contracts/ipc";
 import { T, useGT } from "gt-react";
 import { useEffect, useState } from "react";
 

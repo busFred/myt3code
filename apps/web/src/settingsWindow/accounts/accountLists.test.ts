@@ -1,11 +1,11 @@
 import {
   DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  type EverywhereSettings,
-  ProviderInstanceId,
   type ServerSettings,
   type ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EverywhereSettings } from "@t3tools/contracts/everywhereSettings";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   EVERYWHERE,
   mergeEverywhere,

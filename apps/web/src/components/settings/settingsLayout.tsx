@@ -11,39 +11,47 @@ import {
 import { T, useGT, msg, mSource as m } from "gt-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
-  Children,
   createContext,
-  isValidElement,
-  type ComponentProps,
   type ComponentPropsWithoutRef,
-  type ReactElement,
   type ReactNode,
   useContext,
   useId,
+  Children,
+  isValidElement,
+  type ComponentProps,
+  type ReactElement,
   useState,
 } from "react";
-
+import { SettingsGroup } from "./SettingsGroup";
+import { textDirection } from "../../textDirection";
+import {
+  usePrimaryEnvironmentId,
+  usePrimaryEnvironment,
+  readEnvironments,
+  useEnvironments,
+} from "../../state/environments";
+import {
+  useEnvironmentScope,
+  useEnvironmentsWithScope,
+  readEnvironmentScope,
+} from "../../state/session";
+import { useServerConfigs } from "../../state/entities";
 import {
   PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE,
+  usePrimarySettingsAvailable,
   prepareDeviceSettingsShare,
   type SharedDeviceSettingKey,
-  usePrimarySettingsAvailable,
   useLayoutMode,
 } from "../../hooks/useSettings";
-import { mSource as m } from "gt-react";
 import { cn } from "../../lib/utils";
-import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import { SettingsScopeSentence } from "./SettingsScopeSentence";
 import {
-  isConnectedWithConfig,
   isProjectScopedSettingKey,
   listProjectOverrides,
   overrideChangesField,
@@ -52,6 +60,7 @@ import {
   scopedSettingsAreMixed,
   scopedSettingsSource,
   type SettingField,
+  isConnectedWithConfig,
 } from "./scopedSettings";
 import {
   useClearProjectOverrides,
@@ -64,6 +73,13 @@ import {
   type SettingInheritanceState,
   type SettingOverridingProject,
 } from "./SettingInheritance";
+import { SettingsEditorCategory, SettingsRowLook } from "./SettingsEditorContext";
+import { SettingsPresenterContext } from "./settingsPresenter";
+import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { toastManager } from "../ui/toast";
 
 const EMPTY_SETTING_KEYS: readonly (keyof ServerSettings)[] = [];
 const EMPTY_MANAGED_PATHS: readonly string[] = [];

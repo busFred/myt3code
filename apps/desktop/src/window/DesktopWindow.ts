@@ -9,7 +9,6 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
-
 import * as Electron from "electron";
 import { msg } from "gt-i18n";
 import type { DesktopSnapShotEvent, ThreadPopoutBounds } from "@t3tools/contracts/ipc";
@@ -29,15 +28,16 @@ import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import {
+  CLIENT_SETTINGS_SAVED_CHANNEL,
   MENU_ACTION_CHANNEL,
   QUIT_SHORTCUT_CHANNEL,
   SNAP_SHOT_EVENT_CHANNEL,
   SYSTEM_RESUME_CHANNEL,
-  THREAD_POPOUT_BOUNDS_CHANNEL,
   TRACKPAD_SCROLL_BEGIN_CHANNEL,
   TRACKPAD_SCROLL_END_CHANNEL,
   WINDOW_FULLSCREEN_STATE_CHANNEL,
   WINDOW_HIDDEN_STATE_CHANNEL,
+  THREAD_POPOUT_BOUNDS_CHANNEL,
 } from "../ipc/channels.ts";
 import {
   PASSKEY_BRIDGE_ARGUMENT,
@@ -46,12 +46,6 @@ import {
 import { trackHostComposition } from "../preview/GuestInput.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 import * as PreviewPasskeys from "../preview/Passkeys.ts";
-import {
-  closeChoiceBehavior,
-  closeDecision,
-  closeDialogChoices,
-  type CloseDialogChoice,
-} from "../backend/DesktopServiceDecision.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
@@ -64,6 +58,16 @@ import { watchMacKeyHold } from "./MacKeyHold.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
 import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeaders.ts";
+import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
+import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
+import { renderHtml } from "../DesktopHtml.ts";
+import connectingTemplate from "./connecting.html?raw";
+import * as ElectronDialog from "../electron/ElectronDialog.ts";
+import {
+  closeDecision,
+  closeDialogChoices,
+  type CloseDialogChoice,
+} from "../backend/DesktopServiceDecision.ts";
 import { settledWindowBounds } from "./settledWindowBounds.ts";
 import { makeAppPageWindow, onFullscreenChange } from "./AppPageWindow.ts";
 import { fittedLimitsBounds, LIMITS_WINDOW_PATH, LIMITS_WINDOW_SIZE } from "./LimitsWindow.ts";
@@ -72,10 +76,6 @@ import {
   SETTINGS_WINDOW_MIN_SIZE,
   SETTINGS_WINDOW_SIZE,
 } from "./SettingsWindow.ts";
-import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
-import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
-import { renderHtml } from "../DesktopHtml.ts";
-import connectingTemplate from "./connecting.html?raw";
 
 const WINDOWS_TITLEBAR_HEIGHT = 40;
 /** The title bar the settings and limits pages draw themselves, in apps/web/src. */

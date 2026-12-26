@@ -1,3 +1,4 @@
+import { useEnvironment } from "../../state/environments";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
@@ -28,39 +29,39 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   Clock3Icon,
-  ImageIcon,
   PencilIcon,
-  SendHorizontalIcon,
   XIcon,
+  ImageIcon,
+  SendHorizontalIcon,
 } from "lucide-react";
 import * as DateTime from "effect/DateTime";
-import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
-
-import { useAssetUrls } from "../../assets/assetUrls";
-import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { threadEnvironment } from "../../state/threads";
-import { useQuietThreadProjection } from "../../state/entities";
-import { useThreadTitle } from "../../state/threadTitles";
 import { messageSenderReference, threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
-import { useAtomCommand } from "../../state/use-atom-command";
-import { isImageAttachment, type ChatImageAttachment, type ChatMessage } from "../../types";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection } from "~/textDirection";
 import { trimMessageText } from "@t3tools/shared/model";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
+import * as Schema from "effect/Schema";
+import { useAssetUrls } from "../../assets/assetUrls";
+import { threadEnvironment } from "../../state/threads";
+import { useQuietThreadProjection } from "../../state/entities";
+import { useThreadTitle } from "../../state/threadTitles";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { isImageAttachment, type ChatImageAttachment, type ChatMessage } from "../../types";
 import { formatShortcutLabel } from "../../keybindings";
 import { Button, InlineButton } from "../ui/button";
 import { toastManager } from "../ui/toast";
-
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { AssistantCitationChip } from "./AssistantCitationChip";
 import { ModelMentionChip } from "./ModelMentionChip";
 import { TimelineRowTimestamp } from "./TimelineRowParts";
 import { useScheduledTaskTitle } from "./TimelineUserMessageRow";
 import { buildExpandedImagePreview, type ExpandedImagePreview } from "./ExpandedImagePreview";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
+import { formatUpcomingTimestamp } from "../../timestampFormat";
+import { ComposerBanner } from "./ComposerBanner";
 
 export interface EditQueuedRunRequest {
   readonly runId: RunId;

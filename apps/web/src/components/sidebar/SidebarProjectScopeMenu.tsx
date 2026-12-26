@@ -8,9 +8,9 @@ import {
   CheckIcon,
   FolderIcon,
   FolderPlusIcon,
-  LayoutGridIcon,
   ListFilterIcon,
   SettingsIcon,
+  LayoutGridIcon,
 } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -21,7 +21,6 @@ import {
   useRef,
   useState,
 } from "react";
-
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
 import { shortcutLabelForCommand } from "~/keybindings";

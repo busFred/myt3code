@@ -2,9 +2,9 @@ import type {
   AgentFileFolder,
   AgentInstructionFiles,
   AgentSkillFiles,
-  ProviderDriverKind,
   SkillRepository,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentFiles";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { fileBasename } from "@t3tools/shared/path";
 
 /** What a tab shows: a file on the machine, or the text T3 Code adds to an agent's sessions. */

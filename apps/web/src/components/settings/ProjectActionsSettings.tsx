@@ -1,4 +1,3 @@
-import { SelectButton } from "../ui/select";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -10,7 +9,11 @@ import {
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { PlusIcon } from "lucide-react";
 import { useMessages, T, useGT } from "gt-react";
-import { type ComponentType, type ReactNode, useState } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
+import type { ProjectScript } from "@t3tools/contracts/project";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
+import { useScopedSettingsWriteAllowed } from "./useScopedSettings";
+import { scopedSettingsTargetMember } from "./scopedSettings";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
 import { textDirection } from "../../textDirection";
 import { useEnvironments } from "../../state/environments";
@@ -41,6 +44,7 @@ import {
   useSettingsControlLock,
 } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
+import { SelectButton } from "../ui/select";
 
 const ACTION_SETTING_KEYS = ["defaultProjectScripts"] as const;
 

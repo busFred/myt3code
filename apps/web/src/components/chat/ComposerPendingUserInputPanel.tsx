@@ -2,10 +2,8 @@ import type { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { markdownFieldsDirection, markdownProseDirection, textDirection } from "~/textDirection";
 import { useGT } from "gt-react";
-import { CircleHelpIcon, Maximize2Icon } from "lucide-react";
 import {
   memo,
-  type ReactNode,
   use,
   useEffect,
   useEffectEvent,
@@ -13,21 +11,23 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
-import { BackgroundThreadContext } from "./backgroundThread";
-import { type PendingUserInput } from "../../session-logic";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
-import { derivePendingUserInputProgress } from "../../pendingUserInput";
-import { CheckboxMark } from "../ui/checkbox";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
-import { Kbd } from "../ui/kbd";
-import { ScrollArea } from "../ui/scroll-area";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { isInSideChatPane } from "~/lib/sideChatPane";
+import { CircleHelpIcon, Maximize2Icon } from "lucide-react";
+import { BackgroundThreadContext } from "./backgroundThread";
+import type { PendingUserInput } from "../../session-logic";
+import { derivePendingUserInputProgress } from "../../pendingUserInput";
+import { CheckboxMark } from "../ui/checkbox";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { Kbd } from "../ui/kbd";
 import { ComposerBanner } from "./ComposerBanner";
 import ChatMarkdown from "../ChatMarkdown";
+import { ScrollArea } from "../ui/scroll-area";
 import { answerBoxShortcutDigit } from "./answerBoxShortcutDigit";
 import { QuestionCardDialog } from "./QuestionCardDialog";
 import {

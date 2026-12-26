@@ -3,7 +3,7 @@ import {
   deriveLogicalProjectKeyFromSettings,
   type ProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { everywhereProjectKey } from "@t3tools/shared/everywhereSettings";
 
 const MOST_PER_MACHINE = 4;

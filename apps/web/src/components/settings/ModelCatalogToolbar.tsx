@@ -18,6 +18,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "../ui/menu";
+import { SelectButton } from "../ui/select";
 
 /**
  * Search, language filter, and sort for a list of downloadable models. Callers own the state, so

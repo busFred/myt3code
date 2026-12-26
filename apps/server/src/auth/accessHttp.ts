@@ -3,11 +3,13 @@ import {
   AuthSettingsWriteScope,
   AuthStandardClientScopes,
   DESKTOP_APP_SESSION_SUBJECTS,
+} from "@t3tools/contracts/auth";
+import {
   EnvironmentHttpApi,
   EnvironmentAuthenticatedPrincipal,
   EnvironmentPeerLinkFailedError,
-  type PeerLinkError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environmentHttp";
+import type { PeerLinkError } from "@t3tools/contracts/peerLink";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";

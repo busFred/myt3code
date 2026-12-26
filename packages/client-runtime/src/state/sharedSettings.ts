@@ -5,6 +5,7 @@ import type {
   ServerSettingsPatch,
 } from "@t3tools/contracts/settings";
 import { msg } from "gt-i18n";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ProjectGroup } from "./projectGrouping.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 

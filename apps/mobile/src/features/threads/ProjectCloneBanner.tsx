@@ -4,10 +4,10 @@ import {
   type ProjectCloneSubmodules,
 } from "@t3tools/contracts/projectClone";
 import { projectCloneProgressSummary } from "@t3tools/client-runtime/contract-labels";
-import { T, part, plural, useGT, useMessages, Var } from "gt-react-native";
+import { T, useGT, useMessages, Var, part, plural } from "gt-react-native";
+import { View, ScrollView } from "react-native";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
-
+import { Button } from "../../components/ui/Button";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { cn } from "../../lib/cn";
 import { AppText as Text } from "../../components/ui/AppText";
