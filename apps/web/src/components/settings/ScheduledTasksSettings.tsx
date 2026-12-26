@@ -107,6 +107,7 @@ import { providerInstanceEntriesFor } from "../../providerInstances";
 import { usePrimaryCloudLinkState } from "../../cloud/cloudLinkState";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { ScheduledRelativeLabel } from "./ScheduledRelativeLabel";
 import {
   useEnvironment,
@@ -1904,7 +1905,8 @@ function ScheduledTaskEditorForm({
     );
   };
 
-  const submit = async () => {
+  /** What saving sends for the form as it is now; null once it said why it can't. */
+  const buildInput = useStableCallback(() => {
     if (
       !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
       submissionPending.current ||
@@ -1914,7 +1916,7 @@ function ScheduledTaskEditorForm({
       tasksQuery.data === null ||
       automaticBaseRefLoading
     )
-      return;
+      return null;
     const selection = activeSelection;
     if (
       !draft.title.trim() ||
@@ -1923,7 +1925,7 @@ function ScheduledTaskEditorForm({
       selection === null
     ) {
       reportFailure(gt`Something is missing`, gt`Add a name, message, project and model.`);
-      return;
+      return null;
     }
     const sendWebhookSettings = cannotInheritWebhookSettings(
       task?.schedule.type,
@@ -1936,14 +1938,14 @@ function ScheduledTaskEditorForm({
       const parsedFilters = parseWebhookFilterDrafts(draft.filters, messages);
       if ("error" in parsedFilters) {
         reportFailure(gt`Invalid filter`, parsedFilters.error);
-        return;
+        return null;
       }
     }
     const schedule = scheduleFromDraft(draft, messages, sendWebhookSettings);
     if (schedule === null) {
       for (const error of scheduleDraftErrors(draft, messages))
         reportFailure(error.title, error.description);
-      return;
+      return null;
     }
     if (
       schedule.type === "webhook" &&
@@ -1953,25 +1955,25 @@ function ScheduledTaskEditorForm({
           !(liveTask?.schedule.type === "webhook" && liveTask.webhook?.hasSecret)))
     ) {
       reportFailure(gt`Signing secret is required`, gt`Enter the signature header and secret.`);
-      return;
+      return null;
     }
     if (
       schedule.type === "interval" &&
       (!Number.isSafeInteger(schedule.everyMs) || schedule.everyMs < MIN_SCHEDULED_TASK_INTERVAL_MS)
     ) {
       reportFailure(gt`Invalid interval`, gt`Enter an interval of at least one minute.`);
-      return;
+      return null;
     }
     if (schedule.type === "once" && !offersOnce) {
       reportFailure(
         gt`Once is not available here`,
         gt`This machine has an older T3 Code. Update it to run something once, or pick another time.`,
       );
-      return;
+      return null;
     }
     if (draft.workspaceMode === "existing_worktree" && !draft.existingWorktreePath.trim()) {
       reportFailure(gt`Which folder?`, gt`Enter the folder to run in.`);
-      return;
+      return null;
     }
     const workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy =
       draft.workspaceMode === "root"
@@ -2008,12 +2010,24 @@ function ScheduledTaskEditorForm({
         : {}),
       creationSource: "web",
     };
-    const conflicts = openConflicts(form);
-    if (conflicts.length > 0) {
+    return { input, conflicts: openConflicts(form) };
+  });
+
+  const submit = async () => {
+    let built = buildInput();
+    const confirmed = new Set<DraftPart>();
+    for (;;) {
+      if (built === null) return;
+      const conflicts = built.conflicts.filter((part) => !confirmed.has(part));
+      if (conflicts.length === 0) break;
       const parts = conflicts.map((part) => messages(DRAFT_PART_LABELS[part])).join(", ");
       const message = `${gt`Save your changes over newer ones?`}\n${gt`This task was changed somewhere else while you edited it: ${{ parts }}.`}`;
       if (!((await requestConfirmDialog(message)) ?? window.confirm(message))) return;
+      for (const part of conflicts) confirmed.add(part);
+      // The task can have changed again while the question was open.
+      built = buildInput();
     }
+    const { input } = built;
     // Lock before React renders, and keep successful creates locked until the form closes.
     submissionPending.current = true;
     setSaving(true);

@@ -332,6 +332,34 @@ describe("ScheduledTasksSettings", () => {
     expect(state.upsert.mock.lastCall?.[1].input).toHaveProperty("gateScript", null);
   });
 
+  it("takes a pause from another machine that came while it asked about a conflict", async () => {
+    setupEffortTask();
+    const registry = AtomRegistry.make();
+    using _registry = { [Symbol.dispose]: () => registry.dispose() };
+    const changeElsewhere = (fields: Partial<ScheduledTask>) =>
+      act(() => {
+        state.tasks = [{ ...state.tasks[0]!, ...fields }];
+        // The mocked list is read again whenever the form renders.
+        registry.set(state.providers, [...registry.get(state.providers)]);
+      });
+    await using _screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <ScheduledTasksSettings taskId={task.id} />
+        <ConfirmDialogHost />
+      </RegistryContext.Provider>,
+    );
+    await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Mine");
+    await changeElsewhere({ title: "Theirs" });
+    await page.getByRole("button", { name: "Save task" }).click();
+    await expect.element(page.getByText(/while you edited it: name\./)).toBeVisible();
+
+    await changeElsewhere({ enabled: false });
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+
+    await vi.waitFor(() => expect(state.upsert).toHaveBeenCalledTimes(1));
+    expect(state.upsert.mock.lastCall?.[1].input).toMatchObject({ title: "Mine", enabled: false });
+  });
+
   it("saves a changed effort and drops options when switching models", async () => {
     const selection = setupEffortTask();
     await using screen = await render(<ScheduledTasksSettings taskId={task.id} />);
