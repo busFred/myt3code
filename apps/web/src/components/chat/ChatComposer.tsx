@@ -947,7 +947,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the open question request so off-screen voice commits ignore requests resolved afterward
   useLayoutEffect(() => {
     if (!activeThreadId || !questionRequest) return;
-    trackPendingUserInputRequest(environmentId, activeThreadId, questionRequest.requestId);
+    trackPendingUserInputRequest(
+      environmentId,
+      activeThreadId,
+      questionRequest.requestId,
+      questionRequest.questions,
+    );
   }, [activeThreadId, environmentId, questionRequest]);
   // Publish eligibility before async captures can observe a question the UI has already closed.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the open question's attachment draft in the module tracker before async captures read it

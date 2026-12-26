@@ -468,11 +468,14 @@ grep -n 'opens it the next morning and remembers nothing' apps/server/src/mcp/to
 keeps a row in the chat with **Answer after all**, which opens it again with what was typed; one the
 agent stood still for is then answered by a message. Phones read a reopened question like a new one: it
 is a new request, whose id starts with the first one's, so a late answer to the closed one is refused.
+A typed answer is never lost: with its files it stays with its question over a restart, a dismissal, Stop
+and a failed session, and goes to the message box under its question when another device answered first.
 Expect passing tests, two uses of the button and the capability in the server:
 
 ```bash
 vp test run apps/server/src/orchestration-v2/runtimeLayer.test.ts -t 'dismisses a message-capable question'
 vp test run apps/web/src/components/chat/ComposerPendingUserInputPanel.navigation.browser.test.tsx -t 'opened again'
+vp test run apps/web/src/questionAttachments.test.ts apps/web/src/questionAnswers.browser.test.ts
 git grep -n '<DismissQuestionButton' -- apps/web/src/components/chat
 grep -n 'questionReopen: true' apps/server/src/environment/ServerEnvironment.ts
 ```

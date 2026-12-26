@@ -7,7 +7,7 @@ An agent asks in a card above the message box. There are two kinds:
 
 On web and desktop, close a card of the second kind with its arrow to write an ordinary message, and open it again when you want to answer. With several cards open, each has a row; a question the agent waits for comes first. A thread with an open card can't be settled until you answer or dismiss it.
 
-On web and desktop, **Dismiss** asks before it closes the question. A question that closed without an answer stays in the chat with **Answer after all**, which opens the card again with what you had typed. If the agent was waiting for it and has stopped since, your answer goes out as a message that quotes the question.
+On web and desktop, **Dismiss** asks before it closes the question. A question that closed without an answer stays in the chat with **Answer after all**, which opens the card again with what you had typed. That holds after a restart, after **Stop** and when the agent failed. If another device answered first, your unsent reply moves to the message box, under its question. If the agent was waiting for it and has stopped since, your answer goes out as a message that quotes the question.
 
 An agent that ends its reply with a question but shows no card is sent back once, so you hear of it. The thread shows a short note, and counts as finished only after that. Turn it off with **Settings → Sessions → Sending messages → Send agents back when they ask without a card**.
 

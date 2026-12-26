@@ -1,9 +1,7 @@
 import type { DesktopSaveWorkResult } from "@t3tools/contracts/desktopAppUpdate";
-
 import { flushComposerDrafts, useComposerDraftStore } from "./composerDraftStore";
 import { hostedServerMayWork } from "./hostedServers";
 import { isOwnWindowPage } from "./ownWindowPage";
-import { hasTypedQuestionAnswer } from "./questionAttachments";
 import { hasUnsavedEdits } from "./settingsWindow/unsavedEdits";
 import { hasActiveVoiceInputMatching } from "./speech/voiceInputSession";
 import { hasTypedText, startTypedTextWatch } from "./typedText";
@@ -41,7 +39,6 @@ export async function saveWork(): Promise<DesktopSaveWorkResult> {
   if (
     leaving.defaultPrevented ||
     hasUnsavedEdits() ||
-    hasTypedQuestionAnswer() ||
     hasActiveVoiceInputMatching(() => true) ||
     hasTypedText() ||
     holdsUnsentText()

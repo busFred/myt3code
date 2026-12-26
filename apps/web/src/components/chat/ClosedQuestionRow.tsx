@@ -2,22 +2,30 @@ import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2
 import { T, useGT } from "gt-react";
 import { CircleHelpIcon } from "lucide-react";
 import { useState } from "react";
-
+import { userInputDraftKey } from "@t3tools/client-runtime/state/thread-requests";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { usePendingUserInputAnswers } from "../../questionAnswers";
 
 type QuestionItem = Extract<OrchestrationV2TurnItem, { readonly type: "user_input_request" }>;
 
 /** A question that closed without an answer, and the way back to it. */
 export function ClosedQuestionRow({
+  environmentId,
   item,
   onReopen,
 }: {
+  readonly environmentId: EnvironmentId;
   readonly item: QuestionItem;
   readonly onReopen: ((requestId: QuestionItem["requestId"]) => Promise<unknown>) | null;
 }) {
   const gt = useGT();
   const [opening, setOpening] = useState(false);
+  const draftKey = userInputDraftKey(environmentId, item.threadId, item.requestId);
+  const keepsReply = usePendingUserInputAnswers((answers) =>
+    Object.values(answers[draftKey] ?? {}).some(({ customAnswer }) => customAnswer?.trim()),
+  );
   const hint =
     item.responseMode === "message"
       ? gt`Opens the question again. The agent gets your answer as a message.`
@@ -37,6 +45,12 @@ export function ClosedQuestionRow({
             ) : (
               <T>This question got no answer.</T>
             )}
+            {keepsReply && onReopen !== null ? (
+              <>
+                {" "}
+                <T>Your unsent reply is kept with it.</T>
+              </>
+            ) : null}
           </p>
         </div>
         {onReopen === null ? null : (

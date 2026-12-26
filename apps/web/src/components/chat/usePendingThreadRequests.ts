@@ -53,11 +53,14 @@ import {
   moveDraftAttachments,
   questionAttachmentDraftId,
   setQuestionAttachmentsAside,
-  usePendingUserInputAnswers,
-  usePendingUserInputQuestionIndex,
   useQuestionAttachmentPreparation,
   useSetAsideUserInputs,
+  trackSentAnswers,
 } from "../../questionAttachments";
+import {
+  usePendingUserInputAnswers,
+  usePendingUserInputQuestionIndex,
+} from "../../questionAnswers";
 import {
   derivePendingApprovals,
   derivePendingUserInputs,
@@ -521,6 +524,7 @@ export function usePendingThreadRequests(input: {
         return;
       }
       if (questionDrafts.some(({ target }) => notifyIfDraftWorkPending(target, m))) return;
+      const refused = trackSentAnswers(answerDraftKey, providerAnswers);
       const result = await respondToThreadUserInput({
         environmentId,
         input: {
@@ -533,6 +537,7 @@ export function usePendingThreadRequests(input: {
             : {}),
         },
       });
+      if (result._tag === "Failure") refused();
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         setThreadError(

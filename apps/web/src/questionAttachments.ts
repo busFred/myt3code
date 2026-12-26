@@ -1,7 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   setPendingUserInputCustomAnswer,
-  type PendingUserInputDraftAnswer,
   type PendingUserInputQuestion,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import {
@@ -9,12 +8,13 @@ import {
   pruneResolvedUserInputDrafts,
   resolvedQuestionDraftKeys,
   userInputDraftKey,
+  type ThreadRequestsResolved,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
-import type { ThreadContextRecord } from "@t3tools/contracts/composerContext";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { create } from "zustand";
+import { firstRequestId } from "@t3tools/contracts/orchestrationV2";
 import { movePendingKeys, pendingKeyOwners } from "./components/chat/pendingKeys";
 import {
   type ComposerThreadTarget,
@@ -35,12 +35,14 @@ import {
   threadContextsReferencedByAnswer,
 } from "./pendingUserInput";
 import { hasActiveVoiceInputMatching } from "./speech/voiceInputSession";
+import { readEnvironment } from "./state/environments";
+import {
+  questionTextsOf,
+  rememberQuestionTexts,
+  usePendingUserInputAnswers,
+  usePendingUserInputQuestionIndex,
+} from "./questionAnswers";
 
-/** Edited question answers, keyed by `userInputDraftKey`; suggested answers are not stored. */
-export const usePendingUserInputAnswers = create<
-  Record<string, Record<string, PendingUserInputDraftAnswer>>
->(() => ({}));
-export const usePendingUserInputQuestionIndex = create<Record<string, number>>(() => ({}));
 /** Open questions the user closed to write something else, keyed by `userInputDraftKey`. */
 export const useSetAsideUserInputs = create<Record<string, true>>(() => ({}));
 
@@ -52,17 +54,23 @@ export function trackPendingUserInputRequest(
   environmentId: EnvironmentId,
   threadId: ThreadId,
   requestId: RuntimeRequestId,
+  questions: ReadonlyArray<{ readonly id: string; readonly question: string }> = [],
 ): void {
-  trackedPendingUserInputRequests.add(userInputDraftKey(environmentId, threadId, requestId));
+  const key = userInputDraftKey(environmentId, threadId, requestId);
+  trackedPendingUserInputRequests.add(key);
+  rememberQuestionTexts(key, questions);
 }
 
-/** Whether an open question has an answer typed into it, which nothing saves until it is sent. */
-export const hasTypedQuestionAnswer = (): boolean =>
-  Object.entries(usePendingUserInputAnswers.getState()).some(
-    ([key, answers]) =>
-      trackedPendingUserInputRequests.has(key) &&
-      Object.values(answers).some(({ customAnswer }) => (customAnswer ?? "").trim() !== ""),
-  );
+/** Answers on their way to the server, by draft key, as they were sent. */
+const sentAnswers = new Map<string, Readonly<Record<string, unknown>>>();
+
+/** Call the result when the server refused them: another device's answer counts, not these. */
+export function trackSentAnswers(key: string, answers: Readonly<Record<string, unknown>>) {
+  sentAnswers.set(key, answers);
+  return () => {
+    if (sentAnswers.get(key) === answers) sentAnswers.delete(key);
+  };
+}
 
 function pruneResolvedTrackedPendingRequests(
   environmentId: EnvironmentId,
@@ -189,7 +197,7 @@ export function questionAttachmentDraftId(
   questionId: string,
 ): DraftId {
   return DraftId.make(
-    `${questionAttachmentDraftPrefix(environmentId, threadId)}${encodeURIComponent(JSON.stringify([requestId, questionId]))}`,
+    `${questionAttachmentDraftPrefix(environmentId, threadId)}${encodeURIComponent(JSON.stringify([firstRequestId(requestId), questionId]))}`,
   );
 }
 
@@ -370,118 +378,167 @@ export function setQuestionAttachmentsAside(
   return [...moveDraftAttachments(key, target), ...preparingIds];
 }
 
-/** Clears the thread's question attachment drafts for every request outside `pendingRequestIds`. */
-function pruneResolvedQuestionAttachmentDrafts(
-  environmentId: EnvironmentId,
-  threadId: ThreadId,
-  pendingRequestIds: ReadonlyArray<string>,
-): void {
-  const keys = new Set([
+/** Every place that holds something for a question's answer: its files, chips and pasted keys. */
+const questionDraftOwners = () =>
+  new Set([
     ...Object.keys(useComposerDraftStore.getState().draftsByThreadKey),
     ...Object.keys(useQuestionAttachmentPreparation.getState().counts),
     ...pendingKeyOwners(),
   ]);
-  const prefix = questionAttachmentDraftPrefix(environmentId, threadId);
-  for (const key of resolvedQuestionDraftKeys(keys, prefix, pendingRequestIds)) {
-    clearQuestionAttachmentDraft(DraftId.make(key));
-  }
-}
 
 /**
- * A question closed by Stop or a provider timeout never sent
- * the typed answers, so they move to the thread's own draft (not a queued-message
- * edit the composer may be showing) with the thread chips they reference and
- * every file or image attached to them.
+ * Moves unsent answers to the thread's own draft (not a queued-message edit the composer may be
+ * showing), each under its question, with the thread chips they reference and every file or image
+ * attached to them.
  */
-function returnUnsentAnswersToThreadDraft(
+function moveAnswersToThreadDraft(
   environmentId: EnvironmentId,
   threadId: ThreadId,
-  unansweredRequestIds: ReadonlyArray<RuntimeRequestId>,
+  requestId: RuntimeRequestId,
+  wasSent: (questionId: string, text: string) => boolean = () => false,
 ): void {
-  const answers = usePendingUserInputAnswers.getState();
-  const store = useComposerDraftStore.getState();
+  const requestKey = userInputDraftKey(environmentId, threadId, requestId);
+  const answers = usePendingUserInputAnswers.getState()[requestKey] ?? {};
+  const texts = questionTextsOf(requestKey);
   const target = scopeThreadRef(environmentId, threadId);
-  const currentPrompt = store.getComposerDraft(target)?.prompt ?? "";
-  let prompt = currentPrompt;
-  const threadContexts: ThreadContextRecord[] = [];
-  for (const requestId of unansweredRequestIds) {
-    const drafts = answers[userInputDraftKey(environmentId, threadId, requestId)] ?? {};
-    for (const [questionId, { customAnswer }] of Object.entries(drafts)) {
-      const nextPrompt = carryDisplacedCustomAnswerIntoPrompt(prompt, customAnswer);
-      if (nextPrompt === prompt) continue;
-      prompt = nextPrompt;
-      const questionDraft = store.getComposerDraft(
-        questionAttachmentDraftId(environmentId, threadId, requestId, questionId),
-      );
-      threadContexts.push(
-        ...threadContextsReferencedByAnswer(
-          customAnswer ?? "",
-          questionDraft?.threadContexts ?? [],
-        ),
-      );
-    }
-  }
-  if (prompt !== currentPrompt) {
-    store.setPrompt(target, prompt);
-    store.addThreadContexts(target, threadContexts, { appendReference: false });
-  }
-
-  const threadPrefix = questionAttachmentDraftPrefix(environmentId, threadId);
-  const preparingKeys = Object.keys(useQuestionAttachmentPreparation.getState().counts);
-  const keyOwners = [...pendingKeyOwners()];
-  const otherRequestKeys = new Set(
-    resolvedQuestionDraftKeys(
-      [...preparingKeys, ...keyOwners, ...Object.keys(store.draftsByThreadKey)],
-      threadPrefix,
-      unansweredRequestIds,
+  const owners = questionDraftOwners();
+  const prefix = questionAttachmentDraftPrefix(environmentId, threadId);
+  const others = new Set(resolvedQuestionDraftKeys(owners, prefix, [requestId]));
+  const own = [...owners].filter((key) => key.startsWith(prefix) && !others.has(key));
+  const questionOf = new Map(
+    [...new Set([...Object.keys(texts), ...Object.keys(answers)])].map(
+      (questionId) =>
+        [
+          questionAttachmentDraftId(environmentId, threadId, requestId, questionId),
+          questionId,
+        ] as const,
     ),
   );
-  const wasUnanswered = (key: string) => key.startsWith(threadPrefix) && !otherRequestKeys.has(key);
-  for (const key of keyOwners.filter(wasUnanswered)) movePendingKeys(key, scopedThreadKey(target));
-  for (const key of preparingKeys.filter(wasUnanswered)) {
-    movePreparingComposerImagesToThread(key, target);
+  for (const key of own) {
+    if (!questionOf.has(DraftId.make(key))) questionOf.set(DraftId.make(key), "");
   }
-  const questionDrafts = Object.entries(store.draftsByThreadKey).filter(([key]) =>
-    wasUnanswered(key),
-  );
-  const images = questionDrafts.flatMap(([, draft]) => draft.images);
-  const files = questionDrafts.flatMap(([, draft]) => draft.files);
-  if (images.length === 0 && files.length === 0) return;
-  store.addImages(target, images);
-  store.addFiles(target, files);
-  const moved = useComposerDraftStore.getState().getComposerDraft(target);
-  const movedIds = new Set([...(moved?.images ?? []), ...(moved?.files ?? [])].map(({ id }) => id));
-  // Only a mounted composer re-serializes images, so carry their saved copies for a reload.
-  void store.appendPersistedAttachments(
-    target,
-    images,
-    questionDrafts.flatMap(([, draft]) => draft.persistedAttachments),
-  );
-  for (const [key] of questionDrafts) clearQuestionAttachmentDraft(DraftId.make(key), movedIds);
+  for (const [key, questionId] of questionOf) {
+    const store = useComposerDraftStore.getState();
+    const draft = store.getComposerDraft(key);
+    const typed = answers[questionId]?.customAnswer?.trim() ?? "";
+    const customAnswer = wasSent(questionId, typed) ? "" : typed;
+    const attachments = countDraftAttachments(key);
+    if (customAnswer !== "" || attachments > 0) {
+      const question = texts[questionId]?.trim().replaceAll("\n", "\n> ");
+      const text = [question ? `> ${question}` : "", customAnswer].filter(Boolean).join("\n\n");
+      const prompt = store.getComposerDraft(target)?.prompt ?? "";
+      store.setPrompt(target, carryDisplacedCustomAnswerIntoPrompt(prompt, text));
+      store.addThreadContexts(
+        target,
+        threadContextsReferencedByAnswer(customAnswer, draft?.threadContexts ?? []),
+        { appendReference: false },
+      );
+    }
+    movePendingKeys(key, scopedThreadKey(target));
+    movePreparingComposerImagesToThread(key, target);
+    moveDraftAttachments(key, target);
+  }
 }
 
-// Resolution can come from anywhere: another device, an interrupt, the turn
-// ending, or a reload over drafts for requests resolved meanwhile. One listener,
-// so unsent answers and their chips are read before their drafts are pruned.
+/** Read once for a thread, which can have many answered questions and seldom a draft for one. */
+function questionsWithDrafts(environmentId: EnvironmentId, threadId: ThreadId) {
+  const prefix = questionAttachmentDraftPrefix(environmentId, threadId);
+  const owners = [...questionDraftOwners()].filter((key) => key.startsWith(prefix));
+  return (requestId: RuntimeRequestId) => {
+    const key = userInputDraftKey(environmentId, threadId, requestId);
+    return (
+      key in usePendingUserInputAnswers.getState() ||
+      key in usePendingUserInputQuestionIndex.getState() ||
+      sentAnswers.has(key) ||
+      resolvedQuestionDraftKeys(owners, prefix, [requestId]).length < owners.length
+    );
+  };
+}
+
+function forgetQuestion(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+): void {
+  const requestKey = userInputDraftKey(environmentId, threadId, requestId);
+  const without = <A>(entries: Record<string, A>) => {
+    if (!(requestKey in entries)) return entries;
+    const { [requestKey]: _forgotten, ...rest } = entries;
+    return rest;
+  };
+  usePendingUserInputAnswers.setState(without, true);
+  usePendingUserInputQuestionIndex.setState(without, true);
+  sentAnswers.delete(requestKey);
+  const owners = questionDraftOwners();
+  const prefix = questionAttachmentDraftPrefix(environmentId, threadId);
+  const others = new Set(resolvedQuestionDraftKeys(owners, prefix, [requestId]));
+  for (const key of owners) {
+    if (key.startsWith(prefix) && !others.has(key)) clearQuestionAttachmentDraft(DraftId.make(key));
+  }
+}
+
+const answerTexts = (answer: unknown): ReadonlyArray<string> =>
+  typeof answer === "string"
+    ? [answer.trim()]
+    : Array.isArray(answer)
+      ? answer.flatMap(answerTexts)
+      : typeof answer === "object" && answer !== null && "answers" in answer
+        ? answerTexts(answer.answers)
+        : [];
+
+const sameAnswers = (sent: Readonly<Record<string, unknown>>, stored: unknown) => {
+  const other = (stored ?? {}) as Readonly<Record<string, unknown>>;
+  return [...new Set([...Object.keys(sent), ...Object.keys(other)])].every(
+    (id) => JSON.stringify(answerTexts(sent[id])) === JSON.stringify(answerTexts(other[id])),
+  );
+};
+
+/** Keeps a reply that is not the one the server has: another device or window answered first. */
+function settleAnsweredQuestion(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  requestId: RuntimeRequestId,
+  answers: ThreadRequestsResolved["answersByRequestId"] extends ReadonlyMap<unknown, infer A>
+    ? A
+    : never,
+): void {
+  const requestKey = userInputDraftKey(environmentId, threadId, requestId);
+  const sent = sentAnswers.get(requestKey);
+  if (sent === undefined || !sameAnswers(sent, answers)) {
+    const stored: Readonly<Record<string, unknown>> = answers ?? {};
+    moveAnswersToThreadDraft(environmentId, threadId, requestId, (questionId, text) =>
+      answerTexts(stored[questionId]).includes(text),
+    );
+  }
+  forgetQuestion(environmentId, threadId, requestId);
+}
+
+/** False only when it is known: a machine that is still connecting has not said. */
+const canOpenAgain = (environmentId: EnvironmentId) => {
+  const config = readEnvironment(environmentId)?.serverConfig;
+  return config == null || config.environment.capabilities.questionReopen === true;
+};
+
+// Resolution can come from anywhere: another device, an interrupt, the turn ending, or a reload over
+// drafts for requests resolved meanwhile. What was typed stays with a question that can be opened
+// again; a thread that is only partly loaded can miss older questions, so those keep theirs too.
 onThreadRequestsResolved((event) => {
-  const { environmentId, threadId, pendingRequestIds } = event;
-  const dismissed = new Set(event.dismissedRequestIds);
-  const unansweredRequestIds = event.unansweredRequestIds.filter((id) => !dismissed.has(id));
-  const reopenableIds = [...pendingRequestIds, ...event.dismissedRequestIds];
+  const { environmentId, threadId, pendingRequestIds, unansweredRequestIds } = event;
   pruneResolvedTrackedPendingRequests(environmentId, threadId, pendingRequestIds);
-  returnUnsentAnswersToThreadDraft(environmentId, threadId, unansweredRequestIds);
-  usePendingUserInputAnswers.setState(
-    (existing) => pruneResolvedUserInputDrafts(existing, environmentId, threadId, reopenableIds),
-    true,
-  );
-  usePendingUserInputQuestionIndex.setState(
-    (existing) => pruneResolvedUserInputDrafts(existing, environmentId, threadId, reopenableIds),
-    true,
-  );
+  if (!canOpenAgain(environmentId)) {
+    for (const requestId of unansweredRequestIds) {
+      moveAnswersToThreadDraft(environmentId, threadId, requestId);
+      forgetQuestion(environmentId, threadId, requestId);
+    }
+  }
+  const holdsDraft = questionsWithDrafts(environmentId, threadId);
+  for (const [requestId, answers] of event.answersByRequestId) {
+    if (!holdsDraft(requestId)) continue;
+    settleAnsweredQuestion(environmentId, threadId, requestId, answers);
+  }
   useSetAsideUserInputs.setState(
     (existing) =>
       pruneResolvedUserInputDrafts(existing, environmentId, threadId, pendingRequestIds),
     true,
   );
-  pruneResolvedQuestionAttachmentDrafts(environmentId, threadId, reopenableIds);
 });

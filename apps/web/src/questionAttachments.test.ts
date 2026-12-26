@@ -13,13 +13,13 @@ import {
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 import { beforeEach, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import {
   addPreparingComposerImages,
   cancelPreparingComposerImages,
   countPreparingComposerImages,
 } from "./components/chat/preparingComposerImages";
 import { DraftId, queuedRunEditDraftId, useComposerDraftStore } from "./composerDraftStore";
-import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { threadContextReference } from "./lib/composerContextRecords";
 import {
   createPendingUserInputVoicePersistentDraft,
@@ -29,10 +29,10 @@ import {
   holdQuestionAttachmentPreparation,
   setQuestionAttachmentsAside,
   trackPendingUserInputRequest,
-  usePendingUserInputAnswers,
-  usePendingUserInputQuestionIndex,
   useQuestionAttachmentPreparation,
+  trackSentAnswers,
 } from "./questionAttachments";
+import { usePendingUserInputAnswers, usePendingUserInputQuestionIndex } from "./questionAnswers";
 
 const release = vi.hoisted(() => vi.fn());
 vi.mock("./lib/attachmentUploadQueue", () => ({ releaseDraftAttachments: release }));
@@ -197,68 +197,109 @@ it("clears attachment drafts for requests the thread resolved, wherever they wer
   expect(usePendingUserInputAnswers.getState()).toEqual({});
 });
 
-// Stop cancels an open question; a provider timeout expires it. Neither sends the answer.
-it.each(["cancelled"] as const)(
-  "returns typed answers and their thread chips to the thread draft when a question is %s",
+it.each(["cancelled", "expired"] as const)(
+  "keeps a typed answer with its question when that is %s, for when it is opened again",
   (status) => {
-    const store = useComposerDraftStore.getState();
-    const request = RuntimeRequestId.make("stopped");
-    const reference = threadContextRecord(
-      { environmentId, threadId: ThreadId.make("reference-thread") },
-      "Reference work",
-    );
-    const answer = `Purple, like ${formatInlineContextReference(threadContextReference(reference))}`;
-    store.setPrompt({ environmentId, threadId }, "Earlier draft");
-    const questionDraft = questionAttachmentDraftId(environmentId, threadId, request, "first");
-    store.setThreadContexts(questionDraft, [reference]);
-    store.addFiles(questionDraft, [
-      {
-        type: "file",
-        id: "notes",
-        name: "notes.txt",
-        mimeType: "text/plain",
-        sizeBytes: 5,
-        file: new File(["notes"], "notes.txt", { type: "text/plain" }),
-      },
-    ]);
-    const photo = {
-      type: "image" as const,
-      id: "photo",
-      name: "photo.png",
-      mimeType: "image/png",
-      sizeBytes: 5,
-      previewUrl: "blob:photo",
-      file: new File(["photo"], "photo.png", { type: "image/png" }),
-    };
-    store.addImages(questionDraft, [photo]);
-    const savedPhoto = {
-      id: "photo",
-      name: "photo.png",
-      mimeType: "image/png",
-      sizeBytes: 5,
-      dataUrl: "data:image/png;base64,cGhvdG8=",
-    };
-    void store.syncPersistedAttachments(questionDraft, [savedPhoto]);
-    usePendingUserInputAnswers.setState({
-      [userInputDraftKey(environmentId, threadId, request)]: {
-        first: { customAnswer: answer },
-        second: { customAnswer: "  " },
-        third: { customAnswer: "Also this" },
-      },
-    });
+    const request = RuntimeRequestId.make("closed");
+    const key = userInputDraftKey(environmentId, threadId, request);
+    usePendingUserInputAnswers.setState({ [key]: { first: { customAnswer: "Half" } } });
 
     makeThreadRequestsResolvedAnnouncer(environmentId, threadId)([{ id: request, status }]);
 
-    expect(store.getComposerDraft({ environmentId, threadId })).toMatchObject({
-      prompt: `Earlier draft\n\n${answer}\n\nAlso this`,
-      threadContexts: [reference],
-      files: [expect.objectContaining({ name: "notes.txt" })],
-      images: [expect.objectContaining({ id: "photo" })],
-      persistedAttachments: [savedPhoto],
-    });
-    expect(usePendingUserInputAnswers.getState()).toEqual({});
+    expect(usePendingUserInputAnswers.getState()[key]?.first?.customAnswer).toBe("Half");
+    expect(useComposerDraftStore.getState().getComposerDraft({ environmentId, threadId })).toBe(
+      null,
+    );
   },
 );
+
+it("drops an answer once the server has it, though it was sent in other words", () => {
+  const key = userInputDraftKey(environmentId, threadId, requestId);
+  usePendingUserInputAnswers.setState({ [key]: { first: { customAnswer: "See @thread" } } });
+  trackSentAnswers(key, { first: "See [thread](t3://thread)" });
+
+  makeThreadRequestsResolvedAnnouncer(
+    environmentId,
+    threadId,
+  )([
+    {
+      id: RuntimeRequestId.make(requestId),
+      status: "resolved",
+      answers: { first: "See [thread](t3://thread)" },
+    },
+  ]);
+
+  expect(usePendingUserInputAnswers.getState()).toEqual({});
+  expect(useComposerDraftStore.getState().getComposerDraft({ environmentId, threadId })).toBe(null);
+});
+
+it("moves an unsent reply with its question to the thread draft when another device answered first", () => {
+  const store = useComposerDraftStore.getState();
+  const request = RuntimeRequestId.make("stopped");
+  const reference = threadContextRecord(
+    { environmentId, threadId: ThreadId.make("reference-thread") },
+    "Reference work",
+  );
+  const answer = `Purple, like ${formatInlineContextReference(threadContextReference(reference))}`;
+  store.setPrompt({ environmentId, threadId }, "Earlier draft");
+  const questionDraft = questionAttachmentDraftId(environmentId, threadId, request, "first");
+  store.setThreadContexts(questionDraft, [reference]);
+  store.addFiles(questionDraft, [
+    {
+      type: "file",
+      id: "notes",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      sizeBytes: 5,
+      file: new File(["notes"], "notes.txt", { type: "text/plain" }),
+    },
+  ]);
+  const photo = {
+    type: "image" as const,
+    id: "photo",
+    name: "photo.png",
+    mimeType: "image/png",
+    sizeBytes: 5,
+    previewUrl: "blob:photo",
+    file: new File(["photo"], "photo.png", { type: "image/png" }),
+  };
+  store.addImages(questionDraft, [photo]);
+  const savedPhoto = {
+    id: "photo",
+    name: "photo.png",
+    mimeType: "image/png",
+    sizeBytes: 5,
+    dataUrl: "data:image/png;base64,cGhvdG8=",
+  };
+  void store.syncPersistedAttachments(questionDraft, [savedPhoto]);
+  usePendingUserInputAnswers.setState({
+    [userInputDraftKey(environmentId, threadId, request)]: {
+      first: { customAnswer: answer },
+      second: { customAnswer: "  " },
+      third: { customAnswer: "Also this" },
+    },
+  });
+
+  trackPendingUserInputRequest(environmentId, threadId, request, [
+    { id: "first", question: "Which color?" },
+    { id: "third", question: "Anything else?" },
+  ]);
+  trackSentAnswers(userInputDraftKey(environmentId, threadId, request), { first: answer });
+
+  makeThreadRequestsResolvedAnnouncer(
+    environmentId,
+    threadId,
+  )([{ id: request, status: "resolved", answers: { first: "Red", second: "Yes" } }]);
+
+  expect(store.getComposerDraft({ environmentId, threadId })).toMatchObject({
+    prompt: `Earlier draft\n\n> Which color?\n\n${answer}\n\n> Anything else?\n\nAlso this`,
+    threadContexts: [reference],
+    files: [expect.objectContaining({ name: "notes.txt" })],
+    images: [expect.objectContaining({ id: "photo" })],
+    persistedAttachments: [savedPhoto],
+  });
+  expect(usePendingUserInputAnswers.getState()).toEqual({});
+});
 
 it("persists question voice drafts while pending and stops writing once resolved", () => {
   const request = RuntimeRequestId.make("voice-question");
