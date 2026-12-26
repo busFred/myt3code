@@ -56,7 +56,8 @@ jobs:
   # what it reads, from the triggering commit.
   preflight:
     name: Preflight
-    if: (github.repository == 'pingdotgg/t3code' || github.repository == 'busFred/myt3code') && (github.event_name != 'schedule' || vars.PAUSE_NIGHTLY != 'true')
+    # busFred/myt3code has stable releases only: nothing scheduled, and no nightly by hand.
+    if: (github.repository == 'pingdotgg/t3code' && (github.event_name != 'schedule' || vars.PAUSE_NIGHTLY != 'true')) || (github.repository == 'busFred/myt3code' && github.event_name != 'schedule' && inputs.channel != 'nightly')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
