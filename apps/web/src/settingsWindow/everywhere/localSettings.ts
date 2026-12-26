@@ -41,6 +41,23 @@ const storageKey = (key: string) => (listener: () => void) =>
   subscribeLocalStorageKey(key, listener);
 const isCloseWindowBehavior = Schema.is(DesktopCloseWindowBehaviorSchema);
 
+const savedByAppListeners = new Set<() => void>();
+let stopHearingApp: (() => void) | undefined;
+
+/** Every row of the window listens, and the desktop app hears them as one. */
+function subscribeSavedByApp(listener: () => void): () => void {
+  savedByAppListeners.add(listener);
+  stopHearingApp ??= window.desktopBridge?.onClientSettingsSaved?.(() => {
+    for (const hear of savedByAppListeners) hear();
+  });
+  return () => {
+    savedByAppListeners.delete(listener);
+    if (savedByAppListeners.size > 0) return;
+    stopHearingApp?.();
+    stopHearingApp = undefined;
+  };
+}
+
 const LOCAL_SETTINGS = {
   theme: {
     read: () => shareableLocalSettings.theme.read() as Json,
@@ -120,10 +137,7 @@ const LOCAL_SETTINGS = {
       });
     },
     subscribe: (listener) => {
-      const stops = [
-        subscribeClientSettings(listener),
-        window.desktopBridge?.onClientSettingsSaved?.(listener),
-      ];
+      const stops = [subscribeClientSettings(listener), subscribeSavedByApp(listener)];
       return () => {
         for (const stop of stops) stop?.();
       };
