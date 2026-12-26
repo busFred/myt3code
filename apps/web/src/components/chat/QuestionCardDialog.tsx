@@ -107,7 +107,7 @@ export function QuestionCardDialog({
                     "flex shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                     index === questionIndex
                       ? "border-primary font-semibold text-foreground"
-                      : "border-transparent text-muted-foreground hover:text-foreground",
+                      : "border-transparent forced-colors:border-b-0 forced-colors:pb-0.5 text-muted-foreground hover:text-foreground",
                   )}
                   onClick={() => onShowQuestion(index)}
                 >

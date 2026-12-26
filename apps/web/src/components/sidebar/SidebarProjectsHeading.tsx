@@ -68,7 +68,7 @@ export function SidebarProjectsHeading(props: {
           "flex h-full shrink-0 cursor-pointer items-center border-b-2 px-0.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           selected
             ? "border-primary font-semibold text-sidebar-foreground"
-            : "border-transparent font-medium text-sidebar-muted-foreground hover:text-sidebar-foreground",
+            : "border-transparent font-medium forced-colors:border-b-0 forced-colors:pb-0.5 text-sidebar-muted-foreground hover:text-sidebar-foreground",
         )}
       >
         {content}
