@@ -9,7 +9,6 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { XIcon } from "lucide-react";
 import { useState } from "react";
-
 import { ProjectFavicon } from "../components/ProjectFavicon";
 import { Button } from "../components/ui/button";
 import { Checkbox } from "../components/ui/checkbox";
@@ -33,6 +32,7 @@ import { SessionPicker } from "./SessionPicker";
 import { checkRoom } from "./threadMenu";
 import type { Workspace, WorkspaceId } from "./types";
 import { useSidebarWorkspaceProjects } from "./useWorkspaceProjects";
+import { workspaceNameField } from "./workspaceName.logic";
 
 const NO_PROJECTS = { projects: [] };
 
@@ -64,8 +64,8 @@ export function WorkspaceDialog({
   const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
   const [added, setAdded] = useState(initialThreads);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  // Empty follows the ticked projects.
-  const [typedName, setTypedName] = useState(workspace?.name ?? "");
+  // Null until the user types: until then the field shows the suggestion.
+  const [typedName, setTypedName] = useState(workspace?.name ?? null);
 
   const order = [...changed.keys()];
   const changeOf = (row: ProjectRow<SidebarProjectSnapshot>) =>
@@ -105,7 +105,8 @@ export function WorkspaceDialog({
   const firstSession = sessions.flatMap((key) => threadByKey.get(key)?.title ?? [])[0];
   const suggestedName =
     projectNames.length > 0 ? projectNames.join(" + ") : (firstSession ?? "").slice(0, 200);
-  const name = typedName.trim() || suggestedName;
+  const nameField = workspaceNameField(typedName, suggestedName);
+  const name = nameField.saved;
 
   const toggle = (row: ProjectRow<SidebarProjectSnapshot>) => {
     const ticked = !isTicked(row);
@@ -191,8 +192,8 @@ export function WorkspaceDialog({
                 autoFocus
                 autoComplete="off"
                 maxLength={200}
-                placeholder={gt`Tick projects, or type a name`}
-                value={typedName === "" ? suggestedName : typedName}
+                placeholder={nameField.placeholder || gt`Tick projects, or type a name`}
+                value={nameField.value}
                 onChange={(event) => setTypedName(event.currentTarget.value)}
               />
             </label>
