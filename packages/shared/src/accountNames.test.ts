@@ -91,3 +91,43 @@ it("shows the name an account has on its machine before the one from everywhere"
   expect(shown(on("Codex"), names)).toEqual([["a@example.com", "Shared"]]);
   expect(shown(on("Mine"), names)).toEqual([["a@example.com", "Mine"]]);
 });
+
+it("keeps a hub's new name after the machine that knew its workspace is gone", () => {
+  const machine = (workspaceId: string) =>
+    [
+      EnvironmentId.make(workspaceId),
+      {
+        entry: { target: { label: workspaceId } },
+        serverConfig: {
+          providers: [
+            {
+              driver: codex,
+              instanceId: ProviderInstanceId.make("codex"),
+              displayName: "Codex",
+              enabled: true,
+              installed: true,
+              auth: { status: "authenticated", email: a.email, workspaceId },
+              usageLimits,
+            } as unknown as ServerProvider,
+          ],
+        },
+      },
+    ] as const;
+  type Presentation = LimitPresentations extends ReadonlyMap<infer K, infer V> ? [K, V] : never;
+  const alone: LimitPresentations = new Map([hub("one", [a])]);
+  const together: LimitPresentations = new Map<Presentation[0], Presentation[1]>([
+    hub("one", [a]),
+    machine("team"),
+  ]);
+  const old = setAccountName({}, collectLimitAccounts(alone)[0]!.naming!, "Old", now);
+  for (const before of [old, {}]) {
+    const [row, ...others] = collectLimitAccounts(together, before);
+    expect(others).toEqual([]);
+    const names = setAccountName(before, row!.naming!, "New", now + 1);
+    expect(shown(alone, names)).toEqual([["a@example.com", "New"]]);
+  }
+  // A workspace of its own does not name the login, which others can use too.
+  const [own] = collectLimitAccounts(new Map([machine("team")]));
+  const names = setAccountName({}, own!.naming!, "Team", now);
+  expect(shown(new Map([machine("other")]), names)).toEqual([["a@example.com", "Codex"]]);
+});
