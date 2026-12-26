@@ -111,8 +111,8 @@ async function openApp(
 const chat = `/${ENVIRONMENT_ID}/save-second`;
 const named = (name: string) => page.getByRole("textbox", { name });
 
-it("is ready to restart after a day of ordinary work", async () => {
-  const { app, open } = await openApp(chat);
+it("is ready to restart after ordinary work in the chat and the session list", async () => {
+  const { app } = await openApp(chat);
   await using _app = app;
   const composer = page.getByTestId("composer-editor");
 
@@ -132,6 +132,11 @@ it("is ready to restart after a day of ordinary work", async () => {
 
   await userEvent.type(page.getByRole("combobox", { name: "Search threads" }), "first");
   expect(await saveWork()).toBe("saved");
+});
+
+it("is ready to restart after settings were changed and lists searched", async () => {
+  const { app, open } = await openApp(chat);
+  await using _app = app;
 
   await open("/settings-window/git-projects");
   await userEvent.type(named("Add project base directory"), "/work{Enter}");
