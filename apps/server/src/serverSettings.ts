@@ -1414,10 +1414,11 @@ const make = Effect.gen(function* () {
     ) {
       const stripped = {
         ...(stripDefaultServerSettings(settings, managed.defaults) as object | undefined),
-        // Upstream reads this file too, and has another default: a choice has to be there in words.
-        ...(settings.telemetryTierUpdatedAt === undefined
-          ? {}
-          : { telemetryTier: settings.telemetryTier }),
+        // Upstream reads this file too, and has another default, so the level is there in words. A
+        // policy's default stays out, unless the user chose the same.
+        ...(managed.keepStored === undefined || settings.telemetryTierUpdatedAt !== undefined
+          ? { telemetryTier: settings.telemetryTier }
+          : {}),
       };
       const sparseSettings =
         managed.keepStored === undefined
