@@ -207,7 +207,7 @@ function AccountName({ line, now }: { readonly line: LimitLine; readonly now: nu
   };
   return (
     <span
-      className="group/account flex min-w-0 items-center gap-1.5"
+      className="flex min-w-0 items-center gap-1.5"
       onContextMenu={(event) => void openMenu(event)}
     >
       <PreviewCard>
@@ -231,11 +231,9 @@ function AccountName({ line, now }: { readonly line: LimitLine; readonly now: nu
           )}
         </PreviewCardPopup>
       </PreviewCard>
-      {/* Takes no room until the line is pointed at or the keyboard is in it. */}
       <Button
         size="icon-micro"
         variant="ghost-muted"
-        className="not-group-hover/account:not-group-focus-within/account:sr-only pointer-coarse:not-sr-only"
         aria-label={gt`Rename ${{ account: rename.named || rename.standard }}`}
         onClick={() => setEditing(true)}
       >
