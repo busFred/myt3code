@@ -136,8 +136,8 @@ it("saves only what changed, and leaves a project alone that is not listed here"
   const paper = project("paper");
   expect(projectChanges(workspace, [group(app, true), group(paper, false)], label)).toEqual([]);
   expect(projectChanges(workspace, [group(app, false), group(paper, true)], label)).toMatchObject([
-    { kind: "removeProject", key: "folder/app" },
     { kind: "addProject", project: { key: "folder/paper" } },
+    { kind: "removeProject", key: "folder/app" },
   ]);
   const pushed = project("app", { repository: "github.com/me/app" });
   expect(projectChanges(workspace, [group(pushed, true)], label)).toMatchObject([
@@ -166,4 +166,31 @@ it("keeps a copy on a machine that is off when the copy here changes its key", (
   };
   expect(workspaceHasProject(saved, elsewhere)).toBe(true);
   expect(projectChanges(saved, [lost], label)).toEqual([]);
+});
+
+it("handles two copies that became two projects as two, whatever comes first", () => {
+  const app = project("app", { repository: "github.com/me/app" });
+  const fork = project("fork", { on: PGX, repository: "github.com/me/app" });
+  const workspace = { projects: workspaceProjectsOf("app", [app, fork], label) };
+  const moved = project("fork", { on: PGX, repository: "github.com/you/app" });
+  const rows = (ticked: { app: boolean; fork: boolean }) => [
+    { name: "app", projects: [app], ticked: ticked.app },
+    { name: "fork", projects: [moved], ticked: ticked.fork },
+  ];
+  const keysAfter = (changes: ReturnType<typeof projectChanges>) =>
+    changes.map((change) =>
+      change.kind === "addProject"
+        ? [change.project.key, ...change.project.copies.map(({ projectId }) => projectId)]
+        : change,
+    );
+
+  for (const order of [rows, (ticked: Parameters<typeof rows>[0]) => rows(ticked).toReversed()]) {
+    expect(keysAfter(projectChanges(workspace, order({ app: false, fork: true }), label))).toEqual([
+      ["github.com/you/app", "fork"],
+      { kind: "removeProject", key: "github.com/me/app" },
+    ]);
+    expect(keysAfter(projectChanges(workspace, order({ app: true, fork: false }), label))).toEqual([
+      ["github.com/me/app", "app"],
+    ]);
+  }
 });

@@ -12,10 +12,11 @@ import type { Workspace, WorkspaceChange, WorkspaceProject } from "./types";
 
 type Thread = Pick<EnvironmentThreadShell, "environmentId" | "id" | "projectId" | "lineage">;
 
+const isSameCopy = (copy: WorkspaceProject["copies"][number], project: Project) =>
+  copy.machine === project.environmentId && copy.projectId === project.id;
+
 const isCopy = (entry: WorkspaceProject, project: Project) =>
-  entry.copies.some(
-    ({ machine, projectId }) => machine === project.environmentId && projectId === project.id,
-  );
+  entry.copies.some((copy) => isSameCopy(copy, project));
 
 /**
  * A folder that gets a remote, or a renamed repository, changes its key; then the machine and
@@ -191,52 +192,63 @@ export interface ListedProjectGroup {
 }
 
 /**
- * What saving the edit dialog changes. A project nobody can see here is in no group, so it stays.
- * One that stays ticked is written again only when its key changed or a copy of it is new.
+ * What saving the edit dialog changes, at most one change for each key: copies of one entry can
+ * stand in two rows, once one of them has a repository of its own. A project nobody can see here is
+ * in no group, so it stays.
  */
 export function projectChanges(
   workspace: Pick<Workspace, "projects">,
   groups: ReadonlyArray<ListedProjectGroup & { readonly ticked: boolean }>,
   machineLabel: (machine: EnvironmentId) => string | null | undefined,
 ): ReadonlyArray<WorkspaceChange> {
-  return groups.flatMap((group): ReadonlyArray<WorkspaceChange> => {
-    const held = entriesOfProjects(workspace, group.projects);
-    if (!group.ticked) {
-      return [...held, ...(group.away ?? [])].map(({ key }) => ({ kind: "removeProject", key }));
-    }
-    const now = workspaceProjectsOf(group.name, group.projects, machineLabel);
-    const outdated = held.filter(({ key }) => now.every((entry) => entry.key !== key));
-    const written = now.flatMap((entry): ReadonlyArray<WorkspaceChange> => {
-      const known = held.find(({ key }) => key === entry.key);
-      const isKnown = (copy: WorkspaceProject["copies"][number]) =>
-        known?.copies.some(
+  const isCopyListed = (copy: WorkspaceProject["copies"][number]) =>
+    groups.some(({ projects }) => projects.some((project) => isSameCopy(copy, project)));
+  const wanted = groups
+    .filter(({ ticked }) => ticked)
+    .flatMap(({ name, projects }) => workspaceProjectsOf(name, projects, machineLabel));
+  const written = wanted.flatMap((entry): ReadonlyArray<WorkspaceChange> => {
+    const known = workspace.projects.find(({ key }) => key === entry.key);
+    const isNow = (copy: WorkspaceProject["copies"][number]) =>
+      entry.copies.some(
+        ({ machine, projectId }) => machine === copy.machine && projectId === copy.projectId,
+      );
+    // A listed copy under another key now belongs there; one nobody can see stays.
+    const others = (known?.copies ?? []).filter((copy) => !isNow(copy) && !isCopyListed(copy));
+    const copies = [...entry.copies, ...others];
+    const isKnown =
+      known !== undefined &&
+      known.name === entry.name &&
+      known.copies.length === copies.length &&
+      entry.copies.every((copy) =>
+        known.copies.some(
           ({ machine, projectId }) => machine === copy.machine && projectId === copy.projectId,
-        ) === true;
-      if (known !== undefined && known.name === entry.name && entry.copies.every(isKnown)) {
-        return [];
-      }
-      const others = (known?.copies ?? []).filter((copy) =>
-        entry.copies.every(
-          ({ machine, projectId }) => machine !== copy.machine || projectId !== copy.projectId,
         ),
       );
-      return [{ kind: "addProject", project: { ...entry, copies: [...entry.copies, ...others] } }];
-    });
-    // A copy nobody can see now, such as one on a machine that is off, stays under the old key.
-    const isListed = (copy: WorkspaceProject["copies"][number]) =>
-      group.projects.some(
-        ({ environmentId, id }) => environmentId === copy.machine && id === copy.projectId,
-      );
-    return [
-      ...written,
-      ...outdated.map((entry): WorkspaceChange => {
-        const copies = entry.copies.filter((copy) => !isListed(copy));
-        return copies.length === 0
-          ? { kind: "removeProject", key: entry.key }
-          : { kind: "addProject", project: { ...entry, copies } };
-      }),
-    ];
+    return isKnown ? [] : [{ kind: "addProject", project: { ...entry, copies } }];
   });
+  const outdated = workspace.projects.flatMap((entry): ReadonlyArray<WorkspaceChange> => {
+    if (wanted.some(({ key }) => key === entry.key)) return [];
+    const touching = groups.filter(
+      ({ projects, away, ticked }) =>
+        projects.some((project) => isProject(entry, project)) ||
+        (!ticked && away?.some(({ key }) => key === entry.key) === true),
+    );
+    if (touching.length === 0) return [];
+    const isDropped = touching.some(
+      ({ projects, away, ticked }) =>
+        !ticked &&
+        (projects.some((project) => projectKeyOf(project) === entry.key) ||
+          away?.some(({ key }) => key === entry.key) === true),
+    );
+    const copies =
+      isDropped || touching.every(({ ticked }) => !ticked)
+        ? []
+        : entry.copies.filter((copy) => !isCopyListed(copy));
+    return copies.length === 0
+      ? [{ kind: "removeProject", key: entry.key }]
+      : [{ kind: "addProject", project: { ...entry, copies } }];
+  });
+  return [...written, ...outdated];
 }
 
 /** What ticking or unticking "No project" changes. */
