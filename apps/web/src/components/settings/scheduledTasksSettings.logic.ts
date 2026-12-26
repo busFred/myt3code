@@ -27,11 +27,9 @@ import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-ti
 import { weekdayShortLabel as sharedWeekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { type M, mSource, getLocale, msg, type Msg } from "gt-react";
-
-import type { MessageResolver } from "../../i18n/messages";
 import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
+import type { MessageResolver } from "../../i18n/messages";
 import { formatDateTimeTimestamp, formatTimeOfDay } from "../../timestampFormat";
-
 import type { ResolvedSettingsScope } from "./settingsScope";
 
 /** Abbreviated weekday name, 0 = Sunday. */
@@ -368,6 +366,92 @@ export function taskToDraft(task: ScheduledTask): DraftState {
     savedFilters: filters,
   };
 }
+
+/** What is changed together: one half from here and one from another device would fit neither. */
+const DRAFT_PARTS = {
+  title: ["title"],
+  prompt: ["prompt"],
+  enabled: ["enabled"],
+  schedule: [
+    "scheduleMode",
+    "intervalMinutes",
+    "timeOfDay",
+    "runAt",
+    "savedRunAt",
+    "weekdays",
+    "signatureEnabled",
+    "signatureHeader",
+    "signatureEncoding",
+    "signaturePrefix",
+    "signatureSecret",
+    "maxDeliveryAgeMinutes",
+    "replayKey",
+    "coalesceKey",
+    "coalesceWindowSeconds",
+    "savedReplayKey",
+    "savedCoalesceKey",
+    "savedCoalesceWindowSeconds",
+    "filters",
+    "savedFilters",
+  ],
+  destination: [
+    "projectId",
+    "threadId",
+    "savedThreadId",
+    "threadMode",
+    "workspaceMode",
+    "baseRef",
+    "startFromOrigin",
+    "existingWorktreePath",
+  ],
+  sendMode: ["sendMode"],
+  model: ["modelSelection"],
+  gateScript: ["gateScript"],
+  modes: ["runtimeMode", "interactionMode"],
+} as const satisfies Record<string, ReadonlyArray<keyof DraftState>>;
+
+export type DraftPart = keyof typeof DRAFT_PARTS;
+
+const partOf = (state: DraftState, part: DraftPart) =>
+  JSON.stringify(
+    DRAFT_PARTS[part].map((field) => {
+      const value = state[field];
+      return value instanceof Set ? [...value].toSorted() : value;
+    }),
+  );
+
+export interface TaskForm {
+  readonly draft: DraftState;
+  /** The task as last seen; what differs from it was changed in the form. */
+  readonly saved: DraftState;
+  /** Parts that another device changed after they were changed here. */
+  readonly conflicts: ReadonlyArray<DraftPart>;
+}
+
+/**
+ * The form over the task as it is now. A part nobody changed in the form follows the task, so
+ * saving never takes back what another device did meanwhile.
+ */
+export function formOverLiveTask(form: TaskForm, live: DraftState): TaskForm {
+  const followed: Array<keyof DraftState> = [];
+  const conflicts = new Set(form.conflicts);
+  for (const part of Object.keys(DRAFT_PARTS) as DraftPart[]) {
+    const mine = partOf(form.draft, part);
+    const now = partOf(live, part);
+    if (mine === now) conflicts.delete(part);
+    else if (mine === partOf(form.saved, part)) followed.push(...DRAFT_PARTS[part]);
+    else if (now !== partOf(form.saved, part)) conflicts.add(part);
+  }
+  return {
+    draft: { ...form.draft, ...Object.fromEntries(followed.map((field) => [field, live[field]])) },
+    saved: live,
+    conflicts: [...conflicts],
+  };
+}
+
+/** The conflicts that saving would still settle in the form's favor. */
+export const openConflicts = ({ draft, saved, conflicts }: TaskForm): ReadonlyArray<DraftPart> =>
+  conflicts.filter((part) => partOf(draft, part) !== partOf(saved, part));
 
 /** Leaves the thread but keeps the mode. Matches MCP: new threads stay out of the shared checkout. */
 export function unbindDraftFromThread(draft: DraftState): DraftState {

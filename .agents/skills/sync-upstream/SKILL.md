@@ -385,7 +385,8 @@ grep -nE '"pin-(up|down)" as const' apps/web/src/components/threadActionMenu.log
 **Scheduled tasks are a tab beside Projects,** in the VS Code-like layout and in workspace windows, which
 list only their own projects' tasks. All connected machines, next run first, paused last; the machine's
 name only with several. A click opens the form of the settings page, never a second one, and that page
-stays. Filter and Add project show only on Projects. Nothing polls. "Open last session" needs the fork's
+stays. Filter and Add project show only on Projects. The open form outlives a lost connection
+and a changed tab, and saving it takes back nothing another device changed meanwhile. Nothing polls. "Open last session" needs the fork's
 own column `last_thread_id`. Expect passing tests, one line for the form and four for the column:
 
 ```bash

@@ -155,6 +155,10 @@ import {
   type DraftState,
   type ScheduleMode,
   type WorkspaceMode,
+  formOverLiveTask,
+  openConflicts,
+  type DraftPart,
+  type TaskForm,
 } from "./scheduledTasksSettings.logic";
 import { Label } from "../ui/label";
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from "../ui/menu";
@@ -229,6 +233,18 @@ const WORKSPACE_MODE_LABELS: Record<WorkspaceMode, string> = {
   worktree: msg("New worktree"),
   root: msg("Project folder"),
   existing_worktree: msg("Another folder"),
+};
+
+const DRAFT_PART_LABELS: Record<DraftPart, string | Msg> = {
+  title: msg({ context: "part of a scheduled task" })`name`,
+  prompt: msg({ context: "part of a scheduled task" })`message`,
+  enabled: msg({ context: "part of a scheduled task" })`on or paused`,
+  schedule: msg({ context: "part of a scheduled task" })`schedule`,
+  destination: msg({ context: "part of a scheduled task" })`destination`,
+  sendMode: msg({ context: "part of a scheduled task" })`delivery`,
+  model: msg({ context: "part of a scheduled task" })`model`,
+  gateScript: msg({ context: "part of a scheduled task" })`gate script`,
+  modes: msg({ context: "part of a scheduled task" })`permissions`,
 };
 
 const SCOPE_SUMMARY_TEMPLATES: Record<string, (values: { environments: string }) => string | Msg> =
@@ -1789,15 +1805,24 @@ function ScheduledTaskEditorForm({
   });
   const managedPolicy = useManagedPolicy(environmentId);
   const webhookDenial = managedCapabilityDenial(managedPolicy, "webhookTasks", messages);
-  const [draft, setDraft] = useState<DraftState>(() =>
-    task
+  const [form, setForm] = useState((): TaskForm & { readonly task: ScheduledTask | null } => {
+    const opened = task
       ? taskToDraft(task)
       : {
           ...EMPTY_DRAFT,
           ...template,
           projectId: template?.projectId || defaultScheduledTaskProjectId(scopedProjects, scope),
-        },
-  );
+        };
+    return { task, draft: opened, saved: opened, conflicts: [] };
+  });
+  // While the machine is away this stays the task as it was last seen.
+  const latestTask = tasksQuery.data?.tasks.find((entry) => entry.id === form.task?.id);
+  if (latestTask !== undefined && latestTask !== form.task) {
+    setForm({ ...formOverLiveTask(form, taskToDraft(latestTask)), task: latestTask });
+  }
+  const { draft } = form;
+  const setDraft = (change: (current: DraftState) => DraftState) =>
+    setForm((current) => ({ ...current, draft: change(current.draft) }));
   // Pinned first. The chosen project stays listed after it is archived.
   const projects = scopedProjects
     .filter(
@@ -1815,9 +1840,7 @@ function ScheduledTaskEditorForm({
     !tasksQuery.data.tasks.some((entry) => entry.id === draft.editingId);
   const runAtZone = scheduleTimeZoneLabel(tasksQuery.data?.timeZone);
   const [runAtDate = "", runAtTime = ""] = draft.runAt.split("T");
-  const liveTask = tasksQuery.data
-    ? (tasksQuery.data.tasks.find((entry) => entry.id === draft.editingId) ?? null)
-    : task;
+  const liveTask = editingTaskMissing ? null : form.task;
   const selectedProjectId = draft.projectId || projects[0]?.id || "";
   const selectedProject = projects.find((project) => project.id === selectedProjectId);
   const automaticBaseRef =
@@ -1971,7 +1994,7 @@ function ScheduledTaskEditorForm({
       ...(draft.threadId === "" && draft.savedThreadId !== "" ? { unbindThread: true } : {}),
       ...(offersThreadModes ? { threadMode: draft.threadMode } : {}),
       // Only an edited mode is sent, so a stale form keeps a mode changed elsewhere.
-      ...(draft.sendMode === (task?.sendMode ?? "queue") ? {} : { sendMode: draft.sendMode }),
+      ...(draft.sendMode === (liveTask?.sendMode ?? "queue") ? {} : { sendMode: draft.sendMode }),
       workspaceStrategy,
       modelSelection: selection,
       // Tasks have no mode picker; a mode above the administrator's ceiling would fail every run.
@@ -1980,11 +2003,17 @@ function ScheduledTaskEditorForm({
         draft.runtimeMode,
       interactionMode: draft.interactionMode,
       // Nor does it bring back a script that an agent has removed or replaced since.
-      ...(offersGateScripts && draft.gateScript !== (task?.gateScript ?? "")
+      ...(offersGateScripts && draft.gateScript !== (liveTask?.gateScript ?? "")
         ? { gateScript: draft.gateScript.trim() || null }
         : {}),
       creationSource: "web",
     };
+    const conflicts = openConflicts(form);
+    if (conflicts.length > 0) {
+      const parts = conflicts.map((part) => messages(DRAFT_PART_LABELS[part])).join(", ");
+      const message = `${gt`Save your changes over newer ones?`}\n${gt`This task was changed somewhere else while you edited it: ${{ parts }}.`}`;
+      if (!((await requestConfirmDialog(message)) ?? window.confirm(message))) return;
+    }
     // Lock before React renders, and keep successful creates locked until the form closes.
     submissionPending.current = true;
     setSaving(true);
@@ -2166,7 +2195,7 @@ function ScheduledTaskEditorForm({
               <Select
                 value={selectedProjectId}
                 onValueChange={(projectId) =>
-                  setDraft((current) => changeDraftProject(current, projectId ?? "", task))
+                  setDraft((current) => changeDraftProject(current, projectId ?? "", form.task))
                 }
               >
                 <SelectTrigger size="sm" id="scheduled-task-project">

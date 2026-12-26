@@ -7,7 +7,6 @@ import {
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-
 import type {
   SidebarProjectGroupMember,
   SidebarProjectSnapshot,
@@ -18,6 +17,8 @@ import {
   matchesScheduledTaskScope,
   scheduleFromDraft,
   taskToDraft,
+  formOverLiveTask,
+  openConflicts,
 } from "./scheduledTasksSettings.logic";
 
 const laptopId = EnvironmentId.make("laptop");
@@ -146,6 +147,36 @@ describe("fixed-time scheduled tasks", () => {
     expect(scheduleFromDraft(draft)).toEqual({ type: "fixed_time", timeOfDay: "14:30" });
     // A native time input reports "" when it is cleared or only partly filled.
     expect(scheduleFromDraft({ ...draft, timeOfDay: "" })).toBeNull();
+  });
+});
+
+describe("a task that changes while its form is open", () => {
+  const opened = taskToDraft({
+    ...legacyTask,
+    gateScript: "test -f go",
+  });
+  const form = { draft: opened, saved: opened, conflicts: [] };
+
+  it("follows the task in what was not changed here, so a save takes nothing back", () => {
+    const edited = { ...form, draft: { ...opened, title: "Renamed here" } };
+    const now = { ...opened, enabled: false, gateScript: "", timeOfDay: "10:00" };
+    const merged = formOverLiveTask(edited, now);
+    expect(merged.draft).toEqual({ ...now, title: "Renamed here" });
+    expect(openConflicts(merged)).toEqual([]);
+  });
+
+  it("keeps what was changed here too, and names it until both agree", () => {
+    const edited = { ...form, draft: { ...opened, title: "Renamed here" } };
+    const merged = formOverLiveTask(edited, { ...opened, title: "Renamed there" });
+    expect(merged.draft.title).toBe("Renamed here");
+    expect(openConflicts(merged)).toEqual(["title"]);
+    // A later change to something else does not settle it.
+    const later = formOverLiveTask(merged, { ...merged.saved, enabled: false });
+    expect(later.draft).toMatchObject({ title: "Renamed here", enabled: false });
+    expect(openConflicts(later)).toEqual(["title"]);
+    expect(openConflicts({ ...later, draft: { ...later.draft, title: "Renamed there" } })).toEqual(
+      [],
+    );
   });
 });
 
