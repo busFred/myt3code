@@ -164,11 +164,14 @@ function useWindowKeysAndLinks() {
         const page = pageOfHref(href);
         if (page !== null) await preloadSettingsPage(page);
       },
-      open: (href) =>
+      open: (href) => {
+        // A click would have left the field, which is when it saves.
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         void router.navigate({ href }).then(() => {
           // Asked for the place it shows already, so no `PlaceShown` runs.
           if (router.state.location.href === shownHref) void window.desktopBridge?.ownPageReady?.();
-        }),
+        });
+      },
     });
     return () => {
       window.removeEventListener("keydown", onKeyDown);

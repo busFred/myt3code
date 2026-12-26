@@ -559,6 +559,9 @@ const clientOf = (environmentId: EnvironmentId) =>
     },
   }) as unknown as WsRpcProtocolClient;
 
+let dropped = Deferred.makeUnsafe<never, ConnectionAttemptError>();
+let isDown = false;
+
 const session: Omit<EnvironmentConnectionLease["session"], "client"> = {
   initialConfig: Effect.sync(serverConfig),
   subscribeServerConfig: subscribeConfig,
@@ -566,7 +569,7 @@ const session: Omit<EnvironmentConnectionLease["session"], "client"> = {
   probe: Effect.void,
   inboundFrames: Effect.succeed(0),
   awaitingReply: Effect.succeed(false),
-  closed: Effect.never,
+  closed: Effect.suspend(() => Deferred.await(dropped)),
 };
 
 /**
@@ -579,7 +582,7 @@ export const fakeDriver = {
     entry: ConnectionCatalogEntry,
   ): Effect.Effect<EnvironmentConnectionLease, ConnectionAttemptError, Scope.Scope> =>
     // Like the real driver, a connection is not up until its session is ready.
-    session.ready.pipe(
+    Effect.suspend(() => (isDown ? Effect.never : session.ready)).pipe(
       Effect.as({
         prepared: {
           environmentId: entry.target.environmentId,
@@ -726,6 +729,22 @@ export async function rejectPendingCommand(message: string): Promise<void> {
 /** Commands the app dispatched to the environment, oldest first. */
 export function dispatchedCommands(): ReadonlyArray<OrchestrationV2Command> {
   return dispatched;
+}
+
+/** Cuts every connection, as when the server restarts. None comes back until this is disposed. */
+export function dropConnection(): Disposable {
+  isDown = true;
+  const cut = dropped;
+  dropped = Deferred.makeUnsafe();
+  Effect.runSync(
+    Deferred.fail(cut, {
+      _tag: "ConnectionTransientError",
+      reason: "transport",
+      detail: "The server restarts.",
+      message: "The server restarts.",
+    } as unknown as ConnectionAttemptError),
+  );
+  return { [Symbol.dispose]: () => void (isDown = false) };
 }
 
 /** Answers one RPC method with `handler` until disposed. */

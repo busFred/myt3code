@@ -51,6 +51,9 @@ const keepUnsaved = (key: string, value: string) => {
   );
 };
 
+/** Whether the value of `key` is only in this session, because the browser refused to store it. */
+export const hasRejectedLocalStorageValue = (key: string): boolean => unsavedValues.has(key);
+
 const read = (key: string) => {
   const unsaved = unsavedValues.get(key);
   if (unsaved !== undefined) return unsaved;

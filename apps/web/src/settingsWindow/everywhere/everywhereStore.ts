@@ -43,6 +43,7 @@ import { toastManager } from "~/components/ui/toast";
 import { isElectron } from "~/env";
 import { isLoopbackHostname } from "~/environments/primary/target";
 import {
+  hasRejectedLocalStorageValue,
   readLocalStorageValue,
   subscribeLocalStorageKey,
   writeLocalStorageValue,
@@ -62,6 +63,7 @@ import { hostEnvironmentIdAtom, primaryEnvironmentIdAtom } from "~/state/primary
 import { serverEnvironment } from "~/state/server";
 import { environmentSession } from "~/state/session";
 import { isLeftOut, isOwnerSession, isOwnMachine } from "~/state/ownMachines";
+import { addWorkSaver } from "~/workSavers";
 import { environmentThemeDefinitionsAtom } from "~/themePalette";
 
 import {
@@ -292,9 +294,7 @@ function putInPlace(values: ReadonlyArray<readonly [setting: string, value: Json
 function commit(copy: AppCopy): void {
   if (copy.entries !== readEntries()) {
     appAtomRegistry.set(copyAtom, copy);
-    writeLocalStorageValue(STORAGE_KEY, { ...copy, isNew }, NOTHING_STORED, Stored, {
-      keepRejected: true,
-    });
+    writeCopy(copy);
   }
   applyHere();
   sendNewer();
@@ -319,6 +319,18 @@ function take(incoming: EverywhereSettings): void {
           }),
   });
 }
+
+const writeCopy = (copy: AppCopy) =>
+  writeLocalStorageValue(STORAGE_KEY, { ...copy, isNew }, NOTHING_STORED, Stored, {
+    keepRejected: true,
+  });
+
+// What the servers have not taken yet is only in this copy, and its storage can be full.
+addWorkSaver(() => {
+  if (!hasRejectedLocalStorageValue(STORAGE_KEY)) return true;
+  writeCopy(readCopy());
+  return !hasRejectedLocalStorageValue(STORAGE_KEY);
+});
 
 const readStored = () => readLocalStorageValue(STORAGE_KEY, NOTHING_STORED, Stored);
 

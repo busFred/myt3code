@@ -16,6 +16,7 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readEnvironment } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { addWorkSaver } from "../../workSavers";
 import { toastManager } from "../ui/toast";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import {
@@ -39,6 +40,10 @@ import { targetsLackingModel } from "./useScopedModelAvailability";
 const readSettings = (environmentId: EnvironmentId) =>
   readEnvironment(environmentId)?.serverConfig?.settings ?? null;
 const writeScopedSettings = createScopedSettingsWriter(readSettings);
+
+/** The saves no server has answered yet; each ends with whether every machine took it. */
+const unanswered = new Set<Promise<boolean>>();
+addWorkSaver(async () => (await Promise.all(unanswered)).every(Boolean));
 
 export function useScopedSettings<T = UnifiedSettings>(
   selector?: (settings: UnifiedSettings) => T,
@@ -97,7 +102,7 @@ function useRunScopedPlan() {
       ...writes,
       ...plan.serverWrites.map((write) => ({ ...write, save, plan: planner })),
     ]);
-    void writeScopedSettings(
+    const saving = writeScopedSettings(
       environments,
       planner,
       async (request) => {
@@ -129,7 +134,7 @@ function useRunScopedPlan() {
       },
       persistClientSettingsPatch,
     ).then(({ failedEnvironments, savedEnvironments, savedEnvironmentCount }) => {
-      if (failedEnvironments.length === 0) return;
+      if (failedEnvironments.length === 0) return true;
       onFailed?.();
       toastManager.add({
         type: "error",
@@ -150,7 +155,11 @@ function useRunScopedPlan() {
             : []),
         ].join("\n"),
       });
+      return false;
     });
+    const answered = saving.catch(() => false);
+    unanswered.add(answered);
+    void answered.then(() => unanswered.delete(answered));
   };
 }
 

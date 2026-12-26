@@ -2,6 +2,8 @@ import type { Msg } from "gt-react";
 import { msg, useMessages } from "gt-react";
 import { useState } from "react";
 
+import { useSaveWhenRemoved } from "~/hooks/useSaveWhenRemoved";
+
 import { TextAreaControl, TextControl } from "../ui/controls";
 import type { SettingKind } from "./settingKinds";
 
@@ -51,12 +53,17 @@ function OwnText({
   const text = typeof value === "string" ? value : "";
   const label = m(msg({ context: "the value of a setting" })`Value`);
   const [draft, setDraft] = useState<string | null>(null);
+  const save = (typed: string) => {
+    if (typed.trim() !== text) onChange(typed.trim());
+  };
+  const noteTyped = useSaveWhenRemoved(save);
   return lines ? (
     <div
       data-saves-when-left
       className="w-full min-w-70"
       onBlur={() => {
-        if (draft !== null && draft.trim() !== text) onChange(draft.trim());
+        noteTyped(null);
+        if (draft !== null) save(draft);
         setDraft(null);
       }}
     >
@@ -65,7 +72,10 @@ function OwnText({
         value={draft ?? text}
         placeholder={m(placeholder)}
         disabled={disabled}
-        onDraft={setDraft}
+        onDraft={(typed) => {
+          noteTyped(typed);
+          setDraft(typed);
+        }}
       />
     </div>
   ) : (
