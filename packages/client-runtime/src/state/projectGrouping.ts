@@ -791,7 +791,7 @@ export function buildProjectGroups<TProject extends EnvironmentProject>(
       representative,
       members,
       memberProjectRefs: projectRefsByLogicalKey.get(key) ?? [],
-      pinned: projects.some((project) => project.pinnedAt != null),
+      pinned: entries.some((entry) => entry.winner.pinnedAt != null),
       archived: pickableProjects.length === 0,
     };
   });

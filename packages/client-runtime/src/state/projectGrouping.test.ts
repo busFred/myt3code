@@ -166,7 +166,8 @@ describe("buildProjectGroups", () => {
     expect(rest).toHaveLength(1);
     // Its place, name and copy for new threads are those of the copy that works.
     expect(rows([gone, other, app])).toEqual([["notes"], ["app", "gone"]]);
-    expect(rest[0]).toMatchObject({ key: repositoryIdentity.canonicalKey, pinned: false });
+    // A pin is the user's, and unpinning takes it off every copy.
+    expect(rest[0]).toMatchObject({ key: repositoryIdentity.canonicalKey, pinned: true });
     expect(rest[0]!.representative.id).toBe("app");
     expect(joined!.label).toBe("notes");
 
