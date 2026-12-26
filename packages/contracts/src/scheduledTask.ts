@@ -1,6 +1,5 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-
 import {
   CommandId,
   ForwardCompatibleArray,
@@ -309,6 +308,8 @@ export const ScheduledTask = Schema.Struct({
   /** The last run was sent and its turn has not ended, so its status is not final yet. */
   lastRunInProgress: Schema.optional(Schema.Boolean),
   runCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  /** The thread of the last run that started, while it exists. Older servers omit it. */
+  lastThreadId: Schema.optionalKey(ThreadId),
   /** Shell command run before each scheduled run; the run starts only if it exits 0. */
   gateScript: Schema.optional(TrimmedNonEmptyString),
   webhook: Schema.optional(ScheduledTaskWebhookEndpoint),

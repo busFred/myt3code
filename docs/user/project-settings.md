@@ -51,7 +51,7 @@ Enable **Settings → Projects and Git → Git and pull requests → Pull automa
 
 ## Scheduled tasks and webhooks
 
-Create and manage scheduled tasks in **Settings → Agents → Automations** (web and desktop) or **Settings → Scheduled tasks** (mobile).
+Create and manage scheduled tasks in **Settings → Agents → Automations** (web and desktop), in the **Tasks** tab of the session list (VS Code-like layout) or **Settings → Scheduled tasks** (mobile).
 
 - **Schedules**: Recurring fixed-time schedules use the target environment's time zone. **Once** uses your local time zone (runs on reconnect if offline).
 - **Destination**: Choose **Starts a new session**, **Continues the same session**, or **Same session, starting fresh**. Deleting a target thread deletes tasks bound to it.

@@ -346,9 +346,11 @@ import { hidePinnedRowDrag, PINNED_ROW_COPY, showPinnedRowDrag } from "./sidebar
 import {
   SidebarProjectsHeading,
   sidebarListTabId,
-  workspacePanelId,
+  type SidebarListTab,
+  sidebarListPanelId,
 } from "./sidebar/SidebarProjectsHeading";
 import { WorkspaceList } from "../workspaces/WorkspaceList";
+import { SidebarTaskList } from "./sidebar/SidebarTaskList";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -456,7 +458,7 @@ const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
 const LIST_TAB_KEY = "t3code:sidebar:list-tab";
-const ListTab = Schema.Literals(["projects", "workspaces"]);
+const ListTab = Schema.Literals(["projects", "workspaces", "tasks"]);
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
@@ -2816,8 +2818,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const listId = useId();
   const listsWorkspaces = vscodeLayout && workspaceId === null && workspacesOffered && !isMobile;
-  const [savedListTab, setListTab] = useLocalStorage(LIST_TAB_KEY, "projects", ListTab);
-  const listTab = listsWorkspaces ? savedListTab : "projects";
+  const listTabs: ReadonlyArray<SidebarListTab> =
+    !vscodeLayout || isMobile
+      ? ["projects"]
+      : listsWorkspaces
+        ? ["projects", "workspaces", "tasks"]
+        : ["projects", "tasks"];
+  const [mainListTab, setMainListTab] = useLocalStorage(LIST_TAB_KEY, "projects", ListTab);
+  // A workspace's window has its own open tab.
+  const [windowListTab, setWindowListTab] = useState<SidebarListTab>("projects");
+  const chosenListTab = workspaceId === null ? mainListTab : windowListTab;
+  const setListTab = workspaceId === null ? setMainListTab : setWindowListTab;
+  const listTab = listTabs.includes(chosenListTab) ? chosenListTab : "projects";
   // A session opened from elsewhere shows its row. The one the app starts with leaves the tab alone.
   const routeRowInProjects =
     routeListedThreadKey !== null &&
@@ -4779,13 +4791,27 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         filtered={scopedProjectKeys !== null}
                         onAddProject={openAddProjectCommandPalette}
                         listId={listId}
-                        tabs={listsWorkspaces ? { open: listTab, onOpen: setListTab } : null}
+                        tabs={
+                          listTabs.length > 1
+                            ? { offered: listTabs, open: listTab, onOpen: setListTab }
+                            : null
+                        }
+                        workspace={workspace}
                       />,
                       listTab === "workspaces" ? (
                         <li key="workspaces" className="list-none">
                           <WorkspaceList
-                            id={workspacePanelId(listId)}
+                            id={sidebarListPanelId(listId, "workspaces")}
                             labelledBy={sidebarListTabId(listId, "workspaces")}
+                          />
+                        </li>
+                      ) : listTab === "tasks" ? (
+                        <li key="tasks" className="list-none">
+                          <SidebarTaskList
+                            id={sidebarListPanelId(listId, "tasks")}
+                            labelledBy={sidebarListTabId(listId, "tasks")}
+                            workspace={workspace}
+                            excludedEnvironmentIds={excludedEnvironmentIds}
                           />
                         </li>
                       ) : emptyState ? (
@@ -4878,9 +4904,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         />
                       );
                     };
-                    // The project folders and what follows them stand behind the other tab.
+                    // The project folders and what follows them stand behind the first tab.
                     const shownItems =
-                      listTab === "workspaces"
+                      listTab !== "projects"
                         ? sidebarListItems.slice(
                             0,
                             sidebarListItems.findIndex(

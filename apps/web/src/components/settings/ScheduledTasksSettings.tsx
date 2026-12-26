@@ -124,7 +124,7 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { linkedThreadRouteParams } from "../../linkedThreadSurface";
 import { useLinkedThreadOpen } from "../../state/linkedThreadView";
 import { useThreadTitle } from "../../state/threadTitles";
-import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
+import { environmentIdsKey } from "../../state/environmentAtomList";
 import { usePaginatedBranches, useThreadSearch } from "../../state/queries";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
 import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
@@ -208,6 +208,11 @@ import { useSettingsEditor } from "./SettingsEditorContext";
 import { SettingsDetailLine, SettingsListRow } from "./SettingsListRow";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import { TimeInput } from "../ui/time-input";
+import { useScheduledTaskActions } from "./useScheduledTaskActions";
+import {
+  scheduledTaskCreatePermissionsAtom,
+  scheduledTasksListAtom,
+} from "../../state/scheduledTasks";
 
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 const WEEKDAY_SHORT = [
@@ -608,15 +613,6 @@ export function ScheduledTasksSettings(target: {
   );
 }
 
-const scheduledTaskCreatePermissionsAtom = environmentAtomList(
-  "web-scheduled-task-create-permissions",
-  serverEnvironment.upsertScheduledTask.permissionAtom,
-);
-
-const scheduledTasksListAtom = environmentAtomList("web-scheduled-tasks-list", (environmentId) =>
-  serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
-);
-
 function ScheduledTaskEnvironmentList({
   environmentId,
   taskId,
@@ -993,46 +989,10 @@ function ScheduledTaskRow({
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
   );
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const [busy, setBusy] = useState(false);
+  const { busy, act } = useScheduledTaskActions(environmentId, task);
   const [tab, setTab] = useState<string | null>(null);
   const isWebhook = task.schedule.type === "webhook";
   const runStatus = reportedScheduledRunStatus(task);
-  const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
-    label: "scheduled task enabled",
-  });
-  const run = useAtomCommand(serverEnvironment.runScheduledTaskNow, {
-    label: "scheduled task run now",
-  });
-  const remove = useAtomCommand(serverEnvironment.deleteScheduledTask, {
-    label: "scheduled task delete",
-  });
-  const act = async (action: "toggle" | "run" | "delete") => {
-    if (busy || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
-    if (action === "delete") {
-      const message = `${gt`Delete "${{ title: task.title }}"?`}\n${gt`This cannot be undone.`}`;
-      const confirmed =
-        (await requestConfirmDialog(message, { variant: "destructive" })) ??
-        window.confirm(message);
-      if (!confirmed) return;
-    }
-    setBusy(true);
-    const result =
-      action === "toggle"
-        ? await toggle({ environmentId, input: { id: task.id, enabled: !task.enabled } })
-        : action === "run"
-          ? await run({ environmentId, input: { id: task.id } })
-          : await remove({ environmentId, input: { id: task.id } });
-    setBusy(false);
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Could not update scheduled task`,
-          description: atomCommandFailureMessage(result, await getMessages()),
-        }),
-      );
-    }
-  };
   const schedule = scheduleLabel(
     task.schedule,
     timestampFormat,
@@ -1572,14 +1532,15 @@ function WebhookDeliveryMode({ environmentId }: { readonly environmentId: Enviro
   );
 }
 
-function ScheduledTaskEditorDialog({
+/** Also opened by the session list, which gives it a settings scope of its own. */
+export function ScheduledTaskEditorDialog({
   finalFocus,
   initialEnvironmentId,
   task,
   template,
   onClose,
 }: {
-  readonly finalFocus: (() => boolean) | undefined;
+  readonly finalFocus?: (() => boolean) | undefined;
   readonly initialEnvironmentId: EnvironmentId;
   readonly task: ScheduledTask | null;
   readonly template?: Partial<DraftState> | undefined;
@@ -1834,7 +1795,7 @@ function ScheduledTaskEditorForm({
       : {
           ...EMPTY_DRAFT,
           ...template,
-          projectId: defaultScheduledTaskProjectId(scopedProjects, scope),
+          projectId: template?.projectId || defaultScheduledTaskProjectId(scopedProjects, scope),
         },
   );
   // Pinned first. The chosen project stays listed after it is archived.

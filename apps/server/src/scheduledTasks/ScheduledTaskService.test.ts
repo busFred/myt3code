@@ -1,5 +1,4 @@
 import * as NodeUtil from "node:util";
-
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
@@ -30,7 +29,6 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
-
 import {
   type CapturedTurn,
   makeCapturingCodexAdapter,
@@ -1448,6 +1446,16 @@ it.effect("a fresh-session task launches one thread, then starts each later run 
       assert.equal(moved.task.threadMode, "fresh_session");
       const unbound = yield* service.upsert({ ...input, threadMode: "new_thread" });
       assert.equal(unbound.task.threadId, null);
+      // The thread of the last run stays known, though the task is bound to none, until it is deleted.
+      assert.equal(unbound.task.lastThreadId, launched);
+      yield* sql`
+        UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-01-01T00:00:00.000Z'
+        WHERE thread_id = ${launched}
+      `;
+      assert.equal((yield* service.find(input.id))?.lastThreadId, undefined);
+      yield* sql`
+        UPDATE orchestration_v2_projection_threads SET deleted_at = NULL WHERE thread_id = ${launched}
+      `;
       // Clearing the thread keeps the mode, so the next run starts a thread for later runs.
       yield* service.upsert({ ...input, threadId: launched, threadMode: "continue" });
       const cleared = yield* service.upsert({

@@ -301,6 +301,19 @@ grep -n 'Alt+ArrowUp Alt+ArrowDown' apps/web/src/components/sidebar/SidebarThrea
 grep -nE '"pin-(up|down)" as const' apps/web/src/components/threadActionMenu.logic.ts
 ```
 
+**Scheduled tasks are a tab beside Projects,** in the VS Code-like layout and in workspace windows, which
+list only their own projects' tasks. All connected machines, next run first, paused last; the machine's
+name only with several. A click opens the form of the settings page, never a second one, and that page
+stays. Filter and Add project show only on Projects. Nothing polls. "Open last session" needs the fork's
+own column `last_thread_id`. Expect passing tests, one line for the form and four for the column:
+
+```bash
+vp test run apps/web/src/components/sidebar/scheduledTasks.logic.test.ts
+vp test run apps/server/src/scheduledTasks/ScheduledTaskService.test.ts -t 'fresh-session task launches'
+grep -n 'module.ScheduledTaskEditorDialog' apps/web/src/components/sidebar/SidebarTaskList.tsx
+grep -n 'last_thread_id = COALESCE\|AS last_thread_id\|last_thread_id TEXT' apps/server/src/scheduledTasks/ScheduledTaskService.ts apps/server/src/persistence/Migrations/ForkAuthLifetimes.ts
+```
+
 **Titles get the room in the session list:** no agent icon in any row (hover card and screen readers
 name it), a time that takes room from the title's first line only, an icon with a hint instead of a
 state word, and a line from each section's arrow to its last row. Expect no line from the first command and three `RowState` icons from the second:

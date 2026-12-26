@@ -396,6 +396,7 @@ interface ScheduledTaskRow {
   readonly webhook_secret: string | null;
   readonly kept_on_settled_at: string | null;
   readonly thread_settling_json: string | null;
+  readonly last_thread_id: string | null;
 }
 
 /**
@@ -426,6 +427,12 @@ const selectThreadSettling = (sql: SqlClient.SqlClient, threadId: Statement.Frag
   )
   FROM orchestration_v2_projection_threads AS thread
   WHERE thread.thread_id = ${threadId} AND json_valid(thread.payload_json)
+)`;
+
+/** Null once the thread is deleted, so nobody is sent to one that is gone. */
+const selectLastThread = (sql: SqlClient.SqlClient) => sql`(
+  SELECT thread.thread_id FROM orchestration_v2_projection_threads AS thread
+  WHERE thread.thread_id = scheduled_tasks.last_thread_id AND thread.deleted_at IS NULL
 )`;
 
 /** Checks that come back by themselves and wake the thread they are bound to. */
@@ -714,6 +721,7 @@ const decodeRow = Effect.fnUntraced(
         ? {}
         : { lastRunInProgress: true }),
       runCount: row.run_count,
+      ...(row.last_thread_id == null ? {} : { lastThreadId: row.last_thread_id }),
       ...(row.gate_script === null ? {} : { gateScript: row.gate_script }),
       ...(webhook === undefined ? {} : { webhook }),
     });
@@ -888,6 +896,7 @@ export const layer = Layer.effect(
         webhook_token,
         webhook_secret,
         kept_on_settled_at,
+        ${selectLastThread(sql)} AS last_thread_id,
         ${selectThreadSettling(sql, sql`scheduled_tasks.thread_id`)} AS thread_settling_json
       FROM scheduled_tasks
       -- Not updated_at: toggles, runs and edits rewrite it, and clients render
@@ -941,6 +950,7 @@ export const layer = Layer.effect(
         webhook_token,
         webhook_secret,
         kept_on_settled_at,
+        ${selectLastThread(sql)} AS last_thread_id,
         ${selectThreadSettling(sql, sql`scheduled_tasks.thread_id`)} AS thread_settling_json
       FROM scheduled_tasks
       WHERE task_id = ${id}
@@ -1243,6 +1253,7 @@ export const layer = Layer.effect(
             last_run_queued = ${input.queued ? 1 : 0},
             pending_outcome_thread_id = ${input.pendingOutcome?.threadId ?? null},
             pending_outcome_message_id = ${input.pendingOutcome?.messageId ?? null},
+            last_thread_id = COALESCE(${input.pendingOutcome?.threadId ?? null}, last_thread_id),
             run_count = run_count + 1
         WHERE task_id = ${input.id}
           AND last_run_status = 'running'

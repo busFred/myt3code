@@ -22,6 +22,8 @@ In the sessions list the dot before the time of a row, and on project icons and 
 
 The list starts with the sessions that wait for you, then your unsent drafts and your pinned sessions. The projects follow. In the desktop app, the **Workspaces** tab beside **Projects** shows your workspaces instead; a dot on it shows the most urgent one while you look at the projects. The filter button filters the whole list.
 
+The **Tasks** tab shows the [scheduled tasks](./project-settings.md#scheduled-tasks-and-webhooks) of all connected machines, next run first and paused ones last. A red dot marks a task whose last run failed; point at it to see why. Click a task to edit it, right-click it for **Run now**, **Pause**, **Open last session** and **Delete…**, and add one with **＋**. A workspace's window lists the tasks of its own projects.
+
 A session that waits for you moves to the top of the list, and goes back to its place once you answer. Yellow means the agent stands still, blue means it goes on without the answer. The icon at the start says what it needs: an approval, an answer, something only you can do, or a look at a guest's message.
 
 Press a pinned session and drag it to change its place; on a touch screen, hold it first. A line shows where it lands, and the list scrolls near its upper and lower edge. Dragged out of the list, it opens where you drop it. With the keyboard, press `Alt+Up` or `Alt+Down` on the row, or choose **Move up** or **Move down** in its menu.

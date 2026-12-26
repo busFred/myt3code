@@ -4,16 +4,20 @@ import type { KeyboardEvent, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { NewWorkspaceButton, WorkspacesDot } from "../../workspaces/WorkspaceList";
+import type { Workspace } from "../../workspaces/types";
+import { NewTaskButton } from "./SidebarTaskList";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 
-export type SidebarListTab = "projects" | "workspaces";
+export type SidebarListTab = "projects" | "workspaces" | "tasks";
 
 export const sidebarListTabId = (listId: string, tab: SidebarListTab) => `${listId}-${tab}-tab`;
-export const workspacePanelId = (listId: string) => `${listId}-workspaces`;
+/** The project folders stand in the list itself; every other tab has a panel. */
+export const sidebarListPanelId = (listId: string, tab: SidebarListTab) =>
+  tab === "projects" ? listId : `${listId}-${tab}`;
 
 /**
- * Above the project folders in the VS Code-like layout, with a second tab where workspaces are
- * offered. The filter narrows the whole list.
+ * Above the project folders in the VS Code-like layout, with tabs for what can stand in their
+ * place. The filter narrows the whole list.
  */
 export function SidebarProjectsHeading(props: {
   projectScope: ReactNode;
@@ -22,8 +26,14 @@ export function SidebarProjectsHeading(props: {
   onAddProject: () => void;
   /** The list the project folders stand in. */
   listId: string;
-  /** Null where there are no workspaces to choose. */
-  tabs: { open: SidebarListTab; onOpen: (tab: SidebarListTab) => void } | null;
+  /** Null where there is nothing to choose. */
+  tabs: {
+    offered: ReadonlyArray<SidebarListTab>;
+    open: SidebarListTab;
+    onOpen: (tab: SidebarListTab) => void;
+  } | null;
+  /** The workspace this window belongs to. */
+  workspace: Workspace | null;
   className?: string | undefined;
 }) {
   const gt = useGT();
@@ -31,12 +41,14 @@ export function SidebarProjectsHeading(props: {
   const moveByKey = (event: KeyboardEvent<HTMLElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) || !tabs) return;
     event.preventDefault();
+    const { offered } = tabs;
+    const step = event.key === "ArrowLeft" ? -1 : 1;
     const next =
       event.key === "Home"
-        ? "projects"
-        : event.key === "End" || tabs.open === "projects"
-          ? "workspaces"
-          : "projects";
+        ? offered[0]!
+        : event.key === "End"
+          ? offered.at(-1)!
+          : offered[(offered.indexOf(tabs.open) + step + offered.length) % offered.length]!;
     tabs.onOpen(next);
     event.currentTarget
       .querySelector<HTMLElement>(`[id="${CSS.escape(sidebarListTabId(listId, next))}"]`)
@@ -51,14 +63,14 @@ export function SidebarProjectsHeading(props: {
         id={sidebarListTabId(listId, name)}
         aria-selected={selected}
         aria-controls={
-          name === "projects" ? listId : selected ? workspacePanelId(listId) : undefined
+          name === "projects" || selected ? sidebarListPanelId(listId, name) : undefined
         }
         tabIndex={selected ? 0 : -1}
         onClick={() => tabs?.onOpen(name)}
         className={cn(
           "flex h-full cursor-pointer items-center gap-1.25 border-b-2 px-0.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           // In a narrow list only the longer word is cut off.
-          name === "projects" ? "shrink-0" : "min-w-0",
+          name === "workspaces" ? "min-w-0" : "shrink-0",
           selected
             ? "border-primary font-semibold text-sidebar-foreground"
             : "border-transparent font-medium text-sidebar-muted-foreground hover:text-sidebar-foreground",
@@ -78,7 +90,7 @@ export function SidebarProjectsHeading(props: {
       {tabs ? (
         <div
           role="tablist"
-          aria-label={gt`Projects or workspaces`}
+          aria-label={gt`What the list shows`}
           className="flex h-full min-w-0 flex-1 gap-3"
           onKeyDown={moveByKey}
         >
@@ -88,14 +100,22 @@ export function SidebarProjectsHeading(props: {
               <T context="heading of the project folders">Projects</T>
             </span>,
           )}
+          {tabs.offered.includes("workspaces")
+            ? tab(
+                "workspaces",
+                <>
+                  <span className="truncate">
+                    <T>Workspaces</T>
+                  </span>
+                  {tabs.open === "workspaces" ? null : <WorkspacesDot />}
+                </>,
+              )
+            : null}
           {tab(
-            "workspaces",
-            <>
-              <span className="truncate">
-                <T>Workspaces</T>
-              </span>
-              {tabs.open === "workspaces" ? null : <WorkspacesDot />}
-            </>,
+            "tasks",
+            <span className="truncate">
+              <T context="tab with the scheduled tasks">Tasks</T>
+            </span>,
           )}
         </div>
       ) : (
@@ -104,9 +124,13 @@ export function SidebarProjectsHeading(props: {
         </h2>
       )}
       <div className="flex shrink-0 items-center">
-        {tabs?.open !== "workspaces" || props.filtered ? props.projectScope : null}
+        {tabs === null || tabs.open === "projects" || (tabs.open === "workspaces" && props.filtered)
+          ? props.projectScope
+          : null}
         {tabs?.open === "workspaces" ? (
           <NewWorkspaceButton />
+        ) : tabs?.open === "tasks" ? (
+          <NewTaskButton workspace={props.workspace} />
         ) : (
           <SidebarHeaderIconButton label={gt`Add project`} onClick={props.onAddProject}>
             <FolderPlusIcon />

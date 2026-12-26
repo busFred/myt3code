@@ -15,6 +15,7 @@ const missingParts = Effect.gen(function* () {
     readonly optOuts: number;
     readonly keptOnTasks: number;
     readonly gatePlaces: number;
+    readonly lastThreads: number;
   }>`
     SELECT
       (SELECT COUNT(*) FROM pragma_table_info('auth_pairing_links')
@@ -28,7 +29,9 @@ const missingParts = Effect.gen(function* () {
       (SELECT COUNT(*) FROM pragma_table_info('scheduled_tasks')
         WHERE name = 'kept_on_settled_at') AS "keptOnTasks",
       (SELECT COUNT(*) FROM pragma_table_info('scheduled_tasks')
-        WHERE name = 'gate_place_json') AS "gatePlaces"
+        WHERE name = 'gate_place_json') AS "gatePlaces",
+      (SELECT COUNT(*) FROM pragma_table_info('scheduled_tasks')
+        WHERE name = 'last_thread_id') AS "lastThreads"
   `;
   return {
     pairingLifetime: row?.pairingLifetime === 0,
@@ -37,6 +40,7 @@ const missingParts = Effect.gen(function* () {
     optOuts: row?.optOuts === 0,
     keptOnTasks: row?.keptOnTasks === 0,
     gatePlaces: row?.gatePlaces === 0,
+    lastThreads: row?.lastThreads === 0,
   };
 });
 
@@ -48,7 +52,8 @@ export const forkSchemaPending = missingParts.pipe(
       missing.appInvites ||
       missing.optOuts ||
       missing.keptOnTasks ||
-      missing.gatePlaces,
+      missing.gatePlaces ||
+      missing.lastThreads,
   ),
 );
 
@@ -75,6 +80,10 @@ export const applyForkSchema = Effect.gen(function* () {
     yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN gate_failures INTEGER NOT NULL DEFAULT 0`;
     yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN gates_retired_json TEXT`;
     yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN gate_place_json TEXT`;
+  }
+  // Where the last run went, for a task whose runs each start a thread of their own.
+  if (missing.lastThreads) {
+    yield* sql`ALTER TABLE scheduled_tasks ADD COLUMN last_thread_id TEXT`;
   }
   // The invite's pairing code lives in the secret store under `secret_name`.
   if (missing.appInvites) {
