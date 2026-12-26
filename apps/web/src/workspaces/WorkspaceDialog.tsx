@@ -71,8 +71,9 @@ export function WorkspaceDialog({
   const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
   const [added, setAdded] = useState(initialThreads);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  // Null until the user types: until then the field shows the suggestion.
-  const [typedName, setTypedName] = useState(workspace?.name ?? null);
+  // Null until the user types: until then the field shows the workspace's name now, which another
+  // machine can change meanwhile, or the suggestion.
+  const [typedName, setTypedName] = useState<string | null>(null);
 
   const order = [...changed.keys()];
   const changeOf = (row: ProjectRow<SidebarProjectSnapshot>) =>
@@ -82,7 +83,9 @@ export function WorkspaceDialog({
   const tickedRows = rows
     .filter(isTicked)
     .toSorted((left, right) => changeOf(left) - changeOf(right));
-  const [noProject, setNoProject] = useState(workspace !== null && holdsNoProject(workspace));
+  // Null until the user changes it, for the same reason.
+  const [changedNoProject, setChangedNoProject] = useState<boolean | null>(null);
+  const noProject = changedNoProject ?? (workspace !== null && holdsNoProject(workspace));
   const keptAway = away.filter((row) => !row.keys.some((key) => dropped.has(key)));
 
   const threadByKey = new Map(threads.map((thread) => [threadKeyOf(thread), thread] as const));
@@ -119,7 +122,7 @@ export function WorkspaceDialog({
   const firstSession = sessions.flatMap((key) => threadByKey.get(key)?.title ?? [])[0];
   const suggestedName =
     projectNames.length > 0 ? projectNames.join(" + ") : (firstSession ?? "").slice(0, 200);
-  const nameField = workspaceNameField(typedName, suggestedName);
+  const nameField = workspaceNameField(typedName ?? workspace?.name ?? null, suggestedName);
   const name = nameField.saved;
 
   const toggle = (row: ProjectRow<SidebarProjectSnapshot>) => {
@@ -271,7 +274,7 @@ export function WorkspaceDialog({
                 }
                 note={<T>every session without one</T>}
                 checked={noProject}
-                onToggle={() => setNoProject(!noProject)}
+                onToggle={() => setChangedNoProject(!noProject)}
               />
             </ul>
             <h3 className="mt-4 mb-1 text-sm font-medium">
