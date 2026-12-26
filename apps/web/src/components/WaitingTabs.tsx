@@ -3,16 +3,25 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
-
+import { deadlineStore } from "@t3tools/client-runtime/clock";
 import { type ChatPane, chatTabKey, type PaneTab } from "../chatPaneLayout.logic";
 import { cn } from "../lib/utils";
 import { environmentThreadShells } from "../state/threads";
 import { chatsNeedingYou, type NeedsYouKind } from "./sidebar/needsYou.logic";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
-const chatsNeedingYouAtom = Atom.make((get) =>
-  chatsNeedingYou(get(environmentThreadShells.threadShellsAtom), new Date().toISOString()),
-).pipe(Atom.withLabel("web-chats-needing-you"));
+const chatsNeedingYouAtom = Atom.make((get) => {
+  const threads = get(environmentThreadShells.threadShellsAtom);
+  const now = Date.now();
+  // The end of a snooze changes no thread, so it has to be waited for.
+  let nextWake: number | null = null;
+  for (const { snoozedUntil } of threads) {
+    const wake = snoozedUntil == null ? Number.NaN : Date.parse(snoozedUntil);
+    if (wake > now && (nextWake === null || wake < nextWake)) nextWake = wake;
+  }
+  get.addFinalizer(deadlineStore(nextWake).subscribe(() => get.refreshSelf()));
+  return chatsNeedingYou(threads, new Date(now).toISOString());
+}).pipe(Atom.withLabel("web-chats-needing-you"));
 
 const kindOf = (tab: PaneTab, chats: ReadonlyMap<string, NeedsYouKind>) =>
   tab.kind === "server" ? chats.get(scopedThreadKey(tab.threadRef)) : undefined;
