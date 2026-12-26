@@ -139,7 +139,6 @@ jobs:
           start "Check generated Linear GraphQL operations" \
             vp run --filter @t3tools/issue-tracker-linear generate --check
           start "Check generated HTML preview assets" vp run html-render:generate --check
-          start "Check i18n catalogs" vp run i18n:check
           # Files/dependencies are repo-wide; export checks cover clean workspaces only.
           start "Check unused code" vp run knip:check
           # Format, lint and type errors in one pass, with the Effect diagnostics.

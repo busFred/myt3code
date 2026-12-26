@@ -26,7 +26,7 @@ function stableVersion(raw) {
   if (!/^\d+\.\d+\.\d+([.-][0-9A-Za-z.-]+)?$/.test(version)) {
     throw new Error(`Invalid release version: ${raw}`);
   }
-  const isPrerelease = !/^\d+\.\d+\.\d+$/.test(version);
+  const isPrerelease = !/^\d+\.\d+\.\d+(-rev\.\d+)?$/.test(version);
   return {
     release_channel: "stable",
     version,
@@ -45,7 +45,7 @@ const SERIES = {
   preview: /^(?:nightly-)?v(\d+\.\d+\.\d+-preview\.\d{8}\.\d+)$/,
 };
 
-// Semver precedence.
+// Semver precedence, except that a fork revision (`X.Y.Z-rev.N`) follows the release it is built on.
 function compareVersions(left, right) {
   const [a, b] = [left, right].map((version) => {
     const [, core, prerelease] = /^([\d.]+)(?:-(.*))?$/.exec(version);
@@ -55,6 +55,8 @@ function compareVersions(left, right) {
     const difference = a.core[i] - b.core[i];
     if (difference !== 0) return difference;
   }
+  const [aRevises, bRevises] = [a, b].map(({ prerelease }) => prerelease?.[0] === "rev");
+  if (aRevises !== bRevises) return aRevises ? 1 : -1;
   if (!a.prerelease || !b.prerelease) return (a.prerelease ? 0 : 1) - (b.prerelease ? 0 : 1);
   for (let i = 0; i < Math.max(a.prerelease.length, b.prerelease.length); i++) {
     const [x, y] = [a.prerelease[i], b.prerelease[i]];

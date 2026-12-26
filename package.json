@@ -33,7 +33,6 @@
     "report:server": "node scripts/metrics/server/server-metrics.ts",
     "report:client": "node scripts/metrics/web/client-metrics.ts",
     "report:wire": "node scripts/metrics/wire/wire-metrics.ts",
-    "i18n:untranslated": "node scripts/i18n-untranslated.ts",
     "knip": "knip --preprocessor ./scripts/knip-schemas.ts",
     "knip:check": "node scripts/knip-check.ts",
     "knip:production": "knip --production --preprocessor ./scripts/knip-schemas.ts",

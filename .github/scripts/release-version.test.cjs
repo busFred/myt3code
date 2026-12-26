@@ -38,6 +38,8 @@ test("only a plain x.y.z stable version becomes the latest release", () => {
   });
   const candidate = stableVersion("1.2.3-rc.1");
   assert.deepEqual([candidate.is_prerelease, candidate.make_latest], [true, false]);
+  const revision = stableVersion("v1.2.3-rev.0");
+  assert.deepEqual([revision.is_prerelease, revision.make_latest], [false, true]);
   for (const version of ["", "main", "1.2", "1.2.3 "]) {
     assert.throws(() => stableVersion(version), /Invalid release version/);
   }
@@ -51,6 +53,11 @@ for (const [channel, tag, previous, tags] of [
     "v1.2.0-rc.10",
     ["v1.2.0-rc.2", "v1.2.0-rc.10", "v1.2.0-preview.20260620.1"],
   ],
+  // Fork revisions follow the release they are built on.
+  ["stable", "v0.1.14-rev.1", "v0.1.14", ["v0.1.13-rev.2", "v0.1.14", "v0.1.14-rev.2"]],
+  ["stable", "v0.1.14-rev.10", "v0.1.14-rev.2", ["v0.1.14", "v0.1.14-rev.1", "v0.1.14-rev.2"]],
+  ["stable", "v0.1.14", "v0.1.13-rev.2", ["v0.1.13", "v0.1.13-rev.2", "v0.1.14-rev.1"]],
+  ["stable", "v0.1.15", "v0.1.14-rev.2", ["v0.1.14", "v0.1.14-rev.2"]],
   [
     "nightly",
     "v1.2.0-nightly.20260620.2",
