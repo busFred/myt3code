@@ -1,5 +1,4 @@
 import * as NodeSqlite from "node:sqlite";
-
 import { assert, it } from "@effect/vitest";
 import {
   CheckpointId,
@@ -42,6 +41,8 @@ import * as Tracer from "effect/Tracer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Statement from "effect/sql/Statement";
 import * as Quiescence from "@t3tools/shared/Quiescence";
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as DelegatedTaskQuestionReactor from "./DelegatedTaskQuestionReactor.ts";
@@ -53,7 +54,6 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 
 declare module "node:sqlite" {
@@ -487,6 +487,49 @@ it.effect(
           },
         ],
       );
+
+      // A quote in an answer is a link of the app; the agent that waits gets its text.
+      const questionId = RuntimeRequestId.make("question");
+      yield* projections.apply({
+        id: EventId.make("request:question"),
+        type: "runtime-request.updated",
+        threadId,
+        occurredAt: now,
+        payload: {
+          id: questionId,
+          nodeId: NodeId.make("node:question"),
+          providerTurnId: null,
+          nativeRequestRef: null,
+          kind: "user_input",
+          status: "pending",
+          responseCapability: { type: "live", providerSessionId: sessionId },
+          createdAt: now,
+          resolvedAt: null,
+        },
+      });
+      const answerId = CommandId.make("answer:quoted");
+      const quote = serializeAssistantCitation({
+        version: 1,
+        environmentId: EnvironmentId.make("environment"),
+        threadId,
+        messageId: MessageId.make("reply"),
+        text: "the quoted words",
+        start: 0,
+        end: 16,
+        prefix: "",
+        suffix: "",
+      });
+      yield* orchestrator.dispatch({
+        type: "runtime-request.respond",
+        commandId: answerId,
+        threadId,
+        requestId: questionId,
+        answers: { q: `See ${quote}` },
+      });
+      const [sent] = (yield* outbox.listByCommandId(answerId)).map((effect) => effect.request);
+      const answer = sent?.type === "runtime-request.respond" ? sent.answers?.q : undefined;
+      assert.include(String(answer), "the quoted words");
+      assert.notInclude(String(answer), "t3-citation:");
     }).pipe(Effect.provide(layerTest)),
 );
 

@@ -34,6 +34,8 @@ import {
   QuestionContext,
   QuestionReplies,
   QuestionContextScroll,
+  CitableCardText,
+  type CiteText,
 } from "./QuestionCardContext";
 import { DismissQuestionButton } from "./DismissQuestionButton";
 
@@ -52,6 +54,10 @@ interface PendingUserInputPanelProps {
   onDismiss: (requestId: RuntimeRequestId) => void;
   /** Closes the active question, or opens another in its place. */
   onToggle: (requestId: RuntimeRequestId) => void;
+  /** Puts a quote of the card into its answer; false when the answer takes none. */
+  onCite: CiteText;
+  /** A paste in the large view that no field took. */
+  onPasteOutside: (clipboard: DataTransfer, trusted: boolean) => boolean;
   /** For the large view, which names all questions. */
   onShowQuestion: (questionIndex: number) => void;
   /** Where the large view, which covers the composer, wants to have it. */
@@ -72,6 +78,8 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
   onToggleOption,
   onDismiss,
   onToggle,
+  onCite,
+  onPasteOutside,
   onShowQuestion,
   onAnswerSlot,
 }: PendingUserInputPanelProps) {
@@ -91,6 +99,8 @@ export const ComposerPendingUserInputPanel = memo(function ComposerPendingUserIn
         onToggleOption={onToggleOption}
         onDismiss={onDismiss}
         onToggle={onToggle}
+        onCite={onCite}
+        onPasteOutside={onPasteOutside}
         onShowQuestion={onShowQuestion}
         onAnswerSlot={onAnswerSlot}
       />
@@ -110,6 +120,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onToggleOption,
   onDismiss,
   onToggle,
+  onCite,
+  onPasteOutside,
   onShowQuestion,
   onAnswerSlot,
 }: {
@@ -124,6 +136,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onToggleOption: (questionId: string, optionValue: string) => boolean;
   onDismiss: (requestId: RuntimeRequestId) => void;
   onToggle: (requestId: RuntimeRequestId) => void;
+  onCite: CiteText;
+  onPasteOutside: (clipboard: DataTransfer, trusted: boolean) => boolean;
   onShowQuestion: (questionIndex: number) => void;
   onAnswerSlot: (slot: HTMLElement | null) => void;
 }) {
@@ -364,16 +378,18 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
               className="h-auto max-h-[min(15rem,24dvh,calc(var(--card-room)*0.4))]"
               scrollFade
             >
-              <div className="flex flex-col gap-3 px-3 py-2.5">
-                <QuestionContext
-                  prompt={prompt}
-                  question={activeQuestion}
-                  questionIndex={questionIndex}
-                  cwd={cwd}
-                  threadRef={threadRef}
-                />
-                <QuestionReplies prompt={prompt} cwd={cwd} threadRef={threadRef} />
-              </div>
+              <CitableCardText prompt={prompt} threadRef={threadRef} onCite={onCite}>
+                <div className="flex flex-col gap-3 px-3 py-2.5">
+                  <QuestionContext
+                    prompt={prompt}
+                    question={activeQuestion}
+                    questionIndex={questionIndex}
+                    cwd={cwd}
+                    threadRef={threadRef}
+                  />
+                  <QuestionReplies prompt={prompt} cwd={cwd} threadRef={threadRef} />
+                </div>
+              </CitableCardText>
             </QuestionContextScroll>
           </div>
         ) : null}
@@ -418,6 +434,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           isAnswered={(index) =>
             derivePendingUserInputProgress(prompt.questions, answers, index).resolvedAnswer !== null
           }
+          onCite={onCite}
+          onPasteOutside={onPasteOutside}
           onShowQuestion={onShowQuestion}
           places={largePlaces}
           cwd={cwd}

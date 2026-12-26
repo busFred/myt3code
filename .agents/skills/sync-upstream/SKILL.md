@@ -396,9 +396,14 @@ grep -n 'questionReopen: true' apps/server/src/environment/ServerEnvironment.ts
 ```
 
 **An answer can hold whatever a message can,** also in the large view of a question: that view shows
-the message box itself, moved there, never a plain text field of its own. Expect two lines:
+the message box itself, moved there, never a plain text field of its own. Nobody has to leave that view
+for a screenshot or a quote: a paste or drop anywhere in it goes into the answer, and text on the card
+has the chat's right-click **Cite**. Pictures and quotes reach the agent, also for a question it waits
+on. Expect passing tests and three lines:
 
 ```bash
+vp test run apps/server/src/orchestration-v2/Orchestrator.control-reads.test.ts apps/server/src/orchestration-v2/ThreadMessageIntake.test.ts
+grep -n 'onPasteOutside(event.clipboardData)' apps/web/src/components/chat/QuestionCardDialog.tsx
 grep -n 'createPortal(composerSurface, answerSlot)' apps/web/src/components/chat/ChatComposer.tsx
 grep -n 'ref={onAnswerSlot}' apps/web/src/components/chat/QuestionCardDialog.tsx
 ```

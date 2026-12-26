@@ -16,6 +16,8 @@ import {
   QuestionContext,
   QuestionReplies,
   QuestionContextScroll,
+  CitableCardText,
+  type CiteText,
 } from "./QuestionCardContext";
 import { DismissQuestionButton } from "./DismissQuestionButton";
 
@@ -25,6 +27,8 @@ export function QuestionCardDialog({
   question,
   questionIndex,
   isAnswered,
+  onCite,
+  onPasteOutside,
   onShowQuestion,
   places,
   cwd,
@@ -42,6 +46,8 @@ export function QuestionCardDialog({
   readonly question: PendingUserInput["questions"][number];
   readonly questionIndex: number;
   readonly isAnswered: (questionIndex: number) => boolean;
+  readonly onCite: CiteText;
+  readonly onPasteOutside: (clipboard: DataTransfer, trusted: boolean) => boolean;
   readonly onShowQuestion: (questionIndex: number) => void;
   readonly places: Map<string, number>;
   readonly cwd: string | undefined;
@@ -79,6 +85,14 @@ export function QuestionCardDialog({
         className="h-[min(48rem,calc(100%-var(--below-title-bar,0px)))] max-w-6xl sm:mt-(--below-title-bar) sm:[--below-title-bar:max(0px,calc(var(--native-titlebar-height,0px)-0.5rem))]"
         dir={dir}
         onKeyDown={pickByDigit}
+        // The message box takes its own pastes, which do not come by here: React sees it in the
+        // composer. A picture or text pasted anywhere else in this window goes there too.
+        onPaste={(event) => {
+          if (event.defaultPrevented || !onPasteOutside(event.clipboardData, event.isTrusted))
+            return;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
       >
         <div className="flex shrink-0 items-center gap-2 border-b border-border py-1.5 ps-4 pe-2">
           <CircleHelpIcon aria-hidden className="size-4 shrink-0 text-primary" />
@@ -156,13 +170,15 @@ export function QuestionCardDialog({
             className="min-h-0 flex-1"
           >
             <div className="px-5 py-4">
-              <QuestionContext
-                prompt={prompt}
-                question={question}
-                questionIndex={questionIndex}
-                cwd={cwd}
-                threadRef={threadRef}
-              />
+              <CitableCardText prompt={prompt} threadRef={threadRef} onCite={onCite}>
+                <QuestionContext
+                  prompt={prompt}
+                  question={question}
+                  questionIndex={questionIndex}
+                  cwd={cwd}
+                  threadRef={threadRef}
+                />
+              </CitableCardText>
             </div>
           </QuestionContextScroll>
           {/* Its submit goes on to the composer's form, which this is a portal of. */}
@@ -181,7 +197,9 @@ export function QuestionCardDialog({
                 </div>
                 {prompt.replies?.length ? (
                   <div className="flex flex-col gap-3 border-t border-border pt-3">
-                    <QuestionReplies prompt={prompt} cwd={cwd} threadRef={threadRef} />
+                    <CitableCardText prompt={prompt} threadRef={threadRef} onCite={onCite}>
+                      <QuestionReplies prompt={prompt} cwd={cwd} threadRef={threadRef} />
+                    </CitableCardText>
                   </div>
                 ) : null}
               </div>

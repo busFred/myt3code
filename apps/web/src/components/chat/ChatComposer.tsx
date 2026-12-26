@@ -4694,6 +4694,48 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerBelongsToThread = (threadRef: ScopedThreadRef) =>
     threadRef.environmentId === environmentId && threadRef.threadId === activeThreadId;
 
+  const pasteTextAtEnd: ChatComposerHandle["pasteTextAtEnd"] = (clipboardData, options) => {
+    if (!canInsertComposerText) return false;
+    const shortcutArmed = consumePasteAsTextShortcut(pasteAsTextShortcutUntilRef);
+    const bypassAutoAttachment = options.bypassAutoAttachment || shortcutArmed;
+    const routed = routeComposerPasteStable(
+      clipboardData,
+      bypassAutoAttachment,
+      (plainTextOnly) =>
+        readPastedComposerClipboard(clipboardData, plainTextOnly || isLiteralPendingAnswer),
+      { appendAtEnd: true, trusted: options.trusted },
+    );
+    if (routed.handled) return true;
+    const paste = routed.paste;
+    if (composerEditorRef.current?.pasteAtCodeBlockEnd(readPastedPlainText(clipboardData)))
+      return true;
+    const promptLength = promptRef.current.length;
+    if (
+      !paste.hasCopiedContext &&
+      foldPastedText(paste.text, bypassAutoAttachment, {
+        start: promptLength,
+        end: promptLength,
+      })
+    ) {
+      focusComposer();
+      return true;
+    }
+    return insertComposerTextAtEndStable(paste.text, { clipboardPaste: paste });
+  };
+  const pasteOutsideStable = useStableCallback((clipboard: DataTransfer, trusted: boolean) =>
+    pasteTextAtEnd(clipboard, { bypassAutoAttachment: false, trusted }),
+  );
+  const citeAssistantText: ChatComposerHandle["citeAssistantText"] = (citation, sourceAnchor) =>
+    insertComposerTextStable(
+      formatAssistantCitationForComposer(citation, citation.comment),
+      "cursor",
+      {
+        ensureLeadingBoundary: true,
+        ...(sourceAnchor ? { citationCommentAnchor: sourceAnchor } : {}),
+      },
+    );
+  const citeAssistantTextStable = useStableCallback(citeAssistantText);
+
   useImperativeHandle(
     composerRef,
     () => ({
@@ -4746,43 +4788,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         countPreparingComposerImages(attachmentTargetKey) > 0 ||
         pendingDraftWork.has(attachmentTargetKey),
       insertTextAtEnd: insertComposerTextAtEndStable,
-      pasteTextAtEnd: (clipboardData, options) => {
-        if (!canInsertComposerText) return false;
-        const shortcutArmed = consumePasteAsTextShortcut(pasteAsTextShortcutUntilRef);
-        const bypassAutoAttachment = options.bypassAutoAttachment || shortcutArmed;
-        const routed = routeComposerPasteStable(
-          clipboardData,
-          bypassAutoAttachment,
-          (plainTextOnly) =>
-            readPastedComposerClipboard(clipboardData, plainTextOnly || isLiteralPendingAnswer),
-          { appendAtEnd: true, trusted: options.trusted },
-        );
-        if (routed.handled) return true;
-        const paste = routed.paste;
-        if (composerEditorRef.current?.pasteAtCodeBlockEnd(readPastedPlainText(clipboardData)))
-          return true;
-        const promptLength = promptRef.current.length;
-        if (
-          !paste.hasCopiedContext &&
-          foldPastedText(paste.text, bypassAutoAttachment, {
-            start: promptLength,
-            end: promptLength,
-          })
-        ) {
-          focusComposer();
-          return true;
-        }
-        return insertComposerTextAtEndStable(paste.text, { clipboardPaste: paste });
-      },
-      citeAssistantText: (citation, sourceAnchor) =>
-        insertComposerTextStable(
-          formatAssistantCitationForComposer(citation, citation.comment),
-          "cursor",
-          {
-            ensureLeadingBoundary: true,
-            ...(sourceAnchor ? { citationCommentAnchor: sourceAnchor } : {}),
-          },
-        ),
+      pasteTextAtEnd,
+      citeAssistantText,
       replyToResponse: (response) => {
         // An open question owns the composer, and its answer would not carry the reply.
         if (speechInput.freezesEditor || pendingUserInputs.length > 0 || projectSelectionRequired)
@@ -5681,6 +5688,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onToggleOption={onSelectActivePendingUserInputOption}
                       onDismiss={onDismissActivePendingUserInput}
                       onToggle={onTogglePendingUserInput}
+                      onCite={citeAssistantTextStable}
+                      onPasteOutside={pasteOutsideStable}
                       onShowQuestion={onShowActivePendingUserInputQuestion}
                       onAnswerSlot={setAnswerSlot}
                     />

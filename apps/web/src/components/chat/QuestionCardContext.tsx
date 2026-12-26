@@ -3,7 +3,7 @@ import type { OrchestrationV2QuestionContextPart } from "@t3tools/contracts/orch
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { readHtmlRenderReference } from "@t3tools/shared/htmlRender";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { memo, type ComponentProps } from "react";
+import { memo, type ComponentProps, type ReactNode, useState } from "react";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { usePrimarySettings } from "~/hooks/useSettings";
 import type { PendingUserInput } from "~/session-logic";
@@ -14,8 +14,10 @@ import ChatMarkdown from "../ChatMarkdown";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { ScrollArea } from "../ui/scroll-area";
+import { AssistantSelectionToolbar } from "./AssistantSelectionToolbar";
 
 type Question = PendingUserInput["questions"][number];
+export type CiteText = NonNullable<ComponentProps<typeof AssistantSelectionToolbar>["onCite"]>;
 
 /** Whether a card has more to show for this question than the question and its answers. */
 export const hasQuestionContext = (prompt: PendingUserInput, question: Question | null) =>
@@ -104,6 +106,41 @@ export function QuestionContext({
           </Collapsible>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Text on a card can be cited into its answer, with the same right-click menu as in the chat. */
+export function CitableCardText({
+  prompt,
+  threadRef,
+  onCite,
+  children,
+}: {
+  readonly prompt: PendingUserInput;
+  readonly threadRef: ScopedThreadRef;
+  readonly onCite: CiteText;
+  readonly children: ReactNode;
+}) {
+  const [viewport, setViewport] = useState<HTMLElement | null>(null);
+  return (
+    <div ref={setViewport} data-assistant-citation-viewport="true" className="select-text">
+      <AssistantSelectionToolbar
+        viewport={viewport}
+        isWorking={false}
+        threadRef={threadRef}
+        onCite={onCite}
+        floating={false}
+      />
+      <div
+        tabIndex={-1}
+        className="outline-none"
+        data-assistant-citation-source={prompt.requestId}
+        data-assistant-citation-environment={threadRef.environmentId}
+        data-assistant-citation-thread={threadRef.threadId}
+      >
+        {children}
+      </div>
     </div>
   );
 }

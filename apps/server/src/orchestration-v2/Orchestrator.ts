@@ -84,6 +84,7 @@ import {
   ProviderInteractionMode,
   isRuntimeModeAbove,
   RuntimeMode,
+  type ProviderUserInputAnswers,
 } from "@t3tools/contracts/providerPolicy";
 import {
   type ServerSettings as ServerSettingsValue,
@@ -318,6 +319,19 @@ import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 import { overtakenQuestionReminders } from "./QuestionReminder.ts";
 import type * as DelegateLaunches from "./DelegateLaunches.ts";
 import { withdrawnItem, withdrewRefusedTry } from "./refusedLimitTry.ts";
+
+/** A quote in an answer is a link only the app can read, so the agent gets its text. */
+const answersForProvider = (answers: ProviderUserInputAnswers): ProviderUserInputAnswers => {
+  const readable = (answer: unknown): unknown =>
+    typeof answer === "string"
+      ? expandAssistantCitationsForProvider(answer)
+      : Array.isArray(answer)
+        ? answer.map(readable)
+        : answer;
+  return Object.fromEntries(
+    Object.entries(answers).map(([questionId, answer]) => [questionId, readable(answer)]),
+  );
+};
 
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
@@ -15485,7 +15499,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             requestId: command.requestId,
             ...(command.decision === undefined ? {} : { decision: command.decision }),
             ...(command.feedback === undefined ? {} : { feedback: command.feedback }),
-            ...(answers === undefined ? {} : { answers }),
+            ...(answers === undefined ? {} : { answers: answersForProvider(answers) }),
           },
         } satisfies PendingOrchestrationEffectV2,
       ]);
