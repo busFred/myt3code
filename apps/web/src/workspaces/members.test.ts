@@ -1,6 +1,5 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
-
 import {
   entriesOfProjects,
   projectChanges,
@@ -8,6 +7,8 @@ import {
   workspaceHasProject,
   workspaceProjectsOf,
   workspaceThreads,
+  NO_PROJECT_ENTRY,
+  noProjectChanges,
 } from "./members";
 
 const HERE = EnvironmentId.make("here");
@@ -64,6 +65,32 @@ it("shows its projects' threads and the added ones, with what they started, but 
   const { shown, hidden } = workspaceThreads(workspace, threads, projects);
   expect(ids(shown)).toEqual(["design", "bell", "bell-child"]);
   expect(ids(hidden)).toEqual(["proxy"]);
+});
+
+it("holds every session without a project once that is ticked, but not the hidden ones", () => {
+  const away = { ...project("scratch", { on: PGX }), id: ProjectId.make("scratch-there") };
+  // A folder someone named like the row is a project of its own.
+  const named = { ...project("folder"), title: "No project" };
+  const projects = [project("app"), project("scratch"), away, named];
+  const threads = [
+    thread("design", "app"),
+    thread("bell", "scratch"),
+    { ...thread("printers", "scratch-there"), environmentId: PGX },
+    thread("secret", "scratch"),
+    thread("own", "folder"),
+  ];
+  const workspace = { projects: [NO_PROJECT_ENTRY], threads: new Set<string>() };
+  const hidden = new Set(["here:secret"]);
+  const listed = workspaceThreads({ ...workspace, hidden }, threads, projects);
+  expect(ids(listed.shown)).toEqual(["bell", "printers"]);
+  expect(ids(listed.hidden)).toEqual(["secret"]);
+  expect(unreachableProjects(workspace, projects, new Set([HERE]))).toEqual([]);
+  expect(noProjectChanges(workspace, true)).toEqual([]);
+  expect(noProjectChanges(workspace, false)).toEqual([
+    { kind: "removeProject", key: NO_PROJECT_ENTRY.key },
+  ]);
+  // Saving the project rows never touches it.
+  expect(projectChanges(workspace, [], label)).toEqual([]);
 });
 
 it("finds a project whose key changed, and its copies on other machines by the key", () => {

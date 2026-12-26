@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { XIcon } from "lucide-react";
+import { XIcon, MessageSquareDashedIcon } from "lucide-react";
 import { useState } from "react";
 import { ProjectFavicon } from "../components/ProjectFavicon";
 import { Button } from "../components/ui/button";
@@ -25,7 +25,14 @@ import { cn } from "../lib/utils";
 import { useQuietThreadShells } from "../state/entities";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
 import { createWorkspace, editWorkspace } from "./data";
-import { addThreadChanges, projectChanges, workspaceProjectsOf } from "./members";
+import {
+  addThreadChanges,
+  projectChanges,
+  workspaceProjectsOf,
+  holdsNoProject,
+  NO_PROJECT_ENTRY,
+  noProjectChanges,
+} from "./members";
 import { awayRows, type Difference, type ProjectRow, projectRows } from "./projectRows";
 import { listedId } from "./sameProject";
 import { SessionPicker } from "./SessionPicker";
@@ -75,6 +82,7 @@ export function WorkspaceDialog({
   const tickedRows = rows
     .filter(isTicked)
     .toSorted((left, right) => changeOf(left) - changeOf(right));
+  const [noProject, setNoProject] = useState(workspace !== null && holdsNoProject(workspace));
   const keptAway = away.filter((row) => !row.keys.some((key) => dropped.has(key)));
 
   const threadByKey = new Map(threads.map((thread) => [threadKeyOf(thread), thread] as const));
@@ -99,9 +107,15 @@ export function WorkspaceDialog({
     }
     return { name: gt`No project`, icon: <AwayProjectIcon name="–" /> };
   };
-  const tickedProjects = new Set(tickedRows.flatMap((row) => row.projects.map(listedId)));
+  const tickedProjects = new Set([
+    ...tickedRows.flatMap((row) => row.projects.map(listedId)),
+    ...(noProject ? projects.filter((project) => project.isScratch === true).map(listedId) : []),
+  ]);
 
-  const projectNames = [...tickedRows, ...keptAway].map((row) => row.name);
+  const projectNames = [
+    ...[...tickedRows, ...keptAway].map((row) => row.name),
+    ...(noProject ? [gt`No project`] : []),
+  ];
   const firstSession = sessions.flatMap((key) => threadByKey.get(key)?.title ?? [])[0];
   const suggestedName =
     projectNames.length > 0 ? projectNames.join(" + ") : (firstSession ?? "").slice(0, 200);
@@ -134,9 +148,12 @@ export function WorkspaceDialog({
     if (workspace === null) {
       const id = createWorkspace({
         name,
-        projects: tickedRows.flatMap((row) =>
-          workspaceProjectsOf(row.groups[0].displayName, row.projects, machineLabel),
-        ),
+        projects: [
+          ...tickedRows.flatMap((row) =>
+            workspaceProjectsOf(row.groups[0].displayName, row.projects, machineLabel),
+          ),
+          ...(noProject ? [NO_PROJECT_ENTRY] : []),
+        ],
         threads: newSessions,
       });
       onClose();
@@ -155,6 +172,7 @@ export function WorkspaceDialog({
         })),
         machineLabel,
       ),
+      ...noProjectChanges(workspace, noProject),
       ...[...dropped].map((key) => ({ kind: "removeProject" as const, key })),
       ...addThreadChanges(workspace, newSessions),
       ...[...removed]
@@ -243,6 +261,18 @@ export function WorkspaceDialog({
                     : {})}
                 />
               ))}
+              <ProjectRowView
+                name={gt`No project`}
+                icon={
+                  <MessageSquareDashedIcon
+                    aria-hidden
+                    className="size-4 shrink-0 text-muted-foreground"
+                  />
+                }
+                note={<T>every session without one</T>}
+                checked={noProject}
+                onToggle={() => setNoProject(!noProject)}
+              />
             </ul>
             <h3 className="mt-4 mb-1 text-sm font-medium">
               <T>Single sessions</T>
@@ -316,7 +346,10 @@ export function WorkspaceDialog({
             </Button>
             <Button
               type="submit"
-              disabled={name === "" || tickedRows.length + away.length + sessions.length === 0}
+              disabled={
+                name === "" ||
+                (!noProject && tickedRows.length + away.length + sessions.length === 0)
+              }
             >
               {workspace === null ? (
                 <T context="verb, create the workspace">Create</T>

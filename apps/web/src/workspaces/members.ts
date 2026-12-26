@@ -1,7 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-
 import {
   entryId,
   listedId,
@@ -25,10 +24,27 @@ const isCopy = (entry: WorkspaceProject, project: Project) =>
 const isProject = (entry: WorkspaceProject, project: Project) =>
   entry.key === projectKeyOf(project) || isCopy(entry, project);
 
+/**
+ * Stands for every session without a project, on every machine. It is saved like a project, which
+ * rev.7 keeps and shows in gray; its key has two slashes, so no project of that name is taken for it.
+ */
+export const NO_PROJECT_ENTRY: WorkspaceProject = {
+  key: "no-project//all",
+  name: "No project",
+  copies: [],
+};
+const isNoProject = (entry: Pick<WorkspaceProject, "key">) => entry.key === NO_PROJECT_ENTRY.key;
+
+export const holdsNoProject = (workspace: Pick<Workspace, "projects">): boolean =>
+  workspace.projects.some(isNoProject);
+
 export const workspaceHasProject = (
   workspace: Pick<Workspace, "projects">,
   project: Project,
-): boolean => !project.isScratch && workspace.projects.some((entry) => isProject(entry, project));
+): boolean =>
+  project.isScratch === true
+    ? holdsNoProject(workspace)
+    : workspace.projects.some((entry) => isProject(entry, project));
 
 /** The entries of a workspace that stand for any of these projects. */
 export const entriesOfProjects = (
@@ -56,8 +72,11 @@ export function workspaceMembership(
 ): WorkspaceMembership {
   const listed = projects.filter((project) => project.isScratch !== true);
   const unmatched = workspace.projects.filter(
-    (entry) => !listed.some((project) => isProject(entry, project)),
+    (entry) => !isNoProject(entry) && !listed.some((project) => isProject(entry, project)),
   );
+  const scratch = holdsNoProject(workspace)
+    ? new Set(projects.filter((project) => project.isScratch === true).map(listedId))
+    : new Set<string>();
   const same = sameProjects(listed, unmatched);
   const listedSame = new Set(listed.map((project) => same.get(listedId(project))));
   const held = new Set([
@@ -68,6 +87,7 @@ export function workspaceMembership(
   ]);
   return {
     has: (project) => {
+      if (scratch.has(listedId(project))) return true;
       const id = same.get(listedId(project));
       return id !== undefined && held.has(id);
     },
@@ -205,6 +225,17 @@ export function projectChanges(
     return [...written, ...outdated.map(({ key }) => ({ kind: "removeProject" as const, key }))];
   });
 }
+
+/** What ticking or unticking "No project" changes. */
+export const noProjectChanges = (
+  workspace: Pick<Workspace, "projects">,
+  ticked: boolean,
+): ReadonlyArray<WorkspaceChange> =>
+  ticked === holdsNoProject(workspace)
+    ? []
+    : ticked
+      ? [{ kind: "addProject", project: NO_PROJECT_ENTRY }]
+      : [{ kind: "removeProject", key: NO_PROJECT_ENTRY.key }];
 
 /** Adding a thread that was hidden there shows it again. */
 export const addThreadChanges = (

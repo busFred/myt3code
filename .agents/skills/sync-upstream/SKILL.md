@@ -592,6 +592,17 @@ vp test run apps/web/src/workspaces/projectRows.test.ts
 git grep -nE '(onePerProject|filterChoices)\(' -- apps/web/src/components
 ```
 
+**"No project" belongs to a workspace only when ticked.** The last row of the dialog's project list, off
+by default: ticked, every session without a project belongs to it, on every machine and also later ones.
+Not ticked, its band shows only while it holds a session or a draft, never as an empty 0; a session
+started there without a project still joins. It is saved as a project entry, which rev.7 keeps. Expect
+passing tests and one line:
+
+```bash
+vp test run apps/web/src/workspaces/members.test.ts -t 'without a project'
+grep -n 'key: "no-project//all"' apps/web/src/workspaces/members.ts
+```
+
 **Workspaces are the same on all the owner's computers**, and the newest change of each name, project
 or thread wins, so two edits at once both stay. Open tabs and window positions stay per computer.
 Agents are not restricted by a workspace. Expect passing tests, and nothing from the other two lines:
