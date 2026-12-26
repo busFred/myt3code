@@ -383,7 +383,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
     );
   };
 
-  /** Which one column runs each interactive page that several may have mounted. */
+  /** Which one column runs each page or app that several may have mounted. */
   const placePages = (
     from: number,
     fromTop: number,
@@ -394,7 +394,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
     const next = new Map<string, number>();
     const place = (index: number, top: number) => {
       const row = rows[index];
-      if (row?.kind !== "html-render") return;
+      if (row?.kind !== "html-render" && row?.kind !== "mcp-app") return;
       const rect = { top, bottom: top + heightOf(index) };
       next.set(row.id, columnShowingMost(rect, windows, pageColumns.get(row.id)));
     };
@@ -487,12 +487,15 @@ export function createTimelineColumns(onScrollBack: () => void) {
     };
   };
 
-  /** A playing video goes on in the copy that shows, at the same place. */
+  /** A playing video that is, or is in, the block at a seam goes on in the copy that shows it. */
   const handOverVideos = (
-    seams: ReadonlyArray<{ readonly row: number; readonly block: SeamBlock | null }>,
+    seams: ReadonlyArray<{ readonly block: SeamBlock | null }>,
     columns: ReadonlyArray<HTMLElement>,
   ) => {
-    const videosIn = (column: number, row: number): ReadonlyArray<HTMLVideoElement> => {
+    const videosIn = (
+      column: number,
+      { row, ...block }: SeamBlock,
+    ): ReadonlyArray<HTMLVideoElement> => {
       const range = ranges[column];
       const element: Element | null | undefined =
         column === LIST_COLUMN
@@ -503,12 +506,18 @@ export function createTimelineColumns(onScrollBack: () => void) {
               ?.firstElementChild?.querySelectorAll(":scope > [data-timeline-column-row]")[
               row - range.first
             ];
-      return element ? [...element.querySelectorAll("video")] : [];
+      if (!element) return [];
+      const rowTop = element.getBoundingClientRect().top;
+      return [...element.querySelectorAll("video")].filter((video) => {
+        const { top, bottom } = video.getBoundingClientRect();
+        const middle = (top + bottom) / 2 - rowTop;
+        return middle > block.top && middle < block.bottom;
+      });
     };
-    for (const [index, { row, block }] of seams.entries()) {
+    for (const [index, { block }] of seams.entries()) {
       if (!block) continue;
-      const above = videosIn(index, row);
-      for (const [at, below] of videosIn(index - 1, row).entries()) {
+      const above = videosIn(index, block);
+      for (const [at, below] of videosIn(index - 1, block).entries()) {
         const other = above[at];
         if (!other || below.paused === other.paused) continue;
         const [playing, quiet] = below.paused ? [other, below] : [below, other];

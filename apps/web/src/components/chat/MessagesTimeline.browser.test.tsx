@@ -3063,6 +3063,17 @@ it("keeps a page whole in one column and running, wherever the seam between two 
     ...[0, 1, 2].map((index) => message(text, { role: "assistant" }, `before-${index}`)),
     pageEntry("running.html"),
     ...[0, 1, 2, 3].map((index) => message(text, { role: "assistant" }, `after-${index}`)),
+    {
+      id: "app",
+      kind: "mcp-app",
+      createdAt: CREATED_AT,
+      runId: null,
+      sourceThreadId: ThreadId.make("thread-1"),
+      itemId: TurnItemId.make("item-1"),
+      revision: "1",
+      mcpApp: { attachmentId: "app", server: "maps", tool: "show", resourceUri: "ui://maps" },
+    } satisfies Entry,
+    ...[0, 1, 2].map((index) => message(text, { role: "assistant" }, `last-${index}`)),
   ];
   await using screen = await renderElement(
     <div className="flex h-[700px] w-[860px] flex-col ps-105">
@@ -3140,6 +3151,18 @@ it("keeps a page whole in one column and running, wherever the seam between two 
   // Leaving over the top of the first column, it keeps running while its row is mounted.
   expect(await frameAt(200, true)).toBe(running);
   expect(loads).toBe(0);
+
+  const appColumns = () =>
+    [...screen.container.querySelectorAll('[data-timeline-row-id="app"] [data-timeline-whole]')]
+      .filter((slot) => slot.childElementCount > 0)
+      .map((slot) => slot.closest("[data-timeline-column]") !== null);
+  for (const [offset, leading] of [
+    [-60, false],
+    [60, true],
+  ] as const) {
+    await cutAtSeam("app", offset);
+    await vi.waitFor(() => expect(appColumns()).toEqual([leading]));
+  }
 });
 
 it("captures rendered opening text when replying to a formatted response in a thread pop-out", async () => {
