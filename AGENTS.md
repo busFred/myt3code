@@ -20,7 +20,7 @@ T3 Code is a GUI for coding agents: a Node WebSocket server wraps agent CLIs (Co
 3. **Baking in origins.** Never set `VITE_HTTP_URL` or `VITE_WS_URL` for dev. It silently breaks every remote browser.
 4. **Loops without a limit.** A script that builds or replays data in a loop can fill the memory and get other agents killed. Cap it: `systemd-run --user --scope --quiet --collect --slice-inherit -p MemoryMax=4G -p MemorySwapMax=0 -- timeout -k 10 300 <command>`. After an unexpected kill (exit 137), make the job smaller before the next run.
 
-## Before calling frontend work done
+## Before calling a feature or fix done
 
 - **Entry points:** chat, Settings, command palette and keybindings.
 - **Windows:** the main window and the ones a tab was dragged into. Use the element's own window and document, not the global ones.

@@ -2,7 +2,7 @@
 
 This build of T3 Code sends no usage events and no connection diagnostics until you choose a level: **Off** (the default), **Minimal**, or **Full**. Usage events do not include prompts, responses or file contents. You can include conversation text in an [agent feedback](#agent-feedback) report that you preview and approve.
 
-Change the level in **Settings → General → Privacy & telemetry** in the web and desktop apps. Settings lists a computer only when its level differs from this device. The mobile app has no level: the computer a phone is connected to sends the usage events, at that computer's level.
+Change the level in **Settings → Advanced → Diagnostics → Usage data** in the web and desktop apps. Settings lists a computer only when its level differs from this device. The mobile app has no level: the computer a phone is connected to sends the usage events, at that computer's level.
 
 ## Levels
 

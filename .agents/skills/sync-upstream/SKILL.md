@@ -219,32 +219,35 @@ git grep -nE 'OFFERS_UPDATE_TRACK( =|:| \?| &&)|value="nightly"' -- apps/web/src
 ```
 
 **Versions:** `-rev.N` publishes as stable, and no fork version is above upstream's latest stable
-release. Expect one regex line, passing tests, and a fork version whose `X.Y.Z` is not above
-upstream's:
+release. The version rules of the release live in `.github/scripts/release-version.cjs`. Expect one regex
+line, passing tests, and a fork version whose `X.Y.Z` is not above upstream's:
 
 ```bash
-grep -nF '(-rev\.[0-9]+)?$' .github/workflows/release.yml
+grep -nF '(-rev\.\d+)?$' .github/scripts/release-version.cjs
+node --test .github/scripts/release-version.test.cjs
 vp test run packages/shared/src/semver.test.ts packages/shared/src/cliRelease.test.ts
 gh release view -R busFred/myt3code --json tagName -q .tagName
 gh release view -R pingdotgg/t3code --json tagName -q .tagName
 ```
 
-**No macOS builds, AppImage-only Linux, telemetry off by default.** Expect two macOS jobs that need
-`pingdotgg/t3code`, one `--skip-mac`, two `target: AppImage`, two `target: [target]`, one
-`enabledByDefault = false`, and no `.deb` upload:
+**No macOS builds, AppImage-only Linux, telemetry off by default.** Upstream has the levels Off,
+Minimal and Full and starts at Minimal; here nothing is sent until the owner picks a level. Expect two
+macOS jobs that need `pingdotgg/t3code`, one `--skip-mac`, two `target: AppImage`, two
+`target: [target]`, one `"off"`, no `.deb` upload and passing tests:
 
 ```bash
 grep -nE -A3 '^  desktop_mac_' .github/workflows/release.yml | grep -oE "[a-z_0-9]+:$|repository == '[^']+'"
 grep -nE -o -e '--skip-mac|target: AppImage' .github/workflows/release.yml
 grep -nF 'target: [target],' scripts/build-desktop-artifact.ts
-grep -nF 'const enabledByDefault = false' apps/server/src/telemetry/AnalyticsService.ts
+grep -n 'export const DEFAULT_TELEMETRY_TIER' packages/contracts/src/settings.ts
 grep -nE '\*\.deb' .github/workflows/release.yml .github/workflows/release-desktop.yml
+vp test run apps/server/src/telemetry/AnalyticsService.test.ts
 ```
 
 **Links, downloads, updates and issue reports go to the fork.** Expect the fork in
 the download page, the release page, the boot error page (download only: no report link, as the fork has no GitHub issues) and `cliRelease.ts`.
-Upstream may remain only as the accepted old update feed, the "upstream released" notice and two
-links to user docs. The triage agent (`apps/server/src/triage`) still works against upstream.
+Upstream may remain only as the accepted old update feed, the "upstream released" notice and one
+link to user docs. The triage agent (`apps/server/src/triage`) still works against upstream.
 
 ```bash
 git grep -nE 'busFred/myt3code' -- apps/web/src packages/shared/src ':!*.test.*'
@@ -282,6 +285,16 @@ row. Expect no line from the first command and three `RowState` icons from the s
 ```bash
 git grep -nE 'SidebarAgentIcon' -- apps/web/src
 grep -nE 'icon=\{(tab.agent|server.terminal === null|PauseIcon)' apps/web/src/components/sidebar/SidebarSessionChildren.tsx
+```
+
+**Closing the main window** has one row, "Closing the main window": Keep running, Quit, agents keep
+working, Quit everything, or Ask, which is the default and shows our dialog. "Keep running" is
+upstream's `keepRunningInTray`, and the tray is upstream's too; there is no second switch for it. A
+choice saved by a version before 0.1.18 moves over by itself. Expect one line and passing tests:
+
+```bash
+grep -n '"keep-running-in-tray"' apps/web/src/settingsWindow/droppedSettings.ts
+vp test run apps/desktop/src/window/DesktopTray.test.ts apps/desktop/src/backend/DesktopServiceDecision.test.ts apps/desktop/src/settings/DesktopAppSettings.test.ts
 ```
 
 **After a restart** every separate window is back, and the tab used last is in front, not a new
