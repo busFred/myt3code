@@ -164,6 +164,7 @@ import {
   subagentThreadTitle,
 } from "@t3tools/provider-core/server/subagentProjection";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { reopenedRequestId } from "@t3tools/contracts/orchestrationV2";
 import {
   threadPullRequestsOf,
   normalizeThreadPullRequestKey,
@@ -15630,11 +15631,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const { request, node, item } = yield* projectionStore
         .getRuntimeResponseContext(command.threadId, command.requestId)
         .pipe(mapDispatchError(command));
-      if (request?.kind !== "user_input" || item?.type !== "user_input_request") {
+      if (request?.kind !== "user_input") {
         return yield* refuse("The question for this request was not found.");
       }
       // Another window or device was first.
       if (request.status === "pending") return;
+      const { runtimeRequests: open } = yield* projectionStore
+        .getThreadRecords(command.threadId, ["runtimeRequests"], {
+          runtimeRequestStatuses: ["pending"],
+        })
+        .pipe(mapDispatchError(command));
+      if (open.some((other) => other.nodeId === request.nodeId)) return;
+      if (item?.type !== "user_input_request") {
+        return yield* refuse("This question was opened again and closed since.");
+      }
       if (
         (item.status !== "cancelled" && item.status !== "failed") ||
         item.questionAnswer !== undefined ||
@@ -15651,11 +15661,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         occurredAt: now,
       };
       const { decision: _decision, feedback: _feedback, ...closed } = request;
+      const requestId = reopenedRequestId(request.id, command.commandId);
       yield* emitEvent({
         ...base,
         type: "runtime-request.updated",
         payload: {
           ...closed,
+          id: requestId,
           status: "pending",
           responseCapability: { type: "message" },
           resolvedAt: null,
@@ -15665,13 +15677,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* emitEvent({
           ...base,
           type: "node.updated",
-          payload: { ...node, status: "waiting", countsForRun: false, completedAt: null },
+          payload: {
+            ...node,
+            runtimeRequestId: requestId,
+            status: "waiting",
+            countsForRun: false,
+            completedAt: null,
+          },
         });
       }
       yield* emitEvent({
         ...base,
         type: "turn-item.updated",
-        payload: { ...item, status: "waiting", completedAt: null, updatedAt: now },
+        payload: { ...item, requestId, status: "waiting", completedAt: null, updatedAt: now },
       });
     },
   );
@@ -21431,6 +21449,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           // Closing a share again, or after it ended, is not an error.
           command.type === "thread.guest-share.close" ||
           command.type === "queued-run.reorder" ||
+          // Another window or device opened the question first.
+          command.type === "thread.user-input.reopen" ||
           // A group the thread already has changes nothing; a launch claims its command id this way.
           command.type === "thread.group.set" ||
           (command.type === "thread.delete" && command.onlyIfUnused === true),

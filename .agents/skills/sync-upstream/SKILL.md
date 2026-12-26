@@ -466,7 +466,8 @@ grep -n 'opens it the next morning and remembers nothing' apps/server/src/mcp/to
 **A question is never closed by accident.** No X on a question card: the arrow hides it, and a red
 **Dismiss** stands apart and asks first. Esc never dismisses. A question that closed without an answer
 keeps a row in the chat with **Answer after all**, which opens it again with what was typed; one the
-agent stood still for is then answered by a message. Phones read a reopened question like a new one.
+agent stood still for is then answered by a message. Phones read a reopened question like a new one: it
+is a new request, whose id starts with the first one's, so a late answer to the closed one is refused.
 Expect passing tests, two uses of the button and the capability in the server:
 
 ```bash

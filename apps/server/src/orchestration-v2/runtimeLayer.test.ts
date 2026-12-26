@@ -52,6 +52,7 @@ import { formatComposerContextReference } from "@t3tools/shared/composerContextR
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { firstRequestId } from "@t3tools/contracts/orchestrationV2";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
@@ -2819,18 +2820,50 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         threadId: dismissed.threadId,
         requestId: dismissed.requestId,
       });
+      // Another device was a moment later; the question is open already.
+      yield* orchestrator.dispatch({
+        type: "thread.user-input.reopen",
+        commandId: CommandId.make("runtime-reopen-question-again-command"),
+        threadId: dismissed.threadId,
+        requestId: dismissed.requestId,
+      });
       const reopened = yield* orchestrator.getThreadProjection(dismissed.threadId);
-      assert.equal(reopened.runtimeRequests[0]?.status, "pending");
-      assert.equal(reopened.runtimeRequests[0]?.decision, undefined);
-      assert.equal(
-        reopened.turnItems.find((item) => item.id === dismissed.itemId)?.status,
-        "waiting",
+      const [reopenedRequest, ...others] = reopened.runtimeRequests.filter(
+        (request) => request.status === "pending",
       );
+      assert.isDefined(reopenedRequest);
+      assert.lengthOf(others, 0);
+      assert.equal(firstRequestId(reopenedRequest.id), dismissed.requestId);
+      assert.equal(reopenedRequest.decision, undefined);
+      const reopenedItem = reopened.turnItems.find((item) => item.id === dismissed.itemId);
+      assert.equal(reopenedItem?.status, "waiting");
+      assert.equal(
+        reopenedItem?.type === "user_input_request" ? reopenedItem.requestId : undefined,
+        reopenedRequest.id,
+      );
+      // Sent before the dismissal and slow to arrive, these meant the question as it was then.
+      for (const late of [
+        {
+          type: "runtime-request.respond",
+          commandId: CommandId.make("runtime-late-answer-command"),
+          threadId: dismissed.threadId,
+          requestId: dismissed.requestId,
+          answers: { choice: "Late" },
+        },
+        {
+          type: "thread.user-input.dismiss",
+          commandId: CommandId.make("runtime-late-dismiss-command"),
+          threadId: dismissed.threadId,
+          requestId: dismissed.requestId,
+        },
+      ] as const) {
+        assert.equal((yield* orchestrator.dispatch(late).pipe(Effect.result))._tag, "Failure");
+      }
       yield* orchestrator.dispatch({
         type: "runtime-request.respond",
         commandId: CommandId.make("runtime-answer-reopened-command"),
         threadId: dismissed.threadId,
-        requestId: dismissed.requestId,
+        requestId: reopenedRequest.id,
         answers: { choice: "Yes" },
       });
       const answered = yield* orchestrator.getThreadProjection(dismissed.threadId);
@@ -2840,7 +2873,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
           type: "thread.user-input.reopen",
           commandId: CommandId.make("runtime-reopen-answered-command"),
           threadId: dismissed.threadId,
-          requestId: dismissed.requestId,
+          requestId: reopenedRequest.id,
         })
         .pipe(Effect.result);
       assert.equal(again._tag, "Failure");

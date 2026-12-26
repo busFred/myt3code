@@ -7,6 +7,7 @@ import {
   ProviderSessionId,
   RuntimeRequestId,
   TurnItemId,
+  CommandId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
@@ -15,6 +16,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
+import { reopenedRequestId } from "@t3tools/contracts/orchestrationV2";
 import { presentThreadShell } from "./models.ts";
 import { threadKey } from "./entities.ts";
 import { togglePendingUserInputOptionSelection } from "./pendingUserInput.ts";
@@ -220,6 +222,7 @@ describe("announcing resolved thread requests", () => {
         pendingRequestIds: [first],
         unansweredRequestIds: [],
         dismissedRequestIds: [],
+        answersByRequestId: new Map(),
       },
       {
         environmentId,
@@ -227,6 +230,7 @@ describe("announcing resolved thread requests", () => {
         pendingRequestIds: [second],
         unansweredRequestIds: [first],
         dismissedRequestIds: [],
+        answersByRequestId: new Map(),
       },
       {
         environmentId,
@@ -234,8 +238,25 @@ describe("announcing resolved thread requests", () => {
         pendingRequestIds: [],
         unansweredRequestIds: [first, second],
         dismissedRequestIds: [second],
+        answersByRequestId: new Map(),
       },
     ]);
+  });
+
+  it("counts a question that was opened again by its latest request", () => {
+    using recorder = record();
+    const again = reopenedRequestId(first, CommandId.make("open-again"));
+    expect(userInputDraftKey("env", "thread", again)).toBe(
+      userInputDraftKey("env", "thread", first),
+    );
+    const dismissed = { id: first, status: "resolved", decision: "cancel" } as const;
+    makeThreadRequestsResolvedAnnouncer(
+      environmentId,
+      threadId,
+    )([dismissed, { id: again, status: "resolved", answers: { color: "Red" } }]);
+
+    expect(recorder.events[0]?.dismissedRequestIds).toEqual([]);
+    expect(recorder.events[0]?.answersByRequestId).toEqual(new Map([[again, { color: "Red" }]]));
   });
 
   it("counts a question that settles without answers as unanswered", () => {
@@ -255,6 +276,7 @@ describe("announcing resolved thread requests", () => {
       pendingRequestIds: [],
       unansweredRequestIds: [first],
       dismissedRequestIds: [],
+      answersByRequestId: new Map([[second, { color: "Red" }]]),
     });
   });
 });

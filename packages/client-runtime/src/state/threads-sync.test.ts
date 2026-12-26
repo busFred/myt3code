@@ -2684,6 +2684,7 @@ describe("EnvironmentThreads", () => {
         pendingRequestIds: [],
         unansweredRequestIds: [],
         dismissedRequestIds: [],
+        answersByRequestId: new Map([["question", { color: "Red" }]]),
       });
       expect(yield* Queue.size(announced)).toBe(0);
     }),
