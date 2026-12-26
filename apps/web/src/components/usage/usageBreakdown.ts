@@ -1,4 +1,4 @@
-import type { UsageTokenTotals } from "@t3tools/contracts/usage";
+import type { UsageTokenTotals, UsageProviderKind } from "@t3tools/contracts/usage";
 import {
   isModelCostUnknown,
   splitOutputTokens,
@@ -7,9 +7,7 @@ import {
   type SpeedCost,
 } from "@t3tools/shared/usageMerge";
 import { formatDateTimeShort, formatHourShort } from "@t3tools/shared/usageFormat";
-
 import { msg } from "gt-react";
-
 import type { ShareSegment } from "./UsageShareBar";
 
 // A 24-hour window across spring-forward opens and closes on the same wall hour; date those two rows.
@@ -30,9 +28,31 @@ export function breakdownHourLabel(
     : label(hourStart);
 }
 
-export function sortModelsByTokens(models: readonly ModelTotals[]) {
-  return models.toSorted(
-    (left, right) => right.totalTokens - left.totalTokens || right.costUsd - left.costUsd,
+interface UsageTableModel {
+  readonly model: ModelTotals;
+  /** Its place among the models of all providers. */
+  readonly rank: number;
+}
+
+/** The providers in their order, each with its models by what is shown. */
+export function usageTable(
+  providers: readonly UsageProviderKind[],
+  models: readonly ModelTotals[],
+  metric: "cost" | "tokens",
+) {
+  const ranked = models
+    .toSorted((left, right) =>
+      metric === "tokens"
+        ? right.totalTokens - left.totalTokens || right.costUsd - left.costUsd
+        : right.costUsd - left.costUsd || right.totalTokens - left.totalTokens,
+    )
+    .map((model, index): UsageTableModel => ({ model, rank: index + 1 }));
+  // A model without tokens or cost is listed too, though its provider has no total.
+  return [...new Set([...providers, ...ranked.map(({ model }) => model.provider)])].map(
+    (provider) => ({
+      provider,
+      models: ranked.filter(({ model }) => model.provider === provider),
+    }),
   );
 }
 

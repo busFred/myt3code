@@ -1,6 +1,7 @@
 import { formatPercent } from "@t3tools/shared/usageFormat";
 import { useLocale, useMessages, type Msg } from "gt-react";
 import type { ReactNode } from "react";
+import { cn } from "~/lib/utils";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export interface ShareSegment {
@@ -14,11 +15,14 @@ export function UsageShareBar({
   segments,
   format,
   aside,
+  low = false,
 }: {
   readonly label: string;
   readonly segments: readonly ShareSegment[];
   readonly format: (value: number) => string;
   readonly aside?: ReactNode;
+  /** Without its heading, and with what stood beside that at the end of the legend. */
+  readonly low?: boolean;
 }) {
   const m = useMessages();
   const locale = useLocale();
@@ -27,13 +31,15 @@ export function UsageShareBar({
   if (total <= 0) return null;
 
   return (
-    <div className="flex min-w-0 flex-col gap-2.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-sm font-medium text-foreground">{label}</h3>
-        {aside}
-      </div>
+    <div className={cn("flex min-w-0 flex-col", low ? "gap-1" : "gap-2.5")}>
+      {low ? null : (
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="text-sm font-medium text-foreground">{label}</h3>
+          {aside}
+        </div>
+      )}
       {/* The legend below carries every figure; the bar's tooltips are pointer-only. */}
-      <div aria-hidden className="flex h-2 gap-0.5">
+      <div aria-hidden className={cn("flex gap-0.5", low ? "h-1.75" : "h-2")}>
         {visible.map((segment) => (
           <SharedTooltipTrigger
             key={m(segment.label)}
@@ -71,6 +77,7 @@ export function UsageShareBar({
             </span>
           </li>
         ))}
+        {low && aside ? <li>{aside}</li> : null}
       </ul>
     </div>
   );

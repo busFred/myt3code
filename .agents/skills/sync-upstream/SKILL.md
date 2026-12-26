@@ -197,6 +197,14 @@ lines:
 git grep -nE 'yield\* settingsWindow.prepare;|data-boot-window="settings"\]:not' -- apps/desktop/src apps/web/index.html
 ```
 
+**Usage → Tokens and Cost are one low page** (`UsageOverview.tsx`): a line of totals, a chart half as
+high, thin bars by type, and providers with their models in one table, over the full width. Upstream's
+changes to its larger page in `UsagePage.tsx` go in there; no figure may get lost. Expect one line:
+
+```bash
+git grep -n '<UsageOverview$' -- apps/web/src/components/usage/UsagePage.tsx
+```
+
 **Usage limits are one table,** one line per account: no chart, no pace, no pooled total. Usage → Limits
 and the small limits window show the same `LimitsTable`; upstream's pooled bars in
 `UsageLimitsPooled.tsx` stay out. New things upstream adds to those bars go into the table or are left

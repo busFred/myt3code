@@ -1,8 +1,6 @@
-import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import { T, useGT, useLocale, useMessages } from "gt-react";
 import { useLayoutEffect, useRef, useState } from "react";
-
 import type { DailyTotals, HourlyTotals } from "@t3tools/shared/usageMerge";
 import {
   formatDayShort,
@@ -12,8 +10,9 @@ import {
 } from "@t3tools/shared/usageFormat";
 import { formatRelativeHourShort } from "@t3tools/shared/usageFormatCopy";
 import { cn } from "~/lib/utils";
-import { PROVIDER_ORDER, PROVIDER_PRESENTATION } from "./usageProviders";
 import { observeResize } from "~/lib/observeResize";
+import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { PROVIDER_ORDER, PROVIDER_PRESENTATION } from "./usageProviders";
 
 const VIEW_WIDTH = 960;
 const VIEW_HEIGHT = 260;
@@ -35,6 +34,8 @@ interface UsageProviderChartProps {
   readonly resolution: "day" | "hour";
   readonly timeZone: string;
   readonly hour12: boolean;
+  /** Half as high, for a page that shows a table below. */
+  readonly low?: boolean;
 }
 
 export interface DayColumn {
@@ -300,6 +301,7 @@ function UsageChartPlot({
   loadingProviders,
   format,
   formatTooltipPeriod,
+  low,
   children,
 }: {
   readonly periods: readonly string[];
@@ -309,6 +311,7 @@ function UsageChartPlot({
   readonly loadingProviders: ReadonlySet<UsageProviderKind>;
   readonly format: (value: number) => string;
   readonly formatTooltipPeriod: (period: string) => string;
+  readonly low: boolean;
   readonly children: React.ReactNode;
 }) {
   // The pointer's x as a fraction of the plot, so a period change re-derives the hovered bucket.
@@ -375,7 +378,7 @@ function UsageChartPlot({
   return (
     <div
       ref={plotRef}
-      className="relative h-56 flex-1"
+      className={cn("relative flex-1", low ? "h-28" : "h-56")}
       onMouseMove={handleMove}
       onMouseLeave={() => {
         hoverPositionRef.current = null;
@@ -429,6 +432,7 @@ export function UsageProviderChart({
   resolution,
   timeZone,
   hour12,
+  low = false,
 }: UsageProviderChartProps) {
   const gt = useGT();
   const locale = useLocale();
@@ -446,6 +450,17 @@ export function UsageProviderChart({
     loadingProviders,
   );
 
+  const last = Math.max(0, periods.length - 1);
+  // Even steps where there are some, as for 7 days.
+  const steps = [5, 4, 3].find((count) => last % count === 0) ?? 4;
+  const labeled =
+    periods.length === 0
+      ? []
+      : [
+          ...new Set(
+            Array.from({ length: steps + 1 }, (_, step) => Math.round((step * last) / steps)),
+          ),
+        ];
   const toY = (value: number) => valueToY(value, scale.max);
   const seriesClassName = (loading: boolean) =>
     cn("transition-opacity", loading && "opacity-40 delay-150");
@@ -463,7 +478,7 @@ export function UsageProviderChart({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex gap-2">
-        <div aria-hidden className="relative h-56 w-14 shrink-0">
+        <div aria-hidden className={cn("relative shrink-0", low ? "h-28 w-11" : "h-56 w-14")}>
           {scale.labeled
             ? scale.ticks.map((tick) => (
                 <span
@@ -485,6 +500,7 @@ export function UsageProviderChart({
           loadingProviders={loadingProviders}
           format={format}
           formatTooltipPeriod={formatTooltipPeriod}
+          low={low}
         >
           {scale.ticks.map((tick) => {
             const y = toY(tick);
@@ -528,19 +544,23 @@ export function UsageProviderChart({
 
       <div
         aria-hidden
-        className="flex justify-between pl-16 text-3xs text-muted-foreground uppercase"
+        className={cn(
+          "relative h-4 text-3xs text-muted-foreground uppercase",
+          low ? "ml-13" : "ml-16",
+        )}
       >
-        <span>{periods[0] === undefined ? "" : formatPeriod(periods[0])}</span>
-        <span>
-          {periods[Math.floor(periods.length / 2)] === undefined
-            ? ""
-            : formatPeriod(periods[Math.floor(periods.length / 2)] ?? "")}
-        </span>
-        <span>
-          {periods[periods.length - 1] === undefined
-            ? ""
-            : formatPeriod(periods[periods.length - 1] ?? "")}
-        </span>
+        {labeled.map((index) => (
+          <span
+            key={index}
+            className={cn(
+              "absolute whitespace-nowrap",
+              index > 0 && (index === last ? "-translate-x-full" : "-translate-x-1/2"),
+            )}
+            style={{ left: `${last === 0 ? 0 : (index / last) * 100}%` }}
+          >
+            {formatPeriod(periods[index] ?? "")}
+          </span>
+        ))}
       </div>
 
       {/* The plot and its axes are hover-only; this carries the same figures for screen readers.

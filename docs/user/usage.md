@@ -16,6 +16,12 @@ Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigr
 - **Custom data directories**: Honors `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GROK_HOME`, `COPILOT_HOME`, `PI_CODING_AGENT_DIR` / `PI_CODING_AGENT_SESSION_DIR`, `OPENCODE_DATA_DIR`, `ANTIGRAVITY_DATA_DIR`, and `XDG_DATA_HOME` (Muse). Use absolute or `~/` paths. Set `T3CODE_HOST_ID` to pin a container's host identity.
 - **Exclusions**: Codex and Claude Code 2.0.63+ text-generation runs (titles, commits, PR text, review guides) are not included.
 
+The page fits a dozen models without scrolling:
+
+- **Totals**: one line. Point at the tokens to see cached input, uncached input and output.
+- **Tokens or cost by type**: the thin bar under the chart. Point at a part for its share. Cost also shows a second bar by speed when you used Fast or Ultrafast.
+- **Providers and models**: one table, each provider with its models below it. Select a model for its details. **Hour** or **Day** lists the same period by time.
+
 ## See your year in Wrapped
 
 **T3 Code Wrapped 2026** is a short story about your year: your models, your hours, and what your agents did across all your computers. It ends with a card you can share.
