@@ -985,7 +985,7 @@ export function FamiliesSlide({ report, vp }: SlideProps) {
                 style={{
                   width: "0.7em",
                   height: "0.7em",
-                  borderRadius: 4,
+                  borderRadius: "calc(4px * var(--roundness, 1))",
                   background: "currentColor",
                 }}
               />
@@ -1153,7 +1153,7 @@ export function MainModelSlide({ report, vp }: SlideProps) {
                   flex: 1,
                   minHeight: 0,
                   alignSelf: "stretch",
-                  borderRadius: 6,
+                  borderRadius: "calc(6px * var(--roundness, 1))",
                   overflow: "hidden",
                   background: "rgba(16,20,42,.08)",
                 }}
@@ -3067,7 +3067,8 @@ export function AgentsSlide({ report, vp }: SlideProps) {
                   ...thin,
                   left: `${left}%`,
                   width: `max(6px, ${now - left}%)`,
-                  borderRadius: "999px 0 0 999px",
+                  borderRadius:
+                    "calc(999px * var(--roundness, 1)) 0 0 calc(999px * var(--roundness, 1))",
                   background: "linear-gradient(90deg, #7DE3FF, #FFFFFF 85%)",
                   animationDuration: `${Math.max(120, Math.round((1 - start) * RISE))}ms`,
                   ...d(SWEEP_DELAY + Math.round(start * RISE)),
@@ -3079,7 +3080,8 @@ export function AgentsSlide({ report, vp }: SlideProps) {
                   ...thin,
                   left: `${now}%`,
                   width: `max(4px, ${right - now}%)`,
-                  borderRadius: "0 999px 999px 0",
+                  borderRadius:
+                    "0 calc(999px * var(--roundness, 1)) calc(999px * var(--roundness, 1)) 0",
                   background: "rgba(255,255,255,.3)",
                   animationDuration: "700ms",
                   ...d(SWEEP_DELAY + RISE + 260),
@@ -3243,7 +3245,7 @@ export function AwaySlide({ report, vp, threadTitle }: SlideProps) {
               overflow: "hidden",
               textOverflow: "ellipsis",
               padding: "0.24em 0.6em",
-              borderRadius: 999,
+              borderRadius: "calc(999px * var(--roundness, 1))",
               background: "var(--hg-ink)",
               color: "var(--hg-bg)",
               transform: "translateX(-50%)",
@@ -3311,7 +3313,7 @@ export function AwaySlide({ report, vp, threadTitle }: SlideProps) {
                     bottom: "9%",
                     left: `${place(span.startedAt)}%`,
                     width: `max(3px, calc(${place(span.endedAt) - place(span.startedAt)}% - 2px))`,
-                    borderRadius: 4,
+                    borderRadius: "calc(4px * var(--roundness, 1))",
                     background:
                       THREAD_COLORS[threads.indexOf(span.threadId) % THREAD_COLORS.length],
                     opacity:

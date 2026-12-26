@@ -379,7 +379,10 @@ export function CardStage({
         </span>
       </h2>
       <div className="hz-card-wrap" style={{ left: cx, top: cy }}>
-        <div className="hz-card" style={{ width: cw, height: ch, borderRadius: 24 }}>
+        <div
+          className="hz-card"
+          style={{ width: cw, height: ch, borderRadius: "calc(24px * var(--roundness, 1))" }}
+        >
           <SceneSvg
             scene={scene}
             id={`card-${portrait ? "port" : "land"}-${frame}`}
