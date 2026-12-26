@@ -342,6 +342,8 @@ import {
 import { WorkspaceDialog } from "../workspaces/WorkspaceDialog";
 import { HiddenShelf, UnreachableProjects } from "../workspaces/WorkspaceListParts";
 import { WorkspaceSection } from "../workspaces/WorkspaceSection";
+import { hidePinnedRowDrag, PINNED_ROW_COPY, showPinnedRowDrag } from "./sidebar/pinnedRowDrag";
+import { SidebarProjectsHeading } from "./sidebar/SidebarProjectsHeading";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -682,7 +684,7 @@ function useSidebarThreads(input: {
         childrenOf: (key) => childrenBySession?.get(key) ?? EMPTY_THREADS,
       })
     : NO_NEEDS_YOU;
-  // A session that waits for the user lists in Needs you instead of its own place.
+  // A session that waits for the user lists at the top instead of its own place.
   const needsYouKeys = new Set(needsYou.map(({ key }) => key));
   const inPlace = (list: readonly EnvironmentThreadShell[]) =>
     needsYouKeys.size === 0
@@ -882,7 +884,8 @@ function useSidebarThreads(input: {
       ].map(threadShellKey),
     ),
     sectionByThreadKey,
-    pinnedKeys: pinnedThreads.map(threadShellKey),
+    // With the ones that wait at the top, which keep their place among the pins.
+    pinnedKeys: partition.pinnedThreads.map(threadShellKey),
     activeKeys: activeThreads.map(threadShellKey),
   };
 }
@@ -1356,6 +1359,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const dragSensorRef = useRef<SidebarPointerSensor | null>(null);
   const contextDragKeyRef = useRef<string | null>(null);
   const folderMoveRowRef = useRef<HTMLElement | null>(null);
+  const movePinRef = useRef<(key: string, to: string | -1 | 1, preview?: boolean) => boolean>(
+    () => false,
+  );
   const dragScrollRef = useRef<{
     readonly viewport: Element;
     readonly top: number;
@@ -1924,7 +1930,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     draftTerminalLabels,
     excludedEnvironmentIds,
   );
-  // Draft rows sit above the threads, below Needs you, so jumps and traversal follow that order.
+  // Draft rows sit above the threads, below the ones that wait, so jumps and traversal follow that order.
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = showThreadList ? draftIds : EMPTY_DRAFT_IDS;
   const draftIdByRowKey = new Map<string, DraftId>(listedDraftIds.map((id) => [`draft:${id}`, id]));
@@ -2370,6 +2376,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const scroll = dragScrollRef.current;
     dragScrollRef.current = null;
     endThreadContextDrag();
+    hidePinnedRowDrag();
     showFolderMoveTarget(null);
     if (started) {
       listMotionRef.current?.release(scroll && !scroll.outside ? scroll.labelHeight : 0);
@@ -2423,8 +2430,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) {
       return null;
     }
-    const row = document
-      .elementFromPoint(point.x, point.y)
+    const row = view.document
+      .elementsFromPoint(point.x, point.y)
+      .find((element) => element.closest(`[${PINNED_ROW_COPY}]`) === null)
       ?.closest<HTMLElement>("[data-project-folder]");
     const group = row
       ? projectGroupsRef.current.find((group) => group.projectKey === row.dataset.projectFolder)
@@ -2435,6 +2443,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (!row || !members || members.some((member) => member.id === thread.projectId)) return null;
     const project = members.find((member) => !member.archivedAt && !member.isScratch);
     return project ? { row, thread, projectId: project.id } : null;
+  };
+  // Shows the dragged pinned session between the others and returns the one whose place it takes.
+  const movePinnedRowDrag = (point: SensorPoint) => {
+    const key = contextDragKeyRef.current;
+    if (key === null || contextDragThreads().length !== 1) return null;
+    return showPinnedRowDrag(threadListRef.current, key, point, (over) =>
+      movePinRef.current(key, over, true),
+    );
   };
   const showFolderMoveTarget = (row: HTMLElement | null) => {
     if (folderMoveRowRef.current === row) return;
@@ -2478,8 +2494,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       }
       if (folderMove === null) {
         endThreadContextDrag();
+        movePinnedRowDrag(point);
         return false;
       }
+      hidePinnedRowDrag();
       moveThreadContextDragGhost(
         point,
         {
@@ -2491,6 +2509,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
       return true;
     }
+    hidePinnedRowDrag();
     restoreDragScroll();
     const threads = contextDragThreads();
     const dragKey = contextDragKeyRef.current ?? "";
@@ -2518,7 +2537,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
       return true;
     }
-    if (!pointerOutsideThreadList(point)) return false;
+    if (!pointerOutsideThreadList(point)) {
+      const over = movePinnedRowDrag(point);
+      if (over === null) return false;
+      movePinRef.current(contextDragKeyRef.current!, over);
+      return true;
+    }
     restoreDragScroll();
     const key = contextDragKeyRef.current;
     dropThreadContext(
@@ -2537,6 +2561,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     onMove: moveThreadContextDrag,
     onDrop: dropThreadContextDrag,
     commitReleasePosition: true,
+    liftsOnHold: (key: string) =>
+      threadListRef.current?.querySelector(`[data-pinned-row="${CSS.escape(key)}"]`) != null,
   };
   const dndSensors = useSensors(useSensor(SidebarPointerSensor, pointerSensorOptions));
   const sectionByThreadKeyRef = useRef(sectionByThreadKey);
@@ -2987,8 +3013,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     connectedEnvironmentIds.map((environmentId) => ({ environmentId })),
     AuthOrchestrationOperateScope,
   );
-  const { pinnedKeysById, activeKeysById, reorderableKeys } = deriveSidebarReorderKeys({
-    enabled: dragState !== null,
+  const reorderKeysInput = {
     threads: listedThreads,
     activeThreads,
     visibleThreads,
@@ -2997,12 +3022,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     draggableThreadKeys,
     threadByKey,
     operableEnvironments,
+  };
+  const reorderKeys = deriveSidebarReorderKeys({
+    ...reorderKeysInput,
+    enabled: dragState !== null && !vscodeLayout,
   });
   const draggedKey = dragState?.activeKey;
   const dragActivationY = dragState?.activationY;
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
-  const planDrop = (activeKey: string, overId: string) => {
-    const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
+  const planDrop = (
+    activeKey: string,
+    overId: string,
+    items = sidebarListItems,
+    { pinnedKeysById, activeKeysById, reorderableKeys } = reorderKeys,
+  ) => {
+    const target = resolveSidebarDropTarget(items, activeKey, overId);
     if (target === null) return null;
     const outline = groupOutlines.get(activeKey);
     if (outline) {
@@ -3025,6 +3059,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         thread,
         source: outline.section,
         group: undefined,
+        pinnedKeysById,
         plan: pinned
           ? ({ kind: "reorder-pinned", order, assignments } as const)
           : ({
@@ -3087,7 +3122,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       )
         return null;
     }
-    return { target, thread, source, group, plan };
+    return { target, thread, source, group, plan, pinnedKeysById };
   };
   const dndCollisionDetection =
     draggedKey === undefined
@@ -3142,7 +3177,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       keysAtDrop:
         target.section === "active"
           ? new Map([...threadByKey].map(([key, thread]) => [key, thread.activeOrderKey ?? null]))
-          : pinnedKeysById,
+          : planned.pinnedKeysById,
       assignedKeys: new Map(assignments.map(({ id, orderKey }) => [id, orderKey])),
       ...(group ? { group } : {}),
     };
@@ -3256,15 +3291,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
     if (planned) applyThreadDrop(planned);
   };
-  const movePin = useStableCallback((key: string, over: string | number, preview = false) => {
-    if (optimisticDrop || !pinnedKeys.includes(key)) return false;
-    const target = typeof over === "number" ? pinnedKeys[pinnedKeys.indexOf(key) + over] : over;
-    if (!target || !pinnedKeys.includes(target)) return false;
-    const planned = planDrop(key, target);
+  // `to` is the pinned session whose place it takes, or a step up or down the ones on screen.
+  const movePin = useStableCallback((key: string, to: string | -1 | 1, preview = false) => {
+    const shown = pinnedThreads.map(threadShellKey);
+    if (optimisticDrop || !shown.includes(key)) return false;
+    const over = typeof to === "number" ? shown[shown.indexOf(key) + to] : to;
+    if (!over || !shown.includes(over)) return false;
+    // With the pins that wait at the top, so a new place counts from theirs too. The list knows
+    // the groups of the ones on screen only.
+    const items = pinnedThreads.some((thread) => outlines.has(threadShellKey(thread)))
+      ? sidebarListItems
+      : pinnedKeys.map((key) => ({ kind: "thread", key, section: "pinned" }) as const);
+    const planned = planDrop(
+      key,
+      over,
+      items,
+      deriveSidebarReorderKeys({ ...reorderKeysInput, enabled: true }),
+    );
     if (planned?.plan.kind !== "reorder-pinned" || planned.group) return false;
     if (!preview) applyThreadDrop(planned);
     return true;
   });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the move to the drag callbacks above, which read refs only
+  useLayoutEffect(() => {
+    movePinRef.current = movePin;
+  }, [movePin]);
   const performSnooze = async (
     threadRef: ScopedThreadRef,
     preset: Pick<SnoozePreset, "snoozedUntil">,
@@ -3768,6 +3819,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 fromSearch
                   ? {}
                   : {
+                      ...(pinnedThreads.some((thread) => threadShellKey(thread) === threadKey)
+                        ? {
+                            pinMoves: {
+                              up: movePin(threadKey, -1, true),
+                              down: movePin(threadKey, 1, true),
+                            },
+                            onMovePin: (step: -1 | 1) => movePin(threadKey, step),
+                          }
+                        : {}),
                       onStartRename: () => {
                         const title = readThreadShell(threadRef)?.title;
                         if (title !== undefined) startThreadRename(threadRef, title);
@@ -4168,6 +4228,82 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     shortcutLabelForCommand(keybindings, "chat.new") ??
     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
+  const projectScope = (
+    <SidebarProjectScopeMenu
+      triggerRef={projectScopeTriggerRef}
+      environments={environments}
+      excludedEnvironmentIds={excludedEnvironmentIds}
+      onChangeEnvironmentFilter={changeEnvironmentFilter}
+      scopeGroups={scopeGroups}
+      scopedProjectGroups={scopedProjectGroups}
+      projectScopeKeys={projectScopeKeys}
+      showProjectEnvironments={showProjectEnvironments}
+      primaryEnvironmentId={primaryEnvironmentId}
+      environmentMachineById={environmentMachineById}
+      keybindings={keybindings}
+      onSetProjectScopeKeys={setProjectScopeKeys}
+      onToggleProjectScopeKey={toggleProjectScopeKey}
+      onOpenProjectSettings={openProjectSettings}
+      onOpenAddProject={openAddProjectCommandPalette}
+      onEditWorkspace={workspace === null ? undefined : () => setEditingWorkspace(true)}
+    />
+  );
+  // A scope can hide every active thread; say so even when its project still has settled ones.
+  const emptyState = showEmptyState ? (
+    <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
+      {projects.length === 0 ? (
+        <>
+          <span>
+            <T>No projects yet</T>
+          </span>
+          {vscodeLayout ? null : (
+            <button
+              type="button"
+              onClick={openAddProjectCommandPalette}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+            >
+              <PlusIcon className="-mx-0.5 size-3" />
+              <T>Add project</T>
+            </button>
+          )}
+        </>
+      ) : scopedProjectGroups.length > 0 ? (
+        <>
+          <span>
+            {settledCount > 0
+              ? scopedProjectGroups.length > 1
+                ? gt`No active threads in these projects`
+                : gt`No active threads in ${{ project: scopedProjectGroups[0]!.displayName }}`
+              : scopedProjectGroups.length > 1
+                ? gt`No threads in these projects yet`
+                : gt`No threads in ${{ project: scopedProjectGroups[0]!.displayName }} yet`}
+          </span>
+          <button
+            type="button"
+            onClick={() => setProjectScopeKeys([])}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+          >
+            <T>Show all projects</T>
+          </button>
+        </>
+      ) : hasEnvironmentFilter ? (
+        <>
+          <span>
+            <T>No threads in the selected environments</T>
+          </span>
+          <button
+            type="button"
+            onClick={() => changeEnvironmentFilter(new Set())}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+          >
+            <T>Show all environments</T>
+          </button>
+        </>
+      ) : (
+        <T>No threads yet</T>
+      )}
+    </div>
+  ) : null;
   return (
     <SidebarFolderDrop ref={vscodeLayout ? attachSidebarTree : undefined}>
       {layout ? <layout.SidebarSessionFamily sessionKey={routeRowThreadKey} /> : null}
@@ -4211,51 +4347,30 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 }}
               />
             ) : null}
-            {vscodeLayout && workspaceId === null && workspacesOffered && !isMobile ? (
-              <WorkspaceSection />
-            ) : null}
             {editingWorkspace && workspace !== null ? (
               <WorkspaceDialog workspace={workspace} onClose={() => setEditingWorkspace(false)} />
             ) : null}
-            <SidebarThreadHeader
-              sessions={vscodeLayout}
-              hasProjects={vscodeLayout || projects.length > 0 || excludedIds.length > 0}
-              projectScope={
-                <SidebarProjectScopeMenu
-                  triggerRef={projectScopeTriggerRef}
-                  environments={environments}
-                  excludedEnvironmentIds={excludedEnvironmentIds}
-                  onChangeEnvironmentFilter={changeEnvironmentFilter}
-                  scopeGroups={scopeGroups}
-                  scopedProjectGroups={scopedProjectGroups}
-                  projectScopeKeys={projectScopeKeys}
-                  showProjectEnvironments={showProjectEnvironments}
-                  primaryEnvironmentId={primaryEnvironmentId}
-                  environmentMachineById={environmentMachineById}
-                  keybindings={keybindings}
-                  onSetProjectScopeKeys={setProjectScopeKeys}
-                  onToggleProjectScopeKey={toggleProjectScopeKey}
-                  onOpenProjectSettings={openProjectSettings}
-                  onOpenAddProject={openAddProjectCommandPalette}
-                  onEditWorkspace={workspace === null ? undefined : () => setEditingWorkspace(true)}
-                />
-              }
-              onNewThread={handleNewThreadClick}
-              newThreadDisabled={projects.length === 0}
-              newThreadShortcutLabel={newThreadShortcutLabel}
-              newThreadInProjectShortcutLabel={newThreadInProjectShortcutLabel}
-              showNewThreadInProjectHint={!canReuseCurrentProject}
-              searchInputRef={threadSearchInputRef}
-              searchQuery={threadSearchQuery}
-              onSearchQueryChange={changeThreadSearch}
-              onSearchFocus={() => setSearchFocused(true)}
-              onSearchKeyDown={handleThreadSearchKeyDown}
-              isSearching={isSearchingThreads}
-              searchResultKeys={searchResultKeys}
-              searchHighlight={searchHighlight}
-              onClearSearch={clearThreadSearch}
-            />
-            {scopedProjectGroups.length > 0 && !showEmptyState ? (
+            {vscodeLayout ? null : (
+              <SidebarThreadHeader
+                hasProjects={projects.length > 0 || excludedIds.length > 0}
+                projectScope={projectScope}
+                onNewThread={handleNewThreadClick}
+                newThreadDisabled={projects.length === 0}
+                newThreadShortcutLabel={newThreadShortcutLabel}
+                newThreadInProjectShortcutLabel={newThreadInProjectShortcutLabel}
+                showNewThreadInProjectHint={!canReuseCurrentProject}
+                searchInputRef={threadSearchInputRef}
+                searchQuery={threadSearchQuery}
+                onSearchQueryChange={changeThreadSearch}
+                onSearchFocus={() => setSearchFocused(true)}
+                onSearchKeyDown={handleThreadSearchKeyDown}
+                isSearching={isSearchingThreads}
+                searchResultKeys={searchResultKeys}
+                searchHighlight={searchHighlight}
+                onClearSearch={clearThreadSearch}
+              />
+            )}
+            {!vscodeLayout && scopedProjectGroups.length > 0 && !showEmptyState ? (
               <div className="mt-1 flex px-2">
                 <SharedTooltipTrigger
                   label={<T>Show all projects</T>}
@@ -4289,7 +4404,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         <SidebarGroup
           className="flex-1"
           inset={vscodeLayout ? "none" : "default"}
-          role="presentation"
+          {...(vscodeLayout
+            ? { role: "region", "aria-label": gt`Sessions` }
+            : { role: "presentation" })}
         >
           {showRecentSearches ? (
             <>
@@ -4368,62 +4485,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               </p>
             )
           ) : null}
-          {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
-          {showEmptyState ? (
-            <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-              {projects.length === 0 ? (
-                <>
-                  <span>
-                    <T>No projects yet</T>
-                  </span>
-                  {vscodeLayout ? null : (
-                    <button
-                      type="button"
-                      onClick={openAddProjectCommandPalette}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-                    >
-                      <PlusIcon className="-mx-0.5 size-3" />
-                      <T>Add project</T>
-                    </button>
-                  )}
-                </>
-              ) : scopedProjectGroups.length > 0 ? (
-                <>
-                  <span>
-                    {settledCount > 0
-                      ? scopedProjectGroups.length > 1
-                        ? gt`No active threads in these projects`
-                        : gt`No active threads in ${{ project: scopedProjectGroups[0]!.displayName }}`
-                      : scopedProjectGroups.length > 1
-                        ? gt`No threads in these projects yet`
-                        : gt`No threads in ${{ project: scopedProjectGroups[0]!.displayName }} yet`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setProjectScopeKeys([])}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-                  >
-                    <T>Show all projects</T>
-                  </button>
-                </>
-              ) : hasEnvironmentFilter ? (
-                <>
-                  <span>
-                    <T>No threads in the selected environments</T>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => changeEnvironmentFilter(new Set())}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-                  >
-                    <T>Show all environments</T>
-                  </button>
-                </>
-              ) : (
-                <T>No threads yet</T>
-              )}
-            </div>
-          ) : null}
+          {vscodeLayout ? null : emptyState}
           {showThreadList ? (
             <DndContext
               sensors={dndSensors}
@@ -4651,17 +4713,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     const from =
                       isContextDrag || draggedOutline ? null : (dragState?.activeSection ?? null);
                     const items: ReactNode[] = [
-                      needsYou.length > 0 ? (
-                        <li
-                          key="needs-you-header"
-                          className="flex h-6 list-none items-center gap-1.5 px-1.5 text-xs font-semibold text-sidebar-foreground"
-                        >
-                          <span className="truncate">{gt({
-                            context: "sidebar section: sessions that wait for the user",
-                          })`Needs you`}</span>
-                          <span className="tabular-nums">{needsYou.length}</span>
-                        </li>
-                      ) : null,
                       ...needsYou.map(({ key, thread, kind }) =>
                         renderThreadRow(
                           thread,
@@ -4687,6 +4738,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
+                    const sectionGap =
+                      needsYou.length + draftIds.length + pinnedThreads.length > 0 && "mt-1.5";
+                    const listsWorkspaces = workspaceId === null && workspacesOffered && !isMobile;
+                    const projectsHeading = [
+                      listsWorkspaces ? (
+                        <li key="workspaces" className={cn("list-none", sectionGap)}>
+                          <WorkspaceSection />
+                        </li>
+                      ) : null,
+                      <SidebarProjectsHeading
+                        key="projects-heading"
+                        className={cn(!listsWorkspaces && sectionGap)}
+                        projectScope={projectScope}
+                        onAddProject={openAddProjectCommandPalette}
+                      />,
+                      emptyState ? (
+                        <li key="empty-state" className="list-none">
+                          {emptyState}
+                        </li>
+                      ) : null,
+                    ];
+                    if (vscodeLayout && sidebarListItems.length === 0)
+                      items.push(...projectsHeading);
                     const renderGroupRow = (key: string) => {
                       const outline = groupOutlines.get(key);
                       if (!outline) return null;
@@ -4780,14 +4854,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         // Folders draw active rows in their own place below.
                         if (projectFolders !== null && item.section === "active") continue;
                         if (!item.hidden)
-                          items.push(
-                            renderThreadRow(
-                              threadByKey.get(item.key)!,
-                              item.section,
-                              // Two-line rows at the root: "pinned" is not a folder row, so no guide.
-                              vscodeLayout && item.section === "pinned" ? "pinned" : undefined,
-                            ),
-                          );
+                          items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
                         continue;
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
@@ -4876,20 +4943,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       }
                       switch (item.marker) {
                         case "pinned-header":
-                          if (vscodeLayout && pinnedThreads.length > 0)
-                            items.push(
-                              <li
-                                key="pinned-group"
-                                className="flex h-6 list-none items-center px-1.5 text-xs font-medium text-sidebar-foreground/90"
-                              >
-                                <span className="min-w-0 flex-1 truncate">{gt({
-                                  context: "sidebar section",
-                                })`Pinned`}</span>
-                                <span className="tabular-nums text-sidebar-muted-foreground">
-                                  {pinnedThreads.length}
-                                </span>
-                              </li>,
-                            );
                           items.push(
                             <SidebarDragBoundary
                               key="pinned-header"
@@ -4901,15 +4954,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           );
                           break;
                         case "pinned-divider":
-                          if (vscodeLayout && pinnedThreads.length > 0)
-                            items.push(
-                              <li
-                                key="pinned-separator"
-                                aria-hidden
-                                // Joins the last pinned row's own bottom line into one thicker line.
-                                className="mb-1 h-0.5 list-none bg-sidebar-border"
-                              />,
-                            );
+                          if (vscodeLayout) items.push(...projectsHeading);
                           items.push(
                             <SidebarDragBoundary
                               key="pinned-divider"

@@ -58,25 +58,36 @@ const DOT_SHAPE_CLASS_NAME = "size-2.25 rounded-full border border-black/80";
 /**
  * The end of a row without an icon: its status dot, level with the title's first line, then its
  * time. The dot's place stays while there is no dot, or the title would wrap anew as one comes.
- * An undefined dot is one the row shows on an icon, and takes no place.
  */
-export function SidebarRowEnd(props: {
-  dot: SidebarStatusDot | null | undefined;
-  children?: ReactNode;
-}) {
+export function SidebarRowEnd(props: { dot: SidebarStatusDot | null; children?: ReactNode }) {
   return (
     <span className="ms-auto flex shrink-0 items-start gap-1.25">
-      {props.dot === undefined ? null : (
-        <span
-          aria-hidden
-          data-status-dot={props.dot ?? undefined}
-          className={cn(
-            "mt-1 size-2.25 shrink-0",
-            props.dot && cn(DOT_SHAPE_CLASS_NAME, DOT_CLASS_NAME[props.dot]),
-          )}
-        />
-      )}
+      <span
+        aria-hidden
+        data-status-dot={props.dot ?? undefined}
+        className={cn(
+          "mt-1 size-2.25 shrink-0",
+          props.dot && cn(DOT_SHAPE_CLASS_NAME, DOT_CLASS_NAME[props.dot]),
+        )}
+      />
       {props.children}
+    </span>
+  );
+}
+
+/**
+ * A row's title on up to two lines. Its end takes room from the first line only, so it floats, in a
+ * block of its own that keeps its side when the title runs the other way.
+ */
+export function SidebarRowTitle(props: { end: ReactNode; children: ReactNode }) {
+  return (
+    <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">
+      <span className="block">
+        {props.end ? (
+          <span className="float-end flex h-4.5 max-w-1/2 ps-2">{props.end}</span>
+        ) : null}
+        {props.children}
+      </span>
     </span>
   );
 }

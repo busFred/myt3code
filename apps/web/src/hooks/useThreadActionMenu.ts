@@ -99,6 +99,9 @@ export interface ThreadMenuPlace {
   /** Omitted where no inline title editor is rendered; the rename item is then disabled. */
   readonly onStartRename?: (() => void) | undefined;
   readonly onFind?: ((threadRef: ScopedThreadRef) => void) | undefined;
+  /** A pinned session's row in the list, where its place shows. */
+  readonly pinMoves?: ThreadActionMenuState["pinMoves"];
+  readonly onMovePin?: ((step: -1 | 1) => void) | undefined;
   readonly shortcutLabel?: ThreadActionMenuState["shortcutLabel"];
   /** The menu belongs to the thread's own tab, so opening to the side moves that tab. */
   readonly ofOpenTab?: boolean;
@@ -167,7 +170,15 @@ export function useThreadActionMenu(input: {
 
   const readMenuOf = (
     threadRef: ScopedThreadRef | null,
-    { onStartRename, onFind, shortcutLabel, ofOpenTab, forPalette }: ThreadMenuPlace = {},
+    {
+      onStartRename,
+      onFind,
+      pinMoves,
+      onMovePin,
+      shortcutLabel,
+      ofOpenTab,
+      forPalette,
+    }: ThreadMenuPlace = {},
   ) => {
     if (threadRef === null) return null;
     const thread = readThreadShell(threadRef);
@@ -226,6 +237,7 @@ export function useThreadActionMenu(input: {
         threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
       canTurnIntoProject: canTurnThreadIntoProject(threadRef),
       canLeaveSection: inSection,
+      pinMoves,
       canTurnIntoSession:
         isSideChat && readEnvironmentSupportsSideChatPromotion(threadRef.environmentId),
       ...(shared
@@ -411,6 +423,10 @@ export function useThreadActionMenu(input: {
           );
           return;
         }
+        case "pin-up":
+        case "pin-down":
+          onMovePin?.(action === "pin-up" ? -1 : 1);
+          return;
         case "auto-settle:enabled":
         case "auto-settle:disabled":
           await reportFailure(m(msg("Failed to update auto-settle")), () =>

@@ -1378,7 +1378,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --guest-surface: color-mix(in srgb, var(--guest) 14%, var(--message-surface));
   --success: var(--color-emerald-500);
   --success-foreground: var(--color-emerald-700);
-  /* Rows of the sidebar's Needs you section, in the yellow of the status dot. */
+  /* Rows of sessions that wait for the user, in the yellow of the status dot. */
   --attention: var(--color-yellow-500);
   --attention-edge: var(--color-yellow-600);
   --attention-foreground: var(--color-yellow-700);

@@ -3,7 +3,6 @@ import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { mSource, msg } from "gt-react";
-
 import type { MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
@@ -17,6 +16,8 @@ export type ThreadActionMenuId =
   | "project-settings"
   | "pin"
   | "unpin"
+  | "pin-up"
+  | "pin-down"
   | "settle"
   | "unsettle"
   | "auto-settle"
@@ -146,6 +147,8 @@ export interface ThreadActionMenuState {
   readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
+  /** The ways a pinned session can move, from its row in the list. */
+  readonly pinMoves?: { readonly up: boolean; readonly down: boolean } | undefined;
   /** The thread stands in a section under another session. */
   readonly canLeaveSection?: boolean;
   /** A side chat, on a server that can make it a session of its own. */
@@ -424,6 +427,7 @@ function statusItems(
     | "hasCompletedRun"
     | "isRunning"
     | "canLeaveSection"
+    | "pinMoves"
   > & { readonly supports: SidebarThreadMenuState["supports"] },
   resolve: MessageResolver,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
@@ -436,6 +440,20 @@ function statusItems(
                 label: resolve(msg({ context: "verb, unpin the thread" })`Unpin`),
               }
             : { id: "pin" as const, label: resolve(msg({ context: "verb, pin the thread" })`Pin`) },
+          ...(state.isPinned && state.pinMoves
+            ? [
+                {
+                  id: "pin-up" as const,
+                  label: resolve(msg("Move up")),
+                  disabled: !state.pinMoves.up,
+                },
+                {
+                  id: "pin-down" as const,
+                  label: resolve(msg("Move down")),
+                  disabled: !state.pinMoves.down,
+                },
+              ]
+            : []),
         ]
       : []),
     ...(state.supports.snooze

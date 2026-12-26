@@ -12,7 +12,6 @@ import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import { type M, msg, T, useGT, useMessages } from "gt-react";
 import { LayoutGridIcon, PlusIcon } from "lucide-react";
 import { type MouseEvent, useState } from "react";
-
 import { resolveThreadLastVisitedAt } from "../components/Sidebar.logic";
 import {
   mostUrgentSidebarDot,
@@ -40,7 +39,7 @@ const DOT_LABEL = {
   working: msg({ context: "workspace status, read after its name" })`, working`,
 } satisfies Record<SidebarStatusDot, unknown>;
 
-/** The main window's list of workspaces, above its sessions. */
+/** The main window's list of workspaces, between its pinned sessions and its projects. */
 export function WorkspaceSection() {
   const gt = useGT();
   const workspaces = useWorkspaces();
@@ -59,7 +58,7 @@ export function WorkspaceSection() {
         </SidebarHeaderIconButton>
       </div>
       {workspaces.length === 0 ? null : (
-        <ul className="max-h-48 overflow-y-auto">
+        <ul>
           {workspaces.map((workspace) => (
             <WorkspaceRow
               key={workspace.id}

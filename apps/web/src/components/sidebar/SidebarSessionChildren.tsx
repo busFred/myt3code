@@ -43,9 +43,7 @@ import {
 } from "lucide-react";
 import { serverEnvironment } from "~/state/server";
 import { environmentSummaries } from "~/state/presentation";
-import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
 import { use, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
-
 import { openContextMenuFromKeyboard } from "~/contextMenuSource";
 import { type ThreadMenuPlace, useSideChatMenu } from "~/hooks/useThreadActionMenu";
 import { cn } from "~/lib/utils";
@@ -58,6 +56,7 @@ import { environmentThreadDetails, environmentThreadShells, threadFamilies } fro
 import { useAtomCommand } from "~/state/use-atom-command";
 import { textDirection } from "~/textDirection";
 import { useUiStateStore } from "~/uiStateStore";
+import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
 import { TASK_STEP_STATUS_LABEL } from "../chat/ThreadDetailsTasks";
 import { startSidebarChatDrag } from "../chat/threadContextDrag";
 import { SESSION_ROW_START, type SessionRowPlace } from "./sessionRowStart";
@@ -69,7 +68,7 @@ import { openDiscoveredPort } from "../preview/openDiscoveredPort";
 import { showPreviewTab } from "../preview/showPreviewPopup";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { resolveSidebarStatusDot, SidebarRowEnd } from "./SidebarStatusDot";
+import { resolveSidebarStatusDot, SidebarRowEnd, SidebarRowTitle } from "./SidebarStatusDot";
 import { ThreadTitleInput } from "../ThreadTitleInput";
 import { ThreadSectionsContext } from "./threadSectionsContext";
 import {
@@ -310,7 +309,7 @@ export function SidebarSessionControls(props: SidebarSessionControlsProps) {
               setChatsExpanded(!chatsExpanded);
             }}
             className={cn(
-              "group/arrow absolute top-0 flex h-7 w-6 cursor-pointer items-center text-secondary-label outline-none hover:text-sidebar-foreground",
+              "z-10 flex cursor-pointer items-start justify-end pt-1.75 text-secondary-label outline-none [grid-area:1/1] hover:bg-sidebar-foreground/15 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
               SESSION_ROW_START[props.place].arrow,
             )}
           />
@@ -319,11 +318,7 @@ export function SidebarSessionControls(props: SidebarSessionControlsProps) {
       >
         <ChevronRightIcon
           aria-hidden
-          className={cn(
-            // The hover and focus marks stay on the arrow: the click area reaches over the line.
-            "size-3.5 shrink-0 rounded-sm transition-transform group-hover/arrow:bg-sidebar-row-hover group-focus-visible/arrow:ring-2 group-focus-visible/arrow:ring-inset group-focus-visible/arrow:ring-ring",
-            chatsExpanded && "rotate-90",
-          )}
+          className={cn("size-3.5 shrink-0 transition-transform", chatsExpanded && "rotate-90")}
         />
       </SharedTooltipTrigger>
       {chatsExpanded ? (
@@ -356,7 +351,6 @@ const threadRowKey = (thread: EnvironmentThreadShell) =>
 
 const CHILD_ROW_CLASS =
   "relative flex w-full cursor-pointer items-start gap-2 rounded-md py-1.25 ps-7.5 pe-2.5 text-start text-sidebar-foreground outline-none select-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
-const CHILD_TITLE_CLASS = "line-clamp-2 min-w-0 flex-1 break-words";
 
 type SessionItemRowProps = {
   rowKey: string;
@@ -390,14 +384,19 @@ function SessionItemRow(props: SessionItemRowProps) {
   const content = (
     <>
       {props.icon}
-      <span className={CHILD_TITLE_CLASS} dir={textDirection(props.title)}>
-        {props.title}
-      </span>
-      {props.status ? (
-        <span className="max-w-[40%] shrink-0 truncate text-xs leading-4.5 text-secondary-label">
-          {props.status}
+      <SidebarRowTitle
+        end={
+          props.status ? (
+            <span className="truncate text-xs leading-4.5 text-secondary-label">
+              {props.status}
+            </span>
+          ) : null
+        }
+      >
+        <span className="block" dir={textDirection(props.title)}>
+          {props.title}
         </span>
-      ) : null}
+      </SidebarRowTitle>
     </>
   );
   return (
@@ -567,18 +566,23 @@ function SessionThreadRow(props: {
         />
       }
     >
-      <span className={CHILD_TITLE_CLASS} dir={textDirection(thread.title)}>
-        {thread.title}
-      </span>
-      <SidebarRowTime dot={dot}>
-        <RelativeTimeLabel
-          timestamp={
-            thread.settledOverride === "settled"
-              ? resolveSettledThreadTimestamp(thread)
-              : resolveThreadActivityTimestamp(thread)
-          }
-        />
-      </SidebarRowTime>
+      <SidebarRowTitle
+        end={
+          <SidebarRowTime dot={dot}>
+            <RelativeTimeLabel
+              timestamp={
+                thread.settledOverride === "settled"
+                  ? resolveSettledThreadTimestamp(thread)
+                  : resolveThreadActivityTimestamp(thread)
+              }
+            />
+          </SidebarRowTime>
+        }
+      >
+        <span className="block" dir={textDirection(thread.title)}>
+          {thread.title}
+        </span>
+      </SidebarRowTitle>
     </ThreadHoverCardTrigger>
   );
 }

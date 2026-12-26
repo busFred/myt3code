@@ -255,7 +255,7 @@ git grep -nE 'pingdotgg/t3code|t3\.codes/download' -- apps/web/src apps/desktop/
 ```
 
 **VS Code-like layout:** pin, snooze and settle only in the right-click menu of session rows; status
-only as a dot at the end of the row, right before the time, or on the project's icon in "Needs you"; the arrow of a session's items on the left, before the title (before the icons in "Needs you"), like every other arrow of the list; the same step to the right for every level, project, session, heading and row, with each line under its arrow (numbers in `sessionRowStart.ts`); no agent icon and no machine names in the list; tools as tabs, not a side panel;
+only as a dot at the end of the row, right before the time; the arrow of a session's items on the left, before the title, as a strip over the whole height of the entry that never opens the session or starts a drag; the same step to the right for every level, project, session, heading and row, with each line under its arrow (numbers in `sessionRowStart.ts`); no agent icon and no machine names in the list; tools as tabs, not a side panel;
 separate windows with tabs; message columns; a tight chat header with the folder beside its branch and one ⋯
 button (no VS Code button); one shared menu for rows, tabs, ⋯ and side chats; Cite and Ask in side chat
 only in the right-click menu, never a floating bar. Expect `!props.sessionRow &&` under both constants, a
@@ -269,18 +269,37 @@ vp test run apps/web/src/chatPaneLayout.logic.test.ts apps/web/src/toolTabBridge
 vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'opens tools as tabs beside the chat|gives a window its own tabs'
 ```
 
-**"Needs you" is the first thing in the session list:** each session that waits for the owner is moved
-there, also a pinned one or one in a closed project: standing still in yellow, going on in blue, no
-state word, one flash when it arrives. Expect a passing test and the header, the rows and the flash:
+**One list, in this order, without the headings "Needs you", "Pinned" and "Sessions":** sessions that
+wait for the owner, unsent drafts, pinned sessions, **Workspaces**, then **Projects** with the filter
+and a button to add a project. Each waiting session is moved to the top, also a pinned one or one in a
+closed project: standing still in yellow, going on in blue, no state word, one flash when it arrives.
+It keeps its place among the pins and returns to it. Expect a passing test, the rows and the flash, the
+two sections in this order, and nothing from the last line:
 
 ```bash
 vp test run apps/web/src/components/sidebar/needsYou.logic.test.ts
-grep -nE 'key="needs-you-header"|\.\.\.needsYou\.map\(\(\{ key, thread, kind|flashNeedsYou\(' apps/web/src/components/Sidebar.tsx
+grep -nE '\.\.\.needsYou\.map\(\(\{ key, thread, kind|flashNeedsYou\(' apps/web/src/components/Sidebar.tsx
+grep -nE '<(WorkspaceSection|SidebarProjectsHeading)' apps/web/src/components/Sidebar.tsx
+grep -nE 'needs-you-header|"pinned-group"' apps/web/src/components/Sidebar.tsx
+```
+
+**Pinned and waiting sessions** show the title over the full width, up to two lines, and below it one
+line with the project's icon and name, the dot and the time. Arrow or state icon and title stand in the
+columns of a project's row. No grip: the row itself is dragged, on touch after a hold. Over the list a
+line shows its new place; outside the list the same drag opens it in a group or window. Alt+Up/Down on
+the row and **Move up** / **Move down** in its menu do the same. Expect the line, both uses of the drag,
+the keys and the two menu entries:
+
+```bash
+grep -n 'const projectLine = rootRow' apps/web/src/components/sidebar/SidebarThreadRow.tsx
+grep -nE 'showPinnedRowDrag\(|moveThreadContextDragGhost\($' apps/web/src/components/Sidebar.tsx
+grep -n 'Alt+ArrowUp Alt+ArrowDown' apps/web/src/components/sidebar/SidebarThreadRow.tsx
+grep -nE '"pin-(up|down)" as const' apps/web/src/components/threadActionMenu.logic.ts
 ```
 
 **Titles get the room in the session list:** no agent icon in any row (hover card and screen readers
-name it), an icon with a hint instead of a state word, and a line from each section's arrow to its last
-row. Expect no line from the first command and three `RowState` icons from the second:
+name it), a time that takes room from the title's first line only, an icon with a hint instead of a
+state word, and a line from each section's arrow to its last row. Expect no line from the first command and three `RowState` icons from the second:
 
 ```bash
 git grep -nE 'SidebarAgentIcon' -- apps/web/src

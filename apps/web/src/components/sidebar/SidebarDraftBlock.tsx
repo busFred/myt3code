@@ -1,7 +1,5 @@
-import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
-import { contextMenuSourceOf } from "../../contextMenuSource";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
@@ -20,6 +18,8 @@ import { terminalContextDisplayLabels } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useTerminalLabelsByThreadKey } from "~/state/terminalSessions";
+import { discardComposerDraft } from "../../lib/discardComposerDraft";
+import { contextMenuSourceOf } from "../../contextMenuSource";
 import { resolveSidebarRowAccessibility, setFileDragActive } from "../Sidebar.logic";
 import { usePendingKeyOwners } from "../chat/pendingKeys";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
@@ -252,7 +252,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
           className={cn(
             "relative z-10",
             props.sessionRow
-              ? "flex flex-col justify-center gap-px px-2.5 py-0.75 ps-7.5"
+              ? "flex flex-col justify-center gap-px px-2.5 py-1.25 ps-6"
               : "h-(--sidebar-card-height) px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
           )}
           style={{ "--sidebar-card-height": props.cardHeight } as CSSProperties}
@@ -265,7 +265,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
           >
             <SquarePenIcon
               aria-hidden
-              className={cn(draftPenClassName, props.sessionRow && "absolute start-4")}
+              className={cn(draftPenClassName, props.sessionRow && "absolute start-1.5 top-2")}
             />
             {props.project ? (
               <ProjectFavicon
