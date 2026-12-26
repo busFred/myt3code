@@ -83,6 +83,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  useId,
 } from "react";
 import { flushSync } from "react-dom";
 import { useStore } from "zustand";
@@ -341,9 +342,13 @@ import {
 } from "../workspaces/threadMenu";
 import { WorkspaceDialog } from "../workspaces/WorkspaceDialog";
 import { HiddenShelf, UnreachableProjects } from "../workspaces/WorkspaceListParts";
-import { WorkspaceSection } from "../workspaces/WorkspaceSection";
 import { hidePinnedRowDrag, PINNED_ROW_COPY, showPinnedRowDrag } from "./sidebar/pinnedRowDrag";
-import { SidebarProjectsHeading } from "./sidebar/SidebarProjectsHeading";
+import {
+  SidebarProjectsHeading,
+  sidebarListTabId,
+  workspacePanelId,
+} from "./sidebar/SidebarProjectsHeading";
+import { WorkspaceList } from "../workspaces/WorkspaceList";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -450,6 +455,8 @@ const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 
 const REVEAL_ROW_CLASS_NAME =
   "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
+const LIST_TAB_KEY = "t3code:sidebar:list-tab";
+const ListTab = Schema.Literals(["projects", "workspaces"]);
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
@@ -2807,6 +2814,28 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         event.activatorEvent instanceof PointerEvent ? event.activatorEvent.clientY : null,
     });
   };
+  const listId = useId();
+  const listsWorkspaces = vscodeLayout && workspaceId === null && workspacesOffered && !isMobile;
+  const [savedListTab, setListTab] = useLocalStorage(LIST_TAB_KEY, "projects", ListTab);
+  const listTab = listsWorkspaces ? savedListTab : "projects";
+  // A session opened from elsewhere shows its row. The one the app starts with leaves the tab alone.
+  const routeRowInProjects =
+    routeListedThreadKey !== null &&
+    [...(projectFolders?.flatMap((folder) => folder.threads) ?? []), ...workingThreads].some(
+      (thread) => threadShellKey(thread) === routeListedThreadKey,
+    );
+  const tabRevealRef = useRef<{ key: string | null; owed: boolean }>({ key: null, owed: false });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the saved tab that lists a newly opened session
+  useEffect(() => {
+    const reveal = tabRevealRef.current;
+    if (routeRevealKey !== null && routeRevealKey !== reveal.key) {
+      reveal.owed = reveal.key !== null && !routeKeyInPlace;
+      reveal.key = routeRevealKey;
+    }
+    if (!reveal.owed || !routeRowInProjects) return;
+    reveal.owed = false;
+    setListTab("projects");
+  }, [routeKeyInPlace, routeRevealKey, routeRowInProjects, setListTab]);
   const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
   // Subscribe to draft content only when an otherwise empty sidebar could toggle its empty state.
   const canShowEmptyState =
@@ -2974,6 +3003,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     snoozedShelfExpanded,
     settledShelfExpanded,
     showEmptyState,
+    listTab,
   ].join(":");
   const previousShelfLayoutKeyRef = useRef(shelfLayoutKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records moved rows and updates list motion after each layout-affecting commit
@@ -4508,6 +4538,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 snoozedThreadCount={snoozedThreads.length}
               >
                 <ul
+                  id={listId}
                   ref={vscodeLayout ? attachListMotionRef : attachTreeRef}
                   // Presentation flattens VoiceOver's list interaction boundary while preserving descendant
                   // controls.
@@ -4740,20 +4771,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     ];
                     const sectionGap =
                       needsYou.length + draftIds.length + pinnedThreads.length > 0 && "mt-1.5";
-                    const listsWorkspaces = workspaceId === null && workspacesOffered && !isMobile;
                     const projectsHeading = [
-                      listsWorkspaces ? (
-                        <li key="workspaces" className={cn("list-none", sectionGap)}>
-                          <WorkspaceSection />
-                        </li>
-                      ) : null,
                       <SidebarProjectsHeading
                         key="projects-heading"
-                        className={cn(!listsWorkspaces && sectionGap)}
+                        className={cn(sectionGap)}
                         projectScope={projectScope}
                         onAddProject={openAddProjectCommandPalette}
+                        listId={listId}
+                        tabs={listsWorkspaces ? { open: listTab, onOpen: setListTab } : null}
                       />,
-                      emptyState ? (
+                      listTab === "workspaces" ? (
+                        <li key="workspaces" className="list-none">
+                          <WorkspaceList
+                            id={workspacePanelId(listId)}
+                            labelledBy={sidebarListTabId(listId, "workspaces")}
+                          />
+                        </li>
+                      ) : emptyState ? (
                         <li key="empty-state" className="list-none">
                           {emptyState}
                         </li>
@@ -4843,7 +4877,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         />
                       );
                     };
-                    for (const item of sidebarListItems) {
+                    // The project folders and what follows them stand behind the other tab.
+                    const shownItems =
+                      listTab === "workspaces"
+                        ? sidebarListItems.slice(
+                            0,
+                            sidebarListItems.findIndex(
+                              (item) => item.kind === "marker" && item.marker === "pinned-divider",
+                            ) + 1,
+                          )
+                        : sidebarListItems;
+                    for (const item of shownItems) {
                       if (item.kind === "group") {
                         if (projectFolders === null || item.section !== "active") {
                           items.push(renderGroupRow(item.key));
@@ -4955,6 +4999,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           break;
                         case "pinned-divider":
                           if (vscodeLayout) items.push(...projectsHeading);
+
                           items.push(
                             <SidebarDragBoundary
                               key="pinned-divider"

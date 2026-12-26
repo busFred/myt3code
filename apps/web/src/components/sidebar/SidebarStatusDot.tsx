@@ -55,6 +55,17 @@ export function mostUrgentSidebarDot(
 
 const DOT_SHAPE_CLASS_NAME = "size-2.25 rounded-full border border-black/80";
 
+/** A status dot on its own. It is a picture only: what stands beside it says the status. */
+export function SidebarDot(props: { dot: SidebarStatusDot }) {
+  return (
+    <span
+      aria-hidden
+      data-status-dot={props.dot}
+      className={cn("shrink-0", DOT_SHAPE_CLASS_NAME, DOT_CLASS_NAME[props.dot])}
+    />
+  );
+}
+
 /**
  * The end of a row without an icon: its status dot, level with the title's first line, then its
  * time. The dot's place stays while there is no dot, or the title would wrap anew as one comes.

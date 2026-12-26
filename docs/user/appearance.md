@@ -20,11 +20,11 @@ The chat header shows changes, linked pull requests and issues, and machine load
 
 In the sessions list the dot before the time of a row, and on project icons and chat tabs the dot on the icon, shows a chat's status: blue is working, yellow needs you, green is a new answer, red failed, and an empty ring waits for something else. Hover over the row to read the status, the agent and the machine. A project's dot shows its most urgent chat. Click the strip with the arrow at the left of a session to open its side chats, subagents and other items. Settled side chats and finished subagents fold into a **Settled** line under their session.
 
-The list starts with the sessions that wait for you, then your unsent drafts and your pinned sessions. **Workspaces** (desktop app) and **Projects** follow. The button beside **Projects** filters the whole list.
+The list starts with the sessions that wait for you, then your unsent drafts and your pinned sessions. The projects follow. In the desktop app, the **Workspaces** tab beside **Projects** shows your workspaces instead; a dot on it shows the most urgent one while you look at the projects. The filter button filters the whole list.
 
 A session that waits for you moves to the top of the list, and goes back to its place once you answer. Yellow means the agent stands still, blue means it goes on without the answer. The icon at the start says what it needs: an approval, an answer, something only you can do, or a look at a guest's message.
 
-Press a pinned session and drag it to change its place; on a touch screen, hold it first. A line shows where it lands. Dragged out of the list, it opens where you drop it. With the keyboard, press `Alt+Up` or `Alt+Down` on the row, or choose **Move up** or **Move down** in its menu.
+Press a pinned session and drag it to change its place; on a touch screen, hold it first. A line shows where it lands, and the list scrolls near its upper and lower edge. Dragged out of the list, it opens where you drop it. With the keyboard, press `Alt+Up` or `Alt+Down` on the row, or choose **Move up** or **Move down** in its menu.
 
 A session can have more sections beside **Side chats** and **Subagents**, such as "Area leads". Ask an agent to put a thread in a section under another session. The thread can be in another project or on another connected machine, and shows only in that section. Right-click it and choose **Show in project list** to take it out. When the session above it is settled, snoozed, archived, deleted, or hidden by a filter, its threads return to their own places in the list. Settling that session does not settle them. The native layout and mobile keep listing these threads in their projects.
 
@@ -52,7 +52,7 @@ In the desktop app, drag a tab onto **New window**, which shows at the bottom of
 
 A workspace has a window of its own, with a session list and tabs. A session can be open there and in the main window at once: both show the same messages and unsent text.
 
-- Make one with **＋** next to **Workspaces**. Tick its projects: a project is one row, and ticking it covers its copies on all your machines, also ones you add later. Two different repositories with the same name show their owner.
+- Make one with **＋** in the **Workspaces** tab of the session list. Tick its projects: a project is one row, and ticking it covers its copies on all your machines, also ones you add later. Two different repositories with the same name show their owner.
 - **Add a session…** in the same window adds single sessions, of any project or none. Or right-click a session, or several selected ones, and choose **Add to workspace**. **Remove from** the workspace takes such a session out again. A session that is there through its project leaves only with that project; you can hide it instead.
 - A project or session on a machine that isn't connected stays in the workspace, in gray.
 - A file, diff, or terminal opens in the window where you ask for it. If it is open in the other one, it moves. Browser tabs stay in the main window.

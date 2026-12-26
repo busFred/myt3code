@@ -270,23 +270,27 @@ vp test run apps/web/src/components/ChatView.browser.test.tsx -t 'opens tools as
 ```
 
 **One list, in this order, without the headings "Needs you", "Pinned" and "Sessions":** sessions that
-wait for the owner, unsent drafts, pinned sessions, **Workspaces**, then **Projects** with the filter
-and a button to add a project. Each waiting session is moved to the top, also a pinned one or one in a
-closed project: standing still in yellow, going on in blue, no state word, one flash when it arrives.
-It keeps its place among the pins and returns to it. Expect a passing test, the rows and the flash, the
-two sections in this order, and nothing from the last line:
+wait for the owner, unsent drafts, pinned sessions, then one row with the tabs **Projects** and
+**Workspaces** and, beside them, the buttons of the open tab. The tab is remembered per device; opening
+a session from elsewhere goes back to Projects. While Projects is open, the dot of the most urgent
+workspace stands beside the word Workspaces. Without workspaces to offer (a workspace's own window, a
+browser) there is only the heading Projects. Each waiting session is moved to the top, also a pinned
+one or one in a closed project: standing still in yellow, going on in blue, no state word, one flash
+when it arrives. It keeps its place among the pins and returns to it. Expect a passing test, the rows
+and the flash, the heading and the workspaces, the dot, and nothing from the last line:
 
 ```bash
 vp test run apps/web/src/components/sidebar/needsYou.logic.test.ts
 grep -nE '\.\.\.needsYou\.map\(\(\{ key, thread, kind|flashNeedsYou\(' apps/web/src/components/Sidebar.tsx
-grep -nE '<(WorkspaceSection|SidebarProjectsHeading)' apps/web/src/components/Sidebar.tsx
+grep -nE '<(SidebarProjectsHeading|WorkspaceList)$' apps/web/src/components/Sidebar.tsx
+grep -n '<WorkspacesDot />' apps/web/src/components/sidebar/SidebarProjectsHeading.tsx
 grep -nE 'needs-you-header|"pinned-group"' apps/web/src/components/Sidebar.tsx
 ```
 
 **Pinned and waiting sessions** show the title over the full width, up to two lines, and below it one
 line with the project's icon and name, the dot and the time. Arrow or state icon and title stand in the
 columns of a project's row. No grip: the row itself is dragged, on touch after a hold. Over the list a
-line shows its new place; outside the list the same drag opens it in a group or window. Alt+Up/Down on
+line shows its new place, and near the upper or lower edge the list scrolls; outside the list the same drag opens it in a group or window. Alt+Up/Down on
 the row and **Move up** / **Move down** in its menu do the same. Expect the line, both uses of the drag,
 the keys and the two menu entries:
 

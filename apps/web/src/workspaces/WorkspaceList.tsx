@@ -12,10 +12,12 @@ import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import { type M, msg, T, useGT, useMessages } from "gt-react";
 import { LayoutGridIcon, PlusIcon } from "lucide-react";
 import { type MouseEvent, useState } from "react";
+
 import { resolveThreadLastVisitedAt } from "../components/Sidebar.logic";
 import {
   mostUrgentSidebarDot,
   resolveSidebarStatusDot,
+  SidebarDot,
   type SidebarStatusDot,
   SidebarDottedIcon,
 } from "../components/sidebar/SidebarStatusDot";
@@ -39,43 +41,69 @@ const DOT_LABEL = {
   working: msg({ context: "workspace status, read after its name" })`, working`,
 } satisfies Record<SidebarStatusDot, unknown>;
 
-/** The main window's list of workspaces, between its pinned sessions and its projects. */
-export function WorkspaceSection() {
-  const gt = useGT();
+/** The workspaces, in place of the project folders while their tab is open. */
+export function WorkspaceList({ id, labelledBy }: { id: string; labelledBy: string }) {
   const workspaces = useWorkspaces();
-  const [editing, setEditing] = useState<{ readonly workspace: Workspace | null } | null>(null);
+  const [editing, setEditing] = useState<Workspace | null>(null);
   return (
-    <section aria-label={gt`Workspaces`} className="border-b border-sidebar-border pb-1">
-      <div className="flex h-8 items-center gap-1 ps-1.5">
-        <h2 className="flex-1 truncate text-sm font-semibold text-sidebar-foreground">
-          <T>Workspaces</T>
-        </h2>
-        <SidebarHeaderIconButton
-          label={gt`New workspace`}
-          onClick={() => setEditing({ workspace: null })}
-        >
-          <PlusIcon />
-        </SidebarHeaderIconButton>
-      </div>
-      {workspaces.length === 0 ? null : (
+    <div role="tabpanel" id={id} aria-labelledby={labelledBy}>
+      {workspaces.length === 0 ? (
+        <p className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground">
+          <T>No workspaces yet</T>
+        </p>
+      ) : (
         <ul>
           {workspaces.map((workspace) => (
             <WorkspaceRow
               key={workspace.id}
               workspace={workspace}
-              onEdit={() => setEditing({ workspace })}
+              onEdit={() => setEditing(workspace)}
             />
           ))}
         </ul>
       )}
       {editing === null ? null : (
+        <WorkspaceDialog workspace={editing} onClose={() => setEditing(null)} />
+      )}
+    </div>
+  );
+}
+
+export function NewWorkspaceButton() {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <SidebarHeaderIconButton label={gt`New workspace`} onClick={() => setOpen(true)}>
+        <PlusIcon />
+      </SidebarHeaderIconButton>
+      {open ? (
         <WorkspaceDialog
-          workspace={editing.workspace}
-          onClose={() => setEditing(null)}
+          workspace={null}
+          onClose={() => setOpen(false)}
           onCreated={openWorkspaceWindow}
         />
-      )}
-    </section>
+      ) : null}
+    </>
+  );
+}
+
+/** The most urgent state among all workspaces, for their tab while it is closed. */
+export function WorkspacesDot() {
+  const m = useMessages();
+  const workspaces = useWorkspaces();
+  const threads = useQuietThreadShells(false);
+  const projects = useProjects();
+  const lastVisitedAtById = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const dot = mostUrgentSidebarDot(
+    workspaces.map((workspace) => workspaceDot(workspace, threads, projects, lastVisitedAtById)),
+  );
+  if (dot === null) return null;
+  return (
+    <>
+      <SidebarDot dot={dot} />
+      <span className="sr-only">{m(DOT_LABEL[dot])}</span>
+    </>
   );
 }
 
@@ -146,7 +174,8 @@ function WorkspaceRow({
       <button
         type="button"
         data-workspace={workspace.id}
-        className="flex w-full cursor-pointer items-center gap-2 py-1.25 ps-2 pe-2.5 text-start text-sm font-medium text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11"
+        data-sidebar-row={`workspace:${workspace.id}`}
+        className="flex w-full cursor-pointer items-center gap-2 py-1.25 ps-2 pe-2.5 text-start text-sm leading-4.5 font-medium text-sidebar-foreground outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         onClick={() => openWorkspaceWindow(workspace.id)}
         onContextMenu={(event) => void onContextMenu(event)}
       >

@@ -1,17 +1,71 @@
 import { T, useGT } from "gt-react";
 import { FolderPlusIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
+import { NewWorkspaceButton, WorkspacesDot } from "../../workspaces/WorkspaceList";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 
-/** Above the project folders in the VS Code-like layout. The filter narrows the whole list. */
+export type SidebarListTab = "projects" | "workspaces";
+
+export const sidebarListTabId = (listId: string, tab: SidebarListTab) => `${listId}-${tab}-tab`;
+export const workspacePanelId = (listId: string) => `${listId}-workspaces`;
+
+/**
+ * Above the project folders in the VS Code-like layout, with a second tab where workspaces are
+ * offered. The filter narrows the whole list.
+ */
 export function SidebarProjectsHeading(props: {
   projectScope: ReactNode;
   onAddProject: () => void;
+  /** The list the project folders stand in. */
+  listId: string;
+  /** Null where there are no workspaces to choose. */
+  tabs: { open: SidebarListTab; onOpen: (tab: SidebarListTab) => void } | null;
   className?: string | undefined;
 }) {
   const gt = useGT();
+  const { tabs, listId } = props;
+  const moveByKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) || !tabs) return;
+    event.preventDefault();
+    const next =
+      event.key === "Home"
+        ? "projects"
+        : event.key === "End" || tabs.open === "projects"
+          ? "workspaces"
+          : "projects";
+    tabs.onOpen(next);
+    event.currentTarget
+      .querySelector<HTMLElement>(`[id="${CSS.escape(sidebarListTabId(listId, next))}"]`)
+      ?.focus();
+  };
+  const tab = (name: SidebarListTab, content: ReactNode) => {
+    const selected = tabs?.open === name;
+    return (
+      <button
+        type="button"
+        role="tab"
+        id={sidebarListTabId(listId, name)}
+        aria-selected={selected}
+        aria-controls={
+          name === "projects" ? listId : selected ? workspacePanelId(listId) : undefined
+        }
+        tabIndex={selected ? 0 : -1}
+        onClick={() => tabs?.onOpen(name)}
+        className={cn(
+          "flex h-full cursor-pointer items-center gap-1.25 border-b-2 px-0.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          // In a narrow list only the longer word is cut off.
+          name === "projects" ? "shrink-0" : "min-w-0",
+          selected
+            ? "border-primary font-semibold text-sidebar-foreground"
+            : "border-transparent font-medium text-sidebar-muted-foreground hover:text-sidebar-foreground",
+        )}
+      >
+        {content}
+      </button>
+    );
+  };
   return (
     <li
       className={cn(
@@ -19,14 +73,45 @@ export function SidebarProjectsHeading(props: {
         props.className,
       )}
     >
-      <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-sidebar-foreground">
-        <T context="heading of the project folders">Projects</T>
-      </h2>
+      {tabs ? (
+        <div
+          role="tablist"
+          aria-label={gt`Projects or workspaces`}
+          className="flex h-full min-w-0 flex-1 gap-3"
+          onKeyDown={moveByKey}
+        >
+          {tab(
+            "projects",
+            <span className="truncate">
+              <T context="heading of the project folders">Projects</T>
+            </span>,
+          )}
+          {tab(
+            "workspaces",
+            <>
+              <span className="truncate">
+                <T>Workspaces</T>
+              </span>
+              {tabs.open === "workspaces" ? null : <WorkspacesDot />}
+            </>,
+          )}
+        </div>
+      ) : (
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-sidebar-foreground">
+          <T context="heading of the project folders">Projects</T>
+        </h2>
+      )}
       <div className="flex shrink-0 items-center">
-        {props.projectScope}
-        <SidebarHeaderIconButton label={gt`Add project`} onClick={props.onAddProject}>
-          <FolderPlusIcon />
-        </SidebarHeaderIconButton>
+        {tabs?.open === "workspaces" ? (
+          <NewWorkspaceButton />
+        ) : (
+          <>
+            {props.projectScope}
+            <SidebarHeaderIconButton label={gt`Add project`} onClick={props.onAddProject}>
+              <FolderPlusIcon />
+            </SidebarHeaderIconButton>
+          </>
+        )}
       </div>
     </li>
   );
