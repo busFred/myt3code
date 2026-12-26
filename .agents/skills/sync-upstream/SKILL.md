@@ -430,6 +430,18 @@ grep -A2 -E 'chatColumns(WhenNarrow|ButtonScope): ' packages/contracts/src/setti
 vp test run apps/web/src/components/chat/canvasStore.test.ts
 ```
 
+**Nothing that can't be read in two parts is split between two columns:** pictures, pages, diagrams,
+videos and apps stand whole in the column with their larger part, at most about half a column high. The
+other column shows a line that brings them back, never an empty box or a gap above a quarter column. A
+page goes on running as it changes the column. No line of text is lost or repeated. Scrolling up stops
+with the first message at the top of the first column, and older messages load before a column is empty.
+Expect passing tests:
+
+```bash
+vp test run apps/web/src/components/chat/timelineColumnLayout.test.ts
+vp test run apps/web/src/components/chat/MessagesTimeline.browser.test.tsx -t 'keeps a page whole'
+```
+
 **Agent updates** show on the update button, never as a bar over it. Expect no file from the first
 line, and passing tests:
 

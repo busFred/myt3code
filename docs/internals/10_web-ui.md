@@ -85,13 +85,28 @@ those inputs.
 
 With several message columns, the timeline is still one list with one scroll position, in the last
 column. The columns before it draw the rows above that list's viewport and derive their place from
-it, so follow, find, position restore and the minimap know only the list. A row that crosses a seam
-is mounted twice, which puts two rules on row components:
+it, so follow, find, position restore and the minimap know only the list.
+[`timelineColumnLayout.ts`](../../apps/web/src/components/chat/timelineColumnLayout.ts) decides where
+each column starts and ends, without the DOM:
+
+- A block that can't be read in two parts (`data-timeline-whole`, pictures, videos, frames) goes whole
+  to the column with its larger part. That works because `--timeline-block-max-height` keeps it to half
+  a column: the gap it leaves is then a quarter at most. A new kind of block needs both.
+- The list's content is then drawn off its scroll position by a `translate`. Code that measures rows
+  sees what is drawn; code that computes a scroll position from that has to add the shift.
+- At the thread's start the scroll position stops where the first message is at the top of the first
+  column. A jump may ask for less; the content is drawn there, and the position follows at rest.
+
+A row that crosses a seam is mounted twice, which puts these rules on row components:
 
 - State that changes what a row shows, such as an open section, uses
   [`useTimelineRowState`](../../apps/web/src/components/chat/timelineRowState.ts) instead of
   `useState`, or the two copies differ and the text no longer lines up at the seam.
 - A row that acts when it mounts checks `leadingColumn` in its row context, or it acts twice.
+- Both copies must have one height, also while a picture is still loading.
+- A page or an app runs once, in an element that moves between the copies
+  ([`timelineMovables.tsx`](../../apps/web/src/components/chat/timelineMovables.tsx)) with `moveBefore`,
+  the only way to move a frame without starting it again. Firefox and Safari may lack it.
 
 ## Tool tabs in the VS Code-like layout
 

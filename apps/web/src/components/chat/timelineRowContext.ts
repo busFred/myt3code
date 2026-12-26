@@ -1,5 +1,4 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
-import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import {
@@ -22,17 +21,19 @@ import type * as Atom from "effect/reactivity/Atom";
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import { createContext, type MouseEvent, type ReactNode } from "react";
-import { type LegendListRef } from "@legendapp/list/react";
+import type { LegendListRef } from "@legendapp/list/react";
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
+import type { TimestampFormat } from "@t3tools/contracts/settings";
+import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { PendingApproval } from "../../session-logic";
-import { type ChatFileAttachment } from "../../types";
+import type { ChatFileAttachment } from "../../types";
 import { type ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
-import { type AssistantCitationTarget } from "./AssistantCitationSource";
+import type { AssistantCitationTarget } from "./AssistantCitationSource";
 import type { TimelineColumnsController } from "./timelineColumnsController";
-import { type MessagesTimelineRow, type WorkGroupScrollAnchor } from "./MessagesTimeline.logic";
-import { type TimestampFormat } from "@t3tools/contracts/settings";
+import type { MessagesTimelineRow, WorkGroupScrollAnchor } from "./MessagesTimeline.logic";
 import type { TurnItemDetailSource } from "../../state/queries";
-import { type HandoffTimelineRun } from "./V2LifecycleRow";
+import type { HandoffTimelineRun } from "./V2LifecycleRow";
+import type { TimelineMovables } from "./timelineMovables";
 
 /**
  * Where an expanded row reads an item's detail and a command's output. The owner's rows read them
@@ -118,7 +119,10 @@ export interface TimelineRowSharedState {
   /** A row shown in a column before the list's own, which may also be mounted in the list. */
   leadingColumn?: boolean;
   /** Null while the chat has one column. */
-  timelineColumns: TimelineColumnsController | null;
+  columns: {
+    readonly controller: TimelineColumnsController;
+    readonly movables: TimelineMovables;
+  } | null;
 }
 
 export interface TimelineRowActivityState {

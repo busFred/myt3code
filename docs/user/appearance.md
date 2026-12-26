@@ -69,7 +69,8 @@ The **Chat Pane** keyboard commands use `mod+Alt+Shift`. Add `U` for **New Side 
 
 On web and desktop, a wide chat can show its messages in columns, like a newspaper. Select the columns button below the composer (for example **2 × 65**: two columns, 65 characters per line) to set the number of columns and the line width. It changes only that tab; choose **Every chat** there to change them all, or **Reset** to go back to your settings.
 
-- Read down a column, then continue at the top of the next. The newest message is at the bottom of the last column, and all columns scroll together.
+- Read down a column, then continue at the top of the next. The newest message is at the bottom of the last column, and all columns scroll together. Scrolling up stops when the first message is at the top of the first column.
+- Pictures, pages, diagrams and videos are not split between two columns. One stands whole in the column that would show more of it, and is at most about half a column high; a higher page or diagram scrolls inside, and its button opens it large. The other column says where it is; select that line to bring it there.
 - If a chat is too narrow, it keeps its columns and shortens its lines. In **Settings → Look → Chat** you can have it go straight to one column or take away one at a time instead, and set the shortest line. Your choice returns when there is room. Each split pane decides for itself.
 - To go back to the standard width, clear **Line width** in **Settings → Look → Chat**.
 - The button is part of the [composer context](#composer-context). T3 Code's own layout may hide it in a started thread.

@@ -2,6 +2,16 @@ import type { LegendListRef } from "@legendapp/list/react";
 import { observeResize } from "~/lib/observeResize";
 import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import {
+  layOutColumns,
+  LINE_LEADING_PX,
+  MAX_BLOCK_SHARE,
+  type RowBoxes,
+  SEAM_OVERLAP_PX,
+  type SeamBlock,
+  type Span,
+} from "./timelineColumnLayout";
+import { isTimelineScrollTarget } from "./timelineScrollTarget";
 
 /**
  * The columns before the timeline's own. The real list sits in the last column and owns scrolling;
@@ -9,10 +19,11 @@ import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
  * keep no scroll position of their own: one is derived from the list on every change.
  */
 
-/** Kept below each column's rows, to finish a line that the top of the next column cuts. */
-const SEAM_OVERLAP_PX = 40;
-/** Room under a line's glyphs. */
-const LINE_LEADING_PX = 3;
+/** What stays in one column: it can't be read in two parts. Icons and emoji are below the height. */
+const WHOLE_SELECTOR = "[data-timeline-whole],img,video,iframe,canvas,object,embed";
+const MIN_WHOLE_PX = 32;
+/** Without a scroll for this long, the list rests. */
+const REST_MS = 140;
 /** Rows kept mounted past each end of a column, like the list's own draw distance. */
 const DRAW_DISTANCE_PX = 250;
 /** A column takes its next rows only once fewer pixels than this are left past its ends. */
@@ -22,6 +33,13 @@ const ESTIMATED_ROW_HEIGHT_PX = 90;
 const LINES_REACH_PX = 400;
 /** How much more of a page another column must show before the page moves there and reloads. */
 const PAGE_MOVE_RATIO = 1.5;
+/** Between a block and the edges of its column. */
+const BLOCK_MARGIN_PX = 16;
+const MIN_BLOCK_HEIGHT_PX = 160;
+/** The message box may grow this much before the blocks are made lower for it. */
+const COMPOSER_GROWTH_PX = 120;
+/** How near the start the wheel is watched, so that it stops there without a jolt. */
+const START_REACH_PX = 1000;
 /** The list's own column; the ones before it count up from 0. */
 export const LIST_COLUMN = -1;
 /** Frames to wait for the list to mount the rows it scrolled to. */
@@ -40,29 +58,29 @@ interface TimelineColumnPlacement extends TimelineColumnRange {
   readonly overhang: number;
 }
 
+/** The part of the thread a column shows, measured from the top of the list's viewport. */
+interface ColumnWindow {
+  readonly top: number;
+  readonly bottom: number;
+}
+
 /**
- * The column a row at `top` to `bottom` runs in, measured from the top of the list's viewport: the
- * one that shows most of it, or `current` until another shows clearly more.
+ * The column that runs a page at `top` to `bottom`: the one that shows most of it, or `current`
+ * until another shows clearly more. The first window is the list's, then column 0 and on.
  */
 export function columnShowingMost(
-  { top, bottom }: { readonly top: number; readonly bottom: number },
-  {
-    listHeight,
-    columnHeight,
-    columnCount,
-  }: { readonly listHeight: number; readonly columnHeight: number; readonly columnCount: number },
+  { top, bottom }: ColumnWindow,
+  windows: ReadonlyArray<ColumnWindow>,
   current = LIST_COLUMN,
 ): number {
   const shownIn = (column: number) => {
-    const start = column === LIST_COLUMN ? 0 : -(column + 1) * columnHeight;
-    const end = column === LIST_COLUMN ? listHeight : -column * columnHeight;
-    return Math.min(bottom, end) - Math.max(top, start);
+    const shown = windows[column - LIST_COLUMN];
+    return shown ? Math.min(bottom, shown.bottom) - Math.max(top, shown.top) : 0;
   };
-  if (top >= 0) return LIST_COLUMN;
-  let best = Math.min(columnCount - 1, Math.max(LIST_COLUMN, Math.floor(-bottom / columnHeight)));
-  for (let column = best + 1; column < columnCount; column += 1)
-    if (shownIn(column) > shownIn(best)) best = column;
-  const shown = current < columnCount ? shownIn(current) : 0;
+  const columns = windows.map((_, index) => index + LIST_COLUMN);
+  const best = columns.reduce((most, column) => (shownIn(column) > shownIn(most) ? column : most));
+  if (shownIn(best) <= 0) return top >= 0 ? LIST_COLUMN : (columns.at(-1) ?? LIST_COLUMN);
+  const shown = shownIn(current);
   return shown > 0 && shown * PAGE_MOVE_RATIO >= shownIn(best) ? current : best;
 }
 
@@ -72,7 +90,7 @@ function placeTimelineColumns({
   heightOf,
   seamRow,
   seamOffset,
-  columnCount,
+  ends,
   columnHeight,
   previous = [],
 }: {
@@ -81,7 +99,8 @@ function placeTimelineColumns({
   /** The row at the top of the list's viewport, and how much of it is above that. */
   readonly seamRow: number;
   readonly seamOffset: number;
-  readonly columnCount: number;
+  /** Where each column ends, from the top of the list's viewport. */
+  readonly ends: ReadonlyArray<number>;
   readonly columnHeight: number;
   /** The rows each column has now, kept while they still fill it. */
   readonly previous?: ReadonlyArray<TimelineColumnRange>;
@@ -89,15 +108,15 @@ function placeTimelineColumns({
   const placements: TimelineColumnPlacement[] = [];
   // The thread starts in the list's own column, so nothing comes before it.
   if (rowCount === 0 || (seamRow === 0 && seamOffset <= 0))
-    return Array.from({ length: columnCount }, () => ({ first: 0, last: -1, overhang: 0 }));
+    return ends.map(() => ({ first: 0, last: -1, overhang: 0 }));
   let index = seamRow;
   let bottom = heightOf(seamRow) - seamOffset;
-  while (index < rowCount - 1 && bottom < SEAM_OVERLAP_PX + DRAW_DISTANCE_PX) {
+  while (index < rowCount - 1 && bottom < (ends[0] ?? 0) + SEAM_OVERLAP_PX + DRAW_DISTANCE_PX) {
     index += 1;
     bottom += heightOf(index);
   }
-  for (let column = 0; column < columnCount; column += 1) {
-    const columnBottom = SEAM_OVERLAP_PX - column * (columnHeight - SEAM_OVERLAP_PX);
+  for (const [column, end] of ends.entries()) {
+    const columnBottom = end + SEAM_OVERLAP_PX;
     while (index > 0 && bottom - heightOf(index) >= columnBottom + DRAW_DISTANCE_PX) {
       bottom -= heightOf(index);
       index -= 1;
@@ -146,15 +165,15 @@ const sameRanges = (a: ReadonlyArray<TimelineColumnRange>, b: ReadonlyArray<Time
   a.length === b.length &&
   a.every((range, index) => range.first === b[index]?.first && range.last === b[index]?.last);
 
-/** The top and bottom of text lines in a row, from the row's top. */
-type LineBoxes = ReadonlyArray<readonly [top: number, bottom: number]>;
+const NO_BOXES: RowBoxes = { lines: [], blocks: [] };
 
 /** The lines between `from` and `to`. Reads past the rest, so a long reply costs no more. */
-function measureLines(row: Element, from: number, to: number): LineBoxes {
+function measureLines(row: Element, from: number, to: number): RowBoxes {
   const range = row.ownerDocument.createRange();
   const rowTop = row.getBoundingClientRect().top;
-  const lines = new Map<string, readonly [number, number]>();
-  const visit = (parent: Element, start: number, end: number) => {
+  const lines = new Map<string, Span>();
+  const blocks: Array<Span> = [];
+  const visit = (parent: Element, start: number, end: number, inScroller: boolean) => {
     for (const node of parent.childNodes) {
       if (node.nodeType === Node.ELEMENT_NODE) {
         const element = node as Element;
@@ -162,12 +181,16 @@ function measureLines(row: Element, from: number, to: number): LineBoxes {
         const [top, bottom] = [box.top - rowTop, box.bottom - rowTop];
         // A box without a height can still hold text that shows.
         if (box.height > 0 && (bottom < start || top > end)) continue;
+        if (!inScroller && box.height >= MIN_WHOLE_PX && element.matches(WHOLE_SELECTOR)) {
+          blocks.push([top, bottom]);
+          continue;
+        }
         const scrolls =
           element.clientHeight > 0 &&
           element.scrollHeight > element.clientHeight + 1 &&
           getComputedStyle(element).overflowY !== "visible";
-        if (scrolls) visit(element, Math.max(start, top), Math.min(end, bottom));
-        else visit(element, start, end);
+        if (scrolls) visit(element, Math.max(start, top), Math.min(end, bottom), true);
+        else visit(element, start, end, inScroller);
       } else if (node.nodeType === Node.TEXT_NODE && node.nodeValue?.trim()) {
         // Text for screen readers only sits in a box of one pixel.
         const { offsetWidth, offsetHeight } = parent as HTMLElement;
@@ -183,28 +206,57 @@ function measureLines(row: Element, from: number, to: number): LineBoxes {
       }
     }
   };
-  visit(row, from, to);
-  return [...lines.values()];
+  visit(row, from, to, false);
+  return { lines: [...lines.values()], blocks };
 }
 
-/** How far past `y` the lines it cuts through go, with lines beside them that this cuts in turn. */
-function cutLineRemainder(lines: LineBoxes, y: number, limit: number): number {
-  let end = y;
-  for (let grown = true; grown;) {
-    grown = false;
-    for (const [top, bottom] of lines) {
-      if (top >= end - 1 || bottom <= end + 1 || bottom - y > limit) continue;
-      end = bottom;
-      grown = true;
-    }
-  }
-  return end - y;
+/** Where a block went that a column would have shown a part of. */
+export interface MovedBlock {
+  /** The column without it. */
+  readonly column: number;
+  readonly edge: "top" | "foot";
+  readonly kind: "page" | "app" | "picture" | "diagram" | "video" | "other";
+  readonly name: string;
+}
+
+function describeBlock(element: Element | undefined): Pick<MovedBlock, "kind" | "name"> {
+  const marked = element?.closest<HTMLElement>("[data-timeline-whole]")?.dataset.timelineWhole;
+  const row = element?.closest<HTMLElement>("[data-timeline-row-id]")?.dataset.timelineRowKind;
+  // A page may still be on its way from the other copy of its row.
+  const media = element?.matches("img,video")
+    ? element
+    : (element?.querySelector("iframe,video,img") ??
+      element
+        ?.closest(".messages-timeline-scroll")
+        ?.querySelector(
+          `[data-timeline-row-id="${CSS.escape(element.closest<HTMLElement>("[data-timeline-row-id]")?.dataset.timelineRowId ?? "")}"] iframe`,
+        ));
+  const kind =
+    row === "html-render"
+      ? "page"
+      : row === "mcp-app"
+        ? "app"
+        : marked === "picture" || marked === "video" || marked === "diagram"
+          ? marked
+          : media?.matches("video")
+            ? "video"
+            : media
+              ? "picture"
+              : "other";
+  const name =
+    media?.getAttribute("title") ??
+    media?.getAttribute("alt") ??
+    media?.getAttribute("aria-label") ??
+    "";
+  return { kind, name: kind === "diagram" ? "" : name.trim() };
 }
 
 interface TimelineColumnsLayout {
   readonly rows: ReadonlyArray<MessagesTimelineRow>;
   readonly columnCount: number;
   readonly columnWidth: number;
+  /** What the message box covers of the last column. */
+  readonly composerInset: number;
 }
 
 /** Follows one mounted list, outside React: scrolling renders only when a column's rows change. */
@@ -212,19 +264,43 @@ export function createTimelineColumns(onScrollBack: () => void) {
   let list: LegendListRef | null = null;
   let scrollNode: HTMLElement | null = null;
   let root: HTMLElement | null = null;
-  let layout: TimelineColumnsLayout = { rows: [], columnCount: 0, columnWidth: 0 };
+  let layout: TimelineColumnsLayout = {
+    rows: [],
+    columnCount: 0,
+    columnWidth: 0,
+    composerInset: 0,
+  };
+  /** How far the list's content is drawn above its place; below it when negative. */
+  let lift = 0;
+  /** The scroll position with the thread's start at the top of the first column. */
+  let startScroll = 0;
+  let blockHeight: { readonly viewport: number; readonly inset: number } | null = null;
   let ranges = NO_RANGES;
   let pageColumns: ReadonlyMap<string, number> = new Map();
   let frame: number | null = null;
   let seamRetries = 0;
   let rendering = false;
-  let hold: { readonly element: Element; readonly top: number; readonly until: number } | null =
-    null;
+  let hold: {
+    readonly element: Element;
+    readonly top: number;
+    readonly until: number;
+    /** What was left to move at the last try, to stop when scrolling does not move it. */
+    left: number;
+    stuck: number;
+  } | null = null;
+  let scrolledAt = 0;
+  let restTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The block at each seam, and whether it stood before it. */
+  let seamBlocks: ReadonlyArray<{ readonly key: string; readonly before: boolean } | null> = [];
+  let movedBlocks: ReadonlyArray<MovedBlock> = [];
+  let notedBlocks = "";
+  let toOther = new Map<string, number>();
+  const strut = document.createElement("div");
   const heights = new Map<string, number>();
   /** By row, then by the column whose foot cuts it: a tall row can cross more than one seam. */
   const lineBoxes = new Map<
     string,
-    Array<{ readonly height: number; readonly at: number; readonly lines: LineBoxes } | undefined>
+    Array<{ readonly height: number; readonly at: number; readonly boxes: RowBoxes } | undefined>
   >();
   /** Where the user scrolled boxes inside a row to, by row and then by element. */
   const innerScrolls = new Map<
@@ -257,14 +333,61 @@ export function createTimelineColumns(onScrollBack: () => void) {
     while (rect && rect.top > viewportTop && index > 0) rect = rectOf((index -= 1));
     while (rect && rect.bottom <= viewportTop && index < rows.length - 1)
       rect = rectOf((index += 1));
-    return rect ? { row: index, offset: viewportTop - rect.top } : null;
+    if (rect) return { row: index, offset: viewportTop - rect.top };
+    // The list's own bookkeeping can name a row it has not mounted, as after its window was hidden.
+    for (const shown of scrollNode?.querySelectorAll<HTMLElement>("[data-timeline-row-id]") ?? []) {
+      if (root?.contains(shown)) continue;
+      const row = state.indexByKey(shown.dataset.timelineRowId!);
+      const box = row === undefined ? null : rectOf(row);
+      if (row !== undefined && box && box.top <= viewportTop && box.bottom > viewportTop)
+        return { row, offset: viewportTop - box.top };
+    }
+    return null;
+  };
+
+  const setLift = (next: number, contentHeight = 0) => {
+    const content = scrollNode?.firstElementChild;
+    if (Math.abs(next - lift) >= 0.5 || next === 0) {
+      lift = next;
+      if (content instanceof HTMLElement)
+        content.style.translate = next === 0 ? "" : `0 ${-next}px`;
+    }
+    // Content drawn higher shortens what can be scrolled, and the browser would move the position.
+    if (next > 0 && scrollNode) {
+      if (strut.parentElement !== scrollNode) {
+        strut.style.cssText = "position:absolute;top:0;width:1px;visibility:hidden";
+        scrollNode.append(strut);
+      }
+      strut.style.height = `${contentHeight}px`;
+    } else strut.remove();
+  };
+
+  /** One height for every column, or a block would change it as it passes a seam. */
+  const limitBlocks = (viewport: number) => {
+    const { composerInset } = layout;
+    if (
+      blockHeight?.viewport === viewport &&
+      blockHeight.inset > 0 &&
+      Math.abs(blockHeight.inset - composerInset) <= COMPOSER_GROWTH_PX
+    )
+      return;
+    blockHeight = { viewport, inset: composerInset };
+    const room = Math.min(
+      (viewport - 2 * SEAM_OVERLAP_PX) * MAX_BLOCK_SHARE,
+      viewport - composerInset - BLOCK_MARGIN_PX,
+    );
+    scrollNode?.style.setProperty(
+      "--timeline-block-max-height",
+      `${Math.max(MIN_BLOCK_HEIGHT_PX, room)}px`,
+    );
   };
 
   /** Which one column runs each interactive page that several may have mounted. */
   const placePages = (
-    seam: { readonly row: number; readonly offset: number },
+    from: number,
+    fromTop: number,
     placements: ReadonlyArray<TimelineColumnRange>,
-    windows: Parameters<typeof columnShowingMost>[1],
+    windows: ReadonlyArray<ColumnWindow>,
   ) => {
     const { rows } = layout;
     const next = new Map<string, number>();
@@ -275,9 +398,9 @@ export function createTimelineColumns(onScrollBack: () => void) {
       next.set(row.id, columnShowingMost(rect, windows, pageColumns.get(row.id)));
     };
     const shown = placements.filter(({ first, last }) => first <= last);
-    const first = Math.min(seam.row, ...shown.map((range) => range.first));
-    let top = -seam.offset;
-    for (let index = seam.row; ; index -= 1) {
+    const first = Math.min(from, ...shown.map((range) => range.first));
+    let top = fromTop;
+    for (let index = from; ; index -= 1) {
       place(index, top);
       if (index <= first) break;
       top -= heightOf(index - 1);
@@ -289,7 +412,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
     return moved;
   };
 
-  /** A row's lines around `y`, from the column that shows them, kept while its height stays. */
+  /** A row's lines and blocks around `y`, from the column that shows them, kept while its height stays. */
   const linesOf = (
     index: number,
     y: number,
@@ -298,23 +421,27 @@ export function createTimelineColumns(onScrollBack: () => void) {
   ) => {
     const rowId = layout.rows[index]?.id;
     const range = ranges[column];
-    if (rowId === undefined || !range) return [];
-    const height = heightOf(index);
+    if (rowId === undefined || !range) return NO_BOXES;
+    const element = columns
+      .find((entry) => Number(entry.dataset.timelineColumn) === column)
+      ?.firstElementChild?.querySelectorAll<HTMLElement>(":scope > [data-timeline-column-row]")[
+      index - range.first
+    ];
+    if (!element) return NO_BOXES;
+    // This copy's own height: it can still be waiting for what the other one shows already.
+    const height = element.offsetHeight;
     const known = lineBoxes.get(rowId)?.[column];
     if (
       known &&
-      Math.abs(known.height - height) < 0.5 &&
+      known.height === height &&
       Math.abs(known.at - y) <= LINES_REACH_PX - SEAM_OVERLAP_PX
     )
-      return known.lines;
-    const element = columns.find((entry) => Number(entry.dataset.timelineColumn) === column)
-      ?.firstElementChild?.children[index - range.first];
-    if (!element) return [];
-    const lines = measureLines(element, y - LINES_REACH_PX, y + LINES_REACH_PX);
+      return known.boxes;
+    const measured = measureLines(element, y - LINES_REACH_PX, y + LINES_REACH_PX);
     const boxes = lineBoxes.get(rowId) ?? [];
-    boxes[column] = { height, at: y, lines };
+    boxes[column] = { height, at: y, boxes: measured };
     lineBoxes.set(rowId, boxes);
-    return lines;
+    return measured;
   };
 
   let clippedRow: HTMLElement | null = null;
@@ -324,6 +451,68 @@ export function createTimelineColumns(onScrollBack: () => void) {
     clippedRow = row;
     // A page can run wider than its row, so only the top is hidden.
     if (row) row.style.clipPath = `inset(${height}px -100vw -100vh -100vw)`;
+  };
+
+  const movedBlock = (
+    block: SeamBlock,
+    seam: number,
+    columns: ReadonlyArray<HTMLElement>,
+  ): MovedBlock => {
+    const range = ranges[seam];
+    const row =
+      range &&
+      columns
+        .find((entry) => Number(entry.dataset.timelineColumn) === seam)
+        ?.firstElementChild?.querySelectorAll(":scope > [data-timeline-column-row]")[
+        block.row - range.first
+      ];
+    const rowTop = row?.getBoundingClientRect().top ?? 0;
+    const element = [...(row?.querySelectorAll(WHOLE_SELECTOR) ?? [])].find(
+      (candidate) =>
+        Math.abs(candidate.getBoundingClientRect().top - rowTop - block.top) <
+        block.bottom - block.top,
+    );
+    return {
+      column: block.before ? seam - 1 : seam,
+      edge: block.before ? "top" : "foot",
+      ...describeBlock(element),
+    };
+  };
+
+  /** A playing video goes on in the copy that shows, at the same place. */
+  const handOverVideos = (
+    seams: ReadonlyArray<{ readonly row: number; readonly block: SeamBlock | null }>,
+    columns: ReadonlyArray<HTMLElement>,
+  ) => {
+    const videosIn = (column: number, row: number): ReadonlyArray<HTMLVideoElement> => {
+      const range = ranges[column];
+      const element: Element | null | undefined =
+        column === LIST_COLUMN
+          ? list?.getState().elementAtIndex(row)
+          : range &&
+            columns
+              .find((entry) => Number(entry.dataset.timelineColumn) === column)
+              ?.firstElementChild?.querySelectorAll(":scope > [data-timeline-column-row]")[
+              row - range.first
+            ];
+      return element ? [...element.querySelectorAll("video")] : [];
+    };
+    for (const [index, { row, block }] of seams.entries()) {
+      if (!block) continue;
+      const above = videosIn(index, row);
+      for (const [at, below] of videosIn(index - 1, row).entries()) {
+        const other = above[at];
+        if (!other || below.paused === other.paused) continue;
+        const [playing, quiet] = below.paused ? [other, below] : [below, other];
+        if (block.before === (playing === other)) continue;
+        quiet.currentTime = playing.currentTime;
+        quiet.volume = playing.volume;
+        quiet.muted = playing.muted;
+        quiet.playbackRate = playing.playbackRate;
+        playing.pause();
+        void quiet.play().catch(() => {});
+      }
+    }
   };
 
   /** Also for rows that mount later, in a column or in the list. */
@@ -349,6 +538,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
     restoreInnerScrolls(scrollNode);
     const viewportHeight = scrollNode.clientHeight;
     root.style.setProperty("--timeline-column-height", `${viewportHeight}px`);
+    limitBlocks(viewportHeight);
     const viewportTop = scrollNode.getBoundingClientRect().top;
     const seam = findSeam(viewportTop);
     // The list has not mounted the rows it scrolled to yet; its next layout calls back.
@@ -360,20 +550,58 @@ export function createTimelineColumns(onScrollBack: () => void) {
     seamRetries = 0;
     const columns = [...root.querySelectorAll<HTMLElement>("[data-timeline-column]")];
     const columnHeight = columns[0]?.clientHeight ?? viewportHeight;
+    const step = Math.max(1, columnHeight - SEAM_OVERLAP_PX);
+    const content = scrollNode.firstElementChild;
+    const contentHeight = content instanceof HTMLElement ? content.offsetHeight : 0;
+    const { scrollTop } = scrollNode;
+    // Where the row is by the scroll position alone.
+    const rowTop = lift - seam.offset;
+    const blockKey = (row: number, top: number) => `${layout.rows[row]?.id}:${Math.round(top)}`;
+    const columnsLayout = layOutColumns({
+      rowCount: layout.rows.length,
+      heightOf,
+      anchor: { row: seam.row, top: rowTop },
+      boxesAt: (row, y, column) => linesOf(row, y, columns, column),
+      columnCount: layout.columnCount,
+      columnHeight: step,
+      stripTop: -scrollTop,
+      room: Math.max(0, contentHeight - viewportHeight - scrollTop),
+      wasBefore: (row, top) => {
+        const known = seamBlocks[0];
+        return known && known.key === blockKey(row, top) ? known.before : null;
+      },
+    });
+    const { seams, ends, listTop, missing } = columnsLayout;
+    // Exact at the start; further down, what stands above the first column now.
+    startScroll = Math.max(0, missing - columnsLayout.top);
+    setLift(listTop, contentHeight);
+    if (missing > 0 && performance.now() - scrolledAt >= REST_MS) {
+      // Nothing moves: the scroll position catches up with what is drawn.
+      setLift(listTop - missing, contentHeight);
+      scrollNode.scrollTop = scrollTop + missing;
+      return;
+    }
     const placements = placeTimelineColumns({
       rowCount: layout.rows.length,
       heightOf,
       seamRow: seam.row,
-      seamOffset: seam.offset,
-      columnCount: layout.columnCount,
+      seamOffset: -rowTop,
+      ends,
       columnHeight,
       previous: ranges,
     });
-    const pagesMoved = placePages(seam, placements, {
-      listHeight: viewportHeight,
-      columnHeight: Math.max(1, columnHeight - SEAM_OVERLAP_PX),
-      columnCount: layout.columnCount,
-    });
+    const pagesMoved = placePages(seam.row, rowTop, placements, [
+      { top: seams[0]!.start, bottom: listTop + viewportHeight },
+      ...ends.map((end, index) => ({
+        top: seams[index + 1]?.start ?? end - step,
+        bottom: seams[index]!.stop,
+      })),
+    ]);
+    watchWheel(startScroll > 0 && scrollNode.scrollTop < startScroll + START_REACH_PX);
+    const nextBlocks = seams.map(({ block }) =>
+      block ? { key: blockKey(block.row, block.top), before: block.before } : null,
+    );
+    seamBlocks = nextBlocks;
     if (!sameRanges(placements, ranges)) {
       ranges = placements.map(({ first, last }) => ({ first, last }));
       rendering = true;
@@ -387,28 +615,38 @@ export function createTimelineColumns(onScrollBack: () => void) {
       if (placement && stack instanceof HTMLElement)
         stack.style.transform = `translateY(${placement.overhang}px)`;
     }
-    const step = Math.max(1, columnHeight - SEAM_OVERLAP_PX);
-    let row = seam.row;
-    let rowTop = -seam.offset;
-    const cuts = Array.from({ length: layout.columnCount }, (_, index) => {
-      while (row > 0 && rowTop > -index * step) rowTop -= heightOf((row -= 1));
-      const y = -index * step - rowTop;
-      const lines = linesOf(row, y, columns, index);
-      return cutLineRemainder(lines, y, SEAM_OVERLAP_PX - LINE_LEADING_PX);
-    });
-    // A line the seam cuts shows whole at the foot of its column, and not again atop the next one.
-    // Both ends are hidden, not moved, so the rows still scroll smoothly.
+    // Where a line or a block is in the other column, it is hidden and not moved, so the rows still
+    // scroll smoothly.
     for (const column of columns) {
       const index = Number(column.dataset.timelineColumn);
-      const cut = cuts[index] ?? 0;
-      const foot = cut === 0 ? SEAM_OVERLAP_PX : SEAM_OVERLAP_PX - cut - LINE_LEADING_PX;
-      column.style.clipPath = `inset(${cuts[index + 1] ?? 0}px 0 ${foot}px 0)`;
+      const end = ends[index];
+      if (end === undefined) continue;
+      const rest = seams[index]!.stop - end;
+      const foot = SEAM_OVERLAP_PX - rest - (rest > 0 ? LINE_LEADING_PX : 0);
+      const top = Math.max(0, (seams[index + 1]?.start ?? -Infinity) - (end - step));
+      column.style.clipPath = `inset(${top}px 0 ${foot}px 0)`;
+      column.parentElement?.style.setProperty("--timeline-gap-top", `${top}px`);
+      column.parentElement?.style.setProperty("--timeline-gap-foot", `${Math.max(0, -rest)}px`);
     }
-    const listCut = cuts[0] ?? 0;
+    const [listSeam] = seams;
+    const hidden = Math.max(0, listSeam!.start - listTop);
+    root.style.setProperty("--timeline-gap-top", `${hidden}px`);
     clipSeamRow(
-      listCut > 0 ? (list?.getState().elementAtIndex(seam.row) ?? null) : null,
-      seam.offset + listCut,
+      hidden > 0 ? (list?.getState().elementAtIndex(listSeam!.row) ?? null) : null,
+      listSeam!.startInRow,
     );
+    toOther = new Map();
+    for (const [index, { block }] of seams.entries())
+      if (block) toOther.set(block.before ? `${index - 1}:top` : `${index}:foot`, block.toOther);
+    const blockNotes = JSON.stringify(nextBlocks);
+    if (blockNotes !== notedBlocks) {
+      notedBlocks = blockNotes;
+      movedBlocks = seams.flatMap(({ block }, index) =>
+        block ? [movedBlock(block, index, columns)] : [],
+      );
+      for (const listener of listeners) listener();
+      handOverVideos(seams, columns);
+    }
     if (!hold) return;
     if (performance.now() > hold.until || !hold.element.isConnected) {
       hold = null;
@@ -416,6 +654,13 @@ export function createTimelineColumns(onScrollBack: () => void) {
     }
     const moved = hold.element.getBoundingClientRect().top - hold.top;
     if (Math.abs(moved) < 1) return;
+    // A column that holds a block for the list stands still while that scrolls.
+    if (Math.abs(moved) >= Math.abs(hold.left) - 1) hold.stuck += 1;
+    hold.left = moved;
+    if (hold.stuck > 3) {
+      hold = null;
+      return;
+    }
     if (moved < 0) onScrollBack();
     const before = scrollNode.scrollTop;
     scrollNode.scrollTop += moved;
@@ -426,6 +671,30 @@ export function createTimelineColumns(onScrollBack: () => void) {
       frame = null;
       sync();
     });
+  };
+  const scrolled = () => {
+    scrolledAt = performance.now();
+    seamRetries = 0;
+    clearTimeout(restTimer);
+    // Past it, as a timer can fire a little early.
+    restTimer = setTimeout(schedule, REST_MS + 20);
+    schedule();
+  };
+  // Watched only near the start: a listener that can stop the wheel makes the browser wait for it.
+  let watchesWheel = false;
+  const stopAtStart = (event: WheelEvent) => {
+    if (!scrollNode || event.ctrlKey || event.deltaY >= 0) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scrollNode.clientHeight : 1;
+    if (scrollNode.scrollTop + event.deltaY * unit >= startScroll) return;
+    if (!isTimelineScrollTarget(event.target, scrollNode, event.deltaY, event)) return;
+    event.preventDefault();
+    if (scrollNode.scrollTop > startScroll) scrollNode.scrollTop = startScroll;
+  };
+  const watchWheel = (watch: boolean) => {
+    if (watch === watchesWheel || !scrollNode) return;
+    watchesWheel = watch;
+    if (watch) scrollNode.addEventListener("wheel", stopAtStart, { passive: false });
+    else scrollNode.removeEventListener("wheel", stopAtStart);
   };
   const releaseHold = () => {
     hold = null;
@@ -464,23 +733,41 @@ export function createTimelineColumns(onScrollBack: () => void) {
       };
     },
     ranges: () => ranges,
+    /** The blocks that stand in a column beside the one their place is in. */
+    moved: () => movedBlocks,
+    /** Brings such a block to the column without it. */
+    bringBack: ({ column, edge }: MovedBlock) => {
+      const by = toOther.get(`${column}:${edge}`);
+      if (by === undefined || !scrollNode) return;
+      onScrollBack();
+      scrollNode.scrollTop += by;
+    },
     runsPage: (rowId: string, column: number) => (pageColumns.get(rowId) ?? LIST_COLUMN) === column,
     /** Called as the list mounts; the cleanup runs as it goes away. */
     attachList: (nextList: LegendListRef, node: HTMLElement) => {
       list = nextList;
       scrollNode = node;
-      const stopSizes = nextList.getState().listen("totalSize", schedule);
+      const retry = () => {
+        seamRetries = 0;
+        schedule();
+      };
+      const stopSizes = nextList.getState().listen("totalSize", retry);
+      const doc = node.ownerDocument;
+      doc.addEventListener("visibilitychange", retry);
       const stopViewportSize = observeResize(node, queueSync);
       // Runs later in the same frame, once the list has laid out the rows this scroll reached.
-      node.addEventListener("scroll", schedule, { passive: true });
+      node.addEventListener("scroll", scrolled, { passive: true });
       node.addEventListener("scroll", followInnerScroll, { passive: true, capture: true });
       node.addEventListener("pointerdown", releaseHold, { passive: true });
       node.addEventListener("wheel", releaseHold, { passive: true });
       node.addEventListener("touchmove", releaseHold, { passive: true });
       return () => {
         stopSizes();
+        doc.removeEventListener("visibilitychange", retry);
+        watchWheel(false);
         stopViewportSize();
-        node.removeEventListener("scroll", schedule);
+        node.removeEventListener("scroll", scrolled);
+        clearTimeout(restTimer);
         node.removeEventListener("scroll", followInnerScroll, { capture: true });
         node.removeEventListener("pointerdown", releaseHold);
         node.removeEventListener("wheel", releaseHold);
@@ -490,11 +777,20 @@ export function createTimelineColumns(onScrollBack: () => void) {
         if (list === nextList) list = scrollNode = null;
       };
     },
-    /** A row's height in the list, for a stand-in; undefined until the list has shown it. */
-    heightInList: (rowId: string) => list?.getState().sizes.get(rowId),
+    /** Whether the thread's start is in sight, where scrolling up stops. */
+    isAtStart: () => scrollNode !== null && scrollNode.scrollTop <= startScroll + 1,
+    /** How much of the thread stands above the list's viewport, in the columns before it. */
+    shownAbove: () =>
+      layout.columnCount * Math.max(0, (scrollNode?.clientHeight ?? 0) - SEAM_OVERLAP_PX),
     attachRoot: (element: HTMLElement | null) => {
       root = element;
-      if (!element) clipSeamRow(null, 0);
+      if (element) return;
+      clipSeamRow(null, 0);
+      watchWheel(false);
+      setLift(0);
+      startScroll = 0;
+      blockHeight = null;
+      scrollNode?.style.removeProperty("--timeline-block-max-height");
     },
     attachRow: (rowId: string) => (element: HTMLElement | null) => {
       if (!element) return;
@@ -511,6 +807,7 @@ export function createTimelineColumns(onScrollBack: () => void) {
     committed: (next: TimelineColumnsLayout) => {
       const previous = layout;
       layout = next;
+      seamRetries = 0;
       if (next.columnWidth !== previous.columnWidth) {
         heights.clear();
         lineBoxes.clear();
@@ -547,6 +844,8 @@ export function createTimelineColumns(onScrollBack: () => void) {
         element,
         top: element.getBoundingClientRect().top,
         until: performance.now() + DISCLOSURE_HOLD_MS,
+        left: Infinity,
+        stuck: 0,
       };
     },
     isHoldingDisclosure: () => hold !== null && performance.now() <= hold.until,

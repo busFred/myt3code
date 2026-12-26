@@ -24,7 +24,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-
+import { DRIVE_COLON } from "@t3tools/shared/markdownClipboard";
 import {
   useAssetUrlRefresh,
   useAssetUrlState,
@@ -32,7 +32,6 @@ import {
 } from "../../assets/assetUrls";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
-import { DRIVE_COLON } from "@t3tools/shared/markdownClipboard";
 import { rightPanelHostRef, useRightPanelStore } from "../../rightPanelStore";
 import { readProject, readThreadShell } from "../../state/entities";
 import { cancelDetachedImage } from "../media/cancelDetachedImage";
@@ -43,10 +42,11 @@ import { markdownImageGallery, markdownImageItems } from "./markdownImageGallery
 
 const CHAT_MARKDOWN_MEDIA_MAX_WIDTH_CLASS_NAME = "max-w-[min(100%,30rem)]";
 const CHAT_MARKDOWN_MEDIA_BOUNDS_CLASS_NAME = cn(
-  "max-h-[30rem]",
+  "max-h-[min(30rem,var(--timeline-block-max-height,30rem))]",
   CHAT_MARKDOWN_MEDIA_MAX_WIDTH_CLASS_NAME,
 );
-const CHAT_MARKDOWN_MEDIA_LAYOUT_CLASS_NAME = "inline-block!";
+// Aligned as the picture itself, or the line changes its height as the picture loads.
+const CHAT_MARKDOWN_MEDIA_LAYOUT_CLASS_NAME = "inline-block! align-middle";
 const CHAT_MARKDOWN_MEDIA_FRAME_CLASS_NAME = "rounded-lg border border-border/40";
 const CHAT_MARKDOWN_IMAGE_SIZE_CLASS_NAME = cn(
   "h-auto w-auto object-contain",
@@ -126,7 +126,8 @@ export function authoredImageSizeStyle(
       width: parsedWidth,
       height: "auto",
       aspectRatio: `${parsedWidth} / ${parsedHeight}`,
-      maxWidth: `min(100%, 30rem, ${(maxHeightRem * parsedWidth) / parsedHeight}rem)`,
+      // Beside other columns nothing is higher than a column.
+      maxWidth: `min(100%, 30rem, ${(maxHeightRem * parsedWidth) / parsedHeight}rem, calc(var(--timeline-block-max-height, 30rem) * ${parsedWidth / parsedHeight}))`,
     };
   }
   if (hasWidth) return { maxWidth: `min(100%, 30rem, ${parsedWidth}px)` };
@@ -334,6 +335,7 @@ export function ChatMarkdownImage(props: {
           CHAT_MARKDOWN_IMAGE_FRAME_CLASS_NAME,
           "relative",
         )}
+        data-timeline-whole="picture"
         style={props.frameStyle ?? props.style}
         {...(failed
           ? { role: "alert" as const }

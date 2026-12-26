@@ -271,7 +271,7 @@ export function MermaidDiagram({
 
   return (
     <div
-      className="chat-markdown-mermaid overflow-x-auto"
+      className="chat-markdown-mermaid max-h-[calc(var(--timeline-block-max-height)-4rem)] overflow-auto"
       data-markdown-mermaid=""
       data-markdown-copy={serializeCodeBlockToMarkdown(source, "mermaid")}
     >

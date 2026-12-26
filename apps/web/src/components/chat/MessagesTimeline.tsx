@@ -157,6 +157,8 @@ import {
   SentMessageTimelineRow,
   HomeWidgetTimelineRow,
   McpAppTimelineRow,
+  HtmlRenderTimelinePage,
+  McpAppTimelineApp,
 } from "./TimelineAssistantRows";
 import { V2EventTimelineRow } from "./TimelineV2EventRow";
 import {
@@ -185,6 +187,7 @@ import {
   TimelineRowIdCtx,
   TimelineRowStateCtx,
 } from "./timelineRowState";
+import { createTimelineMovables, TimelineMovableRows } from "./timelineMovables";
 
 const NOOP_USE_ARTIFACT_TEMPLATE = () => {};
 const EMPTY_PENDING_APPROVALS: ReadonlyArray<PendingApproval> = [];
@@ -208,6 +211,8 @@ function timelineListStateFor(identity: string): {
   };
 }
 
+/** Rounds of older pages that empty columns ask for by themselves as a chat opens. */
+const MAX_COLUMN_FILL_ROUNDS = 3;
 const TIMELINE_LIST_HEADER = <div className="h-3 sm:h-4" />;
 const TIMELINE_LIST_FADE_HEADER = (
   <div className="h-[var(--workspace-titlebar-scroll-fade-height)]" />
@@ -622,6 +627,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     viewportRef.current?.navigate({ releasesFollow: true }),
   );
   const [timelineColumns] = useState(() => createTimelineColumns(scrollBackForDisclosure));
+  const [timelineMovables] = useState(createTimelineMovables);
   const preserveDisclosurePosition = (anchorKey: string, pauseLiveFollow = false) => {
     if (timelineColumns.isHoldingDisclosure()) return;
     const list = listRef.current;
@@ -1214,6 +1220,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const autoLoadThreadKeyRef = useRef(listIdentityKey);
   const autoLoadSettleFrameRef = useRef<number | null>(null);
+  const columnFillRoundsRef = useRef(0);
   const headerSizeRef = useRef(0);
   const handleListMetricsChange = useStableCallback((metrics: { readonly headerSize: number }) => {
     headerSizeRef.current = Number.isFinite(metrics.headerSize) ? metrics.headerSize : 0;
@@ -1230,9 +1237,11 @@ const ConversationTimeline = memo(function ConversationTimeline({
     const listState = listRef.current?.getState?.();
     const scrollNode = listRef.current?.getScrollableNode();
     if (!listState || !scrollNode || listState.data !== rows) return;
+    // The columns before the list show what is above its viewport.
+    const above = leadingColumns > 0 ? timelineColumns.shownAbove() : 0;
     const viewport: ThreadHistoryAutoLoadViewport = {
-      scrollOffset: scrollNode.scrollTop,
-      viewportSize: scrollNode.clientHeight,
+      scrollOffset: scrollNode.scrollTop - above,
+      viewportSize: scrollNode.clientHeight + above,
       contentSize: scrollNode.scrollHeight,
       timestampMs: performance.now(),
       suppressed: historyAutoLoadSuppressed,
@@ -1267,11 +1276,27 @@ const ConversationTimeline = memo(function ConversationTimeline({
       leadingItemId,
       gaps,
     };
-    const next = transitionThreadHistoryAutoLoad(historyAutoLoadRef.current, {
+    let next = transitionThreadHistoryAutoLoad(historyAutoLoadRef.current, {
       type,
       viewport,
       boundary,
     });
+    // Nothing scrolls while a chat opens, so columns it leaves empty ask by themselves. Each round
+    // is a few pages; one that brought too little to see is not repeated without end.
+    if (
+      above > 0 &&
+      viewport.scrollOffset < 0 &&
+      next.effect === null &&
+      next.state.phase === "idle" &&
+      !viewport.suppressed &&
+      boundary.hasMoreHistory &&
+      !boundary.loading &&
+      boundary.error === null &&
+      columnFillRoundsRef.current < MAX_COLUMN_FILL_ROUNDS
+    ) {
+      columnFillRoundsRef.current += 1;
+      next = transitionThreadHistoryAutoLoad(next.state, { type: "intent-up", viewport, boundary });
+    }
     historyAutoLoadRef.current = next.state;
     if (next.effect?.type === "load" && historyControls) {
       if (next.effect.target.kind === "top") {
@@ -1319,6 +1344,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     }) => {
       if (autoLoadThreadKeyRef.current !== snapshot.threadKey) {
         autoLoadThreadKeyRef.current = snapshot.threadKey;
+        columnFillRoundsRef.current = 0;
         cancelAutoLoadSettleFrame();
         historyAutoLoadRef.current = transitionThreadHistoryAutoLoad(historyAutoLoadRef.current, {
           type: "reset",
@@ -1530,6 +1556,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
       .filter(isVisiblePendingApproval)
       .map((approval) => [approval.requestId, approval]),
   );
+  const movingPlaces =
+    leadingColumns > 0 ? { controller: timelineColumns, movables: timelineMovables } : null;
   const sharedState: TimelineRowSharedState = {
     pendingApprovals: pendingApprovalsByRequestId,
     respondingRequestIds,
@@ -1566,7 +1594,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onOpenThread,
     subagentRequests,
     renderHtmlRender,
-    timelineColumns: leadingColumns > 0 ? timelineColumns : null,
+    columns: movingPlaces,
     turnItemSource,
     workflowOpening,
     onForkFromRun,
@@ -1703,7 +1731,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
         (navigation.source === "wheel" || navigation.source === "key") &&
         navigation.direction === "up" &&
         scrollNode &&
-        scrollNode.scrollTop <= 1
+        (scrollNode.scrollTop <= 1 || timelineColumns.isAtStart())
       ) {
         dispatchHistoryAutoLoadStable("intent-up");
       }
@@ -1882,13 +1910,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
       {gapControls(row.id)}
       <div className="messages-timeline-row-frame">
         <div className="chat-content-lane overflow-x-clip">
-          {row.kind === "mcp-app" ? (
-            <LeadingAppRow height={timelineColumns.heightInList(row.id)} />
-          ) : (
-            <TimelineRowIdCtx value={row.id}>
-              <TimelineRowContent row={row} />
-            </TimelineRowIdCtx>
-          )}
+          <TimelineRowIdCtx value={row.id}>
+            <TimelineRowContent row={row} />
+          </TimelineRowIdCtx>
         </div>
       </div>
     </TimelineRowCtx>
@@ -2045,8 +2069,25 @@ const ConversationTimeline = memo(function ConversationTimeline({
                   columnWidth={canvas.columnWidth}
                   columnStride={canvas.columnStride}
                   topFade={topFadeEnabled}
+                  composerInset={contentInsetEndAdjustment}
+                  header={listHeader}
                   renderRow={renderLeadingRow}
                 />
+              ) : null}
+              {leadingColumns > 0 ? (
+                <TimelineRowCtx value={sharedState}>
+                  <TimelineMovableRows
+                    movables={timelineMovables}
+                    rows={rows}
+                    renderRow={(row) =>
+                      row.kind === "mcp-app" ? (
+                        <McpAppTimelineApp row={row} />
+                      ) : (
+                        <HtmlRenderTimelinePage row={row} />
+                      )
+                    }
+                  />
+                </TimelineRowCtx>
               ) : null}
               {timelineScrollNode ? (
                 <TimelineMinimap
@@ -2152,17 +2193,6 @@ function TimelineHistoryDivider({
       <span className="shrink-0">{children}</span>
       <span aria-hidden="true" className={rule} />
     </button>
-  );
-}
-
-/** An interactive app runs once, in the list's column; a second copy would act on its own. */
-function LeadingAppRow({ height }: { readonly height: number | undefined }) {
-  return (
-    <div className="pb-2" style={{ height }}>
-      <div className="flex h-full min-h-12 items-center justify-center rounded-lg border border-dashed border-border px-3 py-2 text-center text-xs text-muted-foreground">
-        <T>Scroll up to use this app in the last column.</T>
-      </div>
-    </div>
   );
 }
 

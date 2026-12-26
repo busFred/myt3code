@@ -26,7 +26,6 @@ import { useMessages, msg, T, useGT, Var } from "gt-react";
 import { Minimize2Icon } from "lucide-react";
 import { useEffect, useRef, useState, type FocusEvent, type ToggleEvent } from "react";
 import { flushSync } from "react-dom";
-
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { useOpenLink } from "~/browser/useOpenLink";
 import { APP_BASE_NAME, APP_VERSION } from "~/branding";
@@ -35,7 +34,6 @@ import { useHtmlRenderTheme } from "~/hooks/useHtmlRenderTheme";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { Button } from "~/components/ui/button";
 import { isElectron } from "~/env";
-
 import { cn, randomUUID } from "~/lib/utils";
 import { listenInAppWindows } from "~/lib/appWindows";
 import { eventDocument, useOwnerWindow } from "~/lib/ownerWindow";
@@ -46,9 +44,9 @@ import { useTurnItemDetail } from "~/state/queries";
 import { mcpAppEnvironment } from "~/state/mcpApps";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { observeResize } from "~/lib/observeResize";
-import { attachMcpAppDocumentLink } from "./mcpAppDocumentLink";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
 import { buildThreadRouteParams } from "~/threadRoutes";
+import { attachMcpAppDocumentLink } from "./mcpAppDocumentLink";
 
 const commandFailure = (result: {
   readonly cause: Parameters<typeof squashAtomCommandFailure>[0]["cause"];
@@ -508,8 +506,8 @@ export function McpAppFrame(props: {
       // Content-box keeps the iframe at the height the app reported.
       className={
         app.prefersBorder === true
-          ? "box-content overflow-hidden rounded-lg border border-border"
-          : undefined
+          ? "box-content max-h-[calc(var(--timeline-block-max-height)-2px)] overflow-hidden rounded-lg border border-border"
+          : "max-h-(--timeline-block-max-height)"
       }
       style={{ height }}
     >

@@ -40,10 +40,16 @@ import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
-import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
+import {
+  TimelineRowCtx,
+  TimelineRowActivityCtx,
+  type TimelineRow,
+  type TimelineRowSharedState,
+} from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { useRunsPage } from "./TimelineColumns";
+import { useTimelinePagePlace } from "./TimelineColumns";
+import { TimelineMovableSlot } from "./timelineMovables";
 
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
@@ -429,7 +435,35 @@ export function ProposedPlanTimelineRow({
   );
 }
 
+/** With several columns the row stands in for its page, which moves between its copies. */
+function MovableInPlace({ rowId }: { rowId: string }) {
+  const { columns } = use(TimelineRowCtx);
+  return columns ? <MovablePlace {...columns} rowId={rowId} /> : null;
+}
+
+function MovablePlace({
+  controller,
+  movables,
+  rowId,
+}: NonNullable<TimelineRowSharedState["columns"]> & { rowId: string }) {
+  const place = useTimelinePagePlace(controller, rowId);
+  return <TimelineMovableSlot movables={movables} rowId={rowId} {...place} />;
+}
+
 export function HtmlRenderTimelineRow({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: "html-render" }>;
+}) {
+  const { columns, renderHtmlRender } = use(TimelineRowCtx);
+  return columns && !renderHtmlRender ? (
+    <MovableInPlace rowId={row.id} />
+  ) : (
+    <HtmlRenderTimelinePage row={row} />
+  );
+}
+
+export function HtmlRenderTimelinePage({
   row,
 }: {
   row: Extract<TimelineRow, { kind: "html-render" }>;
@@ -438,7 +472,6 @@ export function HtmlRenderTimelineRow({
   const active = use(ThreadFindTimelineContext)?.activeFindMatch?.entryId === row.id;
   const { onAppFullscreenChange } = ctx;
   const onFullscreenChange = (fullscreen: boolean) => onAppFullscreenChange(row.id, fullscreen);
-  const runs = useRunsPage(ctx.timelineColumns, row.id);
   const { threadRef } = ctx;
   const selectionAction = (action: typeof ctx.onCiteAssistantText) =>
     threadRef && action
@@ -466,7 +499,6 @@ export function HtmlRenderTimelineRow({
           htmlRender={row.htmlRender}
           threadRef={ctx.threadRef ?? undefined}
           onFullscreenChange={onFullscreenChange}
-          copies={ctx.timelineColumns === null ? "one" : runs ? "runs" : "waits"}
         />
       </AssistantCitationSource>
       {/* The highlight observer needs a data-thread-find-text node to notice this row mounting. */}
@@ -485,6 +517,14 @@ export function HtmlRenderTimelineRow({
 }
 
 export function McpAppTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "mcp-app" }> }) {
+  return use(TimelineRowCtx).columns ? (
+    <MovableInPlace rowId={row.id} />
+  ) : (
+    <McpAppTimelineApp row={row} />
+  );
+}
+
+export function McpAppTimelineApp({ row }: { row: Extract<TimelineRow, { kind: "mcp-app" }> }) {
   const ctx = use(TimelineRowCtx);
   const { awaitingUser } = use(TimelineRowActivityCtx);
   const view = useOwnerWindow();

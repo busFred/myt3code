@@ -4,7 +4,6 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { readHtmlRenderReference } from "@t3tools/shared/htmlRender";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { memo } from "react";
-
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { usePrimarySettings } from "~/hooks/useSettings";
 import type { PendingUserInput } from "~/session-logic";
@@ -52,7 +51,6 @@ const ContextParts = memo(function ContextParts({
         environmentId={threadRef.environmentId}
         htmlRender={page}
         threadRef={threadRef}
-        copies="one"
       />
     );
   });

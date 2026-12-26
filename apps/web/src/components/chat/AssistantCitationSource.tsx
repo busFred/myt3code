@@ -8,8 +8,8 @@ import {
   resolveAssistantCitationRange,
   type AssistantCitationSourceAnchor,
 } from "~/lib/assistantTextSelection";
-import { toastManager } from "../ui/toast";
 import { observeResize } from "~/lib/observeResize";
+import { toastManager } from "../ui/toast";
 
 const CITATION_PULSE_DURATION_MS = 650;
 const CITATION_HIGHLIGHT_HOLD_MS = 1575;
@@ -112,7 +112,7 @@ export interface AssistantCitationTarget extends AssistantCitationRequest {
 
 function observeAssistantCitationSource(
   {
-    root,
+    root: listRoot,
     itemKey,
     request,
     list,
@@ -126,6 +126,7 @@ function observeAssistantCitationSource(
   },
   m: M,
 ) {
+  let root = listRoot;
   const activation = request.activationRef.current;
   if (activation.dismissed) return;
   const scrollNode = list.getScrollableNode();
@@ -142,6 +143,16 @@ function observeAssistantCitationSource(
   let stopped = false;
   let pulseAnimation: Animation | null = null;
   let canReplaceSelection = !activation.scrolled;
+  /** Near the thread's start the quote shows only in a column before the list's own. */
+  const copyInColumn = () => {
+    const row = listRoot.closest<HTMLElement>("[data-timeline-row-id]");
+    const copy = [
+      ...scrollNode.querySelectorAll<HTMLElement>("[data-timeline-columns] [data-timeline-row-id]"),
+    ].find((candidate) => candidate.dataset.timelineRowId === row?.dataset.timelineRowId);
+    const at = row ? [...row.querySelectorAll("*")].indexOf(listRoot) : -1;
+    const found = at < 0 ? undefined : copy?.querySelectorAll<HTMLElement>("*")[at];
+    return found?.className === listRoot.className ? found : null;
+  };
   const ownsSelection = (selection: Selection | null) =>
     selected !== null &&
     selection?.rangeCount === 1 &&
@@ -182,7 +193,7 @@ function observeAssistantCitationSource(
     const state = list.getState();
     const index = state.indexByKey(itemKey);
     if (index === undefined || !(state.sizeAtIndex(index) > 0)) return;
-    const range = resolveAssistantCitationRange(root, request.citation);
+    let range = resolveAssistantCitationRange(root, request.citation);
     const rect = (range ?? root).getBoundingClientRect();
     if (rect.height <= 0 || scrollNode.clientHeight <= 0) {
       clear();
@@ -220,7 +231,13 @@ function observeAssistantCitationSource(
         );
         return;
       }
-      if (rect.bottom <= scrollRect.top || rect.top >= scrollRect.bottom) return;
+      if (rect.bottom <= scrollRect.top) {
+        const copy = copyInColumn();
+        if (!copy) return;
+        root = copy;
+        range = resolveAssistantCitationRange(root, request.citation);
+      }
+      if (rect.top >= scrollRect.bottom) return;
       activation.scrolled = true;
       request.onComplete();
       // Screen readers follow focus, not scroll; leave someone already typing alone.
