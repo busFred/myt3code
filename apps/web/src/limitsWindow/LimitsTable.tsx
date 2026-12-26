@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { MAX_ACCOUNT_NAME_LENGTH } from "@t3tools/shared/accountNames";
 import { usageLimitDisplayPercent, type LimitAccount } from "@t3tools/shared/usageLimits";
@@ -18,10 +19,12 @@ import { contextMenuSourceOf } from "~/contextMenuSource";
 import { readLocalApi } from "~/localApi";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
+import { environmentPresentations } from "~/state/presentation";
 import { formatDateTimeTimestamp } from "~/timestampFormat";
 
 import { AccountResets } from "./AccountResets";
 import { renameAccount } from "./renameAccount";
+import { keepsItsName } from "./renameAccount.logic";
 import type { LimitCell, LimitGroup, LimitLine } from "./limitGroups";
 
 /** Groups with up to this many limits share their columns, so the bars line up down the page. */
@@ -247,7 +250,17 @@ function AccountName({ line, now }: { readonly line: LimitLine; readonly now: nu
 }
 
 function AccountCard({ account }: { readonly account: LimitAccount }) {
+  const gt = useGT();
   const machines = account.environments.map(({ label }) => label).join(", ");
+  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  const unchangeable = (account.naming?.instances ?? []).flatMap(
+    ({ environmentId, instanceId }) => {
+      const machine = presentations.get(environmentId);
+      return machine?.serverConfig && keepsItsName(machine.serverConfig, instanceId)
+        ? [machine.entry.target.label]
+        : [];
+    },
+  );
   return (
     <div className="flex max-w-xs flex-col items-start gap-1 px-3 py-2 text-xs">
       <p className="text-sm font-medium">
@@ -258,6 +271,11 @@ function AccountCard({ account }: { readonly account: LimitAccount }) {
       ) : null}
       {account.plan ? <p className="text-muted-foreground">{account.plan}</p> : null}
       <p className="text-muted-foreground empty:hidden">{machines || account.sourceLabel}</p>
+      {unchangeable.length === 0 ? null : (
+        <p className="text-muted-foreground">
+          {gt`T3 Code is too old to rename it on: ${{ machines: unchangeable.join(", ") }}. It keeps its name there.`}
+        </p>
+      )}
     </div>
   );
 }

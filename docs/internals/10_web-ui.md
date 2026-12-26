@@ -317,6 +317,9 @@ Every account's usage limits, one line each, in a page of its own at `/limits-wi
   page. Never compute them here.
 - An automatic read asks every machine and usage source. Its 5-minute pause is kept in local storage,
   because the pause in `refreshUsageLimits` ends with the page.
+- Renaming an account always saves the name shared by all machines, and sends each machine only the
+  name. A server without `providerInstanceRename` gets nothing: it would replace the whole account,
+  and bring back a removed one. The card of the account says where the old name stays.
 - The window follows the height of its page until the user picks a height.
 - Agents cannot open it: not supported for any provider for now. It is a view for a person at the
   screen.

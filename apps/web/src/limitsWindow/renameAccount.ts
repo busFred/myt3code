@@ -1,14 +1,9 @@
 import { isAtomCommandInterrupted, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type {
-  ProviderDriverKind,
-  ProviderInstanceConfig,
-  ProviderInstanceMutation,
-} from "@t3tools/contracts/providerInstance";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { type NamedAccount, setAccountName } from "@t3tools/shared/accountNames";
 import { mSource as m, msg } from "gt-react";
-import { providerInstanceFieldsDropped } from "@t3tools/client-runtime/provider-instance-settings";
 import { toastManager } from "~/components/ui/toast";
 import { modelPreferencesFailure } from "~/hooks/useSettings";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -16,6 +11,8 @@ import { changeEverywhereEntries } from "~/settingsWindow/everywhere/everywhereS
 import { environmentPresentations } from "~/state/presentation";
 import { serverEnvironment } from "~/state/server";
 import { readEnvironmentScope } from "~/state/session";
+
+import { keepsItsName, renameMutation } from "./renameAccount.logic";
 
 export interface RenameTarget extends NamedAccount {
   readonly driver?: ProviderDriverKind | undefined;
@@ -56,45 +53,21 @@ async function renameOnMachine(
   }
   const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
   if (config === null) return null;
-  const save = (providerInstanceMutation: ProviderInstanceMutation) =>
-    runAtomCommand(
-      appAtomRegistry,
-      serverEnvironment.mutateProviderInstance,
-      { environmentId, input: { patch: {}, providerInstanceMutation } },
-      { reportFailure: false },
-    );
-  if (config.environment.capabilities.providerInstanceRename === true) {
-    const result = await save({
-      operation: "rename",
-      instanceId,
-      ...(driver === undefined ? {} : { driver }),
-      displayName: displayName === "" ? null : displayName,
-    });
-    return result._tag === "Success" || isAtomCommandInterrupted(result)
-      ? null
-      : modelPreferencesFailure(label, result);
-  }
-  // An older server replaces the whole entry, so it has to be the one saved there now.
-  const current = await runAtomCommand(
-    appAtomRegistry,
-    serverEnvironment.readSettings,
-    { environmentId, input: {} },
-    { reportFailure: false },
-  );
-  if (current._tag !== "Success") {
-    return isAtomCommandInterrupted(current) ? null : modelPreferencesFailure(label, current);
-  }
-  const saved = current.value.providerInstances[instanceId];
-  if (saved === undefined && driver === undefined) return null;
-  const { displayName: _replaced, ...rest }: ProviderInstanceConfig = saved ?? { driver: driver! };
-  const instance = displayName === "" ? rest : { ...rest, displayName };
-  const result = await save({ operation: "upsert", instanceId, instance });
-  if (result._tag === "Success") {
-    return providerInstanceFieldsDropped(instance, result.value.providerInstances?.[instanceId])
-      ? m(msg`${{ label }}: T3 Code there is too old for this setting.`)
+  const providerInstanceMutation = renameMutation(config, instanceId, driver, displayName);
+  if (providerInstanceMutation === null) {
+    return keepsItsName(config, instanceId)
+      ? m(msg`${{ label }}: T3 Code there is too old to rename it, so it keeps its name there.`)
       : null;
   }
-  return isAtomCommandInterrupted(result) ? null : modelPreferencesFailure(label, result);
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    serverEnvironment.mutateProviderInstance,
+    { environmentId, input: { patch: {}, providerInstanceMutation } },
+    { reportFailure: false },
+  );
+  return result._tag === "Success" || isAtomCommandInterrupted(result)
+    ? null
+    : modelPreferencesFailure(label, result);
 }
 
 const labelOf = (environmentId: EnvironmentId) =>
