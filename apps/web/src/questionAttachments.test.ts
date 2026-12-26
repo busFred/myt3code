@@ -1,7 +1,4 @@
-import {
-  makeThreadRequestsResolvedAnnouncer,
-  userInputDraftKey,
-} from "@t3tools/client-runtime/state/thread-requests";
+import { makeThreadRequestsResolvedAnnouncer } from "@t3tools/client-runtime/state/thread-requests";
 import { scopedThreadKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   ApprovalRequestId,
@@ -30,9 +27,13 @@ import {
   setQuestionAttachmentsAside,
   trackPendingUserInputRequest,
   useQuestionAttachmentPreparation,
-  trackSentAnswers,
+  trackSentAnswer,
 } from "./questionAttachments";
-import { usePendingUserInputAnswers, usePendingUserInputQuestionIndex } from "./questionAnswers";
+import {
+  questionDraftKey,
+  usePendingUserInputAnswers,
+  usePendingUserInputQuestionIndex,
+} from "./questionAnswers";
 
 const release = vi.hoisted(() => vi.fn());
 vi.mock("./lib/attachmentUploadQueue", () => ({ releaseDraftAttachments: release }));
@@ -175,7 +176,7 @@ it("clears attachment drafts for requests the thread resolved, wherever they wer
   for (const key of [keep, drop, elsewhere]) store.setPrompt(key, "Answer context");
   changeQuestionAttachmentPreparation(drop, 1);
   usePendingUserInputAnswers.setState({
-    [userInputDraftKey(environmentId, threadId, resolved)]: { first: { customAnswer: "Sent" } },
+    [questionDraftKey(environmentId, threadId, resolved)]: { first: { customAnswer: "Sent" } },
   });
 
   // The thread's projection synchronizes with only `pending` left, e.g. after
@@ -201,7 +202,7 @@ it.each(["cancelled", "expired"] as const)(
   "keeps a typed answer with its question when that is %s, for when it is opened again",
   (status) => {
     const request = RuntimeRequestId.make("closed");
-    const key = userInputDraftKey(environmentId, threadId, request);
+    const key = questionDraftKey(environmentId, threadId, request);
     usePendingUserInputAnswers.setState({ [key]: { first: { customAnswer: "Half" } } });
 
     makeThreadRequestsResolvedAnnouncer(environmentId, threadId)([{ id: request, status }]);
@@ -214,9 +215,9 @@ it.each(["cancelled", "expired"] as const)(
 );
 
 it("drops an answer once the server has it, though it was sent in other words", () => {
-  const key = userInputDraftKey(environmentId, threadId, requestId);
+  const key = questionDraftKey(environmentId, threadId, requestId);
   usePendingUserInputAnswers.setState({ [key]: { first: { customAnswer: "See @thread" } } });
-  trackSentAnswers(key, { first: "See [thread](t3://thread)" });
+  trackSentAnswer(key, { first: "See [thread](t3://thread)" }, {})(true);
 
   makeThreadRequestsResolvedAnnouncer(
     environmentId,
@@ -273,7 +274,7 @@ it("moves an unsent reply with its question to the thread draft when another dev
   };
   void store.syncPersistedAttachments(questionDraft, [savedPhoto]);
   usePendingUserInputAnswers.setState({
-    [userInputDraftKey(environmentId, threadId, request)]: {
+    [questionDraftKey(environmentId, threadId, request)]: {
       first: { customAnswer: answer },
       second: { customAnswer: "  " },
       third: { customAnswer: "Also this" },
@@ -284,7 +285,11 @@ it("moves an unsent reply with its question to the thread draft when another dev
     { id: "first", question: "Which color?" },
     { id: "third", question: "Anything else?" },
   ]);
-  trackSentAnswers(userInputDraftKey(environmentId, threadId, request), { first: answer });
+  trackSentAnswer(
+    questionDraftKey(environmentId, threadId, request),
+    { first: answer },
+    { notes: "upload-notes", photo: "upload-photo" },
+  )(false);
 
   makeThreadRequestsResolvedAnnouncer(
     environmentId,
@@ -303,7 +308,7 @@ it("moves an unsent reply with its question to the thread draft when another dev
 
 it("persists question voice drafts while pending and stops writing once resolved", () => {
   const request = RuntimeRequestId.make("voice-question");
-  const requestKey = userInputDraftKey(environmentId, threadId, request);
+  const requestKey = questionDraftKey(environmentId, threadId, request);
   const question = {
     id: "q2",
     options: [{ label: "Option A", value: "a" }],
@@ -365,7 +370,7 @@ it("keeps the files of a reply that find no room in the message box until there 
     { id: "first", question: "Which color?" },
   ]);
   usePendingUserInputAnswers.setState({
-    [userInputDraftKey(environmentId, threadId, request)]: { first: { customAnswer: "Purple" } },
+    [questionDraftKey(environmentId, threadId, request)]: { first: { customAnswer: "Purple" } },
   });
 
   makeThreadRequestsResolvedAnnouncer(
@@ -386,4 +391,105 @@ it("keeps the files of a reply that find no room in the message box until there 
   });
   expect(store.getComposerDraft(questionDraft)).toBeNull();
   expect(usePendingUserInputAnswers.getState()).toEqual({});
+});
+
+const textFile = (id: string, name: string) => ({
+  type: "file" as const,
+  id,
+  name,
+  mimeType: "text/plain",
+  sizeBytes: 3,
+  file: new File([id.slice(0, 3)], name, { type: "text/plain" }),
+});
+const answered = (
+  request: RuntimeRequestId,
+  answers: Record<string, string>,
+  answerUploadIds?: ReadonlyArray<string>,
+) =>
+  makeThreadRequestsResolvedAnnouncer(
+    environmentId,
+    threadId,
+  )([
+    {
+      id: request,
+      status: "resolved",
+      answers,
+      ...(answerUploadIds === undefined ? {} : { answerUploadIds }),
+    },
+  ]);
+const boxFiles = () =>
+  useComposerDraftStore
+    .getState()
+    .getComposerDraft({ environmentId, threadId })
+    ?.files.map(({ id }) => id) ?? [];
+
+// Another device sent the same words with a file of its own, and that answer came first.
+it.each([{ named: ["upload-theirs"] }, { named: undefined }])(
+  "keeps the file of an answer the server refused, with the accepted uploads $named",
+  ({ named }) => {
+    const request = RuntimeRequestId.make("same-words");
+    const store = useComposerDraftStore.getState();
+    store.addFiles(questionAttachmentDraftId(environmentId, threadId, request, "first"), [
+      textFile("mine", "mine.txt"),
+    ]);
+    const key = questionDraftKey(environmentId, threadId, request);
+    usePendingUserInputAnswers.setState({ [key]: { first: { customAnswer: "See this" } } });
+    const settled = trackSentAnswer(key, { first: "See this" }, { mine: "upload-mine" });
+
+    answered(request, { first: "See this" }, named);
+    settled(false);
+
+    expect(boxFiles()).toEqual(["mine"]);
+    expect(release).not.toHaveBeenCalled();
+  },
+);
+
+it("drops the files of its own answer, also when an older server does not name them", () => {
+  const store = useComposerDraftStore.getState();
+  for (const named of [["upload-mine"], undefined]) {
+    const request = RuntimeRequestId.make(`own-${named?.length ?? 0}`);
+    const draft = questionAttachmentDraftId(environmentId, threadId, request, "first");
+    store.addFiles(draft, [textFile("mine", "mine.txt"), textFile("later", "later.txt")]);
+    const settled = trackSentAnswer(
+      questionDraftKey(environmentId, threadId, request),
+      { first: "" },
+      { mine: "upload-mine" },
+    );
+    answered(request, { first: "" }, named);
+    settled(true);
+    // Attached after the answer went out.
+    expect(boxFiles()).toEqual(["later"]);
+    expect(store.getComposerDraft(draft)).toBeNull();
+    store.clearComposerContent({ environmentId, threadId });
+  }
+});
+
+it("knows after a restart that the server had the file, though nobody heard so", () => {
+  const request = RuntimeRequestId.make("lost-word");
+  const draft = questionAttachmentDraftId(environmentId, threadId, request, "first");
+  useComposerDraftStore.getState().addFiles(draft, [textFile("mine", "mine.txt")]);
+  trackSentAnswer(
+    questionDraftKey(environmentId, threadId, request),
+    { first: "" },
+    { mine: "upload-mine" },
+  )(false);
+
+  answered(request, { first: "Attached file" }, ["upload-mine"]);
+
+  expect(boxFiles()).toEqual([]);
+  expect(useComposerDraftStore.getState().getComposerDraft(draft)).toBeNull();
+});
+
+it("moves a file beside another one of the same name and size", () => {
+  const request = RuntimeRequestId.make("same-name");
+  const store = useComposerDraftStore.getState();
+  store.addFiles({ environmentId, threadId }, [textFile("yes", "notes.txt")]);
+  store.addFiles(questionAttachmentDraftId(environmentId, threadId, request, "first"), [
+    textFile("no!", "notes.txt"),
+  ]);
+
+  answered(request, { first: "Red" });
+
+  expect(boxFiles()).toEqual(["yes", "no!"]);
+  expect(release).not.toHaveBeenCalled();
 });

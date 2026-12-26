@@ -7,8 +7,7 @@ import {
   onThreadRequestsResolved,
   pruneResolvedUserInputDrafts,
   resolvedQuestionDraftKeys,
-  userInputDraftKey,
-  type ThreadRequestsResolved,
+  type AnnouncedRequest,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
@@ -38,14 +37,21 @@ import {
 import { hasActiveVoiceInputMatching } from "./speech/voiceInputSession";
 import { readEnvironment } from "./state/environments";
 import {
+  answersWaitingForRoom,
+  forgetQuestionAnswers,
+  questionDraftKey,
   questionTextsOf,
   rememberQuestionTexts,
+  type SentAnswer,
+  sentAnswerOf,
+  setSentAnswer,
+  setWaitsForRoom,
   usePendingUserInputAnswers,
   usePendingUserInputQuestionIndex,
 } from "./questionAnswers";
 import { toastManager } from "./components/ui/toast";
 
-/** Open questions the user closed to write something else, keyed by `userInputDraftKey`. */
+/** Open questions the user closed to write something else, keyed by `questionDraftKey`. */
 export const useSetAsideUserInputs = create<Record<string, true>>(() => ({}));
 
 // Tracks pending question requests observed open so off-screen voice commits ignore requests
@@ -58,19 +64,37 @@ export function trackPendingUserInputRequest(
   requestId: RuntimeRequestId,
   questions: ReadonlyArray<{ readonly id: string; readonly question: string }> = [],
 ): void {
-  const key = userInputDraftKey(environmentId, threadId, requestId);
+  const key = questionDraftKey(environmentId, threadId, requestId);
   trackedPendingUserInputRequests.add(key);
   rememberQuestionTexts(key, questions);
 }
 
-/** Answers on their way to the server, by draft key, as they were sent. */
-const sentAnswers = new Map<string, Readonly<Record<string, unknown>>>();
+/** Answers nobody has heard back about yet, by draft key, and what waits to hear it. */
+const answersInFlight = new Map<string, { settle?: () => void }>();
 
-/** Call the result when the server refused them: another device's answer counts, not these. */
-export function trackSentAnswers(key: string, answers: Readonly<Record<string, unknown>>) {
-  sentAnswers.set(key, answers);
-  return () => {
-    if (sentAnswers.get(key) === answers) sentAnswers.delete(key);
+/**
+ * Remembers an answer that goes out now, also over a restart. Call the result when it is known
+ * whether the server took it; a lost connection leaves that open.
+ */
+export function trackSentAnswer(
+  key: string,
+  answers: SentAnswer["answers"],
+  uploads: SentAnswer["uploads"],
+) {
+  const typed = Object.fromEntries(
+    Object.entries(usePendingUserInputAnswers.getState()[key] ?? {}).map(([id, draft]) => [
+      id,
+      draft.customAnswer?.trim() ?? "",
+    ]),
+  );
+  const sent = { answers, typed, uploads };
+  const inFlight: { settle?: () => void } = {};
+  setSentAnswer(key, sent);
+  answersInFlight.set(key, inFlight);
+  return (accepted: boolean) => {
+    if (accepted && sentAnswerOf(key) === sent) setSentAnswer(key, { ...sent, accepted: true });
+    if (answersInFlight.get(key) === inFlight) answersInFlight.delete(key);
+    inFlight.settle?.();
   };
 }
 
@@ -81,7 +105,7 @@ function pruneResolvedTrackedPendingRequests(
 ): void {
   const threadPrefix = JSON.stringify([environmentId, threadId]).slice(0, -1);
   const pendingKeys = new Set(
-    pendingRequestIds.map((requestId) => userInputDraftKey(environmentId, threadId, requestId)),
+    pendingRequestIds.map((requestId) => questionDraftKey(environmentId, threadId, requestId)),
   );
   for (const key of trackedPendingUserInputRequests) {
     if (key.startsWith(threadPrefix) && !pendingKeys.has(key)) {
@@ -95,7 +119,7 @@ function isPendingUserInputRequestLive(
   threadId: ThreadId,
   requestId: RuntimeRequestId,
 ): boolean {
-  return trackedPendingUserInputRequests.has(userInputDraftKey(environmentId, threadId, requestId));
+  return trackedPendingUserInputRequests.has(questionDraftKey(environmentId, threadId, requestId));
 }
 
 /** True while any question in `requestId` (or a citation inside it) has an active voice input. */
@@ -128,7 +152,7 @@ function readStoredPendingUserInputCustomAnswer(
 ): string | null {
   if (question.allowCustomAnswer === false) return null;
   if (!isPendingUserInputRequestLive(environmentId, threadId, requestId)) return null;
-  const requestKey = userInputDraftKey(environmentId, threadId, requestId);
+  const requestKey = questionDraftKey(environmentId, threadId, requestId);
   const stored = usePendingUserInputAnswers.getState()[requestKey];
   if (stored && Object.hasOwn(stored, question.id)) {
     return stored[question.id]?.customAnswer ?? "";
@@ -146,7 +170,7 @@ function writeStoredPendingUserInputCustomAnswer(
 ): boolean {
   if (question.allowCustomAnswer === false) return false;
   if (!isPendingUserInputRequestLive(environmentId, threadId, requestId)) return false;
-  const requestKey = userInputDraftKey(environmentId, threadId, requestId);
+  const requestKey = questionDraftKey(environmentId, threadId, requestId);
   usePendingUserInputAnswers.setState((existing) => ({
     ...existing,
     [requestKey]: {
@@ -171,7 +195,7 @@ export function createPendingUserInputVoicePersistentDraft(input: {
   readonly onOpen: () => void;
 }) {
   const { environmentId, threadId, requestId, question, questionIndex, onOpen } = input;
-  const requestKey = userInputDraftKey(environmentId, threadId, requestId);
+  const requestKey = questionDraftKey(environmentId, threadId, requestId);
   return {
     readStoredText: () =>
       readStoredPendingUserInputCustomAnswer(environmentId, threadId, requestId, question),
@@ -313,8 +337,8 @@ export function clearQuestionAttachmentDraft(
 
 /**
  * Moves a draft's files and images (only `ids`, when given) to another draft and returns the
- * ids that arrived. One the destination has no room for, or already holds a copy of, is
- * released. Thread chips stay behind: an answer restored with undo still references them.
+ * ids that arrived. One the destination has no room for stays. Thread chips stay behind: an
+ * answer restored with undo still references them.
  */
 export function moveDraftAttachments(
   from: ComposerThreadTarget,
@@ -326,19 +350,26 @@ export function moveDraftAttachments(
   const wanted = ({ id }: { readonly id: string }) => ids === undefined || ids.has(id);
   const images = draft?.images.filter(wanted) ?? [];
   const files = draft?.files.filter(wanted) ?? [];
-  const attachments = [...images, ...files];
-  if (!draft || attachments.length === 0) return [];
-  store.addImages(to, images);
-  store.addFiles(to, files);
+  if (!draft || images.length + files.length === 0) return [];
+  // A file of the same name and size can still be another one, so only the id counts here.
+  const imagesHeld = store.getComposerDraft(to)?.images.length ?? 0;
+  const filesHeld = store.getComposerDraft(to)?.files.length ?? 0;
+  const room = Math.max(0, PROVIDER_SEND_TURN_MAX_ATTACHMENTS - imagesHeld - filesHeld);
+  store.addImages(to, images.slice(0, room), { allowDuplicates: true });
+  store.addFiles(to, files.slice(0, Math.max(0, room - images.length)), { allowDuplicates: true });
   const destination = useComposerDraftStore.getState().getComposerDraft(to);
-  const arrived = new Set(
+  const there = new Set(
     [...(destination?.images ?? []), ...(destination?.files ?? [])].map(({ id }) => id),
   );
+  const arrived = [...images, ...files].filter(({ id }) => there.has(id)).map(({ id }) => id);
   // Only a mounted composer re-serializes images, so carry their saved copies for a reload.
-  void store.appendPersistedAttachments(to, images, draft.persistedAttachments);
-  releaseDraftAttachments(attachments.filter(({ id }) => !arrived.has(id)));
-  store.removeMovedAttachments(from, new Set(attachments.map(({ id }) => id)));
-  return attachments.filter(({ id }) => arrived.has(id)).map(({ id }) => id);
+  void store.appendPersistedAttachments(
+    to,
+    images.filter(({ id }) => there.has(id)),
+    draft.persistedAttachments,
+  );
+  store.removeMovedAttachments(from, new Set(arrived));
+  return arrived;
 }
 
 /** The files and images `draft` holds or is still compressing; each takes a send slot. */
@@ -388,36 +419,41 @@ const questionDraftOwners = () =>
     ...pendingKeyOwners(),
   ]);
 
-/** Answered questions whose files wait for room in the message box, by draft key. */
-const waitingForRoom = new Map<string, () => void>();
+/** The drafts of one question card, by the question each belongs to. */
+function draftsOfCard(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  requestId: string,
+  owners: Iterable<string> = questionDraftOwners(),
+) {
+  const prefix = questionAttachmentDraftPrefix(environmentId, threadId);
+  const others = new Set(resolvedQuestionDraftKeys(owners, prefix, [firstRequestId(requestId)]));
+  return [...owners]
+    .filter((key) => key.startsWith(prefix) && !others.has(key))
+    .map((key) => DraftId.make(key));
+}
 
-useComposerDraftStore.subscribe((state, before) => {
-  if (waitingForRoom.size === 0 || state.draftsByThreadKey === before.draftsByThreadKey) return;
-  // Trying again puts a question that still finds no room back on the list.
-  const waiting = [...waitingForRoom.values()];
-  waitingForRoom.clear();
-  for (const tryAgain of waiting) tryAgain();
-});
+interface Accepted {
+  readonly text: (questionId: string, typed: string) => boolean;
+  readonly file: (file: { readonly id: string; readonly uploadedAttachmentId?: string }) => boolean;
+}
+const NOTHING_ACCEPTED: Accepted = { text: () => false, file: () => false };
 
 /**
- * Moves unsent answers to the thread's own draft (not a queued-message edit the composer may be
- * showing), each under its question, with the thread chips they reference and every file or image
- * attached to them. Returns the number of files that found no room there and stay behind.
+ * Moves what the server does not have to the thread's own draft (not a queued-message edit the
+ * composer may be showing), each answer under its question, with the thread chips it references and
+ * its files. Returns the number of files that found no room there and stay behind.
  */
 function moveAnswersToThreadDraft(
   environmentId: EnvironmentId,
   threadId: ThreadId,
-  requestId: RuntimeRequestId,
-  wasSent: (questionId: string, text: string) => boolean = () => false,
+  requestId: string,
+  accepted: Accepted,
 ): number {
-  const requestKey = userInputDraftKey(environmentId, threadId, requestId);
+  const requestKey = questionDraftKey(environmentId, threadId, requestId);
   const answers = usePendingUserInputAnswers.getState()[requestKey] ?? {};
   const texts = questionTextsOf(requestKey);
   const target = scopeThreadRef(environmentId, threadId);
-  const owners = questionDraftOwners();
-  const prefix = questionAttachmentDraftPrefix(environmentId, threadId);
-  const others = new Set(resolvedQuestionDraftKeys(owners, prefix, [requestId]));
-  const own = [...owners].filter((key) => key.startsWith(prefix) && !others.has(key));
   const questionOf = new Map(
     [...new Set([...Object.keys(texts), ...Object.keys(answers)])].map(
       (questionId) =>
@@ -427,15 +463,25 @@ function moveAnswersToThreadDraft(
         ] as const,
     ),
   );
-  for (const key of own) {
-    if (!questionOf.has(DraftId.make(key))) questionOf.set(DraftId.make(key), "");
+  for (const key of draftsOfCard(environmentId, threadId, requestId)) {
+    if (!questionOf.has(key)) questionOf.set(key, "");
   }
   let leftBehind = 0;
   for (const [key, questionId] of questionOf) {
     const store = useComposerDraftStore.getState();
     const draft = store.getComposerDraft(key);
+    const sent = [...(draft?.images ?? []), ...(draft?.files ?? [])].filter(accepted.file);
+    if (sent.length > 0) {
+      releaseDraftAttachments(sent);
+      for (const file of sent) {
+        if (file.type === "image" && file.previewUrl.startsWith("blob:")) {
+          URL.revokeObjectURL(file.previewUrl);
+        }
+      }
+      store.removeMovedAttachments(key, new Set(sent.map(({ id }) => id)));
+    }
     const typed = answers[questionId]?.customAnswer?.trim() ?? "";
-    const customAnswer = wasSent(questionId, typed) ? "" : typed;
+    const customAnswer = accepted.text(questionId, typed) ? "" : typed;
     const attachments = countDraftAttachments(key);
     const fits = countDraftAttachments(target) + attachments <= PROVIDER_SEND_TURN_MAX_ATTACHMENTS;
     if (customAnswer !== "" || (attachments > 0 && fits)) {
@@ -450,37 +496,48 @@ function moveAnswersToThreadDraft(
       );
     }
     movePendingKeys(key, scopedThreadKey(target));
-    if (!fits) {
-      leftBehind += attachments;
-      continue;
+    if (fits) {
+      movePreparingComposerImagesToThread(key, target);
+      moveDraftAttachments(key, target);
     }
-    movePreparingComposerImagesToThread(key, target);
-    moveDraftAttachments(key, target);
+    leftBehind += countDraftAttachments(key);
   }
   return leftBehind;
 }
+
+let isMovingFiles = false;
 
 /** Hands a closed question's unsent answers to the message box and forgets it once all are there. */
 function handOverAnswers(
   environmentId: EnvironmentId,
   threadId: ThreadId,
-  requestId: RuntimeRequestId,
-  wasSent?: (questionId: string, text: string) => boolean,
-  isRetry = false,
+  requestId: string,
+  accepted: Accepted = NOTHING_ACCEPTED,
 ): void {
-  const leftBehind = moveAnswersToThreadDraft(environmentId, threadId, requestId, wasSent);
+  const requestKey = questionDraftKey(environmentId, threadId, requestId);
+  const wasMoving = isMovingFiles;
+  isMovingFiles = true;
+  let leftBehind: number;
+  try {
+    leftBehind = moveAnswersToThreadDraft(environmentId, threadId, requestId, accepted);
+  } finally {
+    isMovingFiles = wasMoving;
+  }
   if (leftBehind === 0) {
-    forgetQuestion(environmentId, threadId, requestId);
+    forgetQuestionAnswers(requestKey);
+    for (const key of draftsOfCard(environmentId, threadId, requestId)) {
+      clearQuestionAttachmentDraft(key);
+    }
     return;
   }
-  const requestKey = userInputDraftKey(environmentId, threadId, requestId);
-  sentAnswers.delete(requestKey);
-  // The text has moved. An empty entry keeps the questions for the files, also over a restart.
-  usePendingUserInputAnswers.setState({ [requestKey]: {} });
-  waitingForRoom.set(requestKey, () =>
-    handOverAnswers(environmentId, threadId, requestId, undefined, true),
-  );
-  if (isRetry) return;
+  const waitsAlready = answersWaitingForRoom().includes(requestKey);
+  setSentAnswer(requestKey, null);
+  setWaitsForRoom(requestKey);
+  // The text has moved, and only the files are left.
+  if (Object.keys(usePendingUserInputAnswers.getState()[requestKey] ?? {}).length > 0) {
+    usePendingUserInputAnswers.setState({ [requestKey]: {} });
+  }
+  if (waitsAlready) return;
   void getMessages().then((m) =>
     toastManager.add({
       type: "warning",
@@ -495,42 +552,23 @@ function handOverAnswers(
   );
 }
 
-/** Read once for a thread, which can have many answered questions and seldom a draft for one. */
-function questionsWithDrafts(environmentId: EnvironmentId, threadId: ThreadId) {
-  const prefix = questionAttachmentDraftPrefix(environmentId, threadId);
-  const owners = [...questionDraftOwners()].filter((key) => key.startsWith(prefix));
-  return (requestId: RuntimeRequestId) => {
-    const key = userInputDraftKey(environmentId, threadId, requestId);
-    return (
-      key in usePendingUserInputAnswers.getState() ||
-      key in usePendingUserInputQuestionIndex.getState() ||
-      sentAnswers.has(key) ||
-      resolvedQuestionDraftKeys(owners, prefix, [requestId]).length < owners.length
-    );
-  };
-}
-
-function forgetQuestion(
-  environmentId: EnvironmentId,
-  threadId: ThreadId,
-  requestId: RuntimeRequestId,
-): void {
-  const requestKey = userInputDraftKey(environmentId, threadId, requestId);
-  const without = <A>(entries: Record<string, A>) => {
-    if (!(requestKey in entries)) return entries;
-    const { [requestKey]: _forgotten, ...rest } = entries;
-    return rest;
-  };
-  usePendingUserInputAnswers.setState(without, true);
-  usePendingUserInputQuestionIndex.setState(without, true);
-  sentAnswers.delete(requestKey);
-  const owners = questionDraftOwners();
-  const prefix = questionAttachmentDraftPrefix(environmentId, threadId);
-  const others = new Set(resolvedQuestionDraftKeys(owners, prefix, [requestId]));
-  for (const key of owners) {
-    if (key.startsWith(prefix) && !others.has(key)) clearQuestionAttachmentDraft(DraftId.make(key));
+/** Saved with the answers, so it needs no thread to be loaded, however long its history is. */
+function moveWaitingFiles(): void {
+  // Before the drafts are read a waiting file would look like it was gone.
+  if (isMovingFiles || !useComposerDraftStore.persist.hasHydrated()) return;
+  for (const key of answersWaitingForRoom()) {
+    const [environmentId, threadId, requestId] = JSON.parse(key) as [
+      EnvironmentId,
+      ThreadId,
+      string,
+    ];
+    handOverAnswers(environmentId, threadId, requestId);
   }
 }
+useComposerDraftStore.subscribe((state, before) => {
+  if (state.draftsByThreadKey !== before.draftsByThreadKey) moveWaitingFiles();
+});
+queueMicrotask(moveWaitingFiles);
 
 const answerTexts = (answer: unknown): ReadonlyArray<string> =>
   typeof answer === "string"
@@ -541,32 +579,48 @@ const answerTexts = (answer: unknown): ReadonlyArray<string> =>
         ? answerTexts(answer.answers)
         : [];
 
-const sameAnswers = (sent: Readonly<Record<string, unknown>>, stored: unknown) => {
-  const other = (stored ?? {}) as Readonly<Record<string, unknown>>;
-  return [...new Set([...Object.keys(sent), ...Object.keys(other)])].every(
-    (id) => JSON.stringify(answerTexts(sent[id])) === JSON.stringify(answerTexts(other[id])),
+const sameAnswers = (sent: SentAnswer["answers"], stored: AnnouncedRequest["answers"]) =>
+  [...new Set([...Object.keys(sent), ...Object.keys(stored ?? {})])].every(
+    (id) => JSON.stringify(answerTexts(sent[id])) === JSON.stringify(answerTexts(stored?.[id])),
   );
-};
 
-/** Keeps a reply that is not the one the server has: another device or window answered first. */
+/**
+ * Keeps a reply that is not the one the server has: another device or window can have answered
+ * first. A file is gone only when the server took the answer it was sent with, or names its upload.
+ */
 function settleAnsweredQuestion(
   environmentId: EnvironmentId,
   threadId: ThreadId,
-  requestId: RuntimeRequestId,
-  answers: ThreadRequestsResolved["answersByRequestId"] extends ReadonlyMap<unknown, infer A>
-    ? A
-    : never,
+  request: AnnouncedRequest,
 ): void {
-  const requestKey = userInputDraftKey(environmentId, threadId, requestId);
-  const sent = sentAnswers.get(requestKey);
-  if (sent === undefined || !sameAnswers(sent, answers)) {
-    const stored: Readonly<Record<string, unknown>> = answers ?? {};
-    handOverAnswers(environmentId, threadId, requestId, (questionId, text) =>
-      answerTexts(stored[questionId]).includes(text),
-    );
+  const requestKey = questionDraftKey(environmentId, threadId, request.id);
+  const sent = sentAnswerOf(requestKey);
+  const uploadIds = request.answerUploadIds ?? [];
+  const sentUploads = Object.values(sent?.uploads ?? {});
+  const isOwn =
+    sent !== undefined &&
+    (sent.accepted === true ||
+      (sentUploads.length > 0
+        ? sentUploads.some((id) => uploadIds.includes(id))
+        : sameAnswers(sent.answers, request.answers)));
+  const inFlight = answersInFlight.get(requestKey);
+  if (!isOwn && inFlight !== undefined) {
+    // An older server does not name the uploads, but it says at once whether it took the answer.
+    inFlight.settle = () => settleAnsweredQuestion(environmentId, threadId, request);
     return;
   }
-  forgetQuestion(environmentId, threadId, requestId);
+  handOverAnswers(environmentId, threadId, request.id, {
+    text: (questionId, typed) =>
+      (isOwn && sent.typed[questionId] === typed) ||
+      answerTexts(request.answers?.[questionId]).includes(typed),
+    file: ({ id, uploadedAttachmentId }) => {
+      const upload = sent?.uploads[id] ?? uploadedAttachmentId;
+      return (
+        (isOwn && sent.uploads[id] !== undefined) ||
+        (upload !== undefined && uploadIds.includes(upload))
+      );
+    },
+  });
 }
 
 /** False only when it is known: a machine that is still connecting has not said. */
@@ -579,21 +633,38 @@ const canOpenAgain = (environmentId: EnvironmentId) => {
 // drafts for requests resolved meanwhile. What was typed stays with a question that can be opened
 // again; a thread that is only partly loaded can miss older questions, so those keep theirs too.
 onThreadRequestsResolved((event) => {
-  const { environmentId, threadId, pendingRequestIds, unansweredRequestIds } = event;
+  const { environmentId, threadId, pendingRequestIds, answeredRequests } = event;
   pruneResolvedTrackedPendingRequests(environmentId, threadId, pendingRequestIds);
+  const owners = [...questionDraftOwners()];
+  const holdsDraft = (requestId: string) => {
+    const key = questionDraftKey(environmentId, threadId, requestId);
+    return (
+      key in usePendingUserInputAnswers.getState() ||
+      key in usePendingUserInputQuestionIndex.getState() ||
+      sentAnswerOf(key) !== undefined ||
+      draftsOfCard(environmentId, threadId, requestId, owners).length > 0
+    );
+  };
   if (!canOpenAgain(environmentId)) {
-    for (const requestId of unansweredRequestIds) {
-      handOverAnswers(environmentId, threadId, requestId);
+    // Each opening is a request of its own; the latest says how the question stands.
+    const standing = new Set(
+      [...pendingRequestIds, ...answeredRequests.map(({ id }) => id)].map(firstRequestId),
+    );
+    for (const requestId of new Set(event.unansweredRequestIds.map(firstRequestId))) {
+      if (!standing.has(requestId)) handOverAnswers(environmentId, threadId, requestId);
     }
   }
-  const holdsDraft = questionsWithDrafts(environmentId, threadId);
-  for (const [requestId, answers] of event.answersByRequestId) {
-    if (!holdsDraft(requestId)) continue;
-    settleAnsweredQuestion(environmentId, threadId, requestId, answers);
+  for (const request of answeredRequests) {
+    if (holdsDraft(request.id)) settleAnsweredQuestion(environmentId, threadId, request);
   }
   useSetAsideUserInputs.setState(
     (existing) =>
-      pruneResolvedUserInputDrafts(existing, environmentId, threadId, pendingRequestIds),
+      pruneResolvedUserInputDrafts(
+        existing,
+        environmentId,
+        threadId,
+        pendingRequestIds.map(firstRequestId),
+      ),
     true,
   );
 });

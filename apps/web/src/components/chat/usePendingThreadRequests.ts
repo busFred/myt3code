@@ -12,7 +12,6 @@ import {
   type PendingThreadRequests,
   questionAnswerModel,
   seedUserInputDraftAnswers,
-  userInputDraftKey,
   activeUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import {
@@ -55,9 +54,10 @@ import {
   setQuestionAttachmentsAside,
   useQuestionAttachmentPreparation,
   useSetAsideUserInputs,
-  trackSentAnswers,
+  trackSentAnswer,
 } from "../../questionAttachments";
 import {
+  questionDraftKey,
   usePendingUserInputAnswers,
   usePendingUserInputQuestionIndex,
 } from "../../questionAnswers";
@@ -90,7 +90,7 @@ interface PendingUserInputDraftScope {
 function pendingUserInputDraftKeys(scope: PendingUserInputDraftScope) {
   const { environmentId, activeThreadId, activePendingUserInput } = scope;
   return {
-    requestKey: userInputDraftKey(environmentId, activeThreadId, activePendingUserInput?.requestId),
+    requestKey: questionDraftKey(environmentId, activeThreadId, activePendingUserInput?.requestId),
     questionKeys:
       activeThreadId && activePendingUserInput
         ? activePendingUserInput.questions.map((question) =>
@@ -356,7 +356,7 @@ export function usePendingThreadRequests(input: {
       ? NO_PENDING_USER_INPUTS
       : derivePendingUserInputs(pendingRequests.userInputs);
   const setAsideKey = (requestId: RuntimeRequestId) =>
-    userInputDraftKey(environmentId, activeThreadId, requestId);
+    questionDraftKey(environmentId, activeThreadId, requestId);
   const setAsideRequestIds = useSetAsideUserInputs(
     useShallow((setAside) =>
       pendingUserInputs.flatMap(({ requestId }) =>
@@ -378,7 +378,7 @@ export function usePendingThreadRequests(input: {
     }, true);
   };
   const onToggleUserInputStable = useStableCallback(onToggleUserInput);
-  const activePendingRequestKey = userInputDraftKey(
+  const activePendingRequestKey = questionDraftKey(
     environmentId,
     activeThreadId,
     activePendingUserInput?.requestId,
@@ -443,7 +443,7 @@ export function usePendingThreadRequests(input: {
     const responseKey = JSON.stringify([environmentId, activeThreadId, requestId]);
     if (userInputResponsesInFlight.current.has(responseKey)) return;
     userInputResponsesInFlight.current.add(responseKey);
-    const answerDraftKey = userInputDraftKey(environmentId, activeThreadId, requestId);
+    const answerDraftKey = questionDraftKey(environmentId, activeThreadId, requestId);
     const answerDraftBeforePreparation = usePendingUserInputAnswers.getState()[answerDraftKey];
     setRespondingUserInputRequestIds((existing) =>
       existing.includes(requestId) ? existing : [...existing, requestId],
@@ -524,7 +524,14 @@ export function usePendingThreadRequests(input: {
         return;
       }
       if (questionDrafts.some(({ target }) => notifyIfDraftWorkPending(target, m))) return;
-      const refused = trackSentAnswers(answerDraftKey, providerAnswers);
+      const uploads: Record<string, string> = {};
+      for (const { question, draft } of questionDrafts) {
+        const attachments = draft ? [...draft.images, ...draft.files] : [];
+        attachmentsByQuestionId.get(question.id)?.forEach(({ id }, index) => {
+          uploads[attachments[index]!.id] = id;
+        });
+      }
+      const settled = trackSentAnswer(answerDraftKey, providerAnswers, uploads);
       const result = await respondToThreadUserInput({
         environmentId,
         input: {
@@ -537,7 +544,7 @@ export function usePendingThreadRequests(input: {
             : {}),
         },
       });
-      if (result._tag === "Failure") refused();
+      settled(result._tag === "Success");
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         setThreadError(

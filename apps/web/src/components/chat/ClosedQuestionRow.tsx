@@ -2,11 +2,10 @@ import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2
 import { T, useGT } from "gt-react";
 import { CircleHelpIcon } from "lucide-react";
 import { useState } from "react";
-import { userInputDraftKey } from "@t3tools/client-runtime/state/thread-requests";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { usePendingUserInputAnswers } from "../../questionAnswers";
+import { questionDraftKey, usePendingUserInputAnswers } from "../../questionAnswers";
 
 type QuestionItem = Extract<OrchestrationV2TurnItem, { readonly type: "user_input_request" }>;
 
@@ -22,7 +21,7 @@ export function ClosedQuestionRow({
 }) {
   const gt = useGT();
   const [opening, setOpening] = useState(false);
-  const draftKey = userInputDraftKey(environmentId, item.threadId, item.requestId);
+  const draftKey = questionDraftKey(environmentId, item.threadId, item.requestId);
   const keepsReply = usePendingUserInputAnswers((answers) =>
     Object.values(answers[draftKey] ?? {}).some(({ customAnswer }) => customAnswer?.trim()),
   );

@@ -39,6 +39,7 @@ import {
   appendUnsentAnswers,
   displacedCustomAnswer,
   pruneResolvedUserInputDrafts,
+  resolvedQuestionDraftKeys,
   seedUserInputDraftAnswers,
   unsentCustomAnswers,
   userInputDraftKey,
@@ -212,7 +213,7 @@ describe("announcing resolved thread requests", () => {
     announce([{ id: first, status: "cancelled" }, pending(second)]);
     announce([
       { id: first, status: "cancelled" },
-      { id: second, status: "resolved", decision: "cancel" },
+      { id: second, status: "resolved" },
     ]);
 
     expect(recorder.events).toEqual([
@@ -221,42 +222,45 @@ describe("announcing resolved thread requests", () => {
         threadId,
         pendingRequestIds: [first],
         unansweredRequestIds: [],
-        dismissedRequestIds: [],
-        answersByRequestId: new Map(),
+        answeredRequests: [],
       },
       {
         environmentId,
         threadId,
         pendingRequestIds: [second],
         unansweredRequestIds: [first],
-        dismissedRequestIds: [],
-        answersByRequestId: new Map(),
+        answeredRequests: [],
       },
       {
         environmentId,
         threadId,
         pendingRequestIds: [],
         unansweredRequestIds: [first, second],
-        dismissedRequestIds: [second],
-        answersByRequestId: new Map(),
+        answeredRequests: [],
       },
     ]);
   });
 
-  it("counts a question that was opened again by its latest request", () => {
+  it("names every opening of a question by its own id, which the phone apps keep drafts under", () => {
     using recorder = record();
     const again = reopenedRequestId(first, CommandId.make("open-again"));
-    expect(userInputDraftKey("env", "thread", again)).toBe(
-      userInputDraftKey("env", "thread", first),
-    );
-    const dismissed = { id: first, status: "resolved", decision: "cancel" } as const;
+    const drafts = {
+      [userInputDraftKey("env", threadId, again)]: { color: { customAnswer: "hello" } },
+    };
+    const prefix = "thread-";
+    const fileKey = `${prefix}${encodeURIComponent(JSON.stringify([again, "color"]))}`;
     makeThreadRequestsResolvedAnnouncer(
       environmentId,
       threadId,
-    )([dismissed, { id: again, status: "resolved", answers: { color: "Red" } }]);
+    )([
+      { id: first, status: "resolved" },
+      { id: again, status: "resolved" },
+    ]);
 
-    expect(recorder.events[0]?.dismissedRequestIds).toEqual([]);
-    expect(recorder.events[0]?.answersByRequestId).toEqual(new Map([[again, { color: "Red" }]]));
+    const closed = recorder.events[0]!.unansweredRequestIds;
+    expect(closed).toEqual([first, again]);
+    expect(unsentCustomAnswers(drafts, "env", threadId, closed)).toEqual(["hello"]);
+    expect(resolvedQuestionDraftKeys([fileKey], prefix, closed)).toEqual([]);
   });
 
   it("counts a question that settles without answers as unanswered", () => {
@@ -275,8 +279,7 @@ describe("announcing resolved thread requests", () => {
       threadId,
       pendingRequestIds: [],
       unansweredRequestIds: [first],
-      dismissedRequestIds: [],
-      answersByRequestId: new Map([[second, { color: "Red" }]]),
+      answeredRequests: [answered],
     });
   });
 });
