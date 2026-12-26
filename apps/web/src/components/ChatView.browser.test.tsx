@@ -2159,6 +2159,8 @@ it("shows the same tabs and focused tool after a reload", async () => {
 });
 
 it("runs a thread's shared work once while its chat and several of its tools are mounted", async () => {
+  // The diff that the test before read is kept for a while, and this thread would share it.
+  appAtomRegistry.reset();
   const thread = threadWithHistory("thread-tool-shared", 1);
   const { app, threadRef, counts } = await openAppWithTools(
     thread,
