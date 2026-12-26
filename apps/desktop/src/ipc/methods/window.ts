@@ -1,6 +1,5 @@
 import { EDITORS, EditorId, REMOTE_CAPABLE_EDITOR_IDS } from "@t3tools/contracts/editor";
 import {
-  DesktopSaveWorkResultSchema,
   ContextMenuItemSchema,
   ContextMenuSource,
   DesktopAppBrandingSchema,
@@ -11,9 +10,9 @@ import {
   PickFolderOptionsSchema,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   SystemSettingsPaneSchema,
-  ThreadPopoutBounds,
   type DesktopEnvironmentBootstrap,
   type PickedThemeFile,
+  ThreadPopoutBounds,
 } from "@t3tools/contracts/ipc";
 import { DatabaseMigrationProgress } from "@t3tools/contracts/server";
 import { PROJECT_FAVICON_EXTENSIONS } from "@t3tools/shared/projectFavicon";
@@ -26,8 +25,10 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Ref from "effect/Ref";
+import * as Electron from "electron";
+import { msg } from "gt-i18n";
+import { DesktopSaveWorkResultSchema } from "@t3tools/contracts/desktopAppUpdate";
 import * as DesktopState from "../../app/DesktopState.ts";
-
 import * as DesktopBackendConfiguration from "../../backend/DesktopBackendConfiguration.ts";
 import * as DesktopBackendManager from "../../backend/DesktopBackendManager.ts";
 import * as DesktopBackendPool from "../../backend/DesktopBackendPool.ts";
@@ -51,8 +52,6 @@ import * as ElectronTheme from "../../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as WslImagePaste from "../../window/WslImagePaste.ts";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
-import * as Electron from "electron";
-import { msg } from "gt-i18n";
 import * as MacPermissions from "../../permissions/MacPermissions.ts";
 import { safariPermissionCheck } from "../../preview/BrowserImport/SafariPermission.ts";
 import { m } from "../../i18n/messages.ts";
@@ -64,6 +63,7 @@ import {
   resolveWslPickFolderDefaultPath,
   wslUncPathToLinuxPath,
 } from "../../wsl/wslPathParsing.ts";
+import * as DesktopSaveWork from "../../window/DesktopSaveWork.ts";
 
 const ContextMenuPosition = Schema.Struct({
   x: Schema.Number,
@@ -693,6 +693,18 @@ const sentBySettingsWindow = Effect.fnUntraced(function* (
 ) {
   const window = yield* (yield* ElectronWindow.ElectronWindow).settings;
   return Option.isSome(window) && window.value.webContents.id === event?.sender.id;
+});
+
+export const closeSettingsWindow = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.CLOSE_SETTINGS_WINDOW_CHANNEL,
+  payload: Schema.Undefined,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.closeSettingsWindow")(function* (_input, event) {
+    const window = yield* (yield* ElectronWindow.ElectronWindow).settings;
+    if (Option.isSome(window) && window.value.webContents.id === event?.sender.id) {
+      window.value.close();
+    }
+  }),
 });
 
 export const setSettingsWindowUnsaved = DesktopIpc.makeIpcMethod({

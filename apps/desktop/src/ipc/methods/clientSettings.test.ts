@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -9,6 +9,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as DesktopClientSettings from "../../settings/DesktopClientSettings.ts";
 import * as DesktopSnapShot from "../../snapShot/DesktopSnapShot.ts";
+import * as DesktopTray from "../../window/DesktopTray.ts";
 import { setClientSettings } from "./clientSettings.ts";
 
 const event = { sender: { id: 1 } };
@@ -19,6 +20,7 @@ const layer = (configure: Effect.Effect<void>, written: Array<unknown>) =>
       set: (settings) => Effect.sync(() => void written.push(settings)),
     }),
     Layer.mock(DesktopSnapShot.DesktopSnapShot)({ configure: () => configure }),
+    Layer.mock(DesktopTray.DesktopTray)({ configure: () => Effect.void }),
     Layer.mock(ElectronApp.ElectronApp)({ preferredSystemLanguages: Effect.succeed(["en-US"]) }),
   );
 

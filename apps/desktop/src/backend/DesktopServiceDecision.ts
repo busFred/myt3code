@@ -1,4 +1,4 @@
-import type { DesktopCloseWindowBehavior } from "@t3tools/contracts";
+import type { DesktopCloseWindowBehavior } from "@t3tools/contracts/ipc";
 import { compareT3Versions, parseSemver } from "@t3tools/shared/semver";
 
 export const launchDecision = (input: {
@@ -30,15 +30,16 @@ export const quitDecision = (
 
 /** What closing the main window does; "ask" means show the close dialog. */
 export const closeDecision = (input: {
+  /** Upstream's "Keep running in tray", which wins where a tray icon can bring the window back. */
+  readonly keepsRunning: boolean;
   readonly behavior: DesktopCloseWindowBehavior;
   readonly attachedToService: boolean;
-  readonly trayActive: boolean;
+  readonly canHide: boolean;
 }) => {
+  if (input.keepsRunning && input.canHide) return "hide";
   if (input.behavior === "app-only") return "quit";
   if (input.behavior === "app-and-service") return input.attachedToService ? "stop-quit" : "quit";
-  // A tray that failed to start cannot bring the window back, so "tray" falls back to asking.
-  if (input.behavior === "tray" && input.trayActive) return "hide";
-  return input.attachedToService || input.trayActive ? "ask" : "quit";
+  return input.attachedToService || input.canHide ? "ask" : "quit";
 };
 
 export type CloseDialogChoice = "hide" | "app-only" | "app-and-service" | "quit";
@@ -46,15 +47,11 @@ export type CloseDialogChoice = "hide" | "app-only" | "app-and-service" | "quit"
 /** Dialog options in button order; without a service the two quit choices collapse into one. */
 export const closeDialogChoices = (input: {
   readonly attachedToService: boolean;
-  readonly trayActive: boolean;
+  readonly canHide: boolean;
 }): ReadonlyArray<CloseDialogChoice> => [
-  ...(input.trayActive ? (["hide"] as const) : []),
+  ...(input.canHide ? (["hide"] as const) : []),
   ...(input.attachedToService ? (["app-only", "app-and-service"] as const) : (["quit"] as const)),
 ];
-
-/** The setting a remembered dialog choice saves. */
-export const closeChoiceBehavior = (choice: CloseDialogChoice): DesktopCloseWindowBehavior =>
-  choice === "hide" ? "tray" : choice === "quit" ? "app-only" : choice;
 
 export type ServiceUpdateTrigger = "install" | "attach" | "required";
 

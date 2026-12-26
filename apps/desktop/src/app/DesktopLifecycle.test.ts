@@ -5,11 +5,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
-
 import * as HostProcess from "@t3tools/shared/HostProcess";
-
 import type * as Electron from "electron";
-
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
@@ -277,7 +274,7 @@ describe("DesktopLifecycle", () => {
     );
     return Effect.scoped(
       Effect.gen(function* () {
-        yield* (yield* DesktopLifecycle.DesktopLifecycle).register;
+        yield* (yield* DesktopLifecycle.DesktopLifecycle).register(Effect.succeed(false));
         appListeners.get("before-quit-for-update")?.();
         const state = yield* DesktopState.DesktopState;
         yield* Ref.set(state.quitting, false);

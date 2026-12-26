@@ -11,8 +11,6 @@ import type {
 } from "@t3tools/contracts/ipc";
 import { exposeClerkBridge } from "@clerk/electron/preload";
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
-
-import { supportsTray } from "./window/CloseToTray.ts";
 import * as IpcChannels from "./ipc/channels.ts";
 import { mergeLegacyLocalStorage } from "./legacyLocalStorageMerge.ts";
 
@@ -138,6 +136,11 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.on(IpcChannels.SET_NOTIFICATION_BADGE_CHANNEL, handler);
     return () => ipcRenderer.removeListener(IpcChannels.SET_NOTIFICATION_BADGE_CHANNEL, handler);
   },
+  onClientSettingsSaved: (listener) => {
+    const handler = () => listener();
+    ipcRenderer.on(IpcChannels.CLIENT_SETTINGS_SAVED_CHANNEL, handler);
+    return () => ipcRenderer.removeListener(IpcChannels.CLIENT_SETTINGS_SAVED_CHANNEL, handler);
+  },
   onSystemResume: (listener) => {
     const handler = () => listener();
     ipcRenderer.on(IpcChannels.SYSTEM_RESUME_CHANNEL, handler);
@@ -170,6 +173,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.on(IpcChannels.SETTINGS_WINDOW_NAVIGATE_CHANNEL, handler);
     return () => ipcRenderer.removeListener(IpcChannels.SETTINGS_WINDOW_NAVIGATE_CHANNEL, handler);
   },
+  closeSettingsWindow: () => ipcRenderer.invoke(IpcChannels.CLOSE_SETTINGS_WINDOW_CHANNEL),
   setSettingsWindowUnsaved: (unsaved) =>
     ipcRenderer.invoke(IpcChannels.SET_SETTINGS_WINDOW_UNSAVED_CHANNEL, unsaved),
   onSettingsWindowClose: (listener) => {

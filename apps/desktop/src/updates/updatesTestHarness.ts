@@ -9,10 +9,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as Electron from "electron";
-import * as ElectronDialog from "../electron/ElectronDialog.ts";
-
 import * as DesktopAlwaysOn from "../backend/DesktopAlwaysOn.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
@@ -26,6 +24,7 @@ import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopUpdatePolicy from "./DesktopUpdatePolicy.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
+import * as ElectronDialog from "../electron/ElectronDialog.ts";
 
 export const flushCallbacks = Effect.yieldNow;
 
@@ -336,7 +335,6 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
           setWslDistro: () => Effect.die("unexpected WSL distro change"),
           setCustomFrontend: () => Effect.die("unexpected custom frontend change"),
           setLocalEnvironmentEnabled: () => Effect.die("unexpected local environment toggle"),
-          markCloseToTrayNoticeShown: Effect.die("unexpected close-to-tray notice"),
           setLastNotifiedUpstreamVersion: () => Effect.die("unexpected upstream notice update"),
           setWslOnly: () => Effect.die("unexpected WSL-only toggle"),
           applyWslWindowsFallback: Effect.die("unexpected WSL Windows fallback"),

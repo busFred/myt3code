@@ -1172,9 +1172,9 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+/** What closing the main window does while `keepRunningInTray` is off. */
 export const DesktopCloseWindowBehaviorSchema = Schema.Literals([
   "ask",
-  "tray",
   "app-only",
   "app-and-service",
 ]);
@@ -1198,6 +1198,8 @@ export interface DesktopBridge {
   restartAudioService?: () => Promise<boolean>;
   setNotificationBadge: (badge: { count: number; image: string | null }) => Promise<void>;
   onNotificationBadgeClear: (listener: () => void) => () => void;
+  /** Called when the app itself saved the client settings or the close window behavior. */
+  onClientSettingsSaved?: (listener: () => void) => () => void;
   onSystemResume: (listener: () => void) => () => void;
   onTrackpadScrollBegin: (listener: () => void) => () => void;
   onTrackpadScrollEnd: (listener: () => void) => () => void;
@@ -1230,6 +1232,8 @@ export interface DesktopBridge {
   fitLimitsWindow?: (pageHeight: number) => Promise<void>;
   /** In the settings window: hears where a link in another window wants it to go. */
   onSettingsWindowNavigate?: (listener: (path: string) => void) => () => void;
+  /** In the settings window: closes it as its title bar button does, so it can ask first. */
+  closeSettingsWindow?: () => Promise<void>;
   /** In the settings window: whether closing it now would lose edits. */
   setSettingsWindowUnsaved?: (unsaved: boolean) => Promise<void>;
   /** In the settings window: closing it, or quitting, waits for `answerSettingsWindowClose`. */
@@ -1259,7 +1263,7 @@ export interface DesktopBridge {
   /** False when the OS turned off middle-click PRIMARY paste (`gtk-enable-primary-paste`). */
   getPrimaryPasteEnabled?: () => boolean;
   getLocalEnvironmentBootstraps: () => readonly DesktopEnvironmentBootstrap[];
-  /** True where closing the window can hide it to a system tray icon (Windows and Linux). */
+  /** True where `keepRunningInTray` works: Windows and Linux. */
   supportsTray?: boolean;
   getCloseWindowBehavior: () => DesktopCloseWindowBehavior;
   setCloseWindowBehavior: (behavior: DesktopCloseWindowBehavior) => Promise<void>;

@@ -14,8 +14,9 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientResponse } from "effect/http";
-import { ChildProcessSpawner } from "effect/process";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
@@ -23,6 +24,7 @@ import * as DesktopState from "../app/DesktopState.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
+import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import { prepareLocalBackend } from "./DesktopServiceConnection.ts";
 
@@ -52,6 +54,7 @@ it.layer(NodeServices.layer)("desktop service connection", (it) => {
               ChildProcessSpawner.ChildProcessSpawner,
               ChildProcessSpawner.make(() => Effect.die("the bundled CLI must not run")),
             ),
+            Layer.mock(DesktopWslEnvironment.DesktopWslEnvironment, {}),
             Layer.mock(ElectronDialog.ElectronDialog, {}),
             Layer.mock(ElectronWindow.ElectronWindow, {}),
             Layer.mock(DesktopWindow.DesktopWindow, {}),
@@ -164,6 +167,7 @@ it.layer(NodeServices.layer)("desktop service connection", (it) => {
           appVersion: "1.2.3",
         } as DesktopEnvironment.DesktopEnvironment["Service"]),
         Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        Layer.mock(DesktopWslEnvironment.DesktopWslEnvironment, {}),
         Layer.mock(ElectronDialog.ElectronDialog, {
           showErrorBox: (title) =>
             Effect.sync(() => {
@@ -412,6 +416,7 @@ it.layer(NodeServices.layer)("service version on attach", (it) => {
               appVersion: "1.2.4",
             } as DesktopEnvironment.DesktopEnvironment["Service"]),
             Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Layer.mock(DesktopWslEnvironment.DesktopWslEnvironment, {}),
             Layer.mock(ElectronDialog.ElectronDialog, {
               showMessageBox: (options) =>
                 Effect.sync(() => {

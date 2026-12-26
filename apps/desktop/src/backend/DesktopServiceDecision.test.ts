@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   appCatchUpDecision,
   catchUpTargetMatches,
-  closeChoiceBehavior,
   closeDecision,
   closeDialogChoices,
   launchDecision,
@@ -208,21 +207,21 @@ describe("the app's catch-up target", () => {
 
 describe("closing the window", () => {
   it.each([
-    ["ask", true, true, "ask"],
-    ["ask", true, false, "ask"],
-    ["ask", false, true, "ask"],
-    ["ask", false, false, "quit"],
-    ["tray", true, true, "hide"],
-    ["tray", false, true, "hide"],
-    ["tray", true, false, "ask"],
-    ["tray", false, false, "quit"],
-    ["app-only", true, true, "quit"],
-    ["app-and-service", true, true, "stop-quit"],
-    ["app-and-service", false, true, "quit"],
+    [true, "ask", true, true, "hide"],
+    [true, "app-and-service", false, true, "hide"],
+    [true, "ask", true, false, "ask"],
+    [true, "app-only", false, false, "quit"],
+    [false, "ask", true, true, "ask"],
+    [false, "ask", true, false, "ask"],
+    [false, "ask", false, true, "ask"],
+    [false, "ask", false, false, "quit"],
+    [false, "app-only", true, true, "quit"],
+    [false, "app-and-service", true, true, "stop-quit"],
+    [false, "app-and-service", false, true, "quit"],
   ] as const)(
-    "%s, service=%s, tray=%s => %s",
-    (behavior, attachedToService, trayActive, expected) => {
-      expect(closeDecision({ behavior, attachedToService, trayActive })).toBe(expected);
+    "keeps running=%s, %s, service=%s, tray=%s => %s",
+    (keepsRunning, behavior, attachedToService, canHide, expected) => {
+      expect(closeDecision({ keepsRunning, behavior, attachedToService, canHide })).toBe(expected);
     },
   );
 
@@ -231,16 +230,7 @@ describe("closing the window", () => {
     [true, false, ["app-only", "app-and-service"]],
     [false, true, ["hide", "quit"]],
     [false, false, ["quit"]],
-  ] as const)("dialog choices: service=%s, tray=%s", (attachedToService, trayActive, expected) => {
-    expect(closeDialogChoices({ attachedToService, trayActive })).toEqual(expected);
-  });
-
-  it.each([
-    ["hide", "tray"],
-    ["app-only", "app-only"],
-    ["app-and-service", "app-and-service"],
-    ["quit", "app-only"],
-  ] as const)("remembering %s saves %s", (choice, expected) => {
-    expect(closeChoiceBehavior(choice)).toBe(expected);
+  ] as const)("dialog choices: service=%s, tray=%s", (attachedToService, canHide, expected) => {
+    expect(closeDialogChoices({ attachedToService, canHide })).toEqual(expected);
   });
 });

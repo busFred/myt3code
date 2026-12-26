@@ -22,6 +22,8 @@ export class EnvironmentScopeRequiredError extends Schema.TaggedError<Environmen
     code: Schema.Literal("insufficient_scope"),
     requiredScope: AuthEnvironmentScope,
     requiredPermission: Schema.optionalKey(Schema.String),
+    /** Why, where the request alone does not say. Older servers omit it. */
+    detail: Schema.optionalKey(Schema.String),
     traceId: TrimmedNonEmptyString,
   },
   { httpApiStatus: 403 },
@@ -31,6 +33,7 @@ export class EnvironmentScopeRequiredError extends Schema.TaggedError<Environmen
   }
 
   override get message(): string {
+    if (this.detail !== undefined) return this.detail;
     return `This request needs the ${this.requiredPermission ?? this.requiredScope} scope, which this client does not have.`;
   }
 }

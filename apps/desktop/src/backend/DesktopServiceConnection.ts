@@ -16,8 +16,9 @@ import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient } from "effect/http";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as HttpClient from "effect/http/HttpClient";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopState from "../app/DesktopState.ts";
@@ -25,6 +26,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
+import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.ts";
 import * as DesktopHomeOwner from "./DesktopHomeOwner.ts";
 import {
   launchDecision,
@@ -281,8 +283,12 @@ export const prepareLocalBackend = Effect.fn("DesktopServiceConnection.prepareLo
   function* () {
     const settingsService = yield* DesktopAppSettings.DesktopAppSettings;
     const settings = yield* settingsService.get;
-    if (!settings.localEnvironmentEnabled || (settings.wslOnly && settings.wslBackendEnabled))
-      return "own" as const;
+    // The backend falls back to Windows, and so to this home, when WSL is unavailable.
+    const wslOwnsHome =
+      settings.wslOnly &&
+      settings.wslBackendEnabled &&
+      (yield* (yield* DesktopWslEnvironment.DesktopWslEnvironment).isAvailable);
+    if (!settings.localEnvironmentEnabled || wslOwnsHome) return "own" as const;
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
     const fileSystem = yield* FileSystem.FileSystem;
     // Spawning the bundled CLI costs about a second, so skip it when nothing can be attached.
@@ -345,7 +351,7 @@ export const prepareLocalBackend = Effect.fn("DesktopServiceConnection.prepareLo
     owner = yield* readOwner;
     let action = launchDecision({
       enabled: settings.localEnvironmentEnabled,
-      wslOnly: settings.wslOnly && settings.wslBackendEnabled,
+      wslOnly: wslOwnsHome,
       ...status,
       remembered: settings.serviceConnectionRemembered,
       closeWindowBehavior: settings.closeWindowBehavior,

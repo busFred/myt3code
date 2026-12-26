@@ -1,9 +1,3 @@
-import { desktopAppAssetFileName } from "@t3tools/shared/cliRelease";
-import * as HostProcess from "@t3tools/shared/HostProcess";
-import { AppImageSetupError, switchToAppImage } from "@t3tools/shared/linuxAppImage";
-import * as FileSystem from "effect/FileSystem";
-import type * as Path from "effect/Path";
-import type { ChildProcessSpawner } from "effect/process";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -39,7 +33,7 @@ const relaunchWithoutInheritedDescriptors = (updater: AppImageUpdater) => {
     return spawnLog.call(
       this,
       "bash",
-      ["-p", "-c", `${CLOSE_INHERITED_FDS}; exec "$@"`, cmd, cmd, ...args],
+      ["-p", "-c", CLOSE_INHERITED_FDS_THEN_EXEC, cmd, cmd, ...args],
       ...rest,
     );
   };
@@ -355,12 +349,18 @@ export const make = (services: Context.Context<InstallServices>) =>
         catch: (cause) => new ElectronUpdaterCheckForUpdatesError({ channel, cause }),
       }).pipe(Effect.asVoid);
     }),
-    downloadUpdate: Effect.suspend(() => {
+    downloadUpdate: Effect.callback<void, ElectronUpdaterDownloadUpdateError>((resume) => {
       const channel = autoUpdater.channel;
-      return Effect.tryPromise({
-        try: () => autoUpdater.downloadUpdate(),
-        catch: (cause) => new ElectronUpdaterDownloadUpdateError({ channel, cause }),
-      }).pipe(Effect.asVoid);
+      const token = new CancellationToken();
+      const settled = Promise.try(() => autoUpdater.downloadUpdate(token)).then(
+        () => resume(Effect.void),
+        (cause) => resume(Effect.fail(new ElectronUpdaterDownloadUpdateError({ channel, cause }))),
+      );
+      // electron-updater reuses the same promise across channels until cancellation cleanup finishes.
+      return Effect.promise(() => {
+        token.cancel();
+        return settled;
+      });
     }),
     prepareInstall: prepareInstall(),
     quitAndInstall: Effect.fn("ElectronUpdater.quitAndInstall")(function ({

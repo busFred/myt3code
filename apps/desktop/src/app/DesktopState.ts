@@ -29,7 +29,7 @@ export class DesktopState extends Context.Service<
     readonly quitting: Ref.Ref<boolean>;
     // A plain quit destroyed every window and waits on shutdown; no restart or install owns the exit.
     readonly quitClosedWindows: Ref.Ref<boolean>;
-    // True while the tray icon exists, so closing the main window can hide it instead.
+    /** True while a tray icon exists: keepRunningInTray is on, or closing asks and offers it. */
     readonly trayActive: Ref.Ref<boolean>;
     // A choice made in the close dialog, consumed by the quit that follows so it does not ask again.
     readonly pendingQuitChoice: Ref.Ref<Option.Option<"app-only" | "app-and-service">>;

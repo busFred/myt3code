@@ -1,10 +1,10 @@
 import {
-  DesktopCloseWindowBehaviorSchema,
-  type DesktopCloseWindowBehavior,
   DesktopServerExposureModeSchema,
   DesktopUpdateChannelSchema,
   type DesktopServerExposureMode,
   type DesktopUpdateChannel,
+  DesktopCloseWindowBehaviorSchema,
+  type DesktopCloseWindowBehavior,
 } from "@t3tools/contracts/ipc";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
@@ -19,14 +19,13 @@ import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as SynchronizedRef from "effect/SynchronizedRef";
-
+import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import {
   DEFAULT_LINUX_PASSWORD_STORE,
   normalizeLinuxPasswordStorePreference,
   type LinuxPasswordStorePreference,
 } from "../linuxSecretStorage.ts";
-import { desktopUpdateChannelOf } from "@t3tools/shared/cliRelease";
 import { isValidDistroName } from "../wsl/wslPathParsing.ts";
 
 const CustomFrontend = Schema.Union([
@@ -40,7 +39,8 @@ export interface DesktopSettings {
   readonly closeWindowBehavior: DesktopCloseWindowBehavior;
   readonly serviceConnectionRemembered: boolean;
   readonly localEnvironmentEnabled: boolean;
-  readonly closeToTrayNoticeShown: boolean;
+  /** Closing was set to hide to the tray in an earlier version; `DesktopTray` moves that over. */
+  readonly movesCloseToTray: boolean;
   /** The newest upstream release already announced, so each one notifies once. */
   readonly lastNotifiedUpstreamVersion: string | null;
   readonly linuxPasswordStore: LinuxPasswordStorePreference;
@@ -97,7 +97,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   closeWindowBehavior: "ask",
   serviceConnectionRemembered: false,
   localEnvironmentEnabled: true,
-  closeToTrayNoticeShown: false,
+  movesCloseToTray: false,
   lastNotifiedUpstreamVersion: null,
   linuxPasswordStore: DEFAULT_LINUX_PASSWORD_STORE,
   mainWindowBounds: null,
@@ -128,13 +128,14 @@ const optionalReadableKey = <S extends Schema.Top>(schema: S) =>
 
 const DesktopSettingsDocument = Schema.Struct({
   customFrontend: optionalReadableKey(CustomFrontend),
-  closeWindowBehavior: optionalReadableKey(DesktopCloseWindowBehaviorSchema),
+  closeWindowBehavior: optionalReadableKey(
+    Schema.Literals([...DesktopCloseWindowBehaviorSchema.literals, "tray"]),
+  ),
   serviceQuitBehavior: optionalReadableKey(Schema.Literals(["ask", "app-only", "app-and-service"])),
   serviceConnectionRemembered: optionalReadableKey(Schema.Boolean),
   localEnvironmentEnabled: optionalReadableKey(Schema.Boolean),
   // Read only to migrate into closeWindowBehavior; never written back.
   closeToTray: optionalReadableKey(Schema.Boolean),
-  closeToTrayNoticeShown: optionalReadableKey(Schema.Boolean),
   lastNotifiedUpstreamVersion: optionalReadableKey(Schema.NullOr(Schema.String)),
   linuxPasswordStore: optionalReadableKey(Schema.Unknown),
   mainWindowBounds: optionalReadableKey(Schema.NullOr(DesktopWindowBoundsDocument)),
@@ -210,10 +211,6 @@ export class DesktopAppSettings extends Context.Service<
       enabled: boolean,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
     /** `changed` is true only for the first call, so it doubles as "show the notice once". */
-    readonly markCloseToTrayNoticeShown: Effect.Effect<
-      DesktopSettingsChange,
-      DesktopSettingsWriteError
-    >;
     readonly setLastNotifiedUpstreamVersion: (
       version: string,
     ) => Effect.Effect<DesktopSettingsChange, DesktopSettingsWriteError>;
@@ -286,6 +283,10 @@ function normalizeDesktopSettingsDocument(
 ): DesktopSettings {
   const defaultSettings = resolveDefaultDesktopSettings(appVersion);
   const mainWindowBounds = normalizeMainWindowBounds(parsed.mainWindowBounds);
+  const savedCloseBehavior =
+    parsed.closeWindowBehavior ??
+    (parsed.closeToTray === true ? "tray" : parsed.serviceQuitBehavior);
+  const movesCloseToTray = savedCloseBehavior === "tray";
   const parsedUpdateChannel = Option.fromNullishOr(parsed.updateChannel);
   const isLegacySettings = parsed.updateChannelConfiguredByUser === undefined;
   const updateChannelConfiguredByUser =
@@ -298,15 +299,13 @@ function normalizeDesktopSettingsDocument(
 
   return {
     customFrontend: parsed.customFrontend ?? null,
-    closeWindowBehavior:
-      parsed.closeWindowBehavior ??
-      (parsed.closeToTray === true
-        ? "tray"
-        : (parsed.serviceQuitBehavior ?? defaultSettings.closeWindowBehavior)),
+    closeWindowBehavior: movesCloseToTray
+      ? defaultSettings.closeWindowBehavior
+      : (savedCloseBehavior ?? defaultSettings.closeWindowBehavior),
+    movesCloseToTray,
     serviceConnectionRemembered:
       parsed.serviceConnectionRemembered ?? defaultSettings.serviceConnectionRemembered,
     localEnvironmentEnabled: parsed.localEnvironmentEnabled !== false,
-    closeToTrayNoticeShown: parsed.closeToTrayNoticeShown === true,
     lastNotifiedUpstreamVersion: parsed.lastNotifiedUpstreamVersion ?? null,
     linuxPasswordStore: normalizeLinuxPasswordStorePreference(parsed.linuxPasswordStore),
     mainWindowBounds,
@@ -334,15 +333,13 @@ function toDesktopSettingsDocument(
   const document: Mutable<DesktopSettingsDocument> = {};
 
   if (settings.customFrontend) document.customFrontend = settings.customFrontend;
-  if (settings.closeWindowBehavior !== defaults.closeWindowBehavior)
+  if (settings.movesCloseToTray) document.closeWindowBehavior = "tray";
+  else if (settings.closeWindowBehavior !== defaults.closeWindowBehavior)
     document.closeWindowBehavior = settings.closeWindowBehavior;
   if (settings.serviceConnectionRemembered !== defaults.serviceConnectionRemembered)
     document.serviceConnectionRemembered = settings.serviceConnectionRemembered;
   if (settings.localEnvironmentEnabled !== defaults.localEnvironmentEnabled) {
     document.localEnvironmentEnabled = settings.localEnvironmentEnabled;
-  }
-  if (settings.closeToTrayNoticeShown !== defaults.closeToTrayNoticeShown) {
-    document.closeToTrayNoticeShown = settings.closeToTrayNoticeShown;
   }
   if (settings.lastNotifiedUpstreamVersion !== defaults.lastNotifiedUpstreamVersion) {
     document.lastNotifiedUpstreamVersion = settings.lastNotifiedUpstreamVersion;
@@ -503,10 +500,6 @@ function setLocalEnvironmentEnabled(settings: DesktopSettings, enabled: boolean)
   return settings.localEnvironmentEnabled === enabled
     ? settings
     : { ...settings, localEnvironmentEnabled: enabled };
-}
-
-function markCloseToTrayNoticeShown(settings: DesktopSettings): DesktopSettings {
-  return settings.closeToTrayNoticeShown ? settings : { ...settings, closeToTrayNoticeShown: true };
 }
 
 function setLastNotifiedUpstreamVersion(
@@ -751,7 +744,11 @@ export const make = Effect.gen(function* () {
     ),
     setCloseWindowBehavior: Effect.fn("desktop.settings.setCloseWindowBehavior")(
       function (closeWindowBehavior) {
-        return persist((settings) => ({ ...settings, closeWindowBehavior }));
+        return persist((settings) => ({
+          ...settings,
+          closeWindowBehavior,
+          movesCloseToTray: false,
+        }));
       },
     ),
     rememberServiceConnection: persist((settings) => ({
@@ -876,7 +873,11 @@ export const layerTest = (initialSettings: DesktopSettings = DEFAULT_DESKTOP_SET
         ),
         setCloseWindowBehavior: Effect.fn("DesktopAppSettings.setCloseWindowBehavior")(
           function (closeWindowBehavior) {
-            return update((settings) => ({ ...settings, closeWindowBehavior }));
+            return update((settings) => ({
+              ...settings,
+              closeWindowBehavior,
+              movesCloseToTray: false,
+            }));
           },
         ),
         rememberServiceConnection: update((settings) => ({

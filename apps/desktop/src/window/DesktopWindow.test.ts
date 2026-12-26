@@ -9,9 +9,37 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-
 import * as Electron from "electron";
 import { vi } from "vite-plus/test";
+import * as DesktopAssets from "../app/DesktopAssets.ts";
+import * as DesktopConfig from "../app/DesktopConfig.ts";
+import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as DesktopPrimaryPaste from "../app/DesktopPrimaryPaste.ts";
+import * as DesktopState from "../app/DesktopState.ts";
+import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
+import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
+import * as ElectronApp from "../electron/ElectronApp.ts";
+import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
+import * as ElectronMenu from "../electron/ElectronMenu.ts";
+import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
+import * as ElectronShell from "../electron/ElectronShell.ts";
+import * as ElectronTheme from "../electron/ElectronTheme.ts";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import {
+  QUIT_SHORTCUT_CHANNEL,
+  SNAP_SHOT_EVENT_CHANNEL,
+  THREAD_POPOUT_BOUNDS_CHANNEL,
+} from "../ipc/channels.ts";
+import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
+import * as DesktopWindow from "./DesktopWindow.ts";
+import { QUIT_HOLD_DURATION_MS } from "./QuitHold.ts";
+import {
+  PASSKEY_BRIDGE_ARGUMENT,
+  PRIMARY_PASTE_DISABLED_ARGUMENT,
+} from "../preview/GuestProtocol.ts";
+import * as PreviewManager from "../preview/Manager.ts";
+import * as PreviewPasskeys from "../preview/Passkeys.ts";
+import * as ElectronDialog from "../electron/ElectronDialog.ts";
 
 vi.mock("electron", async (importOriginal) => ({
   ...(await importOriginal<typeof import("electron")>()),
@@ -38,36 +66,6 @@ vi.mock("./LinuxTrayHost.ts", async () => {
   const { sync } = await import("effect/Effect");
   return { linuxTrayHostAvailable: sync(() => trayHost.available) };
 });
-
-import * as DesktopAssets from "../app/DesktopAssets.ts";
-import * as DesktopConfig from "../app/DesktopConfig.ts";
-import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
-import * as DesktopPrimaryPaste from "../app/DesktopPrimaryPaste.ts";
-import * as DesktopState from "../app/DesktopState.ts";
-import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
-import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
-import * as ElectronApp from "../electron/ElectronApp.ts";
-import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
-import * as ElectronDialog from "../electron/ElectronDialog.ts";
-import * as ElectronMenu from "../electron/ElectronMenu.ts";
-import * as ElectronPowerMonitor from "../electron/ElectronPowerMonitor.ts";
-import * as ElectronShell from "../electron/ElectronShell.ts";
-import * as ElectronTheme from "../electron/ElectronTheme.ts";
-import * as ElectronWindow from "../electron/ElectronWindow.ts";
-import {
-  QUIT_SHORTCUT_CHANNEL,
-  SNAP_SHOT_EVENT_CHANNEL,
-  THREAD_POPOUT_BOUNDS_CHANNEL,
-} from "../ipc/channels.ts";
-import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
-import * as DesktopWindow from "./DesktopWindow.ts";
-import { QUIT_HOLD_DURATION_MS } from "./QuitHold.ts";
-import {
-  PASSKEY_BRIDGE_ARGUMENT,
-  PRIMARY_PASTE_DISABLED_ARGUMENT,
-} from "../preview/GuestProtocol.ts";
-import * as PreviewManager from "../preview/Manager.ts";
-import * as PreviewPasskeys from "../preview/Passkeys.ts";
 
 const environmentInput = {
   dirname: "/repo/apps/desktop/dist-electron",
@@ -178,7 +176,6 @@ function makeFakeBrowserWindow() {
     isMinimized: window.isMinimized,
     loadURL: window.loadURL,
     maximize: window.maximize,
-    setBounds: window.setBounds,
     unmaximize: window.unmaximize,
     openDevTools: webContents.openDevTools,
     reload: webContents.reload,
@@ -286,7 +283,6 @@ function layerTest(input: {
   readonly primaryPasteEnabled?: boolean;
   readonly notifications?: Array<{ readonly title: string; readonly body: string }>;
   readonly onNotificationShown?: Effect.Effect<void>;
-  readonly onNoticeChecked?: Effect.Effect<void>;
   readonly previewPasskeyBridgeEnabled?: boolean;
 }) {
   let desktopSettings = input.desktopSettings ?? DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS;
@@ -327,11 +323,6 @@ function layerTest(input: {
     setCustomFrontend: () => Effect.die("unexpected custom frontend change"),
     setLocalEnvironmentEnabled: () => Effect.die("unexpected local environment toggle"),
     setLastNotifiedUpstreamVersion: () => Effect.die("unexpected upstream notice update"),
-    markCloseToTrayNoticeShown: Effect.sync(() => {
-      const changed = !desktopSettings.closeToTrayNoticeShown;
-      desktopSettings = { ...desktopSettings, closeToTrayNoticeShown: true };
-      return { settings: desktopSettings, changed };
-    }).pipe(Effect.tap(() => input.onNoticeChecked ?? Effect.void)),
     applyWslWindowsFallback: Effect.die("unexpected WSL Windows fallback"),
     applyWslWindowsFallbackInMemory: Effect.die("unexpected WSL Windows fallback"),
     useWindowsForLaunch: Effect.die("unexpected WSL Windows fallback"),
@@ -799,97 +790,6 @@ describe("DesktopWindow", () => {
     }),
   );
 
-  it.effect("shows the close-to-tray notice only the first time the window is hidden", () =>
-    Effect.gen(function* () {
-      const fakeWindow = makeFakeBrowserWindow();
-      const createCount = yield* Ref.make(0);
-      const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
-      const notifications: Array<{ title: string; body: string }> = [];
-      const shown = yield* Deferred.make<void>();
-      const checkedTwice = yield* Deferred.make<void>();
-      let checks = 0;
-      yield* Effect.gen(function* () {
-        const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        const state = yield* DesktopState.DesktopState;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
-        yield* Ref.set(state.trayActive, true);
-
-        for (let i = 0; i < 2; i++) {
-          fakeWindow.windowListeners.get("close")?.({ preventDefault: vi.fn() });
-        }
-        yield* Deferred.await(shown);
-        yield* Deferred.await(checkedTwice);
-
-        assert.equal(fakeWindow.hide.mock.calls.length, 2);
-        assert.deepEqual(notifications, [
-          {
-            title: "T3 Code is still running",
-            body: "Open it from the tray icon, or launch T3 Code again.",
-          },
-        ]);
-      }).pipe(
-        Effect.provide(
-          layerTest({
-            window: fakeWindow.window,
-            createCount,
-            mainWindow,
-            notifications,
-            platform: "linux",
-            desktopSettings: {
-              ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
-              closeWindowBehavior: "tray",
-            },
-            onNotificationShown: Deferred.succeed(shown, undefined).pipe(Effect.asVoid),
-            onNoticeChecked: Effect.suspend(() =>
-              ++checks === 2 ? Deferred.succeed(checkedTwice, undefined) : Effect.void,
-            ).pipe(Effect.asVoid),
-          }),
-        ),
-      );
-    }),
-  );
-
-  it.effect.each([
-    { trayActive: true, quitting: false, hidden: true, prevented: true },
-    { trayActive: true, quitting: true, hidden: false, prevented: false },
-    // Without a tray the "tray" behavior quits through the app quit path instead of hiding.
-    { trayActive: false, quitting: false, hidden: false, prevented: true },
-  ])(
-    "hides instead of closing only while the tray is active and the app is not quitting ($trayActive, $quitting)",
-    ({ trayActive, quitting, hidden, prevented }) =>
-      Effect.gen(function* () {
-        const fakeWindow = makeFakeBrowserWindow();
-        const createCount = yield* Ref.make(0);
-        const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
-        yield* Effect.gen(function* () {
-          const desktopWindow = yield* DesktopWindow.DesktopWindow;
-          const state = yield* DesktopState.DesktopState;
-          yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
-          yield* Ref.set(state.trayActive, trayActive);
-          yield* Ref.set(state.quitting, quitting);
-
-          const preventDefault = vi.fn();
-          fakeWindow.windowListeners.get("close")?.({ preventDefault });
-
-          assert.equal(preventDefault.mock.calls.length, prevented ? 1 : 0);
-          assert.equal(fakeWindow.hide.mock.calls.length, hidden ? 1 : 0);
-        }).pipe(
-          Effect.provide(
-            layerTest({
-              window: fakeWindow.window,
-              createCount,
-              mainWindow,
-              platform: "linux",
-              desktopSettings: {
-                ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
-                closeWindowBehavior: "tray",
-              },
-            }),
-          ),
-        );
-      }),
-  );
-
   it.effect.each([{ normal: "on display 1", width: 1920, height: 1080, x: 220 }])(
     "persists bounds on the display a maximized window was moved to ($width x $height, normal $normal)",
     ({ width, height, x }) =>
@@ -963,13 +863,19 @@ describe("DesktopWindow", () => {
         const fakeWindow = makeFakeBrowserWindow();
         const createCount = yield* Ref.make(0);
         const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
-        const layer = layerTest({ window: fakeWindow.window, createCount, mainWindow });
+        const layer = layerTest({
+          window: fakeWindow.window,
+          createCount,
+          mainWindow,
+          platform: "win32",
+        });
 
         yield* Effect.gen(function* () {
           const desktopWindow = yield* DesktopWindow.DesktopWindow;
           const state = yield* DesktopState.DesktopState;
           yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
           // Quitting before creation blocks the window; flip the refs after it exists.
+          yield* Ref.set(state.trayActive, closeToTray);
           yield* Ref.set(state.closeToTray, closeToTray);
           yield* Ref.set(state.quitting, quitting);
 
@@ -984,7 +890,8 @@ describe("DesktopWindow", () => {
           close({ preventDefault });
           yield* Effect.promise(() => Promise.resolve());
 
-          assert.equal(preventDefault.mock.calls.length, expectHidden ? 1 : 0);
+          // Closing without a tray quits through the app's own quit path, unless it already quits.
+          assert.equal(preventDefault.mock.calls.length, quitting || sessionEnding ? 0 : 1);
           assert.equal(fakeWindow.hide.mock.calls.length, expectHidden ? 1 : 0);
         }).pipe(Effect.provide(layer));
       }),
@@ -1009,18 +916,13 @@ describe("DesktopWindow", () => {
           const desktopWindow = yield* DesktopWindow.DesktopWindow;
           const state = yield* DesktopState.DesktopState;
           yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+          yield* Ref.set(state.trayActive, true);
           yield* Ref.set(state.closeToTray, true);
 
           const close = fakeWindow.windowListeners.get("close");
           if (!close) return yield* Effect.die("the close listener was not registered");
           close({ preventDefault: vi.fn() });
           assert.equal(fakeWindow.hide.mock.calls.length, available ? 1 : 0);
-          assert.equal(fakeWindow.close.mock.calls.length, available ? 0 : 1);
-
-          // Electron emits close again for the window.close() above; that one must go through.
-          const preventDefault = vi.fn();
-          close({ preventDefault });
-          assert.equal(preventDefault.mock.calls.length, available ? 1 : 0);
         }).pipe(Effect.provide(layer));
       }),
   );
@@ -1361,6 +1263,8 @@ describe("DesktopWindow", () => {
           return yield* Effect.die("did-create-window listener was not registered");
         }
         didCreateWindow(popout.window, { frameName: "t3-thread-popout:1", options: {} });
+        // It is given the size it asked for as it opens.
+        popout.setBounds.mockClear();
 
         const popoutBeforeInput = popout.webContentsListeners.get("before-input-event");
         if (!popoutBeforeInput) {
@@ -1480,7 +1384,9 @@ describe("DesktopWindow", () => {
           if (!didCreateWindow) {
             return yield* Effect.die("did-create-window listener was not registered");
           }
-          didCreateWindow(popout.window, { frameName: "t3-thread-popout:1" });
+          didCreateWindow(popout.window, { frameName: "t3-thread-popout:1", options: {} });
+          // It is given the size it asked for as it opens.
+          popout.setBounds.mockClear();
 
           const afterRestoreEvent = Effect.callback<void>((resume) => {
             setImmediate(() => resume(Effect.void));

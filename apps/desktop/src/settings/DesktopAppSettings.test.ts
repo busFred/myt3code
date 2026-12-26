@@ -202,7 +202,14 @@ describe("DesktopSettings", () => {
     {
       label: "closeToTray wins over a quit behavior",
       patch: { closeToTray: true, serviceQuitBehavior: "app-only" },
-      expected: "tray",
+      expected: "ask",
+      moves: true,
+    },
+    {
+      label: "the tray choice moves to the client settings",
+      patch: { closeWindowBehavior: "tray" },
+      expected: "ask",
+      moves: true,
     },
     {
       label: "closeToTray false falls through",
@@ -221,7 +228,12 @@ describe("DesktopSettings", () => {
       patch: { closeWindowBehavior: "app-only", closeToTray: true },
       expected: "app-only",
     },
-  ] as const)("migrates close settings: $label", ({ patch, expected }) =>
+  ] as ReadonlyArray<{
+    readonly label: string;
+    readonly patch: Parameters<typeof writeSettingsPatch>[0];
+    readonly expected: DesktopAppSettings.DesktopSettings["closeWindowBehavior"];
+    readonly moves?: boolean;
+  }>)("migrates close settings: $label", ({ patch, expected, moves = false }) =>
     withSettings(
       Effect.gen(function* () {
         const environment = yield* DesktopEnvironment.DesktopEnvironment;
@@ -229,28 +241,15 @@ describe("DesktopSettings", () => {
         const settings = yield* DesktopAppSettings.DesktopAppSettings;
         yield* writeSettingsPatch(patch);
 
-        assert.equal((yield* settings.load).closeWindowBehavior, expected);
+        const loaded = yield* settings.load;
+        assert.equal(loaded.closeWindowBehavior, expected);
+        assert.equal(loaded.movesCloseToTray, moves);
         yield* settings.setLocalEnvironmentEnabled(false);
+        // Another change must not lose a choice that has not been moved yet.
+        assert.equal((yield* settings.load).movesCloseToTray, moves);
         const written = yield* fileSystem.readFileString(environment.desktopSettingsPath);
         assert.notInclude(written, 'closeToTray"');
         assert.notInclude(written, "serviceQuitBehavior");
-      }),
-    ),
-  );
-
-  it.effect("reports the close-to-tray notice as new only once and persists it", () =>
-    withSettings(
-      Effect.gen(function* () {
-        const environment = yield* DesktopEnvironment.DesktopEnvironment;
-        const fileSystem = yield* FileSystem.FileSystem;
-        const settings = yield* DesktopAppSettings.DesktopAppSettings;
-
-        assert.isTrue((yield* settings.markCloseToTrayNoticeShown).changed);
-        assert.isFalse((yield* settings.markCloseToTrayNoticeShown).changed);
-        assert.include(
-          yield* fileSystem.readFileString(environment.desktopSettingsPath),
-          '"closeToTrayNoticeShown":true',
-        );
       }),
     ),
   );
@@ -338,7 +337,7 @@ describe("DesktopSettings", () => {
           closeWindowBehavior: "ask",
           serviceConnectionRemembered: false,
           localEnvironmentEnabled: true,
-          closeToTrayNoticeShown: false,
+          movesCloseToTray: false,
           lastNotifiedUpstreamVersion: null,
           mainWindowBounds: null,
           mainWindowMaximized: false,
@@ -374,7 +373,7 @@ describe("DesktopSettings", () => {
           closeWindowBehavior: "ask",
           serviceConnectionRemembered: false,
           localEnvironmentEnabled: true,
-          closeToTrayNoticeShown: false,
+          movesCloseToTray: false,
           lastNotifiedUpstreamVersion: null,
           mainWindowBounds: null,
           mainWindowMaximized: false,
