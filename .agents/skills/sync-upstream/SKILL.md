@@ -572,7 +572,7 @@ Expect passing tests, one line that asks each updated server for its app, and on
 vp test run apps/server/src/desktopUpdate apps/desktop/src/updates/DesktopServiceAppUpdate.test.ts apps/web/src/saveWork
 vp test run apps/web/src/components/sidebar/updateEverything.logic.test.ts -t 'desktop apps of other machines'
 grep -n 'await updateApp(app, true)' apps/web/src/components/sidebar/useUpdateEverything.ts
-grep -n 'yield\* saveWork.saveAll' apps/desktop/src/updates/DesktopServiceAppUpdate.ts
+grep -n 'yield\* saveWork.saveAll' apps/desktop/src/updates/unattendedInstall.ts
 ```
 
 **Project colors:** no two projects share a color until all 17 are used, and only the icon shows it
@@ -580,7 +580,7 @@ unless the user picks the rows too. Without that, project rows have a plain gray
 neighbors clash. Expect passing tests, `"icon" as const` as the default and one line for the band:
 
 ```bash
-grep -n 'bg-foreground/9' apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
+grep -n 'sessions && SIDEBAR_BAND_TINT_CLASS_NAME' apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
 grep -A2 'projectColorMode:' packages/contracts/src/settings.ts
 vp test run apps/web/src/projectIdentity.test.ts
 ```
