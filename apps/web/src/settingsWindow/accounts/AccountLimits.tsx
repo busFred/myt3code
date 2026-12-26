@@ -1,9 +1,9 @@
-import type { ServerProviderUsageWindow } from "@t3tools/contracts";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
+import { usageAccessReadsSentence } from "@t3tools/client-runtime/state/usage-access";
 import { remainingPercent, usageLimitDisplayPercent } from "@t3tools/shared/usageLimits";
 import { useGT, useMessages } from "gt-react";
 
 import { barColor } from "~/components/usage/UsageLimits";
-import { UsageAccessReads } from "~/components/usage/UsageAccessReads";
 import { PROVIDER_PRESENTATION } from "~/components/usage/usageProviders";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useNowMinute } from "~/hooks/useNowMinute";
@@ -21,6 +21,7 @@ export function AccountLimits({
   readonly open: OpenAccount;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { instance, driver, enabled } = account;
   const limits = enabled ? provider?.usageLimits : undefined;
   const windows = limits?.unavailable ? [] : (limits?.windows ?? []);
@@ -36,7 +37,7 @@ export function AccountLimits({
       {readsUsage ? (
         <Row
           name={gt`Read usage`}
-          help={<UsageAccessReads driver={driver} />}
+          help={usageAccessReadsSentence(driver, m)}
           control={
             <SwitchControl
               checked={instance.usageAccess === "allowed"}

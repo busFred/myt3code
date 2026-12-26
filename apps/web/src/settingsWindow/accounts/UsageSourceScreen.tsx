@@ -1,9 +1,10 @@
-import type { EnvironmentId, SecretReference } from "@t3tools/contracts";
+import { usageSourceId } from "@t3tools/client-runtime/usage-sources";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { SecretReference } from "@t3tools/contracts/secretReference";
 import { parseUrl } from "@t3tools/shared/url";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
-import { sourceIdFromUrl } from "~/components/settings/AddUsageLimitSourceDialog.logic";
 import { SecretSourceInput, useSecretSources } from "~/components/settings/SecretSourceInput";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -40,7 +41,7 @@ export function UsageSourceScreen({ environmentId }: { readonly environmentId: E
     updateSettings(
       {
         usageLimitSources: {
-          [sourceIdFromUrl(url, sources, kind)]: {
+          [usageSourceId(url, sources, kind)]: {
             kind,
             ...(name.trim() ? { label: name.trim() } : {}),
             url,

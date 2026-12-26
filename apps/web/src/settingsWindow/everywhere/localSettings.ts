@@ -1,4 +1,4 @@
-import { DesktopCloseWindowBehaviorSchema } from "@t3tools/contracts";
+import { DesktopCloseWindowBehaviorSchema } from "@t3tools/contracts/ipc";
 import * as Schema from "effect/Schema";
 
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "~/appearanceFonts";
@@ -9,7 +9,12 @@ import {
   readResizeImageAttachments,
   RESIZE_IMAGE_ATTACHMENTS_KEY,
 } from "~/hooks/useResizeImageAttachments";
-import { shareableLocalSettings } from "~/hooks/useSettings";
+import {
+  getClientSettings,
+  persistClientSettingsPatch,
+  shareableLocalSettings,
+  subscribeClientSettings,
+} from "~/hooks/useSettings";
 import { subscribeTheme } from "~/hooks/useTheme";
 import {
   chooseRawAudio,
@@ -35,7 +40,6 @@ interface LocalSetting {
 const storageKey = (key: string) => (listener: () => void) =>
   subscribeLocalStorageKey(key, listener);
 const isCloseWindowBehavior = Schema.is(DesktopCloseWindowBehaviorSchema);
-const never = () => () => {};
 
 const LOCAL_SETTINGS = {
   theme: {
@@ -91,23 +95,38 @@ const LOCAL_SETTINGS = {
     },
     subscribe: storageKey(CLEANUP_KEY),
   },
-  // Kept by the desktop app, which changes it only when asked from here.
+  // One choice over two settings: "tray" is the client's `keepRunningInTray`, and the desktop app
+  // keeps what closing does without it.
   closeWindowBehavior: {
     standard: "ask",
-    read: () =>
-      window.desktopBridge?.setCloseWindowBehavior === undefined
-        ? undefined
-        : (window.desktopBridge.getCloseWindowBehavior?.() ?? "ask"),
+    read: () => {
+      const bridge = window.desktopBridge;
+      if (bridge?.setCloseWindowBehavior === undefined) return undefined;
+      return getClientSettings().keepRunningInTray
+        ? "tray"
+        : (bridge.getCloseWindowBehavior?.() ?? "ask");
+    },
     apply: (value) => {
       const bridge = window.desktopBridge;
-      if (!isCloseWindowBehavior(value) || (value === "tray" && bridge?.supportsTray !== true)) {
-        return;
+      const keepRunningInTray = value === "tray";
+      if (keepRunningInTray ? bridge?.supportsTray !== true : !isCloseWindowBehavior(value)) return;
+      if (getClientSettings().keepRunningInTray !== keepRunningInTray) {
+        void persistClientSettingsPatch({ keepRunningInTray });
       }
+      if (!isCloseWindowBehavior(value)) return;
       void bridge?.setCloseWindowBehavior?.(value).catch((error: unknown) => {
         console.error("Could not change what closing the window does.", error);
       });
     },
-    subscribe: never,
+    subscribe: (listener) => {
+      const stops = [
+        subscribeClientSettings(listener),
+        window.desktopBridge?.onClientSettingsSaved?.(listener),
+      ];
+      return () => {
+        for (const stop of stops) stop?.();
+      };
+    },
   },
 } satisfies Record<string, LocalSetting>;
 

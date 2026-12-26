@@ -1,8 +1,5 @@
-import {
-  PREVIEW_ZOOM_LEVELS,
-  type WorktreeCleanup,
-  type WorktreeCleanupRules,
-} from "@t3tools/contracts";
+import { PREVIEW_ZOOM_LEVELS } from "@t3tools/contracts/preview";
+import type { WorktreeCleanup, WorktreeCleanupRules } from "@t3tools/contracts/settings";
 import {
   MAX_APPEARANCE_CONTRAST,
   MAX_CHAT_LINE_WIDTH,
@@ -14,11 +11,12 @@ import {
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
 } from "@t3tools/contracts/settings";
 import { PREVIEW_VIEWPORT_PRESETS } from "@t3tools/shared/previewViewport";
+import { speechLanguageLabel } from "@t3tools/client-runtime/speech-model-search";
 import { cloudSpeechLanguages } from "@t3tools/shared/speech";
 import type * as Schema from "effect/Schema";
 import { msg, part, plural } from "gt-react";
 
-import { compareLanguageLabels, languageLabel } from "~/components/settings/SpeechLanguageSelect";
+import { compareLanguageLabels } from "~/components/settings/SpeechLanguageSelect";
 import { runtimeModeConfig, runtimeModeOptions } from "~/components/chat/runtimeModeConfig";
 
 import type { SettingId } from "../registry";
@@ -210,7 +208,7 @@ export const ROW_BINDINGS: Readonly<Partial<Record<SettingId, RowBinding>>> = {
       ["auto", msg("Automatic")],
       ...cloudSpeechLanguages.languages
         .toSorted((left, right) => compareLanguageLabels(left, right, "en"))
-        .map((code) => [code, languageLabel(code)] as const),
+        .map((code) => [code, speechLanguageLabel(code, "en")] as const),
     ),
   },
   "default-model": {
@@ -279,7 +277,7 @@ export const ROW_BINDINGS: Readonly<Partial<Record<SettingId, RowBinding>>> = {
   },
   "notify-finished-volume": { setting: "client.notifyFinishedVolume", kind: VOLUME },
 
-  "speech-translate": { setting: "client.speechTranslateToEnglish", kind: SWITCH },
+  "speech-translate-to-english": { setting: "client.speechTranslateToEnglish", kind: SWITCH },
   "speech-streaming": { setting: "client.speechStreaming", kind: SWITCH },
   "speech-correction-word": {
     setting: "client.speechCorrectionWord",
@@ -341,7 +339,7 @@ export const ROW_BINDINGS: Readonly<Partial<Record<SettingId, RowBinding>>> = {
 
   "agent-feedback": {
     setting: "agentFeedback",
-    part: fieldOf("mode", "off"),
+    part: fieldOf("mode", "on-request"),
     kind: choice(
       ["on-request", msg("Only when you ask")],
       ["auto", msg("Automatic")],
@@ -371,7 +369,6 @@ export const ROW_BINDINGS: Readonly<Partial<Record<SettingId, RowBinding>>> = {
     setting: "providerHealthRefreshInterval",
     kind: duration(msg("minutes"), 60_000, 1_440),
   },
-  "mcp-gateway-beta": { setting: "mcpGatewayEnabled", kind: SWITCH },
   "agent-browser-access": { setting: "enableAgentBrowserAccess", kind: SWITCH },
   "browser-auto-show-floating-preview": {
     setting: "client.browserAutoShowFloatingPreview",
@@ -427,7 +424,6 @@ export const ROW_BINDINGS: Readonly<Partial<Record<SettingId, RowBinding>>> = {
   },
   "device-hub": { setting: "enableDeviceSupport", kind: SWITCH },
   "agent-device-access": { setting: "enableAgentDeviceAccess", kind: SWITCH },
-  "simlock-hosts": { setting: "simlockDeviceHostsEnabled", kind: SWITCH },
   "workflows-beta": { setting: "workflowsEnabled", kind: SWITCH },
   "workflow-skipped-runs": {
     setting: "workflowSkippedRunsKept",

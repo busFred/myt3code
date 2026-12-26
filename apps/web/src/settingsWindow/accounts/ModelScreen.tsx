@@ -1,18 +1,18 @@
-import type { EnvironmentId, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
+import {
+  definitionFromDraft,
+  MAX_CUSTOM_MODEL_LENGTH,
+  optionPresets,
+  withNewOption,
+} from "@t3tools/client-runtime/custom-model-editor";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { type CustomModelDefinition, normalizeCustomModelSlug } from "@t3tools/shared/model";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { CustomModelEditor } from "~/components/settings/CustomModelEditor";
-import {
-  definitionFromDraft,
-  DESCRIPTOR_PRESETS_BY_KIND,
-  descriptorFromPreset,
-  resolveDescriptorPreset,
-} from "~/components/settings/customModelEditor.logic";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { MAX_CUSTOM_MODEL_LENGTH } from "~/modelSelection";
 
 import { useSettingsWindowLocation } from "../location";
 import { SelectControl } from "../ui/controls";
@@ -76,7 +76,7 @@ function ModelForm({
             onDraftChange={() => {}}
             onCancel={back}
             onSave={(next) =>
-              void lists.saveCustomModel(scope, next).then((saved) => {
+              lists.saveCustomModel(scope, next).then((saved) => {
                 if (saved) back();
               })
             }
@@ -108,7 +108,7 @@ function NewModel({
   const [levels, setLevels] = useState<"none" | "low-to-high">("none");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const reasoning = DESCRIPTOR_PRESETS_BY_KIND[driver]?.find((preset) =>
+  const reasoning = optionPresets(driver, m).find((preset) =>
     preset.choices?.some((choice) => choice.id === "high"),
   );
 
@@ -127,17 +127,15 @@ function NewModel({
     if (reached.every((machine) => machine.models.some((model) => model.slug === slug))) {
       return setError(gt`This model is already there.`);
     }
-    const descriptor =
+    const draft = { slug, name: shownName, descriptors: [] };
+    const model: CustomModelDefinition = definitionFromDraft(
       levels === "low-to-high" && reasoning
-        ? descriptorFromPreset(resolveDescriptorPreset(reasoning, m))
-        : null;
-    const model: CustomModelDefinition = definitionFromDraft({
-      slug,
-      name: shownName,
-      descriptors: descriptor
-        ? [{ ...descriptor, choices: descriptor.choices.filter(({ id }) => LOW_TO_HIGH.has(id)) }]
-        : [],
-    });
+        ? withNewOption(draft, {
+            ...reasoning,
+            choices: (reasoning.choices ?? []).filter(({ id }) => LOW_TO_HIGH.has(id)),
+          }).draft
+        : draft,
+    );
     setSaving(true);
     const saved = await lists.addCustomModel(scope, model);
     setSaving(false);

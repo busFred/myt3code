@@ -1,26 +1,32 @@
-import { useGT, useMessages } from "gt-react";
-import type { ReactNode } from "react";
-
-import { CodexSetupSection } from "~/components/settings/CodexSetupSection";
-import { readCodexSetupMode } from "~/components/settings/CodexSetupSection.logic";
-import { ProviderAuthenticationSection } from "~/components/settings/ProviderAuthenticationSection";
+import {
+  canManageProviderAccount,
+  readCodexSetupMode,
+  signInKeyText,
+  withProviderEnvironment,
+} from "@t3tools/client-runtime/provider-instance-settings";
 import {
   nextProviderEnvironmentWithFieldSecret,
   nextProviderEnvironmentWithFieldValue,
-  ProviderAuthEmail,
-  ProviderEnvironmentFieldRow,
   providerEnvironmentWithoutNames,
-  readProviderEnvironmentVariable,
-} from "~/components/settings/ProviderInstanceCard";
+} from "@t3tools/client-runtime/provider-environment-variables";
+import { getProviderStatusKey, getProviderSummary } from "@t3tools/client-runtime/provider-status";
+import { useGT, useMessages } from "gt-react";
+import { type ReactNode, useState } from "react";
+
+import { CodexSetupSection } from "~/components/settings/CodexSetupSection";
 import {
-  ProviderSetupSection,
-  readAntigravityAuthMethod,
-} from "~/components/settings/ProviderSetupSection";
+  AccountEmail,
+  ProviderAuthenticationSection,
+} from "~/components/settings/ProviderAuthenticationSection";
+import {
+  ProviderSignInKeyRow,
+  readProviderEnvironmentVariable,
+} from "~/components/settings/ProviderEnvironmentSection";
+import { ProviderSetupSection } from "~/components/settings/ProviderSetupSection";
 import { providerClients } from "~/components/settings/providerDriverMeta";
-import { getProviderStatusKey, getProviderSummary } from "~/components/settings/providerStatus";
 import { useSecretSources } from "~/components/settings/SecretSourceInput";
 
-import { SelectControl, ValueText } from "../ui/controls";
+import { ButtonControl, SelectControl, ValueText } from "../ui/controls";
 import { Row } from "../ui/Row";
 import { Section } from "../ui/Section";
 import { accountName } from "./AccountIcon";
@@ -43,7 +49,6 @@ export function AccountSignIn({
       <ReusedRows>
         {signInFields}
         {open.account.driver === "codex" ? <CodexSignInChoice open={open} /> : null}
-        <KeyRows open={open} />
         <SignIn open={open} />
       </ReusedRows>
     </Section>
@@ -97,47 +102,51 @@ function CodexSignInChoice({ open: { account, locks, save } }: { readonly open: 
   );
 }
 
-/** Keys an agent asks for by name, such as an API key. A saved one is never shown again. */
-function KeyRows({
-  open: { account, environmentId, locks, save },
-}: {
-  readonly open: OpenAccount;
-}) {
-  const { instance, instanceId, driver } = account;
+/** The key an agent takes in place of a sign-in. A saved one is never shown again. */
+function useSignInKey({ account, environmentId, readOnly, locks, save }: OpenAccount) {
+  const m = useMessages();
   const secretSources = useSecretSources(environmentId);
-  const fields = providerClients.get(driver)?.environmentFields ?? [];
-  const saveEnvironment = (environment: NonNullable<typeof instance.environment>) => {
-    const { environment: _replaced, ...rest } = instance;
-    void save(environment.length > 0 ? { ...rest, environment } : rest);
+  const [entering, setEntering] = useState(false);
+  const { instance, driver } = account;
+  const own = providerClients.get(driver)?.signInKey;
+  if (own === undefined) return { signInKey: undefined, keyRow: undefined };
+  const key = signInKeyText(own, m);
+  const variable = readProviderEnvironmentVariable(instance.environment, key.name);
+  const saveEnvironment = (environment: ReturnType<typeof providerEnvironmentWithoutNames>) =>
+    save(withProviderEnvironment(instance, environment));
+  return {
+    signInKey: { ...key, onUse: () => setEntering(true) },
+    keyRow:
+      entering || variable ? (
+        <ProviderSignInKeyRow
+          signInKey={key}
+          variable={variable}
+          managedReason={
+            locks?.wholeEnvironment || locks?.environmentNames.has(key.name)
+              ? locks.reason
+              : undefined
+          }
+          readOnly={readOnly}
+          secretSources={secretSources}
+          environmentId={environmentId}
+          onChange={(value) =>
+            saveEnvironment(nextProviderEnvironmentWithFieldValue(instance.environment, key, value))
+          }
+          onSecretChange={(secret) =>
+            saveEnvironment(
+              nextProviderEnvironmentWithFieldSecret(instance.environment, key, secret),
+            )
+          }
+          onClose={() => {
+            setEntering(false);
+            if (variable === undefined) return;
+            return saveEnvironment(
+              providerEnvironmentWithoutNames(instance.environment, new Set([key.name])),
+            );
+          }}
+        />
+      ) : undefined,
   };
-  return fields.map((field) => (
-    <ProviderEnvironmentFieldRow
-      key={field.name}
-      field={field}
-      variable={readProviderEnvironmentVariable(instance.environment, field.name)}
-      idPrefix={`account-${instanceId}`}
-      environmentId={environmentId}
-      secretSources={secretSources}
-      managedReason={
-        locks?.wholeEnvironment || locks?.environmentNames.has(field.name)
-          ? locks.reason
-          : undefined
-      }
-      onCommit={(changed, value) =>
-        saveEnvironment(nextProviderEnvironmentWithFieldValue(instance.environment, changed, value))
-      }
-      onSecretChange={(changed, secret) =>
-        saveEnvironment(
-          nextProviderEnvironmentWithFieldSecret(instance.environment, changed, secret),
-        )
-      }
-      onRemove={(changed) =>
-        saveEnvironment(
-          providerEnvironmentWithoutNames(instance.environment, new Set([changed.name])),
-        )
-      }
-    />
-  ));
 }
 
 function SignIn({ open }: { readonly open: OpenAccount }) {
@@ -145,7 +154,7 @@ function SignIn({ open }: { readonly open: OpenAccount }) {
   const { account, provider, environmentId, machineLabel, readOnly, save } = open;
   const { instance, instanceId, driver, enabled } = account;
   const target = { environmentId, instanceId, readOnly };
-  const turnOn = () => void save({ ...instance, enabled: true });
+  const { signInKey, keyRow } = useSignInKey(open);
   if (driver === "codex" && readCodexSetupMode(instance.config) === "managed") {
     return (
       <CodexSetupSection
@@ -170,28 +179,25 @@ function SignIn({ open }: { readonly open: OpenAccount }) {
         environmentLabel={machineLabel}
         provider={provider}
         enabled={enabled}
-        onEnable={turnOn}
         displayName={providerClients.get(driver)?.label ?? accountName(account)}
         {...(driver === "antigravity"
           ? {
               managedRuntime: true,
-              authMethod: readAntigravityAuthMethod(instance.config),
               binaryPath: typeof binaryPath === "string" ? binaryPath.trim() : "",
             }
-          : {})}
+          : { signInKey, keyRow })}
       />
     );
   }
-  if (
-    provider &&
-    (provider.setup?.canAuthenticate || (driver === "acpRegistry" && provider.installed))
-  ) {
+  if (keyRow) return keyRow;
+  if (provider && canManageProviderAccount(provider)) {
     return (
       <ProviderAuthenticationSection
         key={`${environmentId}:${instanceId}`}
         {...target}
         environmentLabel={machineLabel}
         provider={provider}
+        signInKey={signInKey}
       />
     );
   }
@@ -202,22 +208,29 @@ function SignIn({ open }: { readonly open: OpenAccount }) {
       help={
         driver === "muse"
           ? gt`Done in a terminal on that machine, with: muse login`
-          : gt`Done with the agent's own command on that machine.`
+          : (signInKey?.choice ?? gt`Done with the agent's own command on that machine.`)
       }
       control={
-        <ValueText>
-          {status === "authenticated" ? (
-            email ? (
-              <ProviderAuthEmail email={email} />
+        <>
+          <ValueText>
+            {status === "authenticated" ? (
+              email ? (
+                <AccountEmail email={email} />
+              ) : (
+                gt`Signed in`
+              )
+            ) : status === "unauthenticated" ? (
+              gt`Signed out`
             ) : (
-              gt`Signed in`
-            )
-          ) : status === "unauthenticated" ? (
-            gt`Signed out`
-          ) : (
-            gt`Not checked`
-          )}
-        </ValueText>
+              gt`Not checked`
+            )}
+          </ValueText>
+          {signInKey ? (
+            <ButtonControl disabled={readOnly} onClick={signInKey.onUse}>
+              {signInKey.action}
+            </ButtonControl>
+          ) : null}
+        </>
       }
     />
   );

@@ -1,5 +1,5 @@
 import { type Msg, msg, useMessages } from "gt-react";
-import type { ReactNode } from "react";
+import { Children, cloneElement, isValidElement, type ReactNode } from "react";
 
 import {
   SettingsEditorCategory,
@@ -23,25 +23,38 @@ export function ReusedRows({ children }: { readonly children: ReactNode }) {
  * A title that is not here, also after upstream renames one, keeps its own text.
  */
 const PLAIN_WORDS: ReadonlyMap<
-  ReactNode,
-  { readonly name: Msg | string; readonly help?: Msg | string }
+  string,
+  { readonly name: Msg | string; readonly help: Msg | string }
 > = new Map([
-  ["Installation", { name: msg("Installation") }],
-  ["Binary path", { name: msg("Program file"), help: msg("T3 Code takes care of it.") }],
+  ["Command", { name: msg("Program file"), help: msg("T3 Code takes care of it.") }],
+  ["Config folder", { name: msg("Settings folder"), help: msg("Shared by your Codex accounts.") }],
   [
-    "CODEX_HOME path",
-    { name: msg("Settings folder"), help: msg("Shared by your Codex accounts.") },
-  ],
-  [
-    "Shadow home path",
+    "Account folder",
     {
       name: msg("Separate sign-in folder"),
       help: msg("Keeps a second account apart, but shares the rest."),
     },
   ],
   ["Arguments", { name: msg("Options"), help: msg("One per row, in this order.") }],
-  ["Variables", { name: msg("Your variables"), help: msg("Such as a key or an address.") }],
+  [
+    "Environment variables",
+    { name: msg("Your variables"), help: msg("Such as a key or an address.") },
+  ],
 ]);
+
+/** The text of a title, also of one with a saved mark behind it. */
+function titleText(title: ReactNode): string | undefined {
+  if (typeof title === "string") return title;
+  if (!isValidElement<{ readonly children?: ReactNode }>(title)) return undefined;
+  return titleText(Children.toArray(title.props.children)[0]);
+}
+
+/** The title with its text replaced, and what else it holds left as it is. */
+function withTitleText(title: ReactNode, text: string): ReactNode {
+  if (!isValidElement<{ readonly children?: ReactNode }>(title)) return text;
+  const [first, ...rest] = Children.toArray(title.props.children);
+  return cloneElement(title, undefined, withTitleText(first, text), ...rest);
+}
 
 function ReusedRow({
   title: ownTitle,
@@ -52,9 +65,9 @@ function ReusedRow({
   children,
 }: SettingsRowParts) {
   const m = useMessages();
-  const words = PLAIN_WORDS.get(ownTitle);
-  const title = words ? m(words.name) : ownTitle;
-  const description = words ? words.help && m(words.help) : ownDescription;
+  const words = PLAIN_WORDS.get(titleText(ownTitle) ?? "");
+  const title = words ? withTitleText(ownTitle, m(words.name)) : ownTitle;
+  const description = words ? m(words.help) : ownDescription;
   return (
     // Reused controls size themselves by the width of this container.
     <div className="@container/settings-row">

@@ -13,6 +13,10 @@ export const DROPPED_SETTINGS: Readonly<Record<string, string>> = {
   "thread-popout-windows": "The VS Code-like layout always has it.",
   "update-track": "This version has no nightly track.",
   archive: "Opens in the main window.",
+  "all-clients": "My machines lists every device with access.",
+  "file-link-open-target": "The VS Code-like layout always opens a tab.",
+  "keep-running-in-tray": 'It is "Keep running" of "Closing the main window".',
+  "notifications-only-when-needed": "A finished session has an alert and a sound of its own.",
   "control:pairing-link-choices":
     "Rights, name, end date and address of a pairing link, and cancelling one: `t3 pair`. Left out, the owner's decision 2026-12-24.",
   "control:sign-in-renewal":

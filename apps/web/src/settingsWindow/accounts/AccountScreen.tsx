@@ -1,23 +1,24 @@
-import { type EnvironmentId, type ProviderInstanceId } from "@t3tools/contracts";
+import { readCodexSetupMode } from "@t3tools/client-runtime/provider-instance-settings";
+import { type ProviderSettingsFieldModel } from "@t3tools/client-runtime/provider-settings-form";
+import {
+  getProviderReinstallCommand,
+  getProviderVersionAdvisoryPresentation,
+} from "@t3tools/client-runtime/provider-update";
+import {
+  getProviderVersionLabel,
+  providerAuthLabel,
+} from "@t3tools/client-runtime/provider-status";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { EVERYWHERE } from "@t3tools/shared/everywhereSettings";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { AcpSessionManagementSection } from "~/components/settings/AcpSessionManagementSection";
 import { CodexManagedRuntimeFields } from "~/components/settings/CodexSetupSection";
-import { readCodexSetupMode } from "~/components/settings/CodexSetupSection.logic";
 import { ProviderAccentColorPicker } from "~/components/settings/ProviderAccentColorPicker";
-import {
-  ProviderSettingsForm,
-  type ProviderSettingsFieldModel,
-} from "~/components/settings/ProviderSettingsForm";
+import { ProviderSettingsForm } from "~/components/settings/ProviderSettingsForm";
 import { providerClients } from "~/components/settings/providerDriverMeta";
-import {
-  getProviderReinstallCommand,
-  getProviderVersionAdvisoryPresentation,
-  getProviderVersionLabel,
-  providerAuthLabel,
-} from "~/components/settings/providerStatus";
 import { ensureLocalApi } from "~/localApi";
 import { normalizeProviderAccentColor } from "~/providerInstances";
 import { useProjects } from "~/state/entities";
@@ -77,7 +78,7 @@ export function AccountScreen({
   const open: OpenAccount = { ...opened, account, environmentId };
   const plan =
     open.provider?.auth.status === "authenticated"
-      ? providerAuthLabel(open.provider.auth, m)
+      ? providerAuthLabel(open.provider, m)
       : undefined;
   const place = plan
     ? gt`On ${{ machine: machineLabel }} · ${{ plan }}`
@@ -186,7 +187,6 @@ function ConfigFields({
       definition={definition}
       value={instance.config}
       idPrefix={`account-${instanceId}`}
-      variant="settings"
       environmentId={environmentId}
       managed={locks && { keys: locks.configKeys, reason: locks.reason }}
       adaptField={adaptField}
@@ -338,7 +338,10 @@ function Version({
     m,
   );
   const reinstall =
-    account.enabled && advice === null && getProviderReinstallCommand(provider) !== null;
+    account.enabled &&
+    advice === null &&
+    provider !== undefined &&
+    getProviderReinstallCommand(provider) !== null;
   const canUpdate =
     account.enabled &&
     (reinstall ||

@@ -1,8 +1,8 @@
 import {
   isProviderCheckoutInvestigationCapable,
-  ModelSelection,
   type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import * as Schema from "effect/Schema";
@@ -44,6 +44,13 @@ function providersFor(use: ModelUse, providers: ReadonlyArray<ServerProvider>) {
   return use === "guide" ? writers.filter(isProviderCheckoutInvestigationCapable) : writers;
 }
 
+/** What a model must be able to do is the same for every setting of its use. */
+const MODEL_SETTING = {
+  agent: "defaultModelSelection",
+  text: "textGenerationModelSelection",
+  guide: "reviewGuideModelSelection",
+} as const satisfies Record<ModelUse, string>;
+
 function ModelControl({
   use,
   value,
@@ -75,12 +82,7 @@ function ModelControl({
     use === "text" ? writers.entries : providerInstanceEntriesFor(providers, settings, null);
   const optionsOf =
     use === "agent" ? getCustomModelOptionsByInstance : getTextGenerationModelOptionsByInstance;
-  const disabledReason = useScopedModelDisabledReason(
-    settings,
-    entries,
-    use !== "agent",
-    use === "guide",
-  );
+  const disabledReason = useScopedModelDisabledReason(MODEL_SETTING[use], settings, entries);
   const entry = entries.find((candidate) => candidate.instanceId === value.instanceId);
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">

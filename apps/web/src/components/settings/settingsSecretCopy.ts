@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ServerSettings } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import { msg } from "gt-react";
 
 import { mSource as m } from "gt-react";
@@ -46,14 +47,6 @@ export function useSecretCopyCandidates(
   return candidates.length > 0 ? candidates : undefined;
 }
 
-/** Whether a handler may offer to send keys from `sourceEnvironmentId` right now. */
-export function readSecretCopyAvailable(sourceEnvironmentId: EnvironmentId): boolean {
-  return (
-    appAtomRegistry.get(peerLinkEnvironment.copySecret.permissionAtom(sourceEnvironmentId)) &&
-    canSendSecrets(readEnvironment(sourceEnvironmentId)?.serverConfig ?? null)
-  );
-}
-
 const uniqueLabels = (labels: ReadonlyArray<string>) => [...new Set(labels)];
 
 /** Every machine once, by id, so two machines with the same name both show. */
@@ -63,7 +56,7 @@ const dialogTargets = (targets: ReadonlyArray<SecretCopyTarget>) =>
   );
 
 /** Sends each key to each machine, one request per pair. The answers carry no value. */
-export async function sendSecretCopies(
+async function sendSecretCopies(
   sourceEnvironmentId: EnvironmentId,
   pairs: ReadonlyArray<{ readonly target: SecretCopyTarget; readonly item: SecretCopyItem }>,
   replace: boolean,
@@ -96,7 +89,7 @@ export async function sendSecretCopies(
  * Tells the user what happened to each key. `extraLines` are other things that did not copy in the
  * same action, so one toast covers it. A machine that holds its own key gets a Replace button.
  */
-export function showSecretCopyResult(
+function showSecretCopyResult(
   sourceEnvironmentId: EnvironmentId,
   outcomes: ReadonlyArray<SecretCopyOutcome>,
   extra?: { readonly lines: ReadonlyArray<string>; readonly type: "warning" | "error" },

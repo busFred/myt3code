@@ -1,17 +1,14 @@
+import { providerModelsForDisplay } from "@t3tools/client-runtime/provider-models";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
-import type {
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ServerProvider,
-  ServerSettings,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import { isAccountAlwaysThere } from "@t3tools/shared/everywhereAccounts";
 import { readCustomModelEntries } from "@t3tools/shared/model";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 
-import { deriveProviderModelsForDisplay } from "../../components/settings/ProviderInstanceCard";
 import type { EnvironmentPresentation } from "../../state/environments";
 import type { EverywhereMachine } from "../everywhere/scopes";
 import type { SavedAccountMachine } from "./accountLists";
@@ -54,13 +51,12 @@ export function accountMachines(
       ?.find((provider) => provider.instanceId === instanceId && provider.driver === driver);
     const instance = settings.providerInstances[instanceId];
     if (instance === undefined ? live === undefined : instance.driver !== driver) return [];
-    const models = deriveProviderModelsForDisplay({
-      liveModels: live?.models,
-      customModels:
-        driver === "antigravity"
-          ? []
-          : readCustomModelEntries(accountConfig(instance ?? { driver }).customModels),
-    });
+    const models = providerModelsForDisplay(
+      live?.models,
+      driver === "antigravity"
+        ? []
+        : readCustomModelEntries(accountConfig(instance ?? { driver }).customModels),
+    );
     return [
       {
         ...machine,

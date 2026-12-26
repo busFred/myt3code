@@ -93,6 +93,18 @@ export const ADVANCED_GROUP = {
             },
           ],
         },
+        {
+          id: "diagnostics-telemetry",
+          name: msg("Usage data"),
+          list: true,
+          settings: [
+            {
+              id: "telemetry",
+              name: msg("Telemetry"),
+              help: msg("What T3 Code sends to its makers."),
+            },
+          ],
+        },
       ],
     },
   ],

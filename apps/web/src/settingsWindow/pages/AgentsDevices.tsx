@@ -57,7 +57,6 @@ export default function AgentsDevices() {
             </ButtonControl>
           }
         />
-        <EverywhereRow id="simlock-hosts" />
       </Section>
     </Page>
   );

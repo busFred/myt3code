@@ -1,10 +1,9 @@
-import type { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
+import { providerEnvironmentWithoutNames } from "@t3tools/client-runtime/provider-environment-variables";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { useGT } from "gt-react";
 
-import {
-  ProviderEnvironmentSection,
-  providerEnvironmentWithoutNames,
-} from "~/components/settings/ProviderInstanceCard";
+import { ProviderEnvironmentSection } from "~/components/settings/ProviderEnvironmentSection";
 import { providerClients } from "~/components/settings/providerDriverMeta";
 import { useSecretSources } from "~/components/settings/SecretSourceInput";
 
@@ -25,10 +24,9 @@ export function VariablesScreen({
   const { account, readOnly, locks, save } = useAccount(environmentId, id as ProviderInstanceId);
   const secretSources = useSecretSources(environmentId);
   const instance = account?.instance;
-  // Keys with a row of their own on the account's screen stay there.
-  const placed = new Set(
-    (providerClients.get(account?.driver)?.environmentFields ?? []).map((field) => field.name),
-  );
+  // The key an agent signs in with has a row of its own on the account's screen.
+  const signInKey = providerClients.get(account?.driver)?.signInKey;
+  const placed = new Set(signInKey ? [signInKey.name] : []);
   return (
     <SubScreen
       title={gt`Variables`}
@@ -55,7 +53,7 @@ export function VariablesScreen({
                   ...current.filter((variable) => placed.has(variable.name)),
                   ...variables.filter((variable) => variable.name.trim() !== ""),
                 ];
-                void save(environment.length > 0 ? { ...rest, environment } : rest);
+                return save(environment.length > 0 ? { ...rest, environment } : rest);
               }}
             />
           </ReusedRows>

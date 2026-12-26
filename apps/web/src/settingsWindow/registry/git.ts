@@ -210,9 +210,10 @@ export const GIT_GROUP = {
             {
               id: "worktree-fast-checkout",
               name: msg("Fast checkout"),
-              help: msg("Copies files in an instant where the disk can."),
+              help: msg(
+                "Prepares the worktree while you type. On a Mac, copies the files instantly.",
+              ),
               differs: "machine",
-              only: "mac",
             },
           ],
         },

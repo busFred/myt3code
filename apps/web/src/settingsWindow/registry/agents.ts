@@ -142,18 +142,6 @@ export const AGENTS_GROUP = {
             },
           ],
         },
-        {
-          id: "tools-sign-in",
-          name: msg("Sign-in"),
-          settings: [
-            {
-              id: "mcp-gateway-beta",
-              name: msg("Sign in through T3 Code"),
-              help: msg("Keeps sign-ins out of the agents' own files. Beta."),
-              differs: "machine",
-            },
-          ],
-        },
       ],
     },
     {
@@ -272,12 +260,6 @@ export const AGENTS_GROUP = {
               id: "device-sources",
               name: msg("Other sources"),
               help: msg("Remote Macs and services."),
-            },
-            {
-              id: "simlock-hosts",
-              name: msg("Simlock hosts"),
-              help: msg("Rent simulators from your own hosts. Early test."),
-              differs: "machine",
             },
           ],
         },

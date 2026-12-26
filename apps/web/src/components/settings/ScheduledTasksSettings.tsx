@@ -1,4 +1,3 @@
-import { useSettingsEditor } from "./SettingsEditorContext";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
@@ -14,7 +13,6 @@ import {
   Clock3Icon,
   CopyIcon,
   FlaskConicalIcon,
-  GlobeIcon,
   InboxIcon,
   MessageSquareIcon,
   MoreHorizontalIcon,
@@ -24,6 +22,7 @@ import {
   GitBranchIcon,
   PlusIcon,
   Trash2Icon,
+  GlobeIcon,
 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -93,18 +92,22 @@ import {
   part,
   type Msg,
 } from "gt-react";
-
+import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
+import { scopeThreadRef, scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { resolvePastedPath } from "@t3tools/shared/path";
+import { markdownProseDirection, textDirection } from "~/textDirection";
+import { useManagedPolicy } from "~/state/managedPolicy";
+import { readEnvironmentScope } from "~/state/session";
+import { createModelSelection } from "@t3tools/shared/model";
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { usePrimaryCloudLinkState } from "../../cloud/cloudLinkState";
 import { requestConfirmDialog } from "../../confirmDialog";
-import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
-import { Link, useNavigate } from "@tanstack/react-router";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { ScheduledRelativeLabel } from "./ScheduledRelativeLabel";
-import { SettingsDetailLine, SettingsListRow } from "./SettingsListRow";
-import { formatDateTimeTimestamp } from "../../timestampFormat";
 import {
   useEnvironment,
   useEnvironmentHttpBaseUrl,
@@ -112,10 +115,10 @@ import {
 } from "../../state/environments";
 import {
   useDestinationThreadShells,
-  useProject,
   useProjects,
   useQuietThreadShellSelector,
   useThreadModelSelection,
+  useProject,
 } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { linkedThreadRouteParams } from "../../linkedThreadSurface";
@@ -131,11 +134,7 @@ import { WorktreeBaseBranchPicker } from "../WorktreeBaseBranchPicker";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PageEmptyState, PageEmptyTile, PageEmptyTiles } from "../PageEmptyState";
 import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionStatusDot";
-import { resolvePastedPath } from "@t3tools/shared/path";
-import { markdownProseDirection, textDirection } from "~/textDirection";
-import { useManagedPolicy } from "~/state/managedPolicy";
 import { ManagedNotice } from "../ManagedPolicy";
-import { readEnvironmentScope } from "~/state/session";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { EnvironmentRow, useEnvironmentTransportLabel } from "./EnvironmentRow";
 import { SettingsGroup } from "./SettingsGroup";
@@ -164,7 +163,6 @@ import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyMedia } from "..
 import { Skeleton } from "../ui/skeleton";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
-import { createModelSelection } from "@t3tools/shared/model";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -187,14 +185,13 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
-import { TimeInput } from "../ui/time-input";
 import {
   Select,
-  SelectButton,
   SelectItem,
   SelectPopup,
   SelectTrigger,
   SelectValue,
+  SelectButton,
 } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
@@ -207,6 +204,10 @@ import {
   SETTINGS_PICKER_TRIGGER_CLASSNAME,
 } from "./settingsLayout";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useSettingsEditor } from "./SettingsEditorContext";
+import { SettingsDetailLine, SettingsListRow } from "./SettingsListRow";
+import { formatDateTimeTimestamp } from "../../timestampFormat";
+import { TimeInput } from "../ui/time-input";
 
 const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
 const WEEKDAY_SHORT = [
@@ -1235,6 +1236,11 @@ function ScheduledTaskDestinationSummary({
           </>
         ) : null}
       </SettingsDetailLine>
+      {task.createdFrom && task.createdFrom.threadId !== task.threadId ? (
+        <SettingsDetailLine label={gt`Scheduled by`}>
+          <ScheduledTaskThreadLink environmentId={environmentId} reference={task.createdFrom} />
+        </SettingsDetailLine>
+      ) : null}
       {task.threadId === null || mode === "new_thread" ? (
         <>
           <SettingsDetailLine label={gt`Workspace`}>
@@ -1262,7 +1268,7 @@ function ScheduledTaskThreadLink({
 }) {
   const gt = useGT();
   const ref = threadReferenceRef(reference, environmentId);
-  const title = useThreadTitle(ref, environmentId) || reference.title?.trim() || gt`Open thread`;
+  const title = useThreadTitle(ref, environmentId) || reference.title?.trim() || gt`Open session`;
   const open = useLinkedThreadOpen(environmentId, ref.environmentId);
   const linkProps = {
     className: "max-w-64 truncate underline underline-offset-2 hover:text-foreground",

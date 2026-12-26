@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   linkBackBlockLabel,
   linkBatchFailureLabel,
@@ -20,27 +20,17 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { peerLinkHealth, type PeerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
-import { carriesCredentialsSafely } from "@t3tools/shared/hostClassification";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import { useNavigate } from "@tanstack/react-router";
-import { Link2Icon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { getMessages, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { textDirection } from "../../textDirection";
 
 import { requestConfirmDialog } from "~/confirmDialog";
-import { addEnvironmentPrefillAtom } from "~/state/linkedThreadView";
-import { connectLinkedMachine, forgetRemovedEnvironment } from "../LinkedEnvironmentAutoAdd";
-import {
-  autoLinkSourceAtom,
-  skipPairedMachine,
-  useLinkPairedMachines,
-} from "~/state/pairedMachineLinks";
 import { useEnvironment } from "~/state/environments";
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
-import { inviteDesktopAppTo } from "~/state/peerLinkSessions";
 import {
   peerLinkEnvironment,
   useLinkableMachines,
@@ -50,20 +40,13 @@ import {
 import { useEnvironments } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import {
-  updateClientSettings,
-  useClientSettings,
-  useClientSettingsHydrated,
-} from "~/hooks/useSettings";
-import { Switch } from "../ui/switch";
-import {
   useEnvironmentScope,
   useEnvironmentScopeDenied,
   usePreparedConnection,
 } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { accessConfig } from "../auth/ConnectAgentSurface";
-import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
-import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { ConnectionStatusDot } from "../ConnectionStatusDot";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import {
@@ -79,12 +62,10 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { stackedThreadToast, toastManager } from "../ui/toast";
-import { SettingsListRow } from "./SettingsListRow";
+import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
 import { LinkAccessPicker } from "./LinkAccessPicker";
-import { LinkExpiryMenu, LinkExpiryPicker } from "./LinkExpiryMenu";
 import { LinkAddressWarning, LinkMachineSelect, LinkPairingWait } from "./LinkMachineSelect";
 import { LinkSeveralEnvironmentsAction } from "./LinkSeveralEnvironments";
-import { defaultLinkLifetimeId, linkLifetime, type RenewLifetimeId } from "./sessionLifetime.logic";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 
@@ -209,80 +190,48 @@ function LinkedEnvironmentRow({
   const health = peerLinkHealth(link, DateTime.makeUnsafe(nowMinute));
   const canUnlink = useAtomValue(peerLinkEnvironment.unlink.permissionAtom(environmentId));
   const { busy, forget } = useForgetPeerLink(environmentId, link);
-  const status = peerLinkStatusText(health, gt, isNeverExpiring(link.expiresAt));
-  const connect = useConnectLinkedMachine(environmentId, link);
-  const [addressesOpen, setAddressesOpen] = useState(false);
-  const access = m(accessConfig[link.access].label);
-  const tone =
-    health.kind === "expired" || health.kind === "failing"
-      ? "error"
-      : health.kind === "reachable" && health.expiresInDays !== null
-        ? "warning"
-        : "muted";
-  const subtitle = tone === "muted" ? `${access} · ${status}` : `${status} · ${access}`;
+  const status = peerLinkStatusText(health, gt);
   return (
-    <SettingsListRow
-      icon={<EnvironmentMachineIcon aria-hidden kind={connect.machineKind} className="size-4" />}
-      label={link.label}
-      subtitle={subtitle}
-      tone={tone}
-    >
-      {link.urls.length > 0 ? (
-        <Popover open={addressesOpen} onOpenChange={setAddressesOpen}>
-          <PopoverTrigger
-            openOnHover
-            delay={150}
-            closeDelay={100}
-            onFocus={(event) => {
-              if (event.currentTarget.matches(":focus-visible")) setAddressesOpen(true);
-            }}
-            render={<Button size="icon-xs" variant="ghost-muted" aria-label={gt`Addresses`} />}
-          >
-            <Link2Icon aria-hidden />
-          </PopoverTrigger>
-          <PopoverPopup
-            align="end"
-            padding="compact"
-            width="sm"
-            initialFocus={false}
-            finalFocus={false}
-            aria-label={gt`Addresses`}
-          >
-            <div className="space-y-1 text-xs [overflow-wrap:anywhere]">
-              <p>{subtitle}</p>
-              {link.urls.map((url) => (
-                <p key={url} className="font-mono select-text">
-                  {url}
-                </p>
-              ))}
-            </div>
-          </PopoverPopup>
-        </Popover>
-      ) : null}
-      {connect.shown ? (
-        <Button
-          size="xs"
-          variant="outline"
-          disabled={connect.busy}
-          onClick={() => void connect.run()}
-        >
-          {connect.busy ? gt`Connecting…` : gt`Connect`}
-        </Button>
-      ) : null}
-      {canUnlink ? (
-        <>
-          <LinkExpiryMenu environmentId={environmentId} link={link} disabled={busy} />
-          <Button
-            size="xs"
-            variant="ghost-destructive"
-            disabled={busy}
-            onClick={() => void forget()}
-          >
-            {busy ? gt`Forgetting…` : gt`Forget`}
-          </Button>
-        </>
-      ) : null}
-    </SettingsListRow>
+    <div className={ITEM_ROW_CLASSNAME}>
+      <div className={ITEM_ROW_INNER_CLASSNAME}>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex min-h-5 items-center gap-1.5">
+            <ConnectionStatusDot
+              tooltipText={status}
+              dotClassName={
+                health.kind === "reachable"
+                  ? health.expiresInDays === null
+                    ? "bg-success"
+                    : "bg-warning"
+                  : health.kind === "expired" || health.kind === "failing"
+                    ? "bg-destructive"
+                    : "bg-muted-foreground/30"
+              }
+              pingClassName={null}
+            />
+            <h3 className="text-sm font-medium text-foreground" dir={textDirection(link.label)}>
+              {link.label}
+            </h3>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {m(accessConfig[link.access].label)} · {status}
+          </p>
+          <p className="truncate text-xs text-muted-foreground/80">{link.urls.join(", ")}</p>
+        </div>
+        {canUnlink ? (
+          <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">
+            <Button
+              size="xs"
+              variant="destructive-outline"
+              disabled={busy}
+              onClick={() => void forget()}
+            >
+              {busy ? gt`Forgetting…` : gt`Forget`}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -328,8 +277,6 @@ export interface LinkEnvironmentPrefill {
     readonly environmentId: EnvironmentId;
     readonly label: string;
   };
-  /** The picked machine already links here: this link is the way back. */
-  readonly linkingBack?: true;
 }
 
 /**
@@ -403,18 +350,6 @@ export function LinkEnvironmentDialog({
   // Machines that would not give a code through a link, so the dialog asks for one instead.
   const [throughFailed, setThroughFailed] = useState<ReadonlySet<EnvironmentId>>(new Set());
   const [alsoLinkBack, setAlsoLinkBack] = useState(false);
-  const [alsoInvite, setAlsoInvite] = useState(false);
-  // Machines whose server kept the default lifetime for a code minted in this submit.
-  const dropped = useRef(new Set<EnvironmentId>());
-  const onLifetimeDropped = (id: EnvironmentId) => {
-    dropped.current.add(id);
-  };
-  // Null until picked: a link being made again starts at how long it lasts now.
-  const [lifetimeChoice, setLifetimeChoice] = useState<RenewLifetimeId | null>(null);
-  const nowMinute = useNowMinute();
-  const sourceLinks = useEnvironmentQuery(
-    open ? peerLinkEnvironment.list({ environmentId, input: {} }) : null,
-  );
   const selected = choice ?? (machines.length === 0 ? ANOTHER_ADDRESS : null);
   // Only for the machine the dialog opened for: another choice or address is another machine.
   const prefilledAddress =
@@ -476,59 +411,11 @@ export function LinkEnvironmentDialog({
       : null;
   const linkBack = useLinkBackOffers(environmentId, targetId === null ? [] : [targetId], open);
   const backOffer = linkBack.offerFor(targetId);
-  // A pasted code carries its own lifetime, and a code got through a link carries none. Until
-  // the source's links are read, a link it holds there may never expire: no default yet.
-  const existing =
-    sourceLinks.data === null
-      ? undefined
-      : (sourceLinks.data.links.find(
-          (entry) => entry.environmentId === targetId && entry.status !== "expired",
-        ) ?? null);
-  const lifetimeId =
-    lifetimeChoice ??
-    defaultLinkLifetimeId(
-      existing === undefined || existing === null
-        ? existing
-        : DateTime.toEpochMillis(existing.expiresAt),
-      DateTime.toEpochMillis(DateTime.makeUnsafe(nowMinute)),
-    );
-  const lifetime = canMint && lifetimeId !== null ? linkLifetime(lifetimeId) : undefined;
-  const sourceWritable = useEnvironmentScope(environmentId, AuthAccessWriteScope);
-  const sourceConnection = usePreparedConnection(environmentId);
-  const reverse = linkBack.reverseFor(targetId);
-  const linkingBack = prefill?.linkingBack === true && selected === prefill.choice;
-  // An app's code gives full use of the machine it joins, so it pairs only with a full-access
-  // link from the app's machine to that one: in a link back, this link; otherwise the way back.
-  const invite =
-    machine === null || source === null || access !== "full-access" || !sourceWritable || !mayMint
-      ? null
-      : linkingBack
-        ? {
-            host: {
-              environmentId: machine.environmentId,
-              label: machine.label,
-              urls: machine.urls,
-            },
-            app: { environmentId, label: source.label },
-            connection: sourceConnection,
-          }
-        : linkBack.source !== null &&
-            ((alsoLinkBack && backOffer.kind === "offered") || reverse?.access === "full-access")
-          ? {
-              host: { environmentId, label: source.label, urls: linkBack.source.urls },
-              app: { environmentId: machine.environmentId, label: machine.label },
-              connection: prepared,
-            }
-          : null;
-  // The code travels to the app's machine over this app's connection there.
-  const inviteSendable =
-    invite !== null &&
-    carriesCredentialsSafely(Option.getOrNull(invite.connection)?.httpBaseUrl ?? "");
   const ready =
     through !== null ||
     (selected !== null &&
       (!needsAddress || address.trim().length > 0) &&
-      (canMint ? lifetimeId !== null : pairingCode.trim().length > 0));
+      (canMint || pairingCode.trim().length > 0));
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) {
@@ -540,8 +427,6 @@ export function LinkEnvironmentDialog({
       setMintFailed(new Set());
       setThroughFailed(new Set());
       setAlsoLinkBack(false);
-      setAlsoInvite(false);
-      setLifetimeChoice(null);
     }
   };
   // Settles to what to link with, or null after reporting why the linked machine gave no code.
@@ -577,7 +462,7 @@ export function LinkEnvironmentDialog({
   // Settles to the code to link with, or null after reporting why there is none.
   const resolvePairingCode = async () => {
     if (!canMint || targetId === null) return pairingCode.trim();
-    const minted = await mintPairingCodeOn(targetId, access, lifetime, onLifetimeDropped);
+    const minted = await mintPairingCodeOn(targetId, access);
     if (Result.isSuccess(minted)) return minted.success;
     setMintFailed((failed) => new Set(failed).add(targetId));
     failureToast(gt`Could not link the environment`, linkRequestFailureMessage(minted.failure, m));
@@ -593,7 +478,6 @@ export function LinkEnvironmentDialog({
     if (inFlight.current || !ready || url === undefined) return;
     inFlight.current = true;
     setBusy(true);
-    dropped.current.clear();
     const throughInput =
       through === null
         ? null
@@ -640,29 +524,13 @@ export function LinkEnvironmentDialog({
         ? await linkWithMintedCode({
             machine: linkBack.source,
             access,
-            mint: (id, level) => mintPairingCodeOn(id, level, lifetime, onLifetimeDropped),
+            mint: mintPairingCodeOn,
             link: async (input) => {
               const reverse = await linkOnTarget({ environmentId: targetId, input });
               return reverse._tag === "Success"
                 ? Result.succeed(reverse.value)
                 : Result.fail(squashAtomCommandFailure(reverse));
             },
-          })
-        : null;
-    const invited =
-      result?._tag === "Success" &&
-      alsoInvite &&
-      invite !== null &&
-      inviteSendable &&
-      result.value.environmentId === machine?.environmentId &&
-      (linkingBack || back?.kind === "linked" || reverse?.access === "full-access")
-        ? await inviteDesktopAppTo({
-            host: invite.host,
-            app: invite.app,
-            appLinkAccess:
-              linkingBack || back?.kind === "linked" ? access : (reverse?.access ?? access),
-            lifetime,
-            codeLabel: gt`App for ${{ label: invite.app.label }}`,
           })
         : null;
     inFlight.current = false;
@@ -682,36 +550,6 @@ export function LinkEnvironmentDialog({
           gt`Could not link ${{ target: names.target }} back to ${{ source: names.source }}`,
           back.detail ?? linkBatchFailureLabel(back.failure, await getMessages()),
         );
-      }
-      const inviteNames = {
-        source: invite?.host.label ?? "",
-        target: invite?.app.label ?? "",
-      };
-      if (invited?.kind === "invited") {
-        toastManager.add({
-          type: "success",
-          title: gt`Invited the desktop app on ${{ target: inviteNames.target }} to connect to ${{ source: inviteNames.source }}`,
-        });
-      } else if (invited !== null) {
-        failureToast(
-          gt`Could not invite the desktop app on ${{ target: inviteNames.target }}`,
-          invited.kind === "skipped"
-            ? invited.reason === "not_full_access"
-              ? gt`Only with full access`
-              : gt`Needs an https or Tailscale address`
-            : invited.failure === "unsupported"
-              ? gt`That machine runs an older T3 Code`
-              : invited.failure === "no_code"
-                ? linkBatchFailureLabel("no_code", m)
-                : gt`Check that this app is signed in there with access management.`,
-        );
-      }
-      for (const id of dropped.current) {
-        toastManager.add({
-          type: "warning",
-          title: gt`${{ host: (id === environmentId ? source?.label : machine?.label) ?? "" }} runs an older T3 Code`,
-          description: gt`It ignored the expiry, so the link lasts the default 30 days.`,
-        });
       }
       handleOpenChange(false);
     } else if (!isAtomCommandInterrupted(result)) {
@@ -767,12 +605,8 @@ export function LinkEnvironmentDialog({
                 value={selected}
                 disabled={busy}
                 onChange={(next) => {
-                  // The opt-ins name one machine: they do not carry over to another.
-                  if (next !== selected) {
-                    setAlsoLinkBack(false);
-                    setAlsoInvite(false);
-                    setLifetimeChoice(null);
-                  }
+                  // The opt-in names one machine: it does not carry over to another.
+                  if (next !== selected) setAlsoLinkBack(false);
                   setChoice(next);
                 }}
               />
@@ -855,76 +689,38 @@ export function LinkEnvironmentDialog({
                 {machine !== null ? (
                   <span className="block text-xs text-muted-foreground">
                     <T>
-                      Make a pairing code on <Var>{machine.label}</Var>, in its Settings or with{" "}
-                      <code>t3 pair</code>, then paste it here.
+                      Create a link on <Var>{machine.label}</Var> in Settings, then paste its code
+                      here.
                     </T>
                   </span>
                 ) : null}
               </label>
             )}
             <LinkAccessPicker value={access} onChange={setAccess} disabled={busy} />
-            {canMint ? (
-              <LinkExpiryPicker
-                value={lifetimeId}
-                onChange={setLifetimeChoice}
-                disabled={busy || (sourceLinks.data === null && sourceLinks.error === null)}
-              />
-            ) : null}
-            {invite !== null ||
-            (machine !== null &&
-              source !== null &&
-              (backOffer.kind === "offered" || backOffer.kind === "blocked")) ? (
-              <div className="space-y-3 rounded-lg border p-3">
-                <p className="text-xs font-medium text-foreground">{gt`Both ways`}</p>
-                {machine === null || source === null ? null : backOffer.kind === "offered" ? (
-                  <label className="flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
-                    <Checkbox
-                      checked={alsoLinkBack}
-                      disabled={busy}
-                      onCheckedChange={setAlsoLinkBack}
-                    />
-                    <span className="min-w-0 space-y-0.5">
-                      <span className="block font-medium text-foreground">
-                        {gt`Also link ${{ target: machine.label }} back to ${{ source: source.label }}`}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {gt`Agents on ${{ target: machine.label }} can then work on ${{ source: source.label }} too.`}
-                      </span>
-                    </span>
-                  </label>
-                ) : backOffer.kind === "blocked" ? (
-                  <p className="text-xs text-muted-foreground">
-                    {linkBackBlockLabel(
-                      backOffer.reason,
-                      { source: source.label, target: machine.label },
-                      m,
-                    )}
-                  </p>
-                ) : null}
-                {invite !== null ? (
-                  inviteSendable ? (
-                    <label className="flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
-                      <Checkbox
-                        checked={alsoInvite}
-                        disabled={busy}
-                        onCheckedChange={setAlsoInvite}
-                      />
-                      <span className="min-w-0 space-y-0.5">
-                        <span className="block font-medium text-foreground">
-                          {gt`Invite ${{ target: invite.app.label }}'s desktop app`}
-                        </span>
-                        <span className="block text-xs text-muted-foreground">
-                          {gt`It adds ${{ source: invite.host.label }} to its environments within a day.`}
-                        </span>
-                      </span>
-                    </label>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      {gt`This app connects to ${{ label: invite.app.label }} over plain http, so it cannot invite the desktop app there.`}
-                    </p>
-                  )
-                ) : null}
-              </div>
+            {machine === null || source === null ? null : backOffer.kind === "offered" ? (
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm has-data-disabled:cursor-default">
+                <Checkbox
+                  checked={alsoLinkBack}
+                  disabled={busy}
+                  onCheckedChange={setAlsoLinkBack}
+                />
+                <span className="min-w-0 space-y-0.5">
+                  <span className="block font-medium text-foreground">
+                    {gt`Also link ${{ target: machine.label }} back to ${{ source: source.label }}`}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {gt`Agents on ${{ target: machine.label }} can then work on ${{ source: source.label }} too.`}
+                  </span>
+                </span>
+              </label>
+            ) : backOffer.kind === "blocked" ? (
+              <p className="text-xs text-muted-foreground">
+                {linkBackBlockLabel(
+                  backOffer.reason,
+                  { source: source.label, target: machine.label },
+                  m,
+                )}
+              </p>
             ) : null}
           </form>
         </DialogPanel>
@@ -942,11 +738,7 @@ export function LinkEnvironmentDialog({
 }
 
 /** What a link's health means for the user, in a sentence. */
-export function peerLinkStatusText(
-  health: PeerLinkHealth,
-  gt: ReturnType<typeof useGT>,
-  neverExpires = false,
-): string {
+export function peerLinkStatusText(health: PeerLinkHealth, gt: ReturnType<typeof useGT>): string {
   return health.kind === "expired"
     ? gt`Expired. Link it again with a new pairing code.`
     : health.kind === "unreachable"
@@ -961,48 +753,7 @@ export function peerLinkStatusText(
                 other: part`Expires in ${{ days: health.expiresInDays }} days. Link it again to renew.`,
               },
             )}`
-          : neverExpires
-            ? gt`Never expires`
-            : gt`Reachable`;
-}
-
-/**
- * Pairs this device with a full-access link's machine it has not saved, in one step when that
- * works. A machine this device cannot reach, or one that needs a pairing code, says so.
- */
-function useConnectLinkedMachine(environmentId: EnvironmentId, link: PeerLinkSummary) {
-  const gt = useGT();
-  const navigate = useNavigate();
-  const setPrefill = useAtomSet(addEnvironmentPrefillAtom);
-  const saved = useEnvironment(link.environmentId);
-  const mayPair = useAtomValue(peerLinkEnvironment.pairClient.permissionAtom(environmentId));
-  const [busy, setBusy] = useState(false);
-  const run = async () => {
-    setBusy(true);
-    forgetRemovedEnvironment(link.environmentId);
-    const outcome = await connectLinkedMachine(environmentId, link).finally(() => setBusy(false));
-    if (outcome.type === "connected") {
-      toastManager.add({
-        type: "success",
-        title: gt`Connected to ${{ label: link.label }}`,
-        description: gt`This device is paired with it and can use its threads.`,
-      });
-    } else if (outcome.type === "unreachable") {
-      failureToast(
-        gt`${{ label: outcome.label }} is not reachable from this device`,
-        gt`Join a network it is on, such as its Tailscale network, and try again.`,
-      );
-    } else {
-      setPrefill({ environmentId: link.environmentId, label: outcome.label, host: outcome.host });
-      void navigate({ to: "/settings/connections" });
-    }
-  };
-  return {
-    shown: !saved && mayPair && link.access === "full-access",
-    machineKind: resolveEnvironmentMachineKind(saved?.serverConfig ?? null),
-    busy,
-    run,
-  };
+          : gt`Reachable`;
 }
 
 /** Forgets `link` from `environmentId` after the user confirms. */
@@ -1012,7 +763,7 @@ export function useForgetPeerLink(environmentId: EnvironmentId, link: PeerLinkSu
   const [busy, setBusy] = useState(false);
   const forget = async () => {
     const confirmed = await (requestConfirmDialog(
-      gt`Forget ${{ label: link.label }}? Machines that added it automatically drop it too; manually paired ones keep it.`,
+      gt`Forget ${{ label: link.label }}? Agents here stop working there, and their session on ${{ label: link.label }} ends too if it answers.`,
       { variant: "destructive" },
     ) ?? Promise.resolve(false));
     if (!confirmed) return;
@@ -1020,7 +771,6 @@ export function useForgetPeerLink(environmentId: EnvironmentId, link: PeerLinkSu
     const result = await unlink({ environmentId, input: { environmentId: link.environmentId } });
     setBusy(false);
     if (result._tag === "Success") {
-      skipPairedMachine(environmentId, link.environmentId);
       if (result.value.removed && result.value.endedThere !== true) {
         toastManager.add({
           type: "warning",
@@ -1036,47 +786,4 @@ export function useForgetPeerLink(environmentId: EnvironmentId, link: PeerLinkSu
     }
   };
   return { busy, forget };
-}
-
-/** Whether this device adds the machines its environments link to with full access. */
-export function AutoAddLinkedEnvironmentsSetting() {
-  const searchableSetting = useSearchableSetting();
-  const gt = useGT();
-  const enabled = useClientSettings((settings) => settings.autoAddLinkedEnvironments);
-  const hydrated = useClientSettingsHydrated();
-  const primary = useAtomValue(autoLinkSourceAtom);
-  const [autoLink, setAutoLink] = useLinkPairedMachines();
-  return (
-    <SettingsSection title={gt`This device`}>
-      {primary !== undefined ? (
-        <SettingsRow
-          {...searchableSetting("link-paired-machines")}
-          devicePreference
-          description={gt`Give agents here Full access to new and previously paired machines. Turning this off keeps existing links.`}
-          control={
-            <Switch
-              checked={autoLink}
-              onCheckedChange={setAutoLink}
-              aria-label={gt`Link paired machines to this computer`}
-            />
-          }
-        />
-      ) : null}
-      <SettingsRow
-        {...searchableSetting("auto-add-linked-environments")}
-        devicePreference
-        description={gt`Show machines linked with Full access on this device, and remove them when that access ends.`}
-        control={
-          <Switch
-            checked={enabled}
-            disabled={!hydrated}
-            onCheckedChange={(checked) =>
-              updateClientSettings({ autoAddLinkedEnvironments: Boolean(checked) })
-            }
-            aria-label={gt`Add linked machines to this device`}
-          />
-        }
-      />
-    </SettingsSection>
-  );
 }

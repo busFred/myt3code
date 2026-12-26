@@ -66,10 +66,8 @@ function ProviderCommandArguments({
   value,
   onChange,
   managedReason,
-  acrossMachines,
 }: Pick<ProviderSettingsFormProps, "value" | "onChange"> & {
   readonly managedReason: string | undefined;
-  readonly acrossMachines: FieldAcrossMachines | undefined;
 }) {
   const args = configuredCommandArgs(value);
   const [storedDraft, setDraft] = useState(() => seedRowsDraft(args, toCommandArgumentRows));
@@ -144,7 +142,6 @@ function SecretSettingsControl({
   descriptionId,
   environmentId,
   onChange,
-  mixed,
 }: {
   readonly field: ProviderSettingsFieldModel;
   readonly value: unknown;
@@ -152,7 +149,6 @@ function SecretSettingsControl({
   readonly descriptionId: string | undefined;
   readonly environmentId: EnvironmentId;
   readonly onChange: ProviderSettingsFormProps["onChange"];
-  readonly mixed: boolean;
 }) {
   const sources = useSecretSources(environmentId);
   const saved =
@@ -169,16 +165,13 @@ function SecretSettingsControl({
         aria-label={field.label}
         size="sm"
         className="min-w-0 flex-1"
-        value={mixed ? "" : (reference ?? "")}
-        configured={!mixed && reference === undefined && configured}
-        {...(mixed ? { placeholder: mixedLabel } : {})}
+        value={reference ?? ""}
+        configured={reference === undefined && configured}
         sources={sources}
         environmentId={environmentId}
-        onCommit={(next) =>
-          onChange(nextProviderConfigWithFieldValue(value, field, next), field.key)
-        }
+        onCommit={(next) => onChange(nextProviderConfigWithFieldValue(value, field, next))}
         onSecretChange={(secret) =>
-          onChange(nextProviderConfigWithFieldValue(value, field, secret ?? ""), field.key)
+          onChange(nextProviderConfigWithFieldValue(value, field, secret ?? ""))
         }
       />
       {configured ? (
@@ -198,7 +191,6 @@ function ProviderSettingsSelect({
   size,
   className,
   onChange,
-  mixed = false,
 }: {
   readonly field: ProviderSettingsFieldModel;
   readonly value: unknown;
@@ -206,26 +198,21 @@ function ProviderSettingsSelect({
   readonly size: "sm" | "xs";
   readonly className?: string | undefined;
   readonly onChange: ProviderSettingsFormProps["onChange"];
-  readonly mixed?: boolean | undefined;
 }) {
-  const mixedLabel = useMixedLabel();
   const options = field.options ?? [];
   const fallback = options[0]?.value ?? "";
   const current = readSelectValue(value, field.key, options);
   const label = options.find((option) => option.value === current)?.label ?? current;
   return (
     <Select
-      value={mixed ? null : current}
+      value={current}
       onValueChange={(next) => {
         if (typeof next !== "string") return;
-        onChange(
-          nextProviderConfigWithFieldValue(value, field, next === fallback ? "" : next),
-          field.key,
-        );
+        onChange(nextProviderConfigWithFieldValue(value, field, next === fallback ? "" : next));
       }}
     >
       <SelectTrigger id={inputId} size={size} className={className} aria-label={field.label}>
-        <SelectValue>{mixed ? mixedLabel : label}</SelectValue>
+        <SelectValue>{label}</SelectValue>
       </SelectTrigger>
       <SelectPopup align="start" alignItemWithTrigger={false}>
         {options.map((option) => (
@@ -291,7 +278,6 @@ interface ProviderSettingsFieldRowProps {
   readonly onChange: ProviderSettingsFormProps["onChange"];
   readonly managedReason?: string | undefined;
   readonly environmentId: EnvironmentId | undefined;
-  readonly acrossMachines?: FieldAcrossMachines | undefined;
 }
 
 function ProviderSettingsFieldRow({
@@ -301,7 +287,6 @@ function ProviderSettingsFieldRow({
   onChange,
   managedReason,
   environmentId,
-  acrossMachines,
 }: ProviderSettingsFieldRowProps) {
   const inputId = `${idPrefix}-${field.key}`;
   const save = useSaveFeedback();
@@ -394,7 +379,6 @@ function ProviderSettingsFieldRow({
       <div className={`flex items-center gap-2 ${WIDE_SETTINGS_CONTROL_CLASSNAME}`}>
         <SecretInput
           id={inputId}
-          data-text-saved
           aria-describedby={descriptionId}
           size="sm"
           className="min-w-0 flex-1"
@@ -479,7 +463,6 @@ export function ProviderSettingsForm({
           onChange={onChange}
           managedReason={managed?.keys.has(field.key) ? managed.reason : undefined}
           environmentId={environmentId}
-          acrossMachines={acrossMachines?.(field.key)}
         />
       ))}
       {isLocalAcp ? (
@@ -487,7 +470,6 @@ export function ProviderSettingsForm({
           value={value}
           onChange={onChange}
           managedReason={managed?.keys.has("commandArgs") ? managed.reason : undefined}
-          acrossMachines={acrossMachines?.("commandArgs")}
         />
       ) : null}
     </>

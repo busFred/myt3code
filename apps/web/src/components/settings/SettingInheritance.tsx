@@ -14,7 +14,6 @@ import {
 import { CheckIcon, ChevronRightIcon, LayersIcon } from "lucide-react";
 import * as Equal from "effect/Equal";
 import { mSource, msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
-
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import type { EnvironmentPresentation } from "../../state/environments";
@@ -25,8 +24,10 @@ import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
-import type { ProjectOverrideEntry, ScopedSettingsTarget, SettingField } from "./scopedSettings";
 import {
+  type ProjectOverrideEntry,
+  type ScopedSettingsTarget,
+  type SettingField,
   isProjectScopedSettingKey,
   overrideChangesField,
   pickSettingField,
@@ -260,7 +261,7 @@ function ApplyToAll({
   source: ScopedSettingsTarget;
 }) {
   const updateSettings = useUpdateScopedSettings();
-  const value = settingValueForLayer(source.settings, settingKey);
+  const value = scopedSettingValue(source.settings, settingKey);
   const patch: ServerSettingsPatch = {
     [settingKey]: pickSettingField(value, typeof field === "string" ? [field] : field),
   };

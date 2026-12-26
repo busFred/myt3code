@@ -101,7 +101,6 @@ export function TextGeneratorsSettings({
     readonly name: string;
   } | null>(null);
   const [viewing, setViewing] = useState<Saved | null>(null);
-  const keyTargets = useSecretCopyCandidates(readOnly ? null : environmentId);
   const generators = Object.entries(settings.textGenerators) as Array<
     [ProviderInstanceId, TextGeneratorConfig]
   >;
@@ -123,14 +122,6 @@ export function TextGeneratorsSettings({
         {generators.length === 0 ? <SettingsRow title={gt`No text generators yet`} /> : null}
         {generators.map(([id, config]) => {
           const name = textGeneratorDisplayName(config, messages);
-          const keySlot = secretCopySlot({
-            kind: "textGenerator",
-            textGeneratorId: id,
-            field: "apiKey",
-          });
-          const keyHolders = keyTargets?.filter(
-            ({ settings }) => settings.textGenerators[id] !== undefined,
-          );
           return (
             <SettingsItemRow
               key={id}

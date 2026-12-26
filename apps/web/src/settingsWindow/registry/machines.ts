@@ -214,6 +214,12 @@ export const MACHINES_GROUP = {
               differs: "machine",
             },
             {
+              id: "delete-old-tool-calls",
+              name: msg("Delete old tool calls"),
+              help: msg("Once a machine's history passes 1 GB. Messages and answers stay."),
+              differs: "machine",
+            },
+            {
               id: "storage-delete-now",
               name: msg("Clean up now"),
               help: msg("Uses the rules above."),

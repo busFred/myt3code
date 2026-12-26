@@ -1,10 +1,11 @@
+import {
+  resolveDirectPairingUrl,
+  resolveHostedPairingUrl,
+} from "@t3tools/client-runtime/environment-access";
 import { T, useGT } from "gt-react";
 
-import {
-  resolveDesktopPairingUrl,
-  resolveHostedPairingUrl,
-} from "~/components/settings/pairingUrls";
 import { QRCodeSvg } from "~/components/ui/qr-code";
+import { configuredHostedAppUrl } from "~/hostedPairing";
 import { useNowSecond } from "~/hooks/useNowSecond";
 
 import { ButtonControl, ValueText } from "../ui/controls";
@@ -59,7 +60,8 @@ export function CodeCard({
   }
   const { credential } = state.code;
   const link =
-    resolveHostedPairingUrl(url, credential) ?? resolveDesktopPairingUrl(url, credential);
+    resolveHostedPairingUrl(url, credential, configuredHostedAppUrl()) ??
+    resolveDirectPairingUrl(url, credential);
   const minutes = Math.floor(left / 60);
   const seconds = String(left % 60).padStart(2, "0");
   return (

@@ -1,3 +1,4 @@
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
@@ -5,7 +6,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { AuthSettingsWriteScope } from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -20,11 +21,11 @@ import { environmentIdsKey } from "~/state/environmentAtomList";
 import { useEnvironments } from "~/state/environments";
 import { serverEnvironment } from "~/state/server";
 import { useEnvironmentsWithScope } from "~/state/session";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
 
 import { EverywhereRow } from "../everywhere/EverywhereRow";
 import { useSettingsWindowLocation } from "../location";
 import { Panel } from "../PanelRows";
+import { SwitchRow } from "../rows";
 import { ButtonControl } from "../ui/controls";
 import { Page } from "../ui/Page";
 import { Row } from "../ui/Row";
@@ -42,6 +43,7 @@ export default function MachinesStorageAndUpkeep() {
       </Section>
       <Section id="storage-space">
         <EverywhereRow id="storage-artifacts" />
+        <SwitchRow id="delete-old-tool-calls" setting="deleteOldToolCalls" />
         <CleanUpNow />
       </Section>
       <DatabaseSpace />
@@ -105,7 +107,7 @@ function LastCleanUp() {
   const sum = (count: (report: (typeof reports)[number]) => number) =>
     reports.reduce((total, report) => total + count(report), 0);
   const line = {
-    when: formatRelativeTimeLabel(latest, now, m),
+    when: formatRelativeTimeLabel(latest, m, now),
     size: formatBytes(sum((report) => report.bytesFreed)),
     kept: sum((report) => report.counts.kept),
     failed: sum((report) => report.counts.failed),

@@ -1,4 +1,5 @@
-import type { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 import { accountScreen } from "./accounts/accountRef";
 import type { SettingsWindowTarget } from "./link";
@@ -43,6 +44,7 @@ const PAGE_OF_OLD_PATH: Readonly<Record<string, SettingsPageId>> = {
 /** Section anchors of the former pages that are no setting themselves. */
 const PAGE_OF_OLD_ANCHOR: Readonly<Record<string, SettingsPageId>> = {
   "authorized-clients": "machines-list",
+  "all-clients": "machines-list",
   "text-generation": "sessions-new",
   "voice-input": "voice-dictation",
   "voice-dictionary": "voice-dictation",

@@ -1,11 +1,15 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import { providerModelsForDisplay } from "@t3tools/client-runtime/provider-models";
+import {
+  textGeneratorBrand,
+  textGeneratorDisplayName,
+} from "@t3tools/client-runtime/text-generators";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
 import { resolveModelPreferences } from "@t3tools/shared/serverSettings";
 import * as Duration from "effect/Duration";
 import { part, plural, T, useGT, useMessages } from "gt-react";
 
 import { ProviderInstanceIcon } from "~/components/chat/ProviderInstanceIcon";
-import { deriveProviderModelsForDisplay } from "~/components/settings/ProviderInstanceCard";
 import { durationToSeconds } from "~/components/settings/SettingsPanels.logic";
 import {
   useScopedSettings,
@@ -14,7 +18,6 @@ import {
 import { ensureLocalApi } from "~/localApi";
 import { useClientSettings, useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { useManagedPolicy } from "~/state/managedPolicy";
-import { textGeneratorBrand, textGeneratorDisplayName } from "~/textGenerators";
 import { readCustomModelEntries } from "@t3tools/shared/model";
 
 import { useSettingsWindowLocation } from "../location";
@@ -118,10 +121,10 @@ function AccountDetail({
   if (!provider.installed) return gt`Not installed`;
   if (provider.auth.status === "unauthenticated") return gt`Signed out`;
   if (provider.status === "error") return gt`Not working`;
-  const models = deriveProviderModelsForDisplay({
-    liveModels: provider.models,
-    customModels: readCustomModelEntries(accountConfig(instance).customModels),
-  });
+  const models = providerModelsForDisplay(
+    provider.models,
+    readCustomModelEntries(accountConfig(instance).customModels),
+  );
   const list = readModelList(resolveModelPreferences(settings, legacy), instanceId, models);
   const count = modelsInPicker(list, models).length;
   return gt`${plural({ count }, { one: part`${{ count }} model`, other: part`${{ count }} models` })}`;

@@ -1,4 +1,5 @@
-import { type EnvironmentId, ProviderDriverKind } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
@@ -10,8 +11,10 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
+import { useSettingsWindowLocation } from "../location";
 import { Row } from "../ui/Row";
 import { SubScreen } from "../ui/SubScreen";
+import { screenItem } from "./accountRef";
 import { listedAgentConfig } from "./AddAccountScreen";
 import { useNewAccount } from "./useNewAccount";
 
@@ -19,6 +22,7 @@ const LISTED_AGENT = ProviderDriverKind.make("acpRegistry");
 
 export function AgentListScreen({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
+  const { openScreen } = useSettingsWindowLocation();
   const registry = useAcpRegistrySearch(environmentId, true);
   const { settings, canAdd, saving, add } = useNewAccount(environmentId);
   // For an agent this T3 Code cannot find in the list yet.
@@ -32,6 +36,7 @@ export function AgentListScreen({ environmentId }: { readonly environmentId: Env
             registry={registry}
             providerInstances={settings.providerInstances}
             onManualConfiguration={() => setAgentId("")}
+            onLocalConfiguration={() => openScreen("own-command", screenItem(environmentId))}
             onPrepared={(agent) =>
               void add(LISTED_AGENT, {
                 displayName: agent.name,

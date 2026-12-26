@@ -2,6 +2,7 @@ import { T, useGT } from "gt-react";
 
 import { DiagnosticsSettingsPanel } from "~/components/settings/DiagnosticsSettings";
 import { TelemetryExportSettings } from "~/components/settings/TelemetryExportSettings";
+import { TelemetrySettings } from "~/components/settings/TelemetrySettings";
 
 import { useSettingsWindowLocation } from "../location";
 import { OneMachine } from "../machineScope";
@@ -60,6 +61,11 @@ export default function AdvancedDiagnostics() {
             </ButtonControl>
           }
         />
+      </Section>
+      <Section id="diagnostics-telemetry">
+        <Panel untitled>
+          <TelemetrySettings />
+        </Panel>
       </Section>
     </Page>
   );

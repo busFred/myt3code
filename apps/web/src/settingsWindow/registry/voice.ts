@@ -50,7 +50,7 @@ export const VOICE_GROUP = {
               differs: "computer",
             },
             {
-              id: "speech-translate",
+              id: "speech-translate-to-english",
               name: msg("Translate to English"),
               help: msg("Speak any language and get English text."),
               differs: "computer",

@@ -347,6 +347,19 @@ export const SESSIONS_GROUP = {
             },
           ],
         },
+        {
+          id: "notifications-machines",
+          name: msg("Machines"),
+          settings: [
+            {
+              id: "host-request-notifications",
+              name: msg("A machine asks to join"),
+              help: msg("For T3 Connect. Closing the message silences it for a day."),
+              differs: "computer",
+              only: "desktop",
+            },
+          ],
+        },
       ],
     },
   ],

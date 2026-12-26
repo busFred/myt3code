@@ -1,6 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
-import { SessionPermissions } from "./SessionPermissions";
 import {
   ChevronsLeftRightEllipsisIcon,
   EllipsisIcon,
@@ -29,10 +28,31 @@ import {
 } from "@t3tools/client-runtime/connection";
 import * as Option from "effect/Option";
 import { mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
-import type { MessageResolver } from "../../i18n/messages";
-
-import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { usePreparedConnection, readEnvironmentScope } from "~/state/session";
+import {
+  resolveServerConfigVersionMismatch,
+  resolveServerSelfUpdateCapability,
+  supportsDesktopAppUpdate,
+} from "~/versionSkew";
+import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { useT3ConnectTurnOn } from "~/cloud/useT3ConnectTurnOn";
+import { accessSettingTarget, tunnelOffQuestion } from "@t3tools/client-runtime/access-settings";
+import { requestConfirmDialog } from "~/confirmDialog";
+import { useCloudLinkController } from "~/cloud/useCloudLinkController";
+import { usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
+import { t3ConnectMcpUrl } from "@t3tools/client-runtime/t3-connect-state";
+import { useManagedTunnelUsage } from "~/cloud/managedRelayState";
+import { environmentCatalog } from "~/connection/catalog";
+import { isLoopbackHostname } from "~/environments/primary/target";
+import { type EnvironmentPresentation, useRelayEnvironmentDiscovery } from "~/state/environments";
+import { APP_VERSION } from "~/branding";
+import { useManagedPolicy } from "~/state/managedPolicy";
+import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
+import { serverEnvironment } from "~/state/server";
 import { serverUpdateFailureText } from "@t3tools/client-runtime/state/server";
+import { SessionPermissions } from "./SessionPermissions";
+import type { MessageResolver } from "../../i18n/messages";
+import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { SettingsRow } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
@@ -43,41 +63,17 @@ import {
   ConnectionDiagnosisSummary,
   useConnectionDiagnosis,
 } from "./ConnectionDiagnosisDetails";
-import { usePreparedConnection } from "~/state/session";
 import { environmentTransportLabel } from "./EnvironmentRow";
-import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
-import { SettingsDetailLine, SettingsListRow } from "./SettingsListRow";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button, InlineButton } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
-import {
-  resolveServerConfigVersionMismatch,
-  resolveServerSelfUpdateCapability,
-  supportsDesktopAppUpdate,
-} from "~/versionSkew";
-import { hasCloudPublicConfig } from "~/cloud/publicConfig";
-import { useT3ConnectTurnOn } from "~/cloud/useT3ConnectTurnOn";
-import { accessSettingTarget, tunnelOffQuestion } from "@t3tools/client-runtime/access-settings";
-import { requestConfirmDialog } from "~/confirmDialog";
 import { useAccessSettingsEnvironment } from "./AccessSettingsSection";
-import { useCloudLinkController } from "~/cloud/useCloudLinkController";
-import { usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
-import { t3ConnectMcpUrl } from "@t3tools/client-runtime/t3-connect-state";
-import { useManagedTunnelUsage } from "~/cloud/managedRelayState";
 import { useT3ConnectAccountPage } from "../clerk/T3ConnectAccountPages";
 import { TunnelLimitAlert, TunnelUsageMeter, TunnelUsageMeterSkeleton } from "../cloud/TunnelUsage";
-import { environmentCatalog } from "~/connection/catalog";
-import { isLoopbackHostname } from "~/environments/primary/target";
-import { readEnvironmentScope } from "~/state/session";
-import { type EnvironmentPresentation, useRelayEnvironmentDiscovery } from "~/state/environments";
-import { APP_VERSION } from "~/branding";
-import { useManagedPolicy } from "~/state/managedPolicy";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
-import { serverEnvironment } from "~/state/server";
 import {
   OutdatedServerUpdateAction,
   ServerUpdateAction,
@@ -85,6 +81,8 @@ import {
 } from "../ServerUpdateAction";
 import { CloudEnvironmentConnectRows } from "../cloud/CloudEnvironmentConnectList";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
+import { SettingsDetailLine, SettingsListRow } from "./SettingsListRow";
 
 type SavedBackendListRowProps = {
   environment: EnvironmentPresentation;
@@ -346,6 +344,7 @@ export function SavedBackendListRow({
                       hostLabel={environment.label}
                       diagnosis={diagnosis}
                       onRetry={() => void retryNow(environmentId)}
+                      reloadsToRetry={environment.connection.signInMissing === true}
                       onAddRoute={relayOnly ? () => onAddRoute(environment) : null}
                     />
                   </>

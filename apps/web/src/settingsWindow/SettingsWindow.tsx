@@ -123,8 +123,16 @@ function useWindowKeysAndLinks() {
       const modifier = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
       if (!modifier || event.altKey || event.shiftKey || event.key.toLowerCase() !== "w") return;
       if (event.defaultPrevented || !settingsHaveOwnWindow()) return;
+      // A field that records a shortcut takes these keys too.
+      if (event.target instanceof Element && event.target.closest("[data-keybinding-capture]")) {
+        return;
+      }
       event.preventDefault();
-      if (!event.repeat) window.close();
+      if (event.repeat) return;
+      // `window.close()` would skip the desktop app's question about unsaved edits.
+      if (window.desktopBridge?.closeSettingsWindow)
+        void window.desktopBridge.closeSettingsWindow();
+      else window.close();
     };
     window.addEventListener("keydown", onKeyDown);
     const stop = onSettingsGo((href) => void router.navigate({ href }));

@@ -1,5 +1,5 @@
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT } from "gt-react";
 
 import {
@@ -49,6 +49,7 @@ function Why({ environment }: { readonly environment: EnvironmentPresentation })
           <ConnectionDiagnosisPanel
             hostLabel={environment.label}
             diagnosis={diagnosis}
+            reloadsToRetry={environment.connection.signInMissing === true}
             onRetry={() =>
               void runAtomCommand(
                 appAtomRegistry,

@@ -1,12 +1,11 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { McpServerConfig } from "@t3tools/contracts/agentTools";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import {
-  type EnvironmentId,
-  isSecretReference,
-  type McpServerConfig,
-  type ServerConfig,
   SettingsSecretCopySlot,
   type SettingsSecretCopyRefusal,
   type SettingsSecretCopyResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settingsSecretCopy";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -45,10 +44,6 @@ export const secretCopySlot = (slot: unknown): SettingsSecretCopySlot | undefine
 export const canSendSecrets = (config: Pick<ServerConfig, "environment" | "settings"> | null) =>
   config?.environment.capabilities.peerSettingsSecretCopy === true &&
   offersLinkedEnvironments(config);
-
-/** A saved text generator key, as clients see it: a non-empty value that is not a reference. */
-export const textGeneratorKeyStored = (apiKey: unknown): boolean =>
-  typeof apiKey === "string" && apiKey !== "" && !isSecretReference(apiKey);
 
 /** The saved sensitive headers or variables of an MCP server, as slots of server `name`. */
 export function mcpServerSecretSlots(

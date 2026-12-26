@@ -395,7 +395,7 @@ describe("ScheduledTasksSettings", () => {
       state.pendingPhase = phase;
       await screen.rerender(<ScheduledTasksSettings key={phase} />);
       await expect
-        .element(screen.getByRole("status", { name: "Loading scheduled tasks…" }))
+        .element(screen.getByRole("status", { name: "Loading automations…" }))
         .toBeVisible();
       await expect.element(screen.getByText("Environment disconnected")).not.toBeInTheDocument();
     }

@@ -1,4 +1,4 @@
-import { DEFAULT_SPEECH_POST_PROCESSING_PROMPT } from "@t3tools/contracts";
+import { DEFAULT_SPEECH_POST_PROCESSING_PROMPT } from "@t3tools/contracts/speech";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
@@ -64,7 +64,7 @@ export default function VoiceDictation() {
           ids={[
             "voice-transcription-destination",
             "speech-language",
-            "speech-translate",
+            "speech-translate-to-english",
             "speech-streaming",
             "speech-hardware",
           ]}

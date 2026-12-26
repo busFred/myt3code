@@ -1,16 +1,17 @@
 import {
-  type EnvironmentId,
-  type ManagedPolicySummary,
-  type ProviderDriverKind,
-  type ProviderInstanceConfig,
-  type ProviderInstanceEnvironmentVariable,
-  type ProviderInstanceId,
-  resolveProviderInstanceEnabled,
-  type ServerSettings,
-} from "@t3tools/contracts";
+  managedInstanceLocks,
+  type ManagedInstanceLocks,
+} from "@t3tools/client-runtime/provider-instance-settings";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import type {
+  ProviderDriverKind,
+  ProviderInstanceConfig,
+  ProviderInstanceEnvironmentVariable,
+  ProviderInstanceId,
+} from "@t3tools/contracts/providerInstance";
+import { resolveProviderInstanceEnabled, type ServerSettings } from "@t3tools/contracts/settings";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
-
-import { managedInstanceLocks, type ManagedInstanceLocks } from "../../state/managedPolicy";
 
 /** One row of a provider instance's card that the user can apply to the other machines. */
 export type ProviderInstanceFieldId =
@@ -21,8 +22,8 @@ export type ProviderInstanceFieldId =
   | `config:${string}`
   | `environment:${string}`;
 
-export const configFieldId = (key: string): ProviderInstanceFieldId => `config:${key}`;
-export const environmentFieldId = (name: string): ProviderInstanceFieldId => `environment:${name}`;
+const configFieldId = (key: string): ProviderInstanceFieldId => `config:${key}`;
+const environmentFieldId = (name: string): ProviderInstanceFieldId => `environment:${name}`;
 
 export interface ProviderInstanceCopyShape {
   /** Config keys the driver keeps in the secret store, with the label the toast names them by. */
@@ -315,18 +316,6 @@ function hasStoredSecret(
     : (instance.environment ?? []).some(
         (variable) => variable.name === secret.name && isStoredVariable(variable),
       );
-}
-
-/** Whether copying `field` also sends a key `source` keeps in its secret store. */
-export function providerInstanceFieldStoresSecret(
-  source: ProviderInstanceConfig,
-  field: ProviderInstanceFieldId,
-  shape: ProviderInstanceCopyShape,
-): boolean {
-  return (
-    planProviderInstanceCopy(source, { driver: source.driver }, field, shape).storedSecrets.length >
-    0
-  );
 }
 
 /** Whether `target` would change, or lacks a key `source` stores, were `field` copied onto it. */

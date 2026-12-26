@@ -1,3 +1,5 @@
+import { isElectron } from "~/env";
+
 import { SwitchRow } from "../rows";
 import {
   EvenLoudnessRow,
@@ -29,6 +31,11 @@ export default function SessionsNotifications() {
       <Section id="notifications-in-app">
         <SwitchRow id="in-app-notifications" setting="inAppNotificationsEnabled" />
       </Section>
+      {isElectron ? (
+        <Section id="notifications-machines">
+          <SwitchRow id="host-request-notifications" setting="hostRequestNotificationsEnabled" />
+        </Section>
+      ) : null}
     </Page>
   );
 }
