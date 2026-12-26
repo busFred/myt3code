@@ -203,6 +203,9 @@ export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(
         ...command,
         answers: prepared.answers,
         attachmentsByQuestionId: prepared.attachmentsByQuestionId,
+        answerUploadIds: Object.values(incomingByQuestionId)
+          .flat()
+          .map(({ id }) => id),
       })
       .pipe(
         Effect.tap((result) => {

@@ -119,6 +119,9 @@ it.effect("claims question uploads and passes readable paths through the V2 requ
     if (command.type !== "runtime-request.respond") return;
     const attachment = command.attachmentsByQuestionId?.q?.[0];
     expect(attachment).toBeDefined();
+    // Its stored copy has an id of its own, so the client finds its file by this one.
+    expect(attachment?.id).not.toBe(id);
+    expect(command.answerUploadIds).toEqual([id]);
     const path = resolveAttachmentPath({
       attachmentsDir: config.attachmentsDir,
       attachment: attachment!,
