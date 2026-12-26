@@ -96,5 +96,11 @@ active connections stay manageable without extending the credential's lifetime.
 - Attachment bytes travel on their own HTTP request, so a running upload must outlive a lost socket:
   on a link that drops often, an upload that starts over each time never finishes. Only its start
   needs the connection.
+- A file save names the texts it may replace, and the server refuses when the file has another one.
+  A server without `conditionalFileWrites` can't check that, so the client reads the file just
+  before it writes ([`projectCommands.ts`](../../packages/client-runtime/src/state/projectCommands.ts)).
+  Two clients that save within the same few milliseconds can both pass that read, and the later save
+  wins. We accept that: a question before every save would be worse, and those servers checked
+  nothing at all before.
 - Durable subscriptions follow replacement sessions automatically. Reconnection never auto-replays
   mutations—retry and idempotency belong to each operation.
