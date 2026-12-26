@@ -16,8 +16,10 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import * as DesktopObservability from "../app/DesktopObservability.ts";
+import type * as DesktopState from "../app/DesktopState.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopTelemetryPublisher from "../telemetry/DesktopTelemetryPublisher.ts";
+import type * as DesktopSaveWork from "../window/DesktopSaveWork.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import {
   nextRemoteDesktopUpdateStep,
@@ -25,6 +27,7 @@ import {
   normalizeRemoteUpdateReason,
   type RemoteDesktopUpdateAttempts,
 } from "./remoteUpdateFlow.ts";
+import { makeUnattendedInstallChecks } from "./unattendedInstall.ts";
 
 const { logInfo, logError } = DesktopObservability.makeComponentLogger("desktop-remote-updates");
 
@@ -53,10 +56,13 @@ export const listen: Effect.Effect<
   | DesktopUpdates.DesktopUpdates
   | DesktopTelemetryPublisher.DesktopTelemetryPublisher
   | DesktopBackendPool.DesktopBackendPool
+  | DesktopSaveWork.DesktopSaveWork
+  | DesktopState.DesktopState
   | Scope.Scope
 > = Effect.gen(function* () {
   const updates = yield* DesktopUpdates.DesktopUpdates;
   const backends = yield* DesktopBackendPool.DesktopBackendPool;
+  const { saveAndCheck } = yield* makeUnattendedInstallChecks;
   const publisher = yield* DesktopTelemetryPublisher.DesktopTelemetryPublisher;
   const activeRequestIdRef = yield* Ref.make(Option.none<string>());
   const requestControlRef = yield* Ref.make<{
@@ -544,7 +550,16 @@ export const listen: Effect.Effect<
         }
         return;
       }
-      const result = yield* updates.installPrepared(claim.prepared.downloadedVersion);
+      const refusal = yield* saveAndCheck;
+      if (refusal !== null) {
+        if (yield* recordPreparedFailure(commit.requestId, refusal)) {
+          yield* publishReport(current, { outcome: "failed", reason: refusal }, commit.requestId);
+        }
+        return;
+      }
+      const result = yield* updates.installPrepared(claim.prepared.downloadedVersion, {
+        unattended: true,
+      });
       if (
         !result.accepted &&
         result.state.downloadedVersion === claim.prepared.downloadedVersion &&

@@ -138,7 +138,7 @@ it.effect.each<{ name: string; input: Parameters<typeof run>[0]; reason: RegExp 
   {
     name: "work on the app's own server, such as one in WSL only",
     input: { offered: "1.2.4", saved: "working", ownServer: true },
-    reason: /such as one in WSL\. It still works on a thread/,
+    reason: /T3 Code there still works on a thread/,
   },
   {
     name: "a disk that does not answer",

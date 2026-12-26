@@ -19,10 +19,9 @@ import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
 import * as DesktopState from "../app/DesktopState.ts";
 import { STARTUP_FAILURE_RESTART_ATTEMPTS } from "../backend/DesktopBackendManager.ts";
-import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
-import * as DesktopSaveWork from "../window/DesktopSaveWork.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import { nextRemoteDesktopUpdateStep } from "./remoteUpdateFlow.ts";
+import { makeUnattendedInstallChecks } from "./unattendedInstall.ts";
 
 const { logInfo, logWarning } = makeComponentLogger("desktop-service-app-update");
 
@@ -81,8 +80,7 @@ export const makeAnswer = Effect.fn("desktop.serviceAppUpdate.makeAnswer")(funct
   const environment = yield* DesktopEnvironment.DesktopEnvironment;
   const state = yield* DesktopState.DesktopState;
   const updates = yield* DesktopUpdates.DesktopUpdates;
-  const saveWork = yield* DesktopSaveWork.DesktopSaveWork;
-  const backends = yield* DesktopBackendPool.DesktopBackendPool;
+  const { hostedServers, saveAndCheck } = yield* makeUnattendedInstallChecks;
   const config = yield* DesktopConfig.DesktopConfig;
   const fs = yield* FileSystem.FileSystem;
   const { appVersion } = environment;
@@ -93,17 +91,6 @@ export const makeAnswer = Effect.fn("desktop.serviceAppUpdate.makeAnswer")(funct
     return Option.isSome(owner) && owner.value.serviceManaged === true
       ? owner.value.serverVersion
       : undefined;
-  });
-
-  /** Servers that end with the app: those in WSL, and its own one when it uses no service. */
-  const hostedServers = Effect.gen(function* () {
-    const attached = Option.isSome(yield* Ref.get(state.localBackendAttachment));
-    const snapshots = yield* Effect.forEach(yield* backends.list, (instance) =>
-      attached && instance.id === DesktopBackendPool.PRIMARY_INSTANCE_ID
-        ? Effect.succeedNone
-        : Effect.asSome(instance.snapshot),
-    );
-    return snapshots.flatMap(Option.toArray).filter((snapshot) => snapshot.desiredRunning);
   });
 
   /** What would end every request the same way, so that nobody keeps offering this update. */
@@ -235,22 +222,8 @@ export const makeAnswer = Effect.fn("desktop.serviceAppUpdate.makeAnswer")(funct
     // The service stopped or gave up meanwhile. The download stays for the next try.
     if (session.closed()) return yield* refuse("The background service hung up.");
     yield* checkRoom();
-    const saved = yield* saveWork.saveAll;
-    if (saved === "unsaved") {
-      return yield* refuse(
-        "T3 Code there has something typed or spoken that is not saved or sent yet. Finish that there, then try again.",
-      );
-    }
-    if (saved === "failed") {
-      return yield* refuse(
-        "T3 Code there could not save what was typed, so it did not restart. Restart it there to update.",
-      );
-    }
-    if (saved === "working" && (yield* hostedServers).length > 0) {
-      return yield* refuse(
-        "T3 Code there also runs a server that stops with it, such as one in WSL. It still works on a thread, or can't be asked. Let it finish, then try again.",
-      );
-    }
+    const reason = yield* saveAndCheck;
+    if (reason !== null) return yield* refuse(reason);
     yield* logInfo("installing because the background service asked", { version });
     session.send({ type: "update-restarting" });
     const { changes } = yield* updates.subscribe;
