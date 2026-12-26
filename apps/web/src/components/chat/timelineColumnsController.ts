@@ -446,6 +446,13 @@ export function createTimelineColumns(onScrollBack: () => void) {
   };
 
   let clippedRow: HTMLElement | null = null;
+  /** On what holds only the notes: on a parent of the rows, each step would restyle them all. */
+  const setGaps = (column: number, top: number, foot: number) => {
+    const notes = root?.querySelector<HTMLElement>(`[data-timeline-notes="${column}"]`);
+    notes?.style.setProperty("--timeline-gap-top", `${top}px`);
+    notes?.style.setProperty("--timeline-gap-foot", `${foot}px`);
+  };
+
   /** Hides the top of the list's first row, where the column before it ends. */
   const clipSeamRow = (row: HTMLElement | null, height: number) => {
     if (clippedRow && clippedRow !== row) clippedRow.style.clipPath = "";
@@ -629,12 +636,11 @@ export function createTimelineColumns(onScrollBack: () => void) {
       const topEdge = top > 0 && seams[index + 1]?.block?.before ? BLOCK_EDGE_PX : 0;
       const footEdge = seams[index]?.block?.before === false ? BLOCK_EDGE_PX : 0;
       column.style.clipPath = `inset(${top + topEdge}px 0 ${foot + footEdge}px 0)`;
-      column.parentElement?.style.setProperty("--timeline-gap-top", `${top}px`);
-      column.parentElement?.style.setProperty("--timeline-gap-foot", `${Math.max(0, -rest)}px`);
+      setGaps(index, top, Math.max(0, -rest));
     }
     const [listSeam] = seams;
     const hidden = Math.max(0, listSeam!.start - listTop);
-    root.style.setProperty("--timeline-gap-top", `${hidden}px`);
+    setGaps(LIST_COLUMN, hidden, 0);
     clipSeamRow(
       hidden > 0 ? (list?.getState().elementAtIndex(listSeam!.row) ?? null) : null,
       listSeam!.startInRow + (listSeam!.block?.before ? BLOCK_EDGE_PX : 0),

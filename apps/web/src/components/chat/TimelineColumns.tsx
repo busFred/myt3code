@@ -173,12 +173,17 @@ export function TimelineColumns({
                 </TimelineColumnCtx>
               </div>
             </div>
-            {noteAt(column, "top")}
-            {noteAt(column, "foot")}
+            <div data-timeline-notes={column} className="pointer-events-none absolute inset-0">
+              {noteAt(column, "top")}
+              {noteAt(column, "foot")}
+            </div>
           </div>
         );
       })}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-(--timeline-column-height)">
+      <div
+        data-timeline-notes={LIST_COLUMN}
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-(--timeline-column-height)"
+      >
         <div className="messages-timeline-row-frame h-full">
           <div className="chat-content-lane relative h-full">{noteAt(LIST_COLUMN, "top")}</div>
         </div>
