@@ -337,6 +337,7 @@ export const make = Effect.gen(function* () {
       peerLinks: true,
       threadHandoffBlocked: true,
       hostFileWrites: true,
+      conditionalFileWrites: true,
       agentFiles: true,
       skillSend: true,
       threadGroups: true,

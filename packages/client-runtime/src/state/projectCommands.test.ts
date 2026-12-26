@@ -3,6 +3,7 @@ import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProjectWriteFileInput } from "@t3tools/contracts/project";
 import type { ReviewDiffPreviewInput } from "@t3tools/contracts/review";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -32,6 +33,53 @@ const TARGET = new PrimaryConnectionTarget({
   wsBaseUrl: "wss://project-commands.example.test",
 });
 
+const makeAtoms = Effect.fnUntraced(function* (rpcSession: RpcSession.RpcSession) {
+  const state: SupervisorConnectionState = {
+    ...AVAILABLE_CONNECTION_STATE,
+    desired: true,
+    network: "online",
+    phase: "connected",
+    attempt: 1,
+    generation: 1,
+  };
+  const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
+    target: TARGET,
+    state: yield* SubscriptionRef.make(state),
+    session: yield* SubscriptionRef.make(Option.some(rpcSession)),
+    prepared: yield* SubscriptionRef.make<Option.Option<PreparedConnection>>(Option.none()),
+    connect: Effect.void,
+    disconnect: Effect.void,
+    retryNow: Effect.void,
+  } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
+  const run: EnvironmentRegistry.EnvironmentRegistry["Service"]["run"] = (_environmentId, effect) =>
+    Effect.provideService(effect, EnvironmentSupervisor.EnvironmentSupervisor, supervisor);
+  const followStream: EnvironmentRegistry.EnvironmentRegistry["Service"]["followStream"] = (
+    _environmentId,
+    stream,
+  ) => Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor);
+  const runtime = Atom.runtime(
+    Layer.mergeAll(
+      Layer.succeed(
+        EnvironmentRegistry.EnvironmentRegistry,
+        EnvironmentRegistry.EnvironmentRegistry.of({
+          run,
+          followStream,
+          stateChanges: () => SubscriptionRef.changes(supervisor.state),
+        } as unknown as EnvironmentRegistry.EnvironmentRegistry["Service"]),
+      ),
+      Layer.succeed(
+        SecureRandom.SecureRandom,
+        SecureRandom.make((size) => new Uint8Array(size)),
+      ),
+    ),
+  );
+  const projects = createProjectEnvironmentAtoms(runtime, { projectAtom: () => Atom.make(null) });
+  const review = createReviewEnvironmentAtoms(runtime);
+  const registry = AtomRegistry.make();
+  yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
+  return { projects, review, registry };
+});
+
 it.effect("saving a file refreshes uncommitted diffs of the repositories that contain it", () =>
   Effect.gen(function* () {
     const reads = new Map<string, number>();
@@ -47,51 +95,7 @@ it.effect("saving a file refreshes uncommitted diffs of the repositories that co
           Effect.succeed({ relativePath: input.relativePath }),
       },
     } as unknown as RpcSession.RpcSession;
-    const state: SupervisorConnectionState = {
-      ...AVAILABLE_CONNECTION_STATE,
-      desired: true,
-      network: "online",
-      phase: "connected",
-      attempt: 1,
-      generation: 1,
-    };
-    const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
-      target: TARGET,
-      state: yield* SubscriptionRef.make(state),
-      session: yield* SubscriptionRef.make(Option.some(rpcSession)),
-      prepared: yield* SubscriptionRef.make<Option.Option<PreparedConnection>>(Option.none()),
-      connect: Effect.void,
-      disconnect: Effect.void,
-      retryNow: Effect.void,
-    } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-    const run: EnvironmentRegistry.EnvironmentRegistry["Service"]["run"] = (
-      _environmentId,
-      effect,
-    ) => Effect.provideService(effect, EnvironmentSupervisor.EnvironmentSupervisor, supervisor);
-    const followStream: EnvironmentRegistry.EnvironmentRegistry["Service"]["followStream"] = (
-      _environmentId,
-      stream,
-    ) => Stream.provideService(stream, EnvironmentSupervisor.EnvironmentSupervisor, supervisor);
-    const runtime = Atom.runtime(
-      Layer.mergeAll(
-        Layer.succeed(
-          EnvironmentRegistry.EnvironmentRegistry,
-          EnvironmentRegistry.EnvironmentRegistry.of({
-            run,
-            followStream,
-            stateChanges: () => SubscriptionRef.changes(supervisor.state),
-          } as unknown as EnvironmentRegistry.EnvironmentRegistry["Service"]),
-        ),
-        Layer.succeed(
-          SecureRandom.SecureRandom,
-          SecureRandom.make((size) => new Uint8Array(size)),
-        ),
-      ),
-    );
-    const projects = createProjectEnvironmentAtoms(runtime, { projectAtom: () => Atom.make(null) });
-    const review = createReviewEnvironmentAtoms(runtime);
-    const registry = AtomRegistry.make();
-    yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
+    const { projects, review, registry } = yield* makeAtoms(rpcSession);
     const previews = [
       { cwd: "/workspace/nested" },
       { cwd: "/workspace/nested", commitSha: "abc123" },
@@ -117,5 +121,43 @@ it.effect("saving a file refreshes uncommitted diffs of the repositories that co
       "/workspace/nested@abc123": 1,
       "/elsewhere@working-tree": 1,
     });
+  }),
+);
+
+it.effect("asks an older server for the file before replacing its text", () =>
+  Effect.gen(function* () {
+    const disk = { text: "from an agent" };
+    const { projects, registry } = yield* makeAtoms({
+      initialConfig: Effect.succeed({ environment: { capabilities: {} } }),
+      client: {
+        [WS_METHODS.projectsReadFile]: () =>
+          Effect.sync(() => ({ relativePath: "a.ts", contents: disk.text, truncated: false })),
+        [WS_METHODS.projectsWriteFile]: (input: ProjectWriteFileInput) =>
+          Effect.sync(() => {
+            disk.text = input.contents;
+            return { relativePath: input.relativePath };
+          }),
+      },
+    } as unknown as RpcSession.RpcSession);
+    const save = (ifRevisions?: readonly string[]) =>
+      projects.writeFile.run(registry, {
+        environmentId: TARGET.environmentId,
+        input: { cwd: "/workspace", relativePath: "a.ts", contents: "mine", ifRevisions },
+      });
+
+    const refused = yield* Effect.flip(save([fileContentRevision("read")]));
+    expect(refused).toMatchObject({
+      _tag: "ProjectWriteFileError",
+      failure: "changed_on_disk",
+    });
+    expect(disk.text).toBe("from an agent");
+
+    yield* save([fileContentRevision("from an agent")]);
+    expect(disk.text).toBe("mine");
+
+    // The person decided to replace whatever is there.
+    disk.text = "from an agent, later";
+    yield* save();
+    expect(disk.text).toBe("mine");
   }),
 );
