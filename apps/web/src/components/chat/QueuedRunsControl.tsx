@@ -11,7 +11,10 @@ import {
   assistantCitationsToPlainText,
   collectAssistantCitations,
 } from "@t3tools/shared/assistantCitations";
-import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
+import {
+  collectComposerModelMentions,
+  modelMentionsAsSlugs,
+} from "@t3tools/client-runtime/composer-model-mentions";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import {
   isAttachmentOnlyBootstrapPrompt,
@@ -494,7 +497,7 @@ export function QueuedRunsControl({
     },
   )}`;
   const next = items[0]!;
-  const nextPreview = firstLine(previewTextOf(next));
+  const nextPreview = firstLine(modelMentionsAsSlugs(previewTextOf(next)));
   const laterAt = workflow?.laterAt ?? null;
   // Pure: a row's sender title needs a thread subscription, which the folded line avoids.
   const nextSender = next.message ? resolveUserMessagePresentation(next.message) : null;
@@ -760,8 +763,8 @@ function QueuedRow(props: {
   );
   const line =
     attribution === "automation"
-      ? (taskTitle ?? firstLine(props.previewText))
-      : firstLine(props.previewText);
+      ? (taskTitle ?? firstLine(modelMentionsAsSlugs(props.previewText)))
+      : firstLine(modelMentionsAsSlugs(props.previewText));
   const canOpenSenderThread =
     attribution === "agent" &&
     senderRef !== null &&

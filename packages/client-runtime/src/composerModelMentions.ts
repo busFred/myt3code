@@ -109,3 +109,14 @@ export function composerModelMentionsToPlainText(
   }
   return result + text.slice(cursor);
 }
+
+/** For a line without room for chips. */
+export function modelMentionsAsSlugs(value: string): string {
+  let result = "";
+  let cursor = 0;
+  for (const mention of collectComposerModelMentions(value)) {
+    result += value.slice(cursor, mention.start) + mention.model;
+    cursor = mention.end;
+  }
+  return result + value.slice(cursor);
+}

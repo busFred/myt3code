@@ -449,8 +449,9 @@ it("shows model mentions in a queued message as chips", async () => {
     ],
   };
   await using _screen = await renderQueue();
+  await expect.element(page.getByText("Compare with gpt-6.1 next")).toBeVisible();
   await page.getByRole("button", { name: "1 queued" }).click();
-  await page.getByRole("button", { name: /^Compare with/ }).click();
+  await page.getByRole("button", { name: "Compare with gpt-6.1 next" }).click();
 
   await expect
     .element(page.getByRole("button", { name: "Model GPT-6.1. Show details" }))
