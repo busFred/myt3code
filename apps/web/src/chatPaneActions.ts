@@ -255,14 +255,15 @@ export function showPaneTab(
   tab: PaneTab,
   {
     moveKeyboard = true,
-    windowId: requested = MAIN_PANE_WINDOW,
+    windowId: requested,
     takeFocus = false,
   }: {
     moveKeyboard?: boolean;
-    windowId?: number;
+    /** The window it was asked for in: a chat can have a tab in the main window and a workspace's. */
+    windowId: number;
     /** Raises the window whatever has the keyboard, and moves it into the tab. */
     takeFocus?: boolean;
-  } = {},
+  },
 ) {
   const windowId = findPaneTabWindow(currentPaneLayouts(), tab, requested) ?? requested;
   updateChatPaneLayout((current) => {
@@ -296,7 +297,7 @@ export function showThreadChat(
 export function showTabInOtherWindow(router: AnyRouter, tab: PaneTab): boolean {
   const windowId = findPaneTabWindow(currentPaneLayouts(), tab, MAIN_PANE_WINDOW);
   if (windowId === undefined || windowId === MAIN_PANE_WINDOW) return false;
-  void showPaneTab(router, tab, { takeFocus: true });
+  void showPaneTab(router, tab, { windowId: MAIN_PANE_WINDOW, takeFocus: true });
   return true;
 }
 

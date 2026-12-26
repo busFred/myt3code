@@ -316,7 +316,7 @@ function ChatPaneTabSwitcher({ pane, enabled }: { pane: ChatPane; enabled: boole
       pending.current = null;
       setPicker(null);
     }
-    if (tab) void showPaneTab(router, tab);
+    if (tab) void showPaneTab(router, tab, { windowId: paneWindowId(pane.id) });
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks pane activations and owns the focused pane's keyboard scope until focus or tabs change
@@ -573,7 +573,7 @@ function PaneTabFrame({
           role="tab"
           aria-selected={selected}
           tabIndex={selected ? 0 : -1}
-          onClick={() => void showPaneTab(router, tab)}
+          onClick={() => void showPaneTab(router, tab, { windowId: paneWindowId(pane.id) })}
           onDoubleClick={() => doubleClickPaneTab(pane, tab)}
           onKeyDown={openContextMenuFromKeyboard}
           onPointerDown={(event) => startChatPaneTabDrag(event.nativeEvent, tab, title)}
@@ -793,7 +793,7 @@ function OtherPaneTabs({ panes, before }: { panes: readonly ChatPane[]; before: 
           className="flex shrink-0 items-stretch gap-0.5"
         >
           {pane.tabs.map((tab) => (
-            <OtherPaneTab key={chatTabKey(tab)} tab={tab} />
+            <OtherPaneTab key={chatTabKey(tab)} pane={pane} tab={tab} />
           ))}
         </div>
         {before ? line : null}
@@ -802,7 +802,7 @@ function OtherPaneTabs({ panes, before }: { panes: readonly ChatPane[]; before: 
   });
 }
 
-function OtherPaneTab({ tab }: { tab: PaneTab }) {
+function OtherPaneTab({ pane, tab }: { pane: ChatPane; tab: PaneTab }) {
   const router = useRouter();
   const title = usePaneTabTitle(tab);
   const needsYou = useTabNeedsYou(tab);
@@ -810,7 +810,7 @@ function OtherPaneTab({ tab }: { tab: PaneTab }) {
     <button
       type="button"
       data-needs-you={needsYou}
-      onClick={() => void showPaneTab(router, tab)}
+      onClick={() => void showPaneTab(router, tab, { windowId: paneWindowId(pane.id) })}
       onPointerDown={(event) => startChatPaneTabDrag(event.nativeEvent, tab, title)}
       className={cn(
         "relative flex min-h-7 min-w-0 max-w-56 shrink-0 cursor-pointer select-none items-center gap-1.5 px-2 text-sm text-muted-foreground hover:bg-(--surface-raised) focus-visible:outline-2 focus-visible:outline-ring",
@@ -837,7 +837,7 @@ function HiddenTabsMenu({ pane }: { pane: ChatPane }) {
               key={chatTabKey(tab)}
               value={chatTabKey(tab)}
               closeOnClick
-              onClick={() => void showPaneTab(router, tab)}
+              onClick={() => void showPaneTab(router, tab, { windowId: paneWindowId(pane.id) })}
             >
               <HiddenTabLabel tab={tab} />
             </MenuRadioItem>
@@ -1077,7 +1077,10 @@ function PaneGroup({
             if (tab === undefined) return;
             event.preventDefault();
             event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
-            void showPaneTab(router, tab, { moveKeyboard: false });
+            void showPaneTab(router, tab, {
+              moveKeyboard: false,
+              windowId: paneWindowId(pane.id),
+            });
           }}
         >
           {pane.tabs.map((tab) =>
