@@ -432,7 +432,8 @@ it("a waiting send follows Auto balance to another machine, but not a project sw
     if (wait === "base")
       await vi.waitFor(() => expect(listRefs).toHaveBeenCalledWith(expect.anything(), other));
     await userEvent.click(page.getByRole("combobox", { name: "render" }));
-    await userEvent.click(page.getByRole("option", { name: /docs\s*On / }));
+    await userEvent.click(page.getByRole("option", { name: "docs" }));
+    await userEvent.click(page.getByRole("option", { name: /docs$/ }).nth(1));
     await vi.waitFor(() => expect(store.getDraftSession(switched)?.environmentId).toBe(other));
     loaded.resolve();
     // The message was meant for the first project, so nothing may start in the picked one.

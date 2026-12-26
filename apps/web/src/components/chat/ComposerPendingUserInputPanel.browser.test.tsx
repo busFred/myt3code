@@ -42,9 +42,10 @@ function panel(onToggleOption: (questionId: string, optionValue: string) => bool
       questionIndex={0}
       onToggleOption={onToggleOption}
       onDismiss={vi.fn()}
-      onAnswerText={vi.fn()}
-      onSubmitAnswer={vi.fn()}
-      answerActions={null}
+      onCite={vi.fn(() => true)}
+      onPasteOutside={vi.fn(() => false)}
+      onShowQuestion={vi.fn()}
+      onAnswerSlot={vi.fn()}
     />
   );
 }
@@ -229,9 +230,10 @@ it("shows the next question from the top after the previous one was scrolled", a
         questionIndex={questionIndex}
         onToggleOption={vi.fn(() => true)}
         onDismiss={vi.fn()}
-        onAnswerText={vi.fn()}
-        onSubmitAnswer={vi.fn()}
-        answerActions={null}
+        onCite={vi.fn(() => true)}
+        onPasteOutside={vi.fn(() => false)}
+        onShowQuestion={vi.fn()}
+        onAnswerSlot={vi.fn()}
       />
     </div>
   );
